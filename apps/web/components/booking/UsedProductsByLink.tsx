@@ -15,13 +15,16 @@ import { FieldError } from '../ui';
  * the choice is kept on the server — it survives a reload — and "Umów kolejną wizytę" opens the
  * booking at the times of the same specialist; the chosen products are named in the form and put
  * aside for the new visit as soon as it is booked. Nothing is shown when nothing the salon sells to
- * clients was used. Paid at the salon, at pick-up.
+ * clients was used. Paid at the salon, at pick-up. "Kup" orders the product for pick-up at the salon
+ * on this completed visit (PR #149).
  */
 export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug: string }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
   const s = t.visitProducts;
   const [data, setData] = useState<UsedProducts | null>(null);
+  const [buying, setBuying] = useState<string | null>(null);
+  const [readError, setReadError] = useState('');
   const [busy, setBusy] = useState(false);
   /**
    * Task 760 (owner's rule: errors where the action is): a refused "Odłóż na następną wizytę" is
@@ -32,16 +35,33 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
   const load = useCallback(
     () =>
       api<UsedProducts>(`${endpoint}/products/used`, { auth: false })
-        .then(setData)
-        .catch(() => setData(null)),
-    [endpoint],
+        .then((result) => {
+          setData(result);
+          setReadError('');
+          return result;
+        })
+        .catch((err) => {
+          setReadError(errorText(t, err));
+          return null;
+        }),
+    [endpoint, t],
   );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  if (!data || data.products.length === 0) return null;
+  if (!data)
+    return readError ? (
+      <section className="section stack" aria-label={s.usedTitle}>
+        <h2 className="h3">{s.usedTitle}</h2>
+        <p role="alert">{readError}</p>
+        <button className="btn btn--quiet" type="button" onClick={() => void load()}>
+          {t.common.retry}
+        </button>
+      </section>
+    ) : null;
+  if (data.products.length === 0) return null;
   const next = data.nextVisit;
   const money = (n: number) => formatPrice(n, data.currency, tag);
   const when = next ? `${next.time} · ${formatDay(next.date, tag, { short: true })}` : '';
@@ -53,26 +73,35 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
     ...(toBring.length ? { product: toBring.join(',') } : {}),
   });
 
-  async function run(productId: string, request: () => Promise<UsedProducts>) {
+  async function run(
+    productId: string,
+    request: () => Promise<UsedProducts>,
+    done?: (item: UsedProducts['products'][number] | undefined) => boolean,
+  ) {
     setBusy(true);
     setError(null);
     try {
       setData(await request());
     } catch (e) {
       setError({ id: productId, text: errorText(t, e) });
-      await load();
+      const refreshed = await load();
+      // The request went through after all (e.g. a lost response): no error to show.
+      if (done?.(refreshed?.products.find((p) => p.id === productId))) setError(null);
     } finally {
       setBusy(false);
     }
   }
 
-  const save = (productId: string) =>
-    run(productId, () =>
-      api<UsedProducts>(`${endpoint}/products/next`, {
-        method: 'POST',
-        auth: false,
-        body: { productId, quantity: 1 },
-      }),
+  const save = (productId: string, action: 'next' | 'pickup' = 'next') =>
+    run(
+      productId,
+      () =>
+        api<UsedProducts>(`${endpoint}/products/${action}`, {
+          method: 'POST',
+          auth: false,
+          body: { productId, quantity: 1 },
+        }),
+      (item) => Boolean(action === 'pickup' ? item?.pickupStatus : item?.reservedForNext),
     );
 
   const forget = (productId: string) =>
@@ -113,10 +142,37 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
                 </span>
                 <span className="small muted">
                   {money(p.priceGrosze)}
-                  {!p.available && !p.reservedForNext ? ` · ${s.unavailable}` : ''}
+                  {!p.available && !p.reservedForNext && !p.pickupStatus
+                    ? ` · ${s.unavailable}`
+                    : ''}
                 </span>
               </span>
             </span>
+            {p.pickupStatus ? (
+              <p role="status">{p.pickupStatus === 'handed' ? s.pickupHanded : s.pickupOrdered}</p>
+            ) : p.available ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--quiet"
+                  aria-expanded={buying === p.id}
+                  aria-label={`${s.buy}: ${p.name}`}
+                  onClick={() => setBuying(buying === p.id ? null : p.id)}
+                >
+                  {s.buy}
+                </button>
+                {buying === p.id && (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => void save(p.id, 'pickup')}
+                  >
+                    {s.orderForPickup}
+                  </button>
+                )}
+              </>
+            ) : null}
             {next && p.reservedForNext ? (
               <p className="small" role="status">
                 <strong>✓ {fill(s.savedForNext, { when })}</strong>
