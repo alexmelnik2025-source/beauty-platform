@@ -84,7 +84,13 @@ function bit(value: number, i: number): boolean {
   return ((value >>> i) & 1) !== 0;
 }
 
+// Keep only the last link so repeated screen renders reuse its matrix.
+let lastQr: { text: string; code: QrCode } | undefined;
+
 export function encodeQr(text: string): QrCode {
+  if (lastQr?.text === text) return lastQr.code;
+  // UTF-8 uses at least one byte per UTF-16 code unit. Version 40-M fits 2331 bytes.
+  if (text.length > 2331) throw new RangeError('Text too long for a QR code');
   const bytes = utf8(text);
   let ver = 1;
   for (; ; ver++) {
@@ -278,7 +284,9 @@ export function encodeQr(text: string): QrCode {
   applyMask(bestMask);
   drawFormat(bestMask);
 
-  return { size, version: ver, isDark: dark };
+  const code = Object.freeze({ size, version: ver, isDark: dark });
+  lastQr = { text, code };
+  return code;
 }
 
 /** Penalty score of the standard (runs, 2×2 blocks, finder-like patterns, dark/light balance). */
