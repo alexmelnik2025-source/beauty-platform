@@ -27,6 +27,12 @@ export const writeReviewSchema = z
       .nullable()
       .optional()
       .describe('Optional words; an empty text removes them'),
+    private: z
+      .boolean()
+      .optional()
+      .describe(
+        '«Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review)',
+      ),
   })
   .strict();
 export type WriteReviewInput = z.infer<typeof writeReviewSchema>;

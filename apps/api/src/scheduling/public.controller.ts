@@ -82,7 +82,7 @@ export class PublicLocationsController {
     const location = await this.findBookable(slug);
     // Task 610: the page's first request — everything that does not depend on the specialists is
     // read at the same time as them, then what depends on them, in two rounds instead of seven.
-    const [staff, allCategories, photos, collects] = await Promise.all([
+    const [staff, allCategories, photos, collects, loyalty] = await Promise.all([
       this.prisma.staffMember.findMany({
         where: { locationId: location.id, active: true },
         include: {
@@ -107,6 +107,11 @@ export class PublicLocationsController {
       // Task 384: the stars of each specialist, only while the salon collects reviews (165b).
       this.prisma.reviewSettings.findUnique({
         where: { locationId: location.id },
+        select: { enabled: true },
+      }),
+      // Owner's rule 30.11.2026: the booking page says what the app gives — bonuses only when on.
+      this.prisma.loyaltyProgram.findUnique({
+        where: { organizationId: location.organizationId },
         select: { enabled: true },
       }),
     ]);
@@ -156,6 +161,7 @@ export class PublicLocationsController {
       photos: photos.map((p) => ({ id: p.id, url: photoUrl(p.id) })),
       wishQuestions: wishQuestions(location),
       codeChannels: this.sms.available ? ['email', 'sms'] : ['email'],
+      loyaltyEnabled: loyalty?.enabled ?? false,
       categories: categories.map((c) => ({ id: c.id, name: c.name })),
       services: services.map((s) => {
         // Tasks 62 and 70: a specialist's own price and duration, else the service's.

@@ -129,6 +129,31 @@ export const en: Dict = {
     verifying: 'Confirming your address…',
     verified: 'Address confirmed. You can sign in now.',
     verifyFailed: 'The link is invalid or has already been used.',
+    /** B1/B2 (QA 30.11.2026): password reset and signing in with a code from the e-mail. */
+    forgotLink: 'Forgot your password?',
+    forgotTitle: 'Reset password',
+    forgotLead: "Enter your account's email. We will send a link to set a new password.",
+    forgotSend: 'Send link',
+    forgotSent:
+      'If there is an account with {email}, we sent it a link to set a new password. The link is valid for 1 hour.',
+    backToLogin: 'Back to sign in',
+    resetTitle: 'New password',
+    newPassword: 'New password',
+    repeatPassword: 'Repeat password',
+    passwordsDiffer: 'The passwords do not match.',
+    resetSave: 'Set password',
+    resetDone: 'Password changed. Sign in with the new password.',
+    resetInvalid: 'The link is invalid or has already been used. Ask for a new one.',
+    requestNewLink: 'Send a new link',
+    codeSignIn: 'Sign in with a code from email',
+    codeLead: 'We will send a one-time code to your email. No password needed.',
+    sendCode: 'Send code',
+    codeSent:
+      'If this address has access to the dashboard, we sent a code to {email}. It is valid for 10 minutes.',
+    code: 'Code from the email',
+    resendCode: 'Send the code again',
+    codeTooMany: 'Too many wrong codes. Send a new one.',
+    usePassword: 'Sign in with a password',
   },
   onboarding: {
     title: 'Your salon',
@@ -267,7 +292,8 @@ export const en: Dict = {
     tillUnclosedOpen: 'Show that day',
     tillOwn: 'your visits only',
     tillUnpaid: 'came, not paid: {n}',
-    tillLabel: "Till — the day's paid visits by payment method",
+    tillLabel:
+      "Till — the day's money (visits with products, vouchers sold) by payment method, as in “Close the till”",
     clientsNow: 'Clients see now',
     clientsNowToday: 'today for clients: {hours}',
     clientsNowClosedToday: 'today for clients: closed',
@@ -352,7 +378,8 @@ export const en: Dict = {
     markPaid: 'Paid',
     unmarkPaid: 'Undo payment (refund)',
     paid: 'Paid',
-    paidHint: 'A paid visit earns the client loyalty stamps or points.',
+    paidHint:
+      'A paid visit earns the client loyalty stamps or points — if it was booked in the app.',
     paymentMethod: 'Payment method',
     paymentMethodHint: 'How the client paid — for the report and the till total. You can skip it.',
     tip: 'Tip',
@@ -649,6 +676,14 @@ export const en: Dict = {
     allStars: 'All ratings',
     more: 'Show more',
     salonReply: 'Reply from the salon',
+    /** «Napisz tylko do salonu» (owner, 28.11.2026): who sees the review. */
+    shareWho: 'Who will see it?',
+    shareAll: 'Share with everyone',
+    shareSalon: 'Write only to the salon',
+    shareSalonHint:
+      "Only the salon's owner and manager will see this message. It will help us improve our service.",
+    /** A private review — under the client's own review and in the cabinet «Opinie». */
+    privateMark: 'Private message',
   },
   reviewsCabinet: {
     title: 'Client reviews',
@@ -707,6 +742,9 @@ export const en: Dict = {
     emptyUpcoming: 'You have no upcoming appointments.',
     emptyPast: 'Your past appointments will appear here.',
     bookAgain: 'Book again',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Rate',
+    rateLabel: 'Rate the visit: {service}, {date}',
     mySpecialists: 'Your specialists',
     bookWith: 'Book with {staff}',
     visitsCount: 'visits: {n}',
@@ -747,6 +785,7 @@ export const en: Dict = {
     add: '+ Add a product to this visit',
     addTitle: 'Salon products',
     reserve: 'I’ll pick it up at the visit',
+    alreadyReserved: 'Already waiting for you: {n} pcs',
     unavailable: 'out of stock right now',
     pickup: 'The product waits for you at the salon. You pay at the visit — no online payment.',
     offerTitle: 'Add something to your visit?',
@@ -819,6 +858,8 @@ export const en: Dict = {
     tierTop: 'The highest tier at this salon',
     empty:
       'No bonuses yet. When a salon you visit runs a loyalty program, your stamps and points appear here.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnly: 'Stamps and points are earned for visits booked in the app.',
     book: 'Book',
     programOff: 'The salon has switched the program off — your coupons are still valid.',
     readyStamps: 'You can already take “{reward}” — or keep collecting for a bigger reward.',
@@ -987,7 +1028,9 @@ export const en: Dict = {
   /** Task Q2: the "Install the app" row on a salon's booking page and "Finish your booking" in "My visits". */
   installBanner: {
     title: 'Install the app',
-    lead: 'Your visits and reminders at hand — no password.',
+    /** Owner's rule 30.11.2026: why the app — bonuses only while the salon's program is on. */
+    lead: 'Book in the app (booking history, quick rebooking and more)',
+    leadLoyalty: 'Collect points in the app (bonuses for visits, booking history and more)',
     install: 'Install',
     get: 'Get',
     close: 'Close',
@@ -1033,10 +1076,13 @@ export const en: Dict = {
     pickupOnly:
       'At the start the client picks up and pays at the salon — no online payments, no shipping.',
     summary: 'Shown to clients: {shown} of {all} products.',
-    empty: 'No products yet. Add the first one below or in “My shop” → “Stock”.',
+    empty:
+      'No products yet. Add the first one with “+ Add a product” at the top or in “My shop” → “Stock”.',
     pieces: '{n} pcs',
     inSalonShop: 'Show to clients on the salon page',
     inMarketplace: 'Also sell in the Shop (every client of the app)',
+    marketTabHint:
+      'The “Shop” tab of the client app shows only products with “Also sell in the Shop”.',
     marketNeedsSalonShop: 'To sell in the Shop, first show the product on the salon page.',
     marketNeedsCard:
       'To sell in the Shop, pick the product’s card from the catalogue — the same card for every salon selling it.',
@@ -1679,6 +1725,8 @@ export const en: Dict = {
     bonusNone: 'No rules — every visit earns the usual stamps or points.',
     bonusNothingExtra: 'Set a multiplier above 1 or extra points.',
     lead: 'You set the rules: what earns a client stamps or points and which rewards they can exchange them for. Program discounts are paid by the salon.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnlyHint: 'Only clients who book in the app collect points and stamps.',
     settings: 'Program settings',
     enabled: 'Program on',
     enabledHint: 'Clients collect stamps or points for paid visits.',
@@ -1848,6 +1896,7 @@ export const en: Dict = {
     wrongBarcode: '3 to 32 characters: digits, letters and “-”.',
     moreFields: 'More ▸',
     stockLeft: '{n} pcs left',
+    stockHeld: 'put aside for clients: {n}',
     sold30: 'Sold in 30 days: {n} pcs',
     lastsDays: 'lasts ~{days} days',
     stockNone: 'Out of stock',
@@ -1895,6 +1944,8 @@ export const en: Dict = {
     toHandTotal: 'Total: {amount} — paid at the visit',
     toHandGive: 'Hand over and charge',
     toHandCancel: 'Cancel the reservation',
+    toHandCancelAsk:
+      'Cancel the reservation of “{name}”? The product will no longer wait for the client.',
     toHandAfterCame: 'You can hand it over once the visit is marked “Came”.',
     toHandHanded: 'Handed over',
     searchClear: 'Clear',
@@ -2174,6 +2225,26 @@ export const en: Dict = {
     paymentsUnknown: 'Not given',
     paymentsHint:
       'Paid visits by the payment method marked with "Paid". "Not given" — visits without a method.',
+  },
+  shopOrders: {
+    title: 'Orders',
+    tabOpen: 'To hand over',
+    tabDone: 'Handed over and cancelled',
+    emptyOpen: 'Nothing is waiting to be handed over.',
+    emptyDone: 'Nothing was handed over or cancelled in the last 30 days.',
+    handOver: 'Hand over and add',
+    cancel: 'Cancel reservation',
+    openVisit: 'Open visit',
+    visit: '{date}, {time} · {staff}',
+    noClient: 'No client',
+    pickup: 'Ordered after the visit',
+    reserved: 'Waiting',
+    handed: 'Handed over',
+    cancelled: 'Cancelled',
+    expired: 'Not picked up',
+    headerLink: 'Orders to hand over: {count} ›',
+    headerLinkNone: 'Orders ›',
+    back: '← My shop',
   },
   shopIntegrations: {
     title: 'Integrations',

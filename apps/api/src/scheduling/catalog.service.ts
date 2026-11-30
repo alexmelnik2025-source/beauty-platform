@@ -4,6 +4,7 @@ import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import type {
   Language,
+  Locale,
   Prisma,
   Service,
   ServiceCategory,
@@ -494,14 +495,16 @@ export class CatalogService {
     locationId: string,
     input: CreateStaffInput,
   ): Promise<StaffResponse> {
-    await this.access.writable(m, locationId, 'manageTeam');
-    const { serviceIds: requested, ...fields } = input;
+    const location = await this.access.writable(m, locationId, 'manageTeam');
+    const { serviceIds: requested, languages, ...fields } = input;
     const serviceIds = [...new Set(requested)];
     await this.assertServicesInLocation(locationId, serviceIds);
     const staff = await this.prisma.$transaction(async (tx) => {
       const created = await tx.staffMember.create({
         data: {
           ...fields,
+          // QA 30.11 (B14): a new specialist speaks the salon's language unless told otherwise.
+          languages: languages ?? spokenLocale(location.defaultLocale),
           locationId,
           services: { create: serviceIds.map((serviceId) => ({ serviceId })) },
         },
@@ -699,4 +702,9 @@ export class CatalogService {
       tx,
     );
   }
+}
+
+/** The language clients are spoken to in for an interface locale; none for tr/sq (not listed). */
+function spokenLocale(locale: Locale): Language[] {
+  return (['pl', 'uk', 'ru', 'en'] as const).filter((l) => l === locale);
 }

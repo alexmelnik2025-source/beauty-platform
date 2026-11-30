@@ -34,6 +34,7 @@ const PAGES = [
   // Task 600: the shop pages added with Q3 / Q4 ("Mój sklep", "Integracje").
   'shop',
   'shop/stock',
+  'shop/orders',
   'shop/settings',
   'waitlist',
   'cancellation-guard',
@@ -185,6 +186,7 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
         'Dane salonu',
         'Produkty',
         'Magazyn',
+        'Zamówienia',
         'Ustawienia sklepu',
       ]);
       await menu.getByRole('link', { name: 'Marketing', exact: true }).click();

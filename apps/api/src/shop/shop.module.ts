@@ -10,7 +10,7 @@ import { ShopIntegrationsService } from './integrations/integrations.service';
 import { SecretBox } from './integrations/secret-box';
 import { ShopSyncScheduler } from './integrations/sync-scheduler';
 import { PublicShopController } from './public-shop.controller';
-import { VisitReservationsController } from './reservations.controller';
+import { ShopOrdersController, VisitReservationsController } from './reservations.controller';
 import { ReservationsService } from './reservations.service';
 import { ShopCatalogController } from './shop.controller';
 import { ShopService } from './shop.service';
@@ -24,6 +24,7 @@ import { ShopService } from './shop.service';
     ShopIntegrationsController,
     ShopFeedController,
     VisitReservationsController,
+    ShopOrdersController,
   ],
   providers: [
     ShopService,

@@ -207,6 +207,16 @@ export const productListSchema = responseSchema(
       .describe(
         'Task 461: pieces sold at the visits of the last 30 days, by product (for "Starczy na ~N dni"); products without sales are left out',
       ),
+    reserved: z
+      .array(
+        z.strictObject({
+          productId: z.string(),
+          quantity: z.number().int().describe('Pieces waiting for clients'),
+        }),
+      )
+      .describe(
+        'Pieces clients put aside for visits that still count (confirmed or came), by product — the same pieces the reservations keep from others; products with none are left out',
+      ),
   }),
 );
 

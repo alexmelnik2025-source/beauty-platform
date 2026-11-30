@@ -196,6 +196,8 @@ describe('products put aside for a visit (task Q3, part 4)', () => {
     expect(stock.body.products.find((p: { id: string }) => p.id === pomade.id).stockQuantity).toBe(
       2,
     );
+    // QA 30.11 (B10): the salon's product list says how many wait for clients.
+    expect(stock.body.reserved).toEqual([{ productId: pomade.id, quantity: 2 }]);
     const other = await book(12);
     const none = await ctx
       .http()
@@ -241,6 +243,13 @@ describe('products put aside for a visit (task Q3, part 4)', () => {
     expect(after.body.products.find((p: { id: string }) => p.id === pomade.id).stockQuantity).toBe(
       0,
     );
+    expect(after.body.reserved).toEqual([]);
+    // QA 30.11 (B5): what the client put aside and took is a sale, not "Na wizycie użyto".
+    const used = await ctx
+      .http()
+      .get(`/v1/public/appointments/${visit.token}/products/used`)
+      .expect(200);
+    expect(used.body.products).toEqual([]);
     const twice = await ctx
       .http()
       .post(`${base}/appointments/${visit.id}/reservations/${reservationId}/hand-over`)

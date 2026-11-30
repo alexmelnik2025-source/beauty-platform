@@ -69,6 +69,11 @@ export const clientAppointmentSchema = responseSchema(
         }),
       )
       .describe('Loyalty coupons used on this visit'),
+    canRate: z
+      .boolean()
+      .describe(
+        '«Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet',
+      ),
   }),
 );
 export type ClientAppointmentResponse = z.infer<typeof clientAppointmentSchema>;

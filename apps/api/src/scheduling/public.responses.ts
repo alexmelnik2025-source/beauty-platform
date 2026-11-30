@@ -57,6 +57,13 @@ export const publicLocationSchema = responseSchema(
         .describe(
           'Where the booking code can be sent: always email; sms when a gateway is connected',
         ),
+      loyaltyEnabled: z
+        .boolean()
+        .optional()
+        .describe(
+          'The salon’s loyalty program is on: visits booked in the client app earn stamps or ' +
+            'points (owner’s rule 30.11.2026). Always sent; optional only for older clients',
+        ),
       categories: z
         .array(z.strictObject({ id: z.string(), name: z.string() }))
         .describe('Price-list groups in display order; services without a category come last'),

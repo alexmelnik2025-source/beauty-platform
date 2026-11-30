@@ -45,6 +45,9 @@ const PAGES: [string, (s: AccessSession) => boolean][] = [
   // Task «Mój sklep» (28.11): the stock and the shop's settings left "Usługi" for the shop.
   ['shop/stock', (s) => can(s, 'manageShop')],
   ['shop/settings', (s) => can(s, 'manageShop')],
+  // The orders to hand over: whoever runs the shop or the front desk (the server shows each
+  // person only the visits they may see).
+  ['shop/orders', (s) => can(s, 'manageShop') || can(s, 'frontDesk')],
   ['shop', (s) => can(s, 'manageShop')],
   ['loyalty', (s) => can(s, 'manageSettings')],
   ['waitlist', isManager],

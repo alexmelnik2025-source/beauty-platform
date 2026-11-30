@@ -339,6 +339,14 @@ export const sq: Dict = {
     allStars: 'Të gjitha vlerësimet',
     more: 'Shfaq më shumë',
     salonReply: 'Përgjigjja e sallonit',
+    /** «Napisz tylko do salonu» (owner, 28.11.2026): who sees the review. */
+    shareWho: 'Kush do ta shohë?',
+    shareAll: 'Ndaje me të gjithë',
+    shareSalon: 'Shkruaj vetëm sallonit',
+    shareSalonHint:
+      'Këtë mesazh do ta shohin vetëm pronari dhe menaxheri i sallonit. Do të na ndihmojë të përmirësojmë shërbimin.',
+    /** A private review — under the client's own review and in the cabinet «Opinie». */
+    privateMark: 'Mesazh privat',
   },
   visits: {
     /** Task 416. */
@@ -370,6 +378,9 @@ export const sq: Dict = {
     emptyUpcoming: 'Nuk keni takime të ardhshme.',
     emptyPast: 'Takimet tuaja të kaluara do të shfaqen këtu.',
     bookAgain: 'Rezervo përsëri',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Vlerëso',
+    rateLabel: 'Vlerëso vizitën: {service}, {date}',
     mySpecialists: 'Specialistët tuaj',
     bookWith: 'Rezervo te {staff}',
     visitsCount: 'vizita: {n}',
@@ -410,6 +421,7 @@ export const sq: Dict = {
     add: '+ Shto një produkt në këtë vizitë',
     addTitle: 'Produktet e sallonit',
     reserve: 'Do ta marr gjatë vizitës',
+    alreadyReserved: 'Ju pret tashmë: {n} copë',
     unavailable: 'përkohësisht nuk ka',
     pickup: 'Produkti ju pret në sallon. Paguani gjatë vizitës — pa pagesë online.',
     offerTitle: 'Të shtoni diçka në vizitë?',
@@ -480,6 +492,8 @@ export const sq: Dict = {
     tierTop: 'Niveli më i lartë në këtë sallon',
     empty:
       'Ende nuk keni bonuse. Kur një sallon që vizitoni ka program besnikërie, vulat dhe pikët tuaja shfaqen këtu.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnly: 'Vulat dhe pikët fitohen për vizitat e rezervuara në aplikacion.',
     book: 'Rezervo',
     programOff: 'Salloni e ka çaktivizuar programin — kuponët tuaj janë ende të vlefshëm.',
     readyStamps:
@@ -566,7 +580,10 @@ export const sq: Dict = {
   /** Task Q2: the "Install the app" row on a salon's booking page and "Finish your booking" in "My visits". */
   installBanner: {
     title: 'Instalo aplikacionin',
-    lead: 'Vizitat dhe kujtesat gjithmonë me vete — pa fjalëkalim.',
+    /** Owner's rule 30.11.2026: why the app — bonuses only while the salon's program is on. */
+    lead: 'Rezervoni në aplikacion (historiku i rezervimeve, rezervim i shpejtë sërish dhe më shumë)',
+    leadLoyalty:
+      'Mblidhni pikë në aplikacion (bonuse për vizitat, historiku i rezervimeve dhe më shumë)',
     install: 'Instalo',
     get: 'Shkarko',
     close: 'Mbyll',

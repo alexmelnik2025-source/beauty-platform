@@ -142,6 +142,8 @@ async function completedVisit(
       startAt: past,
       endAt: new Date(past.getTime() + 30 * 60_000),
       blockedUntil: new Date(past.getTime() + 30 * 60_000),
+      // Owner's rule 30.11.2026: only a visit booked in the client app earns.
+      channel: 'app',
     },
   });
   const came = await ctx

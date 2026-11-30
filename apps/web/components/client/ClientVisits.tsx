@@ -437,6 +437,20 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
                     </span>
                   </span>
                 </Link>
+                {/* «Oceń»: a visit in «Historia» that can be reviewed and has none yet opens the
+                    visit's review form (the same one as from the "Jak było?" e-mail). */}
+                {scope === 'past' && a.canRate ? (
+                  <Link
+                    className="btn btn--small"
+                    href={`/${locale}/c/${a.id}#review`}
+                    aria-label={fill(t.visits.rateLabel, {
+                      service: a.service.name,
+                      date: formatDay(a.date, tag, { short: true }),
+                    })}
+                  >
+                    {t.visits.rate}
+                  </Link>
+                ) : null}
                 {again ? (
                   <Link className="btn btn--quiet btn--small" href={again}>
                     {t.visits.bookAgain}

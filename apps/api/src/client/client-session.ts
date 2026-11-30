@@ -13,6 +13,8 @@ export interface NewClientSession {
   person: Person;
   token: string;
   expiresAt: Date;
+  /** The email had no account yet: it was made with this sign-in ("Masz teraz konto"). */
+  created: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export async function createClientSession(
 ): Promise<NewClientSession> {
   const token = generateToken();
   const expiresAt = new Date(Date.now() + CLIENT_SESSION_DAYS * DAY_MS);
+  const known = await tx.person.findUnique({ where: { email: input.email }, select: { id: true } });
   const person = await tx.person.upsert({
     where: { email: input.email },
     create: { email: input.email, locale: input.locale ?? 'pl' },
@@ -45,7 +48,7 @@ export async function createClientSession(
       expiresAt,
     },
   });
-  return { person, token, expiresAt };
+  return { person, token, expiresAt, created: known === null };
 }
 
 export function setClientCookie(res: Response, token: string, expiresAt: Date, secure: boolean) {

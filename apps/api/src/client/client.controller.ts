@@ -229,7 +229,7 @@ export class ClientController {
       client.email,
       req.ip ?? null,
     );
-    return { appointment, manageToken, signedIn: true };
+    return { appointment, manageToken, signedIn: true, accountCreated: false };
   }
 
   @Get('loyalty')

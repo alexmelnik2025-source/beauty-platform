@@ -39,6 +39,7 @@ const visit: ClientAppointment = {
   wishQuestions: { mood: false, drinks: [], note: false },
   wishes: { mood: null, drink: null, note: null },
   coupons: [],
+  canRate: false,
   discountGrosze: 0,
   awaitingApproval: false,
   bookAgain: null,

@@ -19,6 +19,8 @@ import { instantToLocal } from '../scheduling/time';
 import { LIVE_VISIT, putAside } from './put-aside';
 import type {
   ReserveProductInput,
+  ShopOrdersQuery,
+  ShopOrdersResponse,
   UsedProductsResponse,
   VisitProductsResponse,
   VisitReservationsResponse,
@@ -463,6 +465,101 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       toHandGrosze: rows
         .filter((r) => r.status === 'reserved')
         .reduce((sum, r) => sum + r.quantity * r.unitPriceGrosze, 0),
+    };
+  }
+
+  /**
+   * Fix 3 (28.11.2026): "Mój sklep" → "Zamówienia" — every product put aside or ordered for a
+   * visit at the location, in one list, with the same rules as "Do wydania klientowi": the member
+   * sees the rows of the visits they may see (a specialist without "viewAllAppointments" — their
+   * own), and hands over or cancels where they may change the visit. One query for the rows.
+   */
+  async forLocation(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    query: ShopOrdersQuery,
+  ): Promise<ShopOrdersResponse> {
+    const scope = await this.appointments.visitScope(m, userId, locationId);
+    const location = await this.prisma.location.findUniqueOrThrow({
+      where: { id: locationId },
+      select: { currency: true, timezone: true },
+    });
+    const visits: Prisma.AppointmentWhereInput = scope.staffIds
+      ? { staffId: { in: scope.staffIds } }
+      : {};
+    // Waiting = still holding pieces (a cancelled visit frees them by itself, see LIVE_VISIT).
+    const openWhere: Prisma.ProductReservationWhereInput = {
+      locationId,
+      status: 'reserved',
+      appointment: { ...LIVE_VISIT, ...visits },
+    };
+    const where: Prisma.ProductReservationWhereInput =
+      query.status === 'open'
+        ? openWhere
+        : {
+            locationId,
+            status: { in: ['handed', 'cancelled', 'expired'] },
+            updatedAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60_000) },
+            appointment: { status: { not: 'expired' }, ...visits },
+          };
+    const contacts = m.permissions.viewClientContacts;
+    const [rows, openCount] = await Promise.all([
+      this.prisma.productReservation.findMany({
+        where,
+        include: {
+          product: { select: { active: true } },
+          appointment: {
+            select: {
+              startAt: true,
+              status: true,
+              staffId: true,
+              staff: { select: { displayName: true } },
+              customer: { select: { name: true, phone: true } },
+            },
+          },
+        },
+        orderBy:
+          query.status === 'open'
+            ? [{ appointment: { startAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }]
+            : [{ updatedAt: 'desc' }, { id: 'desc' }],
+        ...(query.status === 'done' ? { take: 200 } : {}),
+      }),
+      this.prisma.productReservation.count({ where: openWhere }),
+    ]);
+    return {
+      currency: location.currency,
+      openCount,
+      orders: rows.map((r) => {
+        const visit = r.appointment;
+        const local = instantToLocal(visit.startAt.getTime(), location.timezone);
+        const waiting = r.status === 'reserved';
+        const mayChange = scope.mayChange(visit.staffId);
+        return {
+          id: r.id,
+          appointmentId: r.appointmentId,
+          visitStart: visit.startAt.toISOString(),
+          visitDate: local.date,
+          visitTime: local.time,
+          visitStatus: visit.status,
+          clientName: visit.customer?.name ?? null,
+          clientPhone: contacts ? (visit.customer?.phone ?? null) : null,
+          staffName: visit.staff.displayName,
+          productId: r.productId,
+          name: r.name,
+          quantity: r.quantity,
+          unitPriceGrosze: r.unitPriceGrosze,
+          totalGrosze: r.quantity * r.unitPriceGrosze,
+          status: r.status,
+          afterVisitPickup: r.afterVisitPickup,
+          createdAt: r.createdAt.toISOString(),
+          updatedAt: r.updatedAt.toISOString(),
+          // The rule of handOver → addSale: may change the visit, marked "came", product still on the list.
+          canHandOver:
+            waiting && mayChange && visit.status === 'completed' && r.product?.active === true,
+          canCancel: waiting && mayChange,
+        };
+      }),
     };
   }
 

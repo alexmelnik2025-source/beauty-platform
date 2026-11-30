@@ -1792,6 +1792,9 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await shot(ola, '180e-booking-signed-in-no-code');
   await ola.getByRole('button', { name: 'Potwierdź wizytę' }).click();
   await expect(ola.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
+  // QA 30.11 (B11): Ola has had her account since the first booking — not "new" again.
+  await expect(ola.getByTestId('account-ready')).toContainText('Wszystkie moje wizyty');
+  await expect(ola.getByTestId('account-ready')).not.toContainText('Masz teraz konto');
   await shot(ola, '180e-a-booking-signed-in-done');
   await ola.goto(`/pl/c`);
   await expect(ola.getByRole('link', { name: /Strzyżenie męskie/ })).toHaveCount(2);
@@ -1830,6 +1833,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await shot(piotr, '29-client-sms-code');
   await piotr.getByRole('button', { name: 'Potwierdź wizytę' }).click();
   await expect(piotr.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
+  // Owner's rule 30.11.2026: one quiet line about the app (no loyalty program in this salon).
+  await expect(piotr.getByTestId('done-app-nudge')).toHaveText(
+    'Rezerwuj w aplikacji (historia rezerwacji, szybka ponowna rezerwacja i więcej)',
+  );
   // Details of the visit still come by email; the code did not.
   await waitForEmail(CLIENT3, /Wizyta potwierdzona/);
   expect((await listTo(CLIENT3)).some((m) => /Kod potwierdzenia/.test(m.Subject))).toBe(false);
