@@ -24,6 +24,7 @@ export default function robots(): MetadataRoute.Robots {
         '/*/u/',
         '/*/invite/',
         '/*/login',
+        '/*/reset-password',
         '/s/',
       ],
     },
