@@ -933,6 +933,11 @@ model Appointment {
   channel             String?           @db.VarChar(40)
   /// Task Q2: the specialist whose QR code was scanned (channel "qr"); null for the salon's code.
   channelStaffId      String?           @map("channel_staff_id") @db.Uuid
+  /// Owner's rule 30.11.2026: the only visits that earn loyalty. Set by the server alone, when a
+  /// client signed in to the client app (a "mobile" client session) confirms the booking, or when
+  /// the waiting list books for an entry joined from the app. Never taken from a request field
+  /// (unlike `channel`, which the client sends and is only for "Skąd przyszli"). A move keeps it.
+  bookedInApp         Boolean           @default(false) @map("booked_in_app")
   createdByUserId     String?           @map("created_by_user_id") @db.Uuid
   version             Int               @default(1)
   createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1389,6 +1394,9 @@ model WaitlistEntry {
   offerTokenHash     String?        @unique @map("offer_token_hash")
   /// Task Q8: book the first free time automatically (signed-in client with a phone), no offer.
   autoBook           Boolean        @default(false) @map("auto_book")
+  /// Owner's rule 30.11.2026: joined by a client signed in to the client app (a "mobile" client
+  /// session). The visit the waiting list books for this entry earns loyalty (`bookedInApp`).
+  bookedInApp        Boolean        @default(false) @map("booked_in_app")
 
   location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
   service  Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)

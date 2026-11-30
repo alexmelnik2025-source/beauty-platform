@@ -14,8 +14,11 @@ import {
 
 /**
  * Owner's rule (30.11.2026): loyalty stamps and points are earned only for a visit booked in the
- * client app (channel "app"). A visit booked on the booking page — by a link, a QR code, the
- * salon's own site, signed in or not — or written down by the salon earns nothing.
+ * client app by a signed-in client — confirmed at `POST /v1/client/holds/:id/confirm` with a
+ * client app session (clientType "mobile", Bearer token). The server records it on the visit
+ * (`bookedInApp`); nothing the anonymous client sends (such as the hold's channel "app") counts.
+ * The booking page — by a link, a QR code, the salon's own site, with the email code or signed in
+ * to the website — or a visit written down by the salon earns nothing.
  */
 
 const TZ = 'Europe/Warsaw';
@@ -149,8 +152,8 @@ async function bookWithCode(extra: Record<string, unknown>): Promise<string> {
   return h.holdId;
 }
 
-/** Books online signed in as the client (no code), as on the website at /pl/c. */
-async function bookSignedIn(extra: Record<string, unknown>): Promise<string> {
+/** Signs in to "Moje wizyty": the website (cookie) or the client app (Bearer token). */
+async function signIn(clientType: 'web' | 'mobile'): Promise<Record<string, string>> {
   await ctx
     .http()
     .post('/v1/client/auth/code')
@@ -159,16 +162,25 @@ async function bookSignedIn(extra: Record<string, unknown>): Promise<string> {
   const session = await ctx
     .http()
     .post('/v1/client/auth/verify')
-    .send({ email: CLIENT.email, code: lastCode(CLIENT.email), clientType: 'web' })
+    .send({ email: CLIENT.email, code: lastCode(CLIENT.email), clientType })
     .expect(200);
+  if (clientType === 'mobile') return { Authorization: `Bearer ${session.body.token}` };
   // clientType "web": the session is an httpOnly cookie, as in the browser.
   const cookie = ([] as string[]).concat(session.headers['set-cookie'] ?? []);
   expect(cookie.length).toBeGreaterThan(0);
+  return { Cookie: cookie.map((c) => c.split(';')[0]).join('; ') };
+}
+
+/** Books online signed in as the client (no code), sending `extra` (the channel) with the hold. */
+async function bookSignedIn(
+  auth: Record<string, string>,
+  extra: Record<string, unknown>,
+): Promise<string> {
   const h = await holdAt(extra);
   await ctx
     .http()
     .post(`/v1/client/holds/${h.holdId}/confirm`)
-    .set('Cookie', cookie.map((c) => c.split(';')[0]).join('; '))
+    .set(auth)
     .send({
       holdToken: h.holdToken,
       name: CLIENT.name,
@@ -217,11 +229,11 @@ const earned = async () =>
   )._sum.points ?? 0;
 
 describe('loyalty only for visits booked in the client app (owner 30.11.2026)', () => {
-  it('only the channel "app" earns', () => {
-    expect(earnsLoyalty('app')).toBe(true);
-    for (const channel of ['web', 'qr', 'embed', 'catalogue', 'instagram', null, undefined]) {
-      expect(earnsLoyalty(channel)).toBe(false);
-    }
+  it('only a visit the server marked as booked in the app earns', () => {
+    expect(earnsLoyalty({ bookedInApp: true })).toBe(true);
+    expect(earnsLoyalty({ bookedInApp: false })).toBe(false);
+    expect(earnsLoyalty(null)).toBe(false);
+    expect(earnsLoyalty(undefined)).toBe(false);
   });
 
   it('the salon page says whether the program is on (for the app line on the booking page)', async () => {
@@ -235,19 +247,55 @@ describe('loyalty only for visits booked in the client app (owner 30.11.2026)', 
     expect(off.body.loyaltyEnabled).toBe(false);
   });
 
-  it('a visit booked in the app earns; refund takes it back as before', async () => {
-    const id = await bookWithCode({ channel: 'app' });
+  it('a visit confirmed by a client signed in to the app earns; refund takes it back as before', async () => {
+    const app = await signIn('mobile');
+    const id = await bookSignedIn(app, { channel: 'app' });
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    expect(visit).toMatchObject({ bookedInApp: true, channel: 'app' });
     expect(await cameAndPaid(id)).toBe(8);
     expect(await earned()).toBe(8);
-    const visit = await ctx.http().get(`${base}/appointments/${id}`).set(owner.auth).expect(200);
+    const detail = await ctx.http().get(`${base}/appointments/${id}`).set(owner.auth).expect(200);
     await ctx
       .http()
       .post(`${base}/appointments/${id}/payment`)
       .set(owner.auth)
-      .send({ version: visit.body.version, paid: false })
+      .send({ version: detail.body.version, paid: false })
       .expect(200);
     const account = await ctx.prisma.loyaltyAccount.findFirstOrThrow();
     expect(account.balance).toBe(0);
+  });
+
+  it('the app session decides, not the channel the client sends', async () => {
+    const app = await signIn('mobile');
+    const id = await bookSignedIn(app, {});
+    // The channel stays as sent (for "Skąd przyszli"), the visit still earns.
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    expect(visit).toMatchObject({ bookedInApp: true, channel: null });
+    expect(await cameAndPaid(id)).toBe(8);
+  });
+
+  it('a hold sent with channel "app" (or bookedInApp) and confirmed with the email code earns nothing', async () => {
+    const id = await bookWithCode({ channel: 'app', bookedInApp: true });
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    // "app" is kept only as the marketing channel of "Skąd przyszli".
+    expect(visit).toMatchObject({ bookedInApp: false, channel: 'app' });
+    expect(await cameAndPaid(id)).toBe(0);
+    expect(await earned()).toBe(0);
+  });
+
+  it('the code step with "sign me in" (a website session) earns nothing either', async () => {
+    const h = await holdAt({ channel: 'app' });
+    await ctx
+      .http()
+      .post(`/v1/public/holds/${h.holdId}/code`)
+      .send({ holdToken: h.holdToken, ...CLIENT })
+      .expect(202);
+    await ctx
+      .http()
+      .post(`/v1/public/holds/${h.holdId}/confirm`)
+      .send({ holdToken: h.holdToken, code: lastCode(CLIENT.email), signIn: true })
+      .expect(200);
+    expect(await cameAndPaid(h.holdId)).toBe(0);
   });
 
   it('a visit booked on the booking page (link, QR, salon site, unknown) earns nothing', async () => {
@@ -259,10 +307,44 @@ describe('loyalty only for visits booked in the client app (owner 30.11.2026)', 
     expect(await ctx.prisma.loyaltyTransaction.count()).toBe(0);
   });
 
-  it('signing in on the website does not count: a web booking of a signed-in client earns nothing', async () => {
-    const id = await bookSignedIn({ channel: 'web' });
+  it('signing in on the website does not count, even with channel "app" or its token as Bearer', async () => {
+    const web = await signIn('web');
+    for (const extra of [{ channel: 'web' }, { channel: 'app' }]) {
+      const id = await bookSignedIn(web, extra);
+      expect(await cameAndPaid(id)).toBe(0);
+    }
+    // The website's session token sent like the app does: still a website session.
+    const token = web.Cookie!.split('=').slice(1).join('=');
+    const id = await bookSignedIn(
+      { Authorization: `Bearer ${decodeURIComponent(token)}` },
+      {
+        channel: 'app',
+      },
+    );
     expect(await cameAndPaid(id)).toBe(0);
     expect(await earned()).toBe(0);
+  });
+
+  it('moving a visit keeps how it was booked', async () => {
+    const app = await signIn('mobile');
+    const inApp = await bookSignedIn(app, { channel: 'app' });
+    const byCode = await bookWithCode({ channel: 'app' });
+    for (const id of [inApp, byCode]) {
+      await ctx
+        .http()
+        .post(`/v1/client/appointments/${id}/reschedule`)
+        .set(app)
+        .send({ start: new Date(zonedToInstant(day, hour++ * 60, TZ)).toISOString() })
+        .expect(200);
+    }
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: inApp } })).toMatchObject({
+      bookedInApp: true,
+    });
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: byCode } })).toMatchObject(
+      { bookedInApp: false },
+    );
+    expect(await cameAndPaid(inApp)).toBe(8);
+    expect(await cameAndPaid(byCode)).toBe(0);
   });
 
   it('a visit the salon writes down earns nothing', async () => {

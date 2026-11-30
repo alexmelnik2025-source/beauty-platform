@@ -67,7 +67,13 @@ export class ClientWaitlistController {
     @Param('slug') slug: string,
     @Body(new ZodValidationPipe(clientJoinWaitlistSchema)) body: ClientJoinWaitlistInput,
   ): Promise<WaitlistJoinedResponse> {
-    return this.waitlist.joinAsClient(client.email, slug, body, req.ip ?? 'unknown');
+    return this.waitlist.joinAsClient(
+      client.email,
+      slug,
+      body,
+      req.ip ?? 'unknown',
+      client.clientType === 'mobile',
+    );
   }
 
   @Post(':id/cancel')

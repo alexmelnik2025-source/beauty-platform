@@ -6,6 +6,7 @@ import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type {
   AppointmentStatus,
+  ClientType,
   Locale,
   LoyaltyCoupon,
   Person,
@@ -56,6 +57,12 @@ export interface ClientAuth {
   personId: string;
   sessionId: string;
   email: string;
+  /**
+   * How this session was opened: "mobile" by the client app (token in the body, sent as a Bearer
+   * header), "web" by the website (httpOnly cookie). Only "mobile" sessions book visits that earn
+   * loyalty (owner's rule 30.11.2026).
+   */
+  clientType: ClientType;
 }
 
 const include = {
@@ -166,7 +173,12 @@ export class ClientService {
         data: { lastUsedAt: new Date() },
       });
     }
-    return { personId: session.personId, sessionId: session.id, email: session.person.email };
+    return {
+      personId: session.personId,
+      sessionId: session.id,
+      email: session.person.email,
+      clientType: session.clientType,
+    };
   }
 
   async signOut(auth: ClientAuth): Promise<void> {
