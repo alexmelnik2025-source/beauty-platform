@@ -30,7 +30,7 @@ function split(url: string): { path: string[]; query: URLSearchParams } | null {
   const match = /^([a-z][a-z0-9+.-]*):\/\/([^?#]*)(\?[^#]*)?/i.exec(url.trim());
   if (!match) return null;
   const scheme = match[1]?.toLowerCase();
-  const path = (match[2] ?? '').replace(/\/$/, '').split('/');
+  const path = (match[2] ?? '').replace(/\/+$/, '').split('/');
   if (scheme === 'http' || scheme === 'https') {
     const host = path.shift();
     if (!host) return null;
