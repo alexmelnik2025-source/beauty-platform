@@ -200,9 +200,23 @@ test('a visit recovers from a stalled list, broken thumbnail and lost delete res
     r.fulfill({ json: { items: [visit] } }),
   );
   await page.route(visitUrl, (r) => r.fulfill({ json: visit }));
+  // One reserved product makes "Produkty do odbioru" visible once its read has finished.
+  const reservation = {
+    id: 'reserved',
+    name: 'Szampon',
+    quantity: 1,
+    totalGrosze: 3500,
+    status: 'reserved',
+  };
   await page.route(visitUrl + '/products', (r) =>
     r.fulfill({
-      json: { currency: 'PLN', canChange: false, available: [], reservations: [], totalGrosze: 0 },
+      json: {
+        currency: 'PLN',
+        canChange: false,
+        available: [],
+        reservations: [reservation],
+        totalGrosze: 3500,
+      },
     }),
   );
   await page.route(visitUrl + '/review', (r) =>
@@ -237,6 +251,11 @@ test('a visit recovers from a stalled list, broken thumbnail and lost delete res
   const retry = photos.getByRole('button', { name: pl.retry });
   try {
     await expect.poll(() => reads).toBe(1);
+    // Jump past the 30 s network timeout only once the visit's other reads have answered,
+    // so that only the stalled photo list times out.
+    await expect(page.getByRole('region', { name: pl.visitProducts.title })).toContainText(
+      reservation.name,
+    );
     await page.clock.fastForward(31_000);
     await expect(photos.getByRole('alert')).toHaveText(pl.error.network);
     await retry.click();
