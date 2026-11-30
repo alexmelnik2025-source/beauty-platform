@@ -651,6 +651,14 @@ export const pl = {
     allStars: 'Wszystkie oceny',
     more: 'Pokaż więcej',
     salonReply: 'Odpowiedź salonu',
+    /** «Napisz tylko do salonu» (owner, 28.11.2026): who sees the review. */
+    shareWho: 'Kto zobaczy opinię?',
+    shareAll: 'Udostępnij wszystkim',
+    shareSalon: 'Napisz tylko do salonu',
+    shareSalonHint:
+      'Tę wiadomość zobaczy tylko właściciel i menedżer salonu. Pomoże nam poprawić obsługę.',
+    /** A private review — under the client's own review and in the cabinet «Opinie». */
+    privateMark: 'Prywatna wiadomość',
   },
   reviewsCabinet: {
     title: 'Opinie klientów',

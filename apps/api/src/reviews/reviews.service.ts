@@ -8,7 +8,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { csvCell } from '../booking/customers-export';
 import { instantToLocal } from '../scheduling/time';
-import { PUBLIC_REVIEW_WHERE, visitTookPlace } from './took-place';
+import { PUBLIC_REVIEW_WHERE, seesPrivateReviews, visitTookPlace } from './took-place';
 import type {
   PublicReviewsResponse,
   ReviewSettingsResponse,
@@ -184,6 +184,8 @@ export class ReviewsService {
     const visible: Prisma.VisitReviewWhereInput = {
       locationId,
       ...(m.role === 'staff' && !m.permissions.viewAllAppointments ? { staff: { userId } } : {}),
+      // «Prywatna wiadomość»: only owners and managers.
+      ...(seesPrivateReviews(m) ? {} : { private: false }),
     };
     const ofStaff: Prisma.VisitReviewWhereInput = query.staffId
       ? { ...visible, staffId: query.staffId }
@@ -582,7 +584,11 @@ export class ReviewsService {
         'This visit cannot be reviewed (the salon does not collect reviews, the visit has not taken place or it was more than 30 days ago)',
       );
     }
-    const data = { rating: input.rating, text: input.text ?? null };
+    const data = {
+      rating: input.rating,
+      text: input.text ?? null,
+      ...(input.private === undefined ? {} : { private: input.private }),
+    };
     const review = await this.prisma.visitReview.upsert({
       where: { appointmentId: visit.id },
       create: {
@@ -610,6 +616,7 @@ function toVisitReview(until: Date | null, review: VisitReview | null): VisitRev
       ? {
           rating: review.rating,
           text: review.text,
+          ...(review.private ? { private: true as const } : {}),
           reply: review.reply,
           repliedAt: review.repliedAt?.toISOString() ?? null,
           createdAt: review.createdAt.toISOString(),
@@ -633,6 +640,7 @@ function toSalonReview(r: SalonReviewRow): SalonReviewResponse {
     visitStartAt: r.appointment.startAt.toISOString(),
     customerId: named?.id ?? null,
     customerName: named?.name ?? null,
+    ...(r.private ? { private: true as const } : {}),
     reply: r.reply,
     repliedAt: r.repliedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),

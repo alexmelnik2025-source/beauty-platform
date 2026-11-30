@@ -2253,6 +2253,15 @@ na potwierdzenie (salonu)». Скриншоты 161c–161d в том же e2e.
 - Тесты: `apps/api/test/reviews.spec.ts`, `review-request.spec.ts`; e2e — `apps/web/e2e/reviews.spec.ts`
   (скриншоты 165b-1…5: форма по ссылке, отправленный отзыв, отзывы на странице записи, «Opinie» в кабинете,
   отзыв в клиентском приложении).
+- «Napisz tylko do salonu» (одобрено владельцем 28.11.2026): в форме отзыва (`VisitReviewForm` — по ссылке из письма и в
+  «Moje wizyty») выбор «Udostępnij wszystkim» (по умолчанию) / «Napisz tylko do salonu»; при втором под выбором —
+  «Tę wiadomość zobaczy tylko właściciel i menedżer salonu. Pomoże nam poprawić obsługę.». API: `private: boolean` в
+  `PUT …/review` (не передано — не меняется), в ответе `review.private: true` только у личного отзыва; колонка
+  `visit_review.is_private`. Личный отзыв не попадает на страницу салона, в оценки мастеров, в каталог салонов
+  (`PUBLIC_REVIEW_WHERE`); в кабинете «Opinie» (и в бизнес-приложении) его видят и считают только владелец и менеджер
+  (`seesPrivateReviews`) — с пометкой «🔒 Prywatna wiadomość»; Specjalista, Specjalista Pro и Recepcja его не видят, в
+  их «Oceny» в отчёте и в карточке клиента он не входит. Тест `apps/api/test/reviews.spec.ts`, e2e `private-review`
+  (скриншоты `private-review-form`, `-sent`, `-owner`, `-staff`).
 
 ## «Pora na kolejną wizytę» (задача 165c)
 

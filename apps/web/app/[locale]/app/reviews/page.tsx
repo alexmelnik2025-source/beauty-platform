@@ -243,6 +243,9 @@ export default function ReviewsPage() {
                       <span className="review-head">
                         <Stars value={r.rating} />
                         <strong>{r.customerName ?? t.reviewsCabinet.anonymous}</strong>
+                        {r.private ? (
+                          <span className="chip">🔒 {t.reviews.privateMark}</span>
+                        ) : null}
                       </span>
                       <span className="small muted">
                         {r.staffName} · {r.serviceName} ·{' '}

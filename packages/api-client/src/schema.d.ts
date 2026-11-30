@@ -3214,7 +3214,7 @@ export interface paths {
         };
         /**
          * Reviews of the location, newest first (20 per page)
-         * @description With the client’s name. Staff without “all appointments” see only reviews of their own visits.
+         * @description With the client’s name. Staff without “all appointments” see only reviews of their own visits. Private reviews («Prywatna wiadomość», `private: true`) are listed and counted for owners and managers only.
          */
         get: operations["ReviewsController_list"];
         put?: never;
@@ -7879,6 +7879,11 @@ export interface components {
             customerId: string | null;
             /** @description null after the client was anonymised */
             customerName: string | null;
+            /**
+             * @description «Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise
+             * @enum {boolean}
+             */
+            private?: true;
             /** @description The salon’s public answer; null without one */
             reply: string | null;
             repliedAt: string | null;
@@ -7922,6 +7927,11 @@ export interface components {
                 customerId: string | null;
                 /** @description null after the client was anonymised */
                 customerName: string | null;
+                /**
+                 * @description «Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise
+                 * @enum {boolean}
+                 */
+                private?: true;
                 /** @description The salon’s public answer; null without one */
                 reply: string | null;
                 repliedAt: string | null;
@@ -8667,6 +8677,11 @@ export interface components {
             review: {
                 rating: number;
                 text: string | null;
+                /**
+                 * @description «Napisz tylko do salonu»: true when only the salon’s owner and managers see it; left out for a shared review
+                 * @enum {boolean}
+                 */
+                private?: true;
                 /** @description The salon’s public answer; null without one */
                 reply: string | null;
                 repliedAt: string | null;
@@ -13943,6 +13958,8 @@ export interface operations {
                     rating: number;
                     /** @description Optional words; an empty text removes them */
                     text?: string | null;
+                    /** @description «Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review) */
+                    private?: boolean;
                 };
             };
         };
@@ -14563,6 +14580,8 @@ export interface operations {
                     rating: number;
                     /** @description Optional words; an empty text removes them */
                     text?: string | null;
+                    /** @description «Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review) */
+                    private?: boolean;
                 };
             };
         };

@@ -122,7 +122,7 @@ export class ReviewsController {
   @ApiOperation({
     summary: 'Reviews of the location, newest first (20 per page)',
     description:
-      'With the client’s name. Staff without “all appointments” see only reviews of their own visits.',
+      'With the client’s name. Staff without “all appointments” see only reviews of their own visits. Private reviews («Prywatna wiadomość», `private: true`) are listed and counted for owners and managers only.',
   })
   @ApiQuery({
     name: 'serviceId',

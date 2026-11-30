@@ -656,6 +656,14 @@ export const ru: Dict = {
     allStars: 'Все оценки',
     more: 'Показать ещё',
     salonReply: 'Ответ салона',
+    /** «Napisz tylko do salonu» (owner, 28.11.2026): who sees the review. */
+    shareWho: 'Кто увидит отзыв?',
+    shareAll: 'Поделиться со всеми',
+    shareSalon: 'Написать только салону',
+    shareSalonHint:
+      'Это сообщение увидят только владелец и администратор салона. Оно поможет улучшить обслуживание.',
+    /** A private review — under the client's own review and in the cabinet «Opinie». */
+    privateMark: 'Личное сообщение',
   },
   reviewsCabinet: {
     title: 'Отзывы клиентов',
