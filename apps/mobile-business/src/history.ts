@@ -35,6 +35,25 @@ export function historyTitle(entry: HistoryEntry, t: Dictionary): string {
   return entry.entityName ? `${action}: ${entry.entityName}` : action;
 }
 
+export function historyFormatters(locale: DayLocale, timeZone: string) {
+  return {
+    timestamp: new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+      timeZone,
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    day: new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+      timeZone: 'UTC',
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    }),
+  };
+}
+
 /**
  * "Aleksander · 5 lis 2026, 14:05 · dzień: pt., 7 lis" — who, when (in the salon's time zone)
  * and, for a schedule change, which day it is about.
@@ -44,26 +63,15 @@ export function historyLine(
   t: Dictionary,
   locale: DayLocale,
   timeZone: string,
+  formatters = historyFormatters(locale, timeZone),
 ): string {
-  const when = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-    timeZone,
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(entry.at));
+  const when = formatters.timestamp.format(new Date(entry.at));
   const parts = [entry.actor?.name ?? t.history.system, when];
-  if (entry.date) parts.push(fill(t.history.day, { date: dayText(entry.date, locale) }));
+  if (entry.date) parts.push(fill(t.history.day, { date: dayText(entry.date, formatters.day) }));
   return parts.join(' · ');
 }
 
-function dayText(date: string, locale: DayLocale): string {
+function dayText(date: string, formatter: Intl.DateTimeFormat): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-    timeZone: 'UTC',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+  return formatter.format(new Date(Date.UTC(y, m - 1, d, 12)));
 }

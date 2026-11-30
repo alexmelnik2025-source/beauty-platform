@@ -1,8 +1,14 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import type { AuditLog, BusinessApi, Locale } from '../api';
 import { errorText } from '../errors';
-import { appendPage, historyLine, historyTitle, type HistoryEntry } from '../history';
+import {
+  appendPage,
+  historyFormatters,
+  historyLine,
+  historyTitle,
+  type HistoryEntry,
+} from '../history';
 import type { Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Heading } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
@@ -128,14 +134,16 @@ const HistoryRow = memo(function HistoryRow({
   t,
   locale,
   timeZone,
+  formatters,
 }: {
   entry: HistoryEntry;
   t: Dictionary;
   locale: Locale;
   timeZone: string;
+  formatters: ReturnType<typeof historyFormatters>;
 }) {
   const title = historyTitle(entry, t);
-  const detail = historyLine(entry, t, locale, timeZone);
+  const detail = historyLine(entry, t, locale, timeZone, formatters);
   return (
     <View accessible role="listitem" accessibilityLabel={`${title}. ${detail}`} style={styles.row}>
       <Text aria-hidden style={styles.title}>
@@ -214,11 +222,12 @@ export function HistoryScreen(props: {
   }, [load]);
 
   const { locale, timeZone } = props;
+  const formatters = useMemo(() => historyFormatters(locale, timeZone), [locale, timeZone]);
   const renderItem = useCallback(
     ({ item }: { item: HistoryEntry }) => (
-      <HistoryRow entry={item} t={t} locale={locale} timeZone={timeZone} />
+      <HistoryRow entry={item} t={t} locale={locale} timeZone={timeZone} formatters={formatters} />
     ),
-    [t, locale, timeZone],
+    [t, locale, timeZone, formatters],
   );
 
   // Android's back button closes the screen instead of the app.
@@ -229,6 +238,13 @@ export function HistoryScreen(props: {
     });
     return () => sub.remove();
   }, [onBack]);
+
+  const retry = failure ? (
+    <>
+      <ErrorText>{errorText(failure, t)}</ErrorText>
+      <Button kind="secondary" label={t.day.refresh} onPress={() => void load(page ?? undefined)} />
+    </>
+  ) : null;
 
   return (
     <FlatList
@@ -242,16 +258,7 @@ export function HistoryScreen(props: {
           <Button kind="link" label={h.back} onPress={onBack} />
           <Heading>{h.title}</Heading>
           {page?.items.length ? <Text style={styles.muted}>{h.hint}</Text> : null}
-          {failure ? (
-            <>
-              <ErrorText>{errorText(failure, t)}</ErrorText>
-              <Button
-                kind="secondary"
-                label={t.day.refresh}
-                onPress={() => void load(page ?? undefined)}
-              />
-            </>
-          ) : null}
+          {!page && retry}
         </View>
       }
       ListEmptyComponent={
@@ -262,7 +269,9 @@ export function HistoryScreen(props: {
         ) : undefined
       }
       ListFooterComponent={
-        busy && page ? (
+        page && retry ? (
+          retry
+        ) : busy && page ? (
           <LoadingSkeleton label={t.loading} />
         ) : page?.next && !failure ? (
           <Button kind="secondary" label={h.more} onPress={() => void load(page)} />

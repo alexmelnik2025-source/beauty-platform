@@ -25,7 +25,7 @@ import {
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
-import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
+import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 const ruleFields = new Map<string, GuardProblem>([
   ['maxChanges', 'changes'],
   ['windowHours', 'windowDays'],
@@ -93,7 +93,11 @@ export function GuardScreen(props: {
       setSettings(s);
       setMarked(list);
     } catch (e) {
-      if (!signal.aborted) setError(errorText(e, t));
+      if (!signal.aborted) {
+        setSettings(null);
+        setMarked(null);
+        setError(errorText(e, t));
+      }
     }
   }, [api, salon, t, lifetime]);
 
@@ -156,7 +160,10 @@ export function GuardScreen(props: {
   }
 
   async function saveSettings(next: CancellationGuard, signal: AbortSignal) {
-    const saved = await api.saveGuardSettings(salon.orgId, salon.locationId, next);
+    const saved = await withNetworkTimeout(
+      api.saveGuardSettings(salon.orgId, salon.locationId, next),
+      signal,
+    );
     settingsCache.set(salon, saved);
     if (!signal.aborted) setSettings(saved);
   }
@@ -199,8 +206,11 @@ export function GuardScreen(props: {
   }
 
   function release(customerId: string, note: string, clearNote: () => void) {
-    void run(async () => {
-      await api.releaseGuard(salon.orgId, salon.locationId, customerId, note);
+    void run(async (signal) => {
+      await withNetworkTimeout(
+        api.releaseGuard(salon.orgId, salon.locationId, customerId, note),
+        signal,
+      );
       clearNote();
       setReleaseId(null);
     }, g.released);
@@ -413,6 +423,7 @@ export function GuardScreen(props: {
             <ReleaseForm
               draftKey={`${draftKey}.client.${client.customerId}.note`}
               label={fill(g.releaseOne, { name: client.name })}
+              tooLong={t.messages.badText}
               g={g}
               busy={busy}
               onRelease={(note, clearNote) => release(client.customerId, note, clearNote)}
@@ -434,6 +445,7 @@ export function GuardScreen(props: {
 }
 
 function ReleaseForm(props: {
+  tooLong: string;
   draftKey: string;
   label: string;
   g: Dictionary['guard'];
@@ -443,20 +455,32 @@ function ReleaseForm(props: {
 }) {
   const { g, busy } = props;
   const [note, setNote] = useFormDraft(props.draftKey, '');
+  const errorId = useId();
+  const invalid = note.trim().length > 500;
   return (
     <View role="group" accessibilityLabel={props.label} style={{ gap: 8 }}>
       <Text style={styles.text}>{g.releaseAsk}</Text>
       <TextInput
         accessibilityLabel={g.note}
         editable={!busy}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? errorId : undefined}
+        accessibilityHint={invalid ? props.tooLong : undefined}
+        multiline
         placeholder={g.note}
         placeholderTextColor={colors.placeholder}
         value={note}
         onChangeText={setNote}
-        style={styles.input}
+        style={[styles.input, invalid && styles.invalid]}
       />
+      {invalid && (
+        <View nativeID={errorId}>
+          <ErrorText>! {props.tooLong}</ErrorText>
+        </View>
+      )}
       <View style={styles.row}>
         <Button
+          disabled={invalid}
           label={g.releaseYes}
           busy={busy}
           onPress={() => props.onRelease(note, () => setNote(''))}
@@ -550,7 +574,13 @@ const styles = StyleSheet.create({
   field: { gap: 4, minWidth: 0 },
   pairedField: { flexBasis: 140, flexGrow: 1 },
   toggleLabel: { flexShrink: 1 },
-  toggle: { flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 },
+  toggle: {
+    minHeight: 44,
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    paddingVertical: 6,
+  },
   box: {
     width: 24,
     minHeight: 24,
@@ -563,6 +593,8 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   choice: {
+    minHeight: 44,
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,
