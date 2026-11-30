@@ -191,6 +191,11 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
   await expect(reminder).toContainText('nie została zamknięta');
   await reminder.getByRole('button', { name: 'Pokaż ten dzień' }).click();
   const till = page.getByTestId('till');
+  // QA 30.11 (B6): "Kasa dnia" counts the money as the till does — the pomade and the vouchers
+  // sold are in it, the 50 zł paid with a voucher is not (not the 90 zł of the haircut alone).
+  await expect(till.locator('strong').first()).toHaveText(/^Kasa dnia: 235,00\s*zł$/);
+  await expect(till).toContainText(/Gotówka 185,00\s*zł/);
+  await expect(till).toContainText(/Karta 50,00\s*zł/);
   await till.getByRole('button', { name: 'Zamknij kasę' }).click();
   const form = page.getByTestId('till-close-form');
   await expect(form).toContainText(

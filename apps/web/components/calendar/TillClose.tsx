@@ -20,36 +20,20 @@ import { parseTip } from './TipField';
  */
 export function TillClose({
   base,
-  date,
+  view,
   currency,
-  refresh,
+  onChange,
 }: {
   base: string;
-  date: string;
+  /** The day's till, read by "Kasa dnia" (it shows the same money). */
+  view: TillCloseView;
   currency: string;
-  refresh: unknown;
+  onChange: (view: TillCloseView) => void;
 }) {
-  const [view, setView] = useState<TillCloseView | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    api<TillCloseView>(`${base}/reports/till-close`, { query: { date } })
-      .then((v) => {
-        if (alive) setView(v);
-      })
-      .catch(() => {
-        if (alive) setView(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [base, date, refresh]);
-
-  if (!view || view.date !== date) return null;
   return (
     <>
-      <TillMovements base={base} view={view} currency={currency} onChange={setView} />
-      <TillCount base={base} view={view} currency={currency} onChange={setView} />
+      <TillMovements base={base} view={view} currency={currency} onChange={onChange} />
+      <TillCount base={base} view={view} currency={currency} onChange={onChange} />
       <OtherPayments view={view} currency={currency} />
     </>
   );

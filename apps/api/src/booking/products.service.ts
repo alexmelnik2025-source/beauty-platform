@@ -4,6 +4,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { Prisma, Product, StockMovementKind } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { LIVE_VISIT } from '../shop/put-aside';
 import { instantToLocal } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
 import { stockCsv, toOrder } from './stock-csv';
@@ -162,11 +163,27 @@ export class ProductsService {
       where: { locationId },
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });
-    const sold = await this.sold30Days(locationId);
+    const [sold, held] = await Promise.all([
+      this.sold30Days(locationId),
+      this.prisma.productReservation.groupBy({
+        by: ['productId'],
+        where: {
+          locationId,
+          productId: { not: null },
+          status: 'reserved',
+          appointment: LIVE_VISIT,
+        },
+        _sum: { quantity: true },
+      }),
+    ]);
     return {
       products: products.map((p) => toProduct(p, seesPurchasePrice(m))),
       sold30Days: [...sold]
         .map(([productId, quantity]) => ({ productId, quantity }))
+        .sort((a, b) => a.productId.localeCompare(b.productId)),
+      reserved: held
+        .filter((h) => h.productId !== null && (h._sum.quantity ?? 0) > 0)
+        .map((h) => ({ productId: h.productId as string, quantity: h._sum.quantity ?? 0 }))
         .sort((a, b) => a.productId.localeCompare(b.productId)),
     };
   }

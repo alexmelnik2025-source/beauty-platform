@@ -35,6 +35,8 @@ export function ProductSales({
   const p = t.products;
   const tag = LOCALE_TAGS[locale];
   const [products, setProducts] = useState<Product[]>([]);
+  /** QA 30.11 (B10): pieces clients put aside for their visits — not free for others. */
+  const [held, setHeld] = useState<Record<string, number>>({});
   const [sales, setSales] = useState<VisitProductSales | null>(null);
   const [productId, setProductId] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -61,20 +63,25 @@ export function ProductSales({
   const url = `${base}/appointments/${appointmentId}/products`;
   const money = (hundredths: number) => formatPrice(hundredths, currency, tag);
 
+  const setList = useCallback((list: ProductList) => {
+    setProducts(list.products.filter((x) => x.active));
+    setHeld(Object.fromEntries(list.reserved.map((r) => [r.productId, r.quantity])));
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const [list, sold] = await Promise.all([
         canChange
           ? api<ProductList>(`${base}/products`)
-          : Promise.resolve<ProductList>({ products: [], sold30Days: [] }),
+          : Promise.resolve<ProductList>({ products: [], sold30Days: [], reserved: [] }),
         api<VisitProductSales>(url),
       ]);
-      setProducts(list.products.filter((x) => x.active));
+      setList(list);
       setSales(sold);
     } catch (err) {
       setError(errorText(t, err));
     }
-  }, [base, url, canChange, t]);
+  }, [base, url, canChange, t, setList]);
 
   useEffect(() => {
     void load();
@@ -94,8 +101,7 @@ export function ProductSales({
       setSales(await action());
       // Task 430: the pieces left in stock changed with the sale.
       if (canChange) {
-        const list = await api<ProductList>(`${base}/products`);
-        setProducts(list.products.filter((x) => x.active));
+        setList(await api<ProductList>(`${base}/products`));
       }
     } catch (err) {
       if (field && err instanceof ApiError && err.code === 'OUT_OF_STOCK') {
@@ -326,23 +332,31 @@ export function ProductSales({
                 style={{ flex: '1 1 12rem' }}
               >
                 <option value="">{p.choose}</option>
-                {products.map((x) => (
-                  <option
-                    key={x.id}
-                    value={x.id}
-                    disabled={x.stockQuantity !== null && x.stockQuantity < 1}
-                  >
-                    {x.name} · {money(x.priceGrosze)}
-                    {x.stockQuantity === null
-                      ? ''
-                      : ` · ${
-                          x.stockQuantity > 0
-                            ? p.stockLeft.replace('{n}', String(x.stockQuantity))
-                            : p.stockNone
-                        }`}
-                    {x.lowStock && x.stockQuantity !== 0 ? ` · ${p.lowBadge}` : ''}
-                  </option>
-                ))}
+                {products.map((x) => {
+                  // As the reservations count it: what is in stock minus what waits for clients.
+                  const waiting = held[x.id] ?? 0;
+                  const free = x.stockQuantity === null ? null : x.stockQuantity - waiting;
+                  return (
+                    <option
+                      key={x.id}
+                      value={x.id}
+                      disabled={x.stockQuantity !== null && x.stockQuantity < 1}
+                    >
+                      {x.name} · {money(x.priceGrosze)}
+                      {free === null
+                        ? ''
+                        : x.stockQuantity! < 1
+                          ? ` · ${p.stockNone}`
+                          : free > 0
+                            ? ` · ${p.stockLeft.replace('{n}', String(free))}`
+                            : ''}
+                      {free !== null && waiting > 0
+                        ? ` · ${p.stockHeld.replace('{n}', String(waiting))}`
+                        : ''}
+                      {x.lowStock && x.stockQuantity !== 0 ? ` · ${p.lowBadge}` : ''}
+                    </option>
+                  );
+                })}
               </select>
               <input
                 aria-label={p.quantity}

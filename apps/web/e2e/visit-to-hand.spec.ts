@@ -193,6 +193,10 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
   await expect(toHand.getByText('Wosk matowy')).toBeVisible();
   await expect(toHand.getByText(/Razem: 98\s*869,43\s*zł — płatność przy wizycie/)).toBeVisible();
   await shot(page, 'Q3-D-to-hand');
+  // QA 30.11 (B10): the product list of the visit counts the pieces waiting for clients.
+  await expect(
+    card.locator('select option').filter({ hasText: 'Pomada Reuzel różowa' }),
+  ).toHaveText(/zostało 2 szt\. · odłożone dla klientów: 1$/);
 
   // The client didn't want the wax after all.
   // Task 756 (owner's rule: errors where the action is): a refused "Anuluj rezerwację" is said
@@ -201,6 +205,17 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
     route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'slow down' } } }),
   );
   const cancelWax = toHand.getByRole('button', { name: 'Anuluj rezerwację — Wosk matowy' });
+  // QA 30.11 (B15): asked first — "no" keeps the reservation, nothing is sent.
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toBe(
+      'Anulować rezerwację „Wosk matowy”? Produkt przestanie czekać na klienta.',
+    );
+    void dialog.dismiss();
+  });
+  await cancelWax.click();
+  await expect(toHand.getByText('Wosk matowy')).toBeVisible();
+  await expect(toHand.locator('.field-error')).toHaveCount(0);
+  page.on('dialog', (dialog) => void dialog.accept());
   await cancelWax.click();
   const waxRow = toHand.getByRole('listitem').filter({ hasText: 'Wosk matowy' });
   await expect(waxRow.locator('.field-error')).toHaveText('Zbyt wiele prób. Odczekaj chwilę.');

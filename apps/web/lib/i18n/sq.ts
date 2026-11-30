@@ -421,6 +421,7 @@ export const sq: Dict = {
     add: '+ Shto një produkt në këtë vizitë',
     addTitle: 'Produktet e sallonit',
     reserve: 'Do ta marr gjatë vizitës',
+    alreadyReserved: 'Ju pret tashmë: {n} copë',
     unavailable: 'përkohësisht nuk ka',
     pickup: 'Produkti ju pret në sallon. Paguani gjatë vizitës — pa pagesë online.',
     offerTitle: 'Të shtoni diçka në vizitë?',

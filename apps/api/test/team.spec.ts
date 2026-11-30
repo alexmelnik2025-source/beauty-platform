@@ -96,6 +96,58 @@ beforeEach(async () => {
   day = addDays(localToday(Date.now(), TZ), 3);
 });
 
+describe('a new specialist', () => {
+  it("speaks the salon's language unless the owner says otherwise (QA 30.11, B14)", async () => {
+    // Made in beforeEach without languages, in a salon whose default locale is Polish.
+    const kasia = await ctx.http().get(`${base}/staff/${kasiaId}`).set(owner.auth).expect(200);
+    expect(kasia.body.languages).toEqual(['pl']);
+    const none = await ctx
+      .http()
+      .post(`${base}/staff`)
+      .set(owner.auth)
+      .send({ displayName: 'Ewa', languages: [] })
+      .expect(201);
+    expect(none.body.languages).toEqual([]);
+    const loc = await ctx.http().get(base).set(owner.auth).expect(200);
+    await ctx
+      .http()
+      .patch(base)
+      .set(owner.auth)
+      .send({ version: loc.body.version, defaultLocale: 'en' })
+      .expect(200);
+    const tom = await ctx
+      .http()
+      .post(`${base}/staff`)
+      .set(owner.auth)
+      .send({ displayName: 'Tom' })
+      .expect(201);
+    expect(tom.body.languages).toEqual(['en']);
+    // Only on create: editing a profile keeps what it has.
+    const edited = await ctx
+      .http()
+      .patch(`${base}/staff/${none.body.id}`)
+      .set(owner.auth)
+      .send({ version: none.body.version, bio: 'Koloryzacja' })
+      .expect(200);
+    expect(edited.body.languages).toEqual([]);
+    // Turkish is not a language the booking page lists: nothing is ticked.
+    const loc2 = await ctx.http().get(base).set(owner.auth).expect(200);
+    await ctx
+      .http()
+      .patch(base)
+      .set(owner.auth)
+      .send({ version: loc2.body.version, defaultLocale: 'tr' })
+      .expect(200);
+    const ali = await ctx
+      .http()
+      .post(`${base}/staff`)
+      .set(owner.auth)
+      .send({ displayName: 'Ali' })
+      .expect(201);
+    expect(ali.body.languages).toEqual([]);
+  });
+});
+
 describe('inviting staff and managers', () => {
   it('languages in the invitation; the staff member edits only their own (task 81)', async () => {
     await invite({

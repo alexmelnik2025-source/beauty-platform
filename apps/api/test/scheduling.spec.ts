@@ -327,7 +327,8 @@ describe('public booking page', () => {
       id: expect.any(String),
       displayName: 'Kasia',
       bio: null,
-      languages: [],
+      // QA 30.11 (B14): made without languages — the salon's own (Polish).
+      languages: ['pl'],
       specialties: [],
       customSpecialty: null,
       serviceIds: [serviceId],
@@ -398,7 +399,8 @@ describe('spoken languages', () => {
     expect(loc.body.languages).toEqual(['pl', 'uk', 'ru']);
 
     const staff = await ctx.http().get(`${base}/staff/${staffId}`).set(owner.auth).expect(200);
-    expect(staff.body.languages).toEqual([]);
+    // QA 30.11 (B14): made without languages — the salon's default locale.
+    expect(staff.body.languages).toEqual(['pl']);
     const updated = await ctx
       .http()
       .patch(`${base}/staff/${staffId}`)

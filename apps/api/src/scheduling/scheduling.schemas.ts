@@ -97,7 +97,8 @@ const serviceIds = z.array(z.uuid()).max(200);
 export const createStaffSchema = z.object({
   ...staffFields,
   bio: staffFields.bio.optional(),
-  languages: staffFields.languages.default([]),
+  /** Left out: the language of the salon's default locale, when clients can be spoken to in it. */
+  languages: staffFields.languages.optional(),
   specialties: staffFields.specialties.default([]),
   customSpecialty: staffFields.customSpecialty.optional(),
   active: staffFields.active.default(true),

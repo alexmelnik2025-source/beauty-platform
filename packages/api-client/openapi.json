@@ -5124,7 +5124,7 @@
     },
     "/v1/public/holds/{holdId}/confirm": {
       "post": {
-        "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true.",
+        "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before.",
         "operationId": "PublicBookingController_confirm",
         "parameters": [
           {
@@ -18608,12 +18608,17 @@
           "signedIn": {
             "type": "boolean",
             "description": "True when the client was also signed in to \"My visits\""
+          },
+          "accountCreated": {
+            "type": "boolean",
+            "description": "True when that sign-in made the account (\"Masz teraz konto\"); false for an email that already had one, or without a sign-in"
           }
         },
         "required": [
           "appointment",
           "manageToken",
-          "signedIn"
+          "signedIn",
+          "accountCreated"
         ],
         "additionalProperties": false
       },
@@ -26528,11 +26533,35 @@
               "additionalProperties": false
             },
             "description": "Task 461: pieces sold at the visits of the last 30 days, by product (for \"Starczy na ~N dni\"); products without sales are left out"
+          },
+          "reserved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Pieces waiting for clients"
+                }
+              },
+              "required": [
+                "productId",
+                "quantity"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Pieces clients put aside for visits that still count (confirmed or came), by product — the same pieces the reservations keep from others; products with none are left out"
           }
         },
         "required": [
           "products",
-          "sold30Days"
+          "sold30Days",
+          "reserved"
         ],
         "additionalProperties": false
       },

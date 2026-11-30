@@ -482,6 +482,9 @@ export function MyShopSection({ base }: { base: string }) {
                         <p className="small muted">
                           {!x.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
                         </p>
+                      ) : !x.inMarketplace ? (
+                        // QA 30.11 (B7): the salon page is not the app's "Sklep" tab.
+                        <p className="small muted">{s.marketTabHint}</p>
                       ) : null}
                       {card ? (
                         <div className="row" style={{ alignItems: 'center', gap: 12 }}>

@@ -1136,7 +1136,7 @@ export interface paths {
         put?: never;
         /**
          * 3. Confirm with the code — the appointment is booked
-         * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true.
+         * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before.
          */
         post: operations["PublicBookingController_confirm"];
         delete?: never;
@@ -4958,6 +4958,8 @@ export interface components {
             manageToken: string;
             /** @description True when the client was also signed in to "My visits" */
             signedIn: boolean;
+            /** @description True when that sign-in made the account ("Masz teraz konto"); false for an email that already had one, or without a sign-in */
+            accountCreated: boolean;
         };
         Calendar: {
             location: {
@@ -6974,6 +6976,12 @@ export interface components {
             sold30Days: {
                 productId: string;
                 /** @description Pieces sold */
+                quantity: number;
+            }[];
+            /** @description Pieces clients put aside for visits that still count (confirmed or came), by product — the same pieces the reservations keep from others; products with none are left out */
+            reserved: {
+                productId: string;
+                /** @description Pieces waiting for clients */
                 quantity: number;
             }[];
         };
