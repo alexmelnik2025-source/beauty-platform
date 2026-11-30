@@ -58,15 +58,20 @@ export function reviewLine(
     fill(t.reviews.service, { service: review.serviceName, staff: review.staffName }),
   ];
   const instant = Date.parse(review.visitStartAt);
-  if (Number.isFinite(instant)) {
-    parts.push(
-      new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-        timeZone,
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      }).format(new Date(instant)),
-    );
+  if (Number.isFinite(instant) && timeZone) {
+    try {
+      parts.push(
+        new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+          timeZone,
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }).format(new Date(instant)),
+      );
+    } catch (error) {
+      // Keep the review readable when the salon supplied an unknown time zone.
+      if (!(error instanceof RangeError)) throw error;
+    }
   }
   return parts.join(' · ');
 }

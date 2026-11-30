@@ -29,7 +29,7 @@ export function favoriteSpecialists(
 ): FavoriteSpecialist[] {
   // Latest first, so the first visit seen with a specialist is their latest one.
   const visits = past
-    .filter((v) => tookPlace(v, now) && v.bookAgain)
+    .filter((v) => tookPlace(v, now) && v.bookAgain?.staffId === v.staff.id)
     .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
   const bySalon = new Map<string, Map<string, { latest: ClientAppointment; count: number }>>();
   for (const v of visits) {

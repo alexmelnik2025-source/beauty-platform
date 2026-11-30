@@ -20,7 +20,11 @@ export function noticeKind(n: Notice): 'booked' | 'created' | 'rescheduled' | 'c
 
 /** The visit card can be opened for everything except a cancelled visit. */
 export function opensVisit(n: Notice): boolean {
-  return n.appointmentId !== null && n.type !== 'appointment.cancelled';
+  return (
+    typeof n.appointmentId === 'string' &&
+    n.appointmentId.trim().length > 0 &&
+    n.type !== 'appointment.cancelled'
+  );
 }
 
 /** "99+" on the bell for big numbers, nothing for 0. */

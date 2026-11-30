@@ -9,7 +9,9 @@ import { visitProductLists } from '../shop';
 import { Button, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
-function canMove(reservation: VisitProducts['reservations'][number]) {
+type Reservation = VisitProducts['reservations'][number];
+
+function canMove(reservation: Reservation): reservation is Reservation & { productId: string } {
   return reservation.status === 'reserved' && reservation.productId !== null;
 }
 
@@ -102,7 +104,6 @@ export function MoveProductsCard(props: {
       </>
     );
   }
-  const productIds = Array.from(new Set(waiting.map((r) => r.productId as string)));
 
   return (
     <View role="region" aria-label={s.moveTitle} style={styles.card} testID="move-products">
@@ -120,7 +121,12 @@ export function MoveProductsCard(props: {
       <Button
         label={s.moveBook}
         onPress={() =>
-          props.onBook({ serviceId: props.serviceId, staffId: props.staffId, productIds })
+          props.onBook({
+            serviceId: props.serviceId,
+            staffId: props.staffId,
+            // Booking reserves one piece per ID.
+            productIds: waiting.flatMap((r) => Array<string>(r.quantity).fill(r.productId)),
+          })
         }
       />
     </View>

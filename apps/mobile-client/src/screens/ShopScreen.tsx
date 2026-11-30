@@ -22,6 +22,7 @@ import { errorText } from '../errors';
 import { formatMoment, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { tokenStore } from '../storage';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import {
   catalogPages,
   recentReads,
@@ -101,8 +102,10 @@ export function ShopScreen(props: {
         setPage(res.page);
         setTotal(res.total);
       } catch (e) {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setFailure({ page: nextPage, message: errorText(e, tRef.current) });
+          controller.abort();
+        }
       } finally {
         if (active.current === controller) {
           active.current = null;
@@ -114,6 +117,8 @@ export function ShopScreen(props: {
   );
 
   useEffect(() => {
+    // A failed search must not leave products from the previous filters available to open.
+    setItems([]);
     const start = () => {
       submit.current = null;
       lastSearch.current = search;
@@ -317,7 +322,7 @@ function ProductView(props: {
     setVisits(null);
     setVisitsError('');
     props.visitReads
-      .read(api, 'upcoming', () => api.appointments('upcoming'))
+      .read(api, 'upcoming', () => withNetworkTimeout(api.appointments('upcoming')))
       .then((res) => live && setVisits(res.items))
       .catch((e) => live && setVisitsError(errorText(e, t)));
     return () => {

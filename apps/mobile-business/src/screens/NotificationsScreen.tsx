@@ -65,9 +65,9 @@ export function NotificationsScreen(props: {
       try {
         // An empty salon inbox can gain a read or unread notice while it is closed.
         if (cached) {
-          const newest = await withNetworkTimeout(api.notifications(1), signal).catch(() => null);
+          const newest = await withNetworkTimeout(api.notifications(1), signal);
           if (signal.aborted || request !== latest.current) return;
-          if (newest && newest[0]?.id === cached.newestId) {
+          if (newest[0]?.id === cached.newestId) {
             shown.current = cached.notices;
             setList(cached.notices);
             return;
@@ -208,7 +208,7 @@ export function NotificationsScreen(props: {
             </View>
           ) : null}
           {error ? <ErrorText>{error}</ErrorText> : null}
-          {error || (Platform.OS === 'web' && list?.length) ? (
+          {error || (Platform.OS === 'web' && !!list?.length) ? (
             <Button
               kind="secondary"
               label={t.day.refresh}
@@ -219,8 +219,10 @@ export function NotificationsScreen(props: {
         </View>
       }
       ListEmptyComponent={
-        list ? (
-          <Text style={styles.muted}>{n.empty}</Text>
+        list && !error && !loading ? (
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+            {n.empty}
+          </Text>
         ) : !error ? (
           <LoadingSkeleton label={t.loading} />
         ) : undefined
