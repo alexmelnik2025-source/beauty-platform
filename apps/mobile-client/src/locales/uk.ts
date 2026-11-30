@@ -125,6 +125,7 @@ export const uk: Dictionary = {
     salonReply: 'Відповідь салону',
   },
   bonuses: {
+    appOnly: 'Штампи й бали нараховуються за візити, заброньовані в застосунку.',
     extraTitle: 'Більше за візит',
     extraAt: 'у: {names}',
     extraWithin: 'якщо повертаєтеся протягом {days} днів',
@@ -472,6 +473,7 @@ export const uk: Dictionary = {
     usedTitle: 'На візиті використали',
     saveForNext: 'Відкласти на наступний візит',
     savedForNext: 'Відкладено на візит {when}',
+    chosenForNext: 'Відкладемо на ваш наступний візит',
     noNext: 'Наступного візиту ще немає.',
     bookNextHint: 'Товар відкладемо до нового візиту.',
     bookNext: 'Записатися на наступний візит',

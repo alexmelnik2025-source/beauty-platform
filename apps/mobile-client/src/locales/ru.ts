@@ -125,6 +125,7 @@ export const ru: Dictionary = {
     salonReply: 'Ответ салона',
   },
   bonuses: {
+    appOnly: 'Отметки и баллы начисляются за визиты, забронированные в приложении.',
     extraTitle: 'Больше за визит',
     extraAt: 'у: {names}',
     extraWithin: 'если возвращаетесь в течение {days} дней',
@@ -475,6 +476,7 @@ export const ru: Dictionary = {
     usedTitle: 'Продукты, которые использовали при услуге',
     saveForNext: 'Отложить на следующий визит',
     savedForNext: 'Отложено на визит {when}',
+    chosenForNext: 'Отложим на ваш следующий визит',
     noNext: 'Следующего визита пока нет.',
     bookNextHint: 'Товар отложим к новому визиту.',
     bookNext: 'Записаться на следующий визит',

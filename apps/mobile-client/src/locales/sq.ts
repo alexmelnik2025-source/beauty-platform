@@ -126,6 +126,7 @@ export const sq: Dictionary = {
     salonReply: 'Përgjigjja e sallonit',
   },
   bonuses: {
+    appOnly: 'Vulat dhe pikët fitohen për vizitat e rezervuara në aplikacion.',
     extraTitle: 'Më shumë për vizitën',
     extraAt: 'te {names}',
     extraWithin: 'kur ktheheni brenda {days} ditësh',
@@ -477,6 +478,7 @@ export const sq: Dictionary = {
     usedTitle: 'Përdorur në vizitën tuaj',
     saveForNext: 'Ruaje për vizitën e radhës',
     savedForNext: 'Ruajtur për vizitën {when}',
+    chosenForNext: 'Do ta ruajmë për vizitën tuaj të radhës',
     noNext: 'Ende nuk keni vizitën e radhës.',
     bookNextHint: 'Produktin do ta ruajmë për vizitën e re.',
     bookNext: 'Rezervo vizitën e radhës',

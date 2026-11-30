@@ -125,6 +125,7 @@ export const en: Dictionary = {
     salonReply: 'Reply from the salon',
   },
   bonuses: {
+    appOnly: 'Stamps and points are earned for visits booked in the app.',
     extraTitle: 'More for a visit',
     extraAt: 'with {names}',
     extraWithin: 'when you come back within {days} days',
@@ -469,6 +470,7 @@ export const en: Dictionary = {
     usedTitle: 'Used at your visit',
     saveForNext: 'Put aside for my next visit',
     savedForNext: 'Put aside for your visit {when}',
+    chosenForNext: 'We will put it aside for your next visit',
     noNext: 'You have no next visit yet.',
     bookNextHint: 'We will put the product aside for the new visit.',
     bookNext: 'Book your next visit',

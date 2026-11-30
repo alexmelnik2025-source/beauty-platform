@@ -126,6 +126,7 @@ export const tr: Dictionary = {
     salonReply: 'Salonun yanıtı',
   },
   bonuses: {
+    appOnly: 'Damga ve puanlar, uygulamadan rezerve edilen ziyaretler için kazanılır.',
     extraTitle: 'Ziyarette daha fazla',
     extraAt: '{names} ile',
     extraWithin: '{days} gün içinde tekrar gelirseniz',
@@ -477,6 +478,7 @@ export const tr: Dictionary = {
     usedTitle: 'Ziyaretinizde kullanılanlar',
     saveForNext: 'Bir sonraki ziyaretime ayır',
     savedForNext: '{when} ziyaretiniz için ayrıldı',
+    chosenForNext: 'Bir sonraki ziyaretiniz için ayıracağız',
     noNext: 'Henüz bir sonraki ziyaretiniz yok.',
     bookNextHint: 'Ürünü yeni ziyaretiniz için ayıracağız.',
     bookNext: 'Bir sonraki ziyaretinizi ayırtın',

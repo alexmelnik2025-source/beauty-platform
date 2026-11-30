@@ -572,6 +572,7 @@ export function VisitScreen(props: {
             )}
           />
         ) : null}
+        <VisitPointsHint key={visit.salon.slug} api={api} slug={visit.salon.slug} t={t} />
       </Card>
 
       {visit.canChangeWishes && asksWishes(visit.wishQuestions) ? (
@@ -734,6 +735,25 @@ export function VisitScreen(props: {
       {visit.status !== 'cancelled' ? rebook : null}
     </ScrollView>
   );
+}
+
+function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string; t: Dictionary }) {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.salon(slug).then(
+      (salon) => {
+        if (live) setEnabled(salon.loyaltyEnabled === true);
+      },
+      () => {
+        // The optional hint can stay hidden when salon details are unavailable.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, slug]);
+  return enabled ? <Text style={styles.muted}>{t.bonuses.appOnly}</Text> : null;
 }
 
 function Row({ label, value }: { label: string; value: string }) {

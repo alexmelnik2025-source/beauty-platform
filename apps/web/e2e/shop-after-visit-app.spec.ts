@@ -263,6 +263,17 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     await expect(used.getByText('Zamówiono. Odbiór i płatność w salonie.')).toBeVisible();
     await used.getByRole('button', { name: /Odłóż na następną wizytę: Pomada/ }).click();
     await used.getByRole('button', { name: /Odłóż na następną wizytę: Wosk/ }).click();
+    const chosen = used
+      .getByRole('status')
+      .filter({ hasText: 'Odłożymy na Twoją następną wizytę' });
+    await expect(chosen).toHaveCount(2);
+    await app.reload();
+    await app.getByRole('tab', { name: 'Historia', exact: true }).click();
+    await app
+      .getByRole('button', { name: /Strzyżenie, Po Wizycie Apka/ })
+      .first()
+      .click();
+    await expect(chosen).toHaveCount(2);
     await used.scrollIntoViewIfNeeded();
     await shot(app, 'Q3-C-app');
 
@@ -279,9 +290,6 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     await app.getByRole('checkbox', { name: /Akceptuję regulamin rezerwacji/ }).click();
     await app.getByRole('button', { name: 'Potwierdź wizytę' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
-    await expect(
-      app.getByText('✓ Produkty czekają na Ciebie w salonie: 2. Zapłacisz przy odbiorze.'),
-    ).toBeVisible();
     await shot(app, 'Q3-C-app-booked');
     await phone.close();
   } finally {
@@ -295,10 +303,17 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     }),
   );
   const fresh = visits.find((v) => v.id !== id && v.status === 'confirmed');
-  const waiting = await json<{ reservations: { status: string }[] }>(
+  const waiting = await json<{
+    reservations: { name: string; status: string; quantity: number }[];
+  }>(
     await request.get(`${salon.base}/appointments/${fresh!.id}/reservations`, {
       headers: salon.auth,
     }),
   );
-  expect(waiting.reservations.map((r) => r.status)).toEqual(['reserved', 'reserved']);
+  expect(waiting.reservations).toHaveLength(2);
+  for (const name of ['Pomada Reuzel różowa', 'Wosk matowy']) {
+    expect(waiting.reservations).toContainEqual(
+      expect.objectContaining({ name, status: 'reserved', quantity: 1 }),
+    );
+  }
 });

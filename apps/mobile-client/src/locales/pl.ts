@@ -125,6 +125,7 @@ export const pl = {
     salonReply: 'Odpowiedź salonu',
   },
   bonuses: {
+    appOnly: 'Pieczątki i punkty dostajesz za wizyty zarezerwowane w aplikacji.',
     extraTitle: 'Więcej za wizytę',
     extraAt: 'u: {names}',
     extraWithin: 'gdy wracasz w ciągu {days} dni',
@@ -471,6 +472,7 @@ export const pl = {
     usedTitle: 'Na wizycie użyto',
     saveForNext: 'Odłóż na następną wizytę',
     savedForNext: 'Odłożone na wizytę {when}',
+    chosenForNext: 'Odłożymy na Twoją następną wizytę',
     noNext: 'Nie masz jeszcze kolejnej wizyty.',
     bookNextHint: 'Produkt odłożymy do nowej wizyty.',
     bookNext: 'Umów kolejną wizytę',
