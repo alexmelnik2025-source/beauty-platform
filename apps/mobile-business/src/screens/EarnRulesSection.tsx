@@ -6,8 +6,8 @@ import type { BusinessApi, LoyaltyProgram } from '../api';
 import {
   earnRows,
   earnServices,
-  earnSummary,
   earnToSave,
+  type EarnRulesSave,
   type EarnRows,
   type EarnService,
 } from '../earnRules';
@@ -46,9 +46,9 @@ export function EarnRulesSection(props: {
 
   async function save() {
     if (!rows) return;
-    const checked = earnToSave(rows, services);
+    const checked = checkEarnRows(rows, services);
     setInvalidService(null);
-    if (!checked.ok) return setInvalidService(checked.service);
+    if ('invalidId' in checked) return setInvalidService(checked.invalidId);
     setBusy(true);
     setNote(null);
     try {
@@ -81,7 +81,7 @@ export function EarnRulesSection(props: {
   }
 
   if (!rows) {
-    const own = earnSummary(program, salon.locationId, services);
+    const own = services.filter(({ id }) => defaults[id] !== undefined);
     return (
       <Card>
         <Text style={styles.muted}>{l.earnHint}</Text>
@@ -89,8 +89,8 @@ export function EarnRulesSection(props: {
           <Text style={styles.text}>{l.earnNone}</Text>
         ) : (
           own.map((s) => (
-            <Text key={s.name} style={styles.text}>
-              {fill(l.earnLine, { service: s.name, count: String(s.points), unit })}
+            <Text key={s.id} style={styles.text}>
+              {fill(l.earnLine, { service: s.name, count: defaults[s.id]!, unit })}
             </Text>
           ))
         )}
@@ -115,12 +115,15 @@ export function EarnRulesSection(props: {
         <View key={s.id} style={styles.item}>
           <Text style={styles.text}>{s.name}</Text>
           <FormField
-            error={invalidService === s.name ? fill(l.earnProblem, { service: s.name }) : undefined}
+            error={invalidService === s.id ? fill(l.earnProblem, { service: s.name }) : undefined}
             accessibilityLabel={fill(l.earnField, { service: s.name, unit })}
             placeholder={l.earnGeneral}
             placeholderTextColor={colors.placeholder}
             value={rows[s.id] ?? ''}
-            onChangeText={(value) => setChanges((draft) => draft && { ...draft, [s.id]: value })}
+            onChangeText={(value) => {
+              if (invalidService === s.id) setInvalidService(null);
+              setChanges((draft) => draft && { ...draft, [s.id]: value });
+            }}
             keyboardType="number-pad"
             style={styles.input}
           />
@@ -128,10 +131,11 @@ export function EarnRulesSection(props: {
       ))}
       {message}
       <View style={styles.row}>
-        <Button label={l.earnSave} busy={busy} onPress={() => void save()} />
+        <Button label={l.earnSave} busy={busy} onPress={save} />
         <Button
           kind="secondary"
           label={l.cancel}
+          disabled={busy}
           onPress={() => {
             setNote(null);
             setChanges(null);
@@ -140,6 +144,20 @@ export function EarnRulesSection(props: {
       </View>
     </Card>
   );
+}
+
+/** Keep the field identity even when two services share a name. */
+export function checkEarnRows(
+  rows: EarnRows,
+  services: EarnService[],
+): { invalidId: string } | { save: EarnRulesSave } {
+  const save: EarnRulesSave = { rules: [] };
+  for (const service of services) {
+    const checked = earnToSave({ [service.id]: rows[service.id] ?? '' }, [service]);
+    if (!checked.ok) return { invalidId: service.id };
+    save.rules.push(...checked.save.rules);
+  }
+  return { save };
 }
 
 const styles = StyleSheet.create({
