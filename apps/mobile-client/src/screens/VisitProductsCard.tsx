@@ -120,10 +120,10 @@ export function reserveOne(
   before?: VisitProducts,
 ) {
   return async (retry: boolean) => {
-    if (!before) before = await api.visitProducts(visitId);
+    if (!before) before = await withNetworkTimeout(api.visitProducts(visitId));
     else if (retry) {
       const previousIds = new Set(before.reservations.map((r) => r.id));
-      const current = await api.visitProducts(visitId);
+      const current = await withNetworkTimeout(api.visitProducts(visitId));
       if (
         current.reservations.some(
           (r) => r.productId === productId && r.status === 'reserved' && !previousIds.has(r.id),
@@ -212,7 +212,7 @@ function VisitProductsContent(props: Props) {
               a11yLabel={`${s.giveBack}: ${r.name}`}
               action={async (retry) => {
                 if (retry) {
-                  const current = await api.visitProducts(visitId);
+                  const current = await withNetworkTimeout(api.visitProducts(visitId));
                   if (
                     !current.reservations.some(
                       (item) => item.id === r.id && item.status === 'reserved',
