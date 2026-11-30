@@ -130,7 +130,12 @@ test('the owner turns on cancellation protection and lifts a client’s block', 
   await owner.getByLabel('Hasło').fill(PASSWORD);
   await owner.getByRole('button', { name: 'Zaloguj się' }).click();
   await owner.waitForURL(/\/pl\/app\/calendar/);
-  await owner.getByRole('link', { name: 'Ochrona przed odwołaniami' }).first().click();
+  // «Mój salon» → «Rezerwacje online» → tab «Ochrona przed odwołaniami» (28.11.2026).
+  await owner.getByRole('link', { name: 'Rezerwacje online' }).first().click();
+  await owner
+    .locator('.section-tabs')
+    .getByRole('link', { name: 'Ochrona przed odwołaniami' })
+    .click();
   await expect(owner.getByRole('heading', { name: 'Ochrona przed odwołaniami' })).toBeVisible();
   await expect(owner.getByText('Ochrona jest wyłączona — nikt nie jest oznaczony.')).toBeVisible();
 

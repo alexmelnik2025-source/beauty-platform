@@ -149,7 +149,9 @@ test('the client sees happy-hour prices at the free times and on the held visit'
   await owner.getByLabel('Hasło').fill(PASSWORD);
   await owner.getByRole('button', { name: 'Zaloguj się' }).click();
   await owner.waitForURL(/\/pl\/app\/calendar/);
-  await owner.getByRole('link', { name: 'Promocje' }).first().click();
+  // «Mój salon» → «Marketing» → tab (owner 28.11.2026).
+  await owner.getByRole('link', { name: 'Marketing' }).first().click();
+  await owner.locator('.section-tabs').getByRole('link', { name: 'Promocje' }).click();
   await expect(owner.getByRole('heading', { name: 'Promocje' })).toBeVisible();
   await expect(owner.getByText('−20% · Codziennie · 08:00–12:00')).toBeVisible();
   await expect(owner.getByText('Specjaliści: Kasia')).toBeVisible();

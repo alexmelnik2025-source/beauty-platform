@@ -1287,7 +1287,8 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await older.scrollIntoViewIfNeeded();
   await shot(ownerPage, '802-history-more-error');
   await ownerPage.unroute(auditLog);
-  await ownerPage.goto('/pl/app/settings');
+  // «Rezerwacje online» since 28.11.2026 (the booking link is its first card).
+  await ownerPage.goto('/pl/app/online-booking');
   await expect(ownerPage.getByLabel('Link dla klientów')).toHaveValue(
     new RegExp(`/pl/b/${location.slug}$`),
   );
@@ -1609,25 +1610,25 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   ).toBe(true);
   expect((await ownerMobile.locator('.cal-toolbar').boundingBox())!.height).toBeLessThan(80);
   await shot(ownerMobile, '12-owner-calendar-phone');
-  // Task Q6: on a phone "Ustawienia" is first a list of sections (icon, title, one line)…
+  // Task Q6: on a phone «Dane salonu» is first a list of sections (icon, title, one line)…
   await ownerMobile.goto('/pl/app/settings');
   const settingsList = ownerMobile.locator('.settings-nav');
   await expect(settingsList.getByRole('button', { name: /^Regulamin i prywatność/ })).toBeVisible();
   await expect(ownerMobile.getByLabel('Link dla klientów')).toBeHidden();
   await shot(ownerMobile, 'q6-settings-list-phone');
-  // …and a section opens alone, with "‹ Ustawienia" back to the list.
+  // …and a section opens alone, with "‹ Dane salonu" back to the list.
   await settingsList.getByRole('button', { name: /^Salon/ }).click();
   await expect(ownerMobile.getByLabel('Waluta cen')).toBeVisible();
   await expect(settingsList).toBeHidden();
-  // Task 655: no second big "Ustawienia" above the section — "‹ Ustawienia" is at the top.
+  // Task 655: no second big title above the section — "‹ Dane salonu" is at the top.
   expect((await ownerMobile.locator('.settings-head--section').boundingBox())!.height).toBeLessThan(
     2,
   );
   expect(
-    (await ownerMobile.getByRole('button', { name: '‹ Ustawienia' }).boundingBox())!.y,
+    (await ownerMobile.getByRole('button', { name: '‹ Dane salonu' }).boundingBox())!.y,
   ).toBeLessThan(120);
   await shot(ownerMobile, 'q6-settings-card-phone');
-  await ownerMobile.getByRole('button', { name: '‹ Ustawienia' }).click();
+  await ownerMobile.getByRole('button', { name: '‹ Dane salonu' }).click();
   await expect(settingsList).toBeVisible();
 
   // The cabinet can be installed as an app: manifest in the page's language, service worker.
