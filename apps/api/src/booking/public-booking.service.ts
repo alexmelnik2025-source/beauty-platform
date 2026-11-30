@@ -240,11 +240,13 @@ export class PublicBookingService {
    * Task 164: the waiting client takes the held time from the offer email (the link went to the
    * client's email, so it confirms it like a code). `phone` is needed when the list had none.
    * `inTx` runs in the same transaction (the waiting list marks the entry booked).
+   * `bookedInApp`: the entry was joined in the client app, so the visit earns loyalty.
    */
   async confirmWaitlistHold(
     holdId: string,
     phone: string | undefined,
     inTx: (tx: Prisma.TransactionClient) => Promise<void>,
+    bookedInApp = false,
   ): Promise<{ appointment: PublicAppointmentResponse; manageToken: string }> {
     const hold = await this.prisma.appointment.findUnique({
       where: { id: holdId },
@@ -275,6 +277,7 @@ export class PublicBookingService {
         wishes: {},
         manageToken,
         needsApproval,
+        bookedInApp,
       });
       await inTx(tx);
       return confirmed;
@@ -487,12 +490,15 @@ export class PublicBookingService {
   /**
    * Task 180e: a client signed in to "My visits" confirms the hold without a code: the session
    * proved `email`. Same checks and emails as the code step (cancellation guard, wishes).
+   * `bookedInApp`: the session is the client app's ("mobile"), so the visit earns loyalty
+   * (owner's rule 30.11.2026) — decided by the caller from the session, never from the request.
    */
   async confirmSignedIn(
     holdId: string,
     input: SignedInConfirmInput,
     email: string,
     ip: string | null,
+    bookedInApp = false,
   ): Promise<{ appointment: PublicAppointmentResponse; manageToken: string }> {
     const hold = await this.activeHold(holdId, input.holdToken);
     const contact: HoldContact = {
@@ -523,6 +529,7 @@ export class PublicBookingService {
         manageToken,
         needsApproval,
         owedGrosze,
+        bookedInApp,
       });
       // A code asked for earlier (before signing in) is not needed any more.
       await tx.verificationCode.deleteMany({ where: { appointmentId: hold.id } });
@@ -714,9 +721,18 @@ export class PublicBookingService {
       needsApproval?: boolean;
       /** Task Q9: the client was told to pay the missed visits (this amount) in the salon. */
       owedGrosze?: number | null;
+      /** Owner's rule 30.11.2026: confirmed through the client app's session → earns loyalty. */
+      bookedInApp?: boolean;
     },
   ): Promise<ClientAppointment> {
-    const { emailConfirmed, wishes, manageToken, needsApproval = false, owedGrosze = null } = opts;
+    const {
+      emailConfirmed,
+      wishes,
+      manageToken,
+      needsApproval = false,
+      owedGrosze = null,
+      bookedInApp = false,
+    } = opts;
     // Compared with the database clock: a hold that expired a millisecond ago is gone.
     const updated = await tx.$executeRaw`
       UPDATE appointment SET status = 'confirmed', hold_expires_at = NULL, hold_token_hash = NULL,
@@ -781,6 +797,7 @@ export class PublicBookingService {
         ...wishes,
         ...(needsApproval ? { approvalRequestedAt: new Date() } : {}),
         ...(owedGrosze !== null ? { owedGrosze } : {}),
+        ...(bookedInApp ? { bookedInApp: true } : {}),
       },
       include: { location: true, service: true, staff: true },
     });

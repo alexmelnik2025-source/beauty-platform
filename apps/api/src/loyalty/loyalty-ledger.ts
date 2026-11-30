@@ -64,13 +64,15 @@ type RedeemProgram = Pick<LoyaltyProgram, 'id' | 'mode'>;
 
 /**
  * Owner's rule (30.11.2026): stamps and points are earned only for a visit booked in the client
- * app (`Appointment.channel` "app"). The booking page, even signed in, a QR code, the salon's
- * own site, the catalogue, a phone call or a visit the salon wrote down earn nothing.
+ * app by a signed-in client: `Appointment.bookedInApp`, which only the server sets — when the hold
+ * is confirmed at `POST /v1/client/holds/:id/confirm` with a client app session (clientType
+ * "mobile"), or when the waiting list books for an entry joined from such a session. The hold's
+ * `channel` (even "app") is sent by the client itself and only feeds "Skąd przyszli": it never
+ * earns. The booking page (signed in or not), the email code, a QR code, the salon's own site,
+ * the catalogue, a phone call or a visit the salon wrote down earn nothing.
  */
-export const EARNING_CHANNEL = 'app';
-
-export function earnsLoyalty(channel: string | null | undefined): boolean {
-  return channel === EARNING_CHANNEL;
+export function earnsLoyalty(booked: { bookedInApp: boolean } | null | undefined): boolean {
+  return booked?.bookedInApp === true;
 }
 
 export interface PaidVisit {
@@ -91,7 +93,7 @@ export interface PaidVisit {
 export class LoyaltyLedger {
   /**
    * Stamps or points for a visit just marked as paid. Returns what was earned (0 = nothing,
-   * also for every visit not booked in the client app — see EARNING_CHANNEL).
+   * also for every visit not booked in the client app — see `earnsLoyalty`).
    */
   async earnForVisit(
     tx: Prisma.TransactionClient,
@@ -101,9 +103,9 @@ export class LoyaltyLedger {
     if (!visit.customerId) return 0;
     const booked = await tx.appointment.findUnique({
       where: { id: visit.id },
-      select: { channel: true },
+      select: { bookedInApp: true },
     });
-    if (!earnsLoyalty(booked?.channel)) return 0;
+    if (!earnsLoyalty(booked)) return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.organizationId },
       include: { earnRules: { where: { serviceId: visit.serviceId } }, bonusRules: true },

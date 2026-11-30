@@ -65,8 +65,8 @@ async function pastPaidVisit(): Promise<string> {
       alreadyHappened: true,
     })
     .expect(201);
-  // Owner's rule 30.11.2026: only a visit booked in the client app earns.
-  await ctx.prisma.appointment.update({ where: { id: res.body.id }, data: { channel: 'app' } });
+  // Owner's rule 30.11.2026: only a visit confirmed in the client app (signed in) earns.
+  await ctx.prisma.appointment.update({ where: { id: res.body.id }, data: { bookedInApp: true } });
   await ctx
     .http()
     .post(`${base}/appointments/${res.body.id}/payment`)

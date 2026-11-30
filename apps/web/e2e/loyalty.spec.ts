@@ -33,7 +33,7 @@ const DESKTOP = { width: 1440, height: 900 };
 
 /**
  * Visits can't be booked in the past, and "came" needs a started visit: the test books one for
- * tomorrow and moves it two days back straight in the e2e database. It also marks it as booked in
+ * tomorrow and moves it two days back straight in the e2e database. It also marks it as confirmed in
  * the client app: only such visits earn stamps and points (owner's rule 30.11.2026).
  */
 function moveToThePast(appointmentId: string) {
@@ -43,7 +43,7 @@ function moveToThePast(appointmentId: string) {
     '-v',
     'ON_ERROR_STOP=1',
     '-c',
-    `UPDATE appointment SET start_at = start_at - interval '2 days', end_at = end_at - interval '2 days', blocked_until = blocked_until - interval '2 days', channel = 'app' WHERE id = '${appointmentId}'`,
+    `UPDATE appointment SET start_at = start_at - interval '2 days', end_at = end_at - interval '2 days', blocked_until = blocked_until - interval '2 days', booked_in_app = true WHERE id = '${appointmentId}'`,
   ]);
 }
 
