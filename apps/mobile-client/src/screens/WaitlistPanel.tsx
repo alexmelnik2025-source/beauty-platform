@@ -6,9 +6,8 @@ import { errorText, formFailure, validationField, type FormFailure } from '../er
 import { FieldGroup, FormFeedback } from '../FormFeedback';
 import { dayChip, formatDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { dialForTimeZone, normalizePhone } from '../phone';
 import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui';
-import { waitlistDays } from '../waitlist';
+import { waitlistDays, waitlistPhone } from '../waitlist';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -45,6 +44,7 @@ export function WaitlistPanel(props: {
   const [phone, setPhone] = useState('');
   const [invalidPhone, setInvalidPhone] = useState(false);
   const submitting = useRef(false);
+  const awaitingPreferences = useRef(new Set<string>());
   useEffect(
     () => () => {
       submitting.current = false;
@@ -71,7 +71,8 @@ export function WaitlistPanel(props: {
     [today, props.freeDates, locale],
   );
 
-  if (!open) return <Button kind="link" label={w.open} onPress={() => setOpen(true)} />;
+  if (!open)
+    return <Button expanded={false} kind="link" label={w.open} onPress={() => setOpen(true)} />;
   if (!props.signedIn) return <Text style={styles.muted}>{w.signInFirst}</Text>;
 
   const join = async (date: string) => {
@@ -88,26 +89,29 @@ export function WaitlistPanel(props: {
       setNameError(w.nameNeeded);
       return;
     }
-    const normalized = autoBook ? normalizePhone(phone, dialForTimeZone(salon.timezone)) : '';
-    if (autoBook && !/^\+\d{8,15}$/.test(normalized)) {
+    const normalized = autoBook ? waitlistPhone(phone, salon.timezone) : null;
+    if (autoBook && !normalized) {
       setInvalidPhone(true);
       return;
     }
     submitting.current = true;
     setBusy(date);
     try {
-      const result = await api.joinWaitlist(salon.slug, {
-        serviceId: props.serviceId,
-        ...(props.staffId ? { staffId: props.staffId } : {}),
-        date,
-        name: name.trim(),
-        locale,
-        ...(autoBook ? { autoBook: true, phone: normalized } : {}),
-      });
-      if (!submitting.current) return;
-      // Joining twice leaves the original preference in place, even if the switch changed.
       let auto = autoBook;
-      if (result.alreadyWaiting) {
+      if (!awaitingPreferences.current.has(date)) {
+        const result = await api.joinWaitlist(salon.slug, {
+          serviceId: props.serviceId,
+          ...(props.staffId ? { staffId: props.staffId } : {}),
+          date,
+          name: name.trim(),
+          locale,
+          ...(normalized ? { autoBook: true, phone: normalized } : {}),
+        });
+        if (!submitting.current) return;
+        if (result.alreadyWaiting) awaitingPreferences.current.add(date);
+      }
+      // A repeat join keeps the original preference. Only retry the read if it fails.
+      if (awaitingPreferences.current.has(date)) {
         const { items } = await api.waitlist();
         if (!submitting.current) return;
         auto = items.some(
@@ -119,6 +123,7 @@ export function WaitlistPanel(props: {
             entry.status === 'waiting' &&
             entry.autoBook,
         );
+        awaitingPreferences.current.delete(date);
       }
       setJoinedDates((dates) => ({ ...dates, [date]: auto }));
       setLastDate(date);
@@ -142,13 +147,15 @@ export function WaitlistPanel(props: {
   };
 
   return (
-    <View style={styles.panel}>
+    <View role="region" accessibilityLabel={w.title} style={styles.panel}>
       <Text role="heading" aria-level={3} style={styles.title}>
         {w.title}
       </Text>
       <Text style={styles.muted}>{autoBook ? w.autoLead : w.lead}</Text>
       {days.length === 0 ? (
-        <Text style={styles.muted}>{w.noFullDays}</Text>
+        <Text role="status" style={styles.muted}>
+          {w.noFullDays}
+        </Text>
       ) : (
         <>
           <FieldInput
@@ -174,6 +181,7 @@ export function WaitlistPanel(props: {
             <Switch
               style={switchTouchTarget}
               accessibilityLabel={w.autoBook}
+              accessibilityState={{ checked: autoBook, disabled: busy !== null }}
               disabled={busy !== null}
               value={autoBook}
               onValueChange={(value) => {
@@ -215,7 +223,11 @@ export function WaitlistPanel(props: {
                     accessibilityRole="button"
                     accessibilityLabel={`${w.wait}: ${label}`}
                     aria-pressed={on}
-                    accessibilityState={{ selected: on, disabled: busy !== null }}
+                    accessibilityState={{
+                      selected: on,
+                      disabled: busy !== null,
+                      busy: busy === date,
+                    }}
                     disabled={busy !== null}
                     onPress={() => void join(date)}
                     style={[styles.day, on && styles.dayOn, busy === date && { opacity: 0.6 }]}

@@ -4,7 +4,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
   MAX_WISH_PHOTOS,
-  type ClientApi,
+  ClientApi,
   type ClientAppointment,
   type Hold,
   type Locale,
@@ -17,24 +17,24 @@ import { FieldGroup, FormFeedback } from './FormFeedback';
 import { formatDate } from './format';
 import { fill, type Dictionary } from './i18n';
 import { recentReads } from './shop';
+import { tokenStore } from './storage';
 import { Button, colors } from './ui';
-import { photoType } from './wishes';
+import { MAX_WISH_PHOTO_BYTES, photoType } from './wishes';
 
 const holdLists = recentReads<VisitPhotoList>();
 const visitLists = recentReads<VisitPhotoList>();
 const PHOTO_TIMEOUT_MS = 30_000;
 
-// The photo endpoints do not accept an AbortSignal. Ignore late responses after showing retry.
-async function photoRequest<T>(request: Promise<T>): Promise<T> {
+async function photoRequest<T>(request: Promise<T>, abort?: () => void): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       request,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new ApiError(408, 'Photo request timed out')),
-          PHOTO_TIMEOUT_MS,
-        );
+        timer = setTimeout(() => {
+          reject(new ApiError(408, 'Photo request timed out'));
+          abort?.();
+        }, PHOTO_TIMEOUT_MS);
       }),
     ]);
   } finally {
@@ -138,7 +138,11 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
     if (picked.canceled || picked.assets.length === 0) {
       return;
     }
-    await upload(signal, picked.assets.slice(0, left));
+    if (picked.assets.length > left) {
+      setFailure({ message: w.photosTooMany });
+      return;
+    }
+    await upload(signal, picked.assets);
   }
 
   async function upload(
@@ -150,6 +154,12 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
     setFailure(null);
     setFailedUpload(null);
     holdLists.clear(api, holdKey);
+    const transport = new AbortController();
+    const abort = () => transport.abort();
+    signal.addEventListener('abort', abort);
+    const uploader = new ClientApi(API_URL, tokenStore, (url, init) =>
+      fetch(url, { ...init, signal: transport.signal }),
+    );
     let pending = assets;
     let postStarted = reconcile;
     try {
@@ -164,15 +174,24 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
       while (pending.length > 0) {
         const asset = pending[0]!;
         postStarted = false;
+        if (knownIds.length >= MAX_WISH_PHOTOS) {
+          setFailure({ message: w.photosTooMany });
+          return;
+        }
         const blob =
           asset.file ??
           (await photoRequest<Blob>(
-            fetch(asset.uri, { signal }).then((response) => response.blob()),
+            fetch(asset.uri, { signal: transport.signal }).then((response) => response.blob()),
+            abort,
           ));
         if (signal.aborted) return;
+        if (blob.size > MAX_WISH_PHOTO_BYTES) {
+          throw new ApiError(413, 'Photo too large', 'PHOTO_TOO_LARGE');
+        }
         postStarted = true;
         const saved = await photoRequest(
-          api.addHoldPhoto(hold, blob, photoType(asset.mimeType, blob.type)),
+          uploader.addHoldPhoto(hold, blob, photoType(asset.mimeType, blob.type)),
+          abort,
         );
         if (signal.aborted) return;
         pending = pending.slice(1);
@@ -191,6 +210,7 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
         ),
       });
     } finally {
+      signal.removeEventListener('abort', abort);
       holdLists.clear(api, holdKey);
     }
   }
