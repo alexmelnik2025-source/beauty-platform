@@ -5,6 +5,7 @@ import { FieldGroup } from './FormFeedback';
 import type { Dictionary } from './i18n';
 import { colors, FieldInput, Pressable } from './ui';
 import {
+  asksWishes,
   DRINK_ICON,
   drinkChoices,
   MOOD_ICON,
@@ -31,13 +32,18 @@ export function WishesPicker(props: {
   useLayoutEffect(() => {
     latest.current = { value, onChange };
   }, [value, onChange]);
+  const update = useCallback(<K extends keyof VisitWishes>(field: K, next: VisitWishes[K]) => {
+    const draft = { ...latest.current.value, [field]: next };
+    latest.current.value = draft;
+    latest.current.onChange(draft);
+  }, []);
   const toggle = useCallback(
     <K extends 'mood' | 'drink'>(field: K, choice: NonNullable<VisitWishes[K]>) => {
-      const { value, onChange } = latest.current;
-      onChange({ ...value, [field]: value[field] === choice ? null : choice });
+      update(field, latest.current.value[field] === choice ? null : choice);
     },
-    [],
+    [update],
   );
+  if (!asksWishes(questions)) return null;
   const drinks = drinkChoices(questions);
   return (
     <View role="region" style={styles.box} accessibilityLabel={w.title}>
@@ -91,7 +97,7 @@ export function WishesPicker(props: {
             placeholder={w.notePlaceholder}
             placeholderTextColor={colors.muted}
             value={value.note ?? ''}
-            onChangeText={(text) => onChange({ ...value, note: text || null })}
+            onChangeText={(text) => update('note', text || null)}
             maxLength={NOTE_MAX}
             multiline
             style={styles.input}

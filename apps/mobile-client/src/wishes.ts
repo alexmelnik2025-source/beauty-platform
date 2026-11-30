@@ -45,7 +45,8 @@ export function wishesToSend(w: VisitWishes, q: WishQuestions): VisitWishes {
   };
 }
 
-/** Task 80f: the picture types the API takes for example photos. */
+/** Limits for example photos accepted by the booking API. */
+export const MAX_WISH_PHOTO_BYTES = 3 * 1024 * 1024;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 /**
