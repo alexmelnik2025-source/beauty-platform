@@ -130,6 +130,7 @@ export type {
   VisitProducts,
   UsedProducts,
   VisitReservations,
+  ShopOrders,
   StockHistory,
   Stocktake,
   StockDelivery,

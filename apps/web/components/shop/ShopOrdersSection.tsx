@@ -1,0 +1,188 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { formatDay, formatPrice } from '@/lib/time';
+import type { ShopOrders } from '@/lib/types';
+import { ErrorBox, FieldError, Spinner } from '../ui';
+
+type Tab = 'open' | 'done';
+type Order = ShopOrders['orders'][number];
+
+/**
+ * Fix 3 (28.11.2026): "Mój sklep" → "Zamówienia" — every product clients put aside or ordered for a
+ * visit, in one list instead of visit by visit. "Do wydania": what still waits; "Wydane i
+ * anulowane": the last 30 days. The actions are those of "Do wydania klientowi" in the visit card
+ * (`VisitToHand`): "Wydaj i dolicz" once the visit is marked "came" (else a quiet "Otwórz wizytę"
+ * to the calendar day), "Anuluj rezerwację". The server decides what each member sees and may do.
+ */
+export function ShopOrdersSection({ base }: { base: string }) {
+  const { t, locale } = useI18n();
+  const o = t.shopOrders;
+  const tag = LOCALE_TAGS[locale];
+  const [tab, setTab] = useState<Tab>('open');
+  const [data, setData] = useState<ShopOrders | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [busy, setBusy] = useState(false);
+  /** Owner's rule (errors where the action is): a refused action is said under its row. */
+  const [error, setError] = useState<{ id: string; text: string } | null>(null);
+
+  const load = useCallback(
+    (which: Tab) =>
+      api<ShopOrders>(`${base}/shop/reservations?status=${which}`)
+        .then((d) => {
+          setData(d);
+          setLoadError('');
+        })
+        .catch((e: unknown) => setLoadError(errorText(t, e))),
+    [base, t],
+  );
+
+  useEffect(() => {
+    setData(null);
+    void load(tab);
+  }, [load, tab]);
+
+  async function run(r: Order, action: 'hand-over' | 'cancel') {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`${base}/appointments/${r.appointmentId}/reservations/${r.id}/${action}`, {
+        method: 'POST',
+      });
+    } catch (err) {
+      setError({ id: r.id, text: errorText(t, err) });
+    } finally {
+      await load(tab);
+      setBusy(false);
+    }
+  }
+
+  const statusText = (r: Order) =>
+    ({ reserved: o.reserved, handed: o.handed, cancelled: o.cancelled, expired: o.expired })[
+      r.status
+    ];
+  const orders = data?.orders ?? [];
+  // The row may be gone after the refresh (e.g. handed over elsewhere): then under the list.
+  const lostError = error && !orders.some((r) => r.id === error.id) ? error.text : undefined;
+
+  return (
+    <section className="stack" aria-labelledby="shop-orders-title">
+      <p className="small">
+        <Link href={`/${locale}/app/shop`}>{o.back}</Link>
+      </p>
+      <h1 id="shop-orders-title">{o.title}</h1>
+      <div className="card shop-list">
+        <div className="shop-tools">
+          <div className="shop-filters" role="group" aria-label={o.title}>
+            {(['open', 'done'] as const).map((which) => (
+              <button
+                key={which}
+                type="button"
+                className="shop-filter"
+                aria-pressed={tab === which}
+                onClick={() => {
+                  setError(null);
+                  setTab(which);
+                }}
+              >
+                {which === 'open' ? o.tabOpen : o.tabDone}
+                {which === 'open' && data ? (
+                  <>
+                    {' '}
+                    <span className="muted">{data.openCount}</span>
+                  </>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        </div>
+        {loadError ? <ErrorBox>{loadError}</ErrorBox> : null}
+        {!data && !loadError ? <Spinner /> : null}
+        {data && orders.length === 0 ? (
+          <p className="small muted order-empty">{tab === 'open' ? o.emptyOpen : o.emptyDone}</p>
+        ) : null}
+        {orders.length > 0 ? (
+          <ul className="shop-rows" aria-label={tab === 'open' ? o.tabOpen : o.tabDone}>
+            {orders.map((r) => {
+              const money = (n: number) => formatPrice(n, data!.currency, tag);
+              const errorId = `order-${r.id}-error`;
+              const described = error?.id === r.id ? errorId : undefined;
+              return (
+                <li key={r.id} className="order-row" data-testid="shop-order">
+                  <div className="order-row__main">
+                    <strong>
+                      {r.clientName ?? o.noClient}
+                      {r.clientPhone ? (
+                        <span className="small muted"> · {r.clientPhone}</span>
+                      ) : null}
+                    </strong>
+                    <span>
+                      {r.name}
+                      {r.quantity > 1 ? ` × ${r.quantity}` : null}
+                      {r.afterVisitPickup ? (
+                        <span className="small muted"> · {o.pickup}</span>
+                      ) : null}
+                    </span>
+                    <span className="small muted">
+                      {fill(o.visit, {
+                        date: formatDay(r.visitDate, tag, { short: true }),
+                        time: r.visitTime,
+                        staff: r.staffName,
+                      })}
+                    </span>
+                  </div>
+                  <span className="shop-row__price">{money(r.totalGrosze)}</span>
+                  <span
+                    className={`status-pill${r.status === 'handed' ? ' status-pill--salon' : ''}`}
+                  >
+                    {statusText(r)}
+                  </span>
+                  {r.status === 'reserved' ? (
+                    <span className="row order-row__actions">
+                      {r.canHandOver ? (
+                        <button
+                          type="button"
+                          className="btn btn--small"
+                          disabled={busy}
+                          aria-label={`${o.handOver} — ${r.name}`}
+                          aria-describedby={described}
+                          onClick={() => void run(r, 'hand-over')}
+                        >
+                          {o.handOver}
+                        </button>
+                      ) : (
+                        <Link
+                          className="small"
+                          href={`/${locale}/app/calendar?date=${r.visitDate}`}
+                        >
+                          {o.openVisit}
+                        </Link>
+                      )}
+                      {r.canCancel ? (
+                        <button
+                          type="button"
+                          className="link-btn small"
+                          disabled={busy}
+                          aria-label={`${o.cancel} — ${r.name}`}
+                          aria-describedby={described}
+                          onClick={() => void run(r, 'cancel')}
+                        >
+                          {o.cancel}
+                        </button>
+                      ) : null}
+                    </span>
+                  ) : null}
+                  <FieldError id={errorId} text={error?.id === r.id ? error.text : undefined} />
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        <FieldError id="shop-orders-error" text={lostError} />
+      </div>
+    </section>
+  );
+}
