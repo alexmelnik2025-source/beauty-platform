@@ -1,17 +1,17 @@
-import { useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { FavoriteSalon, Locale } from '../api';
 import type { Dictionary } from '../i18n';
 import { OpenNow } from '../OpenNow';
 import { addressText } from '../salon';
-import { Button, Card, colors } from '../ui';
+import { Button, Card, colors, Disclosure } from '../ui';
 
 /**
  * "Favourites": the salons the client saved, newest first — book, open the salon's page or
  * take it off the list. A salon that paused online booking stays, greyed out.
  * Task 367: "Otwarte · do 20:00" on each bookable salon — today's real hours, as in the catalogue.
  */
-export function FavoritesView(props: {
+export const FavoritesView = memo(function FavoritesView(props: {
   t: Dictionary;
   locale: Locale;
   items: FavoriteSalon[];
@@ -21,14 +21,18 @@ export function FavoritesView(props: {
   onRemove: (slug: string) => Promise<void>;
 }) {
   const { t, items } = props;
+  const removalPending = useRef(false);
   const [removing, setRemoving] = useState<string | null>(null);
   if (items.length === 0) return <Text style={styles.empty}>{t.favorites.empty}</Text>;
 
   const remove = async (slug: string) => {
+    if (removalPending.current) return;
+    removalPending.current = true;
     setRemoving(slug);
     try {
       await props.onRemove(slug);
     } finally {
+      removalPending.current = false;
       setRemoving(null);
     }
   };
@@ -49,13 +53,14 @@ export function FavoritesView(props: {
           {salon.bookable ? (
             <Button
               label={t.salon.book}
+              a11yLabel={`${t.salon.book}: ${salon.name}`}
               onPress={() => props.onBook(salon.slug, salon.name)}
               disabled={removing !== null}
             />
           ) : (
             <Text style={styles.paused}>{t.favorites.notBookable}</Text>
           )}
-          <View style={styles.row}>
+          <Disclosure label={t.catalog.more}>
             {salon.bookable ? (
               <Button
                 kind="link"
@@ -72,18 +77,17 @@ export function FavoritesView(props: {
               disabled={removing !== null && removing !== salon.slug}
               onPress={() => void remove(salon.slug)}
             />
-          </View>
+          </Disclosure>
         </Card>
       ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  empty: { color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 32 },
+  empty: { color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 12 },
   name: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 8 },
   status: { marginTop: -4, marginBottom: 8 },
   paused: { color: colors.muted, fontSize: 14, fontStyle: 'italic' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: 4 },
 });
