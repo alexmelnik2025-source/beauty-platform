@@ -148,6 +148,10 @@ for (const locale of auditLocales) {
         person: { email, locale, createdAt: '2026-01-01T00:00:00Z' },
         salons: [],
       };
+      // Since PR #153 (EK) the app reuses a tab's read for 30 s on quick tab switches; the
+      // clock moves past that before each tab so every tab really asks the server first.
+      let now = new Date('2026-11-26T12:40:00Z').getTime();
+      await page.clock.setFixedTime(now);
       await saveSession(page);
       await getEmptyAccount(page);
       await page.route('**/v1/client/me', (route) => route.fulfill({ json: person }));
@@ -181,6 +185,8 @@ for (const locale of auditLocales) {
             : route.fulfill({ json: emptyList });
         };
         await page.route(path, read);
+        now += 31_000;
+        await page.clock.setFixedTime(now);
         const tab = page.getByRole('tab', { name, exact: true });
         await doubleTap(tab);
         await expect(tab).toHaveAttribute('aria-selected', 'true');
