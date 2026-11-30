@@ -1347,6 +1347,22 @@ export const pl = {
     empty: 'Dodaj specjalistów, aby klienci mogli się do nich zapisywać.',
     people: 'Osoby z dostępem',
     roles: { owner: 'Właściciel', manager: 'Menedżer', staff: 'Specjalista' },
+    /** Owner's decision 28.11.2026: the same names for any salon. */
+    access: {
+      owner: 'Właściciel',
+      manager: 'Menedżer',
+      reception: 'Recepcja',
+      specialist_pro: 'Specjalista Pro',
+      specialist: 'Specjalista',
+    },
+    accessLevel: 'Poziom dostępu',
+    accessHint: {
+      reception:
+        'Kalendarz wszystkich specjalistów, wizyty, klienci i wydawanie produktów. Bez ustawień, raportów i zarobków.',
+      specialist_pro: 'Swój kalendarz i klienci oraz sekcje włączone niżej.',
+      specialist: 'Swój kalendarz i swoi klienci.',
+    },
+    sections: 'Sekcje',
     permCategory: 'Kategoria uprawnień',
     defaultPerms: 'Uprawnienia domyślne',
     exceptions: 'Wyjątki dla tej osoby',
@@ -1377,7 +1393,7 @@ export const pl = {
     },
     categories: 'Kategorie specjalistów',
     addCategory: 'Nowa kategoria',
-    categoryName: 'Nazwa (np. Starszy barber)',
+    categoryName: 'Nazwa (np. Senior, Stażysta)',
     members: 'osób: {count}',
     permissions: {
       createOwnAppointments: 'Dodaje swoje wizyty',
@@ -1391,6 +1407,11 @@ export const pl = {
       viewAllAppointments: 'Widzi wizyty innych specjalistów',
       manageAllAppointments: 'Zmienia wizyty innych specjalistów',
       viewOwnEarnings: 'Widzi ceny i swoje wyniki',
+      manageShop: 'Sklep: produkty, stany, dostawy',
+      manageServices: 'Usługi i ceny',
+      manageTeam: 'Zespół i grafik',
+      viewReports: 'Raporty salonu',
+      manageSettings: 'Ustawienia salonu',
     },
   },
   clients: {

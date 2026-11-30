@@ -59,7 +59,7 @@ export class PermissionsController {
 
   @Get('staff-categories')
   @RequireRoles('owner', 'manager')
-  @ApiOperation({ summary: 'Staff categories ("Senior barber", "Trainee") with their permissions' })
+  @ApiOperation({ summary: 'Staff categories ("Senior", "Junior") with their permissions' })
   @ApiZodResponse(staffCategoryListSchema)
   listCategories(@CurrentMembership() m: MembershipContext): Promise<CategoryResponse[]> {
     return this.permissions.listCategories(m);
@@ -115,10 +115,11 @@ export class PermissionsController {
   }
 
   @Put('members/:membershipId/permissions')
-  @RequireRoles('owner')
+  @RequireRoles('owner', 'manager')
   @ApiOperation({
-    summary: "Set a staff member's category and personal exceptions (owner)",
-    description: 'Takes effect on the staff member’s next request, without signing in again.',
+    summary: "Set a staff member's access level, category and personal exceptions (owner, manager)",
+    description:
+      'Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Takes effect on the staff member’s next request, without signing in again.',
   })
   @ApiZodBody(setMemberPermissionsSchema)
   @ApiZodResponse(memberSchema)

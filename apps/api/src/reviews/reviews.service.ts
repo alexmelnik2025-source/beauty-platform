@@ -130,7 +130,7 @@ export class ReviewsService {
     locationId: string,
     input: UpdateReviewSettingsInput,
   ): Promise<ReviewSettingsResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageSettings');
     const { version, ...data } = input;
     const saved = await this.prisma.$transaction(async (tx) => {
       const current = await tx.reviewSettings.findUnique({ where: { locationId } });

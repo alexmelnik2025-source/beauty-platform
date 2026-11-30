@@ -353,7 +353,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Staff categories ("Senior barber", "Trainee") with their permissions */
+        /** Staff categories ("Senior", "Junior") with their permissions */
         get: operations["PermissionsController_listCategories"];
         put?: never;
         /** Create a staff category (owner) */
@@ -408,8 +408,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set a staff member's category and personal exceptions (owner)
-         * @description Takes effect on the staff member’s next request, without signing in again.
+         * Set a staff member's access level, category and personal exceptions (owner, manager)
+         * @description Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Takes effect on the staff member’s next request, without signing in again.
          */
         put: operations["PermissionsController_setMemberPermissions"];
         post?: never;
@@ -6575,11 +6575,16 @@ export interface components {
             };
             /** @enum {string} */
             role: "owner" | "manager" | "staff";
+            /**
+             * @description Owner and manager by role; a staff member: specialist, specialist_pro or reception
+             * @enum {string}
+             */
+            access: "owner" | "manager" | "specialist" | "specialist_pro" | "reception";
             /** @enum {string} */
             status: "invited" | "active";
             locationIds: string[];
             staffCategoryId: string | null;
-            /** @description Personal exceptions over the category */
+            /** @description Personal exceptions over the category, and the sections of a "Specjalista Pro" */
             overrides: {
                 createOwnAppointments?: boolean;
                 changeOwnAppointments?: boolean;
@@ -6592,6 +6597,11 @@ export interface components {
                 viewAllAppointments?: boolean;
                 manageAllAppointments?: boolean;
                 viewOwnEarnings?: boolean;
+                manageShop?: boolean;
+                manageServices?: boolean;
+                manageTeam?: boolean;
+                viewReports?: boolean;
+                manageSettings?: boolean;
             };
             /** @description Effective: override, else category, else default */
             permissions: {
@@ -6606,6 +6616,12 @@ export interface components {
                 viewAllAppointments: boolean;
                 manageAllAppointments: boolean;
                 viewOwnEarnings: boolean;
+                manageShop: boolean;
+                manageServices: boolean;
+                manageTeam: boolean;
+                viewReports: boolean;
+                manageSettings: boolean;
+                frontDesk: boolean;
             };
             version: number;
         };
@@ -6618,11 +6634,16 @@ export interface components {
             };
             /** @enum {string} */
             role: "owner" | "manager" | "staff";
+            /**
+             * @description Owner and manager by role; a staff member: specialist, specialist_pro or reception
+             * @enum {string}
+             */
+            access: "owner" | "manager" | "specialist" | "specialist_pro" | "reception";
             /** @enum {string} */
             status: "invited" | "active";
             locationIds: string[];
             staffCategoryId: string | null;
-            /** @description Personal exceptions over the category */
+            /** @description Personal exceptions over the category, and the sections of a "Specjalista Pro" */
             overrides: {
                 createOwnAppointments?: boolean;
                 changeOwnAppointments?: boolean;
@@ -6635,6 +6656,11 @@ export interface components {
                 viewAllAppointments?: boolean;
                 manageAllAppointments?: boolean;
                 viewOwnEarnings?: boolean;
+                manageShop?: boolean;
+                manageServices?: boolean;
+                manageTeam?: boolean;
+                viewReports?: boolean;
+                manageSettings?: boolean;
             };
             /** @description Effective: override, else category, else default */
             permissions: {
@@ -6649,6 +6675,12 @@ export interface components {
                 viewAllAppointments: boolean;
                 manageAllAppointments: boolean;
                 viewOwnEarnings: boolean;
+                manageShop: boolean;
+                manageServices: boolean;
+                manageTeam: boolean;
+                viewReports: boolean;
+                manageSettings: boolean;
+                frontDesk: boolean;
             };
             version: number;
         }[];
@@ -6761,10 +6793,17 @@ export interface components {
                 key: "createOwnAppointments" | "changeOwnAppointments" | "bookOutsideHours" | "blockOwnTime" | "viewClientContacts" | "viewClientHistory" | "viewClientNotes" | "editClientNotes" | "viewAllAppointments" | "manageAllAppointments" | "viewOwnEarnings";
                 default: boolean;
             }[];
+            /** @description What a "Specjalista Pro" can get, switched on one by one (off by default) */
+            sections: ("manageShop" | "manageServices" | "manageTeam" | "viewReports" | "manageSettings")[];
             /** @description What the caller may do here (for showing or hiding parts of the interface) */
             me: {
                 /** @enum {string} */
                 role: "owner" | "manager" | "staff";
+                /**
+                 * @description Owner and manager by role; a staff member: specialist, specialist_pro or reception
+                 * @enum {string}
+                 */
+                access: "owner" | "manager" | "specialist" | "specialist_pro" | "reception";
                 permissions: {
                     createOwnAppointments: boolean;
                     changeOwnAppointments: boolean;
@@ -6777,6 +6816,12 @@ export interface components {
                     viewAllAppointments: boolean;
                     manageAllAppointments: boolean;
                     viewOwnEarnings: boolean;
+                    manageShop: boolean;
+                    manageServices: boolean;
+                    manageTeam: boolean;
+                    viewReports: boolean;
+                    manageSettings: boolean;
+                    frontDesk: boolean;
                 };
             };
         };
@@ -9453,6 +9498,8 @@ export interface operations {
             content: {
                 "application/json": {
                     version: number;
+                    /** @enum {string} */
+                    access?: "specialist" | "specialist_pro" | "reception";
                     staffCategoryId: string | null;
                     /** @default {} */
                     overrides?: {
@@ -9467,6 +9514,11 @@ export interface operations {
                         viewAllAppointments?: boolean;
                         manageAllAppointments?: boolean;
                         viewOwnEarnings?: boolean;
+                        manageShop?: boolean;
+                        manageServices?: boolean;
+                        manageTeam?: boolean;
+                        viewReports?: boolean;
+                        manageSettings?: boolean;
                     };
                 };
             };

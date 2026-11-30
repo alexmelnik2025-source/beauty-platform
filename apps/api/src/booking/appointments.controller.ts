@@ -41,6 +41,7 @@ import {
 import {
   CurrentMembership,
   MembershipGuard,
+  RequireFrontDesk,
   RequireRoles,
 } from '../organizations/membership.guard';
 import {
@@ -363,7 +364,7 @@ export class CustomersController {
   ) {}
 
   @Get()
-  @RequireRoles('owner', 'manager')
+  @RequireFrontDesk()
   @ApiOperation({ summary: 'Clients (search by name, phone or email)' })
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'limit', required: false })
@@ -434,7 +435,7 @@ export class CustomersController {
 
   @Post()
   @Idempotent()
-  @RequireRoles('owner', 'manager')
+  @RequireFrontDesk()
   @ApiOperation({
     summary: 'Add a client',
     description:
@@ -475,7 +476,7 @@ export class CustomersController {
   }
 
   @Get('tags')
-  @RequireRoles('owner', 'manager')
+  @RequireFrontDesk()
   @ApiOperation({
     summary: 'Labels of the clients, with how many clients have each',
     description:
@@ -487,7 +488,7 @@ export class CustomersController {
   }
 
   @Get('segments')
-  @RequireRoles('owner', 'manager')
+  @RequireFrontDesk()
   @ApiOperation({
     summary: 'How many clients each quick filter of the client list would show',
     description:

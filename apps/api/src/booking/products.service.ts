@@ -44,8 +44,11 @@ function movement(
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Task 448: only owners and managers see what the salon pays for its products. */
-const seesPurchasePrice = (m: MembershipContext) => m.role !== 'staff';
+/**
+ * Task 448: only owners and managers see what the salon pays for its products — and a
+ * "Specjalista Pro" who manages the shop (deliveries and stocktaking need it).
+ */
+const seesPurchasePrice = (m: MembershipContext) => m.role !== 'staff' || m.permissions.manageShop;
 
 const toProduct = (p: Product, purchasePrice = true): ProductResponse => ({
   id: p.id,
@@ -202,7 +205,7 @@ export class ProductsService {
     supplier?: string,
     onlyToOrder = false,
   ): Promise<{ csv: string; fileName: string }> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'manageShop');
     const products = await this.prisma.product.findMany({
       where: {
         locationId,
@@ -227,7 +230,7 @@ export class ProductsService {
     locationId: string,
     input: CreateProductInput,
   ): Promise<ProductResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     checkOffer({
       catalogProductId: input.catalogProductId ?? null,
       inSalonShop: input.inSalonShop ?? false,
@@ -263,7 +266,7 @@ export class ProductsService {
     productId: string,
     input: UpdateProductInput,
   ): Promise<ProductResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     return toProduct(
       await this.prisma
         .$transaction(async (tx) => {
@@ -316,7 +319,7 @@ export class ProductsService {
     productId: string,
     input: RestockProductInput,
   ): Promise<ProductResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.$transaction(async (tx) => {
       const added = await tx.product.updateMany({
         where: {
@@ -355,7 +358,7 @@ export class ProductsService {
     locationId: string,
     input: StocktakeInput,
   ): Promise<StocktakeResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     const ids = input.counts.map((c) => c.productId);
     const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) AND location_id = ${locationId}::uuid ORDER BY id FOR UPDATE`;
@@ -401,7 +404,7 @@ export class ProductsService {
     locationId: string,
     input: DeliveryInput,
   ): Promise<DeliveryResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     const ids = input.items.map((c) => c.productId);
     let pieces = 0;
     await this.prisma.$transaction(async (tx) => {
@@ -435,7 +438,7 @@ export class ProductsService {
     productId: string,
     input: WriteOffProductInput,
   ): Promise<ProductResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.$transaction(async (tx) => {
       const taken = await tx.product.updateMany({
         where: { id: productId, locationId, stockQuantity: { gte: input.quantity } },
@@ -478,7 +481,7 @@ export class ProductsService {
     locationId: string,
     productId: string,
   ): Promise<StockHistoryResponse> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.product.findFirst({ where: { id: productId, locationId } });
     if (!product) throw notFound('Product');
     const rows = await this.prisma.stockMovement.findMany({
@@ -514,7 +517,7 @@ export class ProductsService {
 
   /** Removes a product from the list; its past sales keep their name and price. */
   async remove(m: MembershipContext, locationId: string, productId: string): Promise<void> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     const result = await this.prisma.product.deleteMany({ where: { id: productId, locationId } });
     if (result.count !== 1) throw notFound('Product');
   }

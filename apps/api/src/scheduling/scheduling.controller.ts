@@ -24,7 +24,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
-  RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import { AvailabilityService, type AvailabilityResponse } from './availability.service';
 import {
@@ -99,7 +99,7 @@ export class ServiceCategoriesController {
 
   @Post()
   @Idempotent()
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({ summary: 'Create a category' })
   @ApiZodBody(createServiceCategorySchema)
   @ApiZodResponse(serviceCategorySchema, HttpStatus.CREATED)
@@ -113,7 +113,7 @@ export class ServiceCategoriesController {
   }
 
   @Put('order')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({
     summary: 'Set the order of the categories on the booking page and in the apps (task 254)',
     description:
@@ -131,7 +131,7 @@ export class ServiceCategoriesController {
   }
 
   @Patch(':serviceCategoryId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({ summary: 'Rename or reorder a category. Send the version you read' })
   @ApiZodBody(updateServiceCategorySchema)
   @ApiZodResponse(serviceCategorySchema)
@@ -146,7 +146,7 @@ export class ServiceCategoriesController {
   }
 
   @Delete(':serviceCategoryId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete a category; its services stay, without a category' })
   remove(
@@ -178,7 +178,7 @@ export class ServicesController {
 
   @Post()
   @Idempotent()
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({
     summary: 'Add a service. Price in hundredths of the location currency (50.00 = 5000)',
   })
@@ -194,7 +194,7 @@ export class ServicesController {
   }
 
   @Put('order')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({
     summary: 'Set the order of the services on the booking page and in the apps (task 252)',
     description:
@@ -223,7 +223,7 @@ export class ServicesController {
   }
 
   @Patch(':serviceId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({
     summary: 'Update a service; set active=false to hide it. Send the version you read',
   })
@@ -240,7 +240,7 @@ export class ServicesController {
   }
 
   @Delete(':serviceId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Delete a service that was never used',
@@ -257,7 +257,7 @@ export class ServicesController {
   }
 
   @Put(':serviceId/staff')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({
     summary: 'Set which specialists perform this service (replaces the list)',
     description: 'Clients can book a service online only when at least one specialist performs it.',
@@ -297,7 +297,7 @@ export class StaffController {
 
   @Post()
   @Idempotent()
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @ApiOperation({ summary: 'Add a staff member (no user account needed)' })
   @ApiZodBody(createStaffSchema)
   @ApiZodResponse(staffSchema, HttpStatus.CREATED)
@@ -322,7 +322,7 @@ export class StaffController {
   }
 
   @Patch(':staffId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @ApiOperation({ summary: 'Update a staff member. Send the version you read' })
   @ApiZodBody(updateStaffSchema)
   @ApiZodResponse(staffSchema)
@@ -355,7 +355,7 @@ export class StaffController {
   }
 
   @Put(':staffId/services')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @ApiOperation({ summary: 'Set which services this staff member performs (replaces the list)' })
   @ApiZodBody(staffServicesSchema)
   @ApiZodResponse(staffSchema)
@@ -381,7 +381,7 @@ export class StaffController {
   }
 
   @Put(':staffId/working-hours')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @ApiOperation({
     summary: 'Replace the weekly hours',
     description:
@@ -400,7 +400,7 @@ export class StaffController {
   }
 
   @Put(':staffId/working-hours/overrides/:date')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @ApiOperation({
     summary: 'Special hours for one date (YYYY-MM-DD); replace the weekly hours that day',
   })
@@ -418,7 +418,7 @@ export class StaffController {
   }
 
   @Delete(':staffId/working-hours/overrides/:date')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove special hours for a date' })
   removeOverride(
@@ -443,7 +443,7 @@ export class StaffController {
   }
 
   @Post(':staffId/time-off')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @ApiOperation({
     summary: 'Add time off (vacation, sick leave, blocked hours)',
     description:
@@ -462,7 +462,7 @@ export class StaffController {
   }
 
   @Delete(':staffId/time-off/:timeOffId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove time off' })
   removeTimeOff(
@@ -476,7 +476,7 @@ export class StaffController {
   }
 
   @Put('order')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @ApiOperation({
     summary: 'Set the order of the staff on the booking page, in the apps and the calendar',
     description:

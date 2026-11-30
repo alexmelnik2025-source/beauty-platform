@@ -31,7 +31,7 @@ import { CSV_LOCALES } from '../reports/visits-csv';
 import {
   CurrentMembership,
   MembershipGuard,
-  RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import {
   addProductSaleSchema,
@@ -86,7 +86,7 @@ export class ProductsController {
   }
 
   @Get('products/export.csv')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @ApiOperation({
     summary: '"CSV stanu magazynowego": the products with what is in stock, for ordering',
     description:
@@ -117,7 +117,7 @@ export class ProductsController {
   }
 
   @Post('products')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @ApiOperation({
     summary: 'Add a product to the list',
     description:
@@ -135,7 +135,7 @@ export class ProductsController {
   }
 
   @Patch('products/:productId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @ApiOperation({
     summary: 'Change a product (name, price, sold or not)',
     description:
@@ -154,7 +154,7 @@ export class ProductsController {
   }
 
   @Post('products/stocktake')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '"Inwentaryzacja": write the pieces counted on the shelf, for many products at once',
@@ -173,7 +173,7 @@ export class ProductsController {
   }
 
   @Post('products/delivery')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '"Przyjmij dostawę": add the pieces that arrived, for many products at once',
@@ -192,7 +192,7 @@ export class ProductsController {
   }
 
   @Post('products/:productId/restock')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '"Dostawa": add the pieces that arrived to what is in stock',
@@ -212,7 +212,7 @@ export class ProductsController {
   }
 
   @Post('products/:productId/write-off')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: '"Odpis": take pieces used in the salon, damaged or lost from the stock',
@@ -232,7 +232,7 @@ export class ProductsController {
   }
 
   @Get('products/:productId/stock-history')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @ApiOperation({
     summary: '"Historia magazynu": the last changes of the pieces in stock',
     description:
@@ -248,7 +248,7 @@ export class ProductsController {
   }
 
   @Delete('products/:productId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove a product; its past sales stay in the reports' })
   remove(

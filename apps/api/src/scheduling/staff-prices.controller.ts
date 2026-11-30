@@ -8,7 +8,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
-  RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import {
   replaceStaffDurationsSchema,
@@ -41,7 +41,7 @@ export class StaffPricesController {
   }
 
   @Put('services/:serviceId/staff-prices')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({
     summary: "Set the specialists' own prices of a service (the others take its price)",
     description:
@@ -60,7 +60,7 @@ export class StaffPricesController {
   }
 
   @Put('services/:serviceId/staff-durations')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageServices')
   @ApiOperation({
     summary: "Set the specialists' own durations of a service (the others take its duration)",
     description:

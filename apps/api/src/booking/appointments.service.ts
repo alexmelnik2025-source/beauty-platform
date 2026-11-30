@@ -641,7 +641,7 @@ export class AppointmentsService {
     return this.visitCoupons.overview(
       this.prisma,
       toCouponVisit(appointment, appointment.version),
-      m.permissions.viewOwnEarnings,
+      m.permissions.viewOwnEarnings || m.permissions.frontDesk,
     );
   }
 
@@ -964,7 +964,8 @@ export class AppointmentsService {
     firstCompleted: Map<string, number>,
     coupons: Map<string, LoyaltyCoupon[]>,
   ): AppointmentResponse {
-    const prices = m.permissions.viewOwnEarnings;
+    // Reception sees the price to take the payment (not the earnings: no reports for it).
+    const prices = m.permissions.viewOwnEarnings || m.permissions.frontDesk;
     const local = instantToLocal(a.startAt.getTime(), a.location.timezone);
     const contacts = m.permissions.viewClientContacts;
     return {

@@ -31,6 +31,7 @@ import {
   CurrentMembership,
   MembershipGuard,
   RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import {
   publicReviewsSchema,
@@ -89,7 +90,7 @@ export class ReviewsController {
   constructor(private readonly reviews: ReviewsService) {}
 
   @Get('review-settings')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageSettings')
   @ApiOperation({ summary: 'Review settings of the location (off until the salon saves them)' })
   @ApiZodResponse(reviewSettingsSchema)
   getSettings(
@@ -100,7 +101,7 @@ export class ReviewsController {
   }
 
   @Put('review-settings')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageSettings')
   @ApiOperation({
     summary: 'Switch reviews on or off and set when the client is asked',
     description:

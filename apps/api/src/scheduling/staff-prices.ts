@@ -162,7 +162,7 @@ export class StaffPricesService {
     serviceId: string,
     input: ReplaceStaffPricesInput,
   ): Promise<StaffPricesResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     const service = await this.prisma.service.findFirst({
       where: { id: serviceId, locationId },
       include: { staff: { select: { staffId: true } } },
@@ -204,7 +204,7 @@ export class StaffPricesService {
     serviceId: string,
     input: ReplaceStaffDurationsInput,
   ): Promise<StaffPricesResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     const service = await this.prisma.service.findFirst({
       where: { id: serviceId, locationId },
       include: { staff: { select: { staffId: true } } },

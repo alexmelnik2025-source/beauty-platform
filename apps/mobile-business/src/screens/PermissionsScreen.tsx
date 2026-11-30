@@ -67,7 +67,7 @@ interface Props {
 /**
  * Tasks 330–331: "Uprawnienia" from "Zespół" — like "Dostęp i uprawnienia" in the cabinet.
  * The owner gives each specialist with an account a category of rights and personal exceptions
- * (as in the category / yes / no), and keeps the categories ("Starszy barber"): name, ticks,
+ * (as in the category / yes / no), and keeps the categories ("Senior"): name, ticks,
  * delete. A manager sees the same and changes nothing (the server allows the owner only).
  */
 export function PermissionsScreen(props: Props) {

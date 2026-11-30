@@ -1212,7 +1212,7 @@ export class ReportsService {
     query: ReportQuery,
     locale: CsvLocale,
   ): Promise<{ csv: string; fileName: string }> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'viewReports');
     const report = await this.get(m, userId, locationId, query);
     const tips = new Map(report.tips.staff.map((s) => [s.id, s.tipsGrosze]));
     const csv = payoutCsv(
@@ -1893,7 +1893,8 @@ export class ReportsService {
     rangeEnd: Date;
   }> {
     const location = await this.access.readable(m, locationId);
-    const own = m.role === 'staff';
+    // A "Specjalista Pro" with "Raporty" sees the whole salon, like a manager.
+    const own = m.role === 'staff' && !m.permissions.viewReports;
     if (own && !m.permissions.viewOwnEarnings) {
       throw forbidden();
     }

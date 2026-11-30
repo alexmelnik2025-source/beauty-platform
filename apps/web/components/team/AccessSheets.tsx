@@ -2,10 +2,17 @@
 
 import { LanguagePicker, type Spoken } from '../Languages';
 import { useState, type FormEvent } from 'react';
+import { SECTIONS, STAFF_LEVELS, type StaffLevel } from '@/lib/access';
 import { api, ApiError } from '@/lib/api';
 import { EMAIL_SHAPE, PHONE_SHAPE } from '@/lib/contact-check';
 import { DASHBOARD_LOCALES, errorText, localeCode, useI18n } from '@/lib/i18n';
-import type { Member, PermissionCatalog, PermissionMap, StaffCategory } from '@/lib/types';
+import type {
+  Member,
+  MemberOverrides,
+  PermissionCatalog,
+  PermissionMap,
+  StaffCategory,
+} from '@/lib/types';
 import { FieldError, Sheet } from '../ui';
 
 export type { Member, PermissionMap };
@@ -44,6 +51,7 @@ export function MemberSheet({
   categories,
   defaults,
   canEdit,
+  canRemove,
   onClose,
   onSaved,
 }: {
@@ -51,14 +59,21 @@ export function MemberSheet({
   member: Member;
   categories: Category[];
   defaults: PermissionDefault[];
+  /** Owners and managers choose the level of a staff member. */
   canEdit: boolean;
+  /** Only the owner removes people from the team. */
+  canRemove: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { t } = useI18n();
   const labels = t.team.permissions as Record<string, string>;
   const [categoryId, setCategoryId] = useState(member.staffCategoryId ?? '');
-  const [overrides, setOverrides] = useState<PermissionMap>(member.overrides);
+  const [overrides, setOverrides] = useState<MemberOverrides>(member.overrides);
+  // Owner's decision 28.11.2026: Recepcja / Specjalista Pro / Specjalista.
+  const [level, setLevel] = useState<StaffLevel>(
+    member.access === 'owner' || member.access === 'manager' ? 'specialist' : member.access,
+  );
   /**
    * Task 796 (owner's rule: errors where the action is): a refused "Zapisz" or "Usuń z zespołu" is
    * said in the sheet's footer under the pressed button, not at the top of a long list of rights.
@@ -73,9 +88,20 @@ export function MemberSheet({
     setBusy(true);
     setError(null);
     try {
+      // The sections stay switched on only for "Specjalista Pro".
+      const kept = Object.fromEntries(
+        Object.entries(overrides).filter(
+          ([key]) => level === 'specialist_pro' || !(SECTIONS as readonly string[]).includes(key),
+        ),
+      );
       await api(`/v1/organizations/${orgId}/members/${member.membershipId}/permissions`, {
         method: 'PUT',
-        body: { version: member.version, staffCategoryId: categoryId || null, overrides },
+        body: {
+          version: member.version,
+          access: level,
+          staffCategoryId: categoryId || null,
+          overrides: kept,
+        },
       });
       onSaved();
     } catch (err) {
@@ -101,9 +127,9 @@ export function MemberSheet({
       title={member.user.name}
       onClose={onClose}
       footer={
-        canEdit && member.role !== 'owner' ? (
+        (canEdit && isStaff) || (canRemove && member.role !== 'owner') ? (
           <>
-            {isStaff ? (
+            {canEdit && isStaff ? (
               <button
                 type="button"
                 className="btn"
@@ -114,15 +140,17 @@ export function MemberSheet({
                 {t.common.save}
               </button>
             ) : null}
-            <button
-              type="button"
-              className="btn btn--danger"
-              disabled={busy}
-              {...described('remove')}
-              onClick={() => void remove()}
-            >
-              {t.team.remove}
-            </button>
+            {canRemove && member.role !== 'owner' ? (
+              <button
+                type="button"
+                className="btn btn--danger"
+                disabled={busy}
+                {...described('remove')}
+                onClick={() => void remove()}
+              >
+                {t.team.remove}
+              </button>
+            ) : null}
             {error ? (
               <span style={{ flexBasis: '100%' }}>
                 <FieldError id="member-action-error" text={error.text} />
@@ -133,9 +161,56 @@ export function MemberSheet({
       }
     >
       <p className="small muted">
-        {member.user.email} · {t.team.roles[member.role]}
+        {member.user.email} · {t.team.access[member.access]}
       </p>
-      {isStaff ? (
+      {isStaff && canEdit ? (
+        <>
+          <label className="field">
+            <span>{t.team.accessLevel}</span>
+            <select
+              value={level}
+              aria-describedby="member-access-hint"
+              onChange={(e) => setLevel(e.target.value as StaffLevel)}
+            >
+              {STAFF_LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {t.team.access[l]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p id="member-access-hint" className="small muted">
+            {t.team.accessHint[level]}
+          </p>
+        </>
+      ) : null}
+      {isStaff && canEdit && level === 'specialist_pro' ? (
+        <section className="section">
+          <h3>{t.team.sections}</h3>
+          <div className="perm-grid">
+            {SECTIONS.map((key) => (
+              <label
+                key={key}
+                className="check perm-row"
+                style={{ gridTemplateColumns: '22px 1fr' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={overrides[key] === true}
+                  onChange={(e) => {
+                    const next = { ...overrides };
+                    if (e.target.checked) next[key] = true;
+                    else delete next[key];
+                    setOverrides(next);
+                  }}
+                />
+                <span>{labels[key] ?? key}</span>
+              </label>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {isStaff && level !== 'reception' ? (
         <>
           <label className="field">
             <span>{t.team.permCategory}</span>
@@ -182,7 +257,7 @@ export function MemberSheet({
           </section>
         </>
       ) : null}
-      {canEdit && member.role !== 'owner' ? (
+      {canRemove && member.role !== 'owner' ? (
         <p className="small muted">{t.team.removeHint}</p>
       ) : null}
     </Sheet>

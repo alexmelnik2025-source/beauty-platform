@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ClientGuard } from '@/components/guard/ClientGuard';
 import { ClientLoyalty } from '@/components/loyalty/ClientLoyalty';
+import { can } from '@/lib/access';
 import { useSession } from '@/components/Session';
 import { PhoneField } from '@/components/PhoneField';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
@@ -908,8 +909,10 @@ function ClientSheet({
       {client && client.products.purchases.length > 0 ? (
         <ClientProducts products={client.products} tag={tag} />
       ) : null}
-      {client ? <ClientLoyalty orgId={orgId} customerId={client.id} /> : null}
-      {client && session.role !== 'staff' ? (
+      {client && can(session, 'manageSettings') ? (
+        <ClientLoyalty orgId={orgId} customerId={client.id} />
+      ) : null}
+      {client && can(session, 'manageSettings') ? (
         <ClientGuard orgId={orgId} customerId={client.id} />
       ) : null}
       {client && !erasedOn && session.role === 'owner' ? (

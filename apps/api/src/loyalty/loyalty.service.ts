@@ -147,7 +147,7 @@ export class LoyaltyService {
     locationId: string,
     input: ReplaceEarnRulesInput,
   ): Promise<LoyaltyProgramResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageSettings');
     const ids = input.rules.map((r) => r.serviceId);
     const found = await this.prisma.service.count({ where: { id: { in: ids }, locationId } });
     if (found !== ids.length) throw notFound('Service');

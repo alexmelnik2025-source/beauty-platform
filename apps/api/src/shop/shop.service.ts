@@ -195,7 +195,7 @@ export class ShopService {
     locationId: string,
     input: CreateCatalogProductInput,
   ): Promise<CatalogProductResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     if (input.ean) {
       const existing = await this.prisma.catalogProduct.findUnique({
         where: { ean: input.ean },
@@ -231,7 +231,7 @@ export class ShopService {
     cardId: string,
     input: UpdateCatalogProductInput,
   ): Promise<CatalogProductResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     const card = await this.prisma.catalogProduct.findUnique({
       where: { id: cardId },
       include: this.cardInclude(),
@@ -264,7 +264,7 @@ export class ShopService {
     cardId: string,
     req: Request,
   ): Promise<PhotoResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     const card = await this.prisma.catalogProduct.findUnique({
       where: { id: cardId },
       include: this.cardInclude(),
@@ -300,7 +300,7 @@ export class ShopService {
 
   /** Removes the card's picture — only the salon that may change the card. */
   async removePhoto(m: MembershipContext, locationId: string, cardId: string): Promise<void> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageShop');
     const card = await this.prisma.catalogProduct.findUnique({
       where: { id: cardId },
       include: this.cardInclude(),

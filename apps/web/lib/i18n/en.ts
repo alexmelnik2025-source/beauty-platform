@@ -1351,6 +1351,22 @@ export const en: Dict = {
     empty: 'Add specialists so clients can book with them.',
     people: 'People with access',
     roles: { owner: 'Owner', manager: 'Manager', staff: 'Specialist' },
+    /** Owner's decision 28.11.2026: the same names for any salon. */
+    access: {
+      owner: 'Owner',
+      manager: 'Manager',
+      reception: 'Reception',
+      specialist_pro: 'Pro Specialist',
+      specialist: 'Specialist',
+    },
+    accessLevel: 'Access level',
+    accessHint: {
+      reception:
+        'All specialists’ calendars, bookings, clients and handing products over. No settings, reports or earnings.',
+      specialist_pro: 'Own calendar and clients, plus the sections switched on below.',
+      specialist: 'Own calendar and own clients.',
+    },
+    sections: 'Sections',
     permCategory: 'Permission category',
     defaultPerms: 'Default permissions',
     exceptions: 'Exceptions for this person',
@@ -1381,7 +1397,7 @@ export const en: Dict = {
     },
     categories: 'Specialist categories',
     addCategory: 'New category',
-    categoryName: 'Name (e.g. Senior barber)',
+    categoryName: 'Name (e.g. Senior, Junior)',
     members: 'people: {count}',
     permissions: {
       createOwnAppointments: 'Adds own appointments',
@@ -1395,6 +1411,11 @@ export const en: Dict = {
       viewAllAppointments: 'Sees other specialists’ appointments',
       manageAllAppointments: 'Changes other specialists’ appointments',
       viewOwnEarnings: 'Sees prices and own results',
+      manageShop: 'Shop: products, stock, deliveries',
+      manageServices: 'Services and prices',
+      manageTeam: 'Team and schedules',
+      viewReports: 'Salon reports',
+      manageSettings: 'Salon settings',
     },
   },
   clients: {

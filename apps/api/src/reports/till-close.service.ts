@@ -114,7 +114,7 @@ export class TillCloseService {
   ) {}
 
   async get(m: MembershipContext, locationId: string, date: string): Promise<TillCloseResponse> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'viewReports');
     return this.view(location, date);
   }
 
@@ -196,7 +196,7 @@ export class TillCloseService {
     locationId: string,
     query: VisitsCsvQuery,
   ): Promise<{ csv: string; fileName: string }> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'viewReports');
     const days = {
       gte: new Date(`${query.from}T00:00:00Z`),
       lte: new Date(`${query.to}T00:00:00Z`),

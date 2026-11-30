@@ -793,7 +793,8 @@ export class CustomersService {
     const existing = await this.findVisible(m, actorUserId, customerId);
     if (existing.anonymizedAt) throw customerAnonymized();
     const { version, ...fields } = input;
-    if (m.role === 'staff') {
+    // Reception (frontDesk) keeps the client list up to date like a manager.
+    if (m.role === 'staff' && !m.permissions.frontDesk) {
       const onlyNotes = Object.keys(fields).every((key) => key === 'note' || key === 'tags');
       if (!onlyNotes || !m.permissions.editClientNotes || !m.permissions.viewClientNotes) {
         throw forbidden();

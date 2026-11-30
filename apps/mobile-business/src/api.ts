@@ -1354,7 +1354,7 @@ export class BusinessApi {
     return this.remove(`/v1/organizations/${enc(orgId)}/invitations/${enc(id)}`);
   }
 
-  /** Task 331: owner or manager — categories of specialists ("Starszy barber") and their rights. */
+  /** Task 331: owner or manager — categories of specialists ("Senior") and their rights. */
   staffCategories(orgId: string): Promise<StaffCategoryList> {
     return this.authed<StaffCategoryList>(
       'GET',

@@ -130,7 +130,7 @@ test('business app: permissions fit at 320 px with large text', async ({ browser
     await expect(name).toHaveCSS('font-size', '21px');
     await expectWrapped(name);
     await page.getByRole('button', { name: '+ Nowa kategoria' }).click();
-    await page.getByLabel('Nazwa (np. Starszy barber)').fill(categoryName);
+    await page.getByLabel('Nazwa (np. Senior, Stażysta)').fill(categoryName);
     const contacts = page.getByRole('checkbox', {
       name: 'Widzi telefon i e-mail klienta',
       exact: true,

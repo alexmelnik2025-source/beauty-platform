@@ -40,7 +40,8 @@ export function Commissions({
 }) {
   const { t } = useI18n();
   const session = useSession();
-  const canSet = report.scope === 'location';
+  // A "Specjalista Pro" with "Raporty" sees the salon's figures, not the percents' setting.
+  const canSet = report.scope === 'location' && session.role !== 'staff';
   const rows = report.staff.filter((s) => s.commissionPercent !== null);
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});

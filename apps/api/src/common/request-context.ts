@@ -1,6 +1,6 @@
 import type { Request } from 'express';
 import type { MembershipRole } from '../generated/prisma/client';
-import type { Permissions } from '../organizations/permissions';
+import type { AccessLevel, Permissions } from '../organizations/permissions';
 
 export interface AuthContext {
   userId: string;
@@ -13,6 +13,8 @@ export interface MembershipContext {
   role: MembershipRole;
   /** Locations a manager or staff member is limited to. Empty for owners (they see all). */
   locationIds: string[];
+  /** Właściciel / Menedżer / Recepcja / Specjalista Pro / Specjalista. */
+  access: AccessLevel;
   /** Effective permissions; all true for owners and managers. */
   permissions: Permissions;
 }

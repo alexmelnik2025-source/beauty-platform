@@ -98,6 +98,7 @@ export type {
   PermissionCatalog,
   PermissionKey,
   PermissionMap,
+  MemberOverrides,
   Permissions,
   Photo,
   PublicAppointment,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { MembershipRole } from '../generated/prisma/client';
+import type { MembershipRole, StaffAccess } from '../generated/prisma/client';
 
 /**
  * What a staff member (role "staff") may do beyond the basics. The basics are
@@ -25,27 +25,109 @@ export const PERMISSIONS = {
 } as const satisfies Record<string, boolean>;
 
 export type Permission = keyof typeof PERMISSIONS;
-export type Permissions = Record<Permission, boolean>;
+
+/**
+ * Access levels (owner's decision 28.11.2026). Owners and managers are roles; a staff member
+ * has one of three levels:
+ * - "specialist": their own calendar and clients, with the permissions above;
+ * - "specialist_pro": the same plus the sections the owner or a manager switched on (SECTIONS);
+ * - "reception": every specialist's calendar and bookings, clients (contacts, history), handing
+ *   products over at a visit — no settings, reports, earnings, team or shop management.
+ */
+export const STAFF_ACCESS = [
+  'specialist',
+  'specialist_pro',
+  'reception',
+] as const satisfies readonly StaffAccess[];
+
+/** The level shown in "Zespół": the role for owners and managers, else the staff level. */
+export type AccessLevel = 'owner' | 'manager' | StaffAccess;
+
+export function accessLevel(role: MembershipRole, staffAccess: StaffAccess): AccessLevel {
+  return role === 'staff' ? staffAccess : role;
+}
+
+/**
+ * Sections a "Specjalista Pro" may get, switched on one by one (off by default). Each one opens
+ * the section in the menu and the server's routes behind it.
+ */
+export const SECTIONS = {
+  /** "Sklep": products, stock, deliveries, the online shop's catalog (not its integrations). */
+  manageShop: false,
+  /** "Usługi": services, their categories, prices and durations per specialist. */
+  manageServices: false,
+  /** "Zespół": specialists' profiles, working hours, special days and time off. */
+  manageTeam: false,
+  /** "Raporty": the whole salon's reports and exports (read only). */
+  viewReports: false,
+  /** "Ustawienia" with the salon's own rules: promotions, loyalty, cancellation guard. */
+  manageSettings: false,
+} as const satisfies Record<string, boolean>;
+
+export type Section = keyof typeof SECTIONS;
+
+/**
+ * Derived from the level, never set by hand: "frontDesk" = owner, manager or reception — the
+ * client list (add and edit clients) and visit prices for taking payment.
+ */
+export const DERIVED = { frontDesk: false } as const satisfies Record<string, boolean>;
+export type Derived = keyof typeof DERIVED;
+
+export type AnyPermission = Permission | Section | Derived;
+export type Permissions = Record<AnyPermission, boolean>;
 
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as Permission[];
+export const SECTION_KEYS = Object.keys(SECTIONS) as Section[];
+export const ALL_PERMISSION_KEYS = [
+  ...PERMISSION_KEYS,
+  ...SECTION_KEYS,
+  ...(Object.keys(DERIVED) as Derived[]),
+] as AnyPermission[];
 
-/** { permission: boolean } with only known keys; used for categories and overrides. */
-export const permissionMapSchema = z
-  .object(
-    Object.fromEntries(PERMISSION_KEYS.map((key) => [key, z.boolean().optional()])) as Record<
-      Permission,
-      z.ZodOptional<z.ZodBoolean>
-    >,
-  )
-  .strict();
+/** What reception may do (fixed: categories and personal exceptions do not apply). */
+const RECEPTION: Record<Permission, boolean> = {
+  createOwnAppointments: true,
+  changeOwnAppointments: true,
+  bookOutsideHours: true,
+  blockOwnTime: true,
+  viewClientContacts: true,
+  viewClientHistory: true,
+  viewClientNotes: true,
+  editClientNotes: true,
+  viewAllAppointments: true,
+  manageAllAppointments: true,
+  viewOwnEarnings: false,
+};
 
-export type PermissionMap = Partial<Record<Permission, boolean>>;
+const boolMap = <K extends string>(keys: readonly K[]) =>
+  z
+    .object(
+      Object.fromEntries(keys.map((key) => [key, z.boolean().optional()])) as Record<
+        K,
+        z.ZodOptional<z.ZodBoolean>
+      >,
+    )
+    .strict();
+
+/** { permission: boolean } with only known keys; used for categories. */
+export const permissionMapSchema = boolMap(PERMISSION_KEYS);
+
+/** Personal exceptions: the permissions above plus the sections of "Specjalista Pro". */
+export const overrideMapSchema = boolMap<Permission | Section>([
+  ...PERMISSION_KEYS,
+  ...SECTION_KEYS,
+]);
+
+export type PermissionMap = Partial<Record<Permission | Section, boolean>>;
 
 /** Reads a stored JSON map defensively: unknown keys and non-booleans are ignored. */
-export function readPermissionMap(value: unknown): PermissionMap {
+export function readPermissionMap(
+  value: unknown,
+  keys: readonly (Permission | Section)[] = [...PERMISSION_KEYS, ...SECTION_KEYS],
+): PermissionMap {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
   const map: PermissionMap = {};
-  for (const key of PERMISSION_KEYS) {
+  for (const key of keys) {
     const v = (value as Record<string, unknown>)[key];
     if (typeof v === 'boolean') map[key] = v;
   }
@@ -54,12 +136,41 @@ export function readPermissionMap(value: unknown): PermissionMap {
 
 export function effectivePermissions(
   role: MembershipRole,
+  staffAccess: StaffAccess,
   category: PermissionMap | null,
   overrides: PermissionMap,
 ): Permissions {
   const result = {} as Permissions;
-  for (const key of PERMISSION_KEYS) {
-    result[key] = role === 'staff' ? (overrides[key] ?? category?.[key] ?? PERMISSIONS[key]) : true;
+  if (role !== 'staff') {
+    for (const key of ALL_PERMISSION_KEYS) result[key] = true;
+    return result;
   }
+  for (const key of PERMISSION_KEYS) {
+    result[key] =
+      staffAccess === 'reception'
+        ? RECEPTION[key]
+        : (overrides[key] ?? category?.[key] ?? PERMISSIONS[key]);
+  }
+  for (const key of SECTION_KEYS) {
+    result[key] = staffAccess === 'specialist_pro' ? (overrides[key] ?? SECTIONS[key]) : false;
+  }
+  result.frontDesk = staffAccess === 'reception';
   return result;
+}
+
+/** Effective permissions of a loaded membership row. */
+export function membershipPermissions(membership: {
+  role: MembershipRole;
+  staffAccess: StaffAccess;
+  permissionOverrides: unknown;
+  staffCategory: { permissions: unknown } | null;
+}): Permissions {
+  return effectivePermissions(
+    membership.role,
+    membership.staffAccess,
+    membership.staffCategory
+      ? readPermissionMap(membership.staffCategory.permissions, PERMISSION_KEYS)
+      : null,
+    readPermissionMap(membership.permissionOverrides),
+  );
 }

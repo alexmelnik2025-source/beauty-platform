@@ -46,7 +46,8 @@ export function StaffSheet({
   memberEmail: string | null;
   /** An invitation for this profile that has not been accepted yet. */
   pendingInvitation: Invitation | null;
-  onInvite: (staff: StaffRow) => void;
+  /** Owners and managers invite people; without it the account part is not shown. */
+  onInvite?: (staff: StaffRow) => void;
   onClose: () => void;
   onSaved: () => void;
   /** The photo is saved at once (not with the form); the list behind refreshes. */
@@ -783,7 +784,7 @@ export function StaffSheet({
         </section>
       ) : null}
 
-      {staff ? (
+      {staff && onInvite ? (
         <section className="section">
           <h3>{t.team.account}</h3>
           {staff.userId ? (

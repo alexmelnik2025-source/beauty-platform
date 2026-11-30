@@ -74,7 +74,7 @@ export class ScheduleService {
     staffId: string,
     input: WeeklyHoursInput,
   ): Promise<WorkingHoursResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
     const rows = input.days.flatMap((day) =>
       day.intervals.map((i) => ({
@@ -110,7 +110,7 @@ export class ScheduleService {
     date: string,
     input: OverrideInput,
   ): Promise<WorkingHoursResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
     await this.prisma.$transaction(async (tx) => {
       await tx.workingHoursOverride.deleteMany({ where: { staffId, date: dateValue(date) } });
@@ -144,7 +144,7 @@ export class ScheduleService {
     staffId: string,
     date: string,
   ): Promise<void> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.workingHoursOverride.deleteMany({
@@ -187,7 +187,7 @@ export class ScheduleService {
     staffId: string,
     input: CreateTimeOffInput,
   ): Promise<TimeOffResponse> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
     const startsAt = parseLocalDateTime(input.start, location.timezone);
     const endsAt = parseLocalDateTime(input.end, location.timezone);
@@ -230,7 +230,7 @@ export class ScheduleService {
     staffId: string,
     timeOffId: string,
   ): Promise<void> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     await this.catalog.findStaff(locationId, staffId);
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.timeOff.deleteMany({ where: { id: timeOffId, staffId } });

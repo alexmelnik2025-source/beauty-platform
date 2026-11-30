@@ -31,7 +31,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
-  RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import {
   catalogProductSchema,
@@ -88,7 +88,7 @@ export class ShopCatalogController {
   }
 
   @Post()
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @ApiOperation({
     summary: 'A new card in the platform catalogue',
     description:
@@ -116,7 +116,7 @@ export class ShopCatalogController {
   }
 
   @Patch(':cardId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @ApiOperation({
     summary: 'Change a card this salon made',
     description:
@@ -134,7 +134,7 @@ export class ShopCatalogController {
   }
 
   @Put(':cardId/photo')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @ApiOperation({
     summary: "Set the card's picture (replaces the old one)",
     description:
@@ -152,7 +152,7 @@ export class ShopCatalogController {
   }
 
   @Delete(':cardId/photo')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageShop')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: "Remove the card's picture",

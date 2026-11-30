@@ -133,7 +133,7 @@ export class CatalogService {
     locationId: string,
     input: CreateServiceInput,
   ): Promise<ServiceResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     await this.assertCategory(locationId, input.categoryId);
     const { staffIds, ...fields } = input;
     const staff = [...new Set(staffIds ?? [])];
@@ -169,7 +169,7 @@ export class CatalogService {
     locationId: string,
     serviceId: string,
   ): Promise<void> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     await this.findService(locationId, serviceId);
     const inUse = (details: { appointments: number; loyalty: number }) =>
       new AppException(
@@ -205,7 +205,7 @@ export class CatalogService {
     serviceId: string,
     input: UpdateServiceInput,
   ): Promise<ServiceResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     await this.findService(locationId, serviceId);
     await this.assertCategory(locationId, input.categoryId);
     const { version, ...fields } = input;
@@ -240,7 +240,7 @@ export class CatalogService {
     serviceId: string,
     staffIds: string[],
   ): Promise<ServiceResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     await this.findService(locationId, serviceId);
     const unique = [...new Set(staffIds)];
     await this.assertStaffInLocation(locationId, unique);
@@ -267,7 +267,7 @@ export class CatalogService {
     locationId: string,
     serviceIds: string[],
   ): Promise<ServiceResponse[]> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     const services = await this.prisma.service.findMany({
       where: { locationId },
       select: { id: true, sortOrder: true },
@@ -321,7 +321,7 @@ export class CatalogService {
     locationId: string,
     categoryIds: string[],
   ): Promise<ServiceCategoryResponse[]> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     const categories = await this.prisma.serviceCategory.findMany({
       where: { locationId },
       select: { id: true, sortOrder: true },
@@ -357,7 +357,7 @@ export class CatalogService {
     locationId: string,
     input: CreateServiceCategoryInput,
   ): Promise<ServiceCategoryResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     const fields = { ...input };
     // Task 254: once the owner has set an order, a new category goes to the end of it.
     if (fields.sortOrder === 0) {
@@ -395,7 +395,7 @@ export class CatalogService {
     categoryId: string,
     input: UpdateServiceCategoryInput,
   ): Promise<ServiceCategoryResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     await this.findCategory(locationId, categoryId);
     const { version, ...fields } = input;
     try {
@@ -429,7 +429,7 @@ export class CatalogService {
     locationId: string,
     categoryId: string,
   ): Promise<void> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageServices');
     await this.findCategory(locationId, categoryId);
     await this.prisma.$transaction(async (tx) => {
       await tx.serviceCategory.delete({ where: { id: categoryId } });
@@ -494,7 +494,7 @@ export class CatalogService {
     locationId: string,
     input: CreateStaffInput,
   ): Promise<StaffResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     const { serviceIds: requested, ...fields } = input;
     const serviceIds = [...new Set(requested)];
     await this.assertServicesInLocation(locationId, serviceIds);
@@ -520,7 +520,7 @@ export class CatalogService {
     staffId: string,
     input: UpdateStaffInput,
   ): Promise<StaffResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     await this.findStaff(locationId, staffId);
     const { version, ...fields } = input;
     const staff = await this.prisma.$transaction(async (tx) => {
@@ -578,7 +578,7 @@ export class CatalogService {
     staffId: string,
     serviceIds: string[],
   ): Promise<StaffResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     await this.findStaff(locationId, staffId);
     const unique = [...new Set(serviceIds)];
     await this.assertServicesInLocation(locationId, unique);
@@ -605,7 +605,7 @@ export class CatalogService {
     locationId: string,
     staffIds: string[],
   ): Promise<StaffResponse[]> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     const staff = await this.prisma.staffMember.findMany({
       where: { locationId },
       select: { id: true, sortOrder: true },

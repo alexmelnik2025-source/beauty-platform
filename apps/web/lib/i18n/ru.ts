@@ -1352,6 +1352,22 @@ export const ru: Dict = {
     empty: 'Добавьте мастеров, чтобы клиенты могли к ним записываться.',
     people: 'Люди с доступом',
     roles: { owner: 'Владелец', manager: 'Менеджер', staff: 'Мастер' },
+    /** Owner's decision 28.11.2026: the same names for any salon. */
+    access: {
+      owner: 'Владелец',
+      manager: 'Менеджер',
+      reception: 'Ресепшн',
+      specialist_pro: 'Мастер Pro',
+      specialist: 'Мастер',
+    },
+    accessLevel: 'Уровень доступа',
+    accessHint: {
+      reception:
+        'Календарь всех мастеров, записи, клиенты и выдача товаров. Без настроек, отчётов и заработка.',
+      specialist_pro: 'Свой календарь и клиенты, плюс разделы, включённые ниже.',
+      specialist: 'Свой календарь и свои клиенты.',
+    },
+    sections: 'Разделы',
     permCategory: 'Категория прав',
     defaultPerms: 'Права по умолчанию',
     exceptions: 'Исключения для этого человека',
@@ -1382,7 +1398,7 @@ export const ru: Dict = {
     },
     categories: 'Категории мастеров',
     addCategory: 'Новая категория',
-    categoryName: 'Название (напр. Старший барбер)',
+    categoryName: 'Название (напр. Senior, Стажёр)',
     members: 'человек: {count}',
     permissions: {
       createOwnAppointments: 'Добавляет свои записи',
@@ -1396,6 +1412,11 @@ export const ru: Dict = {
       viewAllAppointments: 'Видит записи других мастеров',
       manageAllAppointments: 'Меняет записи других мастеров',
       viewOwnEarnings: 'Видит цены и свои результаты',
+      manageShop: 'Магазин: товары, остатки, поставки',
+      manageServices: 'Услуги и цены',
+      manageTeam: 'Команда и график',
+      viewReports: 'Отчёты салона',
+      manageSettings: 'Настройки салона',
     },
   },
   clients: {

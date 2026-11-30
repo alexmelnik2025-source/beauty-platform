@@ -1105,10 +1105,10 @@ export const pl = {
     changedMeanwhile:
       'Ktoś inny zmienił to w międzyczasie — pokazujemy aktualne dane. Spróbuj jeszcze raz.',
     categories: 'Kategorie specjalistów',
-    categoriesHint: 'Np. „Starszy barber” — wspólne uprawnienia dla kilku osób.',
+    categoriesHint: 'Np. „Senior” — wspólne uprawnienia dla kilku osób.',
     noCategories: 'Brak kategorii.',
     addCategory: '+ Nowa kategoria',
-    categoryName: 'Nazwa (np. Starszy barber)',
+    categoryName: 'Nazwa (np. Senior, Stażysta)',
     members: 'osób: {count}',
     noName: 'Wpisz nazwę kategorii.',
     categorySaved: 'Kategoria zapisana.',

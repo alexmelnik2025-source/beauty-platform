@@ -1105,10 +1105,10 @@ export const uk: Dictionary = {
     changedMeanwhile:
       'Хтось інший змінив це тим часом — показуємо актуальні дані. Спробуйте ще раз.',
     categories: 'Категорії майстрів',
-    categoriesHint: 'Напр. «Старший барбер» — спільні права для кількох людей.',
+    categoriesHint: 'Напр. «Senior» — спільні права для кількох людей.',
     noCategories: 'Категорій немає.',
     addCategory: '+ Нова категорія',
-    categoryName: 'Назва (напр. Старший барбер)',
+    categoryName: 'Назва (напр. Senior, Стажист)',
     members: 'людей: {count}',
     noName: 'Введіть назву категорії.',
     categorySaved: 'Категорію збережено.',

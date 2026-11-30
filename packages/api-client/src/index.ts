@@ -97,6 +97,8 @@ export type PermissionKey = PermissionCatalog['permissions'][number]['key'];
 export type Permissions = PermissionCatalog['me']['permissions'];
 export type StaffCategory = Schemas['StaffCategory'];
 export type PermissionMap = StaffCategory['permissions'];
+/** Personal exceptions with the sections of a "Specjalista Pro" (28.11.2026). */
+export type MemberOverrides = Member['overrides'];
 export type Member = Schemas['Member'];
 export type Invitation = Schemas['Invitation'];
 export type InvitationPreview = Schemas['InvitationPreview'];

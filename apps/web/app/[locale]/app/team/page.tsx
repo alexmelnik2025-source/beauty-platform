@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useSession } from '@/components/Session';
+import { can } from '@/lib/access';
 import {
   CategorySheet,
   InviteSheet,
@@ -23,6 +24,9 @@ export default function TeamPage() {
   const session = useSession();
   const { orgId, location, role } = session;
   const isOwner = role === 'owner';
+  // Owners and managers: people, levels and invitations. A "Specjalista Pro" with "Zespół":
+  // the specialists' profiles and hours only.
+  const manages = role !== 'staff';
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;
   const [tab, setTab] = useState<'staff' | 'access'>('staff');
   const [staff, setStaff] = useState<StaffRow[] | null>(null);
@@ -42,8 +46,9 @@ export default function TeamPage() {
   // under its own row, not as a line at the top of the page.
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
-  // Task 13: the owner or a manager puts the staff in the order clients see them.
-  const canOrder = role === 'owner' || role === 'manager';
+  // Task 13: whoever manages the team (owner, manager, "Specjalista Pro" with "Zespół") puts the
+  // staff in the order clients see them; nobody else opens this page (lib/access.ts).
+  const canOrder = can(session, 'manageTeam');
 
   const load = useCallback(async () => {
     try {
@@ -51,10 +56,10 @@ export default function TeamPage() {
       const [s, sv, m, c, p, i] = await Promise.all([
         api<StaffRow[]>(`${base}/staff`),
         api<{ id: string; name: string; active: boolean }[]>(`${base}/services`),
-        api<Member[]>(`${org}/members`),
-        api<Category[]>(`${org}/staff-categories`),
+        manages ? api<Member[]>(`${org}/members`) : [],
+        manages ? api<Category[]>(`${org}/staff-categories`) : [],
         api<{ permissions: PermissionDefault[] }>(`${org}/permissions`),
-        api<Invitation[]>(`${org}/invitations`),
+        manages ? api<Invitation[]>(`${org}/invitations`) : [],
       ]);
       setStaff(s);
       setServices(sv);
@@ -65,7 +70,7 @@ export default function TeamPage() {
     } catch (err) {
       setError(errorText(t, err));
     }
-  }, [base, orgId, t]);
+  }, [base, orgId, t, manages]);
 
   useEffect(() => {
     void load();
@@ -129,7 +134,7 @@ export default function TeamPage() {
     <>
       <div className="page-head">
         <h1>{t.team.title}</h1>
-        {tab === 'staff' ? (
+        {tab === 'staff' || !manages ? (
           <button type="button" className="btn btn--small" onClick={() => setOpenStaff('new')}>
             + {t.team.addStaff}
           </button>
@@ -140,14 +145,16 @@ export default function TeamPage() {
         )}
       </div>
       <div className="page">
-        <div className="tabs" role="group" style={{ maxWidth: 420 }}>
-          <button type="button" aria-pressed={tab === 'staff'} onClick={() => setTab('staff')}>
-            {t.team.tabStaff}
-          </button>
-          <button type="button" aria-pressed={tab === 'access'} onClick={() => setTab('access')}>
-            {t.team.tabAccess}
-          </button>
-        </div>
+        {manages ? (
+          <div className="tabs" role="group" style={{ maxWidth: 420 }}>
+            <button type="button" aria-pressed={tab === 'staff'} onClick={() => setTab('staff')}>
+              {t.team.tabStaff}
+            </button>
+            <button type="button" aria-pressed={tab === 'access'} onClick={() => setTab('access')}>
+              {t.team.tabAccess}
+            </button>
+          </div>
+        ) : null}
         <ErrorBox>{error}</ErrorBox>
         {message ? (
           <p className="note" role="status">
@@ -155,7 +162,7 @@ export default function TeamPage() {
           </p>
         ) : null}
 
-        {tab === 'staff' ? (
+        {tab === 'staff' || !manages ? (
           staff.length === 0 ? (
             <p className="note">{t.team.empty}</p>
           ) : (
@@ -237,8 +244,8 @@ export default function TeamPage() {
                       <span className="grow">
                         <strong>{m.user.name}</strong>
                         <span className="small muted">
-                          {t.team.roles[m.role]}
-                          {m.role === 'staff'
+                          {t.team.access[m.access]}
+                          {m.role === 'staff' && m.access !== 'reception'
                             ? ` · ${categories.find((c) => c.id === m.staffCategoryId)?.name ?? t.team.defaultPerms}`
                             : ''}
                         </span>
@@ -330,10 +337,14 @@ export default function TeamPage() {
           services={services}
           memberEmail={openStaff === 'new' ? null : emailOf(openStaff.userId)}
           pendingInvitation={openStaff === 'new' ? null : pendingFor(openStaff.id)}
-          onInvite={(s) => {
-            setOpenStaff(null);
-            setInvite({ staffId: s.id });
-          }}
+          onInvite={
+            manages
+              ? (s) => {
+                  setOpenStaff(null);
+                  setInvite({ staffId: s.id });
+                }
+              : undefined
+          }
           onClose={() => setOpenStaff(null)}
           onSaved={done}
           onPhotoChange={() => void load()}
@@ -345,7 +356,8 @@ export default function TeamPage() {
           member={openMember}
           categories={categories}
           defaults={defaults}
-          canEdit={isOwner}
+          canEdit={manages}
+          canRemove={isOwner}
           onClose={() => setOpenMember(null)}
           onSaved={done}
         />

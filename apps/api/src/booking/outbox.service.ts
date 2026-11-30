@@ -15,7 +15,7 @@ import {
   WAITLIST_OFFER,
   type WaitlistNotification,
 } from '../waitlist/waitlist-outbox';
-import { effectivePermissions, readPermissionMap } from '../organizations/permissions';
+import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   formatPrice,
@@ -648,12 +648,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         include: { staffCategory: true },
       });
       specialistSeesPhone =
-        membership?.status === 'active' &&
-        effectivePermissions(
-          membership.role,
-          membership.staffCategory ? readPermissionMap(membership.staffCategory.permissions) : null,
-          readPermissionMap(membership.permissionOverrides),
-        ).viewClientContacts;
+        membership?.status === 'active' && membershipPermissions(membership).viewClientContacts;
     }
     return unique.map((user) => {
       const showPhone = managers.has(user.id) || specialistSeesPhone;

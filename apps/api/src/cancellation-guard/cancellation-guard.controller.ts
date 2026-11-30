@@ -19,7 +19,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
-  RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import {
   cancellationGuardSchema,
@@ -46,7 +46,7 @@ const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFo
 @ApiBearerAuth()
 @Controller('organizations/:orgId/locations/:locationId/cancellation-guard')
 @UseGuards(MembershipGuard)
-@RequireRoles('owner', 'manager')
+@RequireSection('manageSettings')
 export class CancellationGuardController {
   constructor(private readonly guard: CancellationGuardService) {}
 

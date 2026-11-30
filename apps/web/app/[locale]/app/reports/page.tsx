@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from '@/components/Session';
+import { can } from '@/lib/access';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, apiResponse } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
@@ -90,6 +91,8 @@ export default function ReportsPage() {
     return label ? t.reports[label] : key;
   };
   const session = useSession();
+  // A "Specjalista Pro" with "Raporty" only: no links to pages it does not have.
+  const clientsOpen = can(session, 'frontDesk');
   const tag = LOCALE_TAGS[locale];
   const tz = session.location.timezone;
   const today = todayIn(tz);
@@ -1101,7 +1104,7 @@ export default function ReportsPage() {
                     ))}
                   </ul>
                 ) : null}
-                {report.scope !== 'own' ? (
+                {report.scope !== 'own' && clientsOpen ? (
                   <p className="small">
                     <Link href={`/${locale}/app/clients?new=1`}>{t.reports.newcomersList}</Link>
                   </p>
@@ -1141,11 +1144,13 @@ export default function ReportsPage() {
             {report && report.scope !== 'own' && report.overdueClients > 0 ? (
               <section className="section" data-testid="report-overdue">
                 <h2>⏰ {fill(t.reports.overdueClients, { n: String(report.overdueClients) })}</h2>
-                <p className="small">
-                  <Link href={`/${locale}/app/clients?overdue=1`}>
-                    {t.reports.overdueClientsList}
-                  </Link>
-                </p>
+                {clientsOpen ? (
+                  <p className="small">
+                    <Link href={`/${locale}/app/clients?overdue=1`}>
+                      {t.reports.overdueClientsList}
+                    </Link>
+                  </p>
+                ) : null}
                 <p className="small muted">{t.reports.overdueClientsHint}</p>
               </section>
             ) : null}
@@ -1153,11 +1158,13 @@ export default function ReportsPage() {
             {report && report.scope !== 'own' && report.noShowClients > 0 ? (
               <section className="section" data-testid="report-no-shows">
                 <h2>🚫 {fill(t.reports.noShowClients, { n: String(report.noShowClients) })}</h2>
-                <p className="small">
-                  <Link href={`/${locale}/app/clients?noShows=1`}>
-                    {t.reports.noShowClientsList}
-                  </Link>
-                </p>
+                {clientsOpen ? (
+                  <p className="small">
+                    <Link href={`/${locale}/app/clients?noShows=1`}>
+                      {t.reports.noShowClientsList}
+                    </Link>
+                  </p>
+                ) : null}
                 <p className="small muted">{t.reports.noShowClientsHint}</p>
               </section>
             ) : null}
@@ -1165,9 +1172,11 @@ export default function ReportsPage() {
             {report && report.scope !== 'own' && report.onceClients > 0 ? (
               <section className="section" data-testid="report-once">
                 <h2>👋 {fill(t.reports.onceClients, { n: String(report.onceClients) })}</h2>
-                <p className="small">
-                  <Link href={`/${locale}/app/clients?once=1`}>{t.reports.onceClientsList}</Link>
-                </p>
+                {clientsOpen ? (
+                  <p className="small">
+                    <Link href={`/${locale}/app/clients?once=1`}>{t.reports.onceClientsList}</Link>
+                  </p>
+                ) : null}
                 <p className="small muted">{t.reports.onceClientsHint}</p>
               </section>
             ) : null}
@@ -1304,11 +1313,15 @@ export default function ReportsPage() {
                           {report.topClients.map((c) => (
                             <tr key={c.id}>
                               <th scope="row">
-                                <Link
-                                  href={`/${locale}/app/clients?open=${encodeURIComponent(c.id)}`}
-                                >
-                                  {c.name}
-                                </Link>
+                                {clientsOpen ? (
+                                  <Link
+                                    href={`/${locale}/app/clients?open=${encodeURIComponent(c.id)}`}
+                                  >
+                                    {c.name}
+                                  </Link>
+                                ) : (
+                                  c.name
+                                )}
                               </th>
                               <td>{c.completed}</td>
                               <td>{money(c.revenueGrosze)}</td>
@@ -1337,7 +1350,9 @@ export default function ReportsPage() {
                     </ul>
                     <p className="small muted">
                       {t.reports.unbookedHint}{' '}
-                      <Link href={`/${locale}/app/services`}>{t.reports.unbookedLink}</Link>
+                      {can(session, 'manageServices') ? (
+                        <Link href={`/${locale}/app/services`}>{t.reports.unbookedLink}</Link>
+                      ) : null}
                     </p>
                   </section>
                 ) : null}
