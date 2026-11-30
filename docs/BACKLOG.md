@@ -12,6 +12,8 @@
 
 (агент пишет сюда задачу, ветку и что уже сделано, если задача не уместилась в один запуск)
 
+- **30.11.2026 — вид меню кабинета по выбору владельца (вариант A, заголовки 24 px; ветка `claude/menu-shelves-style`).** «Mój salon» и «Mój sklep» — крупные плакатные буквы (шрифт Anton, как посты «Wolne terminy»); Kalendarz и Klienci — первыми в «Mój salon»; «Powiadomienia» — колокольчик с числом рядом с логотипом (на телефоне — как раньше в нижней панели); открытый пункт — чёрный; порядок: Kalendarz, Klienci, Zespół i grafik, Usługi, Rezerwacje online, Marketing, Raporty, Dane salonu / Produkty, Magazyn, Zamówienia, Ustawienia sklepu. Боковая панель шире (264 px). Макет: https://claude.ai/artifact/LzbiVqHdvSdVCgiGGZye9d
+
 - **30.11.2026 — баллы только со входом в приложение (владелец 30.11.2026: «давай сейчас закроем… чтобы через
   приложение именно бонусы были»), ветка `claude/loyalty-app-session`.** Дыра: баллы давал `channel = 'app'`, а его
   присылает сам клиент в анонимном `POST /v1/public/locations/:slug/holds` — любой мог отправить `app` руками. Теперь

@@ -21,6 +21,11 @@ export interface NavItem {
   tabs: NavTab[];
   /** Shown in the phone's bottom bar (the rest is under "Więcej"). */
   bottom?: boolean;
+  /**
+   * Owner 30.11.2026: "Powiadomienia" is the profile's, not the salon's — on a computer it is the
+   * bell next to the wordmark, not a row of the sidebar list.
+   */
+  sidebar?: false;
   badge?: boolean;
   shelf?: NavShelf;
 }
@@ -42,14 +47,18 @@ export function navItems(t: Dict, locale: string, session: AccessSession): NavIt
     return first ? { href: first.href, label, tabs: open, ...extra } : null;
   };
   const items = [
-    item(n.calendar, [['calendar', n.calendar]], { bottom: true }),
-    item(n.clients, [['clients', n.clients]], { bottom: true }),
-    item(n.notifications, [['notifications', n.notifications]], { bottom: true, badge: true }),
-    item(n.services, [['services', n.services]], { shelf: 'salon' }),
+    item(n.calendar, [['calendar', n.calendar]], { bottom: true, shelf: 'salon' }),
+    item(n.clients, [['clients', n.clients]], { bottom: true, shelf: 'salon' }),
+    item(n.notifications, [['notifications', n.notifications]], {
+      bottom: true,
+      badge: true,
+      sidebar: false,
+    }),
     // A specialist's own hours; whoever manages the team sees everyone's in "Zespół".
     can(session, 'manageTeam')
       ? item(n.teamAndHours, [['team', n.teamAndHours]], { shelf: 'salon' })
       : item(t.more.schedule, [['schedule', t.more.schedule]], { shelf: 'salon' }),
+    item(n.services, [['services', n.services]], { shelf: 'salon' }),
     item(
       n.onlineBooking,
       [

@@ -80,6 +80,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: `/${locale}/app/more`, label: t.more.title },
   ];
   const open = currentItem(items, pathname);
+  const listed = items.filter((i) => i.sidebar !== false);
+  const notifications = items.find((i) => i.sidebar === false);
   const current = (item: NavItem) => (item === open ? 'page' : undefined);
   const badge = (item: { badge?: boolean }) =>
     item.badge && unread > 0 ? (
@@ -94,7 +96,36 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Task Q6: the language is a compact "PL ▾" in the header, not a row at the very bottom. */}
         <div className="sidebar-head">
           <Wordmark href={`/${locale}/app/calendar`} />
-          <LanguageMenu />
+          {/* Owner 30.11.2026: notifications belong to the profile — a bell beside the wordmark. */}
+          <div className="sidebar-tools">
+            {notifications ? (
+              <Link
+                className="bell"
+                href={notifications.href}
+                aria-current={current(notifications)}
+                aria-label={unread > 0 ? `${notifications.label}: ${unread}` : notifications.label}
+                title={notifications.label}
+                data-testid="sidebar-bell"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </svg>
+                {badge(notifications)}
+              </Link>
+            ) : null}
+            <LanguageMenu />
+          </div>
         </div>
         {session.locations.length > 1 ? (
           <label className="field">
@@ -117,9 +148,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <nav className="menu">
-          {items.map((item, i) => (
+          {listed.map((item, i) => (
             <Fragment key={item.href}>
-              {item.shelf && item.shelf !== items[i - 1]?.shelf ? (
+              {item.shelf && item.shelf !== listed[i - 1]?.shelf ? (
                 <span className="menu-group" data-testid={`menu-group-${item.shelf}`}>
                   {t.navGroups[item.shelf]}
                 </span>

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Michroma } from 'next/font/google';
+import { Anton, Michroma } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { I18nProvider } from '@/lib/i18n';
@@ -12,6 +12,15 @@ const display = Michroma({
   weight: '400',
   subsets: ['latin'],
   variable: '--font-display',
+  display: 'swap',
+});
+
+// Owner 30.11.2026: the cabinet menu's «Mój salon» / «Mój sklep» captions in a bold condensed poster
+// face, like the salon's "Wolne terminy" posts. No Cyrillic: UA/RU captions fall back to the body face.
+const shelf = Anton({
+  weight: '400',
+  subsets: ['latin', 'latin-ext'],
+  variable: '--font-shelf',
   display: 'swap',
 });
 
@@ -40,7 +49,7 @@ export default async function LocaleLayout({
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   return (
-    <html lang={locale} className={display.variable}>
+    <html lang={locale} className={`${display.variable} ${shelf.variable}`}>
       <body>
         <I18nProvider locale={locale}>{children}</I18nProvider>
       </body>

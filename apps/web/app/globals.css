@@ -410,7 +410,7 @@ fieldset.field > legend {
 .shell {
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 264px 1fr;
 }
 
 .sidebar {
@@ -450,20 +450,66 @@ fieldset.field > legend {
   color: var(--graphite);
 }
 
-/* Task Q6: a quiet caption over each group of the sidebar menu. */
+/*
+ * Owner 30.11.2026 (variant A, 24 px): «Mój salon» / «Mój sklep» as bold poster captions, like the
+ * salon's "Wolne terminy" posts; the open item is black.
+ */
 .sidebar .menu-group {
-  margin: 14px 10px 4px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  margin: 18px 0 8px;
+  font-family: var(--font-shelf), var(--font-body);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--graphite);
+  color: var(--ink);
+}
+
+.sidebar .menu-group:first-child {
+  margin-top: 0;
 }
 
 .sidebar .menu a[aria-current='page'] {
-  color: var(--ink);
-  background: var(--fog);
+  color: var(--paper);
+  background: var(--ink);
   font-weight: 600;
+}
+
+.sidebar .menu a[aria-current='page'] .badge {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.sidebar .sidebar-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The notifications bell next to the wordmark (owner 30.11.2026). */
+.sidebar .bell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--steel);
+  border-radius: var(--radius-m);
+  color: var(--ink);
+}
+
+.sidebar .bell[aria-current='page'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.sidebar .bell .badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
 }
 
 .sidebar .sidebar-foot {
@@ -4208,10 +4254,12 @@ ul.wish-photos {
 }
 
 .more-shelf {
-  margin: 18px 0 6px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  margin: 22px 0 8px;
+  font-family: var(--font-shelf), var(--font-body);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--graphite);
+  color: var(--ink);
 }

@@ -174,12 +174,16 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
       const menu = page.locator('.sidebar .menu');
       await expect(menu.getByTestId('menu-group-salon')).toHaveText('Mój salon');
       await expect(menu.getByTestId('menu-group-shop')).toHaveText('Mój sklep');
+      // Owner 30.11.2026: «Mój salon» starts with the calendar; notifications are the bell above.
+      await expect(page.getByTestId('sidebar-bell')).toHaveAttribute(
+        'href',
+        '/pl/app/notifications',
+      );
       await expect(menu.getByRole('link')).toHaveText([
         'Kalendarz',
         'Klienci',
-        'Powiadomienia',
-        'Usługi',
         'Zespół i grafik',
+        'Usługi',
         'Rezerwacje online',
         'Marketing',
         'Raporty',
