@@ -39,14 +39,13 @@ export function project(point: MapPoint, zoom: number): { x: number; y: number }
 
 export const MARKER_SIZE = 44;
 const MARKER_RADIUS = MARKER_SIZE / 2;
-const MARKER_STEP = MARKER_SIZE + 4;
-const MAX_MARKER_OFFSET = 2 * MARKER_STEP;
 
 /** Nearby pins must remain individually tappable, even when salons share an address. */
 function separateMarkers<T>(
   markers: MapMarker<T>[],
   width: number,
   height: number,
+  alignAll = false,
 ): MapMarker<T>[] {
   const placed: MapMarker<T>[] = [];
   const fits = (x: number, y: number) =>
@@ -58,24 +57,29 @@ function separateMarkers<T>(
       (pin) => Math.abs(pin.x - x) >= 2 * MARKER_RADIUS || Math.abs(pin.y - y) >= 2 * MARKER_RADIUS,
     );
 
+  const columns = Math.floor(width / MARKER_SIZE);
+  const rows = Math.floor(height / MARKER_SIZE);
   for (const marker of markers) {
-    if (fits(marker.x, marker.y)) {
+    if (!alignAll && fits(marker.x, marker.y)) {
       placed.push(marker);
       continue;
     }
     let best = marker;
     let closest = Infinity;
-    for (let dx = -MAX_MARKER_OFFSET; dx <= MAX_MARKER_OFFSET; dx += MARKER_STEP) {
-      for (let dy = -MAX_MARKER_OFFSET; dy <= MAX_MARKER_OFFSET; dy += MARKER_STEP) {
-        const distance = dx * dx + dy * dy;
-        const x = marker.x + dx;
-        const y = marker.y + dy;
+    for (let col = 0; col < columns; col++) {
+      for (let row = 0; row < rows; row++) {
+        const x = (width % MARKER_SIZE) / 2 + MARKER_RADIUS + col * MARKER_SIZE;
+        const y = (height % MARKER_SIZE) / 2 + MARKER_RADIUS + row * MARKER_SIZE;
+        const distance = (x - marker.x) ** 2 + (y - marker.y) ** 2;
         if (distance < closest && fits(x, y)) {
           best = { ...marker, x, y };
           closest = distance;
         }
       }
     }
+    // An off-grid pin can straddle several cells. Repack only when that blocks a salon.
+    if (closest === Infinity && !alignAll && markers.length <= columns * rows)
+      return separateMarkers(markers, width, height, true);
     placed.push(best);
   }
   return placed;
@@ -106,25 +110,39 @@ export function mapLayout<T extends MapPoint>(
     const empty = mapLayout([FALLBACK_CENTER], width, height, margin, FALLBACK_ZOOM);
     return empty && { ...empty, markers: [] };
   }
-  let zoom = fixedZoom ?? 0;
-  for (let candidate = 16; fixedZoom === undefined && candidate >= 0; candidate -= 1) {
-    const projected = located.map((p) => project(p, candidate));
-    const xs = projected.map((p) => p.x);
-    const ys = projected.map((p) => p.y);
-    if (
-      Math.max(...xs) - Math.min(...xs) <= width - 2 * margin &&
-      Math.max(...ys) - Math.min(...ys) <= height - 2 * margin
-    ) {
-      zoom = candidate;
-      break;
+  const pointsAtZero = located.map((item) => ({ item, ...project(item, 0) }));
+  const xs = pointsAtZero.map((p) => p.x).sort((a, b) => a - b);
+  // Cut the circular longitude axis in its largest empty gap.
+  let west = xs[0]!;
+  let largestGap = west + TILE_SIZE - xs[xs.length - 1]!;
+  for (let i = 1; i < xs.length; i++) {
+    const gap = xs[i]! - xs[i - 1]!;
+    if (gap > largestGap) {
+      west = xs[i]!;
+      largestGap = gap;
     }
   }
-  const projected = located.map((item) => ({ item, ...project(item, zoom) }));
-  const xs = projected.map((p) => p.x);
-  const ys = projected.map((p) => p.y);
-  const left = (Math.min(...xs) + Math.max(...xs)) / 2 - width / 2;
-  const top = (Math.min(...ys) + Math.max(...ys)) / 2 - height / 2;
+  let east = west;
+  let north = Infinity;
+  let south = -Infinity;
+  for (const point of pointsAtZero) {
+    if (point.x < west) point.x += TILE_SIZE;
+    east = Math.max(east, point.x);
+    north = Math.min(north, point.y);
+    south = Math.max(south, point.y);
+  }
+  let zoom = fixedZoom ?? 16;
+  if (fixedZoom === undefined) {
+    while (
+      zoom > 0 &&
+      ((east - west) * 2 ** zoom > width - 2 * margin ||
+        (south - north) * 2 ** zoom > height - 2 * margin)
+    )
+      zoom--;
+  }
   const world = 2 ** zoom;
+  const left = ((west + east) / 2) * world - width / 2;
+  const top = ((north + south) / 2) * world - height / 2;
   const tiles: MapTile[] = [];
   for (let x = Math.floor(left / TILE_SIZE); x <= Math.floor((left + width) / TILE_SIZE); x++) {
     for (let y = Math.floor(top / TILE_SIZE); y <= Math.floor((top + height) / TILE_SIZE); y++) {
@@ -142,7 +160,7 @@ export function mapLayout<T extends MapPoint>(
     zoom,
     tiles,
     markers: separateMarkers(
-      projected.map(({ item, x, y }) => ({ item, x: x - left, y: y - top })),
+      pointsAtZero.map(({ item, x, y }) => ({ item, x: x * world - left, y: y * world - top })),
       width,
       height,
     ),
