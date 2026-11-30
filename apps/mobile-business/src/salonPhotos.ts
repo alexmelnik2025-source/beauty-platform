@@ -35,7 +35,7 @@ export function uploadErrorText(error: unknown, t: Dictionary): string | null {
   if (!(error instanceof ApiError)) return null;
   const s = t.salon;
   if (error.code === 'TOO_MANY_PHOTOS') return s.photosFull;
-  if (error.code === 'PHOTO_TOO_LARGE') return s.photoTooLarge;
-  if (error.code === 'UNSUPPORTED_PHOTO') return s.photoBadType;
+  if (error.code === 'PHOTO_TOO_LARGE' || error.status === 413) return s.photoTooLarge;
+  if (error.code === 'UNSUPPORTED_PHOTO' || error.status === 415) return s.photoBadType;
   return null;
 }

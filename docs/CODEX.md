@@ -381,6 +381,8 @@
 
 ## В работе у Codex
 
+- **FH · В работе у Codex** — новый салон, страна, часовой пояс, валюта и фото. Ветка `codex/fh-business-new-salon-country`. [Отчёт FH](audit/mobile-fh-2026-11-30.md).
+
 - Поток FB «Пакет 30.11 13:55» — сообщения, уведомления, отзывы, ссылки и выгрузки бизнес-приложения. Ветка `codex/fb-business-modules-edge`. [Отчёт FB](audit/mobile-fb-2026-11-30.md).
 
 - Поток EZ «Пакет 30.11 13:55» — отзывы, проверка бона, QR и «Otwarte teraz» клиентского приложения. Ветка `codex/ez-client-reviews-voucher-qr`.
