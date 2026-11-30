@@ -212,7 +212,9 @@ export class ClientController {
     description:
       'For a client signed in to "My visits": the session proved the email, so no code is sent. ' +
       'The email comes from the session. Same rules as the code step (salon terms, cancellation ' +
-      'guard, wishes, emails); signedIn is always true.',
+      'guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit ' +
+      'confirmed here with a session of the client app (clientType "mobile", Bearer token) earns ' +
+      "stamps or points; a website (cookie) session, the code step or the hold's channel never do.",
   })
   @ApiZodBody(signedInConfirmSchema)
   @ApiZodResponse(bookingConfirmedSchema)
@@ -228,6 +230,9 @@ export class ClientController {
       body,
       client.email,
       req.ip ?? null,
+      // Owner's rule 30.11.2026: earning is decided by the session the server issued, not by
+      // anything in the request (the hold's channel is only for "Skąd przyszli").
+      client.clientType === 'mobile',
     );
     return { appointment, manageToken, signedIn: true, accountCreated: false };
   }

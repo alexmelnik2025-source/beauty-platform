@@ -154,7 +154,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
 
   async join(
     slug: string,
-    input: JoinWaitlistInput & { autoBook?: boolean },
+    input: JoinWaitlistInput & { autoBook?: boolean; bookedInApp?: boolean },
     ip: string,
   ): Promise<WaitlistJoinedResponse> {
     this.limiter.hit(`waitlist:ip:${ip}`, 20, 60 * 60_000);
@@ -238,6 +238,8 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
           locale: input.locale,
           // Task Q8: only from the client app (a signed-in client), see `joinAsClient`.
           autoBook: input.autoBook === true,
+          // Owner's rule 30.11.2026: only from a client app session, see `joinAsClient`.
+          bookedInApp: input.bookedInApp === true,
           // The link's token is made when the email is sent (only the email knows it).
           tokenHash: hashToken(generateToken()),
         },
@@ -261,14 +263,17 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
   /**
    * Task 51: the client app joins with the signed-in client's own (already confirmed) email.
    * Same rules and the same "you are on the list" email as the booking page.
+   * `inApp`: the session is the client app's ("mobile"); the visit the list books for this entry
+   * (automatically or from the offer email) then earns loyalty (owner's rule 30.11.2026).
    */
   joinAsClient(
     email: string,
     slug: string,
     input: ClientJoinWaitlistInput,
     ip: string,
+    inApp = false,
   ): Promise<WaitlistJoinedResponse> {
-    return this.join(slug, { ...input, email }, ip);
+    return this.join(slug, { ...input, email, bookedInApp: inApp }, ip);
   }
 
   /**
@@ -526,14 +531,19 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
       );
       if (!hold) continue;
       try {
-        await this.booking.confirmWaitlistHold(hold.id, undefined, async (tx) => {
-          const marked = await tx.waitlistEntry.updateMany({
-            where: { id: entry.id, status: 'waiting' },
-            data: { status: 'booked', notifiedAt: new Date(now), offerAppointmentId: hold.id },
-          });
-          // The client left the list meanwhile: nothing is booked.
-          if (marked.count !== 1) throw offerGone();
-        });
+        await this.booking.confirmWaitlistHold(
+          hold.id,
+          undefined,
+          async (tx) => {
+            const marked = await tx.waitlistEntry.updateMany({
+              where: { id: entry.id, status: 'waiting' },
+              data: { status: 'booked', notifiedAt: new Date(now), offerAppointmentId: hold.id },
+            });
+            // The client left the list meanwhile: nothing is booked.
+            if (marked.count !== 1) throw offerGone();
+          },
+          entry.bookedInApp,
+        );
         return true;
       } catch (error) {
         await this.releaseHold(hold.id);
@@ -617,13 +627,18 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
     if (entry.status === 'booked') return this.toOffer(entry);
     if (entry.status !== 'offered' || !entry.offerAppointmentId) throw offerGone();
     try {
-      await this.booking.confirmWaitlistHold(entry.offerAppointmentId, input.phone, async (tx) => {
-        const marked = await tx.waitlistEntry.updateMany({
-          where: { id: entry.id, status: 'offered' },
-          data: { status: 'booked', ...(input.phone ? { phone: input.phone } : {}) },
-        });
-        if (marked.count !== 1) throw offerGone();
-      });
+      await this.booking.confirmWaitlistHold(
+        entry.offerAppointmentId,
+        input.phone,
+        async (tx) => {
+          const marked = await tx.waitlistEntry.updateMany({
+            where: { id: entry.id, status: 'offered' },
+            data: { status: 'booked', ...(input.phone ? { phone: input.phone } : {}) },
+          });
+          if (marked.count !== 1) throw offerGone();
+        },
+        entry.bookedInApp,
+      );
     } catch (error) {
       if (error instanceof AppException && error.code === 'HOLD_EXPIRED') throw offerGone();
       // Task 603: the salon's cancellation guard refused this client (book by phone / pay first);
