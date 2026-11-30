@@ -34,6 +34,7 @@ test('the points hint appears once in My bonuses and only on visits at participa
     };
     for (const [i, visit] of visits.entries()) {
       replies['/client/appointments/' + visit.id] = visit;
+      replies['/client/appointments/' + visit.id + '/photos'] = { items: [] };
       replies['/client/appointments/' + visit.id + '/products'] = {
         reservations: [],
         available: [],

@@ -572,7 +572,9 @@ export function VisitScreen(props: {
             )}
           />
         ) : null}
-        <VisitPointsHint key={visit.salon.slug} api={api} slug={visit.salon.slug} t={t} />
+        {(visit.status === 'confirmed' || visit.status === 'completed') && (
+          <VisitPointsHint key={visit.salon.slug} api={api} slug={visit.salon.slug} t={t} />
+        )}
       </Card>
 
       {visit.canChangeWishes && asksWishes(visit.wishQuestions) ? (
