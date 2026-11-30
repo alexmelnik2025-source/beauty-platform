@@ -208,7 +208,7 @@ export function NotificationsScreen(props: {
             </View>
           ) : null}
           {error ? <ErrorText>{error}</ErrorText> : null}
-          {error || (Platform.OS === 'web' && list?.length) ? (
+          {error || (Platform.OS === 'web' && list !== null) ? (
             <Button
               kind="secondary"
               label={t.day.refresh}
@@ -219,8 +219,10 @@ export function NotificationsScreen(props: {
         </View>
       }
       ListEmptyComponent={
-        list ? (
-          <Text style={styles.muted}>{n.empty}</Text>
+        list && !error && !loading ? (
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+            {n.empty}
+          </Text>
         ) : !error ? (
           <LoadingSkeleton label={t.loading} />
         ) : undefined

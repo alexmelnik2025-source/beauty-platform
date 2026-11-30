@@ -1,7 +1,6 @@
 import { useFormDraft } from '../formDrafts';
-import { FormField } from '../formFields';
 import * as ImagePicker from 'expo-image-picker';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Image, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type ServiceList, type StaffList } from '../api';
 import { errorText } from '../errors';
@@ -16,6 +15,7 @@ import {
 } from '../staffProfile';
 import { photoType, uploadErrorText } from '../salonPhotos';
 import { Button, Card, colors, ErrorText, Pressable, switchTouchTarget } from '../ui';
+import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
 type ProfileFields = Omit<StaffProfileForm, 'specialties' | 'serviceIds'>;
@@ -79,23 +79,41 @@ export function StaffProfileSection(props: {
       serviceIds: editedChoices(savedForm.serviceIds, draft.serviceIds),
     };
   const [error, setError] = useState('');
+  const [nameInvalid, setNameInvalid] = useState(false);
+  const nameErrorId = useId();
+  const [readError, setReadError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const lifetime = useScreenLifetime(salon, staffId);
+  const latestRead = useRef(0);
+  const submitting = useRef(false);
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   /** Task 339: "Usunąć zdjęcie?" is open. */
   const [removingPhoto, setRemovingPhoto] = useState(false);
 
   const load = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
+    const request = ++latestRead.current;
+    setLoading(true);
+    setReadError('');
     try {
-      const [list, offered] = await Promise.all([
-        api.staff(salon.orgId, salon.locationId),
-        api.services(salon.orgId, salon.locationId),
-      ]);
+      const [list, offered] = await withNetworkTimeout(
+        Promise.all([
+          api.staff(salon.orgId, salon.locationId),
+          api.services(salon.orgId, salon.locationId),
+        ]),
+        signal,
+      );
+      if (signal.aborted || request !== latestRead.current) return;
       setStaff(list.find((s) => s.id === staffId) ?? null);
       setServices(offered);
     } catch (e) {
-      setError(errorText(e, t));
+      if (!signal.aborted && request === latestRead.current) setReadError(errorText(e, t));
+    } finally {
+      if (!signal.aborted && request === latestRead.current) setLoading(false);
     }
-  }, [api, salon, staffId, t]);
+  }, [api, salon, staffId, t, lifetime]);
 
   useEffect(() => {
     void load();
@@ -110,13 +128,25 @@ export function StaffProfileSection(props: {
     });
   }
 
+  async function run(action: () => Promise<void>) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
   async function save() {
-    if (!staff || !form || busy) return;
+    if (!staff || !form) return;
     setError('');
     setInfo('');
     const checked = profileChanges(staff, form);
     if ('problem' in checked) {
-      setError(p.noName);
+      setNameInvalid(true);
       return;
     }
     if (!checked.change && !checked.serviceIds) {
@@ -124,7 +154,6 @@ export function StaffProfileSection(props: {
       setDraft(null);
       return;
     }
-    setBusy(true);
     let saved = staff;
     try {
       if (checked.change) {
@@ -165,7 +194,6 @@ export function StaffProfileSection(props: {
         if (saved.displayName !== staff.displayName) onRenamed(saved.displayName);
         props.onSaved?.();
       }
-      setBusy(false);
     }
   }
 
@@ -182,7 +210,6 @@ export function StaffProfileSection(props: {
     if (!picked) return setError(t.salon.photoNoAccess);
     if (picked.canceled || picked.assets.length === 0) return;
     const asset = picked.assets[0]!;
-    setBusy(true);
     try {
       const blob = await (await fetch(asset.uri)).blob();
       await api.setStaffPhoto(
@@ -197,8 +224,6 @@ export function StaffProfileSection(props: {
       props.onSaved?.();
     } catch (e) {
       setError(uploadErrorText(e, t) ?? errorText(e, t));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -206,7 +231,6 @@ export function StaffProfileSection(props: {
     setRemovingPhoto(false);
     setError('');
     setInfo('');
-    setBusy(true);
     try {
       await api.removeStaffPhoto(salon.orgId, salon.locationId, staffId);
       await load();
@@ -214,12 +238,38 @@ export function StaffProfileSection(props: {
       props.onSaved?.();
     } catch (e) {
       setError(errorText(e, t));
-    } finally {
-      setBusy(false);
     }
   }
 
-  if (!staff) return error ? <ErrorText>{error}</ErrorText> : null;
+  const retry = (
+    <Button
+      kind="secondary"
+      label={t.day.refresh}
+      a11yLabel={`${t.day.refresh}: ${p.title}`}
+      busy={loading}
+      onPress={load}
+    />
+  );
+  const readFeedback = readError ? (
+    <>
+      <ErrorText>{readError}</ErrorText>
+      {retry}
+    </>
+  ) : null;
+  if (!staff)
+    return (
+      <View style={{ gap: 8 }}>
+        <Text role="heading" style={styles.section}>
+          {p.title}
+        </Text>
+        {readFeedback ?? (
+          <Text role="status" style={styles.muted}>
+            {loading ? t.loading : t.salon.choiceNone}
+          </Text>
+        )}
+        {!loading && !readError ? retry : null}
+      </View>
+    );
 
   const offered = services.filter((s) => s.active);
   const specialtyText = [
@@ -229,9 +279,16 @@ export function StaffProfileSection(props: {
 
   return (
     <>
-      <Text style={styles.section}>{p.title}</Text>
-      {error && error !== p.noName ? <ErrorText>{error}</ErrorText> : null}
-      {info ? <Text style={styles.info}>{info}</Text> : null}
+      <Text role="heading" style={styles.section}>
+        {p.title}
+      </Text>
+      {readFeedback}
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      {info ? (
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
+          {info}
+        </Text>
+      ) : null}
       {!form ? (
         <>
           <Card>
@@ -254,7 +311,7 @@ export function StaffProfileSection(props: {
                   kind="secondary"
                   label={staff.photoUrl ? p.photoChange : p.photoAdd}
                   busy={busy && !removingPhoto}
-                  onPress={() => void pickPhoto()}
+                  onPress={() => run(pickPhoto)}
                 />
                 {staff.photoUrl && !removingPhoto ? (
                   <Button
@@ -273,7 +330,7 @@ export function StaffProfileSection(props: {
               <View style={{ gap: 4 }}>
                 <Text style={styles.muted}>{p.photoRemoveAsk}</Text>
                 <View style={styles.photoRow}>
-                  <Button label={p.photoYes} busy={busy} onPress={() => void removePhoto()} />
+                  <Button label={p.photoYes} busy={busy} onPress={() => run(removePhoto)} />
                   <Button
                     kind="secondary"
                     label={p.photoNo}
@@ -298,9 +355,11 @@ export function StaffProfileSection(props: {
           <Button
             kind="secondary"
             label={p.edit}
+            disabled={busy}
             onPress={() => {
               setInfo('');
               setError('');
+              setNameInvalid(false);
               setDraft({});
             }}
           />
@@ -323,14 +382,24 @@ export function StaffProfileSection(props: {
 
           <View style={styles.field}>
             <Text style={styles.label}>{p.name}</Text>
-            <FormField
-              error={error === p.noName ? error : undefined}
+            <TextInput
+              aria-invalid={nameInvalid}
+              aria-describedby={nameInvalid ? nameErrorId : undefined}
+              accessibilityHint={nameInvalid ? p.noName : undefined}
               accessibilityLabel={p.name}
               value={form.displayName}
               maxLength={80}
-              onChangeText={(displayName) => editField('displayName', displayName)}
-              style={styles.input}
+              onChangeText={(displayName) => {
+                if (displayName.trim()) setNameInvalid(false);
+                editField('displayName', displayName);
+              }}
+              style={[styles.input, nameInvalid && { borderColor: colors.danger }]}
             />
+            {nameInvalid ? (
+              <Text nativeID={nameErrorId} role="alert" style={styles.warn}>
+                ! {p.noName}
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.field}>
@@ -431,7 +500,7 @@ export function StaffProfileSection(props: {
           </View>
 
           <View style={styles.row}>
-            <Button label={p.save} busy={busy} onPress={() => void save()} />
+            <Button label={p.save} busy={busy} onPress={() => run(save)} />
             <Button kind="link" label={p.cancel} onPress={() => setDraft(null)} />
           </View>
         </Card>
@@ -477,6 +546,7 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 80, textAlignVertical: 'top' },
   chip: {
+    maxWidth: '100%',
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,

@@ -123,7 +123,15 @@ export function ToHandSection(props: {
       // The mutation may have reached the server. Keep the row available if the refresh also fails.
       await load().then(
         (next) => {
-          if (!signal.aborted) setData(next);
+          if (signal.aborted) return;
+          setData(next);
+          if (
+            action === 'hand-over' &&
+            next.reservations.some((row) => row.id === reservationId && row.status === 'handed')
+          ) {
+            setError(null);
+            onHanded();
+          }
         },
         () => {},
       );

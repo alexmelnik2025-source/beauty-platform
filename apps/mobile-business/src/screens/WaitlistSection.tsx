@@ -6,7 +6,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText } from '../ui';
 import { waitlistOfDay, waitlistStatus, type WaitlistEntry } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
-import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
+import { SalonReadCache } from './HistoryScreen';
 
 const waitlistCache = new SalonReadCache<SalonWaitlist>();
 
@@ -49,6 +49,7 @@ function DayWaitlist(props: Props) {
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   const past = date < props.today;
 
   const { orgId, locationId } = salon;
@@ -71,14 +72,16 @@ function DayWaitlist(props: Props) {
       pending.current ??
       waitlistCache.read(
         salon,
-        () => withNetworkTimeout(api.waitlist(orgId, locationId, date)),
+        () => api.waitlist(orgId, locationId, date),
         JSON.stringify([date, props.reload]),
+        scope.current?.signal,
       );
     pending.current = request;
     request.then(
       (list) => {
         if (!active || pending.current !== request) return;
         pending.current = null;
+        setRetrying(false);
         setReadError('');
         const next = waitlistOfDay(list, date);
         setEntries((previous) => (previous?.length === 0 && !next.length ? previous : next));
@@ -86,6 +89,7 @@ function DayWaitlist(props: Props) {
       (cause: unknown) => {
         if (!active || pending.current !== request) return;
         pending.current = null;
+        setRetrying(false);
         setReadError(errorText(cause, t));
       },
     );
@@ -106,6 +110,7 @@ function DayWaitlist(props: Props) {
       if (signal.aborted) return;
       // A refresh started before this removal may still contain the entry.
       pending.current = null;
+      setRetrying(false);
       setEntries((list) => list?.filter((e) => e.id !== entry.id) ?? null);
       setConfirm(null);
       setInfo(fill(w.removed, { name: entry.name }));
@@ -133,13 +138,17 @@ function DayWaitlist(props: Props) {
             kind="secondary"
             label={t.day.refresh}
             a11yLabel={`${t.day.refresh}: ${w.title}`}
-            onPress={() => setAttempt((n) => n + 1)}
+            busy={retrying}
+            onPress={() => {
+              setRetrying(true);
+              setAttempt((n) => n + 1);
+            }}
           />
         </>
       ) : null}
       {entries?.length ? <Text style={styles.muted}>{w.hint}</Text> : null}
       {info ? (
-        <Text role="status" style={styles.info}>
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
           {info}
         </Text>
       ) : null}

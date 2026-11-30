@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -42,6 +42,17 @@ export function SignInScreen(props: {
   const [pending, setPending] = useState<'send' | 'confirm' | null>(null);
   const inFlight = useRef(false);
   const busy = pending !== null;
+
+  const contactInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const returningToContact = useRef(false);
+  useEffect(() => {
+    if (challenge) codeInput.current?.focus();
+    else if (returningToContact.current) {
+      returningToContact.current = false;
+      contactInput.current?.focus();
+    }
+  }, [challenge]);
 
   async function send() {
     if (inFlight.current) return;
@@ -98,12 +109,13 @@ export function SignInScreen(props: {
           <Text style={styles.text}>{t.signIn.subtitle}</Text>
           <View style={styles.field}>
             <TextInput
+              ref={contactInput}
               accessibilityLabel={t.signIn.contact}
               editable={!busy}
               aria-invalid={invalid}
               aria-describedby={error ? 'signin-error' : undefined}
               placeholder={t.signIn.contact}
-              placeholderTextColor={colors.placeholder}
+              placeholderTextColor={colors.muted}
               value={input}
               onChangeText={(value) => {
                 setInput(value);
@@ -127,12 +139,13 @@ export function SignInScreen(props: {
           </Text>
           <View style={styles.field}>
             <TextInput
+              ref={codeInput}
               accessibilityLabel={t.signIn.code}
               editable={!busy}
               aria-invalid={invalid}
               aria-describedby={error ? 'signin-error' : 'signin-delivery'}
               placeholder="000000"
-              placeholderTextColor={colors.line}
+              placeholderTextColor={colors.muted}
               value={code}
               onChangeText={(v) => {
                 setCode(v.replace(/\D/g, '').slice(0, 6));
@@ -165,6 +178,7 @@ export function SignInScreen(props: {
             disabled={busy}
             label={t.signIn.otherContact}
             onPress={() => {
+              returningToContact.current = true;
               setChallenge(null);
               setError(null);
             }}

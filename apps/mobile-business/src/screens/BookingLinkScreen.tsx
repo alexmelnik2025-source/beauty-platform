@@ -17,7 +17,7 @@ import {
   type TextShareTools,
 } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
-import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
+import { SalonReadCache } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -31,15 +31,7 @@ export function readWhileOpen<T>(
   signal: AbortSignal,
   fetchValue: () => Promise<T>,
 ): Promise<T> {
-  return cache.read(salon, async () => {
-    const forget = () => cache.clear(salon);
-    signal.addEventListener('abort', forget);
-    try {
-      return await withNetworkTimeout(fetchValue());
-    } finally {
-      signal.removeEventListener('abort', forget);
-    }
-  });
+  return cache.read(salon, fetchValue, undefined, signal);
 }
 
 interface Props {
@@ -69,7 +61,7 @@ function BookingLinks(props: Props) {
   const [location, setLocation] = useState<Location | null>(null);
   const [staff, setStaff] = useState<StaffList>([]);
   const [qrStaff, setQrStaff] = useState('');
-  const [staffInfo, setStaffInfo] = useState('');
+  const [staffInfo, setStaffInfo] = useState<{ id: string; text: string } | null>(null);
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [staffFailure, setStaffFailure] = useState<{ cause: unknown } | null>(null);
   const [locationAttempt, retryLocation] = useState(0);
@@ -144,7 +136,7 @@ function BookingLinks(props: Props) {
   );
   const selectStaff = useCallback((id: string) => {
     setQrStaff((current) => (current === id ? '' : id));
-    setStaffInfo('');
+    setStaffInfo(null);
   }, []);
 
   async function shareOnce(action: () => Promise<void>) {
@@ -194,7 +186,10 @@ function BookingLinks(props: Props) {
       title: specialist.displayName,
     };
     const result = await shareLink(content, shareTools());
-    setStaffInfo(result === 'copied' ? b.copied : result === 'failed' ? b.failed : '');
+    setStaffInfo({
+      id: specialist.id,
+      text: result === 'copied' ? b.copied : result === 'failed' ? b.failed : '',
+    });
   };
 
   const shareEmbed = async () => {
@@ -298,9 +293,9 @@ function BookingLinks(props: Props) {
                     disabled={sharePending}
                     onPress={() => void shareOnce(shareStaff)}
                   />
-                  {staffInfo ? (
+                  {staffInfo?.id === specialist.id && staffInfo.text ? (
                     <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
-                      {staffInfo}
+                      {staffInfo.text}
                     </Text>
                   ) : null}
                 </View>
