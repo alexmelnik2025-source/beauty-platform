@@ -55,8 +55,6 @@ export function messagesChanges(
     days = Number(typed);
     if (!/^\d+$/.test(typed) || days < 7 || days > 365) return { problem: 'rebookDays' };
   }
-  const text = form.rebookText.trim();
-  if (text.length > 500) return { problem: 'rebookText' };
 
   const changes: MessagesChanges = {};
   if (form.reminderHoursBefore !== location.reminderHoursBefore) {
@@ -66,7 +64,11 @@ export function messagesChanges(
     changes.waitlistHoldMinutes = form.waitlistHoldMinutes;
   }
   if (days !== (location.rebookReminderDays ?? 0)) changes.rebookReminderDays = days;
-  if ((text || null) !== (location.rebookReminderText ?? null))
-    changes.rebookReminderText = text || null;
+  if (form.rebookText !== (location.rebookReminderText ?? '')) {
+    const text = form.rebookText.trim();
+    if (text.length > 500) return { problem: 'rebookText' };
+    if ((text || null) !== (location.rebookReminderText ?? null))
+      changes.rebookReminderText = text || null;
+  }
   return { changes };
 }
