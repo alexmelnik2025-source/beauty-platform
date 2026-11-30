@@ -6,8 +6,8 @@
 /** 1500 → "15", 1550 → "15,50", 0 → "" — for the field. */
 export function tipInput(hundredths: number): string {
   if (hundredths === 0) return '';
-  const whole = Math.floor(hundredths / 100);
   const cents = hundredths % 100;
+  const whole = (hundredths - cents) / 100;
   return cents === 0 ? String(whole) : `${whole},${String(cents).padStart(2, '0')}`;
 }
 
@@ -16,6 +16,7 @@ export function parseTip(text: string): number | null {
   const compact = text.replace(/\s/g, '').replace(',', '.');
   if (compact === '') return 0;
   if (!/^\d{1,6}(\.\d{1,2})?$/.test(compact)) return null;
-  const value = Math.round(Number(compact) * 100);
+  const [whole, fraction = ''] = compact.split('.');
+  const value = Number(whole + fraction.padEnd(2, '0'));
   return value <= 10_000_000 ? value : null;
 }
