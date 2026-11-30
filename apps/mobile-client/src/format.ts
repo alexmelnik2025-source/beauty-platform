@@ -42,9 +42,20 @@ export function formatDay(date: string, locale: Locale): string {
 export function formatPrice(hundredths: number, currency: string, locale: Locale): string {
   if (!Number.isFinite(hundredths) || typeof currency !== 'string' || !/^[a-z]{3}$/i.test(currency))
     return '—';
-  return new Intl.NumberFormat(LOCALE_TAGS[locale], { style: 'currency', currency }).format(
-    hundredths / 100,
-  );
+  const formatter = new Intl.NumberFormat(LOCALE_TAGS[locale], { style: 'currency', currency });
+  if (!Number.isSafeInteger(hundredths) || Math.abs(hundredths) <= 2 ** 32)
+    return formatter.format(hundredths / 100);
+
+  // Format whole units and the subunit separately: a large double cannot hold both exactly.
+  const cents = hundredths % 100;
+  const whole = (hundredths - cents) / 100;
+  const fraction = formatter.formatToParts(cents / 100).find((part) => part.type === 'fraction');
+  if (!fraction)
+    return formatter.format(whole + Math.sign(cents) * Math.round(Math.abs(cents) / 100));
+  return formatter
+    .formatToParts(whole)
+    .map((part) => (part.type === 'fraction' ? fraction.value : part.value))
+    .join('');
 }
 
 /**

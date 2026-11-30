@@ -66,11 +66,13 @@ export const catalogLanguagesStore = {
 };
 
 const RECENT_KEY = 'beauty.catalog.recent';
+let recentWrite = Promise.resolve();
 
 /** Task 402: "Ostatnio oglądane" — the salons opened last on this device (nothing is sent). */
 export const recentSalonsStore = {
   async get(): Promise<RecentSalon[]> {
     try {
+      if (Platform.OS !== 'web') await recentWrite;
       return parseRecent(
         Platform.OS === 'web'
           ? (globalThis.localStorage?.getItem(RECENT_KEY) ?? null)
@@ -84,7 +86,13 @@ export const recentSalonsStore = {
     try {
       const value = JSON.stringify(list);
       if (Platform.OS === 'web') globalThis.localStorage?.setItem(RECENT_KEY, value);
-      else await SecureStore.setItemAsync(RECENT_KEY, value);
+      else {
+        // A slow native save must finish before a later revisit or clear.
+        recentWrite = recentWrite
+          .then(() => SecureStore.setItemAsync(RECENT_KEY, value))
+          .catch(() => {});
+        await recentWrite;
+      }
     } catch {
       // Private mode or no storage: the list is just not remembered.
     }
