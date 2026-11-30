@@ -1,6 +1,6 @@
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { errorText } from '../errors';
@@ -15,7 +15,16 @@ import {
   type Member,
   type Team,
 } from '../team';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import {
+  Button,
+  Card,
+  colors,
+  Disclosure,
+  ErrorText,
+  Heading,
+  LoadingCards,
+  Pressable,
+} from '../ui';
 import { PermissionsScreen } from './PermissionsScreen';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -39,6 +48,8 @@ export function TeamScreen(props: {
   const { api, t, salon, onBack } = props;
   const z = t.team;
   const [team, setTeam] = useState<Team | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const reads = useRef(0);
   const [inviteProblem, setInviteProblem] = useState<'email' | 'phone' | null>(null);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -53,21 +64,25 @@ export function TeamScreen(props: {
   const roles = rolesToInvite(salon.role);
 
   const load = useCallback(async () => {
+    const read = ++reads.current;
+    setLoadError('');
     try {
       const [staff, members, invitations] = await Promise.all([
         api.staff(salon.orgId, salon.locationId),
         api.members(salon.orgId),
         api.invitations(salon.orgId),
       ]);
-      setTeam(teamOf(staff, members, invitations, salon.locationId));
-      setError('');
+      if (read === reads.current) setTeam(teamOf(staff, members, invitations, salon.locationId));
     } catch (e) {
-      setError(errorText(e, t));
+      if (read === reads.current) setLoadError(errorText(e, t));
     }
   }, [api, salon, t]);
 
   useEffect(() => {
     void load();
+    return () => {
+      reads.current++;
+    };
   }, [load]);
 
   useEffect(() => {
@@ -183,22 +198,30 @@ export function TeamScreen(props: {
         <Button kind="link" label={z.back} onPress={onBack} />
       </View>
       <Heading>{z.title}</Heading>
-      <View style={styles.row}>
-        <Button
-          kind="secondary"
-          label={t.rights.open}
-          onPress={() => {
-            setInfo('');
-            setRights(true);
-          }}
-        />
-      </View>
+      <Disclosure label={t.navigation.more}>
+        <View style={styles.row}>
+          <Button
+            kind="secondary"
+            label={t.rights.open}
+            onPress={() => {
+              setInfo('');
+              setRights(true);
+            }}
+          />
+        </View>
+      </Disclosure>
       {info ? (
         <Text role="status" style={styles.info}>
           {info}
         </Text>
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
+      {loadError ? (
+        <>
+          <ErrorText>{loadError}</ErrorText>
+          <Button kind="secondary" label={t.day.refresh} onPress={load} />
+        </>
+      ) : null}
 
       {form ? (
         <Card>
@@ -249,21 +272,17 @@ export function TeamScreen(props: {
           ) : null}
           <Text style={styles.muted}>{z.hint}</Text>
           <View style={styles.row}>
-            <Button label={z.send} busy={busy} onPress={() => void send()} />
+            <Button label={z.send} busy={busy} onPress={send} />
             <Button kind="secondary" label={z.cancel} onPress={() => setForm(null)} />
           </View>
         </Card>
       ) : roles.length > 0 ? (
-        <Button
-          kind="secondary"
-          label={z.newPerson}
-          onPress={() => openForm({ staffMemberId: null, name: null })}
-        />
+        <Button label={z.newPerson} onPress={() => openForm({ staffMemberId: null, name: null })} />
       ) : null}
 
       {team === null ? (
-        !error ? (
-          <Text style={styles.muted}>{t.loading}</Text>
+        !loadError ? (
+          <LoadingCards label={t.loading} />
         ) : null
       ) : (
         <>
@@ -271,85 +290,101 @@ export function TeamScreen(props: {
             {z.specialists}
           </Text>
           {team.specialists.length === 0 ? <Text style={styles.muted}>{z.none}</Text> : null}
-          {team.specialists.map((row) => (
-            <Card key={row.staff.id}>
-              <Text style={styles.name}>{row.staff.displayName}</Text>
-              {row.state === 'account' ? (
-                <>
-                  <Text style={styles.ok}>
-                    {row.member ? `${z.hasAccount} · ${row.member.user.email}` : z.hasAccount}
-                  </Text>
-                  {row.member ? removeButtons(row.member, row.staff.displayName) : null}
-                </>
-              ) : row.state === 'invited' ? (
-                <>
-                  <Text style={styles.waiting}>
-                    {[z.invited, row.invitation.email, row.invitation.phone]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
-                  <Button
-                    kind="link"
-                    label={z.cancelInvitation}
-                    a11yLabel={`${z.cancelInvitation}: ${row.staff.displayName}`}
-                    onPress={() =>
-                      void act(
-                        () => api.cancelInvitation(salon.orgId, row.invitation.id),
-                        z.cancelled,
-                      )
-                    }
-                  />
-                </>
-              ) : (
-                <>
-                  <Text style={styles.muted}>{z.noAccount}</Text>
-                  {roles.includes('staff') ? (
-                    <Button
-                      kind="link"
-                      label={z.invite}
-                      a11yLabel={`${z.invite}: ${row.staff.displayName}`}
-                      onPress={() =>
-                        openForm({ staffMemberId: row.staff.id, name: row.staff.displayName })
-                      }
-                    />
-                  ) : null}
-                </>
-              )}
+          {team.specialists.length > 0 ? (
+            <Card>
+              {team.specialists.map((row, index) => (
+                <View
+                  key={row.staff.id}
+                  style={[styles.tableRow, index > 0 && styles.tableDivider]}
+                >
+                  <Text style={styles.name}>{row.staff.displayName}</Text>
+                  {row.state === 'account' ? (
+                    <>
+                      <Text style={styles.ok}>
+                        {row.member ? `${z.hasAccount} · ${row.member.user.email}` : z.hasAccount}
+                      </Text>
+                      {row.member ? removeButtons(row.member, row.staff.displayName) : null}
+                    </>
+                  ) : row.state === 'invited' ? (
+                    <>
+                      <Text style={styles.waiting}>
+                        {[z.invited, row.invitation.email, row.invitation.phone]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                      <Button
+                        kind="link"
+                        label={z.cancelInvitation}
+                        a11yLabel={`${z.cancelInvitation}: ${row.staff.displayName}`}
+                        onPress={() =>
+                          void act(
+                            () => api.cancelInvitation(salon.orgId, row.invitation.id),
+                            z.cancelled,
+                          )
+                        }
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.muted}>{z.noAccount}</Text>
+                      {roles.includes('staff') ? (
+                        <Button
+                          kind="link"
+                          label={z.invite}
+                          a11yLabel={`${z.invite}: ${row.staff.displayName}`}
+                          onPress={() =>
+                            openForm({ staffMemberId: row.staff.id, name: row.staff.displayName })
+                          }
+                        />
+                      ) : null}
+                    </>
+                  )}
+                </View>
+              ))}
             </Card>
-          ))}
+          ) : null}
 
           <Text role="heading" aria-level={2} style={styles.section}>
             {z.managers}
           </Text>
-          {team.managers.map((m) => (
-            <Card key={m.membershipId}>
-              <Text style={styles.name}>{m.user.name}</Text>
-              <Text style={styles.muted}>{`${roleName(m.role)} · ${m.user.email}`}</Text>
-              {removeButtons(m, m.user.name)}
+          {team.managers.length > 0 ? (
+            <Card>
+              {team.managers.map((m, index) => (
+                <View
+                  key={m.membershipId}
+                  style={[styles.tableRow, index > 0 && styles.tableDivider]}
+                >
+                  <Text style={styles.name}>{m.user.name}</Text>
+                  <Text style={styles.muted}>{`${roleName(m.role)} · ${m.user.email}`}</Text>
+                  {removeButtons(m, m.user.name)}
+                </View>
+              ))}
             </Card>
-          ))}
+          ) : null}
 
           {team.invitations.length > 0 ? (
             <>
               <Text role="heading" aria-level={2} style={styles.section}>
                 {z.invitations}
               </Text>
-              {team.invitations.map((i) => (
-                <Card key={i.id}>
-                  <Text style={styles.name}>{i.email}</Text>
-                  <Text style={styles.waiting}>
-                    {[roleName(i.role), i.phone].filter(Boolean).join(' · ')}
-                  </Text>
-                  <Button
-                    kind="link"
-                    label={z.cancelInvitation}
-                    a11yLabel={`${z.cancelInvitation}: ${i.email}`}
-                    onPress={() =>
-                      void act(() => api.cancelInvitation(salon.orgId, i.id), z.cancelled)
-                    }
-                  />
-                </Card>
-              ))}
+              <Card>
+                {team.invitations.map((i, index) => (
+                  <View key={i.id} style={[styles.tableRow, index > 0 && styles.tableDivider]}>
+                    <Text style={styles.name}>{i.email}</Text>
+                    <Text style={styles.waiting}>
+                      {[roleName(i.role), i.phone].filter(Boolean).join(' · ')}
+                    </Text>
+                    <Button
+                      kind="link"
+                      label={z.cancelInvitation}
+                      a11yLabel={`${z.cancelInvitation}: ${i.email}`}
+                      onPress={() =>
+                        void act(() => api.cancelInvitation(salon.orgId, i.id), z.cancelled)
+                      }
+                    />
+                  </View>
+                ))}
+              </Card>
             </>
           ) : null}
         </>
@@ -360,6 +395,8 @@ export function TeamScreen(props: {
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
+  tableRow: { gap: 4 },
+  tableDivider: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   input: {
     backgroundColor: colors.card,

@@ -3,6 +3,7 @@ import type { Dictionary } from './pl';
 /** Turkish. To be proofread by a native speaker before the beta. */
 export const tr: Dictionary = {
   appTitle: 'Randevular',
+  loading: 'Yükleniyor…',
   signIn: {
     title: 'Randevularım',
     subtitle:
@@ -21,6 +22,7 @@ export const tr: Dictionary = {
   visits: {
     waiting: 'Onay bekliyor',
     title: 'Randevularım',
+    profile: 'Profil',
     signedInAs: '{email} olarak giriş yapıldı',
     upcoming: 'Yaklaşan',
     past: 'Geçmiş',
@@ -133,8 +135,7 @@ export const tr: Dictionary = {
     tierNextVisits: '“{name}” seviyesine kalan ziyaret: {count}',
     tierNextSpend: '“{name}” seviyesine kalan: {amount}',
     tierTop: 'Bu salondaki en yüksek seviye',
-    empty:
-      'Henüz bonus yok. Gittiğiniz salonun bir sadakat programı varsa damgalarınız ve puanlarınız burada görünür.',
+    empty: 'Henüz bonusunuz yok.',
     book: 'Randevu al',
     programOff: 'Salon programı kapattı — kuponlarınız hâlâ geçerli.',
     readyStamps:
@@ -209,6 +210,7 @@ export const tr: Dictionary = {
     photosKeptUntil: 'Fotoğrafları {date} tarihinde sileriz.',
   },
   book: {
+    holdingTime: '{time} saati sizin için ayrılıyor…',
     doneTitleWaiting: 'Rezervasyon gönderildi',
     doneLeadWaiting:
       'Salon randevunuzu onaylayacak — saat sizin için ayrıldı. Salon kabul ettiğinde size e-posta göndereceğiz.',
@@ -421,7 +423,7 @@ export const tr: Dictionary = {
   },
   favorites: {
     tab: 'Favoriler',
-    empty: 'Henüz favori salonunuz yok. Katalogda bir salon açın ve “♡ Favorilere ekle”ye dokunun.',
+    empty: 'Henüz favori salonunuz yok.',
     add: '♡ Favorilere ekle',
     saved: '♥ Favorilerde',
     remove: 'Favorilerden çıkar',
@@ -456,6 +458,8 @@ export const tr: Dictionary = {
     leave: 'Listeden çık',
   },
   visitProducts: {
+    reserving: 'Ürünler randevunuz için ayrılıyor…',
+    reserveUnconfirmed: 'Rezervasyonu doğrulanamayan ürün sayısı: {n}.',
     title: 'Teslim alınacak ürünler',
     statusReserved: 'Salonda bekliyor — ziyarette ödeyin',
     statusHanded: 'Teslim alındı',

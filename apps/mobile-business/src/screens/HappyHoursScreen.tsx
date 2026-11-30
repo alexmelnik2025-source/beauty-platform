@@ -27,6 +27,8 @@ const EMPTY_FORM = {
   staffIds: [] as string[],
 };
 
+type PromotionDraft = typeof EMPTY_FORM & { kind: 'hours' | 'lastMinute' };
+
 /**
  * Task 99: "Happy hours" — the owner or a manager sees the salon's cheaper hours, adds one
  * (days, from–to, discount, optionally some specialists) and removes one from the phone.
@@ -46,17 +48,18 @@ export function HappyHoursScreen(props: {
   const [serviceNames, setServiceNames] = useState(new Map<string, string>());
   const [staffOrder, setStaffOrder] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [info, setInfo] = useState('');
   const [choosing, setChoosing] = useState(false);
-  const [kind, setKind] = useFormDraft<'hours' | 'lastMinute'>('promotion.kind', 'hours');
   const [problem, setProblem] = useState<
     import('../happyHours').RuleProblem | 'lastMinuteHours' | null
   >(null);
-  const [form, setForm] = useFormDraft<typeof EMPTY_FORM | null>('promotion.form', null);
+  const [form, setForm, resetForm] = useFormDraft<PromotionDraft | null>('promotion.form', null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    setLoadError('');
     try {
       const [hours, staff, services] = await Promise.all([
         api.happyHours(salon.orgId, salon.locationId),
@@ -72,9 +75,8 @@ export function HappyHoursScreen(props: {
           .sort((a, b) => a.sortOrder - b.sortOrder)
           .map((s) => ({ id: s.id, name: s.displayName })),
       );
-      setError('');
     } catch (e) {
-      setError(errorText(e, t));
+      setLoadError(errorText(e, t));
     }
   }, [api, salon, t]);
 
@@ -90,14 +92,14 @@ export function HappyHoursScreen(props: {
     return () => sub.remove();
   }, [onBack]);
 
-  async function save(next: ReturnType<typeof rulesToSave>, done: string) {
+  async function save(next: ReturnType<typeof rulesToSave>, done: string, onSuccess?: () => void) {
     setBusy(true);
     try {
       const saved = await api.saveHappyHours(salon.orgId, salon.locationId, next);
       setRules(saved.rules);
-      setForm(null);
       setInfo(done);
       setError('');
+      onSuccess?.();
     } catch (e) {
       setError(errorText(e, t));
     } finally {
@@ -109,14 +111,15 @@ export function HappyHoursScreen(props: {
     if (!form || !rules || busy) return;
     setError('');
     setProblem(null);
-    const checked = kind === 'lastMinute' ? newLastMinuteRule(form) : newRule(form);
+    const checked = form.kind === 'lastMinute' ? newLastMinuteRule(form) : newRule(form);
     if (!checked.ok) {
       setProblem(checked.problem);
       return;
     }
     void save(
       rulesToSave(rules, { add: checked.rule }),
-      kind === 'lastMinute' ? h.promotionSaved : h.saved,
+      form.kind === 'lastMinute' ? h.promotionSaved : h.saved,
+      resetForm,
     );
   }
 
@@ -125,9 +128,8 @@ export function HappyHoursScreen(props: {
       ? fill(h.lastMinuteSummary, { hours: String(rule.lastMinuteHours) })
       : `${daysText(rule.weekdays, props.locale, h.everyDay)} · ${rule.start}–${rule.end}`;
 
-  function startForm(next: 'hours' | 'lastMinute') {
-    setKind(next);
-    setForm(EMPTY_FORM);
+  function startForm(kind: PromotionDraft['kind']) {
+    setForm({ ...EMPTY_FORM, kind });
     setChoosing(false);
     setProblem(null);
     setError('');
@@ -145,11 +147,17 @@ export function HappyHoursScreen(props: {
         </Text>
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
+      {loadError ? (
+        <>
+          <ErrorText>{loadError}</ErrorText>
+          {rules === null ? <Button kind="secondary" label={t.day.refresh} onPress={load} /> : null}
+        </>
+      ) : null}
 
       {form ? (
         <Card>
-          <Text style={styles.name}>{kind === 'lastMinute' ? h.lastMinute : h.scheduled}</Text>
-          {kind === 'lastMinute' ? (
+          <Text style={styles.name}>{form.kind === 'lastMinute' ? h.lastMinute : h.scheduled}</Text>
+          {form.kind === 'lastMinute' ? (
             <>
               <FormField
                 error={problem === 'lastMinuteHours' ? h.badLastMinuteHours : undefined}
@@ -236,8 +244,16 @@ export function HappyHoursScreen(props: {
           ) : null}
           <Text style={styles.muted}>{h.onlyNew}</Text>
           <View style={styles.row}>
-            <Button label={h.save} busy={busy} onPress={add} />
-            <Button kind="secondary" label={h.cancel} onPress={() => setForm(null)} />
+            <Button label={h.save} busy={busy} disabled={rules === null} onPress={add} />
+            <Button
+              kind="secondary"
+              label={h.cancel}
+              onPress={() => {
+                resetForm();
+                setProblem(null);
+                setError('');
+              }}
+            />
           </View>
         </Card>
       ) : choosing ? (
@@ -258,7 +274,7 @@ export function HappyHoursScreen(props: {
       ) : null}
 
       {rules === null ? (
-        !error ? (
+        !loadError ? (
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : rules.length === 0 ? (
