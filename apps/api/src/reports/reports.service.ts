@@ -24,6 +24,7 @@ import { productsCsv } from './products-csv';
 import { stockHistoryCsv } from './stock-history-csv';
 import { otherPaymentsOfDay } from './till-close.service';
 import { visitsCsv, type CsvLocale } from './visits-csv';
+import { seesPrivateReviews } from '../reviews/took-place';
 
 /** Task 227: a payment method, or "unknown" when the staff did not say. */
 type PaymentKey = PaymentMethod | 'unknown';
@@ -524,7 +525,13 @@ export class ReportsService {
         totals.revenueGrosze,
         staff,
       ),
-      ratings: await this.ratings(locationId, staffIds, rangeStart, rangeEnd),
+      ratings: await this.ratings(
+        locationId,
+        staffIds,
+        rangeStart,
+        rangeEnd,
+        seesPrivateReviews(m),
+      ),
       rebooking: await this.rebooking(locationId, lastVisit),
       topClients: own ? [] : await this.topClients(byClient),
       unbookedServices: own ? [] : await this.unbookedServices(locationId, rows, rangeEnd),
@@ -978,10 +985,13 @@ export class ReportsService {
     staffIds: string[] | null,
     rangeStart: Date,
     rangeEnd: Date,
+    withPrivate: boolean,
   ): Promise<SalonReport['ratings']> {
     const rows = await this.prisma.visitReview.findMany({
       where: {
         locationId,
+        // «Prywatna wiadomość»: counted for owners and managers only.
+        ...(withPrivate ? {} : { private: false }),
         appointment: { startAt: { gte: rangeStart, lt: rangeEnd } },
         ...(staffIds ? { staffId: { in: staffIds } } : {}),
       },

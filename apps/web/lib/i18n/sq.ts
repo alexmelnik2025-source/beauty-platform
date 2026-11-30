@@ -339,6 +339,14 @@ export const sq: Dict = {
     allStars: 'Të gjitha vlerësimet',
     more: 'Shfaq më shumë',
     salonReply: 'Përgjigjja e sallonit',
+    /** «Napisz tylko do salonu» (owner, 28.11.2026): who sees the review. */
+    shareWho: 'Kush do ta shohë?',
+    shareAll: 'Ndaje me të gjithë',
+    shareSalon: 'Shkruaj vetëm sallonit',
+    shareSalonHint:
+      'Këtë mesazh do ta shohin vetëm pronari dhe menaxheri i sallonit. Do të na ndihmojë të përmirësojmë shërbimin.',
+    /** A private review — under the client's own review and in the cabinet «Opinie». */
+    privateMark: 'Mesazh privat',
   },
   visits: {
     /** Task 416. */

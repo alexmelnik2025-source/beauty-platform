@@ -1487,6 +1487,9 @@ model VisitReview {
   staffId       String    @map("staff_id") @db.Uuid
   rating        Int
   text          String?
+  /// «Napisz tylko do salonu» (owner, 28.11.2026): seen only by the salon's owners and managers —
+  /// never on the salon page, in the public stars, or by staff (Specjalista, Pro, Recepcja).
+  private       Boolean   @default(false) @map("is_private")
   /// Task 211: the salon's public answer under the review (owners and managers).
   reply         String?
   repliedAt     DateTime? @map("replied_at") @db.Timestamptz(3)

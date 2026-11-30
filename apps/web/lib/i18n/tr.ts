@@ -336,6 +336,14 @@ export const tr: Dict = {
     allStars: 'Tüm puanlar',
     more: 'Daha fazla göster',
     salonReply: 'Salonun yanıtı',
+    /** «Napisz tylko do salonu» (owner, 28.11.2026): who sees the review. */
+    shareWho: 'Kim görecek?',
+    shareAll: 'Herkesle paylaş',
+    shareSalon: 'Sadece salona yaz',
+    shareSalonHint:
+      'Bu mesajı yalnızca salon sahibi ve yöneticisi görecek. Hizmetimizi iyileştirmemize yardımcı olacak.',
+    /** A private review — under the client's own review and in the cabinet «Opinie». */
+    privateMark: 'Özel mesaj',
   },
   visits: {
     /** Task 416. */

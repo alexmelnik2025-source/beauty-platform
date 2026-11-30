@@ -590,8 +590,9 @@ export class CustomersService {
             })
           : null,
         // Task 301: the reviews the client left for the visits counted here.
+        // «Prywatna wiadomość»: private reviews count for owners and managers only (withMoney).
         this.prisma.visitReview.aggregate({
-          where: { appointment: where },
+          where: { appointment: where, ...(withMoney ? {} : { private: false }) },
           _count: { _all: true },
           _avg: { rating: true },
         }),

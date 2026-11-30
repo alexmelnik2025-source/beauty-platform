@@ -11657,6 +11657,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "private": {
+                    "description": "«Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review)",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -12438,7 +12442,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/reviews": {
       "get": {
-        "description": "With the client’s name. Staff without “all appointments” see only reviews of their own visits.",
+        "description": "With the client’s name. Staff without “all appointments” see only reviews of their own visits. Private reviews («Prywatna wiadomość», `private: true`) are listed and counted for owners and managers only.",
         "operationId": "ReviewsController_list",
         "parameters": [
           {
@@ -12833,6 +12837,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "private": {
+                    "description": "«Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review)",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -29930,6 +29938,13 @@
             "description": "null after the client was anonymised",
             "type": "string"
           },
+          "private": {
+            "description": "«Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
           "reply": {
             "nullable": true,
             "description": "The salon’s public answer; null without one",
@@ -30099,6 +30114,13 @@
                   "nullable": true,
                   "description": "null after the client was anonymised",
                   "type": "string"
+                },
+                "private": {
+                  "description": "«Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
                 },
                 "reply": {
                   "nullable": true,
@@ -32919,6 +32941,13 @@
               "text": {
                 "nullable": true,
                 "type": "string"
+              },
+              "private": {
+                "description": "«Napisz tylko do salonu»: true when only the salon’s owner and managers see it; left out for a shared review",
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
               },
               "reply": {
                 "nullable": true,

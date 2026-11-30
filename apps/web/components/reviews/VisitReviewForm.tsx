@@ -29,6 +29,8 @@ export function VisitReviewForm({ endpoint, staffName }: { endpoint: string; sta
   const [editing, setEditing] = useState(false);
   const [rating, setRating] = useState(0);
   const [text, setText] = useState('');
+  /** «Napisz tylko do salonu» (owner, 28.11.2026); «Udostępnij wszystkim» is chosen by default. */
+  const [onlySalon, setOnlySalon] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   /**
@@ -65,6 +67,7 @@ export function VisitReviewForm({ endpoint, staffName }: { endpoint: string; sta
         setEditing(res.canReview && !res.review);
         setRating(res.review?.rating ?? 0);
         setText(res.review?.text ?? '');
+        setOnlySalon(res.review?.private ?? false);
       })
       .catch(() => setState(null));
   }, [endpoint]);
@@ -93,7 +96,7 @@ export function VisitReviewForm({ endpoint, staffName }: { endpoint: string; sta
       const res = await api<VisitReview>(endpoint, {
         method: 'PUT',
         auth: false,
-        body: { rating, text },
+        body: { rating, text, private: onlySalon },
       });
       setState(res);
       setEditing(false);
@@ -170,6 +173,26 @@ export function VisitReviewForm({ endpoint, staffName }: { endpoint: string; sta
             />
             <FieldError id="review-text-error" text={textProblem || undefined} />
           </label>
+          <fieldset className="review-share">
+            <legend>{t.reviews.shareWho}</legend>
+            {([false, true] as const).map((only) => (
+              <label key={String(only)} className="check">
+                <input
+                  type="radio"
+                  name="review-share"
+                  checked={onlySalon === only}
+                  aria-describedby={only && onlySalon ? 'review-share-hint' : undefined}
+                  onChange={() => setOnlySalon(only)}
+                />
+                <span>{only ? t.reviews.shareSalon : t.reviews.shareAll}</span>
+              </label>
+            ))}
+            {onlySalon ? (
+              <p id="review-share-hint" className="small muted">
+                {t.reviews.shareSalonHint}
+              </p>
+            ) : null}
+          </fieldset>
           {/* Task 772 (owner's rule: errors where the action is): a refusal that is not about the
               stars or the text is said under "Wyślij opinię", with the "!" mark. */}
           <button
@@ -185,6 +208,7 @@ export function VisitReviewForm({ endpoint, staffName }: { endpoint: string; sta
         <>
           <Stars value={state.review.rating} />
           {state.review.text ? <p className="review-text">{state.review.text}</p> : null}
+          {state.review.private ? <p className="small muted">🔒 {t.reviews.privateMark}</p> : null}
           <SalonReply text={state.review.reply} />
           {state.canReview ? (
             <>

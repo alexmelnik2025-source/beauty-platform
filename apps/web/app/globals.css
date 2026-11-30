@@ -3139,6 +3139,27 @@ ul.wish-photos {
   align-items: baseline;
 }
 
+/* «Udostępnij wszystkim» / «Napisz tylko do salonu» in the client's review form. */
+.review-share {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.review-share > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+  color: var(--graphite);
+}
+
+.review-share > p {
+  margin: 0;
+}
+
 .review-text {
   margin: 2px 0 0;
   white-space: pre-line;
