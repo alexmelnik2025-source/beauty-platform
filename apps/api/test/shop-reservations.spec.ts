@@ -746,13 +746,22 @@ describe('"Jak było?": put aside for the next visit what was used (task Q3, scr
 });
 
 describe('"Odłóż na następną wizytę" without a next visit yet (audit EJ fix)', () => {
-  const sell = (visitId: string, productId: string) =>
-    ctx
+  // Sold at the visit and marked by the specialist as used on the client (PR #149: the client sees
+  // what was marked as used, not what was sold).
+  const sell = async (visitId: string, productId: string) => {
+    await ctx
       .http()
       .post(`${base}/appointments/${visitId}/products`)
       .set(owner.auth)
       .send({ productId, quantity: 1 })
       .expect(201);
+    await ctx
+      .http()
+      .put(`${base}/appointments/${visitId}/used-products/${productId}`)
+      .set(owner.auth)
+      .send({ used: true })
+      .expect(200);
+  };
 
   it('keeps the choice on the server and puts it aside on the visit booked next', async () => {
     const pomade = await product({
