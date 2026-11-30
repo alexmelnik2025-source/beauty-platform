@@ -18,6 +18,8 @@ import {
 import { Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
+type WriteReport = (request: () => Promise<TillClose>, onSaved?: () => void) => Promise<void>;
+
 /** Keep the last successful report while refreshing the same salon and date. */
 function TillReport(props: {
   api: BusinessApi;
@@ -26,13 +28,15 @@ function TillReport(props: {
   date: string;
   reloads: number;
   showError?: boolean;
-  children: (view: TillClose, onChange: (view: TillClose) => void) => ReactNode;
+  children: (view: TillClose, write: WriteReport, busy: boolean) => ReactNode;
 }) {
   const { api, t, salon, date, reloads } = props;
   const [view, setView] = useState<TillClose | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const latest = useRef(0);
+  const writing = useRef(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const request = ++latest.current;
@@ -55,11 +59,21 @@ function TillReport(props: {
     };
   }, [api, salon.orgId, salon.locationId, date, reloads, attempt, t]);
 
-  function acceptChange(next: TillClose) {
-    // A read started before a cash count or movement must not undo the saved report.
-    latest.current++;
-    setError('');
-    setView(next);
+  async function write(request: () => Promise<TillClose>, onSaved?: () => void) {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    try {
+      const next = await request();
+      // A slower refresh must not undo a saved count or movement.
+      latest.current++;
+      setError('');
+      setView(next);
+      onSaved?.();
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
   }
 
   return (
@@ -75,7 +89,7 @@ function TillReport(props: {
           />
         </View>
       ) : null}
-      {view?.date === date ? props.children(view, acceptChange) : null}
+      {view?.date === date ? props.children(view, write, busy) : null}
     </>
   );
 }
@@ -104,13 +118,13 @@ export function TillCloseSection(props: {
 }) {
   return (
     <TillReport {...props} key={reportKey(props.salon, props.date)} showError>
-      {(view, onChange) => (
+      {(view, write, busy) => (
         <View style={styles.box}>
-          <TillCount {...props} view={view} onChange={onChange} />
+          <TillCount {...props} view={view} write={write} busy={busy} />
           <Disclosure label={props.t.navigation.more}>
-            <TillMovements {...props} view={view} onChange={onChange} />
+            <TillMovements {...props} view={view} write={write} busy={busy} />
           </Disclosure>
-          <OtherPayments {...props} view={view} onChange={onChange} />
+          <OtherPayments {...props} view={view} write={write} busy={busy} />
         </View>
       )}
     </TillReport>
@@ -154,7 +168,8 @@ export function TillReminder(props: {
 
 type PartProps = Parameters<typeof TillCloseSection>[0] & {
   view: TillClose;
-  onChange: (view: TillClose) => void;
+  write: WriteReport;
+  busy: boolean;
 };
 
 /**
@@ -216,14 +231,13 @@ function OtherPayments({ view, t, locale }: PartProps) {
  * day's list and "Usuń" for a mistake.
  */
 function TillMovements(props: PartProps) {
-  const { api, t, salon, view, onChange } = props;
+  const { api, t, salon, view, write, busy } = props;
   const d = t.day;
   const date = view.date;
   const [open, setOpen] = useFormDraft(`tillMovement.${date}.open`, false);
   const [kind, setKind] = useFormDraft<'in' | 'out'>(`tillMovement.${date}.kind`, 'out');
   const [amount, setAmount] = useFormDraft(`tillMovement.${date}.amount`, '');
   const [note, setNote] = useFormDraft(`tillMovement.${date}.note`, '');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attempted, setAttempted] = useState(false);
 
@@ -232,15 +246,11 @@ function TillMovements(props: PartProps) {
   const ready = movementReady(parsed, note);
 
   const run = async (call: () => Promise<TillClose>, after?: () => void) => {
-    setBusy(true);
     setError('');
     try {
-      onChange(await call());
-      after?.();
+      await write(call, after);
     } catch (e) {
       setError(errorText(e, t));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -285,7 +295,9 @@ function TillMovements(props: PartProps) {
             </View>
           ))}
         </View>
-      ) : null}
+      ) : (
+        <Text style={styles.muted}>{d.tillMoves} (0)</Text>
+      )}
       {open ? (
         <View style={styles.box} testID="till-move-form">
           <View style={styles.row} accessibilityRole="radiogroup">
@@ -295,6 +307,8 @@ function TillMovements(props: PartProps) {
                 key={k}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: kind === k }}
+                disabled={busy}
+                aria-checked={kind === k}
                 onPress={() => setKind(k)}
                 style={[styles.chip, kind === k && styles.chipOn]}
               >
@@ -314,6 +328,7 @@ function TillMovements(props: PartProps) {
             accessibilityLabel={fill(d.tillMoveAmount, { currency: view.currency })}
             placeholder="0"
             keyboardType="decimal-pad"
+            editable={!busy}
             value={amount}
             onChangeText={setAmount}
             style={styles.input}
@@ -324,6 +339,7 @@ function TillMovements(props: PartProps) {
             accessibilityLabel={d.tillMoveNote}
             placeholder={d.tillMoveHint}
             maxLength={200}
+            editable={!busy}
             value={note}
             onChangeText={setNote}
             style={styles.input}
@@ -348,14 +364,19 @@ function TillMovements(props: PartProps) {
                 );
               }}
             />
-            <Button kind="link" label={d.tillCancel} onPress={() => setOpen(false)} />
+            <Button
+              kind="link"
+              label={d.tillCancel}
+              disabled={busy}
+              onPress={() => setOpen(false)}
+            />
           </View>
         </View>
       ) : (
         <>
           {error ? <ErrorText>{error}</ErrorText> : null}
           <View style={styles.row}>
-            <Button kind="secondary" label={d.tillMove} onPress={start} />
+            <Button kind="secondary" label={d.tillMove} disabled={busy} onPress={start} />
           </View>
         </>
       )}
@@ -365,13 +386,12 @@ function TillMovements(props: PartProps) {
 
 /** Task 232: "Zamknij kasę" / the closed till / "Policz ponownie". */
 function TillCount(props: PartProps) {
-  const { api, t, salon, view, onChange } = props;
+  const { api, t, salon, view, write, busy } = props;
   const d = t.day;
   const date = view.date;
   const [open, setOpen] = useFormDraft(`tillClose.${date}.open`, false);
   const [amount, setAmount] = useFormDraft(`tillClose.${date}.amount`, '');
   const [note, setNote] = useFormDraft(`tillClose.${date}.note`, '');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attempted, setAttempted] = useState(false);
 
@@ -394,24 +414,22 @@ function TillCount(props: PartProps) {
   const save = async () => {
     setAttempted(true);
     if (parsed === null) return;
-    setBusy(true);
     setError('');
     try {
-      onChange(
-        await api.closeTill(
-          salon.orgId,
-          salon.locationId,
-          date,
-          parsed,
-          note.trim() || null,
-          nonCash ? checked : undefined,
-        ),
+      await write(
+        () =>
+          api.closeTill(
+            salon.orgId,
+            salon.locationId,
+            date,
+            parsed,
+            note.trim() || null,
+            nonCash ? checked : undefined,
+          ),
+        () => setOpen(false),
       );
-      setOpen(false);
     } catch (e) {
       setError(errorText(e, t));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -425,6 +443,7 @@ function TillCount(props: PartProps) {
           accessibilityLabel={fill(d.tillCounted, { currency: view.currency })}
           placeholder="0"
           keyboardType="decimal-pad"
+          editable={!busy}
           value={amount}
           onChangeText={setAmount}
           style={styles.input}
@@ -433,6 +452,7 @@ function TillCount(props: PartProps) {
         <TextInput
           accessibilityLabel={d.tillNote}
           maxLength={500}
+          editable={!busy}
           value={note}
           onChangeText={setNote}
           style={styles.input}
@@ -443,6 +463,7 @@ function TillCount(props: PartProps) {
             aria-checked={checked}
             accessibilityLabel={d.tillNonCashChecked}
             accessibilityState={{ checked }}
+            disabled={busy}
             onPress={() => setChecked(!checked)}
             style={styles.check}
             testID="till-noncash-check"
@@ -456,7 +477,7 @@ function TillCount(props: PartProps) {
         {error ? <ErrorText>{error}</ErrorText> : null}
         <View style={styles.row}>
           <Button label={d.tillSave} busy={busy} onPress={() => void save()} />
-          <Button kind="link" label={d.tillCancel} onPress={() => setOpen(false)} />
+          <Button kind="link" label={d.tillCancel} disabled={busy} onPress={() => setOpen(false)} />
         </View>
       </View>
     );
@@ -465,7 +486,7 @@ function TillCount(props: PartProps) {
   if (!close) {
     return (
       <View style={styles.row}>
-        <Button label={d.tillClose} onPress={start} />
+        <Button label={d.tillClose} disabled={busy} onPress={start} />
       </View>
     );
   }
@@ -509,7 +530,7 @@ function TillCount(props: PartProps) {
         </Text>
       ) : null}
       <View style={styles.row}>
-        <Button label={d.tillRecount} onPress={start} />
+        <Button label={d.tillRecount} disabled={busy} onPress={start} />
       </View>
     </View>
   );

@@ -68,13 +68,16 @@ export function splitVisits(
   locationId: string,
   now = new Date(),
 ): { upcoming: ClientVisit[]; past: ClientVisit[] } {
-  const here = visits.filter((v) => v.locationId === locationId);
-  const upcoming = here
-    .filter((v) => Date.parse(v.start) >= now.getTime() && v.status === 'confirmed')
-    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-  const past = here
-    .filter((v) => !upcoming.includes(v))
-    .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  const upcoming: ClientVisit[] = [];
+  const past: ClientVisit[] = [];
+  const cutoff = now.getTime();
+  for (const visit of visits) {
+    if (visit.locationId !== locationId) continue;
+    if (visit.status === 'confirmed' && Date.parse(visit.start) >= cutoff) upcoming.push(visit);
+    else past.push(visit);
+  }
+  upcoming.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  past.sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
   return { upcoming, past };
 }
 

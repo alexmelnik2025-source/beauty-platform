@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AppointmentDetail, BusinessApi, Locale, VisitCoupons } from '../api';
 import { formatPrice } from '../day';
@@ -318,7 +318,12 @@ function CouponCodeForm({
 }) {
   const [code, setCode] = useFormDraft(draftKey, '');
   const [error, setError] = useState('');
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (error && !busy) input.current?.focus();
+  }, [error, busy]);
   function apply() {
+    if (busy) return;
     const typed = couponCode(code);
     if (!typed) {
       setError(code.trim() ? c.error.notFound : c.code);
@@ -331,6 +336,8 @@ function CouponCodeForm({
     <View style={styles.form}>
       <Text style={styles.label}>{c.code}</Text>
       <TextInput
+        ref={input}
+        onSubmitEditing={apply}
         accessibilityLabel={c.code}
         accessibilityHint={error || undefined}
         aria-invalid={!!error}
