@@ -42,6 +42,8 @@ export function CommissionsSection(props: {
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
 
+  const [fieldError, setFieldError] = useState<{ staffId: string; message: string } | null>(null);
+
   if (!canSet && rows.length === 0) return null;
   const total = rows.reduce((sum, row) => sum + (row.commissionGrosze ?? 0), 0);
   // Task 390: "Do wypłaty" — the commission plus the tips the specialist got in the period.
@@ -63,6 +65,7 @@ export function CommissionsSection(props: {
     if (pending.current) return;
     if (list) {
       setError('');
+      setFieldError(null);
       setList(null);
       return;
     }
@@ -87,11 +90,13 @@ export function CommissionsSection(props: {
     if (pending.current) return;
     const percent = parsePercent(drafts[staffId] ?? percentInput(commissionPercent, locale));
     if (percent === undefined) {
-      setError(r.commissionInvalid);
+      setFieldError({ staffId, message: r.commissionInvalid });
       return;
     }
+    if (percent === commissionPercent) return;
     const signal = lifetime.current!.signal;
     pending.current = true;
+    setFieldError(null);
     setBusy(staffId);
     setSaved('');
     setError('');
@@ -107,7 +112,7 @@ export function CommissionsSection(props: {
       setSaved(staffId);
       props.onSaved();
     } catch (e) {
-      if (!signal.aborted) setError(errorText(e, t));
+      if (!signal.aborted) setFieldError({ staffId, message: errorText(e, t) });
     } finally {
       pending.current = false;
       if (!signal.aborted) setBusy('');
@@ -165,57 +170,78 @@ export function CommissionsSection(props: {
       {error ? <ErrorText>{error}</ErrorText> : null}
       {list ? (
         <View style={{ gap: 8 }} testID="commission-list">
-          {list.map((s) => (
-            <Card key={s.staffId}>
-              <Text style={styles.name}>
-                {s.displayName}
-                {s.active ? '' : ` · ${r.commissionInactive}`}
-              </Text>
-              <View style={styles.row}>
-                <View style={styles.percentField}>
-                  <TextInput
-                    accessibilityLabel={fill(r.commissionLabel, { name: s.displayName })}
-                    placeholder={r.commissionNone}
-                    placeholderTextColor={colors.placeholder}
-                    keyboardType="decimal-pad"
-                    editable={busy !== s.staffId}
-                    value={drafts[s.staffId] ?? percentInput(s.commissionPercent, locale)}
-                    onChangeText={(text) => {
-                      setSaved('');
-                      setDrafts((current) => ({ ...current, [s.staffId]: text }));
-                    }}
-                    maxLength={5}
-                    style={styles.input}
-                  />
-                  <Text style={styles.muted}>%</Text>
-                </View>
-                <Button
-                  label={r.commissionSave}
-                  a11yLabel={fill(r.commissionSaveFor, { name: s.displayName })}
-                  busy={busy === s.staffId}
-                  disabled={busy !== '' && busy !== s.staffId}
-                  onPress={() => void save(s)}
-                />
-                {drafts[s.staffId] !== undefined ? (
-                  <Button
-                    kind="secondary"
-                    label={t.team.cancel}
-                    a11yLabel={`${t.team.cancel} — ${s.displayName}`}
-                    disabled={busy === s.staffId}
-                    onPress={() => {
-                      clearStaffDraft(s.staffId);
-                      setError('');
-                    }}
-                  />
-                ) : null}
-              </View>
-              {saved === s.staffId ? (
-                <Text role="status" style={styles.small}>
-                  {r.commissionSaved}
+          {list.length === 0 ? <Text style={styles.muted}>{t.schedule.noStaff}</Text> : null}
+          {list.map((s) => {
+            const value = drafts[s.staffId] ?? percentInput(s.commissionPercent, locale);
+            const message = fieldError?.staffId === s.staffId ? fieldError.message : '';
+            const errorId = `commission-error-${s.staffId}`;
+            return (
+              <Card key={s.staffId}>
+                <Text style={styles.name}>
+                  {s.displayName}
+                  {s.active ? '' : ` · ${r.commissionInactive}`}
                 </Text>
-              ) : null}
-            </Card>
-          ))}
+                <View style={styles.row}>
+                  <View style={styles.percentField}>
+                    <TextInput
+                      accessibilityLabel={fill(r.commissionLabel, { name: s.displayName })}
+                      placeholder={r.commissionNone}
+                      placeholderTextColor={colors.placeholder}
+                      keyboardType="decimal-pad"
+                      editable={busy !== s.staffId}
+                      value={value}
+                      aria-invalid={!!message}
+                      accessibilityHint={message || undefined}
+                      aria-describedby={message ? errorId : undefined}
+                      onChangeText={(text) => {
+                        if (message) setFieldError(null);
+                        setSaved('');
+                        setDrafts((current) => ({ ...current, [s.staffId]: text }));
+                      }}
+                      maxLength={5}
+                      style={[styles.input, !!message && { borderColor: colors.danger }]}
+                    />
+                    <Text style={styles.muted}>%</Text>
+                  </View>
+                  <Button
+                    label={r.commissionSave}
+                    a11yLabel={fill(r.commissionSaveFor, { name: s.displayName })}
+                    busy={busy === s.staffId}
+                    disabled={!!busy || parsePercent(value) === s.commissionPercent}
+                    onPress={() => void save(s)}
+                  />
+                  {drafts[s.staffId] !== undefined ? (
+                    <Button
+                      kind="secondary"
+                      label={t.team.cancel}
+                      a11yLabel={`${t.team.cancel} — ${s.displayName}`}
+                      disabled={busy === s.staffId}
+                      onPress={() => {
+                        if (message) setFieldError(null);
+                        clearStaffDraft(s.staffId);
+                        setError('');
+                      }}
+                    />
+                  ) : null}
+                </View>
+                {message ? (
+                  <Text
+                    role="alert"
+                    accessibilityLiveRegion="polite"
+                    nativeID={errorId}
+                    style={{ color: colors.danger }}
+                  >
+                    ! {message}
+                  </Text>
+                ) : null}
+                {saved === s.staffId ? (
+                  <Text role="status" style={styles.small}>
+                    {r.commissionSaved}
+                  </Text>
+                ) : null}
+              </Card>
+            );
+          })}
           <Text style={styles.small}>{r.commissionsSetHint}</Text>
         </View>
       ) : null}

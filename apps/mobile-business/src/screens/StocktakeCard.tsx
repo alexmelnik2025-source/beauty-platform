@@ -150,6 +150,7 @@ export function StocktakeCard(props: {
         <Text role="heading" aria-level={3} style={styles.title}>
           {p.stocktakeTitle}
         </Text>
+        {rows.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
         {rows}
         {error ? <ErrorText>{error}</ErrorText> : null}
         <View style={{ marginTop: 8, gap: 8 }}>
@@ -179,8 +180,8 @@ export function StocktakeCard(props: {
 const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   product: { marginTop: 8 },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  details: { flex: 1, minWidth: 0 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  details: { flexBasis: 136, flexGrow: 1, flexShrink: 1, minWidth: 0 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
   warn: { color: colors.danger, fontSize: 14, marginTop: 4, textAlign: 'right' },

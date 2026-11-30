@@ -41,7 +41,7 @@ export const LanguagePicker = memo(function LanguagePicker({
               aria-pressed={language === locale}
               style={[styles.option, language === locale && styles.selected]}
               onPress={() => {
-                onLocale(language);
+                if (language !== locale) onLocale(language);
                 setOpen(false);
               }}
             >
@@ -58,7 +58,14 @@ export const LanguagePicker = memo(function LanguagePicker({
 
 const styles = StyleSheet.create({
   picker: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '100%' },
-  option: { justifyContent: 'center', alignItems: 'center', padding: 8, borderRadius: 12 },
+  option: {
+    minHeight: 44,
+    maxWidth: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 8,
+    borderRadius: 12,
+  },
   selected: { backgroundColor: colors.soft },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink, textAlign: 'center' },
 });

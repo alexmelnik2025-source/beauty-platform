@@ -34,35 +34,27 @@ export function ProfileScreen(props: {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    let loadingHere = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     profiles
       .read(
         salon,
         async () => {
-          loadingHere = true;
-          try {
-            const staff = await api.staff(salon.orgId, salon.locationId);
-            const mine = staff.find((member) => member.id === staffId);
-            if (!mine) throw new ApiError(404, 'Profile not found');
-            return mine;
-          } finally {
-            loadingHere = false;
-          }
+          const staff = await api.staff(salon.orgId, salon.locationId);
+          const mine = staff.find((member) => member.id === staffId);
+          if (!mine) throw new ApiError(404, 'Profile not found');
+          return mine;
         },
         staffId,
+        signal,
       )
       .then((mine) => {
-        if (!active) return;
+        if (signal.aborted) return;
         setMe(mine);
         setChosen(mine.languages);
       })
-      .catch((cause: unknown) => active && setLoadError({ cause }));
-    return () => {
-      active = false;
-      // A fresh visit starts its own read if the previous screen left mid-request.
-      if (loadingHere) profiles.clear(salon);
-    };
+      .catch((cause: unknown) => !signal.aborted && setLoadError({ cause }));
+    return () => controller.abort();
   }, [api, salon, staffId, loadAttempt]);
 
   // Android "back" goes to the day.

@@ -10,19 +10,13 @@ import type { SalonChoice } from './SalonsScreen';
 
 // Each card has one reader for the selected salon. Keep completed reads for a return
 // visit, but detach an unfinished read as soon as its screen is left or refreshed.
-export async function readSalonCard<T>(
+export function readSalonCard<T>(
   cache: SalonReadCache<T>,
   salon: SalonChoice,
   signal: AbortSignal,
   load: () => Promise<T>,
 ): Promise<T> {
-  const discard = () => cache.clear(salon);
-  signal.addEventListener('abort', discard);
-  try {
-    return await cache.read(salon, load);
-  } finally {
-    signal.removeEventListener('abort', discard);
-  }
+  return cache.read(salon, load, '', signal);
 }
 
 const setupCache = new SalonReadCache<ReturnType<typeof setupState>>();
@@ -36,7 +30,8 @@ export function SetupCard(props: {
   const { api, salon, t } = props;
   const s = t.setup;
   const [steps, setSteps] = useState<ReturnType<typeof setupState> | null>(null);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? errorText(failure.cause, t) : '';
   const summaryId = useId();
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -45,7 +40,7 @@ export function SetupCard(props: {
     const controller = new AbortController();
     const { signal } = controller;
     setSteps(null);
-    setError('');
+    setFailure(null);
     setExpanded(false);
     readSalonCard(setupCache, salon, signal, async () => {
       const [location, services, staff] = await Promise.all([
@@ -68,11 +63,11 @@ export function SetupCard(props: {
         if (!signal.aborted) setSteps(next);
       },
       (e: unknown) => {
-        if (!signal.aborted) setError(errorText(e, t));
+        if (!signal.aborted) setFailure({ cause: e });
       },
     );
     return () => controller.abort();
-  }, [api, salon, t, attempt]);
+  }, [api, salon, attempt]);
 
   if (steps && setupFinished(steps)) return null;
   const lead = steps ? fill(s.lead, { n: String(steps.filter((step) => !step.done).length) }) : '';

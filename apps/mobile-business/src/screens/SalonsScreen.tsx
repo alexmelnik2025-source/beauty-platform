@@ -29,6 +29,12 @@ export function SalonsScreen(props: {
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
 
+  function navigate(action: () => void) {
+    if (leaving.current) return;
+    leaving.current = true;
+    action();
+  }
+
   async function signOut() {
     if (leaving.current) return;
     leaving.current = true;
@@ -51,7 +57,11 @@ export function SalonsScreen(props: {
           <Text style={styles.name}>{t.salons.ownTitle}</Text>
           <Text style={styles.text}>{t.salons.ownLead}</Text>
           <View style={{ marginTop: 8 }}>
-            <Button label={t.salons.create} disabled={signingOut} onPress={props.onCreate} />
+            <Button
+              label={t.salons.create}
+              disabled={signingOut}
+              onPress={() => navigate(props.onCreate)}
+            />
           </View>
         </Card>
       ) : null}
@@ -68,7 +78,7 @@ export function SalonsScreen(props: {
             accessibilityLabel={c.locationName}
             accessibilityHint={details}
             aria-describedby={detailsId}
-            onPress={() => props.onChoose(c)}
+            onPress={() => navigate(() => props.onChoose(c))}
             style={({ pressed }) => [styles.choice, pressed && { opacity: 0.6 }]}
           >
             <Text style={styles.name}>{c.locationName}</Text>
