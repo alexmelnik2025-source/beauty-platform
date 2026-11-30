@@ -378,6 +378,9 @@ export const sq: Dict = {
     emptyUpcoming: 'Nuk keni takime të ardhshme.',
     emptyPast: 'Takimet tuaja të kaluara do të shfaqen këtu.',
     bookAgain: 'Rezervo përsëri',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Vlerëso',
+    rateLabel: 'Vlerëso vizitën: {service}, {date}',
     mySpecialists: 'Specialistët tuaj',
     bookWith: 'Rezervo te {staff}',
     visitsCount: 'vizita: {n}',

@@ -32,6 +32,7 @@ const completed: ClientAppointment = {
   wishQuestions: { mood: false, drinks: [], note: false },
   canChangeWishes: false,
   bookAgain: null,
+  canRate: false,
   discountGrosze: 0,
   coupons: [],
 };

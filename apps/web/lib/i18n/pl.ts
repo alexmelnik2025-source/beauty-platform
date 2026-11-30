@@ -716,6 +716,9 @@ export const pl = {
     emptyUpcoming: 'Nie masz zaplanowanych wizyt.',
     emptyPast: 'Tu pojawią się Twoje wcześniejsze wizyty.',
     bookAgain: 'Umów ponownie',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Oceń',
+    rateLabel: 'Oceń wizytę: {service}, {date}',
     mySpecialists: 'Twoi specjaliści',
     bookWith: 'Umów u: {staff}',
     visitsCount: 'wizyty: {n}',

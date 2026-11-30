@@ -342,6 +342,48 @@ describe('writing a review', () => {
     await review('nope', { rating: 5 }, 404);
   });
 
+  it('«Oceń» in «Historia»: canRate only for visits that can be reviewed and have no review', async () => {
+    const fresh = await book(10);
+    const reviewed = await book(11);
+    const old = await book(12);
+    const noShow = await book(13);
+    const coming = await book(14);
+    await tookPlace(fresh.id, 1);
+    await tookPlace(reviewed.id, 2);
+    await tookPlace(old.id, 31);
+    await tookPlace(noShow.id, 3, 'no_show');
+    const anna = await signIn(ANNA.email);
+    const canRate = async (scope: 'past' | 'upcoming') => {
+      const res = await ctx
+        .http()
+        .get('/v1/client/appointments')
+        .query({ scope })
+        .set(anna)
+        .expect(200);
+      return Object.fromEntries(
+        res.body.items.map((a: { id: string; canRate: boolean }) => [a.id, a.canRate]),
+      );
+    };
+    // The salon does not collect reviews: nothing to rate.
+    expect(Object.values(await canRate('past'))).toEqual([false, false, false, false]);
+
+    await switchOn();
+    await review(reviewed.token, { rating: 5 });
+    expect(await canRate('past')).toEqual({
+      [fresh.id]: true,
+      [reviewed.id]: false,
+      [old.id]: false,
+      [noShow.id]: false,
+    });
+    expect(await canRate('upcoming')).toEqual({ [coming.id]: false });
+    // The visit card says the same; once reviewed, the button goes.
+    const card = await ctx.http().get(`/v1/client/appointments/${fresh.id}`).set(anna).expect(200);
+    expect(card.body.canRate).toBe(true);
+    await review(fresh.token, { rating: 4 });
+    const after = await ctx.http().get(`/v1/client/appointments/${fresh.id}`).set(anna).expect(200);
+    expect(after.body.canRate).toBe(false);
+  });
+
   it('in the client app: only my own visits', async () => {
     await switchOn();
     const mine = await book(10);

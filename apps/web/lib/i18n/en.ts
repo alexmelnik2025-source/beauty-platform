@@ -715,6 +715,9 @@ export const en: Dict = {
     emptyUpcoming: 'You have no upcoming appointments.',
     emptyPast: 'Your past appointments will appear here.',
     bookAgain: 'Book again',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Rate',
+    rateLabel: 'Rate the visit: {service}, {date}',
     mySpecialists: 'Your specialists',
     bookWith: 'Book with {staff}',
     visitsCount: 'visits: {n}',
