@@ -1,3 +1,4 @@
+import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -80,7 +81,9 @@ export function StaffProfileSection(props: {
     };
   const [error, setError] = useState('');
   const [nameInvalid, setNameInvalid] = useState(false);
+  const [bioInvalid, setBioInvalid] = useState(false);
   const nameErrorId = useId();
+  const nameError = form && form.displayName.trim().length > 80 ? `${p.name} (≤ 80)` : p.noName;
   const [readError, setReadError] = useState('');
   const [loading, setLoading] = useState(true);
   const lifetime = useScreenLifetime(salon, staffId);
@@ -145,8 +148,11 @@ export function StaffProfileSection(props: {
     setError('');
     setInfo('');
     const checked = profileChanges(staff, form);
-    if ('problem' in checked) {
-      setNameInvalid(true);
+    const invalidName = 'problem' in checked || form.displayName.trim().length > 80;
+    const invalidBio = form.bio.trim().length > 500;
+    setNameInvalid(invalidName);
+    setBioInvalid(invalidBio);
+    if (invalidName || invalidBio) {
       return;
     }
     if (!checked.change && !checked.serviceIds) {
@@ -201,28 +207,20 @@ export function StaffProfileSection(props: {
   async function pickPhoto() {
     setError('');
     setInfo('');
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-    }).catch(() => null);
-    if (!picked) return setError(t.salon.photoNoAccess);
-    if (picked.canceled || picked.assets.length === 0) return;
-    const asset = picked.assets[0]!;
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
     try {
-      const blob = await (await fetch(asset.uri)).blob();
-      await api.setStaffPhoto(
-        salon.orgId,
-        salon.locationId,
-        staffId,
-        blob,
-        photoType(asset.mimeType, blob.type),
+      const result = await uploadPickedStaffPhoto(signal, (blob, type) =>
+        api.setStaffPhoto(salon.orgId, salon.locationId, staffId, blob, type),
       );
+      if (signal.aborted || result === 'canceled') return;
+      if (result !== 'saved') return setError(t.salon[result]);
       await load();
+      if (signal.aborted) return;
       setInfo(p.photoSaved);
       props.onSaved?.();
     } catch (e) {
+      if (signal.aborted) return;
       setError(uploadErrorText(e, t) ?? errorText(e, t));
     }
   }
@@ -360,6 +358,7 @@ export function StaffProfileSection(props: {
               setInfo('');
               setError('');
               setNameInvalid(false);
+              setBioInvalid(false);
               setDraft({});
             }}
           />
@@ -373,6 +372,7 @@ export function StaffProfileSection(props: {
             </View>
             <Switch
               style={switchTouchTarget}
+              accessibilityState={{ checked: form.active }}
               accessibilityLabel={p.active}
               value={form.active}
               onValueChange={(active) => editField('active', active)}
@@ -385,32 +385,36 @@ export function StaffProfileSection(props: {
             <TextInput
               aria-invalid={nameInvalid}
               aria-describedby={nameInvalid ? nameErrorId : undefined}
-              accessibilityHint={nameInvalid ? p.noName : undefined}
+              accessibilityHint={nameInvalid ? nameError : undefined}
               accessibilityLabel={p.name}
               value={form.displayName}
               maxLength={80}
               onChangeText={(displayName) => {
-                if (displayName.trim()) setNameInvalid(false);
+                if (displayName.trim() && displayName.trim().length <= 80) setNameInvalid(false);
                 editField('displayName', displayName);
               }}
               style={[styles.input, nameInvalid && { borderColor: colors.danger }]}
             />
             {nameInvalid ? (
               <Text nativeID={nameErrorId} role="alert" style={styles.warn}>
-                ! {p.noName}
+                ! {nameError}
               </Text>
             ) : null}
           </View>
 
           <View style={styles.field}>
             <Text style={styles.label}>{p.bio}</Text>
-            <TextInput
+            <FormField
+              error={bioInvalid ? t.services.problem.description : undefined}
               accessibilityLabel={p.bio}
               value={form.bio}
               maxLength={500}
               multiline
               numberOfLines={3}
-              onChangeText={(bio) => editField('bio', bio)}
+              onChangeText={(bio) => {
+                if (bio.trim().length <= 500) setBioInvalid(false);
+                editField('bio', bio);
+              }}
               style={[styles.input, styles.multiline]}
             />
             <Text style={styles.small}>{p.bioHint}</Text>
@@ -501,12 +505,37 @@ export function StaffProfileSection(props: {
 
           <View style={styles.row}>
             <Button label={p.save} busy={busy} onPress={() => run(save)} />
-            <Button kind="link" label={p.cancel} onPress={() => setDraft(null)} />
+            <Button kind="link" label={p.cancel} disabled={busy} onPress={() => setDraft(null)} />
           </View>
         </Card>
       )}
     </>
   );
+}
+
+/** Picking can finish after navigation. Only the still-open profile may start an upload. */
+export async function uploadPickedStaffPhoto(
+  signal: AbortSignal,
+  upload: (blob: Blob, type: string) => Promise<unknown>,
+) {
+  if (signal.aborted) return 'canceled';
+  const picked = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 0.7,
+  }).catch(() => null);
+  if (signal.aborted || picked?.canceled) return 'canceled';
+  if (!picked) return 'photoNoAccess';
+  const asset = picked.assets[0];
+  if (!asset) return 'canceled';
+  const response = await fetch(asset.uri, { signal });
+  if (signal.aborted) return 'canceled';
+  const blob = await response.blob();
+  if (signal.aborted) return 'canceled';
+  if (blob.size > 3 * 1024 * 1024) return 'photoTooLarge';
+  await upload(blob, photoType(asset.mimeType, blob.type));
+  return signal.aborted ? 'canceled' : 'saved';
 }
 
 /** "Kasia Nowak" → "KN" — shown when there is no photo. */
