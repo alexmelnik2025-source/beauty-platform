@@ -33,7 +33,14 @@ async function json<T>(res: APIResponse): Promise<T> {
 async function onlineSalon(
   api: APIRequestContext,
   part: string,
-): Promise<{ slug: string; serviceId: string }> {
+): Promise<{
+  slug: string;
+  serviceId: string;
+  owner: { Authorization: string };
+  orgId: string;
+  base: string;
+  staffId: string;
+}> {
   const OWNER = `install-banner-${part}-${run}@example.com`;
   await json(
     await api.post('/v1/auth/register', {
@@ -77,13 +84,20 @@ async function onlineSalon(
       data: { name: 'Strzyżenie męskie', durationMinutes: 45, priceGrosze: 9000 },
     }),
   );
-  await json(
+  const staff = await json<{ id: string }>(
     await api.post(`${base}/staff`, {
       headers: owner,
       data: { displayName: 'Kasia', serviceIds: [service.id] },
     }),
   );
-  return { slug: location.slug, serviceId: service.id };
+  return {
+    slug: location.slug,
+    serviceId: service.id,
+    owner,
+    orgId: org.id,
+    base,
+    staffId: staff.id,
+  };
 }
 
 test('the booking page offers the app in one row and continues the booking in it (task Q2)', async ({
@@ -100,6 +114,10 @@ test('the booking page offers the app in one row and continues the booking in it
     // The row above the salon, and the "My visits" manifest so the browser can install it here.
     const banner = page.getByTestId('install-banner');
     await expect(banner.getByText('Zainstaluj aplikację', { exact: true })).toBeVisible();
+    // Owner's rule 30.11.2026: why the app; no loyalty program here, so no bonuses named.
+    await expect(banner.getByTestId('install-banner-lead')).toHaveText(
+      'Rezerwuj w aplikacji (historia rezerwacji, szybka ponowna rezerwacja i więcej)',
+    );
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
       'href',
       '/manifests/visits-pl.webmanifest',
@@ -182,4 +200,67 @@ test('in a window on the salon’s own site there is no install row (task Q2)', 
   await page.goto(`/pl/b/${slug}?embed=1`);
   await expect(page.getByRole('heading', { name: NAME })).toBeVisible();
   await expect(page.getByTestId('install-banner')).toHaveCount(0);
+});
+
+test('with the salon’s loyalty program on, the row names the bonuses; a link never claims the app (owner 30.11.2026)', async ({
+  browser,
+  request,
+}) => {
+  const { slug, owner, orgId, base, staffId } = await onlineSalon(request, 'loyalty');
+  const program = await json<{ version: number }>(
+    await request.get(`/v1/organizations/${orgId}/loyalty/program`, { headers: owner }),
+  );
+  await json(
+    await request.put(`/v1/organizations/${orgId}/loyalty/program`, {
+      headers: owner,
+      data: {
+        enabled: true,
+        mode: 'stamps',
+        stampsPerVisit: 1,
+        pointsPerUnit: 10,
+        spendUnitGrosze: 10_000,
+        minSpendGrosze: 0,
+        pointsValidityDays: null,
+        maxDiscountPercent: 50,
+        allowStacking: false,
+        marketplaceEnabled: false,
+        version: program.version,
+      },
+    }),
+  );
+  await json(
+    await request.put(`${base}/staff/${staffId}/working-hours`, {
+      headers: owner,
+      data: {
+        days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+          weekday,
+          intervals: [{ start: '09:00', end: '18:00' }],
+        })),
+      },
+    }),
+  );
+  const phone = await browser.newContext({ viewport: PHONE, isMobile: true, locale: 'pl-PL' });
+  try {
+    const page = await phone.newPage();
+    // A link that pretends to be the app: only the client app earns, so it counts as "web".
+    await page.goto(`/pl/b/${slug}?utm_source=app`);
+    const banner = page.getByTestId('install-banner');
+    await expect(banner.getByTestId('install-banner-lead')).toHaveText(
+      'Zbieraj punkty w aplikacji (bonusy za wizyty, historia rezerwacji i więcej)',
+    );
+    await shot(page, 'loyalty-app-banner');
+    const held = page.waitForResponse(
+      (res) => res.url().includes(`/v1/public/locations/${slug}/holds`) && res.ok(),
+    );
+    const sent = page.waitForRequest((req) =>
+      req.url().includes(`/v1/public/locations/${slug}/holds`),
+    );
+    await page.getByRole('button', { name: /Strzyżenie męskie/ }).click();
+    await page.getByRole('button', { name: /Kasia/ }).click();
+    await page.locator('.times button').first().click();
+    expect((await sent).postDataJSON()).toMatchObject({ channel: 'web' });
+    await held;
+  } finally {
+    await phone.close();
+  }
 });

@@ -33,7 +33,8 @@ const DESKTOP = { width: 1440, height: 900 };
 
 /**
  * Visits can't be booked in the past, and "came" needs a started visit: the test books one for
- * tomorrow and moves it two days back straight in the e2e database.
+ * tomorrow and moves it two days back straight in the e2e database. It also marks it as booked in
+ * the client app: only such visits earn stamps and points (owner's rule 30.11.2026).
  */
 function moveToThePast(appointmentId: string) {
   const url = (process.env.DATABASE_URL ?? '').replace(/\?.*$/, '');
@@ -42,7 +43,7 @@ function moveToThePast(appointmentId: string) {
     '-v',
     'ON_ERROR_STOP=1',
     '-c',
-    `UPDATE appointment SET start_at = start_at - interval '2 days', end_at = end_at - interval '2 days', blocked_until = blocked_until - interval '2 days' WHERE id = '${appointmentId}'`,
+    `UPDATE appointment SET start_at = start_at - interval '2 days', end_at = end_at - interval '2 days', blocked_until = blocked_until - interval '2 days', channel = 'app' WHERE id = '${appointmentId}'`,
   ]);
 }
 
@@ -144,6 +145,10 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await page.getByRole('link', { name: 'Program lojalnościowy' }).click();
   await page.waitForURL(/\/pl\/app\/loyalty$/);
   await expect(page.getByRole('heading', { name: 'Program lojalnościowy' })).toBeVisible();
+  // Owner's rule 30.11.2026: one short line — only app bookings earn.
+  await expect(page.getByTestId('loyalty-app-only')).toHaveText(
+    'Punkty i pieczątki zbierają tylko klienci, którzy rezerwują w aplikacji.',
+  );
   await expect(page.getByText('Nie ma jeszcze nagród')).toBeVisible();
   await expect(page.getByText('Jeszcze nie ma operacji.')).toBeVisible();
 
@@ -668,6 +673,9 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await anna.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(loginMail.text)![1]!);
   await anna.getByRole('button', { name: 'Zaloguj się' }).click();
   await anna.getByRole('button', { name: 'Moje bonusy' }).click();
+  await expect(anna.getByTestId('bonuses-app-only')).toHaveText(
+    'Pieczątki i punkty dostajesz za wizyty zarezerwowane w aplikacji.',
+  );
   const bonus = anna.locator('section.bonus-card');
   await expect(bonus.getByRole('heading', { level: 2 })).toBeVisible();
   await expect(bonus.getByText('Pieczątki na karcie: 2')).toBeVisible();

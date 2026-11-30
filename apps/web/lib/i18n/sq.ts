@@ -480,6 +480,8 @@ export const sq: Dict = {
     tierTop: 'Niveli më i lartë në këtë sallon',
     empty:
       'Ende nuk keni bonuse. Kur një sallon që vizitoni ka program besnikërie, vulat dhe pikët tuaja shfaqen këtu.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnly: 'Vulat dhe pikët fitohen për vizitat e rezervuara në aplikacion.',
     book: 'Rezervo',
     programOff: 'Salloni e ka çaktivizuar programin — kuponët tuaj janë ende të vlefshëm.',
     readyStamps:
@@ -566,7 +568,10 @@ export const sq: Dict = {
   /** Task Q2: the "Install the app" row on a salon's booking page and "Finish your booking" in "My visits". */
   installBanner: {
     title: 'Instalo aplikacionin',
-    lead: 'Vizitat dhe kujtesat gjithmonë me vete — pa fjalëkalim.',
+    /** Owner's rule 30.11.2026: why the app — bonuses only while the salon's program is on. */
+    lead: 'Rezervoni në aplikacion (historiku i rezervimeve, rezervim i shpejtë sërish dhe më shumë)',
+    leadLoyalty:
+      'Mblidhni pikë në aplikacion (bonuse për vizitat, historiku i rezervimeve dhe më shumë)',
     install: 'Instalo',
     get: 'Shkarko',
     close: 'Mbyll',

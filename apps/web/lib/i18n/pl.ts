@@ -347,7 +347,8 @@ export const pl = {
     markPaid: 'Opłacono',
     unmarkPaid: 'Cofnij opłatę (zwrot)',
     paid: 'Opłacono',
-    paidHint: 'Za opłaconą wizytę klient dostaje pieczątki lub punkty programu lojalnościowego.',
+    paidHint:
+      'Za opłaconą wizytę klient dostaje pieczątki lub punkty programu lojalnościowego — jeśli zarezerwował ją w aplikacji.',
     paymentMethod: 'Sposób płatności',
     paymentMethodHint: 'Jak klient zapłacił — do raportu i rozliczenia kasy. Można pominąć.',
     tip: 'Napiwek',
@@ -810,6 +811,8 @@ export const pl = {
     tierTop: 'To najwyższy poziom w tym salonie',
     empty:
       'Na razie nie masz bonusów. Gdy salon, w którym bywasz, prowadzi program lojalnościowy, Twoje pieczątki i punkty pojawią się tutaj.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnly: 'Pieczątki i punkty dostajesz za wizyty zarezerwowane w aplikacji.',
     book: 'Umów się',
     programOff: 'Salon wyłączył program — Twoje kupony nadal są ważne.',
     readyStamps: 'Możesz już odebrać „{reward}” — albo zbierać dalej na większą nagrodę.',
@@ -978,7 +981,9 @@ export const pl = {
   /** Task Q2: the "Install the app" row on a salon's booking page and "Finish your booking" in "My visits". */
   installBanner: {
     title: 'Zainstaluj aplikację',
-    lead: 'Wizyty i przypomnienia pod ręką — bez hasła.',
+    /** Owner's rule 30.11.2026: why the app — bonuses only while the salon's program is on. */
+    lead: 'Rezerwuj w aplikacji (historia rezerwacji, szybka ponowna rezerwacja i więcej)',
+    leadLoyalty: 'Zbieraj punkty w aplikacji (bonusy za wizyty, historia rezerwacji i więcej)',
     install: 'Zainstaluj',
     get: 'Pobierz',
     close: 'Zamknij',
@@ -1647,6 +1652,8 @@ export const pl = {
     bonusNone: 'Brak zasad — każda wizyta daje zwykłą liczbę pieczątek lub punktów.',
     bonusNothingExtra: 'Ustaw mnożnik powyżej 1 lub dodatkowe punkty.',
     lead: 'Ty ustalasz zasady: za co klient dostaje pieczątki lub punkty i na jakie nagrody może je wymienić. Zniżki z programu pokrywa salon.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnlyHint: 'Punkty i pieczątki zbierają tylko klienci, którzy rezerwują w aplikacji.',
     settings: 'Ustawienia programu',
     enabled: 'Program włączony',
     enabledHint: 'Klienci zbierają pieczątki lub punkty za opłacone wizyty.',

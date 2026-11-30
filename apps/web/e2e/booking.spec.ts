@@ -1829,6 +1829,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await shot(piotr, '29-client-sms-code');
   await piotr.getByRole('button', { name: 'Potwierdź wizytę' }).click();
   await expect(piotr.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
+  // Owner's rule 30.11.2026: one quiet line about the app (no loyalty program in this salon).
+  await expect(piotr.getByTestId('done-app-nudge')).toHaveText(
+    'Rezerwuj w aplikacji (historia rezerwacji, szybka ponowna rezerwacja i więcej)',
+  );
   // Details of the visit still come by email; the code did not.
   await waitForEmail(CLIENT3, /Wizyta potwierdzona/);
   expect((await listTo(CLIENT3)).some((m) => /Kod potwierdzenia/.test(m.Subject))).toBe(false);

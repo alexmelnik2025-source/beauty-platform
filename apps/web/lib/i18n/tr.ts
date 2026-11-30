@@ -476,6 +476,8 @@ export const tr: Dict = {
     tierTop: 'Bu salondaki en yüksek seviye',
     empty:
       'Henüz bonus yok. Gittiğiniz salonun bir sadakat programı varsa damgalarınız ve puanlarınız burada görünür.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnly: 'Damga ve puanlar, uygulamadan rezerve edilen ziyaretler için kazanılır.',
     book: 'Randevu al',
     programOff: 'Salon programı kapattı — kuponlarınız hâlâ geçerli.',
     readyStamps:
@@ -562,7 +564,10 @@ export const tr: Dict = {
   /** Task Q2: the "Install the app" row on a salon's booking page and "Finish your booking" in "My visits". */
   installBanner: {
     title: 'Uygulamayı yükle',
-    lead: 'Randevular ve hatırlatmalar elinizin altında — şifresiz.',
+    /** Owner's rule 30.11.2026: why the app — bonuses only while the salon's program is on. */
+    lead: 'Uygulamadan rezervasyon yapın (rezervasyon geçmişi, hızlı yeniden rezervasyon ve daha fazlası)',
+    leadLoyalty:
+      'Uygulamada puan toplayın (ziyaret bonusları, rezervasyon geçmişi ve daha fazlası)',
     install: 'Yükle',
     get: 'İndir',
     close: 'Kapat',

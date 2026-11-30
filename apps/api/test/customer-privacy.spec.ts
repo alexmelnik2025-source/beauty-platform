@@ -50,7 +50,7 @@ async function member(user: SignedInUser, role: 'manager' | 'staff', locationId:
   });
 }
 
-/** A visit two hours ago, entered afterwards as "came" and paid (earns points). */
+/** A visit two hours ago, booked in the client app, "came" and paid (earns points). */
 async function pastPaidVisit(): Promise<string> {
   const res = await ctx
     .http()
@@ -63,9 +63,16 @@ async function pastPaidVisit(): Promise<string> {
       customerId,
       note: 'Lubi krótko po bokach',
       alreadyHappened: true,
-      paid: true,
     })
     .expect(201);
+  // Owner's rule 30.11.2026: only a visit booked in the client app earns.
+  await ctx.prisma.appointment.update({ where: { id: res.body.id }, data: { channel: 'app' } });
+  await ctx
+    .http()
+    .post(`${base}/appointments/${res.body.id}/payment`)
+    .set(owner.auth)
+    .send({ version: res.body.version, paid: true })
+    .expect(200);
   return res.body.id;
 }
 

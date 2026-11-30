@@ -7051,6 +7051,8 @@ export interface components {
             };
             /** @description Where the booking code can be sent: always email; sms when a gateway is connected */
             codeChannels: ("email" | "sms")[];
+            /** @description The salon’s loyalty program is on: visits booked in the client app earn stamps or points (owner’s rule 30.11.2026). Always sent; optional only for older clients */
+            loyaltyEnabled?: boolean;
             /** @description Price-list groups in display order; services without a category come last */
             categories: {
                 id: string;

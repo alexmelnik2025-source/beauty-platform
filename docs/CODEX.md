@@ -285,6 +285,18 @@
 - **Поток ES — бизнес-приложение: профиль, салоны, карточки главного экрана.** Файлы (только они): `apps/mobile-business/src/screens/ProfileScreen.tsx`, `SalonScreen.tsx`, `SalonsScreen.tsx`, `SalonDraft.tsx`, `CommissionsSection.tsx`, `StocktakeCard.tsx`, `DeliveryCard.tsx`, `SetupCard.tsx`, `ClientsNowCard.tsx`, `BaseStatusCard.tsx`, `LanguagePicker.tsx`, `src/profile.ts`, `salon.ts`, `salonPhotos.ts`, `commissions.ts`, `setup.ts`, `baseStatus.ts` (+ новые тесты). Ошибки у поля, нет сети, двойное нажатие, пустые состояния, длинные названия на 320 px, лишние запросы, доступность.
 - Поток EO (пункт 36): `PermissionsScreen.tsx` и `rights.ts` теперь заняты PR #152 — EO их не меняет.
 
+38. **Баллы только за запись в приложении (одобрено владельцем 30.11.2026).** Правило сервера уже действует (PR
+    Claude `claude/loyalty-app-only`): отметки и баллы салона начисляются **только** за визит, записанный в
+    клиентском приложении (`channel = 'app'` — приложение уже отправляет его в `hold()` в `api.ts`). Запись через
+    сайт (даже со входом в «Moje wizyty»), QR, окно на сайте салона, каталог, по телефону или добавленная салоном —
+    без баллов. Что сделать в клиентском приложении (новые тексты — в `locales/*` всех языков):
+    - на экране визита и в «Moje bonusy» — одна тихая строка: «Punkty i pieczątki dostajesz za wizyty zarezerwowane
+      w aplikacji» (на сайте: `bonuses.appOnly` в `apps/web/lib/i18n/*.ts` — можно взять те же переводы);
+    - по желанию: при выключенной программе салона ничего о бонусах не писать (поле `loyaltyEnabled` в
+      `GET /v1/public/locations/:slug`, уже есть).
+    - Изменений API не нужно. **Важно:** не убирать `channel: 'app'` из `hold()` — иначе клиенты приложения
+      перестанут получать баллы.
+
 ## В работе у Codex
 
 - **EJ — в работе.** Сквозные проверки ролей бизнес-приложения, PL и EN, 320 px. Ветка `codex/ej-business-roles-e2e`.

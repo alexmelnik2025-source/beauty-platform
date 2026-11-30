@@ -38,9 +38,23 @@ export function ClientBonuses({ onSignedOut }: { onSignedOut: () => void }) {
 
   if (error) return <ErrorBox>{error}</ErrorBox>;
   if (items === null) return <Spinner />;
-  if (items.length === 0) return <p className="note">{t.bonuses.empty}</p>;
+  // Owner's rule 30.11.2026: only visits booked in the client app earn — one quiet line.
+  const appOnly = (
+    <p className="small muted" data-testid="bonuses-app-only">
+      {t.bonuses.appOnly}
+    </p>
+  );
+  if (items.length === 0) {
+    return (
+      <>
+        <p className="note">{t.bonuses.empty}</p>
+        {appOnly}
+      </>
+    );
+  }
   return (
     <div className="stack">
+      {appOnly}
       {items.map((card) => (
         <BonusCard key={card.organization.id} card={card} />
       ))}

@@ -771,6 +771,7 @@ export function BookingFlow({
             staffId,
           }}
           stores={stores}
+          loyalty={salon.loyaltyEnabled === true}
         />
       )}
       <header className="salon-head">
@@ -1418,6 +1419,12 @@ export function BookingFlow({
               <Link className="link-btn small" href={`/${locale}/c`} {...newTab}>
                 {t.visits.allVisits}
               </Link>
+            )}
+            {/* Owner's rule 30.11.2026: one quiet line — the app earns the salon's bonuses. */}
+            {embed || result.signedIn ? null : (
+              <p className="small muted" data-testid="done-app-nudge">
+                {salon.loyaltyEnabled ? t.installBanner.leadLoyalty : t.installBanner.lead}
+              </p>
             )}
           </section>
         ) : null}

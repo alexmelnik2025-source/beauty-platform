@@ -307,6 +307,10 @@ export default function LoyaltyPage() {
       </div>
       <div className="page" style={{ maxWidth: 720 }}>
         <p className="small muted">{t.loyalty.lead}</p>
+        {/* Owner's rule 30.11.2026: only visits booked in the client app earn. */}
+        <p className="small muted" data-testid="loyalty-app-only">
+          {t.loyalty.appOnlyHint}
+        </p>
         <ErrorBox>{error}</ErrorBox>
 
         <form

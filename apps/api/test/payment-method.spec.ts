@@ -127,6 +127,8 @@ describe('payment method (task 227)', () => {
   it('is saved with "paid", can be changed without earning loyalty again, and goes with a refund', async () => {
     const visit = (await walkIn(ago(2)).expect(201)).body;
     expect(visit.paymentMethod).toBeNull();
+    // Owner's rule 30.11.2026: only a visit booked in the client app earns.
+    await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { channel: 'app' } });
 
     const paid = await pay(visit.id, { version: visit.version, paid: true, method: 'card' }).expect(
       200,
