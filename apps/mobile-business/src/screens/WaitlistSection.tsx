@@ -1,12 +1,13 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, SalonWaitlist } from '../api';
+import { todayIn } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText } from '../ui';
-import { waitlistOfDay, waitlistStatus, type WaitlistEntry } from '../waitlist';
+import { removeWaitingEntry, waitlistOfDay, waitlistStatus, type WaitlistEntry } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
-import { SalonReadCache } from './HistoryScreen';
+import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 
 const waitlistCache = new SalonReadCache<SalonWaitlist>();
 
@@ -44,13 +45,14 @@ function DayWaitlist(props: Props) {
   const [entries, setEntries] = useState<WaitlistEntry[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const submitting = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [info, setInfo] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const [readError, setReadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const past = date < props.today;
+  const cacheKey = JSON.stringify([date, props.reload]);
 
   const { orgId, locationId } = salon;
   const scope = useRef<AbortController | null>(null);
@@ -60,6 +62,7 @@ function DayWaitlist(props: Props) {
     scope.current = controller;
     return () => {
       controller.abort();
+      submitting.current = false;
       pending.current = null;
     };
   }, [api, orgId, locationId, date, past]);
@@ -73,7 +76,7 @@ function DayWaitlist(props: Props) {
       waitlistCache.read(
         salon,
         () => api.waitlist(orgId, locationId, date),
-        JSON.stringify([date, props.reload]),
+        cacheKey,
         scope.current?.signal,
       );
     pending.current = request;
@@ -96,29 +99,65 @@ function DayWaitlist(props: Props) {
     return () => {
       active = false;
     };
-  }, [api, salon, orgId, locationId, date, past, props.reload, attempt, t]);
+  }, [api, salon, orgId, locationId, date, past, cacheKey, attempt, t]);
 
-  async function remove(entry: WaitlistEntry) {
+  async function actOnEntry(entry: WaitlistEntry, action: 'book' | 'remove') {
     const signal = scope.current?.signal;
     if (!signal || signal.aborted || submitting.current) return;
     submitting.current = true;
-    setBusy(true);
-    setError('');
+    setBusy(entry.id);
+    setError(null);
+    setInfo('');
     try {
-      await api.removeFromWaitlist(salon.orgId, salon.locationId, entry.id);
-      waitlistCache.clear(salon);
+      if (action === 'book') {
+        // A client may have left or accepted an offer since the last calendar refresh.
+        waitlistCache.clear(salon);
+        const request = waitlistCache.read(
+          salon,
+          () => api.waitlist(orgId, locationId, date),
+          cacheKey,
+          signal,
+        );
+        pending.current = request;
+        const list = await request;
+        if (signal.aborted) return;
+        const next = date < todayIn(props.timeZone) ? [] : waitlistOfDay(list, date);
+        setEntries(next);
+        setReadError('');
+        const current = next.find((item) => item.id === entry.id);
+        if (current && current.status !== 'offered') props.onBook(current);
+        else setInfo(t.clients.bonus.changed);
+        return;
+      }
+
+      const outcome = await withNetworkTimeout(
+        removeWaitingEntry(api, orgId, locationId, entry.id).then((result) => {
+          // A removal can finish after leaving this day or after the local timeout.
+          waitlistCache.clear(salon);
+          return result;
+        }),
+        signal,
+      );
       if (signal.aborted) return;
       // A refresh started before this removal may still contain the entry.
       pending.current = null;
       setRetrying(false);
       setEntries((list) => list?.filter((e) => e.id !== entry.id) ?? null);
       setConfirm(null);
-      setInfo(fill(w.removed, { name: entry.name }));
-    } catch (e) {
-      if (!signal.aborted) setError(errorText(e, t));
+      setInfo(
+        outcome === 'removed' ? fill(w.removed, { name: entry.name }) : t.clients.bonus.changed,
+      );
+    } catch (cause) {
+      if (!signal.aborted) setError({ id: entry.id, text: errorText(cause, t) });
     } finally {
-      submitting.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) {
+        submitting.current = false;
+        if (action === 'book') {
+          pending.current = null;
+          setRetrying(false);
+        }
+        setBusy(null);
+      }
     }
   }
 
@@ -154,18 +193,26 @@ function DayWaitlist(props: Props) {
       ) : null}
       {entries?.map((e) => (
         <Card key={e.id}>
-          <WaitlistDetails entry={e} timeZone={props.timeZone} w={w} />
+          <WaitlistDetails entry={e} timeZone={props.timeZone} w={w} held={t.clients.status.held} />
+          {error?.id === e.id ? <ErrorText>{error.text}</ErrorText> : null}
           {confirm === e.id ? (
             <>
-              {error ? <ErrorText>{error}</ErrorText> : null}
               <Text style={styles.muted}>{fill(w.removeAsk, { name: e.name })}</Text>
               <View style={styles.row}>
-                <Button label={w.removeYes} busy={busy} onPress={() => void remove(e)} />
+                <Button
+                  label={w.removeYes}
+                  busy={busy === e.id}
+                  disabled={busy !== null}
+                  onPress={() => actOnEntry(e, 'remove')}
+                />
                 <Button
                   kind="secondary"
                   label={w.removeNo}
-                  disabled={busy}
-                  onPress={() => setConfirm(null)}
+                  disabled={busy !== null}
+                  onPress={() => {
+                    setConfirm(null);
+                    setError(null);
+                  }}
                 />
               </View>
             </>
@@ -174,18 +221,19 @@ function DayWaitlist(props: Props) {
               <Button
                 kind="secondary"
                 label={w.book}
-                disabled={busy}
+                busy={busy === e.id}
+                disabled={busy !== null || e.status === 'offered'}
                 a11yLabel={fill(w.bookFor, { name: e.name })}
-                onPress={() => props.onBook(e)}
+                onPress={() => actOnEntry(e, 'book')}
               />
               <Button
                 kind="link"
                 label={w.remove}
-                disabled={busy}
+                disabled={busy !== null}
                 a11yLabel={`${w.remove}: ${e.name}`}
                 onPress={() => {
                   setInfo('');
-                  setError('');
+                  setError(null);
                   setConfirm(e.id);
                 }}
               />
@@ -201,16 +249,22 @@ const WaitlistDetails = memo(function WaitlistDetails({
   entry,
   timeZone,
   w,
+  held,
 }: {
   entry: WaitlistEntry;
   timeZone: string;
   w: Dictionary['waitlist'];
+  held: string;
 }) {
   return (
     <>
-      <View accessible style={styles.row}>
+      <View
+        accessible
+        accessibilityLabel={entry.autoBook === true ? `${entry.name}, Auto` : entry.name}
+        style={styles.row}
+      >
         <Text style={styles.name}>{entry.name}</Text>
-        {entry.autoBook ? <Text style={styles.autoBadge}>Auto</Text> : null}
+        {entry.autoBook === true ? <Text style={styles.autoBadge}>Auto</Text> : null}
       </View>
       <Text style={styles.muted}>
         {entry.serviceName} · {entry.staffName ?? w.anyStaff}
@@ -229,7 +283,10 @@ const WaitlistDetails = memo(function WaitlistDetails({
           onPress={() => void Linking.openURL(`mailto:${entry.email}`)}
         />
       </View>
-      <Text style={styles.small}>{waitlistStatus(entry, timeZone, w)}</Text>
+      <Text style={styles.small}>
+        {entry.status === 'offered' ? `${held} · ` : ''}
+        {waitlistStatus(entry, timeZone, w)}
+      </Text>
     </>
   );
 });

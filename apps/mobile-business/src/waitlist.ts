@@ -1,4 +1,10 @@
-import type { SalonWaitlist, ServiceList, StaffList } from './api';
+import {
+  ApiError,
+  type BusinessApi,
+  type SalonWaitlist,
+  type ServiceList,
+  type StaffList,
+} from './api';
 import { timeIn } from './day';
 
 /**
@@ -25,8 +31,31 @@ export interface NewVisitPreset {
 /** Clients waiting for this day, who asked first on top. */
 export function waitlistOfDay(list: SalonWaitlist, date: string): WaitlistEntry[] {
   return list.items
-    .filter((e) => e.date === date && (e.status === 'waiting' || e.status === 'notified'))
+    .filter(
+      (e) =>
+        e.date === date &&
+        (e.status === 'waiting' || e.status === 'notified' || e.status === 'offered'),
+    )
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+}
+
+/** The server can finish an offer between opening the confirmation and removing it. */
+export async function removeWaitingEntry(
+  api: Pick<BusinessApi, 'removeFromWaitlist'>,
+  orgId: string,
+  locationId: string,
+  entryId: string,
+): Promise<'removed' | 'gone'> {
+  try {
+    const result = await api.removeFromWaitlist(orgId, locationId, entryId);
+    // Older servers return no body on success.
+    if (result && typeof result === 'object' && 'status' in result && result.status !== 'cancelled')
+      return 'gone';
+    return 'removed';
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 404) return 'gone';
+    throw cause;
+  }
 }
 
 /** "Czeka" or "Powiadomiony(-a) 14:05" (salon time) and "Zapisał(a) się 09:12". */
@@ -37,7 +66,7 @@ export function waitlistStatus(
 ): string {
   const asked = w.askedAt.replace('{time}', timeIn(entry.createdAt, timeZone));
   const state =
-    entry.status === 'notified' && entry.notifiedAt
+    (entry.status === 'notified' || entry.status === 'offered') && entry.notifiedAt
       ? w.notified.replace('{time}', timeIn(entry.notifiedAt, timeZone))
       : w.waiting;
   return `${state} · ${asked}`;
