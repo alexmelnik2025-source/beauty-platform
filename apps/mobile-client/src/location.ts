@@ -13,8 +13,24 @@ type Geolocation = {
   ): void;
 };
 
+// Repeated taps join the active lookup and its deadline. New attempts start fresh after it settles.
+const pending = new WeakMap<Geolocation, Map<number, Promise<Place | null>>>();
+
 export function locate(geolocation?: Geolocation, timeoutMs = 10_000): Promise<Place | null> {
-  return new Promise((resolve) => {
+  let provider: Geolocation | undefined;
+  try {
+    provider =
+      geolocation ??
+      (globalThis as { navigator?: { geolocation?: Geolocation } }).navigator?.geolocation;
+  } catch {
+    return Promise.resolve(null);
+  }
+  if (!provider) return Promise.resolve(null);
+  const requests = pending.get(provider) ?? new Map<number, Promise<Place | null>>();
+  const active = requests.get(timeoutMs);
+  if (active) return active;
+
+  const request = new Promise<Place | null>((resolve) => {
     // The provider's timeout starts after the user has answered the permission prompt.
     const timer = setTimeout(() => resolve(null), timeoutMs);
     const finish = (place: Place | null) => {
@@ -22,13 +38,6 @@ export function locate(geolocation?: Geolocation, timeoutMs = 10_000): Promise<P
       resolve(place);
     };
     try {
-      const provider =
-        geolocation ??
-        (globalThis as { navigator?: { geolocation?: Geolocation } }).navigator?.geolocation;
-      if (!provider) {
-        finish(null);
-        return;
-      }
       provider.getCurrentPosition(
         ({ coords }) => finish({ latitude: coords.latitude, longitude: coords.longitude }),
         () => finish(null),
@@ -37,5 +46,8 @@ export function locate(geolocation?: Geolocation, timeoutMs = 10_000): Promise<P
     } catch {
       finish(null);
     }
-  });
+  }).finally(() => requests.delete(timeoutMs));
+  requests.set(timeoutMs, request);
+  pending.set(provider, requests);
+  return request;
 }
