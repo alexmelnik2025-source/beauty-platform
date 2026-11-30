@@ -210,7 +210,8 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
 
   if (all && !all.enabled) return null;
   function selectFilter(who: string | null, withStars: number | null) {
-    if (!failure && who === staffId && withStars === rating) {
+    if (who === staffId && withStars === rating) {
+      setFailure(null);
       // Keep pagination for the displayed filter. Reselecting it cancels a pending filter change.
       if (active.current && !active.current.before) {
         active.current = null;
@@ -262,7 +263,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
                 label={chip.label}
                 selected={staffId === chip.id}
                 description={chip.description}
-                onPress={() => selectFilter(chip.id, null)}
+                onPress={() => selectFilter(chip.id, chip.id === staffId ? rating : null)}
               />
             ))}
           </View>
