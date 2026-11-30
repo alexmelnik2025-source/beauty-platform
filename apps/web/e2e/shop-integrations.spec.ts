@@ -14,7 +14,7 @@ import { waitForEmail } from './mailpit';
  * BASE_API_URL — no real account or token), chooses the catalogue, ticks a product and imports it
  * (screenshots Q4-base-connect, Q4-base-pick, Q4-base-done), turns on orders to Base
  * (Q4-base-orders); then imports a CSV file
- * (Q4-feed). The page opens from "Usługi" → "Produkty".
+ * (Q4-feed). The page opens from «Mój sklep» → «Magazyn».
  */
 
 const PASSWORD = 'e2e-password-123';
@@ -185,10 +185,10 @@ test('the owner imports products from Base and from a CSV file', async ({ browse
   await page.getByRole('button', { name: 'Zaloguj się' }).click();
   await page.waitForURL(/\/pl\/app\/calendar/);
 
-  // From "Usługi" → "Produkty".
-  await page.goto('/pl/app/services');
+  // From «Mój sklep» → «Magazyn» (products left "Usługi" on 28.11.2026).
+  await page.goto('/pl/app/shop/stock');
   await page.getByTestId('products-integrations').click();
-  await page.waitForURL(/\/pl\/app\/shop\/integrations/);
+  await page.waitForURL(/\/pl\/app\/shop\/settings/);
   await expect(page.getByRole('heading', { name: 'Integracje' })).toBeVisible();
 
   // Step 1: a wrong token is refused in plain words; the right one connects.
@@ -328,7 +328,7 @@ test('the owner imports products from Base and from a CSV file', async ({ browse
 
   // The imported products are the salon's own now.
   await page.setViewportSize(DESKTOP);
-  await page.goto('/pl/app/services');
+  await page.goto('/pl/app/shop/stock');
   const products = page.getByTestId('products');
   await expect(products.getByLabel('Nazwa — Reuzel Pink Pomade 113 g')).toBeVisible();
   await expect(products.getByLabel('Nazwa — Wosk matowy')).toBeVisible();

@@ -135,8 +135,8 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await page.getByRole('button', { name: 'Zaloguj się' }).click();
   await page.waitForURL(/\/pl\/app\/calendar/);
 
-  // "Usługi" → "Produkty": two products, then a new price for one.
-  await page.goto('/pl/app/services');
+  // «Mój sklep» → «Magazyn»: two products, then a new price for one.
+  await page.goto('/pl/app/shop/stock');
   const products = page.getByTestId('products');
   await products.scrollIntoViewIfNeeded();
   await expect(products.getByText('Na liście nie ma jeszcze produktów.')).toBeVisible();
@@ -322,8 +322,8 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await shot(page, '395-a-visit-products');
   await page.keyboard.press('Escape');
 
-  // Task 430: "Brak w magazynie" next to the pomade in "Usługi" → "Produkty" (screenshot 430).
-  await page.goto('/pl/app/services');
+  // Task 430: "Brak w magazynie" next to the pomade in «Mój sklep» → «Magazyn» (screenshot 430).
+  await page.goto('/pl/app/shop/stock');
   await products.scrollIntoViewIfNeeded();
   await expect(products.getByLabel('W magazynie — Pomada matowa')).toHaveValue('0');
   await expect(products.getByTestId('product-out')).toHaveText('Brak w magazynie');
@@ -467,7 +467,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await shot(page, '524-owner-sale-by-code');
   await shot(page, '673-visit-product-code-error');
   await page.keyboard.press('Escape');
-  await page.goto('/pl/app/services');
+  await page.goto('/pl/app/shop/stock');
   await expect(products.getByLabel('Kod kreskowy — Pomada matowa')).toHaveValue('5901234123457');
   // Task 438: "Dostawa" — a new set without a count gets four pieces delivered.
   await products.getByLabel('Nowy produkt').fill('Zestaw');

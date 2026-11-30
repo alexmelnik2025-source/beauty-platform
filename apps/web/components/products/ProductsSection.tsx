@@ -63,7 +63,7 @@ function amountInput(hundredths: number): string {
 }
 
 /**
- * Task 395: "Produkty" in "Usługi" — the salon's own list of products sold at a visit (pomade,
+ * Task 395: "Produkty" (since 28.11.2026 «Mój sklep» → «Magazyn», no longer in "Usługi") — the salon's own list of products sold at a visit (pomade,
  * shampoo…): add, change the name or price, "Nie sprzedajemy", remove. Past sales keep the
  * name and price they had. Owners and managers (the page is theirs).
  * Task 430: "W magazynie" — pieces in stock (empty = not counted); a sale at a visit takes them
@@ -457,7 +457,8 @@ export function ProductsSection({ base }: { base: string }) {
     <section className="page" data-testid="products">
       {/* Task Q6: the eight explanations stay one tap away under "?" — the list itself comes first. */}
       <div className="title-help">
-        <h2>{p.title}</h2>
+        {/* «Mój sklep» → «Magazyn» (28.11.2026): the page's own title. */}
+        <h1>{t.nav.stock}</h1>
         <button
           type="button"
           className="help-btn"
@@ -485,7 +486,7 @@ export function ProductsSection({ base }: { base: string }) {
       ) : null}
       {role !== 'staff' ? (
         <p className="small">
-          <Link href={`/${locale}/app/shop/integrations`} data-testid="products-integrations">
+          <Link href={`/${locale}/app/shop/settings`} data-testid="products-integrations">
             {p.integrationsLink}
           </Link>
         </p>

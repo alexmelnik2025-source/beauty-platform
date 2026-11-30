@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
-import { can, mayOpen, type AccessSession } from '@/lib/access';
+import { mayOpen, type AccessSession } from '@/lib/access';
+import { currentItem, currentTab, navItems, type NavItem } from '@/lib/nav';
 import { useI18n, type Locale } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import type { UnreadCount } from '@/lib/types';
@@ -12,47 +13,35 @@ import { InstallApp } from './InstallApp';
 import { useSession } from './Session';
 import { LanguageMenu, Wordmark } from './ui';
 
-interface MenuItem {
-  href: string;
-  label: string;
-  /** Shown in the phone's bottom bar (the rest is under "More"). */
-  bottom?: boolean;
-  badge?: boolean;
-  /** Task Q6: the computer's sidebar shows the items in small groups under a quiet caption. */
-  group?: MenuGroup;
+/** The cabinet's menu by access level — kept here for the pages that import it ("Więcej"). */
+export function menuItems(t: Dict, locale: Locale, session: AccessSession): NavItem[] {
+  return navItems(t, locale, session);
 }
 
-type MenuGroup = 'offer' | 'bookings' | 'salon';
-
 /**
- * Sections by access level (owner's decision 28.11.2026): only what the person may use is listed —
- * the same rule that sends a directly opened address back to the calendar (lib/access.ts).
+ * Task «Mój salon / Mój sklep» (owner 28.11.2026): the pages of one menu item (Marketing: promotions,
+ * vouchers, loyalty, waiting list, reviews…) as tabs over the open page. One page — no tabs.
  */
-export function menuItems(t: Dict, locale: Locale, session: AccessSession): MenuItem[] {
-  const at = (path: string) => `/${locale}/app/${path}`;
-  const items: MenuItem[] = [
-    { href: at('calendar'), label: t.nav.calendar, bottom: true },
-    { href: at('clients'), label: t.nav.clients, bottom: true },
-    { href: at('notifications'), label: t.nav.notifications, bottom: true, badge: true },
-    { href: at('services'), label: t.nav.services, group: 'offer' },
-    { href: at('happy-hours'), label: t.nav.happyHours, group: 'offer' },
-    { href: at('vouchers'), label: t.nav.vouchers, group: 'offer' },
-    { href: at('shop'), label: t.nav.shop, group: 'offer' },
-    { href: at('loyalty'), label: t.nav.loyalty, group: 'offer' },
-    { href: at('waitlist'), label: t.nav.waitingList, group: 'bookings' },
-    { href: at('cancellation-guard'), label: t.nav.guard, group: 'bookings' },
-    { href: at('reviews'), label: t.nav.reviews, group: 'bookings' },
-    { href: at('team'), label: t.nav.team, group: 'salon' },
-    // A specialist's own hours; whoever manages the team sees them in "Zespół".
-    ...(can(session, 'manageTeam')
-      ? []
-      : [{ href: at('schedule'), label: t.more.schedule, group: 'salon' as const }]),
-    { href: at('reports'), label: t.reports.title, group: 'salon' },
-    { href: at('settings'), label: t.nav.settings, group: 'salon' },
-    { href: at('history'), label: t.nav.history, group: 'salon' },
-    { href: at('admin/outbox'), label: t.more.admin, group: 'salon' },
-  ];
-  return items.filter((item) => mayOpen(session, item.href));
+export function SectionTabs({ item, pathname }: { item: NavItem | undefined; pathname: string }) {
+  const { t } = useI18n();
+  if (!item || item.tabs.length < 2) return null;
+  const open = currentTab(item, pathname);
+  return (
+    <nav
+      className="section-tabs"
+      aria-label={item.shelf === 'shop' ? t.navGroups.shop : item.label}
+    >
+      {item.tabs.map((tab) => (
+        <Link
+          key={tab.href}
+          href={tab.href}
+          aria-current={tab.href === open?.href ? 'page' : undefined}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 /** Unread notifications, checked every 30 s like the calendar. */
@@ -86,12 +75,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!allowed) router.replace(`/${locale}/app/calendar`);
   }, [allowed, locale, router]);
-  const bottom = [
+  const bottom: (NavItem | { href: string; label: string; badge?: undefined })[] = [
     ...items.filter((i) => i.bottom),
     { href: `/${locale}/app/more`, label: t.more.title },
   ];
-  const current = (href: string) => (pathname.startsWith(href) ? 'page' : undefined);
-  const badge = (item: MenuItem) =>
+  const open = currentItem(items, pathname);
+  const current = (item: NavItem) => (item === open ? 'page' : undefined);
+  const badge = (item: { badge?: boolean }) =>
     item.badge && unread > 0 ? (
       <span className="badge" aria-label={`${unread}`}>
         {unread > 99 ? '99+' : unread}
@@ -129,12 +119,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav className="menu">
           {items.map((item, i) => (
             <Fragment key={item.href}>
-              {item.group && item.group !== items[i - 1]?.group ? (
-                <span className="menu-group" data-testid={`menu-group-${item.group}`}>
-                  {t.navGroups[item.group]}
+              {item.shelf && item.shelf !== items[i - 1]?.shelf ? (
+                <span className="menu-group" data-testid={`menu-group-${item.shelf}`}>
+                  {t.navGroups[item.shelf]}
                 </span>
               ) : null}
-              <Link href={item.href} aria-current={current(item.href)}>
+              <Link href={item.href} aria-current={current(item)}>
                 <span style={{ flex: 1 }}>{item.label}</span>
                 {badge(item)}
               </Link>
@@ -149,10 +139,26 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="main">{allowed ? children : null}</main>
+      <main className="main">
+        {allowed ? (
+          <>
+            <SectionTabs item={open} pathname={pathname} />
+            {children}
+          </>
+        ) : null}
+      </main>
       <nav className="bottom-nav" style={{ gridTemplateColumns: `repeat(${bottom.length}, 1fr)` }}>
         {bottom.map((item) => (
-          <Link key={item.href} href={item.href} aria-current={current(item.href)}>
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={
+              // "Więcej" stays marked on the pages listed under it (Usługi, Marketing, Magazyn…).
+              ('tabs' in item ? item === open : pathname.startsWith(item.href) || !open?.bottom)
+                ? 'page'
+                : undefined
+            }
+          >
             <span>
               {item.label} {badge(item)}
             </span>

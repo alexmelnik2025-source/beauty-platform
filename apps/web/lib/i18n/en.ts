@@ -157,9 +157,17 @@ export const en: Dict = {
     guard: 'Cancellation protection',
     vouchers: 'Gift vouchers',
     shop: 'My shop',
+    teamAndHours: 'Team & hours',
+    onlineBooking: 'Online booking',
+    bookingSettings: 'Booking settings',
+    marketing: 'Marketing',
+    salonData: 'Salon details',
+    products: 'Products',
+    stock: 'Stock',
+    shopSettings: 'Shop settings',
   },
   /** Task Q6: captions of the menu groups in the cabinet's sidebar on a computer. */
-  navGroups: { offer: 'Offer', bookings: 'Bookings', salon: 'Salon' },
+  navGroups: { salon: 'My salon', shop: 'My shop' },
   directory: {
     title: 'Find a salon',
     lead: 'Salons you can book online. Choose the language you want to be served in.',
@@ -1017,11 +1025,11 @@ export const en: Dict = {
     photoFor: 'Picture of the card “{name}”',
     photoAlt: 'Picture: {name}',
     title: 'My shop',
-    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “Services” → “Products”.',
+    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “My shop” → “Stock”.',
     pickupOnly:
       'At the start the client picks up and pays at the salon — no online payments, no shipping.',
     summary: 'Shown to clients: {shown} of {all} products.',
-    empty: 'No products yet. Add the first one below or in “Services” → “Products”.',
+    empty: 'No products yet. Add the first one below or in “My shop” → “Stock”.',
     pieces: '{n} pcs',
     inSalonShop: 'Show to clients on the salon page',
     inMarketplace: 'Also sell in the Shop (every client of the app)',
@@ -1043,7 +1051,7 @@ export const en: Dict = {
     newCard: 'New card “{name}”',
     add: 'Add a product',
     addHint:
-      'A new product is shown to clients on the salon page right away. The rest (purchase price, supplier, barcode) goes in “Services” → “Products”.',
+      'A new product is shown to clients on the salon page right away. The rest (purchase price, supplier, barcode) goes in “My shop” → “Stock”.',
     addInvalid:
       'Enter a name, a price (e.g. 45 or 45.50) and the pieces in stock (or leave it empty).',
     stock: 'Pieces in stock (empty = not counted)',
