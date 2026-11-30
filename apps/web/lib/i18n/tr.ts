@@ -367,6 +367,9 @@ export const tr: Dict = {
     emptyUpcoming: 'Yaklaşan randevunuz yok.',
     emptyPast: 'Geçmiş randevularınız burada görünecek.',
     bookAgain: 'Tekrar randevu al',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Değerlendir',
+    rateLabel: 'Randevuyu değerlendir: {service}, {date}',
     mySpecialists: 'Uzmanlarınız',
     bookWith: '{staff} ile randevu al',
     visitsCount: 'ziyaret: {n}',

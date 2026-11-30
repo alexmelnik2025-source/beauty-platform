@@ -5207,6 +5207,8 @@ export interface components {
                 name: string;
                 discountGrosze: number;
             }[];
+            /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
+            canRate: boolean;
         };
         ClientAppointmentList: {
             items: {
@@ -5279,6 +5281,8 @@ export interface components {
                     name: string;
                     discountGrosze: number;
                 }[];
+                /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
+                canRate: boolean;
             }[];
         };
         ClientCodeSent: {

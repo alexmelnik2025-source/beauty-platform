@@ -699,6 +699,9 @@ export const uk: Dict = {
     emptyUpcoming: 'У вас немає запланованих візитів.',
     emptyPast: 'Тут з’являться ваші попередні візити.',
     bookAgain: 'Записатися знову',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Оцінити',
+    rateLabel: 'Оцінити візит: {service}, {date}',
     mySpecialists: 'Ваші майстри',
     bookWith: 'Записатися до: {staff}',
     visitsCount: 'візитів: {n}',

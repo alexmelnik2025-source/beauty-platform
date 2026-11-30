@@ -20,6 +20,7 @@ import type { VisitPhotoListResponse } from '../booking/visit-photos.responses';
 import { PublicBookingService, tooLate } from '../booking/public-booking.service';
 import type { VisitCouponsResponse } from '../booking/booking.responses';
 import { VisitCoupons } from '../loyalty/visit-coupons';
+import { ReviewsService } from '../reviews/reviews.service';
 import { createClientSession } from './client-session';
 import type {
   ClientAppointmentResponse,
@@ -79,6 +80,7 @@ export class ClientService {
     private readonly visitCoupons: VisitCoupons,
     private readonly writer: AppointmentWriter,
     private readonly visitPhotos: VisitPhotosService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   // ── Sign-in ───────────────────────────────────────────
@@ -218,8 +220,13 @@ export class ClientService {
             orderBy: { startAt: 'desc' },
             take: PAST_LIMIT,
           });
-    const coupons = await this.visitCoupons.usedOn(this.prisma, items);
-    return { items: items.map((a) => this.toClient(a, coupons.get(a.id) ?? [])) };
+    const [coupons, toRate] = await Promise.all([
+      this.visitCoupons.usedOn(this.prisma, items),
+      this.reviews.toRate(items, now),
+    ]);
+    return {
+      items: items.map((a) => this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id))),
+    };
   }
 
   /**
@@ -274,8 +281,11 @@ export class ClientService {
 
   async get(auth: ClientAuth, id: string): Promise<ClientAppointmentResponse> {
     const a = await this.mine(auth, id);
-    const coupons = await this.visitCoupons.usedOn(this.prisma, [a]);
-    return this.toClient(a, coupons.get(a.id) ?? []);
+    const [coupons, toRate] = await Promise.all([
+      this.visitCoupons.usedOn(this.prisma, [a]),
+      this.reviews.toRate([a]),
+    ]);
+    return this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id));
   }
 
   // ── Loyalty coupons on an upcoming visit (task 10d) ───
@@ -400,10 +410,15 @@ export class ClientService {
     return a;
   }
 
-  private toClient(a: LoadedAppointment, coupons: LoyaltyCoupon[]): ClientAppointmentResponse {
+  private toClient(
+    a: LoadedAppointment,
+    coupons: LoyaltyCoupon[],
+    canRate: boolean,
+  ): ClientAppointmentResponse {
     const bookable = a.location.onlineBookingEnabled && a.service.active;
     return {
       ...this.booking.toPublic(a),
+      canRate,
       discountGrosze: a.discountGrosze,
       coupons: coupons.map((c) => ({
         id: c.id,

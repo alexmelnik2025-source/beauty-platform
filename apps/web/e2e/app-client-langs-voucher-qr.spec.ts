@@ -35,6 +35,7 @@ const visit: ClientAppointment = {
   canChangeWishes: false,
   bookAgain: { slug: salon.slug, serviceId: 'cut', staffId: 'alex' },
   coupons: [],
+  canRate: false,
   discountGrosze: 0,
 };
 

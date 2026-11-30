@@ -19587,6 +19587,10 @@
               "additionalProperties": false
             },
             "description": "Loyalty coupons used on this visit"
+          },
+          "canRate": {
+            "type": "boolean",
+            "description": "«Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet"
           }
         },
         "required": [
@@ -19609,7 +19613,8 @@
           "canChangeWishes",
           "bookAgain",
           "discountGrosze",
-          "coupons"
+          "coupons",
+          "canRate"
         ],
         "additionalProperties": false
       },
@@ -19873,6 +19878,10 @@
                     "additionalProperties": false
                   },
                   "description": "Loyalty coupons used on this visit"
+                },
+                "canRate": {
+                  "type": "boolean",
+                  "description": "«Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet"
                 }
               },
               "required": [
@@ -19895,7 +19904,8 @@
                 "canChangeWishes",
                 "bookAgain",
                 "discountGrosze",
-                "coupons"
+                "coupons",
+                "canRate"
               ],
               "additionalProperties": false
             }
