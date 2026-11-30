@@ -239,7 +239,13 @@ test('with the salon’s loyalty program on, the row names the bonuses; a link n
       },
     }),
   );
-  const phone = await browser.newContext({ viewport: PHONE, isMobile: true, locale: 'pl-PL' });
+  // The hold below comes from an address of its own: holds are limited per address.
+  const phone = await browser.newContext({
+    viewport: PHONE,
+    isMobile: true,
+    locale: 'pl-PL',
+    extraHTTPHeaders: freshAddress(),
+  });
   try {
     const page = await phone.newPage();
     // A link that pretends to be the app: only the client app earns, so it counts as "web".
