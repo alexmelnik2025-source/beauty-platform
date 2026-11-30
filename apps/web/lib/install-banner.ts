@@ -153,3 +153,11 @@ export function clearBookingPlace(): void {
     // Nothing to forget.
   }
 }
+
+/**
+ * Owner 30.11.2026: loyalty bonuses come only from bookings in the store app, so the booking page
+ * mentions bonuses only when an App Store or Google Play link is set.
+ */
+export function hasStoreApp(stores: StoreLinks): boolean {
+  return Boolean(stores.appStoreUrl || stores.playStoreUrl);
+}

@@ -251,8 +251,10 @@ test('with the salon’s loyalty program on, the row names the bonuses; a link n
     // A link that pretends to be the app: only the client app earns, so it counts as "web".
     await page.goto(`/pl/b/${slug}?utm_source=app`);
     const banner = page.getByTestId('install-banner');
+    // Owner 30.11.2026: no App Store / Google Play link yet → the line promises no bonuses (the web
+    // app installed from here does not earn them); with a store link it names them.
     await expect(banner.getByTestId('install-banner-lead')).toHaveText(
-      'Zbieraj punkty w aplikacji (bonusy za wizyty, historia rezerwacji i więcej)',
+      'Rezerwuj w aplikacji (historia rezerwacji, szybka ponowna rezerwacja i więcej)',
     );
     await shot(page, 'loyalty-app-banner');
     const held = page.waitForResponse(

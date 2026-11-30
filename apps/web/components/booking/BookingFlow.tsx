@@ -43,7 +43,7 @@ import { rememberViewed } from '@/lib/recent-salons';
 import { FavoriteButton } from './FavoriteButton';
 import { InstallBanner } from './InstallBanner';
 import { SalonProducts } from './SalonProducts';
-import { NO_STORES, type StoreLinks } from '@/lib/install-banner';
+import { hasStoreApp, NO_STORES, type StoreLinks } from '@/lib/install-banner';
 import { ShareSalon } from './ShareSalon';
 import { VoucherCheck } from './VoucherCheck';
 import { WaitlistForm } from './WaitlistForm';
@@ -1427,7 +1427,9 @@ export function BookingFlow({
             {/* Owner's rule 30.11.2026: one quiet line — the app earns the salon's bonuses. */}
             {embed || result.signedIn ? null : (
               <p className="small muted" data-testid="done-app-nudge">
-                {salon.loyaltyEnabled ? t.installBanner.leadLoyalty : t.installBanner.lead}
+                {salon.loyaltyEnabled && hasStoreApp(stores)
+                  ? t.installBanner.leadLoyalty
+                  : t.installBanner.lead}
               </p>
             )}
           </section>

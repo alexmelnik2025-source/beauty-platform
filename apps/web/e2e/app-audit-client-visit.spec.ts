@@ -32,6 +32,7 @@ const visit: ClientAppointment = {
   bookAgain: { slug: 'audit-studio', serviceId: 'cut', staffId: 'ola' },
   coupons: [],
   discountGrosze: 0,
+  canRate: false,
 };
 const slot: Slot = {
   date: '2026-12-04',

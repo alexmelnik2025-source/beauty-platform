@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n';
 import {
   androidIntentLink,
   bannerHidden,
+  hasStoreApp,
   hideBanner,
   saveBookingPlace,
   type BookingPlace,
@@ -92,7 +93,9 @@ export function InstallBanner({
         <div className="install-banner-text">
           <strong>{b.title}</strong>
           <span className="small muted" data-testid="install-banner-lead">
-            {done ? b.done : loyalty ? b.leadLoyalty : b.lead}
+            {/* Owner 30.11.2026: bonuses are promised only once the store app exists — the
+                web app installed from here earns none (its bookings count as the website). */}
+            {done ? b.done : loyalty && hasStoreApp(stores) ? b.leadLoyalty : b.lead}
           </span>
         </div>
         {done ? null : storeLink ? (
