@@ -107,12 +107,19 @@ function displayName(locale: Locale, type: 'region' | 'currency', code: string):
   }
 }
 
+function knownZone(timeZone: string | undefined): string | undefined {
+  const zone = timeZone?.trim();
+  if (zone === 'Europe/Kyiv') return 'Europe/Kiev';
+  return zone && Object.prototype.hasOwnProperty.call(REGION_BY_TIME_ZONE, zone) ? zone : undefined;
+}
+
 /** "Turcja (Istanbul)": the country in the reader's language and the zone's city. */
 export function timeZoneLabel(timeZone: string, locale: Locale): string {
-  const region = REGION_BY_TIME_ZONE[timeZone === 'Europe/Kyiv' ? 'Europe/Kiev' : timeZone];
-  const city = (timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ');
+  const zone = knownZone(timeZone);
+  if (!zone) return timeZone;
+  const region = REGION_BY_TIME_ZONE[zone]!;
+  const city = (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
   const shownCity = city === 'Kiev' ? 'Kyiv' : city;
-  if (!region) return timeZone;
   return `${displayName(locale, 'region', region) ?? region} (${shownCity})`;
 }
 
@@ -145,10 +152,25 @@ export function currencyName(currency: string, locale: Locale): string {
 }
 
 /** Zones or currencies whose name contains what the person typed (case and accents ignored). */
-export function matching<T extends { label: string }>(items: T[], typed: string): T[] {
-  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export function matching<T extends { label: string; value?: string }>(
+  items: T[],
+  typed: string,
+): T[] {
+  const plain = (text: string) =>
+    text
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/ł/g, 'l')
+      .replace(/\s+/gu, ' ');
   const query = plain(typed.trim());
-  return query ? items.filter((item) => plain(item.label).includes(query)) : items;
+  return query
+    ? items.filter(
+        (item) =>
+          plain(item.label).includes(query) ||
+          (item.value !== undefined && plain(item.value).includes(query)),
+      )
+    : items;
 }
 
 const CURRENCY_BY_REGION: Record<string, Currency> = {
@@ -185,13 +207,12 @@ const CURRENCY_BY_REGION: Record<string, Currency> = {
  * either name), otherwise Warsaw — as the cabinet's sign-up does with the browser's zone.
  */
 export function salonZoneOf(phoneZone: string | undefined): string {
-  const zone = phoneZone === 'Europe/Kyiv' ? 'Europe/Kiev' : phoneZone;
-  return zone && REGION_BY_TIME_ZONE[zone] ? zone : 'Europe/Warsaw';
+  return knownZone(phoneZone) ?? 'Europe/Warsaw';
 }
 
 /** "PL" for Europe/Warsaw; Poland when the zone is not one of the listed countries. */
 export function regionForTimeZone(timeZone: string): string {
-  return REGION_BY_TIME_ZONE[timeZone === 'Europe/Kyiv' ? 'Europe/Kiev' : timeZone] ?? 'PL';
+  return REGION_BY_TIME_ZONE[salonZoneOf(timeZone)]!;
 }
 
 /** The usual currency of the salon's country; euro in the euro area and Montenegro. */
