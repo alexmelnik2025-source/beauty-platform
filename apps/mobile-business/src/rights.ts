@@ -57,6 +57,22 @@ export function withException(
   return next;
 }
 
+/** Apply the editor's changes once, retaining stored exceptions outside the current catalog. */
+export function applyExceptionDraft(
+  saved: PermissionMap,
+  catalog: PermissionCatalog['permissions'],
+  changes?: Partial<Record<PermissionKey, Exception>>,
+): PermissionMap {
+  if (!changes) return saved;
+  const overrides = { ...saved };
+  for (const { key } of catalog) {
+    const value = changes[key];
+    if (value === 'category') delete overrides[key];
+    else if (value !== undefined) overrides[key] = value === 'yes';
+  }
+  return overrides;
+}
+
 /**
  * What the person may do with the chosen category and exceptions (shown next to each row before
  * saving): exception ?? category ?? default.
