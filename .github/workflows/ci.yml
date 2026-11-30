@@ -98,7 +98,8 @@ jobs:
   # Screenshots of every step are uploaded as the "e2e-screenshots" artifact.
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 460+ browser checks take ~17 min; with setup and the screenshot upload 20 was too tight.
+    timeout-minutes: 30
     needs: check
 
     services:
