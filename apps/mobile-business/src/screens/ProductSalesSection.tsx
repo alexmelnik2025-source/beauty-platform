@@ -244,7 +244,9 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                     key={x.id}
                     kind="secondary"
                     label={`+ ${x.name} · ${money(x.priceGrosze)}${suffix}`}
-                    a11yLabel={fill(p.addSaleFor, { name: x.name }) + suffix}
+                    a11yLabel={
+                      fill(p.addSaleFor, { name: x.name }) + (x.reserved > 0 ? suffix : '')
+                    }
                     disabled={busy || (x.stockQuantity !== null && x.stockQuantity < 1)}
                     onPress={() =>
                       void run(() =>
