@@ -136,9 +136,7 @@ test('keeps confirmed days and retries the chosen day after a double press witho
   expect(writes[1]).not.toHaveProperty('autoBook');
 });
 
-test('checks the photo limits locally and aborts the current upload on leaving', async ({
-  page,
-}) => {
+test('checks the photo size locally and aborts the current upload on leaving', async ({ page }) => {
   const w = pl.wishStep;
   await reply(page, base + '/holds', {
     ...slot,
@@ -192,8 +190,6 @@ test('checks the photo limits locally and aborts the current upload on leaving',
     ).setFiles(files.map((buffer, i) => ({ name: i + '.png', mimeType: 'image/png', buffer })));
   }
   const limit = 3 * 1024 * 1024;
-  await pick([png, png, png, png]);
-  await expect(photos.getByRole('alert')).toContainText(w.photosTooMany);
   await pick([Buffer.concat([png, Buffer.alloc(limit + 1 - png.length)])]);
   await expect(photos.getByRole('alert')).toContainText(w.photosTooLarge);
   await expectFits(photos.getByRole('alert'));

@@ -138,11 +138,8 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
     if (picked.canceled || picked.assets.length === 0) {
       return;
     }
-    if (picked.assets.length > left) {
-      setFailure({ message: w.photosTooMany });
-      return;
-    }
-    await upload(signal, picked.assets);
+    // The web gallery may return more than selectionLimit.
+    await upload(signal, picked.assets.slice(0, left));
   }
 
   async function upload(
