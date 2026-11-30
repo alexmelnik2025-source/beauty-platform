@@ -23,6 +23,9 @@ export function wishLines(wishes: Wishes | null | undefined, v: Dictionary['visi
   if (typeof drink === 'string' && Object.prototype.hasOwnProperty.call(DRINK_ICON, drink)) {
     lines.push(`${DRINK_ICON[drink]} ${v.drink[drink]}`);
   }
-  if (typeof note === 'string' && note.trim()) lines.push(`✍️ ${note}`);
+  // Pasted formatting marks alone should not create an empty note in the visit card.
+  if (typeof note === 'string' && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(note)) {
+    lines.push(`✍️ ${note}`);
+  }
   return lines;
 }
