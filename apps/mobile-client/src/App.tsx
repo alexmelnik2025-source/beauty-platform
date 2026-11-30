@@ -21,7 +21,7 @@ import { Button, colors, ErrorText, LoadingCards } from './ui';
 
 type Stage =
   | { kind: 'loading' }
-  | { kind: 'failed'; message: string }
+  | { kind: 'failed'; error: unknown }
   | { kind: 'signIn' }
   | { kind: 'visits'; person: ClientPerson };
 
@@ -106,9 +106,6 @@ export default function App() {
   useEffect(() => {
     if (typeof document !== 'undefined') document.documentElement.lang = locale;
   }, [locale]);
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
-
   // Task Q2: a link opens the app at a salon — "Install the app" on the salon's booking page,
   // the Android intent link, a QR code or a shared link — with the booking started at the
   // same service and specialist when the link names them.
@@ -135,14 +132,22 @@ export default function App() {
     setStage({ kind: 'visits', person });
   }, []);
 
+  const restoring = useRef(false);
   const start = useCallback(async () => {
-    setStage({ kind: 'loading' });
+    if (restoring.current) return;
+    restoring.current = true;
+    setStage((current) => (current.kind === 'loading' ? current : { kind: 'loading' }));
     try {
       const person = await api.restore();
       if (person) signedIn(person);
-      else setStage({ kind: 'signIn' });
-    } catch (e) {
-      setStage({ kind: 'failed', message: errorText(e, DICTIONARIES[localeRef.current]) });
+      else if (api.signedIn) {
+        // A saved token survived, but the profile response body could not be read.
+        setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
+      } else setStage({ kind: 'signIn' });
+    } catch (error) {
+      setStage({ kind: 'failed', error });
+    } finally {
+      restoring.current = false;
     }
   }, [api, signedIn]);
 
@@ -178,7 +183,7 @@ export default function App() {
               </View>
             ) : stage.kind === 'failed' ? (
               <View style={{ padding: 24, gap: 16 }}>
-                <ErrorText>{stage.message}</ErrorText>
+                <ErrorText>{errorText(stage.error, t)}</ErrorText>
                 <Button label={t.retry} onPress={start} />
               </View>
             ) : stage.kind === 'signIn' ? (
@@ -213,6 +218,7 @@ export default function App() {
                 onBook={openBooking}
                 onOpenSalon={openSalonFromHome}
                 favoritesVersion={favoritesVersion}
+                visible={!finder}
                 recent={recent}
                 onClearRecent={clearRecent}
               />

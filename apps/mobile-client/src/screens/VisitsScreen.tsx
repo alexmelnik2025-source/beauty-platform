@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   myDataFileName,
@@ -56,23 +56,55 @@ type TabData =
   | { tab: 'bonuses'; items: ClientLoyaltyCard[] }
   | { tab: 'favorites'; items: FavoriteSalon[] };
 
-async function readTab(api: ClientApi, tab: Tab): Promise<TabData> {
+type Removal = { tab: 'upcoming' | 'favorites'; id: string };
+
+function withoutEntry(data: TabData, removal: Removal): TabData {
+  if (data.tab === 'upcoming' && removal.tab === 'upcoming') {
+    return { ...data, waitlist: data.waitlist.filter((entry) => entry.id !== removal.id) };
+  }
+  if (data.tab === 'favorites' && removal.tab === 'favorites') {
+    return { ...data, items: data.items.filter((salon) => salon.slug !== removal.id) };
+  }
+  return data;
+}
+
+// Reuse recent reads on quick tab switches. Pull-to-refresh always asks the server.
+const freshForMs = 30_000;
+
+function historyReader(api: ClientApi) {
+  let recent: { result: ReturnType<ClientApi['appointments']>; until: number } | undefined;
+  return (fresh: boolean) => {
+    if (!fresh && recent && recent.until > Date.now()) return recent.result;
+    const result = api.appointments('past');
+    recent = { result, until: Date.now() + freshForMs };
+    void result.catch(() => {
+      if (recent?.result === result) recent = undefined;
+    });
+    return result;
+  };
+}
+
+async function readTab(
+  api: ClientApi,
+  tab: Tab,
+  past: () => ReturnType<ClientApi['appointments']>,
+): Promise<TabData> {
   if (tab === 'bonuses') return { tab, items: (await api.loyalty()).items };
   if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
   if (tab === 'past') {
-    const [visits, summary] = await Promise.all([api.appointments(tab), api.visitSummary()]);
+    const [visits, summary] = await Promise.all([past(), api.visitSummary()]);
     return { tab, items: visits.items, summary };
   }
-  const [visits, waiting, past] = await Promise.all([
+  const [visits, waiting, history] = await Promise.all([
     api.appointments(tab),
     api.waitlist(),
-    api.appointments('past'),
+    past(),
   ]);
   return {
     tab,
     items: visits.items,
     waitlist: waiting.items,
-    mine: favoriteSpecialists(past.items),
+    mine: favoriteSpecialists(history.items),
   };
 }
 
@@ -80,7 +112,7 @@ async function readTab(api: ClientApi, tab: Tab): Promise<TabData> {
  * "My visits": upcoming and past visits in every salon, found by the client's email, and
  * "My bonuses" — the loyalty cards of those salons — and the client's favourite salons.
  */
-export function VisitsScreen(props: {
+export const VisitsScreen = memo(function VisitsScreen(props: {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -96,6 +128,7 @@ export function VisitsScreen(props: {
   onOpenSalon: (slug: string, name: string) => void;
   /** Grows when a salon is saved or removed elsewhere (its page): "Favourites" reloads. */
   favoritesVersion: number;
+  visible?: boolean;
   /** Task 415: "Ostatnio oglądane" under "Znajdź salon", as on the start screen. */
   recent?: RecentSalon[];
   onClearRecent?: () => void;
@@ -103,21 +136,33 @@ export function VisitsScreen(props: {
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
 }) {
-  const { api, t, locale, onSessionEnded } = props;
+  const { api, t, locale, onSessionEnded, visible = true } = props;
   const [tab, setTab] = useState<Tab>('upcoming');
   const [data, setData] = useState<TabData | null>(null);
   const panel = data?.tab === tab ? data : null;
   // Task 298: the history of one salon only (its slug); null = every salon.
   const [salon, setSalon] = useState<string | null>(null);
-  const [error, setError] = useState<{ message: string; action?: string } | null>(null);
+  const [error, setError] = useState<{
+    cause: unknown;
+    removal?: Removal;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<ClientAppointment | null>(null);
   const changed = useRef(false);
+  const readHistory = useMemo(() => historyReader(api), [api]);
+  const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
+  const reading = useRef<{
+    tab: Tab;
+    version: number;
+    promise: Promise<TabData>;
+    removals: Removal[];
+  } | null>(null);
+  const version = tab === 'favorites' ? props.favoritesVersion : 0;
   const latestLoad = useRef(0);
   const pending = useRef(new Set<string>());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
 
-  async function runAction(key: string, action: () => Promise<void>) {
+  const runAction = useCallback(async (key: string, action: () => Promise<void>) => {
     if (pending.current.has(key)) return;
     pending.current.add(key);
     setBusy(new Set(pending.current));
@@ -127,86 +172,92 @@ export function VisitsScreen(props: {
       pending.current.delete(key);
       setBusy(new Set(pending.current));
     }
-  }
+  }, []);
 
-  const load = useCallback(async () => {
-    const request = ++latestLoad.current;
-    setLoading(true);
-    try {
-      const result = await readTab(api, tab);
-      if (request !== latestLoad.current) return;
-      setData(result);
-      setError(null);
-    } catch (e) {
-      if (request !== latestLoad.current) return;
+  const load = useCallback(
+    async (fresh: boolean) => {
       if (!api.signedIn) return onSessionEnded();
-      setError({ message: errorText(e, t) });
-    } finally {
-      if (request === latestLoad.current) setLoading(false);
-    }
-  }, [api, tab, t, onSessionEnded]);
+      const request = ++latestLoad.current;
+      const saved = cache.current.get(tab);
+      if (!fresh && saved && saved.until > Date.now() && saved.version === version) {
+        reading.current = null;
+        setData(saved.data);
+        setLoading(false);
+        return;
+      }
+      if (!reading.current || reading.current.tab !== tab || reading.current.version !== version) {
+        reading.current = {
+          tab,
+          version,
+          removals: [],
+          promise: readTab(api, tab, () => readHistory(fresh)),
+        };
+      }
+      const read = reading.current;
+      setLoading(true);
+      try {
+        const response = await read.promise;
+        if (request !== latestLoad.current) return;
+        const result = read.removals.reduce(withoutEntry, response);
+        cache.current.set(tab, { data: result, until: Date.now() + freshForMs, version });
+        setData(result);
+        setError(null);
+      } catch (cause) {
+        if (!api.signedIn) return onSessionEnded();
+        if (request !== latestLoad.current) return;
+        cache.current.delete(tab);
+        setError({ cause });
+      } finally {
+        if (read === reading.current) reading.current = null;
+        if (request === latestLoad.current) setLoading(false);
+      }
+    },
+    [api, tab, version, readHistory, onSessionEnded],
+  );
 
   useEffect(() => {
-    setData(null);
-    setSalon(null);
-    setError(null);
-    void load();
+    if (!visible) return;
+    void load(false);
     return () => {
       latestLoad.current++;
     };
-  }, [load]);
+  }, [load, visible]);
 
-  // A salon saved or removed on its page: the list is fresh when the client comes back.
-  const { favoritesVersion } = props;
-  const seenVersion = useRef(favoritesVersion);
-  useEffect(() => {
-    if (seenVersion.current === favoritesVersion) return;
-    seenVersion.current = favoritesVersion;
-    if (tab === 'favorites') void load();
-  }, [favoritesVersion, tab, load]);
+  function selectTab(next: Tab) {
+    if (tab === next) return;
+    setSalon(null);
+    setError(null);
+    setTab(next);
+  }
 
-  const leaveWaitlist = useCallback(
-    async (id: string) => {
-      const request = latestLoad.current;
-      const action = `waitlist:${id}`;
-      try {
-        await api.leaveWaitlist(id);
-        setData((current) =>
-          current?.tab === 'upcoming'
-            ? { ...current, waitlist: current.waitlist.filter((e) => e.id !== id) }
-            : current,
-        );
-        setError((current) => (current?.action === action ? null : current));
-      } catch (e) {
-        if (!api.signedIn) return onSessionEnded();
-        if (request === latestLoad.current) setError({ message: errorText(e, t), action });
-      }
+  const remove = useCallback(
+    (removal: Removal) => {
+      const { tab: target, id } = removal;
+      return runAction(`${target}:${id}`, async () => {
+        const request = latestLoad.current;
+        try {
+          if (target === 'upcoming') await api.leaveWaitlist(id);
+          else await api.removeFavorite(id);
+          const saved = cache.current.get(target);
+          if (saved) saved.data = withoutEntry(saved.data, removal);
+          // A concurrent refresh may still include the entry that was just removed.
+          if (reading.current?.tab === target) reading.current.removals.push(removal);
+          setData((current) => current && withoutEntry(current, removal));
+          setError((current) =>
+            current?.removal?.tab === target && current.removal.id === id ? null : current,
+          );
+        } catch (cause) {
+          if (!api.signedIn) return onSessionEnded();
+          if (request === latestLoad.current) setError({ cause, removal });
+        }
+      });
     },
-    [api, t, onSessionEnded],
+    [api, onSessionEnded, runAction],
   );
-
-  const removeFavorite = useCallback(
-    async (slug: string) => {
-      const request = latestLoad.current;
-      const action = `favorite:${slug}`;
-      try {
-        await api.removeFavorite(slug);
-        setData((current) =>
-          current?.tab === 'favorites'
-            ? { ...current, items: current.items.filter((s) => s.slug !== slug) }
-            : current,
-        );
-        setError((current) => (current?.action === action ? null : current));
-      } catch (e) {
-        if (!api.signedIn) return onSessionEnded();
-        if (request === latestLoad.current) setError({ message: errorText(e, t), action });
-      }
-    },
-    [api, t, onSessionEnded],
-  );
+  const removeFavorite = useCallback((id: string) => remove({ tab: 'favorites', id }), [remove]);
 
   // Task 97: "Download my data" (GDPR), as on the site.
-  const [downloadError, setDownloadError] = useState('');
+  const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
   const downloadData = useCallback(async () => {
     try {
       const data = await api.exportData();
@@ -215,23 +266,49 @@ export function VisitsScreen(props: {
         myDataFileName(data),
         t.visits.downloadDataTitle,
       );
-      setDownloadError('');
+      setDownloadError(null);
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
-      setDownloadError(errorText(e, t));
+      setDownloadError({ cause: e });
     }
   }, [api, t, onSessionEnded]);
+
+  const [signOutError, setSignOutError] = useState<{ cause: unknown } | null>(null);
+  async function signOut() {
+    try {
+      await props.onSignOut();
+    } catch (cause) {
+      setSignOutError({ cause });
+    }
+  }
 
   const closeVisit = useCallback(() => {
     setOpen(null);
     if (changed.current) {
       changed.current = false;
-      void load();
+      cache.current.clear();
+      reading.current = null;
+      void load(true);
     }
   }, [load]);
   const visitChanged = useCallback(() => {
     changed.current = true;
   }, []);
+
+  const items = panel?.tab === 'upcoming' || panel?.tab === 'past' ? panel.items : null;
+  const history = panel?.tab === 'past' ? panel.items : null;
+  const salons = useMemo(() => (history ? salonsOf(history) : []), [history]);
+  const selectedSalon = salons.some((s) => s.slug === salon) ? salon : null;
+  const groups = useMemo(
+    () =>
+      groupByDay(
+        (items ?? []).filter(
+          (visit) => selectedSalon === null || visit.salon.slug === selectedSalon,
+        ),
+      ),
+    [items, selectedSalon],
+  );
+  const retryRemoval = error?.removal;
 
   if (open) {
     return (
@@ -248,14 +325,10 @@ export function VisitsScreen(props: {
     );
   }
 
-  // Task 298: the salons of the history; the filter shows only when there are two or more.
-  const items = panel?.tab === 'upcoming' || panel?.tab === 'past' ? panel.items : null;
-  const salons = panel?.tab === 'past' ? salonsOf(panel.items) : [];
-
   return (
     <ScrollView
       contentContainerStyle={styles.screen}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load(true)} />}
     >
       <View style={styles.header}>
         <Heading>
@@ -282,8 +355,9 @@ export function VisitsScreen(props: {
             }
             key={s}
             accessibilityRole="tab"
+            accessibilityState={{ selected: s === tab }}
             aria-selected={s === tab}
-            onPress={() => setTab(s)}
+            onPress={() => selectTab(s)}
             style={[styles.tab, s === tab && styles.tabActive]}
           >
             <Text style={[styles.tabText, s === tab && styles.tabTextActive]}>
@@ -301,8 +375,13 @@ export function VisitsScreen(props: {
 
       {error ? (
         <View style={{ gap: 12 }}>
-          <ErrorText>{error.message}</ErrorText>
-          <Button kind="secondary" label={t.visits.refresh} onPress={load} />
+          <ErrorText>{errorText(error.cause, t)}</ErrorText>
+          <Button
+            kind="secondary"
+            label={retryRemoval ? t.retry : t.visits.refresh}
+            busy={retryRemoval ? busy.has(`${retryRemoval.tab}:${retryRemoval.id}`) : loading}
+            onPress={() => (retryRemoval ? remove(retryRemoval) : load(true))}
+          />
         </View>
       ) : null}
 
@@ -380,8 +459,8 @@ export function VisitsScreen(props: {
                     kind="link"
                     label={t.waitlist.leave}
                     a11yLabel={`${t.waitlist.leave}: ${entry.serviceName}, ${day}`}
-                    busy={busy.has(`waitlist:${entry.id}`)}
-                    onPress={() => runAction(`waitlist:${entry.id}`, () => leaveWaitlist(entry.id))}
+                    busy={busy.has(`upcoming:${entry.id}`)}
+                    onPress={() => remove({ tab: 'upcoming', id: entry.id })}
                   />
                 </View>
               </Card>
@@ -407,11 +486,12 @@ export function VisitsScreen(props: {
               accessibilityLabel={s.name}
               key={s.slug ?? ''}
               accessibilityRole="button"
-              aria-pressed={salon === s.slug}
+              accessibilityState={{ selected: selectedSalon === s.slug }}
+              aria-pressed={selectedSalon === s.slug}
               onPress={() => setSalon(s.slug)}
-              style={[styles.salonChip, salon === s.slug && styles.tabActive]}
+              style={[styles.salonChip, selectedSalon === s.slug && styles.tabActive]}
             >
-              <Text style={[styles.tabText, salon === s.slug && styles.tabTextActive]}>
+              <Text style={[styles.tabText, selectedSalon === s.slug && styles.tabTextActive]}>
                 {s.name}
               </Text>
             </Pressable>
@@ -419,22 +499,14 @@ export function VisitsScreen(props: {
         </View>
       ) : null}
 
-      {(tab === 'upcoming' || tab === 'past') && items
-        ? groupByDay(items.filter((a) => salon === null || a.salon.slug === salon)).map((group) => (
-            <View key={group.date} style={{ gap: 8 }}>
-              <Text style={styles.day}>{formatDay(group.date, locale)}</Text>
-              {group.items.map((visit) => (
-                <VisitCard
-                  key={visit.id}
-                  visit={visit}
-                  t={t}
-                  locale={locale}
-                  onOpen={() => setOpen(visit)}
-                />
-              ))}
-            </View>
-          ))
-        : null}
+      {groups.map((group) => (
+        <View key={group.date} style={{ gap: 8 }}>
+          <Text style={styles.day}>{formatDay(group.date, locale)}</Text>
+          {group.items.map((visit) => (
+            <VisitCard key={visit.id} visit={visit} t={t} locale={locale} onOpen={setOpen} />
+          ))}
+        </View>
+      ))}
 
       <Button label={t.catalog.title} onPress={() => props.onFindSalon()} />
       <Button kind="link" label={t.shop.entry} onPress={props.onShop} />
@@ -446,24 +518,26 @@ export function VisitsScreen(props: {
       />
       <Disclosure label={t.visits.profile}>
         <Text style={styles.muted}>{t.visits.downloadDataHint}</Text>
-        {downloadError ? <ErrorText>{downloadError}</ErrorText> : null}
+        {downloadError ? <ErrorText>{errorText(downloadError.cause, t)}</ErrorText> : null}
         <Button
           kind="link"
           label={downloadError ? t.retry : t.visits.downloadData}
           busy={busy.has('export')}
           onPress={() => runAction('export', downloadData)}
         />
+        {signOutError ? <ErrorText>{errorText(signOutError.cause, t)}</ErrorText> : null}
         <Button
           kind="link"
-          label={t.visits.signOut}
+          label={signOutError ? t.retry : t.visits.signOut}
+          a11yLabel={signOutError ? `${t.retry}: ${t.visits.signOut}` : t.visits.signOut}
           busy={busy.has('signOut')}
-          onPress={() => runAction('signOut', props.onSignOut)}
+          onPress={() => runAction('signOut', signOut)}
         />
         <LanguageRow label={t.language} locale={locale} onLocale={props.onLocale} />
       </Disclosure>
     </ScrollView>
   );
-}
+});
 
 /** Task 293: how many visits took place, in how many salons, since when, and what they cost. */
 function SummaryCard({
@@ -489,7 +563,7 @@ function SummaryCard({
   );
 }
 
-function VisitCard({
+const VisitCard = memo(function VisitCard({
   visit,
   t,
   locale,
@@ -498,7 +572,7 @@ function VisitCard({
   visit: ClientAppointment;
   t: Dictionary;
   locale: Locale;
-  onOpen: () => void;
+  onOpen: (visit: ClientAppointment) => void;
 }) {
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
   const address = salonAddress(visit.salon);
@@ -507,7 +581,7 @@ function VisitCard({
       accessibilityRole="button"
       accessibilityLabel={`${visit.time} ${visit.service.name}, ${visit.salon.name}`}
       accessibilityHint={t.visit.open}
-      onPress={onOpen}
+      onPress={() => onOpen(visit)}
       style={({ pressed }) => pressed && { opacity: 0.7 }}
     >
       <Card>
@@ -535,13 +609,14 @@ function VisitCard({
       </Card>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 16 },
   header: { gap: 4 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   tabs: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     backgroundColor: colors.card,
     borderRadius: 12,
@@ -550,7 +625,8 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   tab: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 100,
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderRadius: 9,
