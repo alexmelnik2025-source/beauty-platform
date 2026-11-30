@@ -757,6 +757,39 @@ describe('waiting list in the client app (51)', () => {
     expect(bobs.body.items).toHaveLength(1);
   });
 
+  it('loyalty (owner 30.11.2026): only an entry joined in the client app is marked as booked in the app', async () => {
+    const day = dayAhead(2);
+    await fillDay(day);
+    const body = { serviceId, staffId, date: day, name: 'Anna', locale: 'pl', acceptTerms: true };
+    // The website's "Moje wizyty" (clientType "web", cookie session).
+    await ctx.http().post('/v1/client/auth/code').send({ email: BOB, locale: 'pl' }).expect(202);
+    const web = await ctx
+      .http()
+      .post('/v1/client/auth/verify')
+      .send({ email: BOB, code: ctx.mail.lastTo(BOB)?.text.match(/\b(\d{6})\b/)?.[1] })
+      .expect(200);
+    const cookie = ([] as string[])
+      .concat(web.headers['set-cookie'] ?? [])
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    await ctx
+      .http()
+      .post(`/v1/client/waitlist/locations/${slug}`)
+      .set('Cookie', cookie)
+      .send(body)
+      .expect(201);
+    const anna = await clientSignIn(ANNA);
+    await ctx.http().post(`/v1/client/waitlist/locations/${slug}`).set(anna).send(body).expect(201);
+    // A field in the request is ignored: the session decides.
+    await join(day, 'carl@example.com', { bookedInApp: true }).expect(201);
+    const entries = await ctx.prisma.waitlistEntry.findMany({ orderBy: { email: 'asc' } });
+    expect(entries.map((e) => [e.email, e.bookedInApp])).toEqual([
+      [ANNA, true],
+      [BOB, false],
+      ['carl@example.com', false],
+    ]);
+  });
+
   it('Q8: "book me automatically" — the first free time is booked at once, no offer', async () => {
     await holdMinutes(15);
     const day = dayAhead(3);
@@ -813,6 +846,12 @@ describe('waiting list in the client app (51)', () => {
     expect(booked[0]!.customer).toMatchObject({ email: ANNA, phone: '+48600111222' });
     const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: ANNA } });
     expect(entry.status).toBe('booked');
+    // Owner's rule 30.11.2026: joined from the client app (a "mobile" session) → the visit the
+    // list books earns loyalty; Bob joined on the booking page → his entry would not.
+    expect(entry.bookedInApp).toBe(true);
+    expect(booked[0]!.bookedInApp).toBe(true);
+    const bobEntry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: BOB } });
+    expect(bobEntry.bookedInApp).toBe(false);
     // The usual confirmation email with the manage link, no offer to answer.
     await outbox.drain();
     const mails = ctx.mail.allTo(ANNA).slice(before);
