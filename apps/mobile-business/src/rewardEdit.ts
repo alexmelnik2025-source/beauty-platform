@@ -44,7 +44,12 @@ export function rewardForm(reward: LoyaltyReward): RewardFormFull {
 export function rewardToSave(
   form: RewardFormFull,
 ): { ok: true; reward: Required<NewLoyaltyReward> } | { ok: false; problem: RewardFullProblem } {
-  const base = newReward(form);
+  // Let the shared validator report fields in form order, including malformed numeric input.
+  const base = newReward({
+    ...form,
+    percent: /^\d+(?:\s*%)?$/.test(form.percent.trim()) ? form.percent : '',
+    cost: /^\d+$/.test(form.cost.trim()) ? form.cost : '',
+  });
   if (!base.ok) return base;
   const days = form.validityDays.trim();
   if (days !== '' && (!/^\d{1,4}$/.test(days) || Number(days) < 1 || Number(days) > 3650)) {

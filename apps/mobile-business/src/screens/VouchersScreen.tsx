@@ -179,6 +179,8 @@ function VoucherCard(props: {
     }
   }
 
+  const amountError = error === v.wrongAmount || error === v.errorBalance;
+  const dateError = error === v.wrongDate || error === v.errorDatePast;
   return (
     <Card>
       <Text style={styles.code}>
@@ -189,9 +191,7 @@ function VoucherCard(props: {
         <Text style={styles.text}>{fill(v.forWhom, { name: voucher.recipient })}</Text>
       ) : null}
       {voucher.note ? <Text style={styles.muted}>{voucher.note}</Text> : null}
-      {error && error !== v.wrongAmount && error !== v.wrongDate ? (
-        <ErrorText>{error}</ErrorText>
-      ) : null}
+      {error && !amountError && !dateError ? <ErrorText>{error}</ErrorText> : null}
       {info ? (
         <Text role="status" style={styles.info}>
           {info}
@@ -200,14 +200,17 @@ function VoucherCard(props: {
       {voucher.status === 'active' ? (
         <>
           <Input
-            error={error === v.wrongAmount ? error : undefined}
+            error={amountError ? error : undefined}
             label={v.payAmount}
             value={amount}
-            onChange={setAmount}
+            onChange={(value) => {
+              setAmount(value);
+              if (amountError) setError('');
+            }}
             numeric
           />
           <Input label={v.payNote} value={note} onChange={setNote} />
-          <Button label={v.pay} busy={busy} onPress={() => void pay()} />
+          <Button label={v.pay} busy={busy} onPress={pay} />
           <Button
             kind="secondary"
             label={v.share}
@@ -239,10 +242,13 @@ function VoucherCard(props: {
             <Text style={styles.subheading}>{v.edit}</Text>
             <Text style={styles.muted}>{v.editHint}</Text>
             <Input
-              error={error === v.wrongDate ? error : undefined}
+              error={dateError ? error : undefined}
               label={v.validUntilField}
               value={editUntil}
-              onChange={(until) => setEditDraft((draft) => draft && { ...draft, until })}
+              onChange={(until) => {
+                setEditDraft((draft) => draft && { ...draft, until });
+                if (dateError) setError('');
+              }}
             />
             <Input
               label={v.recipient}
@@ -262,10 +268,11 @@ function VoucherCard(props: {
               disabled={busy}
             />
             <View style={styles.buttons}>
-              <Button label={v.editSave} busy={busy} onPress={() => void saveEdit()} />
+              <Button label={v.editSave} busy={busy} onPress={saveEdit} />
               <Button
                 kind="link"
                 label={v.editCancel}
+                disabled={busy}
                 onPress={() => {
                   clearEdit();
                   setError('');
@@ -308,9 +315,14 @@ function VoucherCard(props: {
                       kind="secondary"
                       label={v.undoYes}
                       busy={busy}
-                      onPress={() => void undo(u.id, u.amountGrosze)}
+                      onPress={() => undo(u.id, u.amountGrosze)}
                     />
-                    <Button kind="link" label={v.undoNo} onPress={() => setUndoing(null)} />
+                    <Button
+                      kind="link"
+                      label={v.undoNo}
+                      disabled={busy}
+                      onPress={() => setUndoing(null)}
+                    />
                   </View>
                 </View>
               ) : (
@@ -358,6 +370,9 @@ export function VouchersScreen(props: {
   const [checking, setChecking] = useState(false);
   const [list, setList] = useState<GiftVoucherList | null>(null);
   const [listError, setListError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [loadingList, setLoadingList] = useState(false);
+  const listRequest = useRef(0);
   const [sale, setSale, clearSale] = useFormDraft<{
     amount?: string;
     validUntil?: string;
@@ -379,16 +394,25 @@ export function VouchersScreen(props: {
 
   const load = useCallback(async () => {
     if (!manager) return;
-    setListError('');
+    const request = ++listRequest.current;
+    setLoadingList(true);
     try {
-      setList(await api.giftVouchers(salon.orgId, salon.locationId));
+      const next = await api.giftVouchers(salon.orgId, salon.locationId);
+      if (request !== listRequest.current) return;
+      setList(next);
+      setLoadError('');
     } catch (e) {
-      setListError(voucherErrorText(e, t));
+      if (request === listRequest.current) setLoadError(voucherErrorText(e, t));
+    } finally {
+      if (request === listRequest.current) setLoadingList(false);
     }
   }, [api, manager, salon, t]);
 
   useEffect(() => {
     void load();
+    return () => {
+      listRequest.current++;
+    };
   }, [load]);
 
   // Android's back button closes the screen instead of the app.
@@ -519,6 +543,7 @@ export function VouchersScreen(props: {
     }
   }
 
+  const saleDateError = sellError === v.wrongDate || sellError === v.errorDatePast;
   return (
     <ScrollView
       ref={scroll}
@@ -537,6 +562,9 @@ export function VouchersScreen(props: {
         label={v.code}
         value={code}
         onChange={(value) => {
+          clearLookup();
+          setFound(null);
+          setChecking(false);
           setCode(value);
           setCheckError('');
         }}
@@ -568,14 +596,20 @@ export function VouchersScreen(props: {
             error={sellError === v.wrongAmount ? sellError : undefined}
             label={v.amount}
             value={amount}
-            onChange={(amount) => setSale((draft) => ({ ...draft, amount }))}
+            onChange={(amount) => {
+              setSale((draft) => ({ ...draft, amount }));
+              if (sellError === v.wrongAmount) setSellError('');
+            }}
             numeric
           />
           <Input
-            error={sellError === v.wrongDate ? sellError : undefined}
+            error={saleDateError ? sellError : undefined}
             label={v.validUntilField}
             value={validUntil}
-            onChange={(validUntil) => setSale((draft) => ({ ...draft, validUntil }))}
+            onChange={(validUntil) => {
+              setSale((draft) => ({ ...draft, validUntil }));
+              if (saleDateError) setSellError('');
+            }}
           />
           <Input
             label={v.recipient}
@@ -595,10 +629,10 @@ export function VouchersScreen(props: {
             disabled={selling}
           />
           <Text style={styles.muted}>{v.paymentHint}</Text>
-          {sellError && sellError !== v.wrongAmount && sellError !== v.wrongDate ? (
+          {sellError && sellError !== v.wrongAmount && !saleDateError ? (
             <ErrorText>{sellError}</ErrorText>
           ) : null}
-          <Button label={v.sell} busy={selling} onPress={() => void sell()} />
+          <Button label={v.sell} busy={selling} onPress={sell} />
           {sold ? (
             <Text role="status" style={styles.info}>
               {fill(v.sold, { code: sold.code })}
@@ -609,15 +643,19 @@ export function VouchersScreen(props: {
             {v.listTitle}
           </Text>
           {listError ? <ErrorText>{listError}</ErrorText> : null}
+          {loadError ? (
+            <>
+              <ErrorText>{loadError}</ErrorText>
+              <Button kind="secondary" label={t.day.refresh} busy={loadingList} onPress={load} />
+            </>
+          ) : null}
           {info ? (
             <Text role="status" style={styles.info}>
               {info}
             </Text>
           ) : null}
           {list === null ? (
-            listError ? (
-              <Button kind="secondary" label={t.day.refresh} onPress={() => void load()} />
-            ) : (
+            loadError ? null : (
               <Text style={styles.muted}>{t.loading}</Text>
             )
           ) : list.vouchers.length === 0 ? (
@@ -635,15 +673,11 @@ export function VouchersScreen(props: {
                   })}
                 </Text>
               ) : null}
-              <Button
-                kind="secondary"
-                label={csvBusy ? t.loading : v.csv}
-                onPress={() => void downloadCsv()}
-              />
+              <Button kind="secondary" label={csvBusy ? t.loading : v.csv} onPress={downloadCsv} />
               <Button
                 kind="secondary"
                 label={csvBusy ? t.loading : v.usesCsv}
-                onPress={() => void downloadCsv(true)}
+                onPress={() => downloadCsv(true)}
               />
               {csvInfo ? <Text style={styles.muted}>{csvInfo}</Text> : null}
               <Card>
@@ -678,7 +712,7 @@ export function VouchersScreen(props: {
                               kind="secondary"
                               label={v.cancelYes}
                               disabled={cancelling}
-                              onPress={() => void cancel(x)}
+                              onPress={() => cancel(x)}
                             />
                             <Button
                               kind="link"

@@ -41,8 +41,10 @@ export function earnServices(
   active: EarnService[],
 ): EarnService[] {
   const list = [...active];
+  const seen = new Set(active.map((service) => service.id));
   for (const r of program.earnRules) {
-    if (r.locationId === locationId && !list.some((s) => s.id === r.serviceId)) {
+    if (r.locationId === locationId && !seen.has(r.serviceId)) {
+      seen.add(r.serviceId);
       list.push({ id: r.serviceId, name: r.serviceName });
     }
   }
