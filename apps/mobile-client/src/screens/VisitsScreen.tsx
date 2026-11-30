@@ -508,7 +508,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         </View>
       ))}
 
-      <Button label={t.catalog.title} onPress={props.onFindSalon} />
+      <Button label={t.catalog.title} onPress={() => props.onFindSalon()} />
       <Button kind="link" label={t.shop.entry} onPress={props.onShop} />
       <RecentSalons
         t={t}

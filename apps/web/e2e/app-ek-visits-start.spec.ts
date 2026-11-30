@@ -160,3 +160,14 @@ test('retry leaves the waitlist after reconnection without reloading the list', 
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect([reads, cancels]).toEqual([1, 2]);
 });
+
+test('Find a salon opens the catalogue with an empty search', async ({ page }) => {
+  await page.route('**/v1/public/locations?*', (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 50, openNowCount: 0 } }),
+  );
+  await page.goto(app.url);
+  const search = page.waitForRequest('**/v1/public/locations?*');
+  await page.getByRole('button', { name: t.catalog.title, exact: true }).click();
+  expect(new URL((await search).url()).searchParams.get('q')).toBeNull();
+  await expect(page.getByRole('searchbox', { name: t.catalog.search })).toHaveValue('');
+});
