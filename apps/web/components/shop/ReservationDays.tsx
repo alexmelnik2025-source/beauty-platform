@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import type { Location } from '@/lib/types';
+import { can } from '@/lib/access';
 import { useSession } from '../Session';
 import { ErrorBox, FieldError } from '../ui';
 
@@ -24,7 +25,7 @@ function daysPathOf(err: unknown): boolean {
  */
 export function ReservationDays({ base }: { base: string }) {
   const { t } = useI18n();
-  const canEdit = useSession().role !== 'staff';
+  const canEdit = can(useSession(), 'manageSettings');
   const s = t.shop;
   const [loc, setLoc] = useState<Location | null>(null);
   const [days, setDays] = useState('');

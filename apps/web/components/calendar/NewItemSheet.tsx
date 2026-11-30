@@ -72,7 +72,8 @@ export function NewItemSheet({
   const manager = session.role !== 'staff';
   const canBlock = manager || session.permissions.blockOwnTime === true;
   const canOutside = manager || session.permissions.bookOutsideHours === true;
-  const canSearchClients = manager;
+  // Owners, managers and reception look clients up in the salon's list.
+  const canSearchClients = manager || session.permissions.frontDesk === true;
 
   const [kind, setKind] = useState(draft.kind === 'block' && canBlock ? 'block' : 'appointment');
   const activeServices = services.filter((s) => s.active);

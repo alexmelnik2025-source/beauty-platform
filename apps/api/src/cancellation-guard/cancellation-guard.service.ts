@@ -143,7 +143,7 @@ export class CancellationGuardService {
     locationId: string,
     input: UpdateCancellationGuardInput,
   ): Promise<CancellationGuardResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageSettings');
     const { version, ...data } = input;
     const saved = await this.prisma.$transaction(async (tx) => {
       const current = await tx.cancellationGuard.findUnique({ where: { locationId } });
@@ -187,7 +187,7 @@ export class CancellationGuardService {
     locationId: string,
     now = new Date(),
   ): Promise<GuardedClientsResponse> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'manageSettings');
     const settings = await this.settings(locationId);
     const base = {
       enabled: settings.enabled,
@@ -246,7 +246,7 @@ export class CancellationGuardService {
     customerId: string,
     now = new Date(),
   ): Promise<GuardedClientResponse> {
-    const location = await this.access.writable(m, locationId);
+    const location = await this.access.writable(m, locationId, 'manageSettings');
     const { guardRule } = await this.customerOf(m, customerId);
     const settings = await this.settings(locationId);
     const { incidents, releases, all } = await this.load(locationId, customerId, now);
@@ -301,7 +301,7 @@ export class CancellationGuardService {
     customerId: string,
     input: ReleaseCustomerInput,
   ): Promise<GuardedClientResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageSettings');
     await this.customerOf(m, customerId);
     await this.prisma.$transaction(async (tx) => {
       await tx.cancellationGuardRelease.create({
@@ -332,7 +332,7 @@ export class CancellationGuardService {
     customerId: string,
     input: SetCustomerRuleInput,
   ): Promise<GuardedClientResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageSettings');
     const current = await this.customerOf(m, customerId);
     if (current.guardRule !== input.rule) {
       await this.prisma.$transaction(async (tx) => {

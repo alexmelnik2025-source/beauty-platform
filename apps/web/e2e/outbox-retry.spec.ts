@@ -63,6 +63,12 @@ test('a refused resend is said under the pressed button (task 841)', async ({ pa
   );
 
   // The queue as the server would show it to an administrator.
+  // Access levels (28.11.2026): only a platform administrator opens this page, anyone else is
+  // quietly sent to the calendar. The admin API is a stand-in here, so is the flag.
+  await page.route('**/v1/me', async (route) => {
+    const response = await route.fetch();
+    route.fulfill({ response, json: { ...(await response.json()), isPlatformAdmin: true } });
+  });
   await page.route('**/v1/admin/outbox', (route) =>
     route.fulfill({
       json: {

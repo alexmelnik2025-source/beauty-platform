@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
+import { can, mayOpen, type AccessSession } from '@/lib/access';
 import { useI18n, type Locale } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import type { UnreadCount } from '@/lib/types';
@@ -23,42 +24,35 @@ interface MenuItem {
 
 type MenuGroup = 'offer' | 'bookings' | 'salon';
 
-/** Sections by role: staff see their calendar, notifications and schedule only. */
-export function menuItems(
-  t: Dict,
-  locale: Locale,
-  session: {
-    role: string;
-    permissions: Record<string, boolean>;
-    me: { isPlatformAdmin: boolean };
-  },
-): MenuItem[] {
+/**
+ * Sections by access level (owner's decision 28.11.2026): only what the person may use is listed —
+ * the same rule that sends a directly opened address back to the calendar (lib/access.ts).
+ */
+export function menuItems(t: Dict, locale: Locale, session: AccessSession): MenuItem[] {
   const at = (path: string) => `/${locale}/app/${path}`;
-  const manager = session.role !== 'staff';
-  const items: (MenuItem | false)[] = [
+  const items: MenuItem[] = [
     { href: at('calendar'), label: t.nav.calendar, bottom: true },
-    manager && { href: at('clients'), label: t.nav.clients, bottom: true },
+    { href: at('clients'), label: t.nav.clients, bottom: true },
     { href: at('notifications'), label: t.nav.notifications, bottom: true, badge: true },
-    manager && { href: at('services'), label: t.nav.services, group: 'offer' },
-    manager && { href: at('happy-hours'), label: t.nav.happyHours, group: 'offer' },
+    { href: at('services'), label: t.nav.services, group: 'offer' },
+    { href: at('happy-hours'), label: t.nav.happyHours, group: 'offer' },
     { href: at('vouchers'), label: t.nav.vouchers, group: 'offer' },
-    manager && { href: at('shop'), label: t.nav.shop, group: 'offer' },
-    manager && { href: at('loyalty'), label: t.nav.loyalty, group: 'offer' },
-    manager && { href: at('waitlist'), label: t.nav.waitingList, group: 'bookings' },
-    manager && { href: at('cancellation-guard'), label: t.nav.guard, group: 'bookings' },
+    { href: at('shop'), label: t.nav.shop, group: 'offer' },
+    { href: at('loyalty'), label: t.nav.loyalty, group: 'offer' },
+    { href: at('waitlist'), label: t.nav.waitingList, group: 'bookings' },
+    { href: at('cancellation-guard'), label: t.nav.guard, group: 'bookings' },
     { href: at('reviews'), label: t.nav.reviews, group: 'bookings' },
-    manager && { href: at('team'), label: t.nav.team, group: 'salon' },
-    !manager && { href: at('schedule'), label: t.more.schedule, group: 'salon' },
-    (manager || session.permissions.viewOwnEarnings === true) && {
-      href: at('reports'),
-      label: t.reports.title,
-      group: 'salon',
-    },
-    manager && { href: at('settings'), label: t.nav.settings, group: 'salon' },
-    session.role === 'owner' && { href: at('history'), label: t.nav.history, group: 'salon' },
-    session.me.isPlatformAdmin && { href: at('admin/outbox'), label: t.more.admin, group: 'salon' },
+    { href: at('team'), label: t.nav.team, group: 'salon' },
+    // A specialist's own hours; whoever manages the team sees them in "Zespół".
+    ...(can(session, 'manageTeam')
+      ? []
+      : [{ href: at('schedule'), label: t.more.schedule, group: 'salon' as const }]),
+    { href: at('reports'), label: t.reports.title, group: 'salon' },
+    { href: at('settings'), label: t.nav.settings, group: 'salon' },
+    { href: at('history'), label: t.nav.history, group: 'salon' },
+    { href: at('admin/outbox'), label: t.more.admin, group: 'salon' },
   ];
-  return items.filter((i): i is MenuItem => Boolean(i));
+  return items.filter((item) => mayOpen(session, item.href));
 }
 
 /** Unread notifications, checked every 30 s like the calendar. */
@@ -84,8 +78,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { t, locale } = useI18n();
   const pathname = usePathname() ?? '';
   const session = useSession();
+  const router = useRouter();
   const unread = useUnread();
   const items = menuItems(t, locale, session);
+  // A page the person may not use, opened by its address: quietly to their calendar.
+  const allowed = mayOpen(session, pathname);
+  useEffect(() => {
+    if (!allowed) router.replace(`/${locale}/app/calendar`);
+  }, [allowed, locale, router]);
   const bottom = [
     ...items.filter((i) => i.bottom),
     { href: `/${locale}/app/more`, label: t.more.title },
@@ -149,7 +149,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="main">{children}</main>
+      <main className="main">{allowed ? children : null}</main>
       <nav className="bottom-nav" style={{ gridTemplateColumns: `repeat(${bottom.length}, 1fr)` }}>
         {bottom.map((item) => (
           <Link key={item.href} href={item.href} aria-current={current(item.href)}>

@@ -21,7 +21,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
-  RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import {
   loyaltyAccountSchema,
@@ -76,7 +76,7 @@ const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFo
 @ApiBearerAuth()
 @Controller('organizations/:orgId')
 @UseGuards(MembershipGuard)
-@RequireRoles('owner', 'manager')
+@RequireSection('manageSettings')
 export class LoyaltyController {
   constructor(private readonly loyalty: LoyaltyService) {}
 

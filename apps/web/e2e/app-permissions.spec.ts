@@ -10,7 +10,7 @@ import { openBusinessMenu, serveApp } from './mobile-app';
 
 /**
  * Tasks 330–331: "Uprawnienia" in the business app (web preview of apps/mobile-business),
- * opened from "Zespół". The owner makes the category "Starszy barber" (sees client contacts),
+ * opened from "Zespół". The owner makes the category "Senior" (sees client contacts),
  * gives it to Kasia with one personal exception (sees prices and her results), then deletes
  * the category — Kasia falls back to the default rights. Screenshots 330, 331, 331a.
  */
@@ -127,7 +127,7 @@ test('business app: the owner sets what a specialist may do', async ({ browser, 
 
     // ── 331: a category ────────────────────────────────────────────────────
     await phone.getByRole('button', { name: '+ Nowa kategoria' }).click();
-    await phone.getByLabel('Nazwa (np. Starszy barber)').fill('Starszy barber');
+    await phone.getByLabel('Nazwa (np. Senior, Stażysta)').fill('Senior');
     await phone.getByRole('checkbox', { name: 'Widzi telefon i e-mail klienta' }).click();
     await expect(phone.getByRole('checkbox', { name: 'Dodaje swoje wizyty' })).toHaveAttribute(
       'aria-checked',
@@ -140,7 +140,7 @@ test('business app: the owner sets what a specialist may do', async ({ browser, 
 
     // ── 330: Kasia gets the category and one exception ─────────────────────
     await phone.getByRole('button', { name: 'Zmień: Kasia Nowak' }).click();
-    await phone.getByRole('button', { name: 'Starszy barber', exact: true }).click();
+    await phone.getByRole('button', { name: 'Senior', exact: true }).click();
     await phone.getByRole('radio', { name: 'Widzi ceny i swoje wyniki: Tak' }).click();
     await shot(phone, '330-business-app-rights-person');
     await phone.getByRole('button', { name: 'Zapisz', exact: true }).click();
@@ -160,7 +160,7 @@ test('business app: the owner sets what a specialist may do', async ({ browser, 
     });
 
     // ── 331: the category is deleted — Kasia has the defaults again ────────
-    await phone.getByRole('button', { name: 'Usuń kategorię: Starszy barber' }).click();
+    await phone.getByRole('button', { name: 'Usuń kategorię: Senior' }).click();
     await phone.getByRole('button', { name: 'Tak, usuń' }).click();
     await expect(phone.getByText('Kategoria usunięta.')).toBeVisible();
     await expect(phone.getByText('Uprawnienia domyślne')).toBeVisible();

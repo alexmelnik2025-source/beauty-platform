@@ -7,7 +7,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
-  RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import { HappyHoursService } from './happy-hours';
 import { happyHoursSchema, type HappyHoursResponse } from './happy-hours.responses';
@@ -34,7 +34,7 @@ export class HappyHoursController {
   }
 
   @Put()
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageSettings')
   @ApiOperation({
     summary: 'Replace the happy hours (empty list = none)',
     description:

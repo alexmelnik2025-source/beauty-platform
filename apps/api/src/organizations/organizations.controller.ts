@@ -15,7 +15,12 @@ import { notFound } from '../common/app-exception';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
-import { CurrentMembership, MembershipGuard, RequireRoles } from './membership.guard';
+import {
+  CurrentMembership,
+  MembershipGuard,
+  RequireRoles,
+  RequireSection,
+} from './membership.guard';
 import {
   createLocationSchema,
   createOrganizationSchema,
@@ -127,7 +132,7 @@ export class LocationsController {
   }
 
   @Patch(':locationId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageSettings')
   @ApiOperation({ summary: 'Update a location (owner, or its manager). Send the version you read' })
   @ApiZodBody(updateLocationSchema)
   @ApiZodResponse(locationSchema)
@@ -141,7 +146,7 @@ export class LocationsController {
   }
 
   @Get(':locationId/legal-templates')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageSettings')
   @ApiOperation({
     summary: 'Templates of the booking terms and privacy policy (owner, or its manager)',
     description:

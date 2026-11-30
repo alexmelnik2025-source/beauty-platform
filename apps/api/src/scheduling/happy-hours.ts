@@ -94,7 +94,7 @@ export class HappyHoursService {
     locationId: string,
     input: ReplaceHappyHoursInput,
   ): Promise<HappyHoursResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageSettings');
     const [staff, services] = await Promise.all([
       this.prisma.staffMember.findMany({ where: { locationId }, select: { id: true } }),
       this.prisma.service.findMany({ where: { locationId }, select: { id: true } }),

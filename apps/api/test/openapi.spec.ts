@@ -579,7 +579,7 @@ describe('team, permissions and invitations match the documented shapes exactly'
       .http()
       .post(`${orgBase}/staff-categories`)
       .set(owner.auth)
-      .send({ name: 'Senior barber', permissions: { viewClientContacts: true } })
+      .send({ name: 'Senior', permissions: { viewClientContacts: true } })
       .expect(201);
     expectShape('StaffCategory', category.body);
     expectShape(
@@ -589,7 +589,7 @@ describe('team, permissions and invitations match the documented shapes exactly'
           .http()
           .patch(`${orgBase}/staff-categories/${category.body.id}`)
           .set(owner.auth)
-          .send({ version: category.body.version, name: 'Senior' })
+          .send({ version: category.body.version, name: 'Senior 2' })
           .expect(200)
       ).body,
     );

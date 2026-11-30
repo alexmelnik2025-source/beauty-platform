@@ -24,7 +24,7 @@ import { photoListSchema, photoSchema } from '../common/system.responses';
 import {
   CurrentMembership,
   MembershipGuard,
-  RequireRoles,
+  RequireSection,
 } from '../organizations/membership.guard';
 import { MAX_SALON_PHOTOS, PhotosService, type PhotoResponse } from './photos.service';
 
@@ -58,7 +58,7 @@ export class LocationPhotosController {
   }
 
   @Post()
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageSettings')
   @ApiOperation({ summary: `Add a salon photo (JPEG, PNG or WebP; at most ${MAX_SALON_PHOTOS})` })
   @ImageBody()
   @ApiZodResponse(photoSchema, HttpStatus.CREATED)
@@ -72,7 +72,7 @@ export class LocationPhotosController {
   }
 
   @Delete(':photoId')
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageSettings')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove a salon photo' })
   remove(
@@ -93,7 +93,7 @@ export class StaffPhotoController {
   constructor(private readonly photos: PhotosService) {}
 
   @Put()
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @ApiOperation({ summary: "Set the staff member's photo (replaces the old one)" })
   @ImageBody()
   @ApiZodResponse(photoSchema)
@@ -108,7 +108,7 @@ export class StaffPhotoController {
   }
 
   @Delete()
-  @RequireRoles('owner', 'manager')
+  @RequireSection('manageTeam')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Remove the staff member's photo" })
   remove(

@@ -1,26 +1,52 @@
 import { z } from 'zod';
 import { membershipRoleSchema, membershipStatusSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
-import { PERMISSION_KEYS, permissionMapSchema, type Permission } from './permissions';
+import {
+  ALL_PERMISSION_KEYS,
+  overrideMapSchema,
+  PERMISSION_KEYS,
+  permissionMapSchema,
+  SECTION_KEYS,
+  STAFF_ACCESS,
+  type AnyPermission,
+  type Permission,
+  type Section,
+} from './permissions';
 
 /** What the team page shows: permissions, staff categories, members and invitations. */
 
 const permissionKeySchema = z.enum(PERMISSION_KEYS as [Permission, ...Permission[]]);
+const sectionKeySchema = z.enum(SECTION_KEYS as [Section, ...Section[]]);
 
-/** Every permission with its effective value. */
+/** Every permission with its effective value (with the sections and "frontDesk"). */
 const permissionsSchema = z.strictObject(
-  Object.fromEntries(PERMISSION_KEYS.map((key) => [key, z.boolean()])) as Record<
-    Permission,
+  Object.fromEntries(ALL_PERMISSION_KEYS.map((key) => [key, z.boolean()])) as Record<
+    AnyPermission,
     z.ZodBoolean
   >,
 );
+
+/** The staff levels the owner or a manager can choose. */
+export const staffAccessSchema = z.enum(STAFF_ACCESS);
+
+/** Właściciel / Menedżer / Recepcja / Specjalista Pro / Specjalista. */
+export const accessLevelSchema = z
+  .enum(['owner', 'manager', ...STAFF_ACCESS])
+  .describe('Owner and manager by role; a staff member: specialist, specialist_pro or reception');
 
 export const permissionCatalogSchema = responseSchema(
   'PermissionCatalog',
   z.strictObject({
     permissions: z.array(z.strictObject({ key: permissionKeySchema, default: z.boolean() })),
+    sections: z
+      .array(sectionKeySchema)
+      .describe('What a "Specjalista Pro" can get, switched on one by one (off by default)'),
     me: z
-      .strictObject({ role: membershipRoleSchema, permissions: permissionsSchema })
+      .strictObject({
+        role: membershipRoleSchema,
+        access: accessLevelSchema,
+        permissions: permissionsSchema,
+      })
       .describe('What the caller may do here (for showing or hiding parts of the interface)'),
   }),
 );
@@ -49,10 +75,13 @@ export const memberSchema = responseSchema(
     membershipId: z.string(),
     user: z.strictObject({ id: z.string(), name: z.string(), email: z.string() }),
     role: membershipRoleSchema,
+    access: accessLevelSchema,
     status: membershipStatusSchema,
     locationIds: z.array(z.string()),
     staffCategoryId: z.string().nullable(),
-    overrides: permissionMapSchema.describe('Personal exceptions over the category'),
+    overrides: overrideMapSchema.describe(
+      'Personal exceptions over the category, and the sections of a "Specjalista Pro"',
+    ),
     permissions: permissionsSchema.describe('Effective: override, else category, else default'),
     version: z.number().int(),
   }),

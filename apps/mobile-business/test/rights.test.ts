@@ -26,7 +26,7 @@ const catalog: PermissionCatalog['permissions'] = [
 
 const senior = {
   id: 'c1',
-  name: 'Starszy barber',
+  name: 'Senior',
   permissions: { viewClientContacts: true },
   memberCount: 1,
   version: 2,

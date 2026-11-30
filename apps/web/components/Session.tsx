@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { AccessLevel } from '@/lib/access';
 import { api, hasAccessToken, refreshSession, setAccessToken } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Location, Me, PermissionCatalog, Role } from '@/lib/types';
@@ -19,6 +20,8 @@ interface SessionValue {
   me: Me;
   orgId: string;
   role: Role;
+  /** Właściciel / Menedżer / Recepcja / Specjalista Pro / Specjalista. */
+  access: AccessLevel;
   permissions: Record<string, boolean>;
   locations: Location[];
   location: Location;
@@ -87,6 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       me,
       orgId: org.id,
       role: perms.me.role,
+      access: perms.me.access,
       permissions: perms.me.permissions,
       locations,
       location,

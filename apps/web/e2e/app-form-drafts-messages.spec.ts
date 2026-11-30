@@ -185,7 +185,7 @@ test('permission drafts restore a category and keep member exceptions separate',
     permissions: [{ key: 'viewClientContacts', default: false }],
     me: { role: 'owner', permissions: {} },
   });
-  const name = 'Starszy barber';
+  const name = 'Senior';
   await page.route(org + '/staff-categories', (route) => {
     if (route.request().method() === 'POST') {
       return route.fulfill({

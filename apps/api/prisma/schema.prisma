@@ -60,6 +60,15 @@ enum MembershipRole {
   @@map("membership_role")
 }
 
+/// Access level of a staff member (owner's decision 28.11.2026); see organizations/permissions.ts.
+enum StaffAccess {
+  specialist
+  specialist_pro
+  reception
+
+  @@map("staff_access")
+}
+
 enum MembershipStatus {
   invited
   active
@@ -324,6 +333,8 @@ model Membership {
   staffCategoryId     String?          @map("staff_category_id") @db.Uuid
   /// Staff role only: personal exceptions, { "<permission>": true | false }.
   permissionOverrides Json             @default("{}") @map("permission_overrides")
+  /// Staff role only: Specjalista / Specjalista Pro / Recepcja.
+  staffAccess         StaffAccess      @default(specialist) @map("staff_access")
   version             Int              @default(1)
   createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -411,7 +422,7 @@ model PushSubscription {
   @@map("push_subscription")
 }
 
-/// A group of staff members with the same permissions ("Senior barber", "Trainee").
+/// A group of staff members with the same permissions ("Senior", "Junior").
 model StaffCategory {
   id             String   @id @default(uuid(7)) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid

@@ -90,7 +90,7 @@ test('the owner invites a specialist by email and phone; they join with a code (
   await page.getByRole('button', { name: 'Dostęp i uprawnienia' }).click();
   await page.getByRole('button', { name: '+ Nowa kategoria' }).click();
   const catSheet = page.getByRole('dialog');
-  const catName = catSheet.getByRole('textbox', { name: /^Nazwa \(np. Starszy barber\)/ });
+  const catName = catSheet.getByRole('textbox', { name: /^Nazwa \(np. Senior, Stażysta\)/ });
   await catName.fill('   ');
   await catSheet.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await expect(catSheet.locator('.field-error')).toHaveText('Uzupełnij to pole.');
@@ -108,19 +108,19 @@ test('the owner invites a specialist by email and phone; they join with a code (
         })
       : route.fallback(),
   );
-  await catName.fill('Starszy barber');
+  await catName.fill('Senior');
   const saveCategory = catSheet.getByRole('button', { name: 'Zapisz', exact: true });
   await saveCategory.click();
   await expect(catSheet.locator('#category-save-error')).toHaveText(
     'Zbyt wiele prób. Odczekaj chwilę.',
   );
   await expect(saveCategory).toHaveAccessibleDescription(/Zbyt wiele prób\. Odczekaj chwilę\.$/);
-  await expect(catName).toHaveValue('Starszy barber');
+  await expect(catName).toHaveValue('Senior');
   await expect(catSheet.locator('.alert')).toHaveCount(0);
   await saveCategory.scrollIntoViewIfNeeded();
   await shot(page, '818-team-category-save-error');
   await page.unroute(categoriesUrl);
-  await catName.fill('Starszy barber 2');
+  await catName.fill('Senior 2');
   await expect(catSheet.locator('#category-save-error')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { can } from '@/lib/access';
 import { useSession } from '@/components/Session';
 import { SalonReply } from '@/components/reviews/SalonReply';
 import { StarFilter } from '@/components/reviews/StarFilter';
@@ -28,7 +29,8 @@ const HOURS = [1, 2, 3, 6, 12, 24, 48, 72];
 export default function ReviewsPage() {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
-  const { orgId, location, role } = useSession();
+  const session = useSession();
+  const { orgId, location, role } = session;
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;
   const manager = role !== 'staff';
   const [list, setList] = useState<SalonReviews | null>(null);
@@ -139,7 +141,9 @@ export default function ReviewsPage() {
         <h1>{t.reviewsCabinet.title}</h1>
       </div>
       <div className="page stack">
-        {manager ? <ReviewSettingsForm base={base} onSaved={() => void load()} /> : null}
+        {can(session, 'manageSettings') ? (
+          <ReviewSettingsForm base={base} onSaved={() => void load()} />
+        ) : null}
         <ErrorBox>{error}</ErrorBox>
         {list === null ? (
           error ? null : (

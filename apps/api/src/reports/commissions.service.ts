@@ -31,7 +31,7 @@ export class CommissionsService {
   ) {}
 
   async list(m: MembershipContext, locationId: string): Promise<StaffCommissionsResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'viewReports');
     return this.view(locationId);
   }
 

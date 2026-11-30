@@ -348,6 +348,8 @@ export class TimeBlocksService {
       await this.access.writable(m, locationId);
       return;
     }
+    // Reception blocks a specialist's time like the rest of their calendar (not the whole salon's).
+    if (m.permissions.frontDesk && staffId !== null) return;
     const own = await this.ownStaffIds(userId, locationId);
     const mayBlockThis = staffId !== null && own.includes(staffId);
     if (!mayBlockThis || !m.permissions.blockOwnTime) throw forbidden();

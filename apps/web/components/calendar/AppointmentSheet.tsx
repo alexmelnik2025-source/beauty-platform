@@ -618,7 +618,7 @@ export function AppointmentSheet({
               {fieldError('moveTime')}
             </label>
           </div>
-          {manager ? (
+          {manager || session.permissions.manageAllAppointments === true ? (
             <label className="field">
               <span>{t.appointment.staff}</span>
               <select

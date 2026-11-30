@@ -258,8 +258,8 @@ export function Calendar() {
     let col =
       cols.find((c) => c.dataset.staffCol === d.staffId && c.dataset.colDate === d.date) ??
       cols[0]!;
-    // Another specialist (owner, manager) or, in one specialist's week, another day.
-    if (manager || mode === 'week') {
+    // Another specialist (owner, manager, reception) or, in one specialist's week, another day.
+    if (manager || session.permissions.manageAllAppointments === true || mode === 'week') {
       col =
         cols.find((c) => {
           const r = c.getBoundingClientRect();

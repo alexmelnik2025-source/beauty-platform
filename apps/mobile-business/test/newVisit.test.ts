@@ -37,12 +37,19 @@ const permissions = (over: Partial<MyRights['permissions']> = {}): MyRights['per
   viewAllAppointments: false,
   manageAllAppointments: false,
   viewOwnEarnings: false,
+  manageShop: false,
+  manageServices: false,
+  manageTeam: false,
+  viewReports: false,
+  manageSettings: false,
+  frontDesk: false,
   ...over,
 });
-const owner: MyRights = { role: 'owner', permissions: permissions() };
-const manager: MyRights = { role: 'manager', permissions: permissions() };
+const owner: MyRights = { role: 'owner', access: 'owner', permissions: permissions() };
+const manager: MyRights = { role: 'manager', access: 'manager', permissions: permissions() };
 const specialist = (over: Partial<MyRights['permissions']> = {}): MyRights => ({
   role: 'staff',
+  access: 'specialist',
   permissions: permissions(over),
 });
 

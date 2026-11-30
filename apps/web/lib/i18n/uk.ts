@@ -1348,6 +1348,22 @@ export const uk: Dict = {
     empty: 'Додайте майстрів, щоб клієнти могли до них записуватися.',
     people: 'Люди з доступом',
     roles: { owner: 'Власник', manager: 'Менеджер', staff: 'Майстер' },
+    /** Owner's decision 28.11.2026: the same names for any salon. */
+    access: {
+      owner: 'Власник',
+      manager: 'Менеджер',
+      reception: 'Ресепшн',
+      specialist_pro: 'Майстер Pro',
+      specialist: 'Майстер',
+    },
+    accessLevel: 'Рівень доступу',
+    accessHint: {
+      reception:
+        'Календар усіх майстрів, записи, клієнти та видача товарів. Без налаштувань, звітів і заробітку.',
+      specialist_pro: 'Свій календар і клієнти та розділи, увімкнені нижче.',
+      specialist: 'Свій календар і свої клієнти.',
+    },
+    sections: 'Розділи',
     permCategory: 'Категорія прав',
     defaultPerms: 'Права за замовчуванням',
     exceptions: 'Винятки для цієї людини',
@@ -1378,7 +1394,7 @@ export const uk: Dict = {
     },
     categories: 'Категорії майстрів',
     addCategory: 'Нова категорія',
-    categoryName: 'Назва (напр. Старший барбер)',
+    categoryName: 'Назва (напр. Senior, Стажист)',
     members: 'людей: {count}',
     permissions: {
       createOwnAppointments: 'Додає свої записи',
@@ -1392,6 +1408,11 @@ export const uk: Dict = {
       viewAllAppointments: 'Бачить записи інших майстрів',
       manageAllAppointments: 'Змінює записи інших майстрів',
       viewOwnEarnings: 'Бачить ціни та свої результати',
+      manageShop: 'Магазин: товари, залишки, поставки',
+      manageServices: 'Послуги та ціни',
+      manageTeam: 'Команда та графік',
+      viewReports: 'Звіти салону',
+      manageSettings: 'Налаштування салону',
     },
   },
   clients: {

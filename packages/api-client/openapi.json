@@ -1570,7 +1570,7 @@
             "bearer": []
           }
         ],
-        "summary": "Staff categories (\"Senior barber\", \"Trainee\") with their permissions",
+        "summary": "Staff categories (\"Senior\", \"Junior\") with their permissions",
         "tags": [
           "team and permissions"
         ]
@@ -1817,7 +1817,7 @@
     },
     "/v1/organizations/{orgId}/members/{membershipId}/permissions": {
       "put": {
-        "description": "Takes effect on the staff member’s next request, without signing in again.",
+        "description": "Access level: specialist, specialist_pro (with the sections switched on in `overrides`) or reception. A manager — for the people of their own locations. Takes effect on the staff member’s next request, without signing in again.",
         "operationId": "PermissionsController_setMemberPermissions",
         "parameters": [
           {
@@ -1840,6 +1840,14 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9007199254740991
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "specialist",
+                      "specialist_pro",
+                      "reception"
+                    ]
                   },
                   "staffCategoryId": {
                     "anyOf": [
@@ -1889,6 +1897,21 @@
                       },
                       "viewOwnEarnings": {
                         "type": "boolean"
+                      },
+                      "manageShop": {
+                        "type": "boolean"
+                      },
+                      "manageServices": {
+                        "type": "boolean"
+                      },
+                      "manageTeam": {
+                        "type": "boolean"
+                      },
+                      "viewReports": {
+                        "type": "boolean"
+                      },
+                      "manageSettings": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -1919,7 +1942,7 @@
             "bearer": []
           }
         ],
-        "summary": "Set a staff member's category and personal exceptions (owner)",
+        "summary": "Set a staff member's access level, category and personal exceptions (owner, manager)",
         "tags": [
           "team and permissions"
         ]
@@ -25265,6 +25288,17 @@
               "staff"
             ]
           },
+          "access": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "manager",
+              "specialist",
+              "specialist_pro",
+              "reception"
+            ],
+            "description": "Owner and manager by role; a staff member: specialist, specialist_pro or reception"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -25317,10 +25351,25 @@
               },
               "viewOwnEarnings": {
                 "type": "boolean"
+              },
+              "manageShop": {
+                "type": "boolean"
+              },
+              "manageServices": {
+                "type": "boolean"
+              },
+              "manageTeam": {
+                "type": "boolean"
+              },
+              "viewReports": {
+                "type": "boolean"
+              },
+              "manageSettings": {
+                "type": "boolean"
               }
             },
             "additionalProperties": false,
-            "description": "Personal exceptions over the category"
+            "description": "Personal exceptions over the category, and the sections of a \"Specjalista Pro\""
           },
           "permissions": {
             "type": "object",
@@ -25357,6 +25406,24 @@
               },
               "viewOwnEarnings": {
                 "type": "boolean"
+              },
+              "manageShop": {
+                "type": "boolean"
+              },
+              "manageServices": {
+                "type": "boolean"
+              },
+              "manageTeam": {
+                "type": "boolean"
+              },
+              "viewReports": {
+                "type": "boolean"
+              },
+              "manageSettings": {
+                "type": "boolean"
+              },
+              "frontDesk": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -25370,7 +25437,13 @@
               "editClientNotes",
               "viewAllAppointments",
               "manageAllAppointments",
-              "viewOwnEarnings"
+              "viewOwnEarnings",
+              "manageShop",
+              "manageServices",
+              "manageTeam",
+              "viewReports",
+              "manageSettings",
+              "frontDesk"
             ],
             "additionalProperties": false,
             "description": "Effective: override, else category, else default"
@@ -25385,6 +25458,7 @@
           "membershipId",
           "user",
           "role",
+          "access",
           "status",
           "locationIds",
           "staffCategoryId",
@@ -25429,6 +25503,17 @@
                 "manager",
                 "staff"
               ]
+            },
+            "access": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "manager",
+                "specialist",
+                "specialist_pro",
+                "reception"
+              ],
+              "description": "Owner and manager by role; a staff member: specialist, specialist_pro or reception"
             },
             "status": {
               "type": "string",
@@ -25482,10 +25567,25 @@
                 },
                 "viewOwnEarnings": {
                   "type": "boolean"
+                },
+                "manageShop": {
+                  "type": "boolean"
+                },
+                "manageServices": {
+                  "type": "boolean"
+                },
+                "manageTeam": {
+                  "type": "boolean"
+                },
+                "viewReports": {
+                  "type": "boolean"
+                },
+                "manageSettings": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false,
-              "description": "Personal exceptions over the category"
+              "description": "Personal exceptions over the category, and the sections of a \"Specjalista Pro\""
             },
             "permissions": {
               "type": "object",
@@ -25522,6 +25622,24 @@
                 },
                 "viewOwnEarnings": {
                   "type": "boolean"
+                },
+                "manageShop": {
+                  "type": "boolean"
+                },
+                "manageServices": {
+                  "type": "boolean"
+                },
+                "manageTeam": {
+                  "type": "boolean"
+                },
+                "viewReports": {
+                  "type": "boolean"
+                },
+                "manageSettings": {
+                  "type": "boolean"
+                },
+                "frontDesk": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -25535,7 +25653,13 @@
                 "editClientNotes",
                 "viewAllAppointments",
                 "manageAllAppointments",
-                "viewOwnEarnings"
+                "viewOwnEarnings",
+                "manageShop",
+                "manageServices",
+                "manageTeam",
+                "viewReports",
+                "manageSettings",
+                "frontDesk"
               ],
               "additionalProperties": false,
               "description": "Effective: override, else category, else default"
@@ -25550,6 +25674,7 @@
             "membershipId",
             "user",
             "role",
+            "access",
             "status",
             "locationIds",
             "staffCategoryId",
@@ -25943,6 +26068,20 @@
               "additionalProperties": false
             }
           },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "manageShop",
+                "manageServices",
+                "manageTeam",
+                "viewReports",
+                "manageSettings"
+              ]
+            },
+            "description": "What a \"Specjalista Pro\" can get, switched on one by one (off by default)"
+          },
           "me": {
             "type": "object",
             "properties": {
@@ -25953,6 +26092,17 @@
                   "manager",
                   "staff"
                 ]
+              },
+              "access": {
+                "type": "string",
+                "enum": [
+                  "owner",
+                  "manager",
+                  "specialist",
+                  "specialist_pro",
+                  "reception"
+                ],
+                "description": "Owner and manager by role; a staff member: specialist, specialist_pro or reception"
               },
               "permissions": {
                 "type": "object",
@@ -25989,6 +26139,24 @@
                   },
                   "viewOwnEarnings": {
                     "type": "boolean"
+                  },
+                  "manageShop": {
+                    "type": "boolean"
+                  },
+                  "manageServices": {
+                    "type": "boolean"
+                  },
+                  "manageTeam": {
+                    "type": "boolean"
+                  },
+                  "viewReports": {
+                    "type": "boolean"
+                  },
+                  "manageSettings": {
+                    "type": "boolean"
+                  },
+                  "frontDesk": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26002,13 +26170,20 @@
                   "editClientNotes",
                   "viewAllAppointments",
                   "manageAllAppointments",
-                  "viewOwnEarnings"
+                  "viewOwnEarnings",
+                  "manageShop",
+                  "manageServices",
+                  "manageTeam",
+                  "viewReports",
+                  "manageSettings",
+                  "frontDesk"
                 ],
                 "additionalProperties": false
               }
             },
             "required": [
               "role",
+              "access",
               "permissions"
             ],
             "additionalProperties": false,
@@ -26017,6 +26192,7 @@
         },
         "required": [
           "permissions",
+          "sections",
           "me"
         ],
         "additionalProperties": false

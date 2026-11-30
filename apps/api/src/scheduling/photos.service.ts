@@ -115,7 +115,7 @@ export class PhotosService {
     locationId: string,
     req: Request,
   ): Promise<PhotoResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageSettings');
     const count = await this.prisma.photo.count({
       where: { locationId, staffId: null, catalogProductId: null },
     });
@@ -147,7 +147,7 @@ export class PhotosService {
     locationId: string,
     photoId: string,
   ): Promise<void> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageSettings');
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.photo.deleteMany({
         where: { id: photoId, locationId, staffId: null, catalogProductId: null },
@@ -165,7 +165,7 @@ export class PhotosService {
     staffId: string,
     req: Request,
   ): Promise<PhotoResponse> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     await this.findStaff(locationId, staffId);
     const { bytes, type } = await readImageBody(req);
     const photo = await this.prisma.$transaction(async (tx) => {
@@ -192,7 +192,7 @@ export class PhotosService {
     locationId: string,
     staffId: string,
   ): Promise<void> {
-    await this.access.writable(m, locationId);
+    await this.access.writable(m, locationId, 'manageTeam');
     await this.findStaff(locationId, staffId);
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.photo.deleteMany({ where: { staffId } });

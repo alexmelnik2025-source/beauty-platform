@@ -256,7 +256,7 @@ export class OrganizationsService {
     locationId: string,
     input: UpdateLocationInput,
   ): Promise<LocationResponse> {
-    await this.access.writable(membership, locationId);
+    await this.access.writable(membership, locationId, 'manageSettings');
 
     const { version, ...fields } = input;
     assertCoordinatePair(fields);
@@ -317,7 +317,7 @@ export class OrganizationsService {
     membership: MembershipContext,
     locationId: string,
   ): Promise<LegalTemplatesResponse> {
-    const location = await this.access.writable(membership, locationId);
+    const location = await this.access.writable(membership, locationId, 'manageSettings');
     const org = await this.prisma.organization.findUniqueOrThrow({
       where: { id: membership.organizationId },
     });

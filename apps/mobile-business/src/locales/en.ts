@@ -1108,10 +1108,10 @@ export const en: Dictionary = {
     changedMeanwhile:
       'Someone else changed this meanwhile — showing the current data. Please try again.',
     categories: 'Specialist categories',
-    categoriesHint: 'E.g. “Senior barber” — the same permissions for several people.',
+    categoriesHint: 'E.g. “Senior” — the same permissions for several people.',
     noCategories: 'No categories.',
     addCategory: '+ New category',
-    categoryName: 'Name (e.g. Senior barber)',
+    categoryName: 'Name (e.g. Senior, Junior)',
     members: 'people: {count}',
     noName: 'Enter the category name.',
     categorySaved: 'Category saved.',

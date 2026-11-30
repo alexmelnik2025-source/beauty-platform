@@ -6,12 +6,16 @@ import type { MembershipContext } from '../common/request-context';
 import type { Membership, Prisma, StaffCategory, User } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  effectivePermissions,
+  accessLevel,
+  membershipPermissions,
+  overrideMapSchema,
   PERMISSION_KEYS,
   PERMISSIONS,
   permissionMapSchema,
   readPermissionMap,
+  SECTION_KEYS,
 } from './permissions';
+import { staffAccessSchema } from './team.responses';
 import type { CategoryResponse, MemberResponse, PermissionCatalogResponse } from './team.responses';
 
 export const createCategorySchema = z.object({
@@ -30,9 +34,14 @@ export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
 
 export const setMemberPermissionsSchema = z.object({
   version: z.number().int().min(1),
+  /** Specjalista / Specjalista Pro / Recepcja; left out = unchanged. */
+  access: staffAccessSchema.optional(),
   staffCategoryId: z.uuid().nullable(),
-  /** Personal exceptions; replaces the whole map. A missing key means "as in the category". */
-  overrides: permissionMapSchema.default({}),
+  /**
+   * Personal exceptions and the sections of a "Specjalista Pro"; replaces the whole map.
+   * A missing key means "as in the category" (a section: off).
+   */
+  overrides: overrideMapSchema.default({}),
 });
 export type SetMemberPermissionsInput = z.infer<typeof setMemberPermissionsSchema>;
 
@@ -77,7 +86,8 @@ export class PermissionsService {
   catalog(m: MembershipContext): PermissionCatalogResponse {
     return {
       permissions: PERMISSION_KEYS.map((key) => ({ key, default: PERMISSIONS[key] })),
-      me: { role: m.role, permissions: m.permissions },
+      sections: SECTION_KEYS,
+      me: { role: m.role, access: m.access, permissions: m.permissions },
     };
   }
 
@@ -194,8 +204,16 @@ export class PermissionsService {
   ): Promise<MemberResponse> {
     const member = await this.prisma.membership.findFirst({
       where: { id: membershipId, organizationId: m.organizationId },
+      include: { locations: { select: { locationId: true } } },
     });
     if (!member) throw notFound('Member');
+    // A manager sets the levels of the people of their own locations (as in the member list).
+    if (
+      m.role === 'manager' &&
+      !member.locations.some((l) => m.locationIds.includes(l.locationId))
+    ) {
+      throw notFound('Member');
+    }
     if (member.role !== 'staff') {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
@@ -209,6 +227,7 @@ export class PermissionsService {
       const result = await tx.membership.updateMany({
         where: { id: membershipId, version: input.version },
         data: {
+          ...(input.access ? { staffAccess: input.access } : {}),
           staffCategoryId: input.staffCategoryId,
           permissionOverrides: input.overrides as Prisma.InputJsonValue,
           version: { increment: 1 },
@@ -216,6 +235,7 @@ export class PermissionsService {
       });
       if (result.count !== 1) throw versionConflict('member');
       await this.record(tx, m, actorUserId, 'membership.permissions_changed', membershipId, {
+        ...(input.access ? { access: input.access } : {}),
         staffCategoryId: input.staffCategoryId,
         overrides: input.overrides,
       });
@@ -261,7 +281,7 @@ function toCategory(row: StaffCategory, memberCount: number): CategoryResponse {
   return {
     id: row.id,
     name: row.name,
-    permissions: readPermissionMap(row.permissions),
+    permissions: readPermissionMap(row.permissions, PERMISSION_KEYS),
     memberCount,
     version: row.version,
   };
@@ -273,15 +293,12 @@ function toMember(row: LoadedMember): MemberResponse {
     membershipId: row.id,
     user: { id: row.user.id, name: row.user.name, email: row.user.email },
     role: row.role,
+    access: accessLevel(row.role, row.staffAccess),
     status: row.status,
     locationIds: row.locations.map((l) => l.locationId),
     staffCategoryId: row.staffCategoryId,
     overrides,
-    permissions: effectivePermissions(
-      row.role,
-      row.staffCategory ? readPermissionMap(row.staffCategory.permissions) : null,
-      overrides,
-    ),
+    permissions: membershipPermissions(row),
     version: row.version,
   };
 }
