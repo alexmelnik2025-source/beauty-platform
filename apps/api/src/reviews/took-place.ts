@@ -25,9 +25,19 @@ export const TOOK_PLACE_WHERE: Prisma.AppointmentWhereInput = {
 
 /**
  * Task 609: reviews shown to clients and counted in public stars — only of visits that still
- * stand. A review written after the visit and followed by "no-show" or a cancellation in the
+ * stand, and never the private ones. A review written after the visit and followed by "no-show" or a cancellation in the
  * salon's calendar stays in the salon's own list, but leaves the public page and the averages.
  */
 export const PUBLIC_REVIEW_WHERE: Prisma.VisitReviewWhereInput = {
   appointment: { status: { in: ['confirmed', 'completed'] } },
+  // «Napisz tylko do salonu» (owner, 28.11.2026): private reviews are never public.
+  private: false,
 };
+
+/**
+ * «Prywatna wiadomość»: only owners and managers see private reviews (and count them in the
+ * cabinet's stars); staff — Specjalista, Specjalista Pro, Recepcja — never do.
+ */
+export function seesPrivateReviews(m: { role: string }): boolean {
+  return m.role === 'owner' || m.role === 'manager';
+}

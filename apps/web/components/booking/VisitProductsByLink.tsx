@@ -104,6 +104,13 @@ export function VisitProductsByLink({
   const errorId = (rowId: string) => `visit-product-${rowId}-error`;
   const errorFor = (rowId: string) => (error?.id === rowId ? error.text : undefined);
   const shown = offer ? data.available.slice(0, OFFER_LIMIT) : data.available;
+  // QA 30.11 (B9): a product already waiting for this visit says so in the list — another piece
+  // may still be put aside, but it does not look like it was never taken.
+  const waiting = new Map<string, number>();
+  for (const r of data.reservations) {
+    if (r.status === 'reserved' && r.productId)
+      waiting.set(r.productId, (waiting.get(r.productId) ?? 0) + r.quantity);
+  }
   // The row may be gone after the refresh (or the list folded): then under the heading.
   const lostError =
     error &&
@@ -212,6 +219,11 @@ export function VisitProductsByLink({
                       {money(p.priceGrosze)}
                       {!p.available ? ` · ${s.unavailable}` : ''}
                     </span>
+                    {waiting.has(p.id) ? (
+                      <span className="small">
+                        ✓ {fill(s.alreadyReserved, { n: String(waiting.get(p.id)) })}
+                      </span>
+                    ) : null}
                   </span>
                   <button
                     type="button"

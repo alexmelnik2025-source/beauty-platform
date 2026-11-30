@@ -11,7 +11,8 @@ import { FieldError } from '../ui';
  * Task Q3 (screen D): "Do wydania klientowi" in the visit card — the products the client put aside
  * for this visit. "Wydaj i dolicz" hands one over: it becomes the usual sale at the visit (task
  * 394), so it shows under "Produkty" and in the till; it needs the visit marked "Przyszedł".
- * "Anuluj rezerwację" frees the pieces. Nothing is shown when nothing was put aside.
+ * "Anuluj rezerwację" frees the pieces once "Anulować rezerwację…?" is confirmed (QA 30.11, B15).
+ * Nothing is shown when nothing was put aside.
  * `onHanded` lets the card reload the sales list.
  */
 export function VisitToHand({
@@ -116,7 +117,11 @@ export function VisitToHand({
                   disabled={busy}
                   aria-label={`${p.toHandCancel} — ${r.name}`}
                   aria-describedby={error?.id === r.id ? `to-hand-${r.id}-error` : undefined}
-                  onClick={() => void run(r.id, 'cancel')}
+                  onClick={() => {
+                    // QA 30.11 (B15): asked first, like removing a product from the list.
+                    if (window.confirm(fill(p.toHandCancelAsk, { name: r.name })))
+                      void run(r.id, 'cancel');
+                  }}
                 >
                   {p.toHandCancel}
                 </button>

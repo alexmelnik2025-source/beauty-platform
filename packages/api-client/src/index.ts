@@ -132,6 +132,8 @@ export type PublicShopList = Schemas['PublicShopList'];
 export type VisitProducts = Schemas['VisitProducts'];
 export type UsedProducts = Schemas['UsedProducts'];
 export type VisitReservations = Schemas['VisitReservations'];
+/** Fix 3: "Mój sklep" → "Zamówienia" (`GET …/shop/reservations`). */
+export type ShopOrders = Schemas['ShopOrders'];
 /** "Zamknij kasę": the cash counted in the till at the end of a day (task 232). */
 export type TillClose = Schemas['TillClose'];
 /** "Bony podarunkowe": gift vouchers sold at the salon's till (task 490). */

@@ -342,6 +342,48 @@ describe('writing a review', () => {
     await review('nope', { rating: 5 }, 404);
   });
 
+  it('«Oceń» in «Historia»: canRate only for visits that can be reviewed and have no review', async () => {
+    const fresh = await book(10);
+    const reviewed = await book(11);
+    const old = await book(12);
+    const noShow = await book(13);
+    const coming = await book(14);
+    await tookPlace(fresh.id, 1);
+    await tookPlace(reviewed.id, 2);
+    await tookPlace(old.id, 31);
+    await tookPlace(noShow.id, 3, 'no_show');
+    const anna = await signIn(ANNA.email);
+    const canRate = async (scope: 'past' | 'upcoming') => {
+      const res = await ctx
+        .http()
+        .get('/v1/client/appointments')
+        .query({ scope })
+        .set(anna)
+        .expect(200);
+      return Object.fromEntries(
+        res.body.items.map((a: { id: string; canRate: boolean }) => [a.id, a.canRate]),
+      );
+    };
+    // The salon does not collect reviews: nothing to rate.
+    expect(Object.values(await canRate('past'))).toEqual([false, false, false, false]);
+
+    await switchOn();
+    await review(reviewed.token, { rating: 5 });
+    expect(await canRate('past')).toEqual({
+      [fresh.id]: true,
+      [reviewed.id]: false,
+      [old.id]: false,
+      [noShow.id]: false,
+    });
+    expect(await canRate('upcoming')).toEqual({ [coming.id]: false });
+    // The visit card says the same; once reviewed, the button goes.
+    const card = await ctx.http().get(`/v1/client/appointments/${fresh.id}`).set(anna).expect(200);
+    expect(card.body.canRate).toBe(true);
+    await review(fresh.token, { rating: 4 });
+    const after = await ctx.http().get(`/v1/client/appointments/${fresh.id}`).set(anna).expect(200);
+    expect(after.body.canRate).toBe(false);
+  });
+
   it('in the client app: only my own visits', async () => {
     await switchOn();
     const mine = await book(10);
@@ -732,6 +774,137 @@ describe('showing reviews', () => {
       .set(owner.auth)
       .expect(200);
     expect(other.body).toMatchObject({ count: 0, items: [] });
+  });
+});
+
+describe('«Napisz tylko do salonu» — a private review (owner, 28.11.2026)', () => {
+  /** A member of the salon with this role and staff access level. */
+  async function member(
+    email: string,
+    role: 'manager' | 'staff',
+    staffAccess: 'specialist' | 'specialist_pro' | 'reception' = 'specialist',
+  ) {
+    const user = await signUp(ctx, email);
+    await ctx.prisma.membership.create({
+      data: {
+        userId: user.userId,
+        organizationId: orgId,
+        role,
+        staffAccess,
+        locations: { create: [{ locationId }] },
+      },
+    });
+    return user;
+  }
+
+  it('only owners and managers see it; never on the salon page or in the public stars', async () => {
+    await switchOn();
+    const shared = await book(10, kasiaId);
+    const secret = await book(11, kasiaId, BOB);
+    await tookPlace(shared.id, 1);
+    await tookPlace(secret.id, 2);
+    await review(shared.token, { rating: 5, text: 'Super' });
+    // «Udostępnij wszystkim» is the default: no flag in the answer.
+    const own = await ctx.http().get(`/v1/public/appointments/${shared.token}/review`);
+    expect(own.body.review).not.toHaveProperty('private');
+
+    const written = await review(secret.token, {
+      rating: 1,
+      text: 'Za długo czekałem',
+      private: true,
+    });
+    expect(written.body.review).toMatchObject({ rating: 1, private: true });
+    // Changing the stars without the flag keeps it private.
+    const changed = await review(secret.token, { rating: 2, text: 'Za długo czekałem' });
+    expect(changed.body.review).toMatchObject({ rating: 2, private: true });
+
+    // The salon page, the specialists' stars, the directory: as if there were one review.
+    const page = await ctx.http().get(`/v1/public/locations/${slug}/reviews`).expect(200);
+    expect(page.body).toMatchObject({ count: 1, average: 5, stars: [0, 0, 0, 0, 1] });
+    expect(page.body.staff).toEqual([
+      { staffId: kasiaId, displayName: 'Kasia', count: 1, average: 5 },
+    ]);
+    expect(JSON.stringify(page.body)).not.toContain('Za długo');
+    const salon = await ctx.http().get(`/v1/public/locations/${slug}`).expect(200);
+    expect(salon.body.staff.find((s: { id: string }) => s.id === kasiaId)).toMatchObject({
+      rating: 5,
+      reviewCount: 1,
+    });
+    const directory = await ctx.http().get('/v1/public/locations').expect(200);
+    expect(directory.body.items.find((s: { slug: string }) => s.slug === slug)).toMatchObject({
+      rating: 5,
+      reviewCount: 1,
+    });
+
+    // The owner and a manager: both reviews, the private one marked.
+    const manager = await member('manager@example.com', 'manager');
+    for (const who of [owner, manager]) {
+      const list = await ctx.http().get(`${base}/reviews`).set(who.auth).expect(200);
+      expect(list.body).toMatchObject({ count: 2, average: 3.5 });
+      expect(list.body.items).toEqual([
+        expect.objectContaining({ rating: 2, text: 'Za długo czekałem', private: true }),
+        expect.not.objectContaining({ private: expect.anything() }),
+      ]);
+    }
+
+    // Reception, Specjalista Pro and the specialist of the visit (Kasia): never.
+    const reception = await member('reception@example.com', 'staff', 'reception');
+    const pro = await member('pro@example.com', 'staff', 'specialist_pro');
+    const kasia = await member('kasia@example.com', 'staff', 'specialist');
+    for (const who of [reception, pro, kasia]) {
+      // Kasia's visits: the Pro and the plain specialist see them as Kasia.
+      if (who !== reception) {
+        await ctx.prisma.staffMember.update({
+          where: { id: kasiaId },
+          data: { userId: who.userId },
+        });
+      }
+      const list = await ctx.http().get(`${base}/reviews`).set(who.auth).expect(200);
+      expect(list.body).toMatchObject({ count: 1, average: 5, stars: [0, 0, 0, 0, 1] });
+      expect(list.body.staff).toEqual([
+        { staffId: kasiaId, displayName: 'Kasia', count: 1, average: 5 },
+      ]);
+      expect(JSON.stringify(list.body)).not.toContain('Za długo');
+      const onlyBad = await ctx
+        .http()
+        .get(`${base}/reviews`)
+        .query({ rating: 2 })
+        .set(who.auth)
+        .expect(200);
+      expect(onlyBad.body.items).toEqual([]);
+    }
+
+    // «Udostępnij wszystkim» again: public like any other.
+    const opened = await review(secret.token, { rating: 2, private: false });
+    expect(opened.body.review).not.toHaveProperty('private');
+    const after = await ctx.http().get(`/v1/public/locations/${slug}/reviews`).expect(200);
+    expect(after.body).toMatchObject({ count: 2, average: 3.5 });
+  });
+
+  it('the client app writes it too; the flag must be true or false', async () => {
+    await switchOn();
+    const mine = await book(10);
+    await tookPlace(mine.id, 1);
+    const anna = await signIn(ANNA.email);
+    const put = await ctx
+      .http()
+      .put(`/v1/client/appointments/${mine.id}/review`)
+      .set(anna)
+      .send({ rating: 4, text: 'Tylko dla was', private: true })
+      .expect(200);
+    expect(put.body.review).toMatchObject({ rating: 4, private: true });
+    const got = await ctx
+      .http()
+      .get(`/v1/client/appointments/${mine.id}/review`)
+      .set(anna)
+      .expect(200);
+    expect(got.body.review).toMatchObject({ private: true });
+    expectError(
+      (await review(mine.token, { rating: 4, private: 'yes' }, 400)).body,
+      'VALIDATION_ERROR',
+    );
+    const page = await ctx.http().get(`/v1/public/locations/${slug}/reviews`).expect(200);
+    expect(page.body).toMatchObject({ count: 0, items: [] });
   });
 });
 

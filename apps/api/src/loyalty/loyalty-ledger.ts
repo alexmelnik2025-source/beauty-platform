@@ -62,6 +62,17 @@ export const notEnough = (): AppException =>
 
 type RedeemProgram = Pick<LoyaltyProgram, 'id' | 'mode'>;
 
+/**
+ * Owner's rule (30.11.2026): stamps and points are earned only for a visit booked in the client
+ * app (`Appointment.channel` "app"). The booking page, even signed in, a QR code, the salon's
+ * own site, the catalogue, a phone call or a visit the salon wrote down earn nothing.
+ */
+export const EARNING_CHANNEL = 'app';
+
+export function earnsLoyalty(channel: string | null | undefined): boolean {
+  return channel === EARNING_CHANNEL;
+}
+
 export interface PaidVisit {
   id: string;
   organizationId: string;
@@ -78,13 +89,21 @@ export interface PaidVisit {
  */
 @Injectable()
 export class LoyaltyLedger {
-  /** Stamps or points for a visit just marked as paid. Returns what was earned (0 = nothing). */
+  /**
+   * Stamps or points for a visit just marked as paid. Returns what was earned (0 = nothing,
+   * also for every visit not booked in the client app — see EARNING_CHANNEL).
+   */
   async earnForVisit(
     tx: Prisma.TransactionClient,
     visit: PaidVisit,
     actorUserId: string,
   ): Promise<number> {
     if (!visit.customerId) return 0;
+    const booked = await tx.appointment.findUnique({
+      where: { id: visit.id },
+      select: { channel: true },
+    });
+    if (!earnsLoyalty(booked?.channel)) return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.organizationId },
       include: { earnRules: { where: { serviceId: visit.serviceId } }, bonusRules: true },

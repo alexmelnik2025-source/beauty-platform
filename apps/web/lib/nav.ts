@@ -89,10 +89,12 @@ export function navItems(t: Dict, locale: string, session: AccessSession): NavIt
   return visible.map((i) => (i.shelf === 'shop' ? { ...i, tabs: shopTabs } : i));
 }
 
-/** «Mój sklep»: what clients see, the stock, and the shop's settings (Base, file, days kept). */
+/** «Mój sklep»: what clients see, the stock, the orders to hand over, the shop's settings. */
 const shopPages = (t: Dict): [string, string][] => [
   ['shop', t.nav.products],
   ['shop/stock', t.nav.stock],
+  // Fix 3 (owner 28.11.2026): the orders to hand over, from every visit.
+  ['shop/orders', t.shopOrders.title],
   ['shop/settings', t.nav.shopSettings],
 ];
 

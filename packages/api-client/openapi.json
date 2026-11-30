@@ -5124,7 +5124,7 @@
     },
     "/v1/public/holds/{holdId}/confirm": {
       "post": {
-        "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true.",
+        "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before.",
         "operationId": "PublicBookingController_confirm",
         "parameters": [
           {
@@ -11728,6 +11728,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "private": {
+                    "description": "«Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review)",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -12571,7 +12575,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/reviews": {
       "get": {
-        "description": "With the client’s name. Staff without “all appointments” see only reviews of their own visits.",
+        "description": "With the client’s name. Staff without “all appointments” see only reviews of their own visits. Private reviews («Prywatna wiadomość», `private: true`) are listed and counted for owners and managers only.",
         "operationId": "ReviewsController_list",
         "parameters": [
           {
@@ -12966,6 +12970,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "private": {
+                    "description": "«Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review)",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -14719,6 +14727,55 @@
           }
         ],
         "summary": "The salon takes a waiting product back",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/reservations": {
+      "get": {
+        "description": "open — still waiting (on a confirmed or \"came\" visit); done — handed, cancelled or expired in the last 30 days. Rows of the visits the caller may see, as in \"Do wydania klientowi\"; the client's phone only with \"viewClientContacts\".",
+        "operationId": "ShopOrdersController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "open",
+                "done"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Zamówienia\": products put aside or ordered for visits at this location",
         "tags": [
           "shop"
         ]
@@ -18551,12 +18608,17 @@
           "signedIn": {
             "type": "boolean",
             "description": "True when the client was also signed in to \"My visits\""
+          },
+          "accountCreated": {
+            "type": "boolean",
+            "description": "True when that sign-in made the account (\"Masz teraz konto\"); false for an email that already had one, or without a sign-in"
           }
         },
         "required": [
           "appointment",
           "manageToken",
-          "signedIn"
+          "signedIn",
+          "accountCreated"
         ],
         "additionalProperties": false
       },
@@ -19610,6 +19672,10 @@
               "additionalProperties": false
             },
             "description": "Loyalty coupons used on this visit"
+          },
+          "canRate": {
+            "type": "boolean",
+            "description": "«Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet"
           }
         },
         "required": [
@@ -19632,7 +19698,8 @@
           "canChangeWishes",
           "bookAgain",
           "discountGrosze",
-          "coupons"
+          "coupons",
+          "canRate"
         ],
         "additionalProperties": false
       },
@@ -19896,6 +19963,10 @@
                     "additionalProperties": false
                   },
                   "description": "Loyalty coupons used on this visit"
+                },
+                "canRate": {
+                  "type": "boolean",
+                  "description": "«Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet"
                 }
               },
               "required": [
@@ -19918,7 +19989,8 @@
                 "canChangeWishes",
                 "bookAgain",
                 "discountGrosze",
-                "coupons"
+                "coupons",
+                "canRate"
               ],
               "additionalProperties": false
             }
@@ -26461,11 +26533,35 @@
               "additionalProperties": false
             },
             "description": "Task 461: pieces sold at the visits of the last 30 days, by product (for \"Starczy na ~N dni\"); products without sales are left out"
+          },
+          "reserved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Pieces waiting for clients"
+                }
+              },
+              "required": [
+                "productId",
+                "quantity"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Pieces clients put aside for visits that still count (confirmed or came), by product — the same pieces the reservations keep from others; products with none are left out"
           }
         },
         "required": [
           "products",
-          "sold30Days"
+          "sold30Days",
+          "reserved"
         ],
         "additionalProperties": false
       },
@@ -26978,6 +27074,10 @@
               ]
             },
             "description": "Where the booking code can be sent: always email; sms when a gateway is connected"
+          },
+          "loyaltyEnabled": {
+            "description": "The salon’s loyalty program is on: visits booked in the client app earn stamps or points (owner’s rule 30.11.2026). Always sent; optional only for older clients",
+            "type": "boolean"
           },
           "categories": {
             "type": "array",
@@ -30120,6 +30220,13 @@
             "description": "null after the client was anonymised",
             "type": "string"
           },
+          "private": {
+            "description": "«Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
           "reply": {
             "nullable": true,
             "description": "The salon’s public answer; null without one",
@@ -30289,6 +30396,13 @@
                   "nullable": true,
                   "description": "null after the client was anonymised",
                   "type": "string"
+                },
+                "private": {
+                  "description": "«Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
                 },
                 "reply": {
                   "nullable": true,
@@ -30976,6 +31090,157 @@
           "format",
           "unreadable",
           "products"
+        ],
+        "additionalProperties": false
+      },
+      "ShopOrders": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "appointmentId": {
+                  "type": "string"
+                },
+                "visitStart": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "visitDate": {
+                  "type": "string",
+                  "description": "YYYY-MM-DD in the salon’s time"
+                },
+                "visitTime": {
+                  "type": "string",
+                  "description": "HH:mm in the salon’s time"
+                },
+                "visitStatus": {
+                  "type": "string",
+                  "enum": [
+                    "held",
+                    "confirmed",
+                    "cancelled",
+                    "expired",
+                    "completed",
+                    "no_show"
+                  ]
+                },
+                "clientName": {
+                  "nullable": true,
+                  "description": "null = a visit without a client card",
+                  "type": "string"
+                },
+                "clientPhone": {
+                  "nullable": true,
+                  "description": "Only with the \"viewClientContacts\" permission; null otherwise",
+                  "type": "string"
+                },
+                "staffName": {
+                  "type": "string"
+                },
+                "productId": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name at the time it was put aside"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unitPriceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Price of one at the time it was put aside, in hundredths of the salon currency"
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "quantity × price, in hundredths of the salon currency"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "reserved",
+                    "handed",
+                    "cancelled",
+                    "expired"
+                  ]
+                },
+                "afterVisitPickup": {
+                  "type": "boolean",
+                  "description": "Ordered after the visit, to pick up and pay at the salon (not for a visit)"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "canHandOver": {
+                  "type": "boolean",
+                  "description": "\"Wydaj i dolicz\" would be accepted now: waiting, the visit marked \"came\", the caller may change it"
+                },
+                "canCancel": {
+                  "type": "boolean",
+                  "description": "\"Anuluj rezerwację\": waiting and the caller may change the visit"
+                }
+              },
+              "required": [
+                "id",
+                "appointmentId",
+                "visitStart",
+                "visitDate",
+                "visitTime",
+                "visitStatus",
+                "clientName",
+                "clientPhone",
+                "staffName",
+                "productId",
+                "name",
+                "quantity",
+                "unitPriceGrosze",
+                "totalGrosze",
+                "status",
+                "afterVisitPickup",
+                "createdAt",
+                "updatedAt",
+                "canHandOver",
+                "canCancel"
+              ],
+              "additionalProperties": false
+            },
+            "description": "open: waiting on a confirmed or \"came\" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200)"
+          },
+          "openCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many are waiting (the \"Do wydania\" tab)"
+          }
+        },
+        "required": [
+          "currency",
+          "orders",
+          "openCount"
         ],
         "additionalProperties": false
       },
@@ -33127,6 +33392,13 @@
               "text": {
                 "nullable": true,
                 "type": "string"
+              },
+              "private": {
+                "description": "«Napisz tylko do salonu»: true when only the salon’s owner and managers see it; left out for a shared review",
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
               },
               "reply": {
                 "nullable": true,

@@ -336,6 +336,14 @@ export const tr: Dict = {
     allStars: 'Tüm puanlar',
     more: 'Daha fazla göster',
     salonReply: 'Salonun yanıtı',
+    /** «Napisz tylko do salonu» (owner, 28.11.2026): who sees the review. */
+    shareWho: 'Kim görecek?',
+    shareAll: 'Herkesle paylaş',
+    shareSalon: 'Sadece salona yaz',
+    shareSalonHint:
+      'Bu mesajı yalnızca salon sahibi ve yöneticisi görecek. Hizmetimizi iyileştirmemize yardımcı olacak.',
+    /** A private review — under the client's own review and in the cabinet «Opinie». */
+    privateMark: 'Özel mesaj',
   },
   visits: {
     /** Task 416. */
@@ -367,6 +375,9 @@ export const tr: Dict = {
     emptyUpcoming: 'Yaklaşan randevunuz yok.',
     emptyPast: 'Geçmiş randevularınız burada görünecek.',
     bookAgain: 'Tekrar randevu al',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Değerlendir',
+    rateLabel: 'Randevuyu değerlendir: {service}, {date}',
     mySpecialists: 'Uzmanlarınız',
     bookWith: '{staff} ile randevu al',
     visitsCount: 'ziyaret: {n}',
@@ -407,6 +418,7 @@ export const tr: Dict = {
     add: '+ Bu ziyarete ürün ekle',
     addTitle: 'Salon ürünleri',
     reserve: 'Ziyarette teslim alacağım',
+    alreadyReserved: 'Sizi zaten bekliyor: {n} adet',
     unavailable: 'şu anda stokta yok',
     pickup: 'Ürün sizi salonda bekliyor. Ziyarette ödersiniz — çevrimiçi ödeme yok.',
     offerTitle: 'Ziyaretinize bir şey eklemek ister misiniz?',
@@ -476,6 +488,8 @@ export const tr: Dict = {
     tierTop: 'Bu salondaki en yüksek seviye',
     empty:
       'Henüz bonus yok. Gittiğiniz salonun bir sadakat programı varsa damgalarınız ve puanlarınız burada görünür.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnly: 'Damga ve puanlar, uygulamadan rezerve edilen ziyaretler için kazanılır.',
     book: 'Randevu al',
     programOff: 'Salon programı kapattı — kuponlarınız hâlâ geçerli.',
     readyStamps:
@@ -562,7 +576,10 @@ export const tr: Dict = {
   /** Task Q2: the "Install the app" row on a salon's booking page and "Finish your booking" in "My visits". */
   installBanner: {
     title: 'Uygulamayı yükle',
-    lead: 'Randevular ve hatırlatmalar elinizin altında — şifresiz.',
+    /** Owner's rule 30.11.2026: why the app — bonuses only while the salon's program is on. */
+    lead: 'Uygulamadan rezervasyon yapın (rezervasyon geçmişi, hızlı yeniden rezervasyon ve daha fazlası)',
+    leadLoyalty:
+      'Uygulamada puan toplayın (ziyaret bonusları, rezervasyon geçmişi ve daha fazlası)',
     install: 'Yükle',
     get: 'İndir',
     close: 'Kapat',

@@ -129,6 +129,31 @@ export const pl = {
     verifying: 'Potwierdzamy adres…',
     verified: 'Adres potwierdzony. Możesz się zalogować.',
     verifyFailed: 'Link jest nieważny lub już użyty.',
+    /** B1/B2 (QA 30.11.2026): password reset and signing in with a code from the e-mail. */
+    forgotLink: 'Nie pamiętasz hasła?',
+    forgotTitle: 'Reset hasła',
+    forgotLead: 'Podaj e-mail konta. Wyślemy link do ustawienia nowego hasła.',
+    forgotSend: 'Wyślij link',
+    forgotSent:
+      'Jeśli istnieje konto z adresem {email}, wysłaliśmy na niego link do ustawienia nowego hasła. Link jest ważny 1 godzinę.',
+    backToLogin: 'Wróć do logowania',
+    resetTitle: 'Nowe hasło',
+    newPassword: 'Nowe hasło',
+    repeatPassword: 'Powtórz hasło',
+    passwordsDiffer: 'Hasła się różnią.',
+    resetSave: 'Ustaw hasło',
+    resetDone: 'Hasło zmienione. Zaloguj się nowym hasłem.',
+    resetInvalid: 'Link jest nieważny lub już użyty. Poproś o nowy.',
+    requestNewLink: 'Wyślij nowy link',
+    codeSignIn: 'Zaloguj się kodem z e-maila',
+    codeLead: 'Wyślemy jednorazowy kod na Twój e-mail. Hasło nie jest potrzebne.',
+    sendCode: 'Wyślij kod',
+    codeSent:
+      'Jeśli ten adres ma dostęp do panelu, wysłaliśmy na {email} kod. Jest ważny 10 minut.',
+    code: 'Kod z e-maila',
+    resendCode: 'Wyślij kod ponownie',
+    codeTooMany: 'Zbyt wiele błędnych kodów. Wyślij nowy.',
+    usePassword: 'Zaloguj się hasłem',
   },
   onboarding: {
     title: 'Twój salon',
@@ -269,7 +294,8 @@ export const pl = {
     tillUnclosedOpen: 'Pokaż ten dzień',
     tillOwn: 'tylko Twoje wizyty',
     tillUnpaid: 'przyszli, nieopłacone: {n}',
-    tillLabel: 'Kasa dnia — opłacone wizyty tego dnia według sposobu płatności',
+    tillLabel:
+      'Kasa dnia — pieniądze tego dnia (wizyty z produktami, sprzedane bony) według sposobu płatności, jak w „Zamknij kasę”',
     clientsNow: 'Klienci widzą teraz',
     clientsNowToday: 'dziś dla klientów: {hours}',
     clientsNowClosedToday: 'dziś dla klientów: nieczynne',
@@ -355,7 +381,8 @@ export const pl = {
     markPaid: 'Opłacono',
     unmarkPaid: 'Cofnij opłatę (zwrot)',
     paid: 'Opłacono',
-    paidHint: 'Za opłaconą wizytę klient dostaje pieczątki lub punkty programu lojalnościowego.',
+    paidHint:
+      'Za opłaconą wizytę klient dostaje pieczątki lub punkty programu lojalnościowego — jeśli zarezerwował ją w aplikacji.',
     paymentMethod: 'Sposób płatności',
     paymentMethodHint: 'Jak klient zapłacił — do raportu i rozliczenia kasy. Można pominąć.',
     tip: 'Napiwek',
@@ -651,6 +678,14 @@ export const pl = {
     allStars: 'Wszystkie oceny',
     more: 'Pokaż więcej',
     salonReply: 'Odpowiedź salonu',
+    /** «Napisz tylko do salonu» (owner, 28.11.2026): who sees the review. */
+    shareWho: 'Kto zobaczy opinię?',
+    shareAll: 'Udostępnij wszystkim',
+    shareSalon: 'Napisz tylko do salonu',
+    shareSalonHint:
+      'Tę wiadomość zobaczy tylko właściciel i menedżer salonu. Pomoże nam poprawić obsługę.',
+    /** A private review — under the client's own review and in the cabinet «Opinie». */
+    privateMark: 'Prywatna wiadomość',
   },
   reviewsCabinet: {
     title: 'Opinie klientów',
@@ -708,6 +743,9 @@ export const pl = {
     emptyUpcoming: 'Nie masz zaplanowanych wizyt.',
     emptyPast: 'Tu pojawią się Twoje wcześniejsze wizyty.',
     bookAgain: 'Umów ponownie',
+    /** «Oceń» in «Historia»: opens the review form of a visit without a review. */
+    rate: 'Oceń',
+    rateLabel: 'Oceń wizytę: {service}, {date}',
     mySpecialists: 'Twoi specjaliści',
     bookWith: 'Umów u: {staff}',
     visitsCount: 'wizyty: {n}',
@@ -748,6 +786,7 @@ export const pl = {
     add: '+ Dodaj produkt do tej wizyty',
     addTitle: 'Produkty salonu',
     reserve: 'Odbiorę przy wizycie',
+    alreadyReserved: 'Już czeka na Ciebie: {n} szt.',
     unavailable: 'chwilowo niedostępny',
     pickup: 'Produkt czeka na Ciebie w salonie. Płacisz przy wizycie — bez płatności online.',
     offerTitle: 'Dodać coś do wizyty?',
@@ -818,6 +857,8 @@ export const pl = {
     tierTop: 'To najwyższy poziom w tym salonie',
     empty:
       'Na razie nie masz bonusów. Gdy salon, w którym bywasz, prowadzi program lojalnościowy, Twoje pieczątki i punkty pojawią się tutaj.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnly: 'Pieczątki i punkty dostajesz za wizyty zarezerwowane w aplikacji.',
     book: 'Umów się',
     programOff: 'Salon wyłączył program — Twoje kupony nadal są ważne.',
     readyStamps: 'Możesz już odebrać „{reward}” — albo zbierać dalej na większą nagrodę.',
@@ -986,7 +1027,9 @@ export const pl = {
   /** Task Q2: the "Install the app" row on a salon's booking page and "Finish your booking" in "My visits". */
   installBanner: {
     title: 'Zainstaluj aplikację',
-    lead: 'Wizyty i przypomnienia pod ręką — bez hasła.',
+    /** Owner's rule 30.11.2026: why the app — bonuses only while the salon's program is on. */
+    lead: 'Rezerwuj w aplikacji (historia rezerwacji, szybka ponowna rezerwacja i więcej)',
+    leadLoyalty: 'Zbieraj punkty w aplikacji (bonusy za wizyty, historia rezerwacji i więcej)',
     install: 'Zainstaluj',
     get: 'Pobierz',
     close: 'Zamknij',
@@ -1031,10 +1074,13 @@ export const pl = {
     hint: 'Produkty, które klienci widzą na stronie salonu i mogą odebrać przy wizycie. Ceny i stan magazynu zmieniasz w „Mój sklep” → „Magazyn”.',
     pickupOnly: 'Na start klient odbiera i płaci w salonie — bez płatności online i bez wysyłki.',
     summary: 'Pokazane klientom: {shown} z {all} produktów.',
-    empty: 'Nie ma jeszcze produktów. Dodaj pierwszy poniżej lub w „Mój sklep” → „Magazyn”.',
+    empty:
+      'Nie ma jeszcze produktów. Dodaj pierwszy przyciskiem „+ Dodaj produkt” u góry lub w „Mój sklep” → „Magazyn”.',
     pieces: '{n} szt.',
     inSalonShop: 'Pokaż klientom na stronie salonu',
     inMarketplace: 'Sprzedawaj też w Sklepie (wszyscy klienci aplikacji)',
+    marketTabHint:
+      'Zakładka „Sklep” w aplikacji klienta pokazuje tylko produkty z „Sprzedawaj też w Sklepie”.',
     marketNeedsSalonShop: 'Żeby sprzedawać w Sklepie, najpierw pokaż produkt na stronie salonu.',
     marketNeedsCard:
       'Żeby sprzedawać w Sklepie, wybierz kartę produktu z katalogu — ta sama karta dla każdego salonu, który go sprzedaje.',
@@ -1676,6 +1722,8 @@ export const pl = {
     bonusNone: 'Brak zasad — każda wizyta daje zwykłą liczbę pieczątek lub punktów.',
     bonusNothingExtra: 'Ustaw mnożnik powyżej 1 lub dodatkowe punkty.',
     lead: 'Ty ustalasz zasady: za co klient dostaje pieczątki lub punkty i na jakie nagrody może je wymienić. Zniżki z programu pokrywa salon.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnlyHint: 'Punkty i pieczątki zbierają tylko klienci, którzy rezerwują w aplikacji.',
     settings: 'Ustawienia programu',
     enabled: 'Program włączony',
     enabledHint: 'Klienci zbierają pieczątki lub punkty za opłacone wizyty.',
@@ -1844,6 +1892,7 @@ export const pl = {
     wrongBarcode: 'Od 3 do 32 znaków: cyfry, litery i „-”.',
     moreFields: 'Więcej ▸',
     stockLeft: 'zostało {n} szt.',
+    stockHeld: 'odłożone dla klientów: {n}',
     sold30: 'Sprzedano w 30 dni: {n} szt.',
     lastsDays: 'starczy na ~{days} dni',
     stockNone: 'Brak w magazynie',
@@ -1891,6 +1940,7 @@ export const pl = {
     toHandTotal: 'Razem: {amount} — płatność przy wizycie',
     toHandGive: 'Wydaj i dolicz',
     toHandCancel: 'Anuluj rezerwację',
+    toHandCancelAsk: 'Anulować rezerwację „{name}”? Produkt przestanie czekać na klienta.',
     toHandAfterCame: 'Wydasz po oznaczeniu wizyty „Przyszedł”.',
     toHandHanded: 'Wydano',
     searchClear: 'Wyczyść',
@@ -2167,6 +2217,27 @@ export const pl = {
     paymentsUnknown: 'Nie podano',
     paymentsHint:
       'Opłacone wizyty według sposobu płatności zaznaczonego przy „Opłacono”. „Nie podano” — wizyty bez zaznaczonego sposobu.',
+  },
+  /** Fix 3 (28.11.2026): "Mój sklep" → "Zamówienia" — what waits for clients at the salon. */
+  shopOrders: {
+    title: 'Zamówienia',
+    tabOpen: 'Do wydania',
+    tabDone: 'Wydane i anulowane',
+    emptyOpen: 'Nic nie czeka na wydanie.',
+    emptyDone: 'W ostatnich 30 dniach nic nie wydano ani nie anulowano.',
+    handOver: 'Wydaj i dolicz',
+    cancel: 'Anuluj rezerwację',
+    openVisit: 'Otwórz wizytę',
+    visit: '{date}, {time} · {staff}',
+    noClient: 'Bez klienta',
+    pickup: 'Zamówione po wizycie',
+    reserved: 'Czeka',
+    handed: 'Wydano',
+    cancelled: 'Anulowano',
+    expired: 'Nie odebrano',
+    headerLink: 'Zamówienia do wydania: {count} ›',
+    headerLinkNone: 'Zamówienia ›',
+    back: '← Mój sklep',
   },
   shopIntegrations: {
     title: 'Integracje',

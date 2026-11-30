@@ -526,6 +526,8 @@ describe('client app: signed in right after booking online', () => {
   it('signIn=true sets the client session cookie; the new visit is already in "My visits"', async () => {
     const res = await bookOnline(first, at(day, 10), ANNA, true);
     expect(res.body.signedIn).toBe(true);
+    // QA 30.11 (B11): the booking made Anna's account ("Masz teraz konto").
+    expect(res.body.accountCreated).toBe(true);
     expect(res.body.manageToken).toEqual(expect.any(String));
     const cookie = String(res.headers['set-cookie']);
     // The session token is never in the body.
@@ -557,6 +559,7 @@ describe('client app: signed in right after booking online', () => {
   it('without signIn nothing changes: no cookie, no session', async () => {
     const res = await bookOnline(first, at(day, 10));
     expect(res.body.signedIn).toBe(false);
+    expect(res.body.accountCreated).toBe(false);
     expect(res.headers['set-cookie']).toBeUndefined();
     expect(await ctx.prisma.clientSession.count()).toBe(0);
     expect(await ctx.prisma.person.count()).toBe(0);
@@ -572,6 +575,10 @@ describe('client app: signed in right after booking online', () => {
       .set('Cookie', pair)
       .expect(200);
     expect(list.body.items).toHaveLength(2);
+    expect(await ctx.prisma.person.count()).toBe(1);
+    // QA 30.11 (B11): the account was there already — not "new" again.
+    const again = await bookOnline(first, at(day, 14), ANNA, true);
+    expect(again.body).toMatchObject({ signedIn: true, accountCreated: false });
     expect(await ctx.prisma.person.count()).toBe(1);
   });
 
@@ -672,6 +679,7 @@ describe('client app: a signed-in client books without a code (task 180e)', () =
     expect(res.body).toMatchObject({
       appointment: { status: 'confirmed', time: '10:00' },
       signedIn: true,
+      accountCreated: false,
     });
     expect(res.body.manageToken).toEqual(expect.any(String));
     const visit = await ctx.prisma.appointment.findUniqueOrThrow({

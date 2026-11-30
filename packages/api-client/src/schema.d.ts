@@ -1136,7 +1136,7 @@ export interface paths {
         put?: never;
         /**
          * 3. Confirm with the code — the appointment is booked
-         * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true.
+         * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before.
          */
         post: operations["PublicBookingController_confirm"];
         delete?: never;
@@ -3214,7 +3214,7 @@ export interface paths {
         };
         /**
          * Reviews of the location, newest first (20 per page)
-         * @description With the client’s name. Staff without “all appointments” see only reviews of their own visits.
+         * @description With the client’s name. Staff without “all appointments” see only reviews of their own visits. Private reviews («Prywatna wiadomość», `private: true`) are listed and counted for owners and managers only.
          */
         get: operations["ReviewsController_list"];
         put?: never;
@@ -3817,6 +3817,26 @@ export interface paths {
          * @description Task Q3 (part 4). Whoever may change the visit. Not waiting → 409 NOT_RESERVED.
          */
         post: operations["VisitReservationsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Zamówienia": products put aside or ordered for visits at this location
+         * @description open — still waiting (on a confirmed or "came" visit); done — handed, cancelled or expired in the last 30 days. Rows of the visits the caller may see, as in "Do wydania klientowi"; the client's phone only with "viewClientContacts".
+         */
+        get: operations["ShopOrdersController_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4938,6 +4958,8 @@ export interface components {
             manageToken: string;
             /** @description True when the client was also signed in to "My visits" */
             signedIn: boolean;
+            /** @description True when that sign-in made the account ("Masz teraz konto"); false for an email that already had one, or without a sign-in */
+            accountCreated: boolean;
         };
         Calendar: {
             location: {
@@ -5207,6 +5229,8 @@ export interface components {
                 name: string;
                 discountGrosze: number;
             }[];
+            /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
+            canRate: boolean;
         };
         ClientAppointmentList: {
             items: {
@@ -5279,6 +5303,8 @@ export interface components {
                     name: string;
                     discountGrosze: number;
                 }[];
+                /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
+                canRate: boolean;
             }[];
         };
         ClientCodeSent: {
@@ -6952,6 +6978,12 @@ export interface components {
                 /** @description Pieces sold */
                 quantity: number;
             }[];
+            /** @description Pieces clients put aside for visits that still count (confirmed or came), by product — the same pieces the reservations keep from others; products with none are left out */
+            reserved: {
+                productId: string;
+                /** @description Pieces waiting for clients */
+                quantity: number;
+            }[];
         };
         /** @description An appointment as the client sees it */
         PublicAppointment: {
@@ -7096,6 +7128,8 @@ export interface components {
             };
             /** @description Where the booking code can be sent: always email; sms when a gateway is connected */
             codeChannels: ("email" | "sms")[];
+            /** @description The salon’s loyalty program is on: visits booked in the client app earn stamps or points (owner’s rule 30.11.2026). Always sent; optional only for older clients */
+            loyaltyEnabled?: boolean;
             /** @description Price-list groups in display order; services without a category come last */
             categories: {
                 id: string;
@@ -7879,6 +7913,11 @@ export interface components {
             customerId: string | null;
             /** @description null after the client was anonymised */
             customerName: string | null;
+            /**
+             * @description «Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise
+             * @enum {boolean}
+             */
+            private?: true;
             /** @description The salon’s public answer; null without one */
             reply: string | null;
             repliedAt: string | null;
@@ -7922,6 +7961,11 @@ export interface components {
                 customerId: string | null;
                 /** @description null after the client was anonymised */
                 customerName: string | null;
+                /**
+                 * @description «Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise
+                 * @enum {boolean}
+                 */
+                private?: true;
                 /** @description The salon’s public answer; null without one */
                 reply: string | null;
                 repliedAt: string | null;
@@ -8091,6 +8135,49 @@ export interface components {
                 /** @description The platform card with the same EAN; null = a new card will be made */
                 catalogProductId: string | null;
             }[];
+        };
+        ShopOrders: {
+            currency: string;
+            /** @description open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200) */
+            orders: {
+                id: string;
+                appointmentId: string;
+                /** Format: date-time */
+                visitStart: string;
+                /** @description YYYY-MM-DD in the salon’s time */
+                visitDate: string;
+                /** @description HH:mm in the salon’s time */
+                visitTime: string;
+                /** @enum {string} */
+                visitStatus: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+                /** @description null = a visit without a client card */
+                clientName: string | null;
+                /** @description Only with the "viewClientContacts" permission; null otherwise */
+                clientPhone: string | null;
+                staffName: string;
+                productId: string | null;
+                /** @description The name at the time it was put aside */
+                name: string;
+                quantity: number;
+                /** @description Price of one at the time it was put aside, in hundredths of the salon currency */
+                unitPriceGrosze: number;
+                /** @description quantity × price, in hundredths of the salon currency */
+                totalGrosze: number;
+                /** @enum {string} */
+                status: "reserved" | "handed" | "cancelled" | "expired";
+                /** @description Ordered after the visit, to pick up and pay at the salon (not for a visit) */
+                afterVisitPickup: boolean;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+                /** @description "Wydaj i dolicz" would be accepted now: waiting, the visit marked "came", the caller may change it */
+                canHandOver: boolean;
+                /** @description "Anuluj rezerwację": waiting and the caller may change the visit */
+                canCancel: boolean;
+            }[];
+            /** @description How many are waiting (the "Do wydania" tab) */
+            openCount: number;
         };
         Slot: {
             /** @description Instant, ISO 8601 UTC */
@@ -8667,6 +8754,11 @@ export interface components {
             review: {
                 rating: number;
                 text: string | null;
+                /**
+                 * @description «Napisz tylko do salonu»: true when only the salon’s owner and managers see it; left out for a shared review
+                 * @enum {boolean}
+                 */
+                private?: true;
                 /** @description The salon’s public answer; null without one */
                 reply: string | null;
                 repliedAt: string | null;
@@ -13943,6 +14035,8 @@ export interface operations {
                     rating: number;
                     /** @description Optional words; an empty text removes them */
                     text?: string | null;
+                    /** @description «Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review) */
+                    private?: boolean;
                 };
             };
         };
@@ -14563,6 +14657,8 @@ export interface operations {
                     rating: number;
                     /** @description Optional words; an empty text removes them */
                     text?: string | null;
+                    /** @description «Napisz tylko do salonu» (true) or «Udostępnij wszystkim» (false): a private review is seen only by the salon’s owner and managers — not on the salon page, not in the public stars, not by staff or reception. Left out: unchanged (false for a new review) */
+                    private?: boolean;
                 };
             };
         };
@@ -15380,6 +15476,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitReservations"];
+                };
+            };
+        };
+    };
+    ShopOrdersController_list: {
+        parameters: {
+            query?: {
+                status?: "open" | "done";
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopOrders"];
                 };
             };
         };

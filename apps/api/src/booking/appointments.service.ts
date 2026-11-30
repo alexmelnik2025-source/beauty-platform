@@ -829,6 +829,28 @@ export class AppointmentsService {
     return appointment;
   }
 
+  /**
+   * Fix 3 (28.11.2026, "Zamówienia"): the same rules as `visible` and `changeable`, for a list of
+   * many visits read in one query: whose visits the member may see (null = everyone's at the
+   * location) and whether they may change a visit of a given specialist.
+   */
+  async visitScope(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+  ): Promise<{ staffIds: string[] | null; mayChange: (staffId: string) => boolean }> {
+    await this.access.readable(m, locationId);
+    const own = await this.ownStaffIds(m, userId, locationId);
+    const staffIds = m.permissions.viewAllAppointments ? null : own;
+    return {
+      staffIds,
+      mayChange: (staffId) =>
+        own === null || own.includes(staffId)
+          ? m.permissions.changeOwnAppointments
+          : m.permissions.manageAllAppointments,
+    };
+  }
+
   /** Task 80b: the visit if this member may see it (same rule as the visit card), else 404. */
   visible(
     m: MembershipContext,

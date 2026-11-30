@@ -1722,6 +1722,13 @@ fieldset.field > legend {
   }
 }
 
+/* QA 30.11 (B13): in the 440 px side sheet two time fields and "✕" do not fit beside the day's
+   name (the browser keeps a time field from shrinking) — the name goes above, as on a phone. */
+.sheet .day-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
 .perm-grid {
   display: grid;
   gap: 2px;
@@ -2094,10 +2101,9 @@ fieldset.field > legend {
 .install-banner-text strong {
   font-size: 0.95rem;
 }
+/* Owner's rule 30.11.2026: the line says why the app (bonuses…) — whole, so it may wrap. */
 .install-banner-text span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .install-banner .btn--small {
   flex: none;
@@ -3139,6 +3145,27 @@ ul.wish-photos {
   align-items: baseline;
 }
 
+/* «Udostępnij wszystkim» / «Napisz tylko do salonu» in the client's review form. */
+.review-share {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.review-share > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+  color: var(--graphite);
+}
+
+.review-share > p {
+  margin: 0;
+}
+
 .review-text {
   margin: 2px 0 0;
   white-space: pre-line;
@@ -4090,6 +4117,41 @@ ul.wish-photos {
   .shop-row__more {
     padding-left: 12px;
   }
+}
+
+/* Fix 3: "Mój sklep" → "Zamówienia" — one row per product waiting for a client. */
+.order-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+}
+
+.order-row__main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.order-row__actions,
+.order-row > .field-error {
+  grid-column: 1 / -1;
+}
+
+.order-row__actions {
+  gap: 12px;
+  align-items: center;
+}
+
+/* The buttons keep their own width, as in the visit card. */
+.order-row__actions > * {
+  flex: 0 0 auto;
+}
+
+.order-empty {
+  margin: 0;
+  padding: 12px;
 }
 
 /* Task 655: "Mój sklep" — the lines between blocks keep only the list's own gap, no extra empty space. */

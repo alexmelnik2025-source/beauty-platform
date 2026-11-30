@@ -6,7 +6,8 @@ import { useSubmitLock } from '@/lib/submit-lock';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { PHOTO_ACCEPT, shrinkPhoto, STAFF_PHOTO_SIDE } from '@/lib/photos';
 import type { Invitation, Staff, TimeOff as TimeOffEntry } from '@/lib/types';
-import { LanguagePicker, type Spoken } from '../Languages';
+import { LanguagePicker, SPOKEN, type Spoken } from '../Languages';
+import { useSession } from '../Session';
 import { SpecialtyPicker, type Specialty } from '../Specialties';
 import { ErrorBox, FieldError, initials, Sheet, Spinner } from '../ui';
 
@@ -55,10 +56,12 @@ export function StaffSheet({
 }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
+  const { location } = useSession();
   const [profile, setProfile] = useState({
     displayName: staff?.displayName ?? '',
     bio: staff?.bio ?? '',
-    languages: staff?.languages ?? ([] as Spoken[]),
+    // QA 30.11 (B14): a new specialist speaks the salon's language until the owner says otherwise.
+    languages: staff?.languages ?? SPOKEN.filter((l: Spoken) => l === location.defaultLocale),
     specialties: staff?.specialties ?? ([] as Specialty[]),
     customSpecialty: staff?.customSpecialty ?? '',
     active: staff?.active ?? true,

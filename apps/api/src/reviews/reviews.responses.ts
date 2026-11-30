@@ -107,6 +107,12 @@ export const salonReviewsSchema = responseSchema(
         visitStartAt: z.string(),
         customerId: z.string().nullable(),
         customerName: z.string().nullable().describe('null after the client was anonymised'),
+        private: z
+          .literal(true)
+          .optional()
+          .describe(
+            '«Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise',
+          ),
         ...replyFields,
         createdAt: z.string(),
         updatedAt: z.string(),
@@ -131,6 +137,12 @@ export const visitReviewSchema = responseSchema(
       .strictObject({
         rating: z.number().int(),
         text: z.string().nullable(),
+        private: z
+          .literal(true)
+          .optional()
+          .describe(
+            '«Napisz tylko do salonu»: true when only the salon’s owner and managers see it; left out for a shared review',
+          ),
         ...replyFields,
         createdAt: z.string(),
         updatedAt: z.string(),

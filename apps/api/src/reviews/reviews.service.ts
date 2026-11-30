@@ -8,7 +8,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { csvCell } from '../booking/customers-export';
 import { instantToLocal } from '../scheduling/time';
-import { PUBLIC_REVIEW_WHERE, visitTookPlace } from './took-place';
+import { PUBLIC_REVIEW_WHERE, seesPrivateReviews, visitTookPlace } from './took-place';
 import type {
   PublicReviewsResponse,
   ReviewSettingsResponse,
@@ -96,7 +96,7 @@ export const DEFAULT_REVIEW_SETTINGS: Pick<ReviewSettings, 'enabled' | 'requestH
   requestHours: 2,
 };
 
-type ReviewableVisit = Pick<
+export type ReviewableVisit = Pick<
   Appointment,
   'id' | 'locationId' | 'staffId' | 'status' | 'endAt' | 'approvalRequestedAt'
 > & {
@@ -184,6 +184,8 @@ export class ReviewsService {
     const visible: Prisma.VisitReviewWhereInput = {
       locationId,
       ...(m.role === 'staff' && !m.permissions.viewAllAppointments ? { staff: { userId } } : {}),
+      // «Prywatna wiadomość»: only owners and managers.
+      ...(seesPrivateReviews(m) ? {} : { private: false }),
     };
     const ofStaff: Prisma.VisitReviewWhereInput = query.staffId
       ? { ...visible, staffId: query.staffId }
@@ -553,12 +555,35 @@ export class ReviewsService {
 
   /** Until when the visit can be reviewed; null when it cannot (now or ever). */
   private async reviewUntil(visit: ReviewableVisit, now: Date): Promise<Date | null> {
-    if (!visit.customerId) return null;
-    if (!visitTookPlace(visit, now)) return null;
-    const until = new Date(visit.endAt.getTime() + REVIEW_DAYS * DAY_MS);
-    if (until.getTime() <= now.getTime()) return null;
+    const until = reviewDeadline(visit, now);
+    if (!until) return null;
     const settings = await this.settings(visit.locationId);
     return settings.enabled ? until : null;
+  }
+
+  /**
+   * «Oceń» in the client's «Historia»: the visits (ids) that can be reviewed now and have no
+   * review yet — the same rules as writing one (the salon collects reviews, the visit took
+   * place, at most 30 days ago).
+   */
+  async toRate(visits: ReviewableVisit[], now = new Date()): Promise<Set<string>> {
+    const open = visits.filter((v) => reviewDeadline(v, now) !== null);
+    if (open.length === 0) return new Set();
+    const [on, reviewed] = await Promise.all([
+      this.prisma.reviewSettings.findMany({
+        where: { locationId: { in: [...new Set(open.map((v) => v.locationId))] }, enabled: true },
+        select: { locationId: true },
+      }),
+      this.prisma.visitReview.findMany({
+        where: { appointmentId: { in: open.map((v) => v.id) } },
+        select: { appointmentId: true },
+      }),
+    ]);
+    const collecting = new Set(on.map((s) => s.locationId));
+    const done = new Set(reviewed.map((r) => r.appointmentId));
+    return new Set(
+      open.filter((v) => collecting.has(v.locationId) && !done.has(v.id)).map((v) => v.id),
+    );
   }
 
   private async view(visit: ReviewableVisit, now: Date): Promise<VisitReviewResponse> {
@@ -582,7 +607,11 @@ export class ReviewsService {
         'This visit cannot be reviewed (the salon does not collect reviews, the visit has not taken place or it was more than 30 days ago)',
       );
     }
-    const data = { rating: input.rating, text: input.text ?? null };
+    const data = {
+      rating: input.rating,
+      text: input.text ?? null,
+      ...(input.private === undefined ? {} : { private: input.private }),
+    };
     const review = await this.prisma.visitReview.upsert({
       where: { appointmentId: visit.id },
       create: {
@@ -595,6 +624,14 @@ export class ReviewsService {
     });
     return toVisitReview(until, review);
   }
+}
+
+/** The visit's own review window (without the salon's switch); null when it is not open. */
+function reviewDeadline(visit: ReviewableVisit, now: Date): Date | null {
+  if (!visit.customerId) return null;
+  if (!visitTookPlace(visit, now)) return null;
+  const until = new Date(visit.endAt.getTime() + REVIEW_DAYS * DAY_MS);
+  return until.getTime() <= now.getTime() ? null : until;
 }
 
 function toSettings(row: ReviewSettings | null): ReviewSettingsResponse {
@@ -610,6 +647,7 @@ function toVisitReview(until: Date | null, review: VisitReview | null): VisitRev
       ? {
           rating: review.rating,
           text: review.text,
+          ...(review.private ? { private: true as const } : {}),
           reply: review.reply,
           repliedAt: review.repliedAt?.toISOString() ?? null,
           createdAt: review.createdAt.toISOString(),
@@ -633,6 +671,7 @@ function toSalonReview(r: SalonReviewRow): SalonReviewResponse {
     visitStartAt: r.appointment.startAt.toISOString(),
     customerId: named?.id ?? null,
     customerName: named?.name ?? null,
+    ...(r.private ? { private: true as const } : {}),
     reply: r.reply,
     repliedAt: r.repliedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),

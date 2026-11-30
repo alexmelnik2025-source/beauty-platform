@@ -151,7 +151,7 @@ describe('a visit entered afterwards (walk-in)', () => {
     expectError(plain.body, 'IN_THE_PAST');
   });
 
-  it('can be paid at once: loyalty points are earned', async () => {
+  it('can be paid at once; written down by the salon, it earns no loyalty points', async () => {
     const res = await walkIn(ago(3), { paid: true }).expect(201);
     expect(res.body.status).toBe('completed');
     expect(res.body.paidAt).not.toBeNull();
@@ -165,7 +165,9 @@ describe('a visit entered afterwards (walk-in)', () => {
       .get(`/v1/organizations/${orgId}/loyalty/accounts/${res.body.customer.id}`)
       .set(owner.auth)
       .expect(200);
-    expect(acc.body).toMatchObject({ balance: 8, lifetimeEarned: 8 });
+    // Owner's rule 30.11.2026: only a visit booked in the client app earns.
+    expect(acc.body).toMatchObject({ balance: 0, lifetimeEarned: 0 });
+    expect(res.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 0 } });
   });
 
   it('only today or yesterday, never in the future; paid needs alreadyHappened', async () => {

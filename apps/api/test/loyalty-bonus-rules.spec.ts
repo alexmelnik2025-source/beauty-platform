@@ -125,6 +125,8 @@ async function paidVisit(
       startAt: start,
       endAt: new Date(start.getTime() + 30 * 60_000),
       blockedUntil: new Date(start.getTime() + 30 * 60_000),
+      // Owner's rule 30.11.2026: only a visit booked in the client app earns.
+      channel: 'app',
     },
   });
   const came = await ctx

@@ -43,7 +43,7 @@ import { rememberViewed } from '@/lib/recent-salons';
 import { FavoriteButton } from './FavoriteButton';
 import { InstallBanner } from './InstallBanner';
 import { SalonProducts } from './SalonProducts';
-import { NO_STORES, type StoreLinks } from '@/lib/install-banner';
+import { hasStoreApp, NO_STORES, type StoreLinks } from '@/lib/install-banner';
 import { ShareSalon } from './ShareSalon';
 import { VoucherCheck } from './VoucherCheck';
 import { WaitlistForm } from './WaitlistForm';
@@ -229,6 +229,7 @@ export function BookingFlow({
     appointment: PublicAppointment;
     manageToken: string;
     signedIn: boolean;
+    accountCreated: boolean;
   }>();
 
   // Details remembered on this device after an earlier booking.
@@ -555,6 +556,7 @@ export function BookingFlow({
         appointment: PublicAppointment;
         manageToken: string;
         signedIn: boolean;
+        accountCreated: boolean;
       }>(`/v1/client/holds/${hold.holdId}/confirm`, {
         method: 'POST',
         auth: false,
@@ -615,6 +617,7 @@ export function BookingFlow({
         appointment: PublicAppointment;
         manageToken: string;
         signedIn: boolean;
+        accountCreated: boolean;
       }>(`/v1/public/holds/${hold.holdId}/confirm`, {
         method: 'POST',
         auth: false,
@@ -771,6 +774,7 @@ export function BookingFlow({
             staffId,
           }}
           stores={stores}
+          loyalty={salon.loyaltyEnabled === true}
         />
       )}
       <header className="salon-head">
@@ -1401,7 +1405,8 @@ export function BookingFlow({
             {result.signedIn ? (
               <section className="account-ready small" data-testid="account-ready">
                 <p>
-                  {t.booking.accountReady}{' '}
+                  {/* QA 30.11 (B11): only when this booking really made the account. */}
+                  {result.accountCreated ? `${t.booking.accountReady} ` : null}
                   <Link className="link-btn" href={`/${locale}/c`}>
                     {t.visits.allVisits}
                   </Link>
@@ -1418,6 +1423,14 @@ export function BookingFlow({
               <Link className="link-btn small" href={`/${locale}/c`} {...newTab}>
                 {t.visits.allVisits}
               </Link>
+            )}
+            {/* Owner's rule 30.11.2026: one quiet line — the app earns the salon's bonuses. */}
+            {embed || result.signedIn ? null : (
+              <p className="small muted" data-testid="done-app-nudge">
+                {salon.loyaltyEnabled && hasStoreApp(stores)
+                  ? t.installBanner.leadLoyalty
+                  : t.installBanner.lead}
+              </p>
             )}
           </section>
         ) : null}
