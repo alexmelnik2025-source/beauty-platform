@@ -12,12 +12,13 @@ import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
+import { visitSaleProducts, visitStockLabel, type VisitSaleProduct } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
-const catalogueCache = new SalonReadCache<ProductList['products']>();
+const catalogueCache = new SalonReadCache<VisitSaleProduct[]>();
 const salesCache = new SalonReadCache<VisitProductSales>();
 const salesWrites = new PendingVisitWrites();
 
@@ -29,7 +30,7 @@ export function invalidateSaleStock(salon: SalonChoice, salesChanged: boolean) {
 function readCatalogue(api: BusinessApi, salon: SalonChoice) {
   return catalogueCache.read(salon, async () => {
     const list = await withNetworkTimeout(api.products(salon.orgId, salon.locationId));
-    return list.products.filter((product) => product.active);
+    return visitSaleProducts(list);
   });
 }
 
@@ -52,7 +53,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const { api, t, salon, appointmentId, canChange } = props;
   const p = t.products;
   const [codeError, setCodeError] = useState('');
-  const [products, setProducts] = useState<ProductList['products']>([]);
+  const [products, setProducts] = useState<VisitSaleProduct[]>([]);
   const [sales, setSales] = useState<VisitProductSales | null>(null);
   const [readAttempt, setReadAttempt] = useState(0);
   const [readFailure, setReadFailure] = useState<{ cause: unknown; attempt: number } | null>(null);
@@ -235,28 +236,24 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           ) : null}
           {canChange && products.length > 0 ? (
             <View style={styles.chips}>
-              {products.map((x) => (
-                <Button
-                  key={x.id}
-                  kind="secondary"
-                  label={`+ ${x.name} · ${money(x.priceGrosze)}${
-                    x.stockQuantity === null
-                      ? ''
-                      : ` · ${
-                          x.stockQuantity > 0
-                            ? fill(p.stockLeft, { n: String(x.stockQuantity) })
-                            : p.stockNone
-                        }`
-                  }${x.lowStock && x.stockQuantity !== 0 ? ` · ${p.lowBadge}` : ''}`}
-                  a11yLabel={fill(p.addSaleFor, { name: x.name })}
-                  disabled={busy || (x.stockQuantity !== null && x.stockQuantity < 1)}
-                  onPress={() =>
-                    void run(() =>
-                      api.addProductSale(salon.orgId, salon.locationId, appointmentId, x.id),
-                    )
-                  }
-                />
-              ))}
+              {products.map((x) => {
+                const stock = visitStockLabel(x, p);
+                const suffix = stock ? ` · ${stock}` : '';
+                return (
+                  <Button
+                    key={x.id}
+                    kind="secondary"
+                    label={`+ ${x.name} · ${money(x.priceGrosze)}${suffix}`}
+                    a11yLabel={fill(p.addSaleFor, { name: x.name }) + suffix}
+                    disabled={busy || (x.stockQuantity !== null && x.stockQuantity < 1)}
+                    onPress={() =>
+                      void run(() =>
+                        api.addProductSale(salon.orgId, salon.locationId, appointmentId, x.id),
+                      )
+                    }
+                  />
+                );
+              })}
             </View>
           ) : null}
           <Text style={styles.muted}>{p.soldHint}</Text>

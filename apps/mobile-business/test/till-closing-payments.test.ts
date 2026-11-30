@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import type { SalonReport, TillClose } from '../src/api';
+import { tillOf } from '../src/till';
+
+const date = '2026-11-30';
+const report = {
+  from: date,
+  to: date,
+  location: { currency: 'PLN' },
+  scope: 'location',
+  totals: { completed: 2, paid: 1, revenueGrosze: 9000 },
+  payments: [{ method: 'cash', paid: 1, revenueGrosze: 9000 }],
+  tips: { totalGrosze: 1500 },
+} as SalonReport;
+
+// A 90 zł visit with a 45 zł product, 50 zł redeemed, and two new vouchers sold.
+const close: TillClose = {
+  date,
+  currency: 'PLN',
+  visitsCashGrosze: 8500,
+  visitsProductsGrosze: 4500,
+  visitsVoucherGrosze: 5000,
+  vouchersCashGrosze: 10000,
+  otherPayments: [
+    {
+      method: 'card',
+      visits: 0,
+      visitsGrosze: 0,
+      productsGrosze: 0,
+      vouchers: 1,
+      vouchersGrosze: 5000,
+      totalGrosze: 5000,
+    },
+  ],
+  expectedCashGrosze: 20500,
+  cashInGrosze: 2000,
+  cashOutGrosze: 0,
+  movements: [],
+  close: null,
+  unclosedDay: null,
+};
+
+describe('salon day takings', () => {
+  it('matches the closing till by method, with unpaid visits and tips shown separately', () => {
+    expect(tillOf(report, date, close)).toMatchObject({
+      revenueGrosze: 23500,
+      methods: [
+        { method: 'cash', revenueGrosze: 18500 },
+        { method: 'card', revenueGrosze: 5000 },
+      ],
+      unpaid: 1,
+      tipsGrosze: 1500,
+    });
+  });
+
+  it('sorts known methods by amount and adds payments without a method last', () => {
+    const unknown = { method: 'unknown', paid: 1, revenueGrosze: 8000 } as const;
+    const till = tillOf({ ...report, payments: [...report.payments, unknown] }, date, {
+      ...close,
+      visitsCashGrosze: 0,
+      vouchersCashGrosze: 0,
+    });
+    expect(till?.methods).toEqual([
+      { method: 'card', revenueGrosze: 5000 },
+      { method: 'cash', revenueGrosze: 0 },
+      unknown,
+    ]);
+    expect(till?.revenueGrosze).toBe(13000);
+  });
+
+  it('shows a voucher sale even without visits, and hides a day with only cash movements', () => {
+    const empty = {
+      ...report,
+      payments: [],
+      totals: { ...report.totals, completed: 0, paid: 0, revenueGrosze: 0 },
+    };
+    const noSales = { ...close, visitsCashGrosze: 0, vouchersCashGrosze: 0, otherPayments: [] };
+    expect(tillOf(empty, date, { ...noSales, vouchersCashGrosze: 2500 })?.revenueGrosze).toBe(2500);
+    expect(tillOf(empty, date, noSales)).toBeNull();
+  });
+
+  it('uses the visit report for own earnings or when the closing till for the day is unavailable', () => {
+    const own: SalonReport = { ...report, scope: 'own' };
+    expect(tillOf(own, date, close)).toEqual(tillOf(own, date));
+    expect(tillOf(report, date, { ...close, date: '2026-11-29' })).toEqual(tillOf(report, date));
+    expect(tillOf(report, date, null)?.revenueGrosze).toBe(9000);
+  });
+});
