@@ -29,7 +29,9 @@ export async function putAside(
   visit: Visit,
   productId: string,
   quantity: number,
+  options: { afterVisitPickup?: boolean } = {},
 ): Promise<{ reservation: ProductReservation } | { left: number }> {
+  const afterVisitPickup = options.afterVisitPickup ?? false;
   await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
   const fresh = await tx.product.findUniqueOrThrow({
     where: { id: productId },
@@ -51,9 +53,11 @@ export async function putAside(
       name: fresh.name,
       quantity,
       unitPriceGrosze: fresh.priceGrosze,
+      afterVisitPickup,
     },
   });
-  if (visit.customerId) {
+  // An order to pick up after the visit is not a reservation for a visit: nothing moves.
+  if (!afterVisitPickup && visit.customerId) {
     // "Przenieść produkty na nowy termin?": the same product waiting on a cancelled visit of this
     // client is now moved here — the old reservation is settled, so neither the client's old
     // visit page nor the salon's card of the cancelled visit offers it again (task 605).
