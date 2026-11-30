@@ -55,6 +55,13 @@ const defaults: PermissionCatalog['me']['permissions'] = {
   viewAllAppointments: false,
   manageAllAppointments: false,
   viewOwnEarnings: false,
+  // Access levels (PR #152): a plain "Specjalista" has no sections.
+  manageShop: false,
+  manageServices: false,
+  manageTeam: false,
+  viewReports: false,
+  manageSettings: false,
+  frontDesk: false,
 };
 
 /** A signed-in salon with no bookings. Install scenario-specific routes afterwards to override reads or hold writes. */
