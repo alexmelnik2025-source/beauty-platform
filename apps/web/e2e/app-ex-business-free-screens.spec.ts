@@ -30,16 +30,18 @@ test('sign-in moves keyboard focus to the code and back to the saved contact', a
   await expect(contact).toHaveValue('owner@example.org');
 });
 
-test('an empty inbox can refresh, report a failed read, and show a new notice', async ({
+test('reopening an empty inbox offline offers a retry that finds a new notice', async ({
   page,
 }) => {
   await installAuditSession(page, 'owner');
-  let reads = 0;
-  await page.route('**/v1/me/notifications?limit=100', (route) => {
-    if (++reads === 2) return route.abort('internetdisconnected');
+  const limits: string[] = [];
+  await page.route('**/v1/me/notifications?*', (route) => {
+    const limit = new URL(route.request().url()).searchParams.get('limit')!;
+    limits.push(limit);
+    if (limit === '1') return route.abort('internetdisconnected');
     return route.fulfill({
       json:
-        reads === 1
+        limits.length === 1
           ? []
           : [
               {
@@ -65,7 +67,9 @@ test('an empty inbox can refresh, report a failed read, and show a new notice', 
   await scaleAuditText(page, page.getByRole('heading', { name: pl.notifications.title }));
   await expectAuditTextFits(page.getByText(pl.notifications.empty));
   const refresh = button(page, pl.day.refresh);
-  await refresh.click();
+  await expect(refresh).toHaveCount(0);
+  await button(page, pl.notifications.back).click();
+  await openBusinessMenu(page, pl.notifications.open);
   await expect(page.getByRole('alert')).toContainText(pl.error.network);
   await expect(page.getByText(pl.notifications.empty)).toHaveCount(0);
   await refresh.click();
@@ -73,7 +77,7 @@ test('an empty inbox can refresh, report a failed read, and show a new notice', 
   await expect(
     page.getByRole('button', { name: new RegExp(pl.notifications.unread) }),
   ).toBeVisible();
-  expect(reads).toBe(3);
+  expect(limits).toEqual(['100', '1', '100']);
 });
 
 test('a late copy confirmation belongs to the chosen specialist', async ({ page }) => {
