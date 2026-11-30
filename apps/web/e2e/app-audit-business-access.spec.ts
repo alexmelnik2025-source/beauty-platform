@@ -170,6 +170,9 @@ for (const locale of LOCALES) {
         await page.route(org + '/staff-categories', (route) => route.fulfill({ json: [] }));
         await page.route(org + '/staff-categories', (route) => route.abort(), { times: 1 });
         await button(page, t.team.open).click();
+        // After PR #127 (DI) "Uprawnienia" sits under the team screen's "Więcej ▸".
+        const teamMore = button(page, t.navigation.more);
+        if ((await teamMore.getAttribute('aria-expanded')) !== 'true') await teamMore.click();
         await button(page, t.rights.open).click();
         await expect(page.getByRole('alert')).toContainText(t.error.network);
         await button(page, t.day.refresh).dblclick();
