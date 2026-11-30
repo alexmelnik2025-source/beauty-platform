@@ -50,7 +50,7 @@ it('shows the favorites empty message and hides an empty recent list', () => {
   expect(render(h(RecentSalons, { t, recent: [], onOpen: vi.fn(), onClear: vi.fn() }))).toBe('');
 });
 
-it('names the recent salon action and reads the time, original price and discount', () => {
+it('names the recent salon button and reads the time, original price and discount', () => {
   expect(
     render(
       h(RecentSalons, {
@@ -60,7 +60,7 @@ it('names the recent salon action and reads the time, original price and discoun
         onClear: vi.fn(),
       }),
     ),
-  ).toContain(`aria-label="${t.favorites.open}: Salon A"`);
+  ).toContain('aria-label="Salon A"');
   const slot = render(
     h(DiscountedTime, {
       time: '13:45',

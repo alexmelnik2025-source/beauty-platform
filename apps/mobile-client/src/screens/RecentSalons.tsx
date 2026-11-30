@@ -25,7 +25,6 @@ export const RecentSalons = memo(function RecentSalons(props: {
         {props.recent.map((salon) => (
           <Button
             key={salon.slug}
-            a11yLabel={`${t.favorites.open}: ${salon.name}`}
             kind="link"
             label={salon.name}
             onPress={() => props.onOpen(salon)}
