@@ -14701,6 +14701,55 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/reservations": {
+      "get": {
+        "description": "open — still waiting (on a confirmed or \"came\" visit); done — handed, cancelled or expired in the last 30 days. Rows of the visits the caller may see, as in \"Do wydania klientowi\"; the client's phone only with \"viewClientContacts\".",
+        "operationId": "ShopOrdersController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "open",
+                "done"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Zamówienia\": products put aside or ordered for visits at this location",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
     "/v1/me/push-subscriptions/public-key": {
       "get": {
         "operationId": "PushController_publicKey",
@@ -30800,6 +30849,157 @@
           "format",
           "unreadable",
           "products"
+        ],
+        "additionalProperties": false
+      },
+      "ShopOrders": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "appointmentId": {
+                  "type": "string"
+                },
+                "visitStart": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "visitDate": {
+                  "type": "string",
+                  "description": "YYYY-MM-DD in the salon’s time"
+                },
+                "visitTime": {
+                  "type": "string",
+                  "description": "HH:mm in the salon’s time"
+                },
+                "visitStatus": {
+                  "type": "string",
+                  "enum": [
+                    "held",
+                    "confirmed",
+                    "cancelled",
+                    "expired",
+                    "completed",
+                    "no_show"
+                  ]
+                },
+                "clientName": {
+                  "nullable": true,
+                  "description": "null = a visit without a client card",
+                  "type": "string"
+                },
+                "clientPhone": {
+                  "nullable": true,
+                  "description": "Only with the \"viewClientContacts\" permission; null otherwise",
+                  "type": "string"
+                },
+                "staffName": {
+                  "type": "string"
+                },
+                "productId": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name at the time it was put aside"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unitPriceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Price of one at the time it was put aside, in hundredths of the salon currency"
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "quantity × price, in hundredths of the salon currency"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "reserved",
+                    "handed",
+                    "cancelled",
+                    "expired"
+                  ]
+                },
+                "afterVisitPickup": {
+                  "type": "boolean",
+                  "description": "Ordered after the visit, to pick up and pay at the salon (not for a visit)"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "canHandOver": {
+                  "type": "boolean",
+                  "description": "\"Wydaj i dolicz\" would be accepted now: waiting, the visit marked \"came\", the caller may change it"
+                },
+                "canCancel": {
+                  "type": "boolean",
+                  "description": "\"Anuluj rezerwację\": waiting and the caller may change the visit"
+                }
+              },
+              "required": [
+                "id",
+                "appointmentId",
+                "visitStart",
+                "visitDate",
+                "visitTime",
+                "visitStatus",
+                "clientName",
+                "clientPhone",
+                "staffName",
+                "productId",
+                "name",
+                "quantity",
+                "unitPriceGrosze",
+                "totalGrosze",
+                "status",
+                "afterVisitPickup",
+                "createdAt",
+                "updatedAt",
+                "canHandOver",
+                "canCancel"
+              ],
+              "additionalProperties": false
+            },
+            "description": "open: waiting on a confirmed or \"came\" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200)"
+          },
+          "openCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many are waiting (the \"Do wydania\" tab)"
+          }
+        },
+        "required": [
+          "currency",
+          "orders",
+          "openCount"
         ],
         "additionalProperties": false
       },

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { appointmentStatusSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 
 /** Task Q3: the categories of the "Sklep" tab's filter (the Prisma enum ShopCategory). */
@@ -284,3 +285,60 @@ export const visitReservationsSchema = responseSchema(
   }),
 );
 export type VisitReservationsResponse = z.infer<typeof visitReservationsSchema>;
+
+// ── Fix 3 (28.11.2026): "Mój sklep" → "Zamówienia" ──────
+
+/** `open` = still waiting to be handed over; `done` = handed, cancelled or expired lately. */
+export const shopOrdersQuerySchema = z.object({
+  status: z.enum(['open', 'done']).default('open'),
+});
+export type ShopOrdersQuery = z.infer<typeof shopOrdersQuerySchema>;
+
+/** One product put aside or ordered for a visit, with the visit it waits for. */
+const shopOrder = z.strictObject({
+  id: z.string(),
+  appointmentId: z.string(),
+  visitStart: z.iso.datetime(),
+  visitDate: z.string().describe('YYYY-MM-DD in the salon’s time'),
+  visitTime: z.string().describe('HH:mm in the salon’s time'),
+  visitStatus: appointmentStatusSchema,
+  clientName: z.string().nullable().describe('null = a visit without a client card'),
+  clientPhone: z
+    .string()
+    .nullable()
+    .describe('Only with the "viewClientContacts" permission; null otherwise'),
+  staffName: z.string(),
+  productId: z.string().nullable(),
+  name: z.string().describe('The name at the time it was put aside'),
+  quantity: z.number().int(),
+  unitPriceGrosze: money('Price of one at the time it was put aside'),
+  totalGrosze: money('quantity × price'),
+  status: z.enum(RESERVATION_STATUSES),
+  afterVisitPickup: z
+    .boolean()
+    .describe('Ordered after the visit, to pick up and pay at the salon (not for a visit)'),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  canHandOver: z
+    .boolean()
+    .describe(
+      '"Wydaj i dolicz" would be accepted now: waiting, the visit marked "came", the caller may change it',
+    ),
+  canCancel: z
+    .boolean()
+    .describe('"Anuluj rezerwację": waiting and the caller may change the visit'),
+});
+
+export const shopOrdersSchema = responseSchema(
+  'ShopOrders',
+  z.strictObject({
+    currency: z.string(),
+    orders: z
+      .array(shopOrder)
+      .describe(
+        'open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200)',
+      ),
+    openCount: z.number().int().describe('How many are waiting (the "Do wydania" tab)'),
+  }),
+);
+export type ShopOrdersResponse = z.infer<typeof shopOrdersSchema>;

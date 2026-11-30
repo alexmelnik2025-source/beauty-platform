@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { PHOTO_ACCEPT, shrinkPhoto, STAFF_PHOTO_SIDE } from '@/lib/photos';
 import { formatPrice } from '@/lib/time';
-import type { CatalogProduct, CatalogSearch, Product, ProductList } from '@/lib/types';
+import type { CatalogProduct, CatalogSearch, Product, ProductList, ShopOrders } from '@/lib/types';
 import { parseTip as parseAmount } from '../calendar/TipField';
 import { useSession } from '../Session';
 import { ReservationDays } from './ReservationDays';
@@ -104,6 +104,14 @@ export function MyShopSection({ base }: { base: string }) {
   useEffect(() => {
     load().catch((e: unknown) => setError(errorText(t, e)));
   }, [load, t]);
+
+  /** Fix 3: how many products wait to be handed over — the way into "Zamówienia". */
+  const [toHand, setToHand] = useState<number | null>(null);
+  useEffect(() => {
+    api<ShopOrders>(`${base}/shop/reservations?status=open`)
+      .then((d) => setToHand(d.openCount))
+      .catch(() => setToHand(null));
+  }, [base]);
 
   /**
    * Task 792 (owner's rule: errors where the action is): with `rowId`, a refusal is said at the
@@ -277,6 +285,13 @@ export function MyShopSection({ base }: { base: string }) {
           <p className="small muted">{s.pickupOnly}</p>
         </div>
       ) : null}
+      <p className="small">
+        <Link href={`/${locale}/app/shop/orders`} data-testid="my-shop-orders">
+          {toHand
+            ? fill(t.shopOrders.headerLink, { count: String(toHand) })
+            : t.shopOrders.headerLinkNone}
+        </Link>
+      </p>
       {role !== 'staff' ? (
         <p className="small">
           <Link href={`/${locale}/app/shop/integrations`} data-testid="my-shop-integrations">

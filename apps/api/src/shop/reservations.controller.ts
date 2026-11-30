@@ -6,16 +6,25 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { ApiZodResponse } from '../common/openapi';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { CurrentMembership, MembershipGuard } from '../organizations/membership.guard';
 import { ReservationsService } from './reservations.service';
-import { visitReservationsSchema, type VisitReservationsResponse } from './shop.schemas';
+import {
+  shopOrdersQuerySchema,
+  shopOrdersSchema,
+  visitReservationsSchema,
+  type ShopOrdersQuery,
+  type ShopOrdersResponse,
+  type VisitReservationsResponse,
+} from './shop.schemas';
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
 
@@ -84,5 +93,34 @@ export class VisitReservationsController {
       appointmentId,
       reservationId,
     );
+  }
+}
+
+/**
+ * Fix 3 (28.11.2026): "Mój sklep" → "Zamówienia" — what waits for clients at the salon, in one
+ * list instead of visit by visit. Hand-over and cancel stay the visit's own actions above.
+ */
+@ApiTags('shop')
+@ApiBearerAuth()
+@Controller('organizations/:orgId/locations/:locationId/shop/reservations')
+@UseGuards(MembershipGuard)
+export class ShopOrdersController {
+  constructor(private readonly reservations: ReservationsService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: '"Zamówienia": products put aside or ordered for visits at this location',
+    description:
+      'open — still waiting (on a confirmed or "came" visit); done — handed, cancelled or expired in the last 30 days. Rows of the visits the caller may see, as in "Do wydania klientowi"; the client\'s phone only with "viewClientContacts".',
+  })
+  @ApiQuery({ name: 'status', required: false, enum: ['open', 'done'], example: 'open' })
+  @ApiZodResponse(shopOrdersSchema)
+  list(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Query(new ZodValidationPipe(shopOrdersQuerySchema)) query: ShopOrdersQuery,
+  ): Promise<ShopOrdersResponse> {
+    return this.reservations.forLocation(m, auth.userId, locationId, query);
   }
 }

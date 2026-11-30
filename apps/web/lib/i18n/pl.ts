@@ -2139,6 +2139,27 @@ export const pl = {
     paymentsHint:
       'Opłacone wizyty według sposobu płatności zaznaczonego przy „Opłacono”. „Nie podano” — wizyty bez zaznaczonego sposobu.',
   },
+  /** Fix 3 (28.11.2026): "Mój sklep" → "Zamówienia" — what waits for clients at the salon. */
+  shopOrders: {
+    title: 'Zamówienia',
+    tabOpen: 'Do wydania',
+    tabDone: 'Wydane i anulowane',
+    emptyOpen: 'Nic nie czeka na wydanie.',
+    emptyDone: 'W ostatnich 30 dniach nic nie wydano ani nie anulowano.',
+    handOver: 'Wydaj i dolicz',
+    cancel: 'Anuluj rezerwację',
+    openVisit: 'Otwórz wizytę',
+    visit: '{date}, {time} · {staff}',
+    noClient: 'Bez klienta',
+    pickup: 'Zamówione po wizycie',
+    reserved: 'Czeka',
+    handed: 'Wydano',
+    cancelled: 'Anulowano',
+    expired: 'Nie odebrano',
+    headerLink: 'Zamówienia do wydania: {count} ›',
+    headerLinkNone: 'Zamówienia ›',
+    back: '← Mój sklep',
+  },
   shopIntegrations: {
     title: 'Integracje',
     hint: 'Podłącz swój system — produkty, ceny i stany przyjdą same, bez wpisywania.',

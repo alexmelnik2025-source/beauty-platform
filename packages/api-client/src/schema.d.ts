@@ -3823,6 +3823,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Zamówienia": products put aside or ordered for visits at this location
+         * @description open — still waiting (on a confirmed or "came" visit); done — handed, cancelled or expired in the last 30 days. Rows of the visits the caller may see, as in "Do wydania klientowi"; the client's phone only with "viewClientContacts".
+         */
+        get: operations["ShopOrdersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/push-subscriptions/public-key": {
         parameters: {
             query?: never;
@@ -8046,6 +8066,49 @@ export interface components {
                 /** @description The platform card with the same EAN; null = a new card will be made */
                 catalogProductId: string | null;
             }[];
+        };
+        ShopOrders: {
+            currency: string;
+            /** @description open: waiting on a confirmed or "came" visit, the earliest visit first; done: handed, cancelled or expired in the last 30 days, the latest first (at most 200) */
+            orders: {
+                id: string;
+                appointmentId: string;
+                /** Format: date-time */
+                visitStart: string;
+                /** @description YYYY-MM-DD in the salon’s time */
+                visitDate: string;
+                /** @description HH:mm in the salon’s time */
+                visitTime: string;
+                /** @enum {string} */
+                visitStatus: "held" | "confirmed" | "cancelled" | "expired" | "completed" | "no_show";
+                /** @description null = a visit without a client card */
+                clientName: string | null;
+                /** @description Only with the "viewClientContacts" permission; null otherwise */
+                clientPhone: string | null;
+                staffName: string;
+                productId: string | null;
+                /** @description The name at the time it was put aside */
+                name: string;
+                quantity: number;
+                /** @description Price of one at the time it was put aside, in hundredths of the salon currency */
+                unitPriceGrosze: number;
+                /** @description quantity × price, in hundredths of the salon currency */
+                totalGrosze: number;
+                /** @enum {string} */
+                status: "reserved" | "handed" | "cancelled" | "expired";
+                /** @description Ordered after the visit, to pick up and pay at the salon (not for a visit) */
+                afterVisitPickup: boolean;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+                /** @description "Wydaj i dolicz" would be accepted now: waiting, the visit marked "came", the caller may change it */
+                canHandOver: boolean;
+                /** @description "Anuluj rezerwację": waiting and the caller may change the visit */
+                canCancel: boolean;
+            }[];
+            /** @description How many are waiting (the "Do wydania" tab) */
+            openCount: number;
         };
         Slot: {
             /** @description Instant, ISO 8601 UTC */
@@ -15328,6 +15391,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitReservations"];
+                };
+            };
+        };
+    };
+    ShopOrdersController_list: {
+        parameters: {
+            query?: {
+                status?: "open" | "done";
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopOrders"];
                 };
             };
         };
