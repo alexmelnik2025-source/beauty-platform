@@ -140,7 +140,14 @@ test('access levels: the menu and direct addresses follow the level (28.11.2026)
     let items = await menu(page);
     expect(items).toContain('Kalendarz');
     expect(items).toContain('Mój grafik');
-    for (const hidden of ['Klienci', 'Usługi', 'Mój sklep', 'Zespół', 'Ustawienia', 'Promocje'])
+    for (const hidden of [
+      'Klienci',
+      'Usługi',
+      'Produkty',
+      'Magazyn',
+      'Zespół i grafik',
+      'Dane salonu',
+    ])
       expect(items).not.toContain(hidden);
     for (const path of ['settings', 'clients', 'services', 'shop', 'team', 'reports'])
       await expectQuietlyBack(page, path);
@@ -152,7 +159,7 @@ test('access levels: the menu and direct addresses follow the level (28.11.2026)
     await page.goto('/pl/app/calendar');
     items = await menu(page);
     expect(items).toContain('Klienci');
-    for (const hidden of ['Usługi', 'Mój sklep', 'Zespół', 'Ustawienia', 'Mój grafik'])
+    for (const hidden of ['Usługi', 'Produkty', 'Zespół i grafik', 'Dane salonu', 'Mój grafik'])
       expect(items).not.toContain(hidden);
     await page.goto('/pl/app/clients');
     await expect(page).toHaveURL(/\/pl\/app\/clients/);
@@ -165,8 +172,9 @@ test('access levels: the menu and direct addresses follow the level (28.11.2026)
     await setLevel(ownerPage, 'Specjalista Pro', ['Sklep: produkty, stany, dostawy']);
     await page.goto('/pl/app/calendar');
     items = await menu(page);
-    expect(items).toContain('Mój sklep');
-    for (const hidden of ['Klienci', 'Usługi', 'Zespół', 'Ustawienia'])
+    // «Mój sklep» (28.11.2026): the shop's pages are under its caption.
+    expect(items).toEqual(expect.arrayContaining(['Produkty', 'Magazyn', 'Ustawienia sklepu']));
+    for (const hidden of ['Klienci', 'Usługi', 'Zespół i grafik', 'Dane salonu'])
       expect(items).not.toContain(hidden);
     await page.goto('/pl/app/shop');
     await expect(page).toHaveURL(/\/pl\/app\/shop$/);

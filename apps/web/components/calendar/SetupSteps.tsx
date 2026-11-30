@@ -15,7 +15,7 @@ const PAGES: Record<Step, string> = {
   team: 'team',
   hours: 'team',
   legal: 'settings?s=legal',
-  online: 'settings?s=booking',
+  online: 'online-booking?s=booking',
 };
 
 /**

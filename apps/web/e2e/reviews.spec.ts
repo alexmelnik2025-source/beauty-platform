@@ -341,7 +341,9 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
   await cabinet.getByLabel('Hasło').fill(PASSWORD);
   await cabinet.getByRole('button', { name: 'Zaloguj się' }).click();
   await cabinet.waitForURL(/\/pl\/app\/calendar/);
-  await cabinet.getByRole('link', { name: 'Opinie' }).first().click();
+  // «Mój salon» → «Marketing» → tab (owner 28.11.2026).
+  await cabinet.getByRole('link', { name: 'Marketing' }).first().click();
+  await cabinet.locator('.section-tabs').getByRole('link', { name: 'Opinie' }).click();
   await cabinet.waitForURL(/\/pl\/app\/reviews$/);
   const settingsForm = cabinet.getByRole('form', { name: 'Ustawienia opinii' });
   await expect(settingsForm.getByLabel('Zbieraj opinie po wizycie')).toBeChecked();

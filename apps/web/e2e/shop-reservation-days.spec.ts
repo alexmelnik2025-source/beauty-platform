@@ -3,7 +3,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 
 /**
- * Task Q3: "Jak długo czekają odłożone produkty" at the bottom of "Mój sklep" — the owner sees
+ * Task Q3: "Jak długo czekają odłożone produkty" in «Mój sklep» → «Ustawienia sklepu» — the owner sees
  * 14 days, a wrong number is refused with a plain message, 7 is saved and stays after a reload
  * (and is what the API answers). Screenshot Q3-reservation-days.
  */
@@ -75,7 +75,8 @@ test('"Mój sklep": how long a product put aside waits after the visit (task Q3)
   await page.getByRole('button', { name: 'Zaloguj się' }).click();
   await expect(page).toHaveURL(/\/pl\/app/);
 
-  await page.goto('/pl/app/shop');
+  // «Mój sklep» → «Ustawienia sklepu» since 28.11.2026.
+  await page.goto('/pl/app/shop/settings');
   const box = page.getByTestId('shop-reservation-days');
   await expect(
     box.getByRole('heading', { name: 'Jak długo czekają odłożone produkty' }),

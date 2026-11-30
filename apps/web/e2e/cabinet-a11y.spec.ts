@@ -33,12 +33,14 @@ const PAGES = [
   'schedule',
   // Task 600: the shop pages added with Q3 / Q4 ("Mój sklep", "Integracje").
   'shop',
-  'shop/integrations',
+  'shop/stock',
+  'shop/settings',
   'waitlist',
   'cancellation-guard',
   'history',
   'notifications',
   'settings',
+  'online-booking',
   'more',
 ];
 
@@ -165,15 +167,48 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
       await page.goto('/pl/app/more');
     }
     if (viewport !== PHONE) {
-      // Task Q6: on a computer the sidebar's long menu is in three small groups — every item stays.
+      // Owner 28.11.2026: on a computer the sidebar has two shelves, «Mój salon» and «Mój sklep»;
+      // the pages of one item (Marketing: promotions, vouchers…) are tabs over the page.
       await page.goto('/pl/app/calendar');
       const menu = page.locator('.sidebar .menu');
-      await expect(menu.getByTestId('menu-group-offer')).toHaveText('Oferta');
-      await expect(menu.getByTestId('menu-group-bookings')).toHaveText('Rezerwacje');
-      await expect(menu.getByTestId('menu-group-salon')).toHaveText('Salon');
-      for (const name of ['Kalendarz', 'Klienci', 'Usługi', 'Opinie', 'Zespół', 'Ustawienia']) {
-        await expect(menu.getByRole('link', { name, exact: true })).toBeVisible();
-      }
+      await expect(menu.getByTestId('menu-group-salon')).toHaveText('Mój salon');
+      await expect(menu.getByTestId('menu-group-shop')).toHaveText('Mój sklep');
+      await expect(menu.getByRole('link')).toHaveText([
+        'Kalendarz',
+        'Klienci',
+        'Powiadomienia',
+        'Usługi',
+        'Zespół i grafik',
+        'Rezerwacje online',
+        'Marketing',
+        'Raporty',
+        'Dane salonu',
+        'Produkty',
+        'Magazyn',
+        'Ustawienia sklepu',
+      ]);
+      await menu.getByRole('link', { name: 'Marketing', exact: true }).click();
+      await expect(page).toHaveURL(/\/pl\/app\/happy-hours/);
+      const tabs = page.locator('.section-tabs');
+      await expect(tabs.getByRole('link')).toHaveText([
+        'Promocje',
+        'Bony podarunkowe',
+        'Program lojalnościowy',
+        'Lista oczekujących',
+        'Opinie',
+      ]);
+      await tabs.getByRole('link', { name: 'Opinie' }).click();
+      await expect(page).toHaveURL(/\/pl\/app\/reviews/);
+      await expect(tabs.getByRole('link', { name: 'Opinie' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await expect(menu.getByRole('link', { name: 'Marketing', exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await page.screenshot({ path: 'e2e/screenshots/nav-marketing-tabs.png' });
+      await page.goto('/pl/app/calendar');
       // Task Q6: the language is a compact "PL ▾" next to the wordmark at the top of the sidebar.
       const head = page.locator('.sidebar .sidebar-head');
       await expect(head.locator('.lang-menu summary')).toHaveText(/PL/);

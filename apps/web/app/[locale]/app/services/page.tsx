@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { ProductsSection } from '@/components/products/ProductsSection';
 import { useSession } from '@/components/Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
@@ -505,8 +504,7 @@ export default function ServicesPage() {
           text={categoryProblem?.form === 'add' ? categoryProblem.text : undefined}
         />
       </div>
-      {/* Task 395: the products sold at a visit. */}
-      <ProductsSection base={base} />
+      {/* Products moved to «Mój sklep» → «Magazyn» (owner 28.11.2026): «Usługi» is services only. */}
       {editing ? (
         <ServiceSheet
           key={editing === 'new' ? `new-${copyOf?.id ?? ''}` : editing.id}

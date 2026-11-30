@@ -10,7 +10,7 @@ import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 
 /**
- * Task 473: "Tekst zamówienia" in "Usługi" → "Produkty" of the cabinet — the products to order as
+ * Task 473: "Tekst zamówienia" in «Mój sklep» → «Magazyn» of the cabinet — the products to order as
  * a message for each supplier, with suggested numbers of pieces; the owner changes one and
  * copies it (screenshot 473). Task 474: "Wyślij zamówienie" in the business app — the same text
  * goes to the share sheet, in the web preview to the clipboard (screenshot 474).
@@ -110,7 +110,7 @@ test('the owner sends the order for the products to order to each supplier', asy
   await page.getByLabel('Hasło').fill(PASSWORD);
   await page.getByRole('button', { name: 'Zaloguj się' }).click();
   await page.waitForURL(/\/pl\/app\/calendar/);
-  await page.goto('/pl/app/services');
+  await page.goto('/pl/app/shop/stock');
   const products = page.getByTestId('products');
   await expect(products.getByTestId('products-to-order')).toContainText('Barber Hurt — Wosk');
   await products.getByRole('button', { name: 'Tekst zamówienia' }).click();

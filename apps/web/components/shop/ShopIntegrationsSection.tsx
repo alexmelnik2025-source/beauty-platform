@@ -145,7 +145,7 @@ export function ShopIntegrationsSection({ base }: { base: string }) {
 
   return (
     <section className="stack" aria-labelledby="integrations-title">
-      <h1 id="integrations-title">{s.title}</h1>
+      <h2 id="integrations-title">{s.title}</h2>
       <p className="muted">{s.hint}</p>
       {error ? <ErrorBox>{error}</ErrorBox> : null}
       <BaseCard base={`${base}/shop/integrations/base`} onError={setError} />

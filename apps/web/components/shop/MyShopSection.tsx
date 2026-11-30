@@ -9,7 +9,6 @@ import { formatPrice } from '@/lib/time';
 import type { CatalogProduct, CatalogSearch, Product, ProductList } from '@/lib/types';
 import { parseTip as parseAmount } from '../calendar/TipField';
 import { useSession } from '../Session';
-import { ReservationDays } from './ReservationDays';
 import { ErrorBox, FieldError, Spinner } from '../ui';
 
 /** Task 696: the fields of the quick "Dodaj produkt" form, in their order on screen. */
@@ -46,12 +45,12 @@ function statusOf(p: Product): Exclude<ShopFilter, 'all'> {
  * pick it up at a visit) and "Sprzedawaj też w Sklepie" (every client of the platform sees it in
  * the "Sklep" tab). The second one needs a card in the platform catalogue: "Wybierz z katalogu"
  * finds one by words or the code on the package (the same card for every salon that sells the
- * product), "Nowa karta" makes one from the product's name. Prices and stock stay in "Usługi" →
- * "Produkty"; a quick "Dodaj produkt" here adds a product already shown to clients.
+ * product), "Nowa karta" makes one from the product's name. Prices and stock are in «Mój sklep» →
+ * «Magazyn»; a quick "Dodaj produkt" here adds a product already shown to clients.
  * Part 2b: the card's picture — "Dodaj zdjęcie" (shrunk in the browser like a staff portrait) when
  * the salon may set it: it made the card and is alone on it, or the shared card has none yet.
  * At the launch clients only pick up and pay at the salon — nothing about shipping is shown.
- * At the bottom: how many days a product put aside for a visit waits after it (`ReservationDays`).
+ * How many days a product put aside for a visit waits is in «Ustawienia sklepu» (owner 28.11.2026).
  */
 export function MyShopSection({ base }: { base: string }) {
   const { t, locale } = useI18n();
@@ -279,7 +278,7 @@ export function MyShopSection({ base }: { base: string }) {
       ) : null}
       {role !== 'staff' ? (
         <p className="small">
-          <Link href={`/${locale}/app/shop/integrations`} data-testid="my-shop-integrations">
+          <Link href={`/${locale}/app/shop/settings`} data-testid="my-shop-integrations">
             {t.products.integrationsLink}
           </Link>
         </p>
@@ -658,8 +657,6 @@ export function MyShopSection({ base }: { base: string }) {
           </ul>
         </div>
       )}
-
-      <ReservationDays base={base} />
     </section>
   );
 }

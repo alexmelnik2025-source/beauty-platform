@@ -213,7 +213,9 @@ test('a full day: the client joins the waiting list and leaves it from the email
   await cabinet.getByLabel('Hasło').fill(PASSWORD);
   await cabinet.getByRole('button', { name: 'Zaloguj się' }).click();
   await cabinet.waitForURL(/\/pl\/app\/calendar/);
-  await cabinet.getByRole('link', { name: 'Lista oczekujących' }).first().click();
+  // «Mój salon» → «Marketing» → tab (owner 28.11.2026).
+  await cabinet.getByRole('link', { name: 'Marketing' }).first().click();
+  await cabinet.locator('.section-tabs').getByRole('link', { name: 'Lista oczekujących' }).click();
   await expect(cabinet.getByRole('heading', { name: 'Lista oczekujących' })).toBeVisible();
   await expect(cabinet.getByText('Anna Kowalska')).toBeVisible();
   await expect(cabinet.getByText('Strzyżenie męskie · Kasia')).toBeVisible();

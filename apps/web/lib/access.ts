@@ -42,6 +42,9 @@ const PAGES: [string, (s: AccessSession) => boolean][] = [
   ['services', (s) => can(s, 'manageServices')],
   ['happy-hours', (s) => can(s, 'manageSettings')],
   ['shop/integrations', isManager],
+  // Task «Mój sklep» (28.11): the stock and the shop's settings left "Usługi" for the shop.
+  ['shop/stock', (s) => can(s, 'manageShop')],
+  ['shop/settings', (s) => can(s, 'manageShop')],
   ['shop', (s) => can(s, 'manageShop')],
   ['loyalty', (s) => can(s, 'manageSettings')],
   ['waitlist', isManager],
@@ -51,6 +54,7 @@ const PAGES: [string, (s: AccessSession) => boolean][] = [
   ['schedule', (s) => s.role === 'staff' && s.permissions.frontDesk !== true],
   ['reports', (s) => can(s, 'viewReports') || s.permissions.viewOwnEarnings === true],
   ['settings', (s) => can(s, 'manageSettings')],
+  ['online-booking', (s) => can(s, 'manageSettings')],
   ['history', (s) => s.role === 'owner'],
   ['admin', (s) => s.me.isPlatformAdmin],
 ];

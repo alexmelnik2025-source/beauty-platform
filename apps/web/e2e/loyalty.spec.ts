@@ -141,7 +141,9 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   const context = await browser.newContext({ viewport: DESKTOP, locale: 'pl-PL' });
   const page = await context.newPage();
   await signIn(page, OWNER);
-  await page.getByRole('link', { name: 'Program lojalnościowy' }).click();
+  // «Mój salon» → «Marketing» → tab (owner 28.11.2026).
+  await page.getByRole('link', { name: 'Marketing' }).first().click();
+  await page.locator('.section-tabs').getByRole('link', { name: 'Program lojalnościowy' }).click();
   await page.waitForURL(/\/pl\/app\/loyalty$/);
   await expect(page.getByRole('heading', { name: 'Program lojalnościowy' })).toBeVisible();
   await expect(page.getByText('Nie ma jeszcze nagród')).toBeVisible();
@@ -650,7 +652,12 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   const mobile = await phone.newPage();
   await signIn(mobile, OWNER);
   await mobile.goto('/pl/app/more');
-  await mobile.getByRole('main').getByRole('link', { name: 'Program lojalnościowy' }).click();
+  // «Mój salon» → «Marketing» → tab (owner 28.11.2026).
+  await mobile.getByRole('main').getByRole('link', { name: 'Marketing' }).click();
+  await mobile
+    .locator('.section-tabs')
+    .getByRole('link', { name: 'Program lojalnościowy' })
+    .click();
   await expect(mobile.getByRole('button', { name: 'Karta pieczątek' })).toHaveAttribute(
     'aria-pressed',
     'true',
