@@ -1,6 +1,6 @@
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -73,6 +73,7 @@ export function ServicesScreen(props: {
   const problemAt = (field: string, staffId?: string) =>
     fieldError?.field === field && fieldError.staffId === staffId ? fieldError.message : undefined;
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [info, setInfo] = useState('');
   const [editDraft, setEditDraft, clearEdit] = useFormDraft<{
     id: string;
@@ -133,8 +134,21 @@ export function ServicesScreen(props: {
     setCopyDraft((draft) => draft && { ...draft, fields: { ...draft.fields, ...fields } });
   }
 
+  const writing = useRef(false);
+  function beginWrite() {
+    if (writing.current) return false;
+    writing.current = true;
+    setBusy(true);
+    return true;
+  }
+
+  function endWrite() {
+    writing.current = false;
+    setBusy(false);
+  }
+
   const load = useCallback(async () => {
-    setError('');
+    setLoadError('');
     try {
       const [services, categories, staff, rates] = await Promise.all([
         api.services(salon.orgId, salon.locationId),
@@ -148,7 +162,7 @@ export function ServicesScreen(props: {
       setRates(rates);
       setFieldError(null);
     } catch (e) {
-      setError(errorText(e, t));
+      setLoadError(errorText(e, t));
     }
   }, [api, salon, t]);
 
@@ -203,7 +217,7 @@ export function ServicesScreen(props: {
       clearEdit();
       return setInfo(u.nothing);
     }
-    setBusy(true);
+    if (!beginWrite()) return;
     try {
       if (checked.change) {
         await api.updateService(salon.orgId, salon.locationId, service.id, checked.change);
@@ -231,7 +245,7 @@ export function ServicesScreen(props: {
         setError(errorText(e, t));
       }
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
@@ -254,7 +268,7 @@ export function ServicesScreen(props: {
     setFieldError(null);
     if (!checked.ok)
       return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
-    setBusy(true);
+    if (!beginWrite()) return;
     try {
       const rates = await api.staffPrices(salon.orgId, salon.locationId);
       const created = await api.createService(salon.orgId, salon.locationId, checked.service);
@@ -273,7 +287,7 @@ export function ServicesScreen(props: {
     } catch (e) {
       setError(errorText(e, t));
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
@@ -282,7 +296,7 @@ export function ServicesScreen(props: {
    * keeps it (SERVICE_IN_USE) — the owner hides it from online booking instead.
    */
   async function remove(service: Service) {
-    setBusy(true);
+    if (!beginWrite()) return;
     try {
       await api.deleteService(salon.orgId, salon.locationId, service.id);
       setRemoveId(null);
@@ -298,7 +312,7 @@ export function ServicesScreen(props: {
           : errorText(e, t),
       );
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
@@ -314,7 +328,7 @@ export function ServicesScreen(props: {
       clearCategoryEdit();
       return setInfo(u.nothing);
     }
-    setBusy(true);
+    if (!beginWrite()) return;
     try {
       await api.renameServiceCategory(
         salon.orgId,
@@ -337,13 +351,13 @@ export function ServicesScreen(props: {
         setError(errorText(e, t));
       }
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
   /** Task 316: deletes the category; its services stay, in "Bez kategorii". */
   async function removeCategory(id: string, name: string) {
-    setBusy(true);
+    if (!beginWrite()) return;
     try {
       await api.deleteServiceCategory(salon.orgId, salon.locationId, id);
       clearCategoryEdit();
@@ -354,7 +368,7 @@ export function ServicesScreen(props: {
     } catch (e) {
       setError(errorText(e, t));
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
@@ -377,7 +391,7 @@ export function ServicesScreen(props: {
       if (checked.problem === 'buffer') setServiceOptions(true);
       return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
     }
-    setBusy(true);
+    if (!beginWrite()) return;
     try {
       const created = await api.createService(salon.orgId, salon.locationId, checked.service);
       clearNew();
@@ -388,7 +402,7 @@ export function ServicesScreen(props: {
     } catch (e) {
       setError(errorText(e, t));
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
@@ -543,8 +557,8 @@ export function ServicesScreen(props: {
   async function addCategory() {
     const name = categoryName(newCategory);
     setFieldError(null);
-    if (!name) return setFieldError({ field: 'category', message: u.problem.category });
-    setBusy(true);
+    if (!name) return setFieldError({ field: 'newCategory', message: u.problem.category });
+    if (!beginWrite()) return;
     try {
       await api.createServiceCategory(salon.orgId, salon.locationId, name);
       clearNewCategory();
@@ -555,7 +569,7 @@ export function ServicesScreen(props: {
     } catch (e) {
       setError(errorText(e, t));
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
@@ -594,7 +608,7 @@ export function ServicesScreen(props: {
   async function move(service: Service, step: -1 | 1) {
     const order = groups ? movedOrder(groups, service.id, step) : null;
     if (!order || busy) return;
-    setBusy(true);
+    if (!beginWrite()) return;
     try {
       const services = await api.reorderServices(salon.orgId, salon.locationId, order);
       const categories = await api.serviceCategories(salon.orgId, salon.locationId);
@@ -607,7 +621,7 @@ export function ServicesScreen(props: {
       setError(errorText(e, t));
       await load();
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
@@ -615,7 +629,7 @@ export function ServicesScreen(props: {
   async function moveCategory(id: string, step: -1 | 1) {
     const order = groups ? movedCategoryOrder(categories, groups, id, step) : null;
     if (!order || busy) return;
-    setBusy(true);
+    if (!beginWrite()) return;
     try {
       const [sorted, services] = await Promise.all([
         api.reorderServiceCategories(salon.orgId, salon.locationId, order),
@@ -630,10 +644,11 @@ export function ServicesScreen(props: {
       setError(errorText(e, t));
       await load();
     } finally {
-      setBusy(false);
+      endWrite();
     }
   }
 
+  const namedCategories = groups?.filter((group) => group.id).length ?? 0;
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const visible = (service: NonNullable<typeof groups>[number]['services'][number]) =>
     service.id === editId ||
@@ -656,12 +671,11 @@ export function ServicesScreen(props: {
           {info}
         </Text>
       ) : null}
-      {error ? (
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      {loadError ? (
         <>
-          <ErrorText>{error}</ErrorText>
-          {groups === null ? (
-            <Button kind="secondary" label={t.day.refresh} onPress={load} />
-          ) : null}
+          <ErrorText>{loadError}</ErrorText>
+          <Button kind="secondary" disabled={busy} label={t.day.refresh} onPress={load} />
         </>
       ) : null}
 
@@ -760,7 +774,7 @@ export function ServicesScreen(props: {
         />
       ) : null}
       {groups === null ? (
-        !error ? (
+        !loadError ? (
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : groups.length === 0 ? (
@@ -773,7 +787,6 @@ export function ServicesScreen(props: {
         groups.map((group, groupIndex) => {
           if (filtering && !group.services.some(visible)) return null;
           const id = group.id;
-          const named = groups.filter((g) => g.id).length;
           return (
             <View key={id ?? '-'} style={{ gap: 10 }}>
               <View style={styles.row}>
@@ -785,15 +798,17 @@ export function ServicesScreen(props: {
                     kind="link"
                     label="↑"
                     a11yLabel={fill(u.categoryUp, { name: group.name ?? '' })}
-                    onPress={() => void moveCategory(id, -1)}
+                    disabled={busy}
+                    onPress={() => moveCategory(id, -1)}
                   />
                 ) : null}
-                {options && id && groupIndex < named - 1 ? (
+                {options && id && groupIndex < namedCategories - 1 ? (
                   <Button
                     kind="link"
                     label="↓"
                     a11yLabel={fill(u.categoryDown, { name: group.name ?? '' })}
-                    onPress={() => void moveCategory(id, 1)}
+                    disabled={busy}
+                    onPress={() => moveCategory(id, 1)}
                   />
                 ) : null}
                 {options && id && categoryEdit?.id !== id ? (
@@ -1052,7 +1067,8 @@ export function ServicesScreen(props: {
                             kind="link"
                             label="↑"
                             a11yLabel={fill(u.up, { name: service.name })}
-                            onPress={() => void move(service, -1)}
+                            disabled={busy}
+                            onPress={() => move(service, -1)}
                           />
                         ) : null}
                         {index < group.services.length - 1 ? (
@@ -1060,7 +1076,8 @@ export function ServicesScreen(props: {
                             kind="link"
                             label="↓"
                             a11yLabel={fill(u.down, { name: service.name })}
-                            onPress={() => void move(service, 1)}
+                            disabled={busy}
+                            onPress={() => move(service, 1)}
                           />
                         ) : null}
                       </View>
@@ -1080,7 +1097,7 @@ export function ServicesScreen(props: {
                 {u.newCategory}
               </Text>
               <FormField
-                error={!categoryEdit ? problemAt('category') : undefined}
+                error={problemAt('newCategory')}
                 accessibilityLabel={u.newCategory}
                 value={newCategory}
                 onChangeText={setNewCategory}
@@ -1141,6 +1158,9 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.ink },
   chip: {
+    maxWidth: '100%',
+    minHeight: 44,
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,

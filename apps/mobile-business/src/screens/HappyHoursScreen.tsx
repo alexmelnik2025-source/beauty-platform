@@ -1,7 +1,7 @@
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { errorText } from '../errors';
 import {
@@ -9,6 +9,7 @@ import {
   namesText,
   newLastMinuteRule,
   newRule,
+  parseClock,
   rulesToSave,
   shortWeekday,
   type Rule,
@@ -56,6 +57,7 @@ export function HappyHoursScreen(props: {
   >(null);
   const [form, setForm, resetForm] = useFormDraft<PromotionDraft | null>('promotion.form', null);
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const saving = useRef(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -93,6 +95,8 @@ export function HappyHoursScreen(props: {
   }, [onBack]);
 
   async function save(next: ReturnType<typeof rulesToSave>, done: string, onSuccess?: () => void) {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       const saved = await api.saveHappyHours(salon.orgId, salon.locationId, next);
@@ -103,6 +107,7 @@ export function HappyHoursScreen(props: {
     } catch (e) {
       setError(errorText(e, t));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -184,34 +189,51 @@ export function HappyHoursScreen(props: {
                       key={d}
                       label={shortWeekday(d, props.locale)}
                       on={on}
-                      onPress={() => setForm({ ...form, weekdays: toggled(form.weekdays, d) })}
+                      onPress={() => {
+                        setForm({ ...form, weekdays: toggled(form.weekdays, d) });
+                        if (problem === 'days') setProblem(null);
+                      }}
                     />
                   );
                 })}
               </View>
               {problem === 'days' ? <ErrorText>! {h.problem.days}</ErrorText> : null}
               <View style={styles.row}>
-                <TextInput
+                <FormField
+                  containerStyle={{ flex: 1, minWidth: 92 }}
+                  error={
+                    problem === 'clock' && !parseClock(form.start) ? h.problem.clock : undefined
+                  }
                   accessibilityLabel={h.start}
                   placeholder={h.start}
                   placeholderTextColor={colors.placeholder}
                   value={form.start}
-                  onChangeText={(start) => setForm({ ...form, start })}
+                  onChangeText={(start) => {
+                    if (problem === 'hours') setProblem(null);
+                    setForm({ ...form, start });
+                  }}
                   keyboardType="numbers-and-punctuation"
-                  style={[styles.input, { flex: 1 }]}
+                  style={styles.input}
                 />
                 <FormField
-                  containerStyle={{ flex: 1 }}
+                  containerStyle={{ flex: 1, minWidth: 92 }}
                   error={
-                    problem === 'clock' || problem === 'hours' ? h.problem[problem] : undefined
+                    problem === 'clock' && !parseClock(form.end)
+                      ? h.problem.clock
+                      : problem === 'hours'
+                        ? h.problem.hours
+                        : undefined
                   }
                   accessibilityLabel={h.end}
                   placeholder={h.end}
                   placeholderTextColor={colors.placeholder}
                   value={form.end}
-                  onChangeText={(end) => setForm({ ...form, end })}
+                  onChangeText={(end) => {
+                    if (problem === 'hours') setProblem(null);
+                    setForm({ ...form, end });
+                  }}
                   keyboardType="numbers-and-punctuation"
-                  style={[styles.input, { flex: 1 }]}
+                  style={styles.input}
                 />
               </View>
             </>
@@ -222,7 +244,10 @@ export function HappyHoursScreen(props: {
             placeholder={h.percent}
             placeholderTextColor={colors.placeholder}
             value={form.percent}
-            onChangeText={(percent) => setForm({ ...form, percent })}
+            onChangeText={(percent) => {
+              if (problem === 'percent') setProblem(null);
+              setForm({ ...form, percent });
+            }}
             keyboardType="number-pad"
             style={styles.input}
           />
@@ -248,6 +273,7 @@ export function HappyHoursScreen(props: {
             <Button
               kind="secondary"
               label={h.cancel}
+              disabled={busy}
               onPress={() => {
                 resetForm();
                 setProblem(null);
@@ -297,12 +323,18 @@ export function HappyHoursScreen(props: {
                   <Button
                     label={h.removeYes}
                     busy={busy}
-                    onPress={() => {
-                      setRemoveId(null);
-                      void save(rulesToSave(rules, { remove: rule.id }), h.removed);
-                    }}
+                    onPress={() =>
+                      save(rulesToSave(rules, { remove: rule.id }), h.removed, () =>
+                        setRemoveId(null),
+                      )
+                    }
                   />
-                  <Button kind="secondary" label={h.removeNo} onPress={() => setRemoveId(null)} />
+                  <Button
+                    kind="secondary"
+                    label={h.removeNo}
+                    disabled={busy}
+                    onPress={() => setRemoveId(null)}
+                  />
                 </View>
               </View>
             ) : (
@@ -359,6 +391,9 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   chip: {
+    maxWidth: '100%',
+    minHeight: 44,
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
