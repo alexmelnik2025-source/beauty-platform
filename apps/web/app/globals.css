@@ -2101,10 +2101,9 @@ fieldset.field > legend {
 .install-banner-text strong {
   font-size: 0.95rem;
 }
+/* Owner's rule 30.11.2026: the line says why the app (bonuses…) — whole, so it may wrap. */
 .install-banner-text span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .install-banner .btn--small {
   flex: none;

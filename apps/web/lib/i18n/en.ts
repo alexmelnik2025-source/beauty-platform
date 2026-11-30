@@ -378,7 +378,8 @@ export const en: Dict = {
     markPaid: 'Paid',
     unmarkPaid: 'Undo payment (refund)',
     paid: 'Paid',
-    paidHint: 'A paid visit earns the client loyalty stamps or points.',
+    paidHint:
+      'A paid visit earns the client loyalty stamps or points — if it was booked in the app.',
     paymentMethod: 'Payment method',
     paymentMethodHint: 'How the client paid — for the report and the till total. You can skip it.',
     tip: 'Tip',
@@ -857,6 +858,8 @@ export const en: Dict = {
     tierTop: 'The highest tier at this salon',
     empty:
       'No bonuses yet. When a salon you visit runs a loyalty program, your stamps and points appear here.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnly: 'Stamps and points are earned for visits booked in the app.',
     book: 'Book',
     programOff: 'The salon has switched the program off — your coupons are still valid.',
     readyStamps: 'You can already take “{reward}” — or keep collecting for a bigger reward.',
@@ -1025,7 +1028,9 @@ export const en: Dict = {
   /** Task Q2: the "Install the app" row on a salon's booking page and "Finish your booking" in "My visits". */
   installBanner: {
     title: 'Install the app',
-    lead: 'Your visits and reminders at hand — no password.',
+    /** Owner's rule 30.11.2026: why the app — bonuses only while the salon's program is on. */
+    lead: 'Book in the app (booking history, quick rebooking and more)',
+    leadLoyalty: 'Collect points in the app (bonuses for visits, booking history and more)',
     install: 'Install',
     get: 'Get',
     close: 'Close',
@@ -1720,6 +1725,8 @@ export const en: Dict = {
     bonusNone: 'No rules — every visit earns the usual stamps or points.',
     bonusNothingExtra: 'Set a multiplier above 1 or extra points.',
     lead: 'You set the rules: what earns a client stamps or points and which rewards they can exchange them for. Program discounts are paid by the salon.',
+    /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
+    appOnlyHint: 'Only clients who book in the app collect points and stamps.',
     settings: 'Program settings',
     enabled: 'Program on',
     enabledHint: 'Clients collect stamps or points for paid visits.',

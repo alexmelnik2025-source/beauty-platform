@@ -21,10 +21,22 @@ import { installMode, onInstallChange, promptInstall, startPwa, type InstallMode
  * already installed. Whatever way the client chooses, where they were (salon, service,
  * specialist) is kept, so the installed app continues the booking there.
  *
+ * The line under the title says why the app (owner's rule 30.11.2026): only visits booked in the
+ * client app earn the salon's stamps and points, so with the program on it names the bonuses.
+ *
  * The banner never gets in the way: one tap on × closes it for HIDE_DAYS, it is not shown in the
  * installed app nor in the window on the salon's own site.
  */
-export function InstallBanner({ place, stores }: { place: BookingPlace; stores: StoreLinks }) {
+export function InstallBanner({
+  place,
+  stores,
+  loyalty = false,
+}: {
+  place: BookingPlace;
+  stores: StoreLinks;
+  /** The salon's loyalty program is on: the line names the bonuses (owner's rule 30.11.2026). */
+  loyalty?: boolean;
+}) {
   const { t } = useI18n();
   const b = t.installBanner;
   const [mode, setMode] = useState<InstallMode>('installed');
@@ -79,7 +91,9 @@ export function InstallBanner({ place, stores }: { place: BookingPlace; stores: 
         />
         <div className="install-banner-text">
           <strong>{b.title}</strong>
-          <span className="small muted">{done ? b.done : b.lead}</span>
+          <span className="small muted" data-testid="install-banner-lead">
+            {done ? b.done : loyalty ? b.leadLoyalty : b.lead}
+          </span>
         </div>
         {done ? null : storeLink ? (
           <a className="btn btn--small" href={storeLink} onClick={keepPlace} rel="noopener">

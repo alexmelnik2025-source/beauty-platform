@@ -27075,6 +27075,10 @@
             },
             "description": "Where the booking code can be sent: always email; sms when a gateway is connected"
           },
+          "loyaltyEnabled": {
+            "description": "The salon’s loyalty program is on: visits booked in the client app earn stamps or points (owner’s rule 30.11.2026). Always sent; optional only for older clients",
+            "type": "boolean"
+          },
           "categories": {
             "type": "array",
             "items": {
