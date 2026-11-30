@@ -55,6 +55,12 @@ const defaults: PermissionCatalog['me']['permissions'] = {
   viewAllAppointments: false,
   manageAllAppointments: false,
   viewOwnEarnings: false,
+  manageShop: false,
+  manageServices: false,
+  manageTeam: false,
+  viewReports: false,
+  manageSettings: false,
+  frontDesk: false,
 };
 
 /** A signed-in salon with no bookings. Install scenario-specific routes afterwards to override reads or hold writes. */

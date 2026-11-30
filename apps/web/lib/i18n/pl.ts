@@ -261,7 +261,8 @@ export const pl = {
     tillUnclosedOpen: 'Pokaż ten dzień',
     tillOwn: 'tylko Twoje wizyty',
     tillUnpaid: 'przyszli, nieopłacone: {n}',
-    tillLabel: 'Kasa dnia — opłacone wizyty tego dnia według sposobu płatności',
+    tillLabel:
+      'Kasa dnia — pieniądze tego dnia (wizyty z produktami, sprzedane bony) według sposobu płatności, jak w „Zamknij kasę”',
     clientsNow: 'Klienci widzą teraz',
     clientsNowToday: 'dziś dla klientów: {hours}',
     clientsNowClosedToday: 'dziś dla klientów: nieczynne',
@@ -740,6 +741,7 @@ export const pl = {
     add: '+ Dodaj produkt do tej wizyty',
     addTitle: 'Produkty salonu',
     reserve: 'Odbiorę przy wizycie',
+    alreadyReserved: 'Już czeka na Ciebie: {n} szt.',
     unavailable: 'chwilowo niedostępny',
     pickup: 'Produkt czeka na Ciebie w salonie. Płacisz przy wizycie — bez płatności online.',
     offerTitle: 'Dodać coś do wizyty?',
@@ -1023,10 +1025,13 @@ export const pl = {
     hint: 'Produkty, które klienci widzą na stronie salonu i mogą odebrać przy wizycie. Ceny i stan magazynu zmieniasz w „Usługi” → „Produkty”.',
     pickupOnly: 'Na start klient odbiera i płaci w salonie — bez płatności online i bez wysyłki.',
     summary: 'Pokazane klientom: {shown} z {all} produktów.',
-    empty: 'Nie ma jeszcze produktów. Dodaj pierwszy poniżej lub w „Usługi” → „Produkty”.',
+    empty:
+      'Nie ma jeszcze produktów. Dodaj pierwszy przyciskiem „+ Dodaj produkt” u góry lub w „Usługi” → „Produkty”.',
     pieces: '{n} szt.',
     inSalonShop: 'Pokaż klientom na stronie salonu',
     inMarketplace: 'Sprzedawaj też w Sklepie (wszyscy klienci aplikacji)',
+    marketTabHint:
+      'Zakładka „Sklep” w aplikacji klienta pokazuje tylko produkty z „Sprzedawaj też w Sklepie”.',
     marketNeedsSalonShop: 'Żeby sprzedawać w Sklepie, najpierw pokaż produkt na stronie salonu.',
     marketNeedsCard:
       'Żeby sprzedawać w Sklepie, wybierz kartę produktu z katalogu — ta sama karta dla każdego salonu, który go sprzedaje.',
@@ -1836,6 +1841,7 @@ export const pl = {
     wrongBarcode: 'Od 3 do 32 znaków: cyfry, litery i „-”.',
     moreFields: 'Więcej ▸',
     stockLeft: 'zostało {n} szt.',
+    stockHeld: 'odłożone dla klientów: {n}',
     sold30: 'Sprzedano w 30 dni: {n} szt.',
     lastsDays: 'starczy na ~{days} dni',
     stockNone: 'Brak w magazynie',
@@ -1883,6 +1889,7 @@ export const pl = {
     toHandTotal: 'Razem: {amount} — płatność przy wizycie',
     toHandGive: 'Wydaj i dolicz',
     toHandCancel: 'Anuluj rezerwację',
+    toHandCancelAsk: 'Anulować rezerwację „{name}”? Produkt przestanie czekać na klienta.',
     toHandAfterCame: 'Wydasz po oznaczeniu wizyty „Przyszedł”.',
     toHandHanded: 'Wydano',
     searchClear: 'Wyczyść',

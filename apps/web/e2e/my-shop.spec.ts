@@ -182,10 +182,16 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
   await expect(row.getByText('Reuzel Pink Pomade')).toBeVisible();
   await expect(row.getByText('liczba salonów: 2')).toBeVisible();
 
-  // Now the "Sklep" tab too.
+  // Now the "Sklep" tab too. QA 30.11 (B7): until then the row says the app's "Sklep" tab
+  // shows only products with this switch.
   await expect(marketplace).toBeEnabled();
+  const tabHint = row.getByText(
+    'Zakładka „Sklep” w aplikacji klienta pokazuje tylko produkty z „Sprzedawaj też w Sklepie”.',
+  );
+  await expect(tabHint).toBeVisible();
   await marketplace.check();
   await expect(marketplace).toBeChecked();
+  await expect(tabHint).toHaveCount(0);
   await expect(row.getByText('W Sklepie', { exact: true })).toBeVisible();
   // Task 792 (owner's rule: errors where the action is): a refused switch is said at the bottom of
   // this product's row, not at the top of the list; the switch goes back to what the server has.
@@ -417,6 +423,13 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
       section.getByText('Razem za produkty: 59,00 zł (płatność w salonie)'),
     ).toBeVisible();
     await shot(client, 'Q3-visit-products');
+    // QA 30.11 (B9): the list says the pomade already waits — not offered as if never taken.
+    await expect(
+      section
+        .getByRole('list', { name: 'Produkty salonu' })
+        .getByRole('listitem')
+        .filter({ hasText: 'Pomada Reuzel różowa' }),
+    ).toContainText('✓ Już czeka na Ciebie: 1 szt.');
     // Only one piece of the wax? No — four pomades: a second one may still be put aside.
     await expect(
       section.getByRole('button', { name: 'Odbiorę przy wizycie: Pomada Reuzel różowa' }),

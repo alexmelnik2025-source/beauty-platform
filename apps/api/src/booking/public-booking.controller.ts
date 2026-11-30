@@ -110,7 +110,7 @@ export class PublicBookingController {
     description:
       'Returns manageToken for the "manage my appointment" link (also sent by email). ' +
       'signIn=true (web): also signs the client in to "My visits" on this device — the session ' +
-      'cookie is set and signedIn is true.',
+      'cookie is set and signedIn is true; accountCreated says the email had no account before.',
   })
   @ApiZodBody(confirmSchema)
   @ApiZodResponse(bookingConfirmedSchema)
@@ -130,7 +130,12 @@ export class PublicBookingController {
     if (clientSession) {
       setClientCookie(res, clientSession.token, clientSession.expiresAt, this.secureCookies);
     }
-    return { appointment, manageToken, signedIn: clientSession !== null };
+    return {
+      appointment,
+      manageToken,
+      signedIn: clientSession !== null,
+      accountCreated: clientSession?.created ?? false,
+    };
   }
 
   @Post('holds/:holdId/release')

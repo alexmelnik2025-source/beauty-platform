@@ -407,6 +407,7 @@ export const tr: Dict = {
     add: '+ Bu ziyarete ürün ekle',
     addTitle: 'Salon ürünleri',
     reserve: 'Ziyarette teslim alacağım',
+    alreadyReserved: 'Sizi zaten bekliyor: {n} adet',
     unavailable: 'şu anda stokta yok',
     pickup: 'Ürün sizi salonda bekliyor. Ziyarette ödersiniz — çevrimiçi ödeme yok.',
     offerTitle: 'Ziyaretinize bir şey eklemek ister misiniz?',

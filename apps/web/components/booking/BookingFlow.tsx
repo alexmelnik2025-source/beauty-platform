@@ -229,6 +229,7 @@ export function BookingFlow({
     appointment: PublicAppointment;
     manageToken: string;
     signedIn: boolean;
+    accountCreated: boolean;
   }>();
 
   // Details remembered on this device after an earlier booking.
@@ -555,6 +556,7 @@ export function BookingFlow({
         appointment: PublicAppointment;
         manageToken: string;
         signedIn: boolean;
+        accountCreated: boolean;
       }>(`/v1/client/holds/${hold.holdId}/confirm`, {
         method: 'POST',
         auth: false,
@@ -615,6 +617,7 @@ export function BookingFlow({
         appointment: PublicAppointment;
         manageToken: string;
         signedIn: boolean;
+        accountCreated: boolean;
       }>(`/v1/public/holds/${hold.holdId}/confirm`, {
         method: 'POST',
         auth: false,
@@ -1401,7 +1404,8 @@ export function BookingFlow({
             {result.signedIn ? (
               <section className="account-ready small" data-testid="account-ready">
                 <p>
-                  {t.booking.accountReady}{' '}
+                  {/* QA 30.11 (B11): only when this booking really made the account. */}
+                  {result.accountCreated ? `${t.booking.accountReady} ` : null}
                   <Link className="link-btn" href={`/${locale}/c`}>
                     {t.visits.allVisits}
                   </Link>

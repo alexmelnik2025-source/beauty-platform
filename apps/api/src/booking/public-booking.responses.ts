@@ -91,6 +91,11 @@ export const bookingConfirmedSchema = responseSchema(
     appointment: publicAppointmentSchema,
     manageToken: z.string().describe('For the "manage my appointment" link (also sent by email)'),
     signedIn: z.boolean().describe('True when the client was also signed in to "My visits"'),
+    accountCreated: z
+      .boolean()
+      .describe(
+        'True when that sign-in made the account ("Masz teraz konto"); false for an email that already had one, or without a sign-in',
+      ),
   }),
 );
 export type BookingConfirmedResponse = z.infer<typeof bookingConfirmedSchema>;

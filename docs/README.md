@@ -2598,6 +2598,12 @@ przyszli, nieopłacone: 1»: сколько принесли оплаченны�
 визиты («tylko Twoje wizyty»), остальные — ничего. Код: `TillStrip.tsx` (web), `till.ts` и `DayScreen.tsx`
 (бизнес-приложение); тест `apps/mobile-business/test/till.test.ts`, e2e `payment-method.spec.ts` (скриншоты 228, 228-a).
 
+Проверка 30.11.2026 (B6): у владельца и менеджера суммы в «Kasa dnia» считаются так же, как в «Zamknij kasę»
+(`GET …/reports/till-close`): «Gotówka» — наличные визиты (услуги и товары, без части, оплаченной бонами) и боны,
+проданные за наличные; карта, BLIK и др. — так же; визиты без способа оплаты — из отчёта; «Kasa dnia» — сумма. Раньше
+полоса показывала только услуги, и цифра не совпадала с «Powinno być w kasie». У мастера («tylko Twoje wizyty») — как
+было. e2e `till-vouchers.spec.ts`.
+
 ## Napiwki — чаевые (задача 229)
 
 В карточке визита, который состоялся («Przyszedł»), — поле «Napiwek (PLN)» и «Zapisz napiwek»: сумма, которую клиент
