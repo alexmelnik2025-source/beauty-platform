@@ -9,6 +9,7 @@ import {
   type VisitProducts,
   type UsedProducts,
 } from './api';
+import { withNetworkTimeout } from './withNetworkTimeout';
 
 /**
  * Task Q3 (screen 2): the "Sklep" tab of the client app. Plain helpers without React Native, so
@@ -119,5 +120,5 @@ export function searchShop(
   signal: AbortSignal,
 ) {
   const publicApi = new ClientApi(baseUrl, store, (url, init) => fetch(url, { ...init, signal }));
-  return publicApi.shop(query);
+  return withNetworkTimeout(publicApi.shop(query));
 }
