@@ -194,6 +194,9 @@ for (const locale of auditLocales) {
         await page.unroute(path, read);
       }
 
+      // After PR #127 (DI) "Pobierz moje dane" sits under the collapsed profile section.
+      const profile = button(t.visits.profile);
+      if ((await profile.getAttribute('aria-expanded')) !== 'true') await profile.click();
       const [download] = await Promise.all([
         page.waitForEvent('download'),
         button(t.visits.downloadData).click(),
@@ -262,11 +265,13 @@ for (const locale of auditLocales) {
       const history = page.getByRole('list', { name: t.bonuses.history });
       await expect(history.getByRole('listitem')).toContainText('Strzyżenie');
       await expectFits(button(t.bonuses.hideHistory));
-      await doubleTap(button(t.bonuses.book));
+      // After PR #146 (EB) the button names its salon for screen readers.
+      await doubleTap(button(t.bonuses.book + ': ' + loyalty.organization.name));
       await expect(page.getByRole('alert')).toHaveText(t.error.network);
       expect(salonReads).toBe(1);
       await button(t.retry).click();
-      await expect(page.getByRole('progressbar', { name: t.book.title })).toBeVisible();
+      // After PR #146 (EB) the booking loader is announced as "loading".
+      await expect(page.getByRole('progressbar', { name: t.loading })).toBeVisible();
       await expect.poll(() => salonReads).toBe(2);
       await button(t.book.back).click();
       await expect(tab(t.bonuses.tab)).toHaveAttribute('aria-selected', 'true');
@@ -274,6 +279,9 @@ for (const locale of auditLocales) {
       await tab(t.favorites.tab).click();
       await expectFits(page.getByText(t.favorites.notBookable, { exact: true }));
       await expect(button(t.salon.book)).toHaveCount(0);
+      // After PR #146 (EB) "Usuń z ulubionych" sits under the salon's "Pokaż więcej".
+      const more = page.getByRole('button', { name: t.catalog.more });
+      if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
       const remove = button(t.favorites.remove + ': ' + favorite.name);
       await remove.click();
       await expect(page.getByRole('alert')).toHaveText(t.error.network);
