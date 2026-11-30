@@ -184,7 +184,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
-    flexShrink: 1,
     maxWidth: '100%',
   },
   secondary: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
