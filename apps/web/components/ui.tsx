@@ -23,7 +23,8 @@ export function LanguageSwitch({ query = '' }: { query?: string }) {
   const { locale, t } = useI18n();
   const pathname = usePathname() ?? `/${locale}`;
   const rest = pathname.replace(/^\/[a-z]{2}(?=\/|$)/, '');
-  const dashboard = /^\/(app|login|register|verify-email|invite)(\/|$)/.test(rest);
+  const dashboard =
+    /^\/(app|login|register|verify-email|forgot-password|reset-password|invite)(\/|$)/.test(rest);
   const code = (l: string) => (l === 'uk' ? 'UA' : l.toUpperCase());
   return (
     <details className="lang-menu lang-menu--start">

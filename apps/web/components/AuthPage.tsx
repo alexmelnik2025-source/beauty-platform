@@ -3,12 +3,13 @@
 import type { ReactNode } from 'react';
 import { LanguageSwitch, Wordmark } from './ui';
 
-export function AuthPage({ children }: { children: ReactNode }) {
+/** `query` is kept when the language changes (e.g. the reset link's "?token=…"). */
+export function AuthPage({ children, query }: { children: ReactNode; query?: string }) {
   return (
     <div className="auth-page">
       <header>
         <Wordmark />
-        <LanguageSwitch />
+        <LanguageSwitch query={query} />
       </header>
       <main className="narrow auth-card">{children}</main>
     </div>

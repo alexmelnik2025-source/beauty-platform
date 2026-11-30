@@ -2,13 +2,16 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import { AuthPage } from '@/components/AuthPage';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api, ApiError, setAccessToken } from '@/lib/api';
-import { errorText, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 
-type Field = 'email' | 'password';
+type Field = 'email' | 'password' | 'code';
+
+/** B2: answers about the typed code itself, said at the code field (owner's rule). */
+const CODE_ERRORS = new Set(['INVALID_CODE', 'CODE_EXPIRED', 'CODE_NOT_SENT', 'TOO_MANY_ATTEMPTS']);
 
 /**
  * Task 656 (owner's rule: errors at the field): which field an answer of the server is about —
@@ -18,11 +21,13 @@ type Field = 'email' | 'password';
 function fieldOf(err: unknown): Field | null {
   if (!(err instanceof ApiError)) return null;
   if (err.code === 'INVALID_CREDENTIALS') return 'password';
+  if (CODE_ERRORS.has(err.code)) return 'code';
   if (err.code === 'EMAIL_NOT_VERIFIED') return 'email';
   if (err.code === 'VALIDATION_ERROR' && Array.isArray(err.details)) {
     const paths = (err.details as { path?: string }[]).map((d) => d.path);
     if (paths.includes('email')) return 'email';
     if (paths.includes('password')) return 'password';
+    if (paths.includes('code')) return 'code';
   }
   return null;
 }
@@ -45,12 +50,47 @@ function checkLogin(
 export default function LoginPage() {
   const { t, locale } = useI18n();
   const router = useRouter();
+  /**
+   * B2 (QA 30.11.2026): people invited to a team join with a code and have no password, so the
+   * page also signs in with a one-time code from the e-mail — the same one the business app uses.
+   */
+  const [mode, setMode] = useState<'password' | 'code'>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   /** An error shown at its own field; typing in that field takes it away. */
   const [problem, setProblem] = useState<{ field: Field; text: string } | null>(null);
+  /** Code sign-in: a refusal not about a field is said under the button that was pressed. */
+  const [actionError, setActionError] = useState<{ on: 'submit' | 'resend'; text: string } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
+
+  // A link to "/pl/login?via=code" opens the code sign-in straight away.
+  /** The page's query ("next", "via"), read after the first render so it matches the server's. */
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    setSearch(window.location.search);
+    if (new URLSearchParams(window.location.search).get('via') === 'code') setMode('code');
+  }, []);
+
+  /** The text for an answer said at a field: a used-up code asks for a new one. */
+  function problemText(err: unknown): string {
+    if (err instanceof ApiError && err.code === 'TOO_MANY_ATTEMPTS') return t.auth.codeTooMany;
+    // A code nobody asked for reads like a wrong code: it must not tell who has an account.
+    if (err instanceof ApiError && err.code === 'CODE_NOT_SENT') return t.errors.INVALID_CODE;
+    return errorText(t, err);
+  }
+
+  function signedIn(accessToken: string) {
+    setAccessToken(accessToken);
+    // Only paths inside this site: never redirect to another address. Without one — straight to
+    // the calendar (task 428: no extra hop through /app).
+    const next = new URLSearchParams(window.location.search).get('next');
+    router.push(next && /^\/[a-z]{2}\//.test(next) ? next : `/${locale}/app/calendar`);
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -71,11 +111,7 @@ export default function LoginPage() {
         auth: false,
         body: { email, password, clientType: 'web' },
       });
-      setAccessToken(res.accessToken);
-      // Only paths inside this site: never redirect to another address. Without one — straight to
-      // the calendar (task 428: no extra hop through /app).
-      const next = new URLSearchParams(window.location.search).get('next');
-      router.push(next && /^\/[a-z]{2}\//.test(next) ? next : `/${locale}/app/calendar`);
+      signedIn(res.accessToken);
     } catch (err) {
       const field = fieldOf(err);
       if (field) setProblem({ field, text: errorText(t, err) });
@@ -84,58 +120,225 @@ export default function LoginPage() {
     }
   }
 
+  async function sendCode(on: 'submit' | 'resend', form: HTMLFormElement | null) {
+    setActionError(null);
+    const typed = email.trim();
+    const own = !typed
+      ? t.onboarding.fieldRequired
+      : !EMAIL_SHAPE.test(typed)
+        ? t.booking.emailInvalid
+        : null;
+    if (own) {
+      setProblem({ field: 'email', text: own });
+      form?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    try {
+      // The answer is the same for every address: it never says whether an account exists.
+      await api('/v1/auth/code', { method: 'POST', auth: false, body: { email: typed, locale } });
+      setCodeSent(true);
+      setCode('');
+    } catch (err) {
+      if (fieldOf(err) === 'email') setProblem({ field: 'email', text: t.booking.emailInvalid });
+      else setActionError({ on, text: errorText(t, err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitCode(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!codeSent) {
+      await sendCode('submit', e.currentTarget);
+      return;
+    }
+    setActionError(null);
+    const typed = code.trim();
+    if (!/^\d{6}$/.test(typed)) {
+      setProblem({
+        field: 'code',
+        text: typed ? t.errors.INVALID_CODE : t.onboarding.fieldRequired,
+      });
+      e.currentTarget.querySelector<HTMLInputElement>('input[name="code"]')?.focus();
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    try {
+      const res = await api<{ accessToken: string }>('/v1/auth/code/verify', {
+        method: 'POST',
+        auth: false,
+        body: { email: email.trim(), code: typed, clientType: 'web', locale },
+      });
+      signedIn(res.accessToken);
+    } catch (err) {
+      if (fieldOf(err) === 'code') setProblem({ field: 'code', text: problemText(err) });
+      else setActionError({ on: 'submit', text: errorText(t, err) });
+      setBusy(false);
+    }
+  }
+
+  /** The other way of signing in; the address (and "next") stays in the link. */
+  function otherWay(): string {
+    const query = new URLSearchParams(search);
+    if (mode === 'password') query.set('via', 'code');
+    else query.delete('via');
+    const text = query.toString();
+    return `/${locale}/login${text ? `?${text}` : ''}`;
+  }
+
+  function switchTo(e: MouseEvent<HTMLAnchorElement>) {
+    e.preventDefault();
+    const next = mode === 'password' ? 'code' : 'password';
+    const href = e.currentTarget.getAttribute('href') ?? '';
+    window.history.replaceState(null, '', href);
+    setSearch(href.includes('?') ? href.slice(href.indexOf('?')) : '');
+    setMode(next);
+    setProblem(null);
+    setError('');
+    setActionError(null);
+    setCodeSent(false);
+    setCode('');
+  }
+
+  const invalid = (field: Field) => ({
+    'aria-invalid': problem?.field === field || undefined,
+    'aria-describedby': problem?.field === field ? `login-${field}-error` : undefined,
+  });
+  const fieldError = (field: Field) => (
+    <FieldError
+      id={`login-${field}-error`}
+      text={problem?.field === field ? problem.text : undefined}
+    />
+  );
+  const emailField = (
+    <label className="field">
+      <span>{t.auth.email}</span>
+      <input
+        type="email"
+        name="email"
+        autoComplete="email"
+        required
+        value={email}
+        {...invalid('email')}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          if (problem?.field === 'email') setProblem(null);
+          // A code belongs to the address it was sent to.
+          if (codeSent) {
+            setCodeSent(false);
+            setCode('');
+            if (problem?.field === 'code') setProblem(null);
+          }
+          setActionError(null);
+        }}
+      />
+      {fieldError('email')}
+    </label>
+  );
+
   return (
     <AuthPage>
       <div className="stack">
         <h1>{t.auth.loginTitle}</h1>
-        <p className="muted">{t.auth.loginLead}</p>
+        <p className="muted">{mode === 'code' ? t.auth.codeLead : t.auth.loginLead}</p>
       </div>
-      <form noValidate className="form" onSubmit={(e) => void submit(e)}>
-        <ErrorBox>{error}</ErrorBox>
-        <label className="field">
-          <span>{t.auth.email}</span>
-          <input
-            type="email"
-            name="email"
-            autoComplete="email"
-            required
-            value={email}
-            aria-invalid={problem?.field === 'email' || undefined}
-            aria-describedby={problem?.field === 'email' ? 'login-email-error' : undefined}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              if (problem?.field === 'email') setProblem(null);
-            }}
-          />
+      {mode === 'password' ? (
+        <form noValidate className="form" onSubmit={(e) => void submit(e)}>
+          <ErrorBox>{error}</ErrorBox>
+          {emailField}
+          <label className="field">
+            <span>{t.auth.password}</span>
+            <input
+              type="password"
+              name="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              {...invalid('password')}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (problem?.field === 'password') setProblem(null);
+              }}
+            />
+            {fieldError('password')}
+          </label>
+          <button className="btn btn--block" disabled={busy}>
+            {t.auth.signIn}
+          </button>
+          <p className="small">
+            <Link
+              href={`/${locale}/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`}
+            >
+              {t.auth.forgotLink}
+            </Link>
+          </p>
+        </form>
+      ) : (
+        <form noValidate className="form" onSubmit={(e) => void submitCode(e)}>
+          {emailField}
+          {codeSent ? (
+            <>
+              <p className="small" role="status">
+                {fill(t.auth.codeSent, { email: email.trim() })}
+              </p>
+              <label className="field">
+                <span>{t.auth.code}</span>
+                <input
+                  name="code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                  value={code}
+                  {...invalid('code')}
+                  onChange={(e) => {
+                    setCode(e.target.value.replace(/\D/g, ''));
+                    if (problem?.field === 'code') setProblem(null);
+                    setActionError(null);
+                  }}
+                />
+                {fieldError('code')}
+              </label>
+            </>
+          ) : null}
+          <button
+            className="btn btn--block"
+            disabled={busy}
+            aria-describedby={actionError?.on === 'submit' ? 'login-submit-error' : undefined}
+          >
+            {codeSent ? t.auth.signIn : t.auth.sendCode}
+          </button>
           <FieldError
-            id="login-email-error"
-            text={problem?.field === 'email' ? problem.text : undefined}
+            id="login-submit-error"
+            text={actionError?.on === 'submit' ? actionError.text : undefined}
           />
-        </label>
-        <label className="field">
-          <span>{t.auth.password}</span>
-          <input
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            aria-invalid={problem?.field === 'password' || undefined}
-            aria-describedby={problem?.field === 'password' ? 'login-password-error' : undefined}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (problem?.field === 'password') setProblem(null);
-            }}
-          />
-          <FieldError
-            id="login-password-error"
-            text={problem?.field === 'password' ? problem.text : undefined}
-          />
-        </label>
-        <button className="btn btn--block" disabled={busy}>
-          {t.auth.signIn}
-        </button>
-      </form>
+          {codeSent ? (
+            <>
+              <button
+                type="button"
+                className="btn btn--quiet btn--block"
+                disabled={busy}
+                aria-describedby={actionError?.on === 'resend' ? 'login-resend-error' : undefined}
+                onClick={(e) => void sendCode('resend', e.currentTarget.form)}
+              >
+                {t.auth.resendCode}
+              </button>
+              <FieldError
+                id="login-resend-error"
+                text={actionError?.on === 'resend' ? actionError.text : undefined}
+              />
+            </>
+          ) : null}
+        </form>
+      )}
+      {/* A link, not a button: "Zaloguj się" stays the only button with that name. */}
+      <a className="btn btn--quiet btn--block" href={otherWay()} onClick={switchTo}>
+        {mode === 'password' ? t.auth.codeSignIn : t.auth.usePassword}
+      </a>
       <p className="small">
         {t.auth.noAccount} <Link href={`/${locale}/register`}>{t.auth.createAccount}</Link>
       </p>
