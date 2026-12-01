@@ -1,7 +1,8 @@
 import { ApiError, type GiftVoucher } from './api';
-import { dayTitle, formatPrice, type DayLocale } from './day';
+import { addDays, dayTitle, formatPrice, type DayLocale } from './day';
 import { errorText } from './errors';
 import { fill, type Dictionary } from './i18n';
+import { tipInput } from './tip';
 
 /** Task 492: the errors of "Bony podarunkowe" in the person's language; the rest as usual. */
 export function voucherErrorText(error: unknown, t: Dictionary): string {
@@ -60,7 +61,13 @@ export function endsSoon(
   voucher: Pick<GiftVoucher, 'status' | 'validUntil'>,
   until: string,
 ): boolean {
-  return voucher.status === 'active' && voucher.validUntil !== null && voucher.validUntil <= until;
+  // The API sets the cutoff to 30 calendar days after today in the salon's time zone.
+  return (
+    voucher.status === 'active' &&
+    voucher.validUntil !== null &&
+    voucher.validUntil <= until &&
+    voucher.validUntil >= addDays(until, -30)
+  );
 }
 
 /** "2026-12-31" or empty: what was typed in "Ważny do" (RRRR-MM-DD); undefined = not a day. */
@@ -146,6 +153,5 @@ export function visitVoucherLeft(toPayGrosze: number | null, paidGrosze: number)
  */
 export function visitVoucherAmount(toPayGrosze: number | null, paidGrosze: number): string {
   const left = voucherRemainder(toPayGrosze, paidGrosze);
-  if (left === null || left === 0) return '';
-  return left % 100 === 0 ? String(left / 100) : (left / 100).toFixed(2).replace('.', ',');
+  return left === null ? '' : tipInput(left);
 }

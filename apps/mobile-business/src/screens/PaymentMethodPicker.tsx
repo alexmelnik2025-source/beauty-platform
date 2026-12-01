@@ -25,6 +25,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
   // the parent only changes value when the server confirms the update.
   const [draft, setDraft] = useState<{ method: PaymentMethod | null } | null>(null);
   const changing = useRef(false);
+  const lastTap = useRef<{ method: PaymentMethod; time: number } | null>(null);
   const selected = draft ? draft.method : value;
   useEffect(() => {
     if (!disabled) changing.current = false;
@@ -37,6 +38,14 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
     setDraft({ method });
     onChange(method);
   }
+  function tap(method: PaymentMethod) {
+    if (disabled || changing.current) return;
+    const time = performance.now();
+    if (lastTap.current?.method === method && time - lastTap.current.time < 350) return;
+    lastTap.current = { method, time };
+    choose(toggleMethod(selected, method));
+  }
+
   return (
     <View style={styles.box}>
       <Text style={styles.label}>{title}</Text>
@@ -49,7 +58,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
             accessibilityState={{ checked: selected === method, disabled }}
             aria-checked={selected === method}
             disabled={disabled}
-            onPress={() => choose(toggleMethod(selected, method))}
+            onPress={() => tap(method)}
             style={[styles.chip, selected === method && styles.chipOn]}
           >
             <Text style={[styles.chipText, selected === method && styles.chipTextOn]}>
