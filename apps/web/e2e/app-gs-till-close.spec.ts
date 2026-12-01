@@ -168,13 +168,11 @@ for (const [locale, t] of [
       expect(movements).toHaveLength(0);
       await reason.fill(' GS ');
       await save.click();
-      const changed = closed
-        .getByRole('status')
-        .filter({
-          hasText: fill(d.tillChanged, {
-            sum: formatPrice(kind === 'in' ? 123408 : 123406, 'PLN', locale),
-          }),
-        });
+      const changed = closed.getByRole('status').filter({
+        hasText: fill(d.tillChanged, {
+          sum: formatPrice(kind === 'in' ? 123408 : 123406, 'PLN', locale),
+        }),
+      });
       await expect(changed).toBeVisible();
       expect(movements).toEqual([{ date, kind, amountGrosze: 1, note: 'GS' }]);
       expect(
