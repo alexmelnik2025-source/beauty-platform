@@ -283,7 +283,6 @@ export function MessagesScreen(props: {
                     edit({ rebookDays });
                   }}
                   keyboardType="number-pad"
-                  maxLength={3}
                   style={[styles.input, invalidDays && styles.invalid]}
                 />
                 {invalidDays && (
