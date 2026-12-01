@@ -117,6 +117,14 @@ export function localToIso(date: string, time: string, timeZone: string): string
   return `${local}${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
 }
 
+/** A spring clock change can move the chosen start up to or beyond the end. */
+export function blockRange(date: string, from: string, to: string, timeZone: string) {
+  if (from >= to) return null;
+  const start = localToIso(date, from, timeZone);
+  const end = localToIso(date, to, timeZone);
+  return Date.parse(start) < Date.parse(end) ? { start, end } : null;
+}
+
 /** How far the salon's clock is ahead of UTC at that moment. */
 function offsetMs(utc: number, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {

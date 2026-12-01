@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { addDays, calendarDate, dayTitle } from '../day';
@@ -57,47 +57,47 @@ export function WeekScreen(props: {
   const reload = () => select({ from, action: 'refresh' });
 
   useEffect(() => {
-    if (action !== 'refresh' && cached) {
-      setResult({ selection, cache, days: cached });
-      return;
-    }
     let active = true;
-    // Coalesce rapid arrow taps before sending a range request.
-    const timer = setTimeout(
-      () => {
-        const ready = cache.days.get(from);
-        if (action !== 'refresh' && ready) {
-          setResult({ selection, cache, days: ready });
-          return;
-        }
-        let read = cache.pending.get(from);
-        if (!read) {
-          read = api
-            .calendarRange(orgId, locationId, from, addDays(from, 6))
-            .then((calendar) => {
-              const days = weekSummary(calendar, from);
-              cache.days.set(from, days);
-              return days;
-            })
-            .finally(() => cache.pending.delete(from));
-          cache.pending.set(from, read);
-        }
-        read.then(
-          (days) => active && setResult({ selection, cache, days }),
-          (cause: unknown) => {
-            if (active) {
-              setResult((previous) => ({
-                selection,
-                cache,
-                days: cached ?? (previous?.cache === cache ? previous.days : undefined),
-                failure: { cause },
-              }));
-            }
-          },
-        );
-      },
-      action === 'browse' ? BROWSE_DELAY_MS : 0,
-    );
+    function load() {
+      let read = cache.pending.get(from);
+      const ready = cache.days.get(from);
+      if (action !== 'refresh' && ready && !read) {
+        setResult({ selection, cache, days: ready });
+        return;
+      }
+      if (!read) {
+        read = api
+          .calendarRange(orgId, locationId, from, addDays(from, 6))
+          .then((calendar) => {
+            const days = weekSummary(calendar, from);
+            cache.days.set(from, days);
+            return days;
+          })
+          .finally(() => cache.pending.delete(from));
+        cache.pending.set(from, read);
+      }
+      read.then(
+        (days) => active && setResult({ selection, cache, days }),
+        (cause: unknown) => {
+          if (active) {
+            setResult((previous) => ({
+              selection,
+              cache,
+              days: cached ?? (previous?.cache === cache ? previous.days : undefined),
+              failure: { cause },
+            }));
+          }
+        },
+      );
+    }
+
+    // Delay only a new range request. A return to a week already loading shares its response.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (action === 'browse' && !cache.days.has(from) && !cache.pending.has(from)) {
+      timer = setTimeout(load, BROWSE_DELAY_MS);
+    } else {
+      load();
+    }
     return () => {
       active = false;
       clearTimeout(timer);
@@ -115,7 +115,6 @@ export function WeekScreen(props: {
 
   const shownFrom = shown?.[0]?.date ?? from;
   const through = addDays(shownFrom, 6);
-  const total = shown?.reduce((sum, d) => sum + d.visits, 0) ?? 0;
 
   return (
     <ScrollView
@@ -129,6 +128,7 @@ export function WeekScreen(props: {
       <View style={styles.row}>
         <Heading>{w.title}</Heading>
         <Text
+          accessibilityLiveRegion="polite"
           accessibilityLabel={`${dayTitle(shownFrom, props.locale)} – ${dayTitle(through, props.locale)}`}
           style={styles.muted}
         >
@@ -160,46 +160,73 @@ export function WeekScreen(props: {
       </View>
       {error ? (
         <>
-          <ErrorText>{error}</ErrorText>
+          <ErrorText>
+            {shownFrom === from
+              ? error
+              : `${dayTitle(from, props.locale)} – ${dayTitle(addDays(from, 6), props.locale)}. ${error}`}
+          </ErrorText>
           <Button kind="secondary" label={t.day.refresh} onPress={reload} />
         </>
       ) : null}
       {shown ? (
-        <>
-          <Text style={styles.section}>{fill(w.total, { n: String(total) })}</Text>
-          {shown.map((d) => {
-            const parts = [
-              d.visits > 0 ? fill(w.visits, { n: String(d.visits) }) : w.free,
-              d.span,
-              d.waiting > 0 ? fill(w.waiting, { n: String(d.waiting) }) : null,
-              d.working > 0 ? fill(w.working, { n: String(d.working) }) : w.closed,
-            ].filter(Boolean);
-            const title = `${dayTitle(d.date, props.locale)}${d.date === today ? ` · ${w.today}` : ''}`;
-            return (
-              <Pressable
-                key={d.date}
-                accessibilityRole="button"
-                accessibilityLabel={`${title}: ${parts.join(' · ')}`}
-                onPress={() => props.onOpenDay(d.date)}
-                style={({ pressed }) => pressed && { opacity: 0.7 }}
-              >
-                <Card>
-                  <Text style={[styles.day, d.date === today && styles.today]}>{title}</Text>
-                  <Text style={d.visits > 0 ? styles.visits : styles.muted}>
-                    {parts.join(' · ')}
-                  </Text>
-                </Card>
-              </Pressable>
-            );
-          })}
-          <Text style={styles.small}>{w.hint}</Text>
-        </>
+        <WeekGrid
+          days={shown}
+          w={w}
+          today={today}
+          locale={props.locale}
+          onOpenDay={props.onOpenDay}
+        />
       ) : !error ? (
         <Text style={styles.muted}>{t.loading}</Text>
       ) : null}
     </ScrollView>
   );
 }
+
+const WeekGrid = memo(function WeekGrid({
+  days,
+  w,
+  today,
+  locale,
+  onOpenDay,
+}: {
+  days: WeekDay[];
+  w: Dictionary['week'];
+  today: string;
+  locale: Locale;
+  onOpenDay: (date: string) => void;
+}) {
+  const total = days.reduce((sum, day) => sum + day.visits, 0);
+  return (
+    <>
+      <Text style={styles.section}>{fill(w.total, { n: String(total) })}</Text>
+      {days.map((d) => {
+        const parts = [
+          d.visits > 0 ? fill(w.visits, { n: String(d.visits) }) : w.free,
+          d.span,
+          d.waiting > 0 ? fill(w.waiting, { n: String(d.waiting) }) : null,
+          d.working > 0 ? fill(w.working, { n: String(d.working) }) : w.closed,
+        ].filter(Boolean);
+        const title = `${dayTitle(d.date, locale)}${d.date === today ? ` · ${w.today}` : ''}`;
+        return (
+          <Pressable
+            key={d.date}
+            accessibilityRole="button"
+            accessibilityLabel={`${title}: ${parts.join(' · ')}`}
+            onPress={() => onOpenDay(d.date)}
+            style={({ pressed }) => pressed && { opacity: 0.7 }}
+          >
+            <Card>
+              <Text style={[styles.day, d.date === today && styles.today]}>{title}</Text>
+              <Text style={d.visits > 0 ? styles.visits : styles.muted}>{parts.join(' · ')}</Text>
+            </Card>
+          </Pressable>
+        );
+      })}
+      <Text style={styles.small}>{w.hint}</Text>
+    </>
+  );
+});
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },

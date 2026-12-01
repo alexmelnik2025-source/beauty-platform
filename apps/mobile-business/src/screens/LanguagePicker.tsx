@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { LANGUAGE_NAMES, LOCALES, type Dictionary } from '../i18n';
@@ -18,6 +18,7 @@ export const LanguagePicker = memo(function LanguagePicker({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const choiceHandled = useRef(false);
   return (
     <View style={styles.picker}>
       <Button
@@ -27,10 +28,13 @@ export const LanguagePicker = memo(function LanguagePicker({
         disabled={disabled}
         compact
         expanded={open}
-        onPress={() => setOpen((wasOpen) => !wasOpen)}
+        onPress={() => {
+          if (!open) choiceHandled.current = false;
+          setOpen(!open);
+        }}
       />
       {open ? (
-        <View role="group" accessibilityLabel={t.language}>
+        <View style={styles.options} role="group" accessibilityLabel={t.language}>
           {LOCALES.map((language) => (
             <Pressable
               key={language}
@@ -41,6 +45,8 @@ export const LanguagePicker = memo(function LanguagePicker({
               aria-pressed={language === locale}
               style={[styles.option, language === locale && styles.selected]}
               onPress={() => {
+                if (choiceHandled.current) return;
+                choiceHandled.current = true;
                 if (language !== locale) onLocale(language);
                 setOpen(false);
               }}
@@ -58,6 +64,7 @@ export const LanguagePicker = memo(function LanguagePicker({
 
 const styles = StyleSheet.create({
   picker: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '100%' },
+  options: { maxWidth: '100%' },
   option: {
     minHeight: 44,
     maxWidth: '100%',
