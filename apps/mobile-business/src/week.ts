@@ -1,5 +1,5 @@
 import type { Calendar } from './api';
-import { addDays, staffOfDay, timeIn } from './day';
+import { addDays, timeIn } from './day';
 
 /** Task 214: the Monday of the week that holds `date` (ISO weeks, Monday first). */
 export function weekStart(date: string): string {
@@ -22,22 +22,39 @@ export type WeekDay = {
 
 /** Monday to Sunday of the week starting `from`: how full each day is. */
 export function weekSummary(calendar: Calendar, from: string): WeekDay[] {
-  const tz = calendar.location.timezone;
-  return [0, 1, 2, 3, 4, 5, 6].map((i) => {
-    const date = addDays(from, i);
-    const visits = calendar.appointments
-      .filter((a) => a.date === date && !['held', 'expired', 'cancelled'].includes(a.status))
-      .sort((a, b) => a.start.localeCompare(b.start));
-    const last = visits.reduce<string | null>(
-      (max, a) => (max === null || a.end > max ? a.end : max),
-      null,
-    );
-    return {
-      date,
-      visits: visits.length,
-      waiting: visits.filter((a) => a.awaitingApproval === true).length,
-      span: visits.length > 0 && last ? `${visits[0]!.time}–${timeIn(last, tz)}` : null,
-      working: staffOfDay(calendar, date).length,
-    };
-  });
+  type Visit = Calendar['appointments'][number];
+  const days = new Map<
+    string,
+    { visits: number; waiting: number; first: Visit | null; end: string; working: number }
+  >();
+  for (let i = 0; i < 7; i++) {
+    days.set(addDays(from, i), { visits: 0, waiting: 0, first: null, end: '', working: 0 });
+  }
+  for (const visit of calendar.appointments) {
+    const day = days.get(visit.date);
+    if (
+      !day ||
+      visit.status === 'held' ||
+      visit.status === 'expired' ||
+      visit.status === 'cancelled'
+    )
+      continue;
+    day.visits++;
+    if (visit.awaitingApproval) day.waiting++;
+    if (!day.first || visit.start < day.first.start) day.first = visit;
+    if (visit.end > day.end) day.end = visit.end;
+  }
+  for (const specialist of calendar.staff) {
+    for (const shift of specialist.days) {
+      const day = days.get(shift.date);
+      if (day && shift.intervals.length) day.working++;
+    }
+  }
+  return Array.from(days, ([date, { visits, waiting, first, end, working }]) => ({
+    date,
+    visits,
+    waiting,
+    working,
+    span: first ? `${first.time}–${timeIn(end, calendar.location.timezone)}` : null,
+  }));
 }
