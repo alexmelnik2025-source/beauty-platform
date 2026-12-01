@@ -572,6 +572,9 @@ export function VisitScreen(props: {
             )}
           />
         ) : null}
+        {(visit.status === 'confirmed' || visit.status === 'completed') && (
+          <VisitPointsHint key={visit.salon.slug} api={api} slug={visit.salon.slug} t={t} />
+        )}
       </Card>
 
       {visit.canChangeWishes && asksWishes(visit.wishQuestions) ? (
@@ -659,7 +662,13 @@ export function VisitScreen(props: {
 
       {/* Task Q3: products put aside for the visit, picked up and paid at the salon. */}
       {details && details.status !== 'cancelled' ? (
-        <VisitProductsCard api={api} t={t} locale={locale} visitId={visit.id} />
+        <VisitProductsCard
+          api={api}
+          t={t}
+          locale={locale}
+          visitId={visit.id}
+          completed={details.status === 'completed'}
+        />
       ) : null}
 
       {showReview ? (
@@ -734,6 +743,25 @@ export function VisitScreen(props: {
       {visit.status !== 'cancelled' ? rebook : null}
     </ScrollView>
   );
+}
+
+function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string; t: Dictionary }) {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.salon(slug).then(
+      (salon) => {
+        if (live) setEnabled(salon.loyaltyEnabled === true);
+      },
+      () => {
+        // The optional hint can stay hidden when salon details are unavailable.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, slug]);
+  return enabled ? <Text style={styles.muted}>{t.bonuses.appOnly}</Text> : null;
 }
 
 function Row({ label, value }: { label: string; value: string }) {

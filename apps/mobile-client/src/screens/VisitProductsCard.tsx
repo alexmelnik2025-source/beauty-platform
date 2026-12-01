@@ -146,6 +146,7 @@ type Props = {
   t: Dictionary;
   locale: Locale;
   visitId: string;
+  completed: boolean;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
   return <VisitProductsContent key={props.visitId} {...props} />;
@@ -176,6 +177,7 @@ function VisitProductsContent(props: Props) {
     );
   const reserved = data.reservations.filter((r) => r.status !== 'cancelled');
   if (reserved.length === 0 && (!data.canChange || data.available.length === 0)) return null;
+  const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
   const money = (n: number) => formatPrice(n, data.currency, locale);
 
   return (
@@ -195,7 +197,7 @@ function VisitProductsContent(props: Props) {
             locale={locale}
             status={
               r.status === 'reserved'
-                ? s.statusReserved
+                ? reservedStatus
                 : r.status === 'handed'
                   ? s.statusHanded
                   : s.statusExpired
