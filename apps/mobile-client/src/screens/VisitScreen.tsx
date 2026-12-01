@@ -41,7 +41,6 @@ import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
 import { VisitProductsCard } from './VisitProductsCard';
 import { UsedProductsCard } from './UsedProductsCard';
-import { MoveProductsCard } from './MoveProductsCard';
 import { asksWishes, wishesToSend, type VisitWishes } from '../wishes';
 
 /**
@@ -57,8 +56,8 @@ export function VisitScreen(props: {
   onBack: () => void;
   /** "Book again": the booking in the app with the same service and specialist. */
   onBook: (slug: string, name: string, preset: BookingPreset) => void;
-  /** The visit changed (cancelled): the list reloads when the client goes back. */
-  onChanged: () => void;
+  /** Reload the list on return after a change or an uncertain write. */
+  onChanged: (updated?: ClientAppointment) => void;
   onSessionEnded: () => void;
 }) {
   const { api, t, locale, onBack, onSessionEnded } = props;
@@ -75,6 +74,7 @@ export function VisitScreen(props: {
   const [asking, setAsking] = useState(false);
   const changingVisit = useRef(false);
   const [changeFailed, setChangeFailed] = useState(false);
+  const [lateAction, setLateAction] = useState<'cancel' | 'move' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
@@ -108,6 +108,20 @@ export function VisitScreen(props: {
     }
   }
 
+  const opened = useEffectEvent((fresh: ClientAppointment) => {
+    // The visit may have changed elsewhere since the list was cached.
+    const listed = props.visit;
+    if (
+      !details &&
+      (listed.start !== fresh.start ||
+        listed.status !== fresh.status ||
+        listed.canChange !== fresh.canChange)
+    ) {
+      props.onChanged(fresh);
+    }
+    setVisit((current) => current ?? fresh);
+  });
+
   const openingFailed = useEffectEvent((e: unknown) => {
     visitError(e);
     // The list snapshot still supports the secondary cards when revalidation fails.
@@ -119,7 +133,7 @@ export function VisitScreen(props: {
     api.appointment(visitId).then(
       (fresh) => {
         // A completed move or cancellation takes precedence over a slow opening request.
-        if (live) setVisit((current) => current ?? fresh);
+        if (live) opened(fresh);
       },
       (e: unknown) => {
         if (live) openingFailed(e);
@@ -189,7 +203,7 @@ export function VisitScreen(props: {
       setSlots(null);
       setPending(null);
       try {
-        const res = await api.freeTimes(target, todayIn(target.timezone));
+        const res = await withNetworkTimeout(api.freeTimes(target, todayIn(target.timezone)));
         setSlots(res.slots);
       } catch (e) {
         setSlots([]);
@@ -210,6 +224,29 @@ export function VisitScreen(props: {
     void loadSlots(visit);
   }
 
+  function visitChanged(updated: ClientAppointment) {
+    setVisit(updated);
+    props.onChanged(updated);
+  }
+
+  function handleChangeFailure(e: unknown, action: 'cancel' | 'move') {
+    if (isNetworkError(e)) {
+      // The write may have succeeded even if its response never arrived.
+      props.onChanged();
+      setChangeFailed(true);
+      return true;
+    }
+    if (e instanceof ApiError && e.code === 'TOO_LATE_TO_CHANGE') {
+      visitChanged({ ...visit, canChange: false });
+      setLateAction(action);
+      setMoving(false);
+      setAsking(false);
+      setPending(null);
+      return true;
+    }
+    return false;
+  }
+
   async function move(slot: Slot) {
     if (changingVisit.current || busy) return;
     changingVisit.current = true;
@@ -220,25 +257,21 @@ export function VisitScreen(props: {
       if (moveKeyRef.current?.start !== slot.start) {
         moveKeyRef.current = { start: slot.start, key: newRequestKey() };
       }
-      setVisit(await api.reschedule(visitId, slot.start, moveKeyRef.current.key));
+      visitChanged(
+        await withNetworkTimeout(api.reschedule(visitId, slot.start, moveKeyRef.current.key)),
+      );
       moveKeyRef.current = null;
       setPending(null);
       setMoving(false);
       setDone(t.visit.moved);
-      props.onChanged();
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
-      if (isNetworkError(e)) return setChangeFailed(true);
+      if (handleChangeFailure(e, 'move')) return;
       setPending(null);
       setError(errorText(e, t));
       moveKeyRef.current = null;
-      if (e instanceof ApiError && e.code === 'TOO_LATE_TO_CHANGE') {
-        setMoving(false);
-        await refresh();
-      } else {
-        // Someone took the time meanwhile: show what is free now.
-        await loadSlots(visit);
-      }
+      // Someone took the time meanwhile: show what is free now.
+      await loadSlots(visit);
     } finally {
       changingVisit.current = false;
       setBusy(false);
@@ -270,8 +303,7 @@ export function VisitScreen(props: {
     setError('');
     setDone('');
     try {
-      setVisit(await action());
-      props.onChanged();
+      visitChanged(await action());
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
       setError(errorText(e, t));
@@ -289,13 +321,14 @@ export function VisitScreen(props: {
     setBusy(true);
     setError('');
     try {
-      setVisit(await api.cancel(visit.id, (keyRef.current ??= newRequestKey())));
+      visitChanged(
+        await withNetworkTimeout(api.cancel(visit.id, (keyRef.current ??= newRequestKey()))),
+      );
       setAsking(false);
       setDone(t.visit.cancelled);
-      props.onChanged();
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
-      if (isNetworkError(e)) return setChangeFailed(true);
+      if (handleChangeFailure(e, 'cancel')) return;
       setAsking(false);
       setError(errorText(e, t));
       keyRef.current = null;
@@ -410,7 +443,19 @@ export function VisitScreen(props: {
           })}
         </Text>
       ) : null}
-      {actions.tooLate ? <Text style={styles.muted}>{v.tooLateHint}</Text> : null}
+      {lateAction ? (
+        <View style={{ gap: 8 }}>
+          <Button
+            kind="secondary"
+            label={v[lateAction]}
+            disabled
+            onPress={lateAction === 'cancel' ? cancel : startMoving}
+          />
+          <ErrorText>{v.tooLate}</ErrorText>
+        </View>
+      ) : actions.tooLate ? (
+        <Text style={styles.muted}>{v.tooLateHint}</Text>
+      ) : null}
 
       {actions.move && !moving && !asking ? <Button label={v.move} onPress={startMoving} /> : null}
       {actions.move && moving ? (
@@ -694,21 +739,6 @@ export function VisitScreen(props: {
         />
       ) : null}
 
-      {/* Task Q3: a cancelled visit had products waiting — book a new time, they come along. */}
-      {details?.status === 'cancelled' && again ? (
-        <MoveProductsCard
-          key={`move-${visit.id}`}
-          api={api}
-          t={t}
-          locale={locale}
-          visitId={visit.id}
-          serviceId={again.serviceId}
-          staffId={again.staffId}
-          emptyAction={rebook}
-          onBook={(preset) => props.onBook(again.slug, visit.salon.name, preset)}
-        />
-      ) : null}
-
       {visit.status === 'confirmed' && !moving ? (
         <Button
           kind="secondary"
@@ -740,7 +770,7 @@ export function VisitScreen(props: {
           onPress={() => void Linking.openURL(directionsUrl(visit.salon, Platform.OS))}
         />
       ) : null}
-      {visit.status !== 'cancelled' ? rebook : null}
+      {rebook}
     </ScrollView>
   );
 }
@@ -844,6 +874,7 @@ const styles = StyleSheet.create({
   onText: { color: '#fff' },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: {
+    maxWidth: '100%',
     fontSize: 12,
     fontWeight: '700',
     color: colors.muted,
