@@ -39,29 +39,52 @@ export function resetDraft(
   return remaining;
 }
 
-export function clearDrafts(drafts: DraftsState, prefix: string): DraftsState {
+export function clearDrafts(
+  drafts: DraftsState,
+  prefix: string,
+  submitted: DraftsState = drafts,
+): DraftsState {
   const remaining = new Map(drafts);
-  for (const key of drafts.keys()) {
-    if (key.startsWith(prefix)) remaining.delete(key);
+  for (const [key, entry] of submitted) {
+    if (key.startsWith(prefix) && entry === drafts.get(key)) remaining.delete(key);
   }
   return remaining.size === drafts.size ? drafts : remaining;
 }
 
-function createDraftStore() {
+export function createDraftStore() {
   let entries: DraftsState = new Map();
-  const listeners = new Set<() => void>();
+  const listeners = new Map<string, Set<() => void>>();
+  function notify(key: string) {
+    listeners.get(key)?.forEach((listener) => listener());
+  }
   return {
+    snapshot: () => entries,
     get: (key: string) => entries.get(key),
-    update(change: (current: DraftsState) => DraftsState) {
-      const next = change(entries);
+    set<T>(key: string, initial: T, next: SetStateAction<T>) {
+      entries = writeDraft(entries, key, initial, next);
+      notify(key);
+    },
+    reset(key: string, submitted: DraftEntry | undefined) {
+      const next = resetDraft(entries, key, submitted);
       if (next === entries) return;
       entries = next;
-      for (const notify of listeners) notify();
+      notify(key);
     },
-    subscribe(notify: () => void) {
-      listeners.add(notify);
+    clear(prefix: string, submitted: DraftsState) {
+      const previous = entries;
+      entries = clearDrafts(entries, prefix, submitted);
+      if (entries === previous) return;
+      for (const key of listeners.keys()) {
+        if (previous.has(key) && !entries.has(key)) notify(key);
+      }
+    },
+    subscribe(key: string, notify: () => void) {
+      const callbacks = listeners.get(key) ?? new Set<() => void>();
+      listeners.set(key, callbacks);
+      callbacks.add(notify);
       return () => {
-        listeners.delete(notify);
+        callbacks.delete(notify);
+        if (callbacks.size === 0) listeners.delete(key);
       };
     },
   };
@@ -70,8 +93,13 @@ function createDraftStore() {
 const Drafts = createContext<ReturnType<typeof createDraftStore> | null>(null);
 
 /** Drafts live in memory for the current salon session, including across screen unmounts. */
-export function FormDrafts({ children }: { children: ReactNode }) {
-  const [store] = useState(createDraftStore);
+export function FormDrafts({
+  store,
+  children,
+}: {
+  store: ReturnType<typeof createDraftStore>;
+  children: ReactNode;
+}) {
   return <Drafts.Provider value={store}>{children}</Drafts.Provider>;
 }
 
@@ -84,15 +112,16 @@ export function useFormDraft<T>(
   const [local] = useState(() => shared ?? createDraftStore());
   const store = shared ?? local;
   const snapshot = useCallback(() => store.get(key), [store, key]);
-  const entry = useSyncExternalStore(store.subscribe, snapshot, snapshot);
+  const subscribe = useCallback((notify: () => void) => store.subscribe(key, notify), [store, key]);
+  const entry = useSyncExternalStore(subscribe, snapshot, snapshot);
   const set = useCallback(
     (next: SetStateAction<T>) => {
-      store.update((drafts) => writeDraft(drafts, key, initial, next));
+      store.set(key, initial, next);
     },
     [store, key, initial],
   );
   const reset = useCallback(() => {
-    store.update((drafts) => resetDraft(drafts, key, entry));
+    store.reset(key, entry);
   }, [store, key, entry]);
   return [readDraft(entry, initial), set, reset];
 }
@@ -100,7 +129,9 @@ export function useFormDraft<T>(
 /** End an editor session so the next visit starts with fresh defaults. */
 export function useClearFormDraft(prefix: string) {
   const store = useContext(Drafts);
+  // An async submit keeps the snapshot of the fields that were actually submitted.
+  const submitted = store?.snapshot();
   return useCallback(() => {
-    store?.update((drafts) => clearDrafts(drafts, prefix));
-  }, [store, prefix]);
+    if (submitted) store?.clear(prefix, submitted);
+  }, [store, prefix, submitted]);
 }
