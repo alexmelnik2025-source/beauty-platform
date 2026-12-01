@@ -1,6 +1,6 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, SalonWaitlist } from '../api';
+import { ApiError, type BusinessApi, type SalonWaitlist } from '../api';
 import { todayIn } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -30,6 +30,7 @@ interface Props {
  * them without a message. Past days have no waiting list.
  */
 export function WaitlistSection(props: Props) {
+  if (props.salon.role === 'staff') return null;
   const key = JSON.stringify([
     props.salon.orgId,
     props.salon.locationId,
@@ -61,11 +62,33 @@ function DayWaitlist(props: Props) {
     const controller = new AbortController();
     scope.current = controller;
     return () => {
-      controller.abort();
+      scope.current?.abort();
       submitting.current = false;
       pending.current = null;
     };
   }, [api, orgId, locationId, date, past]);
+
+  const clearDeniedList = useCallback(
+    (cause: unknown) => {
+      if (!(cause instanceof ApiError) || (cause.status !== 401 && cause.status !== 403))
+        return false;
+      // A removal started under the old grant may finish after the denial or a retry.
+      scope.current?.abort();
+      scope.current = new AbortController();
+      submitting.current = false;
+      setBusy(null);
+      setRetrying(false);
+      waitlistCache.clear(salon);
+      pending.current = null;
+      setEntries(null);
+      setConfirm(null);
+      setInfo('');
+      setError(null);
+      setReadError(errorText(cause, t));
+      return true;
+    },
+    [salon, t],
+  );
 
   useEffect(() => {
     if (past) return;
@@ -93,13 +116,13 @@ function DayWaitlist(props: Props) {
         if (!active || pending.current !== request) return;
         pending.current = null;
         setRetrying(false);
-        setReadError(errorText(cause, t));
+        if (!clearDeniedList(cause)) setReadError(errorText(cause, t));
       },
     );
     return () => {
       active = false;
     };
-  }, [api, salon, orgId, locationId, date, past, cacheKey, attempt, t]);
+  }, [api, salon, orgId, locationId, date, past, cacheKey, attempt, t, clearDeniedList]);
 
   async function actOnEntry(entry: WaitlistEntry, action: 'book' | 'remove') {
     const signal = scope.current?.signal;
@@ -148,7 +171,9 @@ function DayWaitlist(props: Props) {
         outcome === 'removed' ? fill(w.removed, { name: entry.name }) : t.clients.bonus.changed,
       );
     } catch (cause) {
-      if (!signal.aborted) setError({ id: entry.id, text: errorText(cause, t) });
+      if (!signal.aborted && !clearDeniedList(cause)) {
+        setError({ id: entry.id, text: errorText(cause, t) });
+      }
     } finally {
       if (!signal.aborted) {
         submitting.current = false;
@@ -260,29 +285,40 @@ const WaitlistDetails = memo(function WaitlistDetails({
     <>
       <View
         accessible
+        role="group"
         accessibilityLabel={entry.autoBook === true ? `${entry.name}, Auto` : entry.name}
         style={styles.row}
       >
-        <Text style={styles.name}>{entry.name}</Text>
-        {entry.autoBook === true ? <Text style={styles.autoBadge}>Auto</Text> : null}
+        <Text aria-hidden style={styles.name}>
+          {entry.name}
+        </Text>
+        {entry.autoBook === true ? (
+          <Text aria-hidden style={styles.autoBadge}>
+            Auto
+          </Text>
+        ) : null}
       </View>
       <Text style={styles.muted}>
         {entry.serviceName} · {entry.staffName ?? w.anyStaff}
       </Text>
-      <View style={styles.row}>
-        {entry.phone ? (
-          <Button
-            kind="link"
-            label={entry.phone}
-            onPress={() => void Linking.openURL(`tel:${entry.phone}`)}
-          />
-        ) : null}
-        <Button
-          kind="link"
-          label={entry.email}
-          onPress={() => void Linking.openURL(`mailto:${entry.email}`)}
-        />
-      </View>
+      {entry.phone || entry.email ? (
+        <View style={styles.row}>
+          {entry.phone ? (
+            <Button
+              kind="link"
+              label={entry.phone}
+              onPress={() => void Linking.openURL(`tel:${entry.phone}`)}
+            />
+          ) : null}
+          {entry.email ? (
+            <Button
+              kind="link"
+              label={entry.email}
+              onPress={() => void Linking.openURL(`mailto:${entry.email}`)}
+            />
+          ) : null}
+        </View>
+      ) : null}
       <Text style={styles.small}>
         {entry.status === 'offered' ? `${held} · ` : ''}
         {waitlistStatus(entry, timeZone, w)}
