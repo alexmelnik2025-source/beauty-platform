@@ -35,6 +35,7 @@ function fixtureSql(statement: string, id: string) {
 let api: APIRequestContext;
 let app: Awaited<ReturnType<typeof serveApp>>;
 let location: string;
+let onlineVersion: number | undefined;
 let salonName: string;
 let owner: { Authorization: string };
 let specialist: { Authorization: string };
@@ -54,7 +55,7 @@ test.beforeAll(async ({ playwright }) => {
   );
   location = salon.base + '/locations/' + site!.id;
   salonName = site!.name;
-  await expect(
+  const online = await json<{ version: number }>(
     await api.patch(location, {
       headers: owner,
       data: {
@@ -64,7 +65,8 @@ test.beforeAll(async ({ playwright }) => {
         privacyPolicy: 'FS privacy policy',
       },
     }),
-  ).toBeOK();
+  );
+  onlineVersion = online.version;
   const staff = await json<{ id: string; userId: string | null; serviceIds: string[] }[]>(
     await api.get(location + '/staff', { headers: owner }),
   );
@@ -75,7 +77,19 @@ test.beforeAll(async ({ playwright }) => {
 });
 test.afterAll(async () => {
   app?.server.close();
-  await api?.dispose();
+  try {
+    // Later catalogue tests count all bookable salons in the shared E2E database.
+    if (onlineVersion !== undefined) {
+      await expect(
+        await api.patch(location, {
+          headers: owner,
+          data: { version: onlineVersion, onlineBookingEnabled: false },
+        }),
+      ).toBeOK();
+    }
+  } finally {
+    await api?.dispose();
+  }
 });
 
 async function signIn(page: Page, email: string, locale: (typeof auditLocales)[number]) {
