@@ -125,8 +125,6 @@ export function TeamScreen(props: {
       return setInviteProblem(checked.problem);
     }
     writing.current = true;
-    setError('');
-    setInfo('');
     setBusy(true);
     try {
       await api.invite(salon.orgId, checked.body);
@@ -137,6 +135,7 @@ export function TeamScreen(props: {
     } catch (e) {
       const kind = inviteError(e);
       if (kind === 'alreadyMember' || kind === 'email' || kind === 'phone') {
+        setError('');
         setInviteProblem(kind);
       } else {
         setInviteProblem(null);
@@ -151,8 +150,6 @@ export function TeamScreen(props: {
   async function act(run: () => Promise<void>, done: string) {
     if (writing.current) return;
     writing.current = true;
-    setError('');
-    setInfo('');
     setBusy(true);
     try {
       await run();
