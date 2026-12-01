@@ -193,6 +193,14 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
         'Zamówienia',
         'Ustawienia sklepu',
       ]);
+      // Owner 01.12.2026: on a short laptop screen the sidebar scrolls to its last item and «Wyloguj».
+      await page.setViewportSize({ width: viewport.width, height: 520 });
+      const sidebar = page.locator('.sidebar');
+      await sidebar.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(menu.getByRole('link', { name: 'Ustawienia sklepu' })).toBeInViewport();
+      await expect(sidebar.locator('.sidebar-foot button')).toBeInViewport();
+      await sidebar.evaluate((el) => el.scrollTo(0, 0));
+      await page.setViewportSize(viewport);
       await menu.getByRole('link', { name: 'Marketing', exact: true }).click();
       await expect(page).toHaveURL(/\/pl\/app\/happy-hours/);
       const tabs = page.locator('.section-tabs');
