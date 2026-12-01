@@ -170,8 +170,35 @@ test('the owner drags a visit to another specialist and time, and before working
   const ilian = page.locator(`[data-staff-col="${staff[0]}"]`);
   const marek = page.locator(`[data-staff-col="${staff[1]}"]`);
 
-  // 1. Two hours later, to Marek: the salon sees what was and what will be, and confirms.
-  await dragVisit(page, event, marek, 120);
+  // 0. Owner 01.12.2026: let go — the visit stays there at once, no extra window; a line says
+  // where it went and «Cofnij» puts it back.
+  await dragVisit(page, event, marek, 60);
+  const note = page.getByTestId('drop-note');
+  await expect(note).toContainText(
+    `Przeniesiono: ${clock(start + 60)}–${clock(start + 105)} · Marek`,
+  );
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(marek.getByRole('button', { name: /Jan Kowalski/ })).toContainText(
+    `${clock(start + 60)}–`,
+  );
+  await expect(ilian.getByRole('button', { name: /Jan Kowalski/ })).toHaveCount(0);
+  await shot(page, 'drop-moved');
+  await note.getByRole('button', { name: 'Cofnij' }).click();
+  await expect(note).toContainText(`Cofnięto: ${clock(start)}–${clock(start + 45)} · Ilian`);
+  await expect(ilian.getByRole('button', { name: /Jan Kowalski/ })).toContainText(
+    `${clock(start)}–`,
+  );
+  await expect(marek.getByRole('button', { name: /Jan Kowalski/ })).toHaveCount(0);
+  await note.getByRole('button', { name: 'Zamknij' }).click();
+  await expect(note).toBeHidden();
+
+  // 1. Two hours later, to Marek, when the server refuses the quick save: the move window opens
+  // with what was and what will be, and the salon tries again there.
+  const reschedule = (url: URL) => url.pathname.endsWith('/reschedule');
+  await page.route(reschedule, (route) =>
+    route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'slow down' } } }),
+  );
+  await dragVisit(page, ilian.getByRole('button', { name: /Jan Kowalski/ }), marek, 120);
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: 'Przenieść wizytę?' })).toBeVisible();
   const summary = sheet.getByTestId('move-summary');
@@ -181,10 +208,6 @@ test('the owner drags a visit to another specialist and time, and before working
   await shot(page, '221-calendar-drag');
   // Task 832 (owner's rule: errors where the action is): a refused move is said under
   // "Przenieś wizytę" at the bottom of the sheet, not in its middle.
-  const reschedule = (url: URL) => url.pathname.endsWith('/reschedule');
-  await page.route(reschedule, (route) =>
-    route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'slow down' } } }),
-  );
   await sheet.getByRole('button', { name: 'Przenieś wizytę' }).click();
   await expect(sheet.locator('.sheet-foot #move-save-error')).toHaveText(
     'Zbyt wiele prób. Odczekaj chwilę.',
@@ -214,7 +237,8 @@ test('the owner drags a visit to another specialist and time, and before working
   ).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Zamknij' }).click();
 
-  // 2. Before working hours (07:00): the server refuses, the owner may still save it.
+  // 2. Before working hours (07:00): the server refuses the quick save, the window opens and the
+  // owner may still save it.
   const now = start + 120;
   await dragVisit(page, marek.getByRole('button', { name: /Jan Kowalski/ }), marek, 7 * 60 - now);
   await expect(sheet.getByTestId('move-summary')).toContainText('07:00–07:45 · Marek');

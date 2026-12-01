@@ -176,11 +176,10 @@ test("the owner sees one specialist's week and moves a visit to another day", as
     column(friday),
     0,
   );
-  const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('heading', { name: 'Przenieść wizytę?' })).toBeVisible();
-  await expect(sheet.getByTestId('move-summary')).toContainText('Marek');
-  await sheet.getByRole('button', { name: 'Przenieś wizytę' }).click();
-  await expect(sheet).toBeHidden();
+  // Owner 01.12.2026: saved at once, no window.
+  await expect(page.getByTestId('drop-note')).toContainText('Przeniesiono:');
+  await expect(page.getByTestId('drop-note')).toContainText('Marek');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(column(friday).getByRole('button', { name: /Jan Kowalski/ })).toBeVisible();
   await expect(column(wednesday).getByRole('button', { name: /Jan Kowalski/ })).toHaveCount(0);
   const moved = await json<{ date: string; staff: { id: string } }>(

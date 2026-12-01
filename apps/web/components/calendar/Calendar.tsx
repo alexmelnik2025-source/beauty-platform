@@ -9,8 +9,8 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { api, apiResponse } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { api, apiResponse, newIdempotencyKey } from '@/lib/api';
+import { calendarErrorText, errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import {
   addDays,
   clockToMinutes,
@@ -21,8 +21,16 @@ import {
   toLocal,
   todayIn,
   weekdayShort,
+  zonedToInstant,
 } from '@/lib/time';
-import type { Appointment, Calendar as CalendarData, Service, Staff, TimeBlock } from '@/lib/types';
+import type {
+  Appointment,
+  AppointmentDetail,
+  Calendar as CalendarData,
+  Service,
+  Staff,
+  TimeBlock,
+} from '@/lib/types';
 import { useSession } from '../Session';
 import { ErrorBox, initials, Spinner } from '../ui';
 import { AppointmentSheet } from './AppointmentSheet';
@@ -89,6 +97,13 @@ export function Calendar() {
   const [draft, setDraft] = useState<NewItemDraft | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
+  /**
+   * Owner 01.12.2026: a visit let go somewhere else stays there at once — no extra window. While
+   * it saves it is drawn where it was dropped; then a short line says where it went, with
+   * «Cofnij».
+   */
+  const [dropped, setDropped] = useState<Drag | null>(null);
+  const [moved, setMoved] = useState<{ text: string; undo?: MoveTarget } | null>(null);
   /**
    * Owner 01.12.2026: hovering the free time marks the one slot the click books (with its time),
    * not the specialist's whole column.
@@ -300,8 +315,61 @@ export function Calendar() {
     const same =
       d.staffId === a.staff.id && d.date === a.date && d.minute === clockToMinutes(a.time);
     if (cancelled || same) return;
-    setMoveTarget({ appointment: a, date: d.date, staffId: d.staffId, minute: d.minute });
+    setDropped(d);
+    void moveNow({ appointment: a, date: d.date, staffId: d.staffId, minute: d.minute });
   }
+
+  /**
+   * Saves a dropped visit right away with the same «reschedule» as «Przenieś» (the server checks
+   * rights, collisions and hours again, and the client gets the usual message). When the server
+   * refuses — outside working hours, a taken time — the move window opens with the reason and,
+   * for those allowed, «Zapisz także poza godzinami pracy».
+   */
+  async function moveNow(target: MoveTarget, undo = false) {
+    const a = target.appointment;
+    setMoved(null);
+    try {
+      const saved = await api<AppointmentDetail>(`${base}/appointments/${a.id}/reschedule`, {
+        method: 'POST',
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          version: a.version,
+          start: new Date(zonedToInstant(target.date, target.minute, tz)).toISOString(),
+          staffId: target.staffId,
+          allowOutsideHours: false,
+        },
+      });
+      await load(true);
+      const staff = staffList.find((s) => s.id === target.staffId)?.displayName ?? '';
+      const time = `${minutesToClock(target.minute)}–${minutesToClock(target.minute + a.durationMinutes)}`;
+      setMoved({
+        text: fill(undo ? t.calendar.dropUndone : t.calendar.dropMoved, { time, staff }),
+        undo: undo
+          ? undefined
+          : {
+              appointment: { ...a, version: saved.version },
+              date: a.date,
+              staffId: a.staff.id,
+              minute: clockToMinutes(a.time),
+            },
+      });
+    } catch (err) {
+      if (undo) setMoved({ text: calendarErrorText(t, err) });
+      else setMoveTarget(target);
+    } finally {
+      setDropped(null);
+    }
+  }
+
+  // The «Przeniesiono» line goes away by itself after a while.
+  useEffect(() => {
+    if (!moved) return;
+    const timer = window.setTimeout(() => setMoved(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [moved]);
+
+  /** Where the visit is drawn: under the mouse, or where it was let go while it saves. */
+  const ghost = drag?.moved ? drag : dropped;
 
   if (error && !data) {
     return (
@@ -627,7 +695,10 @@ export function Calendar() {
                         top={px(clockToMinutes(a.time))}
                         height={Math.max(26, (a.durationMinutes / 60) * HOUR_PX - 2)}
                         color={colors.get(a.service.id)}
-                        dragging={drag?.moved === true && drag.appointment.id === a.id}
+                        dragging={
+                          (drag?.moved === true && drag.appointment.id === a.id) ||
+                          dropped?.appointment.id === a.id
+                        }
                         onOpen={() => {
                           if (!justDragged.current) setOpenAppointment(a.id);
                         }}
@@ -637,20 +708,27 @@ export function Calendar() {
                         onPointerCancel={() => endDrag(true)}
                       />
                     ))}
-                  {drag?.moved && drag.staffId === s.id && drag.date === day ? (
+                  {ghost && ghost.staffId === s.id && ghost.date === day ? (
                     <div
                       className="event is-ghost"
                       aria-hidden="true"
-                      style={{
-                        top: px(drag.minute),
-                        height: Math.max(26, (drag.appointment.durationMinutes / 60) * HOUR_PX - 2),
-                      }}
+                      style={
+                        {
+                          top: px(ghost.minute),
+                          height: Math.max(
+                            26,
+                            (ghost.appointment.durationMinutes / 60) * HOUR_PX - 2,
+                          ),
+                          '--svc': colors.get(ghost.appointment.service.id),
+                        } as CSSProperties
+                      }
                     >
                       <span className="t">
-                        {minutesToClock(drag.minute)}–
-                        {minutesToClock(drag.minute + drag.appointment.durationMinutes)}
+                        {minutesToClock(ghost.minute)}–
+                        {minutesToClock(ghost.minute + ghost.appointment.durationMinutes)}
                       </span>
-                      <span className="n">{drag.appointment.customer?.name ?? '—'}</span>
+                      <span className="n">{ghost.appointment.customer?.name ?? '—'}</span>
+                      <span className="s">{ghost.appointment.service.name}</span>
                     </div>
                   ) : null}
                   {day === nowLocal.date &&
@@ -676,6 +754,42 @@ export function Calendar() {
         </label>
         {canDrag ? <p className="small muted hide-mobile">{t.calendar.dragHint}</p> : null}
       </div>
+
+      {moved ? (
+        <div className="drop-note" role="status" data-testid="drop-note">
+          <span>{moved.text}</span>
+          {moved.undo ? (
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              onClick={() => {
+                const back = moved.undo!;
+                setDropped({
+                  appointment: back.appointment,
+                  grabMinutes: 0,
+                  x: 0,
+                  y: 0,
+                  moved: true,
+                  staffId: back.staffId,
+                  date: back.date,
+                  minute: back.minute,
+                });
+                void moveNow(back, true);
+              }}
+            >
+              {t.calendar.dropUndo}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="drop-note-close"
+            aria-label={t.common.close}
+            onClick={() => setMoved(null)}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
 
       {openAppointment ? (
         <AppointmentSheet
