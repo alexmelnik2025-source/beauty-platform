@@ -583,7 +583,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         />
       ) : null}
 
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" style={styles.notice}>
+          {notice}
+        </Text>
+      ) : null}
       {visit.status === 'cancelled' && visit.cancelReason ? (
         <Card>
           <Text style={styles.label}>{v.cancelReasonLabel}</Text>
@@ -639,7 +643,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           </View>
           {ask ? (
             <>
-              <Text style={styles.value}>
+              <Text accessibilityLiveRegion="polite" style={styles.value}>
                 {fill(v.moveAsk, { when: `${dayTitle(moveDate, props.locale)} ${ask.time}` })}
               </Text>
               {inlineError('move')}
@@ -736,7 +740,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           ) : null}
           {askCancel ? (
             <>
-              <Text style={styles.value}>{v.cancelAsk}</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.value}>
+                {v.cancelAsk}
+              </Text>
               <View style={styles.row}>
                 <Button
                   label={v.cancelYes}
