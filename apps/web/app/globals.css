@@ -419,8 +419,9 @@ fieldset.field > legend {
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: 24px 16px;
+  /* Owner 01.12.2026: compact enough that the whole menu fits a 13" laptop without scrolling. */
+  gap: 16px;
+  padding: 18px 16px;
   border-right: 1px solid var(--line);
   /* Owner 01.12.2026: on a short laptop screen the lower menu items and «Wyloguj» were cut off. */
   overflow-y: auto;
@@ -451,7 +452,7 @@ fieldset.field > legend {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px;
+  padding: 7px 10px;
   border-radius: var(--radius-s);
   text-decoration: none;
   color: var(--graphite);
@@ -462,7 +463,7 @@ fieldset.field > legend {
  * salon's "Wolne terminy" posts; the open item is black.
  */
 .sidebar .menu-group {
-  margin: 18px 0 8px;
+  margin: 12px 0 6px;
   font-family: var(--font-shelf), var(--font-body);
   font-size: 24px;
   font-weight: 400;
