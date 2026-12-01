@@ -4,7 +4,13 @@ import type { BusinessApi, Locale } from '../api';
 import { dayTitle } from '../day';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
-import { noticeKind, noticesOfSalon, opensVisit, type Notice } from '../notifications';
+import {
+  noticeKind,
+  noticesOfSalon,
+  opensVisit,
+  preserveReadReceipts,
+  type Notice,
+} from '../notifications';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { VisitScreen } from './VisitScreen';
@@ -19,6 +25,17 @@ interface Inbox {
   notices: Notice[];
   newestId?: string;
 }
+
+type InboxError =
+  { action: 'load'; cause: unknown } | { action: 'mark'; id?: string; cause: unknown };
+
+// Existing mobile retry labels, kept local while the shared business dictionaries are in use.
+const retryLabels: Record<Locale, string> = {
+  pl: 'Spróbuj ponownie',
+  en: 'Try again',
+  uk: 'Спробувати ще раз',
+  ru: 'Попробовать снова',
+};
 
 let noticeCache = new SalonReadCache<Inbox>();
 
@@ -39,7 +56,7 @@ export function NotificationsScreen(props: {
   const n = t.notifications;
   const [list, setList] = useState<Notice[] | null>(() => noticeCache.peek(salon)?.notices ?? null);
   const shown = useRef<Notice[]>(list ?? []);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<InboxError | null>(null);
   const [loading, setLoading] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -52,19 +69,18 @@ export function NotificationsScreen(props: {
       if (refresh && refreshing.current) return;
       const signal = lifetime.current!.signal;
       const request = ++latest.current;
-      if (refresh) noticeCache.clear(salon);
       const cached = noticeCache.peek(salon);
-      if (cached?.notices.length) {
+      if (!refresh && cached?.notices.length) {
         shown.current = cached.notices;
         setList(cached.notices);
         return;
       }
       refreshing.current = true;
-      setError('');
+      setError(null);
       setLoading(true);
       try {
         // An empty salon inbox can gain a read or unread notice while it is closed.
-        if (cached) {
+        if (!refresh && cached) {
           const newest = await withNetworkTimeout(api.notifications(1), signal);
           if (signal.aborted || request !== latest.current) return;
           if (newest[0]?.id === cached.newestId) {
@@ -72,26 +88,26 @@ export function NotificationsScreen(props: {
             setList(cached.notices);
             return;
           }
-          noticeCache.clear(salon);
         }
-        const { notices } = await noticeCache.read(
-          salon,
-          async () => {
-            const all = await api.notifications(100);
-            return {
-              notices: noticesOfSalon(all, salon.orgId, salon.locationId),
-              newestId: all[0]?.id,
-            };
-          },
-          undefined,
-          signal,
-        );
+        const fetchInbox = async (): Promise<Inbox> => {
+          const all = await api.notifications(100);
+          return {
+            notices: noticesOfSalon(all, salon.orgId, salon.locationId),
+            newestId: all[0]?.id,
+          };
+        };
+        // Keep the last successful page cached until its replacement arrives.
+        const inbox =
+          cached || refresh
+            ? await withNetworkTimeout(fetchInbox(), signal)
+            : await noticeCache.read(salon, fetchInbox, undefined, signal);
         if (signal.aborted || request !== latest.current) return;
+        const notices = preserveReadReceipts(inbox.notices, shown.current);
+        noticeCache.set(salon, { ...inbox, notices });
         shown.current = notices;
         setList(notices);
-        setError('');
-      } catch (e) {
-        if (!signal.aborted && request === latest.current) setError(errorText(e, t));
+      } catch (cause) {
+        if (!signal.aborted && request === latest.current) setError({ action: 'load', cause });
       } finally {
         if (!signal.aborted && request === latest.current) {
           refreshing.current = false;
@@ -99,7 +115,7 @@ export function NotificationsScreen(props: {
         }
       }
     },
-    [api, salon, lifetime, t],
+    [api, salon, lifetime],
   );
 
   useEffect(() => {
@@ -131,30 +147,34 @@ export function NotificationsScreen(props: {
           noticeCache.clear(salon);
           return;
         }
-        ++latest.current;
-        refreshing.current = false;
-        setLoading(false);
         const updated = shown.current.map((item) =>
           !item.read && (!id || item.id === id) ? { ...item, read: true } : item,
         );
         shown.current = updated;
         noticeCache.set(salon, { notices: updated });
         setList(updated);
-        setError('');
-      } catch (e) {
-        if (!signal.aborted) setError(errorText(e, t));
+        setError((current) =>
+          current?.action === 'mark' && (!id || current.id === id) ? null : current,
+        );
+      } catch (cause) {
+        if (!signal.aborted) setError({ action: 'mark', id, cause });
       } finally {
         marking.current.delete(key);
         if (!id && !signal.aborted) setMarkingAll(false);
       }
     },
-    [api, lifetime, salon, t],
+    [api, lifetime, salon],
   );
 
+  const opening = useRef(false);
   const open = useCallback(
     (notice: Notice) => {
+      if (opening.current) return;
       if (!notice.read) void markRead(notice.id);
-      if (opensVisit(notice)) setOpenId(notice.appointmentId);
+      if (opensVisit(notice)) {
+        opening.current = true;
+        setOpenId(notice.appointmentId);
+      }
     },
     [markRead],
   );
@@ -175,7 +195,10 @@ export function NotificationsScreen(props: {
         id={openId}
         timeZone={props.timeZone}
         canChange={props.canChange}
-        onBack={() => setOpenId(null)}
+        onBack={() => {
+          opening.current = false;
+          setOpenId(null);
+        }}
         onChanged={() => undefined}
       />
     );
@@ -207,13 +230,13 @@ export function NotificationsScreen(props: {
               />
             </View>
           ) : null}
-          {error ? <ErrorText>{error}</ErrorText> : null}
+          {error ? <ErrorText>{errorText(error.cause, t)}</ErrorText> : null}
           {error || (Platform.OS === 'web' && !!list?.length) ? (
             <Button
               kind="secondary"
-              label={t.day.refresh}
-              disabled={loading}
-              onPress={() => void load(true)}
+              label={error?.action === 'mark' ? retryLabels[locale] : t.day.refresh}
+              disabled={loading || markingAll}
+              onPress={() => (error?.action === 'mark' ? markRead(error.id) : load(true))}
             />
           ) : null}
         </View>
