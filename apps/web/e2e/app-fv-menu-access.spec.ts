@@ -52,6 +52,15 @@ for (const language of ['pl', 'en'] as const) {
             await button(t.shop.back).click();
           }
           if (level === 'owner') {
+            await page.route('**/locations/loc/products', (route) =>
+              route.fulfill({ json: { products: [], sold30Days: [] } }),
+            );
+            await button(t.navigation.inventory).click();
+            await expect(
+              page.getByRole('heading', { name: t.navigation.inventory, exact: true }),
+            ).toBeVisible();
+            await expect(page.getByText(t.products.empty, { exact: true })).toBeVisible();
+            await button(t.shop.back).click();
             await button(t.services.open).click();
             await expect(
               page.getByRole('heading', { name: t.services.open, exact: true }),
