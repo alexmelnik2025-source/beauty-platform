@@ -171,10 +171,12 @@ const SignInForm = memo(function SignInForm(
   const [activeRequest, setActiveRequest] = useState<'send' | 'confirm' | null>(null);
   const busy = activeRequest !== null;
 
+  const focusAfterSend = useRef(false);
   const previousRecipient = useRef(sentTo);
   useEffect(() => {
     const changedField = previousRecipient.current !== sentTo;
-    if (!busy && (changedField || fieldIssue) && field.current) {
+    if (!busy && (changedField || focusAfterSend.current || fieldIssue) && field.current) {
+      focusAfterSend.current = false;
       previousRecipient.current = sentTo;
       field.current.focus();
       if (Platform.OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(field.current, 'focus');
@@ -190,6 +192,7 @@ const SignInForm = memo(function SignInForm(
     setActiveRequest('send');
     try {
       await api.requestCode(email, locale);
+      focusAfterSend.current = true;
       setSentTo(email);
       setCode('');
     } catch (e) {
@@ -203,11 +206,11 @@ const SignInForm = memo(function SignInForm(
 
   async function confirm() {
     if (submitting.current) return;
+    setRequestIssue(null);
     if (code.length !== 6) return setFieldIssue({ reason: 'badCode' });
     setFieldIssue(null);
     submitting.current = true;
     setActiveRequest('confirm');
-    setRequestIssue(null);
     try {
       props.onSignedIn(await api.verifyCode(sentTo, code, locale));
     } catch (e) {
