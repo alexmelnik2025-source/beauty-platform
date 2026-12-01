@@ -306,7 +306,7 @@ export function SalonScreen(props: {
     name: s.badName,
     address: s.badAddress,
     city: s.badCity,
-    postalCode: form?.timezone === 'Europe/Warsaw' ? t.newSalon.badPostalCodePl : s.badPostalCode,
+    postalCode: s.badPostalCode,
     phone: s.badPhone,
     email: t.clientCard.badEmail,
     lead: s.badLead,
@@ -580,7 +580,10 @@ export function SalonScreen(props: {
                   {field('name', s.name, { maxLength: 100 })}
                   {field('addressLine', s.address, { maxLength: 200 })}
                   {field('city', s.city, { maxLength: 100 })}
-                  {field('postalCode', s.postalCode, { maxLength: 12 })}
+                  {field('postalCode', s.postalCode, {
+                    maxLength: 12,
+                    placeholder: form.timezone === 'Europe/Warsaw' ? '00-000' : undefined,
+                  })}
                   {field('phone', s.phone, {
                     maxLength: 20,
                     keyboardType: 'phone-pad',
