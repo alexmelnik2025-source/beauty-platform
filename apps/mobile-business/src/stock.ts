@@ -1,3 +1,34 @@
+import type { Product, ProductList } from './api';
+import { fill, type Dictionary } from './i18n';
+
+export type VisitSaleProduct = Product & { reserved: number };
+
+export function visitSaleProducts(list: ProductList): VisitSaleProduct[] {
+  const reserved = new Map((list.reserved ?? []).map((row) => [row.productId, row.quantity]));
+  return list.products
+    .filter((product) => product.active)
+    .map((product) => ({ ...product, reserved: reserved.get(product.id) ?? 0 }));
+}
+
+/** The visit picker shows free and reserved pieces separately for counted products. */
+export function visitStockLabel(
+  {
+    stockQuantity,
+    reserved,
+    lowStock,
+  }: Pick<VisitSaleProduct, 'stockQuantity' | 'reserved' | 'lowStock'>,
+  labels: Dictionary['products'],
+): string {
+  if (stockQuantity === null) return '';
+  const free = stockQuantity - reserved;
+  const parts: string[] = [];
+  if (stockQuantity < 1) parts.push(labels.stockNone);
+  else if (free > 0) parts.push(fill(labels.stockLeft, { n: String(free) }));
+  if (reserved > 0) parts.push(fill(labels.stockHeld, { n: String(reserved) }));
+  if (lowStock && stockQuantity > 0) parts.push(labels.lowBadge);
+  return parts.join(' · ');
+}
+
 /**
  * Task 431: the "W magazynie" field of a product — "" → null (the salon does not count the
  * pieces), "12" → 12; anything else (letters, a negative or a too big number) → undefined.

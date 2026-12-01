@@ -728,6 +728,7 @@ export const en: Dictionary = {
     stockIn: 'In stock (pcs, empty — not counted)',
     stockInvalid: 'Enter the number of pieces or leave it empty.',
     stockLeft: '{n} pcs left',
+    stockHeld: 'put aside for clients: {n}',
     sold30: 'Sold in 30 days: {n} pcs',
     lastsDays: 'lasts ~{days} days',
     stockNone: 'Out of stock',

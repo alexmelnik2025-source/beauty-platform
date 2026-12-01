@@ -17,6 +17,7 @@ import type {
   PermissionCatalog,
   SalonReport,
   StaffList,
+  TillClose,
   TimeBlockList,
 } from '../api';
 import { blocksOfDay, blockTargets, canRemoveBlock } from '../blocks';
@@ -133,7 +134,10 @@ export function DayScreen(props: {
   const [preset, setPreset] = useState<NewVisitPreset | null>(null);
   const [reloads, setReloads] = useState(0);
   /** Task 228: "Kasa dnia" — the report of the shown day. */
-  const [dayReport, setDayReport] = useState<SalonReport | null>(null);
+  const [dayReport, setDayReport] = useState<{
+    report: SalonReport;
+    close: TillClose | null;
+  } | null>(null);
 
   // Once per salon: may this person mark visits, and are they one of the specialists?
   useEffect(() => {
@@ -212,8 +216,13 @@ export function DayScreen(props: {
     let alive = true;
     api
       .report(salon.orgId, salon.locationId, date, date)
-      .then((r) => {
-        if (alive) setDayReport(r);
+      .then(async (report) => {
+        if (!alive) return;
+        const close =
+          report.scope === 'location'
+            ? await api.tillClose(salon.orgId, salon.locationId, date).catch(() => null)
+            : null;
+        if (alive) setDayReport({ report, close });
       })
       .catch(() => {
         if (alive) setDayReport(null);
@@ -222,7 +231,7 @@ export function DayScreen(props: {
       alive = false;
     };
   }, [api, salon, date, today, canReport, calendar]);
-  const till = tillOf(dayReport, date);
+  const till = dayReport && tillOf(dayReport.report, date, dayReport.close);
 
   const all = calendar && calendar.from === date ? visitsOfDay(calendar, date) : null;
   const canBrowseSalon = salon.role !== 'staff';
