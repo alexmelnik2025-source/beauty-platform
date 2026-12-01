@@ -78,7 +78,9 @@ test.beforeEach(async ({ page }) => {
     canChange: true,
     currency: 'PLN',
     reservations: [],
-    available: [],
+    available: [
+      { id: 'wax', name: 'Wosk', brand: null, photoId: null, priceGrosze: 2000, available: true },
+    ],
     totalGrosze: 0,
   });
   await page.goto(app.url);
@@ -106,7 +108,7 @@ test('the salon deadline closes both actions and explains the refusal beside the
   expect(Math.abs(feedback!.y - control!.y - control!.height)).toBeLessThan(16);
 });
 
-test('a timed-out cancellation retries the same write and history opens without product actions', async ({
+test('a timed-out cancellation retries the same write and history offers products only for a new booking', async ({
   page,
 }) => {
   const cancelled: ClientAppointment = { ...visit, status: 'cancelled', canChange: false };
@@ -119,6 +121,37 @@ test('a timed-out cancellation retries the same write and history opens without 
     writes.push((await route.request().headerValue('idempotency-key')) ?? '');
     if (writes.length === 1) await firstResponse;
     await route.fulfill({ json: cancelled });
+  });
+  // The confirmed visit had an empty list. Cancellation must recheck it before rebooking.
+  await expect(
+    page
+      .getByRole('region', { name: t.visitProducts.title, exact: true })
+      .getByRole('button', { name: t.visitProducts.add }),
+  ).toBeVisible();
+  const productMethods: string[] = [];
+  await page.route(path + '/products**', (route) => {
+    productMethods.push(route.request().method());
+    return route.fulfill({
+      json: {
+        canChange: false,
+        currency: 'PLN',
+        reservations: [
+          {
+            id: 'old',
+            productId: 'wax',
+            status: 'reserved',
+            name: 'Wosk',
+            quantity: 2,
+            unitPriceGrosze: 2000,
+            photoId: null,
+            createdAt: '2026-12-01T10:00:00Z',
+            totalGrosze: 4000,
+          },
+        ],
+        available: [],
+        totalGrosze: 4000,
+      },
+    });
   });
   await button(page, t.visit.cancel).click();
   const yes = button(page, t.visit.cancelYes);
@@ -140,20 +173,11 @@ test('a timed-out cancellation retries the same write and history opens without 
     release();
   }
 
+  const newBooking = page.getByRole('region', { name: t.visitProducts.moveTitle });
+  await expect(newBooking).toContainText('Wosk × 2');
   await reply(page, upcoming, { items: [] });
   await reply(page, past, { items: [cancelled] });
   await reply(page, path, cancelled);
-  let productReads = 0;
-  await page.route(path + '/products**', (route) => {
-    productReads++;
-    return route.fulfill({
-      json: {
-        canChange: true,
-        reservations: [{ id: 'old', productId: 'wax', status: 'reserved' }],
-        available: [],
-      },
-    });
-  });
   await button(page, t.visit.back).click();
   await expect(page.getByText(t.visits.emptyUpcoming)).toBeVisible();
   await page.getByRole('tab', { name: t.visits.past }).click();
@@ -164,15 +188,14 @@ test('a timed-out cancellation retries the same write and history opens without 
   );
   await row(page).click();
   await detailsRead;
-  await expectFits(button(page, t.visit.bookAgain));
-  for (const label of [
-    t.visitProducts.title,
-    t.visitProducts.usedTitle,
-    t.visitProducts.moveTitle,
-  ]) {
+  await expect(newBooking).toContainText('Wosk × 2');
+  await expectFits(newBooking.getByRole('button', { name: t.visitProducts.moveBook }));
+  await expect(newBooking.getByRole('button')).toHaveCount(1);
+  await expect(button(page, t.visit.bookAgain)).toHaveCount(0);
+  for (const label of [t.visitProducts.title, t.visitProducts.usedTitle]) {
     await expect(page.getByRole('region', { name: label, exact: true })).toHaveCount(0);
   }
-  expect(productReads).toBe(0);
+  expect(productMethods).toEqual(['GET']);
 });
 
 test('returning after a lost move response keeps the row through a failed reload and reconciles the time on retry', async ({

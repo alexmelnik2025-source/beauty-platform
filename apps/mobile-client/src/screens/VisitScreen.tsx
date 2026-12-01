@@ -33,6 +33,7 @@ import {
 } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { directionsUrl } from '../salon';
+import { invalidateProductLists } from '../shop';
 import { shareSalon, visitShareMessage } from '../share';
 import { shareTools } from './shareTools';
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
@@ -40,6 +41,7 @@ import { WishesPicker } from '../WishesPicker';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
 import { VisitProductsCard } from './VisitProductsCard';
+import { MoveProductsCard } from './MoveProductsCard';
 import { UsedProductsCard } from './UsedProductsCard';
 import { asksWishes, wishesToSend, type VisitWishes } from '../wishes';
 
@@ -321,13 +323,16 @@ export function VisitScreen(props: {
     setBusy(true);
     setError('');
     try {
-      visitChanged(
-        await withNetworkTimeout(api.cancel(visit.id, (keyRef.current ??= newRequestKey()))),
+      const cancelled = await withNetworkTimeout(
+        api.cancel(visit.id, (keyRef.current ??= newRequestKey())),
       );
+      invalidateProductLists(api);
+      visitChanged(cancelled);
       setAsking(false);
       setDone(t.visit.cancelled);
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
+      if (isNetworkError(e)) invalidateProductLists(api);
       if (handleChangeFailure(e, 'cancel')) return;
       setAsking(false);
       setError(errorText(e, t));
@@ -739,6 +744,21 @@ export function VisitScreen(props: {
         />
       ) : null}
 
+      {/* Task Q3: a cancelled visit had products waiting — book a new time, they come along. */}
+      {details?.status === 'cancelled' && again ? (
+        <MoveProductsCard
+          key={`move-${visit.id}`}
+          api={api}
+          t={t}
+          locale={locale}
+          visitId={visit.id}
+          serviceId={again.serviceId}
+          staffId={again.staffId}
+          emptyAction={rebook}
+          onBook={(preset) => props.onBook(again.slug, visit.salon.name, preset)}
+        />
+      ) : null}
+
       {visit.status === 'confirmed' && !moving ? (
         <Button
           kind="secondary"
@@ -770,7 +790,7 @@ export function VisitScreen(props: {
           onPress={() => void Linking.openURL(directionsUrl(visit.salon, Platform.OS))}
         />
       ) : null}
-      {rebook}
+      {visit.status !== 'cancelled' ? rebook : null}
     </ScrollView>
   );
 }
