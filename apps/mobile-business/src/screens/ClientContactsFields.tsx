@@ -16,6 +16,7 @@ export function ClientContactsFields(props: {
   form: ContactsForm;
   onChange: (form: ContactsForm) => void;
   problem: ClientProblem | null;
+  disabled?: boolean;
   duplicate?: { field: 'phone' | 'email' };
   timeZone: string;
 }) {
@@ -42,6 +43,7 @@ export function ClientContactsFields(props: {
                   : k.badEmail
               : undefined
         }
+        editable={!props.disabled}
         accessibilityLabel={label}
         placeholder={extra.placeholder}
         placeholderTextColor={colors.placeholder}
@@ -76,6 +78,7 @@ export function ClientContactsFields(props: {
             return (
               <Pressable
                 accessibilityLabel={name}
+                disabled={props.disabled}
                 key={code}
                 accessibilityRole="button"
                 aria-pressed={on}

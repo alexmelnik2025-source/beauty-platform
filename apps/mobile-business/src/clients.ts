@@ -1,9 +1,25 @@
-import type { CustomerDetail, LoyaltyAccount, PermissionCatalog } from './api';
+import type { CustomerDetail, CustomerList, LoyaltyAccount, PermissionCatalog } from './api';
 import type { DayLocale } from './day';
 
 /** Client list and client card of the business app — plain functions, tested with Vitest. */
 
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+
+export function clientSearchText(input: string): string {
+  const text = input.trim().normalize('NFC');
+  return /^\+?[\d\s()-]+$/.test(text) && /\d/.test(text) ? text.replace(/[\s()-]/g, '') : text;
+}
+
+export function appendClients(current: CustomerList, page: CustomerList): CustomerList {
+  const seen = new Set(current.map((client) => client.id));
+  const result = [...current];
+  for (const client of page) {
+    if (seen.has(client.id)) continue;
+    seen.add(client.id);
+    result.push(client);
+  }
+  return result;
+}
 
 /**
  * May this person change a client's note and tags? Owners and managers may;

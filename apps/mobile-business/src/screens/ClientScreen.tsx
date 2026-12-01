@@ -67,6 +67,7 @@ export function ClientScreen(props: {
   const c = t.clients;
   const [client, setClient] = useState<CustomerDetail | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const savingContacts = useRef(false);
   const latestRead = useRef(0);
   const [mayEdit, setMayEdit] = useState(salon.role !== 'staff');
   const [ownOnly, setOwnOnly] = useState(false);
@@ -215,7 +216,7 @@ export function ClientScreen(props: {
   }
 
   async function saveContacts() {
-    if (!client || !contacts) return;
+    if (!client || !contacts || busy || savingContacts.current) return;
     const checked = contactsChange(client, contacts, dialForTimeZone(props.timeZone));
     if (!checked.ok) return setContactsProblem(checked.problem);
     setContactsProblem(null);
@@ -225,6 +226,7 @@ export function ClientScreen(props: {
       setInfo(t.clientCard.nothing);
       return;
     }
+    savingContacts.current = true;
     setBusy(true);
     setError('');
     setInfo('');
@@ -246,6 +248,7 @@ export function ClientScreen(props: {
         setError(errorText(e, t));
       }
     } finally {
+      savingContacts.current = false;
       setBusy(false);
     }
   }
@@ -575,6 +578,7 @@ export function ClientScreen(props: {
               <ClientContactsFields
                 t={t}
                 form={contacts}
+                disabled={busy}
                 onChange={(next) => {
                   if (duplicate && next[duplicate.field] !== contacts[duplicate.field])
                     setDuplicate(null);
