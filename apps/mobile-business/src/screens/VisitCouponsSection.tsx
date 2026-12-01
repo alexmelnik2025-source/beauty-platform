@@ -44,7 +44,7 @@ function VisitCouponsCard(props: Props) {
   const [codeReset, setCodeReset] = useState(0);
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
+  const [note, setNote] = useState<{ text: string; bad: boolean; couponId?: string } | null>(null);
 
   const { orgId, locationId } = salon;
   const scope = useRef<AbortController | null>(null);
@@ -103,7 +103,7 @@ function VisitCouponsCard(props: Props) {
   async function run(
     action: () => Promise<AppointmentDetail>,
     done: string,
-    applied?: { code: string; onError?: (text: string) => void },
+    applied?: { code: string; couponId?: string; onError?: (text: string) => void },
   ) {
     const signal = scope.current?.signal;
     if (!signal || signal.aborted || submitting.current) return;
@@ -134,7 +134,7 @@ function VisitCouponsCard(props: Props) {
       if (signal.aborted) return;
       const message = couponErrorText(e, t) ?? errorText(e, t);
       if (applied?.onError) applied.onError(message);
-      else setNote({ text: message, bad: true });
+      else setNote({ text: message, bad: true, couponId: applied?.couponId });
     } finally {
       submitting.current = false;
       if (!signal.aborted) setBusy(false);
@@ -244,11 +244,13 @@ function VisitCouponsCard(props: Props) {
                 onPress={() =>
                   void run(() => api.applyVisitCoupon(...at, { couponId: coupon.id }), c.applied, {
                     code: coupon.code,
+                    couponId: coupon.id,
                   })
                 }
               />
             </View>
           )}
+          {note?.couponId === coupon.id ? <ErrorText>! {note.text}</ErrorText> : null}
         </View>
       ))}
 
@@ -262,7 +264,7 @@ function VisitCouponsCard(props: Props) {
         }
       />
 
-      {note ? (
+      {note && !note.couponId ? (
         note.bad ? (
           <ErrorText>{note.text}</ErrorText>
         ) : (
