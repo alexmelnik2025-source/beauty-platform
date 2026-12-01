@@ -465,12 +465,22 @@ fieldset.field > legend {
 .sidebar .menu-group {
   margin: 12px 0 6px;
   font-family: var(--font-shelf), var(--font-body);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.02em;
+  /* Owner 01.12.2026: PL/EN — variant 3 (medium 18 px, spaced); UA/RU — variant 1 (bold 22 px). */
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--ink);
+}
+
+:lang(ru) .sidebar .menu-group,
+:lang(uk) .sidebar .menu-group,
+:lang(ru) .more-shelf,
+:lang(uk) .more-shelf {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 .sidebar .menu-group:first-child {
@@ -4264,10 +4274,10 @@ ul.wish-photos {
 .more-shelf {
   margin: 22px 0 8px;
   font-family: var(--font-shelf), var(--font-body);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.02em;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--ink);
 }
