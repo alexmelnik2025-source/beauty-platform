@@ -617,7 +617,7 @@ export class ProductsService {
           'Products can be sold only at a visit marked as "came"',
         );
       }
-      let pickupPrice: number | undefined;
+      let reservedPrice: number | undefined;
       if (reservationId) {
         const claim = await tx.productReservation.updateMany({
           where: {
@@ -639,7 +639,7 @@ export class ProductsService {
         const reservation = await tx.productReservation.findUniqueOrThrow({
           where: { id: reservationId },
         });
-        if (reservation.afterVisitPickup) pickupPrice = reservation.unitPriceGrosze;
+        reservedPrice = reservation.unitPriceGrosze;
       }
       const [counted] = await tx.$queryRaw<{ stock_quantity: number | null }[]>`
         SELECT stock_quantity FROM product WHERE id = ${product.id}::uuid FOR UPDATE`;
@@ -667,7 +667,7 @@ export class ProductsService {
           productId: product.id,
           name: product.name,
           quantity: input.quantity,
-          unitPriceGrosze: pickupPrice ?? product.priceGrosze,
+          unitPriceGrosze: reservedPrice ?? product.priceGrosze,
           unitCostGrosze: product.purchasePriceGrosze,
           stockTaken,
           createdByUserId: userId,
