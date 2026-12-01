@@ -856,8 +856,22 @@ fieldset.field > legend {
   cursor: pointer;
 }
 
-.col .slot-btn:hover {
-  background: rgba(0, 0, 0, 0.04);
+/* Owner 01.12.2026: only the slot under the pointer is marked, with its time — not the column. */
+.col .slot-hover {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 1;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-s);
+  background: var(--fog);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .event {

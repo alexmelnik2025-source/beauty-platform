@@ -488,7 +488,9 @@ export function NewItemSheet({
                   />
                   {fieldError('name')}
                 </label>
-                <div className="row">
+                {/* Owner 01.12.2026: the phone (country + number) gets its own line — next to the
+                    e-mail the number was squeezed into a tiny box. */}
+                <div className="stack">
                   <PhoneField
                     label={t.appointment.phone}
                     required
