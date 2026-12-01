@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ApiError, type BusinessApi, type CatalogProduct, type Locale, type Product } from '../api';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BackHandler, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ApiError,
+  type BusinessApi,
+  type CatalogProduct,
+  type Locale,
+  type Product,
+  type ProductList,
+} from '../api';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -9,6 +16,12 @@ import { canSeeBase } from '../baseStatus';
 import { ProductListSection } from './ProductListSection';
 import { BaseStatusCard } from './BaseStatusCard';
 import type { SalonChoice } from './SalonsScreen';
+
+type OnlineChanges = {
+  catalogProductId?: string | null;
+  inSalonShop?: boolean;
+  inMarketplace?: boolean;
+};
 
 type ShopTab = 'products' | 'online' | 'integrations';
 
@@ -22,7 +35,15 @@ export function MyShopScreen(props: {
   const { api, t, salon, onBack } = props;
   const s = t.shop;
   const [tab, setTab] = useState<ShopTab>('products');
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const [inventory, setInventory] = useState<ProductList | null>(null);
+  const products = useMemo(() => inventory?.products.filter((p) => p.active) ?? null, [inventory]);
+  const inShop = useMemo(() => products?.filter((p) => p.inSalonShop).length ?? 0, [products]);
+  const inventoryRevision = useRef(0);
+  const updateProducts = (products: Product[]) => {
+    inventoryRevision.current++;
+    setInventory((current) => current && { ...current, products });
+  };
+  const catalogRevision = useRef(0);
   const [cards, setCards] = useState<Record<string, CatalogProduct>>({});
   const [picking, setPicking] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -30,19 +51,32 @@ export function MyShopScreen(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    const list = await api.products(salon.orgId, salon.locationId);
-    setProducts(list.products.filter((p) => p.active));
-    const ids = [...new Set(list.products.map((p) => p.catalogProductId).filter(Boolean))];
-    const got = await Promise.all(
-      ids.map((id) =>
-        api.catalogCard(salon.orgId, salon.locationId, id as string).catch(() => null),
-      ),
-    );
-    setCards(
-      Object.fromEntries(got.filter((c): c is CatalogProduct => c !== null).map((c) => [c.id, c])),
-    );
-  }, [api, salon]);
+  const load = useCallback(
+    async (refreshCards = true) => {
+      const revision = ++inventoryRevision.current;
+      const list = await api.products(salon.orgId, salon.locationId).catch((e: unknown) => {
+        if (revision === inventoryRevision.current) throw e;
+        return null;
+      });
+      if (!list || revision !== inventoryRevision.current) return;
+      setInventory(list);
+      if (!refreshCards) return;
+      const catalogRequest = ++catalogRevision.current;
+      const ids = [...new Set(list.products.map((p) => p.catalogProductId).filter(Boolean))];
+      const got = await Promise.all(
+        ids.map((id) =>
+          api.catalogCard(salon.orgId, salon.locationId, id as string).catch(() => null),
+        ),
+      );
+      if (catalogRequest !== catalogRevision.current) return;
+      setCards(
+        Object.fromEntries(
+          got.filter((c): c is CatalogProduct => c !== null).map((c) => [c.id, c]),
+        ),
+      );
+    },
+    [api, salon.orgId, salon.locationId],
+  );
 
   useEffect(() => {
     if (tab !== 'integrations') void load().catch((e: unknown) => setError(errorText(e, t)));
@@ -57,44 +91,58 @@ export function MyShopScreen(props: {
     return () => sub.remove();
   }, [onBack]);
 
-  const run = async (action: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-      await load();
-    } catch (e) {
-      // A card with this EAN exists: the salon picks it from the list instead.
-      setError(e instanceof ApiError && e.code === 'EAN_TAKEN' ? s.eanTaken : errorText(e, t));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = useCallback(
+    async (action: () => Promise<unknown>) => {
+      if (busy) return;
+      setBusy(true);
+      setError('');
+      try {
+        await action();
+        await load();
+      } catch (e) {
+        // A card with this EAN exists: the salon picks it from the list instead.
+        setError(e instanceof ApiError && e.code === 'EAN_TAKEN' ? s.eanTaken : errorText(e, t));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, load, s.eanTaken, t],
+  );
 
-  const patch = (
-    id: string,
-    changes: { catalogProductId?: string | null; inSalonShop?: boolean; inMarketplace?: boolean },
-  ) => run(() => api.updateProduct(salon.orgId, salon.locationId, id, changes));
+  const patch = useCallback(
+    (id: string, changes: OnlineChanges) =>
+      run(() => api.updateProduct(salon.orgId, salon.locationId, id, changes)),
+    [api, salon.orgId, salon.locationId, run],
+  );
 
-  const search = async (q: string) => {
-    setQuery(q);
-    if (q.trim().length < 2) {
+  const search = useCallback(
+    async (q: string) => {
+      setQuery(q);
+      if (q.trim().length < 2) {
+        setFound(null);
+        return;
+      }
+      try {
+        setFound((await api.catalogSearch(salon.orgId, salon.locationId, q.trim())).products);
+      } catch (e) {
+        setError(errorText(e, t));
+      }
+    },
+    [api, salon.orgId, salon.locationId, t],
+  );
+
+  const togglePicker = useCallback(
+    (product: Product | null) => {
+      setPicking(product?.id ?? null);
+      if (!product) return;
       setFound(null);
-      return;
-    }
-    try {
-      setFound((await api.catalogSearch(salon.orgId, salon.locationId, q.trim())).products);
-    } catch (e) {
-      setError(errorText(e, t));
-    }
-  };
+      void search(product.barcode ?? product.name);
+    },
+    [search],
+  );
 
-  const shown = products ?? [];
-  const inShop = shown.filter((p) => p.inSalonShop).length;
-
-  return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+  const header = (
+    <View style={styles.header}>
       <Button kind="link" label={s.back} onPress={onBack} />
       <Heading>{s.title}</Heading>
       <View style={styles.tabs} accessibilityRole="tablist">
@@ -118,10 +166,27 @@ export function MyShopScreen(props: {
         ))}
       </View>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      {tab === 'products' ? (
-        <ProductListSection {...props} catalogCards={cards} />
-      ) : tab === 'integrations' ? (
-        canSeeBase(salon.role) ? (
+    </View>
+  );
+
+  if (tab === 'products') {
+    return (
+      <ProductListSection
+        {...props}
+        catalogCards={cards}
+        inventory={inventory}
+        loadFailed={Boolean(error)}
+        onReload={() => load(false)}
+        onProductsChanged={updateProducts}
+        header={header}
+      />
+    );
+  }
+  if (tab === 'integrations') {
+    return (
+      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+        {header}
+        {canSeeBase(salon.role) ? (
           <BaseStatusCard
             api={api}
             t={t}
@@ -130,160 +195,200 @@ export function MyShopScreen(props: {
           />
         ) : (
           <Text style={styles.muted}>{t.navigation.noIntegrations}</Text>
-        )
-      ) : (
-        <>
+        )}
+      </ScrollView>
+    );
+  }
+
+  return (
+    <FlatList
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+      data={products ?? undefined}
+      keyExtractor={productKey}
+      ListHeaderComponent={
+        <View style={styles.header}>
+          {header}
           <Text style={styles.muted}>{s.pickupOnly}</Text>
           {products ? (
             <Text style={styles.summary}>
-              {fill(s.summary, { shown: String(inShop), all: String(shown.length) })}
+              {fill(s.summary, { shown: String(inShop), all: String(products.length) })}
             </Text>
           ) : (
             <Text style={styles.muted}>{t.loading}</Text>
           )}
-          {products && shown.length === 0 ? <Text style={styles.muted}>{s.empty}</Text> : null}
-
-          {shown.map((x) => {
-            const card = x.catalogProductId ? cards[x.catalogProductId] : undefined;
-            const canMarket = x.inSalonShop && Boolean(x.catalogProductId);
-            return (
-              <Card key={x.id}>
-                <View style={styles.titleRow}>
-                  <Text style={styles.name}>{x.name}</Text>
-                  <Text style={styles.muted}>
-                    {formatPrice(x.priceGrosze, salon.currency, props.locale)}
-                    {x.stockQuantity !== null
-                      ? ` · ${fill(s.pieces, { n: String(x.stockQuantity) })}`
-                      : ''}
-                  </Text>
-                </View>
-                <Button
-                  kind="secondary"
-                  label={x.inSalonShop ? s.hideFromSalon : s.showInSalon}
-                  disabled={busy}
-                  onPress={() =>
-                    void patch(x.id, {
-                      inSalonShop: !x.inSalonShop,
-                      ...(x.inSalonShop ? { inMarketplace: false } : {}),
-                    })
-                  }
-                />
-                {canMarket ? (
-                  <Button
-                    kind="secondary"
-                    label={x.inMarketplace ? s.stopMarketplace : s.startMarketplace}
-                    disabled={busy}
-                    onPress={() => void patch(x.id, { inMarketplace: !x.inMarketplace })}
-                  />
-                ) : (
-                  <Text style={styles.small}>
-                    {!x.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
-                  </Text>
-                )}
-                {card ? (
-                  <View style={styles.cardRow}>
+          {products && products.length === 0 ? <Text style={styles.muted}>{s.empty}</Text> : null}
+        </View>
+      }
+      renderItem={({ item: x }) => (
+        <OnlineProductRow
+          product={x}
+          s={s}
+          locale={props.locale}
+          currency={salon.currency}
+          card={x.catalogProductId ? cards[x.catalogProductId] : undefined}
+          busy={busy}
+          picking={picking === x.id}
+          onPick={togglePicker}
+          patch={patch}
+        >
+          {picking === x.id ? (
+            <View style={styles.picker}>
+              <Text style={styles.label}>{s.search}</Text>
+              <TextInput
+                accessibilityLabel={s.search}
+                value={query}
+                onChangeText={(v) => void search(v)}
+                style={styles.input}
+                autoFocus
+              />
+              {found && found.length > 0 ? (
+                found.map((c) => (
+                  <View key={c.id} style={styles.foundRow}>
                     <Text style={styles.small}>
-                      {s.card}: {card.name}
-                      {card.brand ? ` · ${card.brand}` : ''}
-                      {card.ean ? ` · EAN ${card.ean}` : ''}
-                      {card.sellers > 1 ? ` · ${fill(s.sellers, { n: String(card.sellers) })}` : ''}
+                      {c.name}
+                      {c.brand ? ` · ${c.brand}` : ''}
+                      {c.ean ? ` · EAN ${c.ean}` : ''}
+                      {c.sellers > 0 ? ` · ${fill(s.sellers, { n: String(c.sellers) })}` : ''}
                     </Text>
                     <Button
-                      kind="link"
-                      label={s.unlink}
-                      disabled={busy}
-                      onPress={() =>
-                        void patch(x.id, { catalogProductId: null, inMarketplace: false })
-                      }
-                    />
-                  </View>
-                ) : (
-                  <View style={styles.cardRow}>
-                    <Text style={styles.small}>{s.noCard}</Text>
-                    <Button
-                      kind="link"
-                      label={picking === x.id ? s.pickClose : s.pick}
-                      disabled={busy}
-                      onPress={() => {
-                        if (picking === x.id) {
-                          setPicking(null);
-                          return;
-                        }
-                        setPicking(x.id);
-                        setFound(null);
-                        void search(x.barcode ?? x.name);
-                      }}
-                    />
-                  </View>
-                )}
-                {picking === x.id ? (
-                  <View style={styles.picker}>
-                    <Text style={styles.label}>{s.search}</Text>
-                    <TextInput
-                      accessibilityLabel={s.search}
-                      value={query}
-                      onChangeText={(v) => void search(v)}
-                      style={styles.input}
-                      autoFocus
-                    />
-                    {found && found.length > 0 ? (
-                      found.map((c) => (
-                        <View key={c.id} style={styles.foundRow}>
-                          <Text style={styles.small}>
-                            {c.name}
-                            {c.brand ? ` · ${c.brand}` : ''}
-                            {c.ean ? ` · EAN ${c.ean}` : ''}
-                            {c.sellers > 0 ? ` · ${fill(s.sellers, { n: String(c.sellers) })}` : ''}
-                          </Text>
-                          <Button
-                            kind="secondary"
-                            label={s.choose}
-                            a11yLabel={fill(s.chooseCard, { name: c.name })}
-                            disabled={busy}
-                            onPress={() =>
-                              void run(async () => {
-                                await api.updateProduct(salon.orgId, salon.locationId, x.id, {
-                                  catalogProductId: c.id,
-                                });
-                                setPicking(null);
-                              })
-                            }
-                          />
-                        </View>
-                      ))
-                    ) : found ? (
-                      <Text style={styles.small}>{s.nothingFound}</Text>
-                    ) : null}
-                    <Button
                       kind="secondary"
-                      label={fill(s.newCard, { name: x.name })}
+                      label={s.choose}
+                      a11yLabel={fill(s.chooseCard, { name: c.name })}
                       disabled={busy}
                       onPress={() =>
                         void run(async () => {
-                          const made = await api.createCatalogCard(salon.orgId, salon.locationId, {
-                            name: x.name,
-                            ean: x.barcode && /^\d{8,14}$/.test(x.barcode) ? x.barcode : null,
-                          });
                           await api.updateProduct(salon.orgId, salon.locationId, x.id, {
-                            catalogProductId: made.id,
+                            catalogProductId: c.id,
                           });
                           setPicking(null);
                         })
                       }
                     />
                   </View>
-                ) : null}
-              </Card>
-            );
-          })}
-        </>
+                ))
+              ) : found ? (
+                <Text style={styles.small}>{s.nothingFound}</Text>
+              ) : null}
+              <Button
+                kind="secondary"
+                label={fill(s.newCard, { name: x.name })}
+                disabled={busy}
+                onPress={() =>
+                  void run(async () => {
+                    const made = await api.createCatalogCard(salon.orgId, salon.locationId, {
+                      name: x.name,
+                      ean: x.barcode && /^\d{8,14}$/.test(x.barcode) ? x.barcode : null,
+                    });
+                    await api.updateProduct(salon.orgId, salon.locationId, x.id, {
+                      catalogProductId: made.id,
+                    });
+                    setPicking(null);
+                  })
+                }
+              />
+            </View>
+          ) : null}
+        </OnlineProductRow>
       )}
-    </ScrollView>
+    />
   );
 }
 
+const productKey = (product: Product) => product.id;
+
+const OnlineProductRow = memo(function OnlineProductRow({
+  product,
+  s,
+  locale,
+  currency,
+  card,
+  busy,
+  picking,
+  onPick,
+  patch,
+  children,
+}: {
+  product: Product;
+  s: Dictionary['shop'];
+  locale: Locale;
+  currency: string;
+  card?: CatalogProduct;
+  busy: boolean;
+  picking: boolean;
+  onPick: (product: Product | null) => void;
+  patch: (id: string, changes: OnlineChanges) => Promise<void>;
+  children: ReactNode;
+}) {
+  const canMarket = product.inSalonShop && Boolean(product.catalogProductId);
+  return (
+    <Card>
+      <View style={styles.titleRow}>
+        <Text style={styles.name}>{product.name}</Text>
+        <Text style={styles.muted}>
+          {formatPrice(product.priceGrosze, currency, locale)}
+          {product.stockQuantity !== null
+            ? ` · ${fill(s.pieces, { n: String(product.stockQuantity) })}`
+            : ''}
+        </Text>
+      </View>
+      <Button
+        kind="secondary"
+        label={product.inSalonShop ? s.hideFromSalon : s.showInSalon}
+        disabled={busy}
+        onPress={() =>
+          void patch(product.id, {
+            inSalonShop: !product.inSalonShop,
+            ...(product.inSalonShop ? { inMarketplace: false } : {}),
+          })
+        }
+      />
+      {canMarket ? (
+        <Button
+          kind="secondary"
+          label={product.inMarketplace ? s.stopMarketplace : s.startMarketplace}
+          disabled={busy}
+          onPress={() => void patch(product.id, { inMarketplace: !product.inMarketplace })}
+        />
+      ) : (
+        <Text style={styles.small}>
+          {!product.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
+        </Text>
+      )}
+      {card ? (
+        <View style={styles.cardRow}>
+          <Text style={styles.small}>
+            {s.card}: {card.name}
+            {card.brand ? ` · ${card.brand}` : ''}
+            {card.ean ? ` · EAN ${card.ean}` : ''}
+            {card.sellers > 1 ? ` · ${fill(s.sellers, { n: String(card.sellers) })}` : ''}
+          </Text>
+          <Button
+            kind="link"
+            label={s.unlink}
+            disabled={busy}
+            onPress={() => void patch(product.id, { catalogProductId: null, inMarketplace: false })}
+          />
+        </View>
+      ) : (
+        <View style={styles.cardRow}>
+          <Text style={styles.small}>{s.noCard}</Text>
+          <Button
+            kind="link"
+            label={picking ? s.pickClose : s.pick}
+            disabled={busy}
+            onPress={() => onPick(picking ? null : product)}
+          />
+        </View>
+      )}
+      {children}
+    </Card>
+  );
+});
+
 const styles = StyleSheet.create({
   screen: { padding: 16, gap: 12 },
+  header: { gap: 12 },
   tabs: { flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: colors.soft },
   tab: {
     flex: 1,
