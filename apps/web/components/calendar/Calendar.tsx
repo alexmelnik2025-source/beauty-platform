@@ -89,6 +89,11 @@ export function Calendar() {
   const [draft, setDraft] = useState<NewItemDraft | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
+  /**
+   * Owner 01.12.2026: hovering the free time marks the one slot the click books (with its time),
+   * not the specialist's whole column.
+   */
+  const [hoverSlot, setHoverSlot] = useState<{ key: string; minute: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
   /** The click that ends a drag must not also open the visit card. */
   const justDragged = useRef(false);
@@ -556,7 +561,32 @@ export function Calendar() {
                       const raw = view.startMin + ((e.clientY - rect.top) / HOUR_PX) * 60;
                       openNew(s.id, day, Math.max(0, Math.floor(raw / step) * step));
                     }}
+                    onMouseMove={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const step = data.location.slotStepMinutes || 15;
+                      const raw = view.startMin + ((e.clientY - rect.top) / HOUR_PX) * 60;
+                      const minute = Math.max(0, Math.floor(raw / step) * step);
+                      const key = `${s.id}|${day}`;
+                      if (hoverSlot?.key !== key || hoverSlot.minute !== minute) {
+                        setHoverSlot({ key, minute });
+                      }
+                    }}
+                    onMouseLeave={() => setHoverSlot(null)}
                   />
+                  {hoverSlot?.key === `${s.id}|${day}` ? (
+                    <div
+                      className="slot-hover"
+                      aria-hidden="true"
+                      style={{
+                        top: px(hoverSlot.minute),
+                        height: ((data.location.slotStepMinutes || 15) / 60) * HOUR_PX,
+                      }}
+                    >
+                      {`${String(Math.floor(hoverSlot.minute / 60)).padStart(2, '0')}:${String(
+                        hoverSlot.minute % 60,
+                      ).padStart(2, '0')}`}
+                    </div>
+                  ) : null}
                   {data.timeOff
                     .filter((o) => o.staffId === s.id)
                     .map((o) => {
