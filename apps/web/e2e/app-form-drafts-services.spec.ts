@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { GiftVoucher } from '../../mobile-business/src/api';
+import type { GiftVoucher, StaffList } from '../../mobile-business/src/api';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { expandBusinessRow, openBusinessMenu, serveApp } from './mobile-app';
@@ -44,7 +44,25 @@ test.beforeEach(async ({ page }) => {
   );
   await page.route(base + '/staff', (route) =>
     route.fulfill({
-      json: [{ id: 'anna', userId: 'owner', displayName: 'Anna', active: true, sortOrder: 0 }],
+      json: [
+        {
+          id: 'anna',
+          locationId: route.request().url().split('/').at(-2)!,
+          userId: 'owner',
+          displayName: 'Anna',
+          active: true,
+          sortOrder: 0,
+          bio: null,
+          languages: ['pl'],
+          specialties: [],
+          customSpecialty: null,
+          version: 1,
+          serviceIds: [],
+          photoUrl: null,
+          createdAt: '2026-11-01T08:00:00Z',
+          updatedAt: '2026-11-01T08:00:00Z',
+        },
+      ] satisfies StaffList,
     }),
   );
   await page.route(base + '/services', (route) => route.fulfill({ json: [] }));
@@ -235,12 +253,13 @@ test('a weekly schedule draft preserves edited days and saves fresh hours for un
     if (route.request().method() === 'PUT') weekly = route.request().postDataJSON().days;
     return route.fulfill({ json: { timezone: 'Europe/Warsaw', weekly, overrides: [] } });
   });
-  await openBusinessMenu(page, s.open);
+  await openBusinessMenu(page, s.teamOpen);
+  await button(page, 'Anna').click();
   await button(page, s.editWeek).click();
   await monday.fill('08:00–17:00');
   await button(page, s.back).click();
   weekly[1] = day(2, '10:00');
-  await button(page, s.open).click();
+  await button(page, 'Anna').click();
   await expect(monday).toHaveValue('08:00–17:00');
   await expect(tuesday).toHaveValue('10:00–17:00');
   await button(page, s.saveWeek).click();
@@ -248,7 +267,7 @@ test('a weekly schedule draft preserves edited days and saves fresh hours for un
   expect(weekly).toEqual([day(1, '08:00'), day(2, '10:00')]);
   weekly[0] = day(1, '07:00');
   await button(page, s.back).click();
-  await button(page, s.open).click();
+  await button(page, 'Anna').click();
   await button(page, s.editWeek).click();
   await expect(monday).toHaveValue('07:00–17:00');
 });
