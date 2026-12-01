@@ -10,18 +10,19 @@ import {
   newRequestKey,
   PAGE_SIZE,
   parseEmail,
+  setRequestLocale,
   todayIn,
   type TokenStore,
 } from '../src/api';
 
 /** A fake API: answers by "METHOD path", remembers every request. */
 function fakeServer(routes: Record<string, (body: unknown, auth?: string) => [number, unknown?]>) {
-  const calls: { key: string; body: unknown; auth?: string }[] = [];
+  const calls: { key: string; body: unknown; auth?: string; language?: string }[] = [];
   const fetchFn = async (url: string, init?: RequestInit) => {
     const key = `${init?.method} ${url.replace('https://api.test', '')}`;
     const headers = (init?.headers ?? {}) as Record<string, string>;
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    calls.push({ key, body, auth: headers.authorization });
+    calls.push({ key, body, auth: headers.authorization, language: headers['accept-language'] });
     const route = routes[key];
     const [status, data] = route ? route(body, headers.authorization) : [404, { error: {} }];
     return new Response(status === 204 ? null : JSON.stringify(data ?? {}), { status });
@@ -67,8 +68,10 @@ describe('ClientApi', () => {
     const api = new ClientApi('https://api.test', store, fetchFn);
 
     await api.requestCode('anna@example.com', 'uk');
+    expect(calls[0]?.language).toBe('uk');
     expect(calls[0]?.body).toEqual({ email: 'anna@example.com', locale: 'uk' });
     await expect(api.verifyCode('anna@example.com', '123456', 'uk')).resolves.toEqual(person);
+    expect(calls[1]?.language).toBe('uk');
     expect(calls[1]?.body).toEqual({
       email: 'anna@example.com',
       code: '123456',
@@ -90,6 +93,7 @@ describe('ClientApi', () => {
     await expect(api.restore()).resolves.toEqual(person);
     await expect(api.appointments('past')).resolves.toEqual({ items: [{ id: 'a1' }] });
     await expect(api.setLocale('ru')).resolves.toMatchObject({ locale: 'ru' });
+    expect(calls.slice(1).map((c) => c.language)).toEqual(['uk', 'ru']);
     expect(calls.map((c) => [c.key, c.body, c.auth])).toEqual([
       ['GET /v1/client/me', undefined, 'Bearer saved-token'],
       ['GET /v1/client/appointments?scope=past', undefined, 'Bearer saved-token'],
@@ -535,6 +539,7 @@ describe('ClientApi: waiting list (task 51)', () => {
     });
     expect(joined.alreadyWaiting).toBe(false);
     const join = calls.find((c) => c.key.startsWith('POST /v1/client/waitlist/locations'));
+    expect(join?.language).toBe('pl');
     expect(join?.body).toEqual({
       serviceId: 's1',
       date: '2026-11-10',
@@ -595,11 +600,13 @@ describe('ClientApi example photos (task 80f)', () => {
       );
     });
     const photo = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' });
+    setRequestLocale('sq');
     const saved = await api.addHoldPhoto(hold, photo, 'image/jpeg');
     expect(saved.id).toBe('ph1');
     expect(seen[0]!.url).toBe('https://api.test/v1/public/holds/h1/photos');
     const headers = seen[0]!.init!.headers as Record<string, string>;
     expect(headers['content-type']).toBe('image/jpeg');
+    expect(headers['accept-language']).toBe('sq');
     expect(headers['x-hold-token']).toBe('hold-token-0123456789');
     expect(headers.authorization).toBeUndefined();
     expect(seen[0]!.init!.body).toBe(photo);
