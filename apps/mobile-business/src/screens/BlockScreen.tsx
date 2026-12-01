@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
-import { localToIso, nextFullHour, seriesDoneText, SERIES_WEEKS, shiftTime } from '../blocks';
+import { blockRange, nextFullHour, seriesDoneText, SERIES_WEEKS, shiftTime } from '../blocks';
 import { dayTitle } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
@@ -81,7 +81,11 @@ export function BlockScreen(props: {
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [fields, setFields] = useState<FieldErrors>({});
-  const endError = submitted && to <= from ? b.badRange : fields.end;
+  const range = useMemo(
+    () => blockRange(date, from, to, props.timeZone),
+    [date, from, to, props.timeZone],
+  );
+  const endError = submitted && !range ? b.badRange : fields.end;
   const reasonError = submitted && !reason.trim() ? b.reason : fields.reason;
   const [busy, setBusy] = useState(false);
 
@@ -112,14 +116,13 @@ export function BlockScreen(props: {
     setSubmitted(true);
     setError('');
     setFields({});
-    if (to <= from || !reason.trim()) return;
+    if (!range || !reason.trim()) return;
     saving.current = true;
     setBusy(true);
     try {
       const body = {
         staffId,
-        start: localToIso(date, from, props.timeZone),
-        end: localToIso(date, to, props.timeZone),
+        ...range,
         reason: reason.trim(),
       };
       let message = b.added;
@@ -320,7 +323,7 @@ export function BlockScreen(props: {
       </View>
       {error ? <ErrorText>{error}</ErrorText> : null}
       <View style={styles.row}>
-        <Button label={b.save} busy={busy} onPress={() => void save()} />
+        <Button label={b.save} busy={busy} onPress={save} />
         <Button
           kind="secondary"
           label={b.cancel}
