@@ -151,7 +151,7 @@ export function SignInScreen(props: SignInProps) {
   );
 }
 
-function CodeTimer({ expiresAt, label }: { expiresAt: string; label: string }) {
+function CodeTimer({ expiresAt }: { expiresAt: string }) {
   const [time, setTime] = useState(() => countdown(expiresAt));
   useEffect(() => {
     if (Date.parse(expiresAt) <= Date.now()) return;
@@ -162,7 +162,7 @@ function CodeTimer({ expiresAt, label }: { expiresAt: string; label: string }) {
     return () => clearInterval(timer);
   }, [expiresAt]);
   return (
-    <Text role="timer" aria-live="off" accessibilityLabel={`${label}: ${time}`} style={styles.text}>
+    <Text accessible role="timer" aria-live="off" style={styles.text}>
       {time}
     </Text>
   );
@@ -288,9 +288,7 @@ const SignInForm = memo(function SignInForm(
       ) : (
         <>
           <Text style={styles.text}>{fill(t.signIn.sent, { email: sentTo })}</Text>
-          {expiresAt ? (
-            <CodeTimer key={expiresAt} expiresAt={expiresAt} label={t.signIn.code} />
-          ) : null}
+          {expiresAt ? <CodeTimer key={expiresAt} expiresAt={expiresAt} /> : null}
           <SignInField
             key="code"
             ref={field}

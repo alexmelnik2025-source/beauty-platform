@@ -86,7 +86,7 @@ for (const locale of ['pl', 'en'] as const) {
       await expectFits(timer);
       await page.clock.fastForward(5000);
       await expect(timer).toHaveText('0:00');
-      const code = page.getByRole('textbox', { name: t.signIn.code });
+      const code = page.getByLabel(t.signIn.code);
       await code.fill('123456');
       await code.press('Enter');
       await expect(code).toHaveAccessibleDescription('! ' + t.signIn.newCodeNeeded);
