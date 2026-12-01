@@ -66,10 +66,7 @@ export function BonusRulesSection(props: {
     session: symbol;
     rows: RuleRowChanges<BonusRow>;
   } | null>('loyaltyBonus.rows', null);
-  const [invalid, setInvalid] = useState<Extract<
-    ReturnType<typeof bonusToSave>,
-    { ok: false }
-  > | null>(null);
+  const [showProblems, setShowProblems] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
@@ -112,11 +109,6 @@ export function BonusRulesSection(props: {
       </Card>
     ) : null;
   }
-
-  const errorAt = (problem: NonNullable<typeof invalid>['problem'], row?: number) =>
-    invalid?.problem === problem && invalid.row === row
-      ? fill(l.bonusProblem[problem], { n: String((row ?? 0) + 1) })
-      : undefined;
 
   const message = note ? (
     note.bad ? (
@@ -175,12 +167,20 @@ export function BonusRulesSection(props: {
     setDraft({ ...draft, rows }),
   );
 
+  const validate = () => bonusToSave(editor.rows.map(({ value }) => value));
+  const checked = showProblems ? validate() : null;
+  const invalid = checked && !checked.ok ? checked : null;
+  const errorAt = (problem: NonNullable<typeof invalid>['problem'], row?: number) =>
+    invalid?.problem === problem && invalid.row === row
+      ? fill(l.bonusProblem[problem], { n: String((row ?? 0) + 1) })
+      : undefined;
+
   const { session } = draft;
 
   async function save() {
-    const checked = bonusToSave(editor.rows.map(({ value }) => value));
-    setInvalid(null);
-    if (!checked.ok) return setInvalid(checked);
+    const checked = validate();
+    setShowProblems(!checked.ok);
+    if (!checked.ok) return;
     setBusy(true);
     try {
       setData(await api.saveLoyaltyBonusRules(salon.orgId, checked.save));
@@ -200,6 +200,7 @@ export function BonusRulesSection(props: {
         return (
           <View key={key} style={styles.item}>
             <FormField
+              editable={!busy}
               error={errorAt('name', i)}
               accessibilityLabel={fill(l.bonusName, n)}
               placeholder={fill(l.bonusName, n)}
@@ -211,12 +212,14 @@ export function BonusRulesSection(props: {
             />
             <View style={styles.row}>
               <Labeled
+                editable={!busy}
                 error={errorAt('multiplier', i) || errorAt('nothing', i)}
                 label={fill(l.bonusMultiplier, n)}
                 value={row.multiplier}
                 onChange={(multiplier) => editor.change(key, { multiplier })}
               />
               <Labeled
+                editable={!busy}
                 error={errorAt('extra', i)}
                 label={fill(l.bonusExtra, n)}
                 value={row.extraPoints}
@@ -227,6 +230,7 @@ export function BonusRulesSection(props: {
             <View style={styles.row}>
               {WEEKDAYS.map((d) => (
                 <Chip
+                  disabled={busy}
                   key={d}
                   label={shortWeekday(d, locale)}
                   on={row.weekdays.includes(d)}
@@ -240,6 +244,7 @@ export function BonusRulesSection(props: {
                 <View style={styles.row}>
                   {staff.map((s) => (
                     <Chip
+                      disabled={busy}
                       key={s.id}
                       label={s.name}
                       on={row.staffIds.includes(s.id)}
@@ -250,6 +255,7 @@ export function BonusRulesSection(props: {
               </>
             ) : null}
             <Labeled
+              editable={!busy}
               error={errorAt('within', i)}
               label={fill(l.bonusWithin, n)}
               value={row.withinDays}
@@ -259,6 +265,7 @@ export function BonusRulesSection(props: {
               <Button
                 kind="link"
                 label={fill(l.bonusRemove, n)}
+                disabled={busy}
                 onPress={() => editor.remove(key)}
               />
             </View>
@@ -266,7 +273,7 @@ export function BonusRulesSection(props: {
         );
       })}
       {editor.rows.length < MAX_BONUS_RULES ? (
-        <Button kind="secondary" label={l.bonusAdd} onPress={editor.add} />
+        <Button kind="secondary" label={l.bonusAdd} disabled={busy} onPress={editor.add} />
       ) : null}
       <FieldError message={errorAt('tooMany')} />
       {message}
@@ -275,9 +282,10 @@ export function BonusRulesSection(props: {
         <Button
           kind="secondary"
           label={l.cancel}
+          disabled={busy}
           onPress={() => {
             setDraft(null);
-            setInvalid(null);
+            setShowProblems(false);
             setNote(null);
           }}
         />
@@ -287,6 +295,7 @@ export function BonusRulesSection(props: {
 }
 
 function Labeled(props: {
+  editable: boolean;
   label: string;
   value: string;
   error?: string;
@@ -296,6 +305,7 @@ function Labeled(props: {
     <View style={styles.labeled}>
       <Text style={styles.label}>{props.label}</Text>
       <FormField
+        editable={props.editable}
         error={props.error}
         accessibilityLabel={props.label}
         value={props.value}
@@ -307,13 +317,14 @@ function Labeled(props: {
   );
 }
 
-function Chip(props: { label: string; on: boolean; onPress: () => void }) {
+function Chip(props: { disabled: boolean; label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityLabel={props.label}
       accessibilityRole="button"
       aria-pressed={props.on}
-      accessibilityState={{ selected: props.on }}
+      disabled={props.disabled}
+      accessibilityState={{ selected: props.on, disabled: props.disabled }}
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
@@ -341,6 +352,8 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   chip: {
+    minHeight: 44,
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,

@@ -37,6 +37,8 @@ export function ClientBonusSection(props: {
   const c = t.clients;
   const b = c.bonus;
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<{ text: string; attempt: number } | null>(null);
   const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [ask, setAsk] = useState<{ kind: 'redeem' | 'cancel'; id: string } | null>(null);
   const [adjust, setAdjust] = useFormDraft<{ points: string; reason: string } | null>(
@@ -53,15 +55,16 @@ export function ClientBonusSection(props: {
     void Promise.all([api.loyaltyProgram(salon.orgId), api.loyaltyRewards(salon.orgId)]).then(
       ([program, list]) => {
         if (!alive) return;
+        setLoadError(null);
         setEnabled(program.enabled);
         setRewards(list);
       },
-      () => alive && setEnabled(false),
+      (cause: unknown) => alive && setLoadError({ text: errorText(cause, t), attempt }),
     );
     return () => {
       alive = false;
     };
-  }, [api, salon]);
+  }, [api, salon.orgId, attempt, t]);
 
   async function reload() {
     props.onAccount(await api.loyaltyAccount(salon.orgId, customerId));
@@ -98,7 +101,7 @@ export function ClientBonusSection(props: {
     });
   }
 
-  if (enabled === null || !showBonusCard(account, enabled)) return null;
+  if (!loadError && (enabled === null || !showBonusCard(account, enabled))) return null;
 
   const stamps = account.mode === 'stamps';
   const tier = account.tier?.current
@@ -119,7 +122,18 @@ export function ClientBonusSection(props: {
         {fill(b.lifetime, { count: String(account.lifetimeEarned) })}
       </Text>
       {tier ? <Text style={styles.value}>{fill(c.tier, { tier })}</Text> : null}
-      {!enabled ? <Text style={styles.muted}>{b.programOff}</Text> : null}
+      {loadError ? (
+        <>
+          <ErrorText>{loadError.text}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            busy={attempt !== loadError.attempt}
+            onPress={() => setAttempt(attempt + 1)}
+          />
+        </>
+      ) : null}
+      {enabled === false ? <Text style={styles.muted}>{b.programOff}</Text> : null}
       {note ? (
         note.bad ? (
           <ErrorText>{note.text}</ErrorText>
@@ -251,7 +265,10 @@ export function ClientBonusSection(props: {
             placeholderTextColor={colors.placeholder}
             value={adjust.points}
             editable={!busy}
-            onChangeText={(points) => setAdjust({ ...adjust, points })}
+            onChangeText={(points) => {
+              setAdjust({ ...adjust, points });
+              if (adjustProblem === 'points') setAdjustProblem(null);
+            }}
             keyboardType="numbers-and-punctuation"
             style={styles.input}
           />
@@ -262,7 +279,10 @@ export function ClientBonusSection(props: {
             placeholderTextColor={colors.placeholder}
             value={adjust.reason}
             editable={!busy}
-            onChangeText={(reason) => setAdjust({ ...adjust, reason })}
+            onChangeText={(reason) => {
+              setAdjust({ ...adjust, reason });
+              if (adjustProblem === 'reason') setAdjustProblem(null);
+            }}
             maxLength={500}
             style={styles.input}
           />
