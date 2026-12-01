@@ -15,13 +15,23 @@ const profiles = new SalonReadCache<StaffList[number]>();
  * they speak with clients (task 81: the "Mówi po" filter and the flags next to their name).
  * The server lets a specialist change only their own profile.
  */
-export function ProfileScreen(props: {
+type ProfileProps = {
   api: BusinessApi;
   t: Dictionary;
   salon: SalonChoice;
   staffId: string;
   onBack: () => void;
-}) {
+};
+export function ProfileScreen(props: ProfileProps) {
+  return (
+    <StaffProfile
+      key={JSON.stringify([props.salon.orgId, props.salon.locationId, props.staffId])}
+      {...props}
+    />
+  );
+}
+
+function StaffProfile(props: ProfileProps) {
   const { api, t, salon, staffId, onBack } = props;
   const p = t.profile;
   const [me, setMe] = useState<StaffList[number] | null>(null);
@@ -146,7 +156,7 @@ export function ProfileScreen(props: {
                   onPress={() => {
                     setInfo('');
                     setSaveError('');
-                    setChosen(toggleLanguage(chosen, l.code));
+                    setChosen((current) => toggleLanguage(current, l.code));
                   }}
                   style={[styles.option, on && styles.optionOn]}
                 >
