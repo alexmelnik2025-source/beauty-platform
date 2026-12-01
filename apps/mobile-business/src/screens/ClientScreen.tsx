@@ -27,7 +27,7 @@ import {
 import { formatPrice } from '../day';
 import { starsText } from '../reports';
 import { errorText } from '../errors';
-import { contactsChange, contactsForm, type ContactsForm } from '../clientContacts';
+import { contactsChange, contactsForm, existingClient, type ContactsForm } from '../clientContacts';
 import type { ClientProblem } from '../newVisit';
 import { dialForTimeZone } from '../phone';
 import { fill, type Dictionary } from '../i18n';
@@ -81,6 +81,7 @@ export function ClientScreen(props: {
   /** Task 333: the name, phone, email and language being changed, and what to fix. */
   const [contacts, setContacts] = useFormDraft<ContactsForm | null>(`client.${id}.contacts`, null);
   const [contactsProblem, setContactsProblem] = useState<ClientProblem | null>(null);
+  const [duplicate, setDuplicate] = useState<ReturnType<typeof existingClient>>(null);
   const [account, setAccount] = useState<LoyaltyAccount | null>(null);
   /** Task 161c: the cancellation-protection mark (owners and managers). */
   const [guard, setGuard] = useState<GuardedClient | null>(null);
@@ -218,6 +219,7 @@ export function ClientScreen(props: {
     const checked = contactsChange(client, contacts, dialForTimeZone(props.timeZone));
     if (!checked.ok) return setContactsProblem(checked.problem);
     setContactsProblem(null);
+    setDuplicate(null);
     if (!checked.change) {
       setContacts(null);
       setInfo(t.clientCard.nothing);
@@ -233,7 +235,10 @@ export function ClientScreen(props: {
       setContacts(null);
       setInfo(t.clientCard.saved);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+      const conflict = existingClient(e);
+      if (conflict) {
+        setDuplicate(conflict);
+      } else if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         setError(c.conflict);
         setContacts(null);
         await load();
@@ -523,13 +528,13 @@ export function ClientScreen(props: {
                 />
               </View>
               <View style={styles.row}>
-                <Button label={c.save} busy={busy} onPress={() => void saveBirthday()} />
+                <Button label={c.save} busy={busy} onPress={() => saveBirthday()} />
                 {client.birthday ? (
                   <Button
                     kind="secondary"
                     label={c.birthdayRemove}
                     disabled={busy}
-                    onPress={() => void saveBirthday(true)}
+                    onPress={() => saveBirthday(true)}
                   />
                 ) : null}
                 <Button
@@ -570,16 +575,19 @@ export function ClientScreen(props: {
               <ClientContactsFields
                 t={t}
                 form={contacts}
-                onChange={setContacts}
+                onChange={(next) => {
+                  if (duplicate && next[duplicate.field] !== contacts[duplicate.field])
+                    setDuplicate(null);
+                  if (contactsProblem && next[contactsProblem] !== contacts[contactsProblem])
+                    setContactsProblem(null);
+                  setContacts(next);
+                }}
+                duplicate={duplicate ?? undefined}
                 problem={contactsProblem}
                 timeZone={props.timeZone}
               />
               <View style={styles.row}>
-                <Button
-                  label={t.clientCard.saveEdit}
-                  busy={busy}
-                  onPress={() => void saveContacts()}
-                />
+                <Button label={t.clientCard.saveEdit} busy={busy} onPress={() => saveContacts()} />
                 <Button
                   kind="secondary"
                   label={c.cancel}
@@ -598,6 +606,7 @@ export function ClientScreen(props: {
                 label={t.clientCard.edit}
                 onPress={() => {
                   setInfo('');
+                  setDuplicate(null);
                   setContacts(contactsForm(client));
                 }}
               />
@@ -649,7 +658,7 @@ export function ClientScreen(props: {
               </View>
             ) : null}
             <View style={styles.row}>
-              <Button label={c.save} busy={busy} onPress={() => void save()} />
+              <Button label={c.save} busy={busy} onPress={() => save()} />
               <Button
                 kind="secondary"
                 label={c.cancel}
@@ -768,7 +777,7 @@ export function ClientScreen(props: {
                         <Button
                           label={c.guard.releaseYes}
                           busy={busy}
-                          onPress={() => void releaseGuard()}
+                          onPress={() => releaseGuard()}
                         />
                         <Button
                           kind="secondary"
@@ -821,7 +830,7 @@ export function ClientScreen(props: {
                       kind="secondary"
                       label={t.clientPrivacy.download}
                       disabled={busy}
-                      onPress={() => void downloadData()}
+                      onPress={() => downloadData()}
                     />
                   </View>
                   {erasing ? (
@@ -831,7 +840,7 @@ export function ClientScreen(props: {
                         <Button
                           label={t.clientPrivacy.yes}
                           busy={busy}
-                          onPress={() => void eraseData()}
+                          onPress={() => eraseData()}
                         />
                         <Button
                           kind="secondary"
