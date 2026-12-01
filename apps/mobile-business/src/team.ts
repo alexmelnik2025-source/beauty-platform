@@ -112,7 +112,7 @@ export function inviteBody(
   return { ok: true, body };
 }
 
-export type InviteError = 'alreadyMember' | 'linked' | 'forbidden' | 'other';
+export type InviteError = InviteProblem | 'alreadyMember' | 'linked' | 'forbidden' | 'other';
 
 /** What went wrong with an invitation, in words the owner understands. */
 export function inviteError(error: unknown): InviteError {
@@ -120,5 +120,6 @@ export function inviteError(error: unknown): InviteError {
   if (error.code === 'ALREADY_MEMBER') return 'alreadyMember';
   if (error.code === 'STAFF_ALREADY_LINKED') return 'linked';
   if (error.status === 403) return 'forbidden';
-  return 'other';
+  const field = error.details.find(({ path }) => path === 'email' || path === 'phone')?.path;
+  return field === 'email' || field === 'phone' ? field : 'other';
 }

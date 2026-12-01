@@ -432,7 +432,7 @@ function shareTools(): ShareTools {
   const nav = typeof navigator === 'undefined' ? undefined : navigator;
   return {
     webShare: nav?.share ? (data) => nav.share(data) : undefined,
-    copy: nav?.clipboard ? (text) => nav.clipboard.writeText(text) : undefined,
+    copy: nav ? (text) => nav.clipboard.writeText(text) : undefined,
   };
 }
 
@@ -445,7 +445,7 @@ function codeShareTools(): TextShareTools {
     return { native: (c) => Share.share({ message: c.message, title: c.title }) };
   }
   const nav = typeof navigator === 'undefined' ? undefined : navigator;
-  return { copy: nav?.clipboard ? (text) => nav.clipboard.writeText(text) : undefined };
+  return { copy: nav ? (text) => nav.clipboard.writeText(text) : undefined };
 }
 
 const styles = StyleSheet.create({

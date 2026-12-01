@@ -73,6 +73,7 @@ export function NewSalonScreen(props: {
       <Card>
         <Text style={styles.section}>{t.salon.country}</Text>
         <ChoiceList
+          disabled={busy}
           t={t}
           label={t.salon.timeZone}
           hint={t.salon.timeZoneHint}
@@ -84,6 +85,7 @@ export function NewSalonScreen(props: {
           }}
         />
         <ChoiceList
+          disabled={busy}
           t={t}
           label={t.salon.currency}
           hint={t.newSalon.currencyHint}
@@ -95,7 +97,7 @@ export function NewSalonScreen(props: {
         />
       </Card>
     ),
-    [t, locale, timezone, currency, setForm],
+    [t, locale, timezone, currency, setForm, busy],
   );
 
   const problems: Record<NewSalonProblem, string> = {
@@ -175,10 +177,10 @@ export function NewSalonScreen(props: {
           placeholder={options.placeholder}
           placeholderTextColor={colors.placeholder}
           onChangeText={(value) => {
-            setForm({
-              ...form,
+            setForm((current) => ({
+              ...current,
               [key]: key === 'addressLine' ? value.replace(/[\r\n]+/g, ' ') : value,
-            });
+            }));
             if (
               invalid ||
               (key === 'orgName' && problem === 'locationName' && !form.locationName.trim())

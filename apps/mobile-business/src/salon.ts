@@ -1,4 +1,5 @@
 import { ApiError, type Location } from './api';
+import { normalizePostalCode } from './newSalon';
 import { dialForTimeZone, normalizePhone } from './phone';
 import { sameSelection, type SpokenLanguage } from './profile';
 import { OFFERED_DRINKS, type OfferedDrink } from './wishes';
@@ -170,11 +171,15 @@ export function salonChanges(
   const name = form.name.trim();
   const addressLine = form.addressLine.trim();
   const city = form.city.trim();
-  const postalCode = form.postalCode.trim();
+  const typedCode = form.postalCode.trim();
+  const postalCode =
+    typedCode === location.postalCode && form.timezone === location.timezone
+      ? typedCode
+      : normalizePostalCode(typedCode, form.timezone === 'Europe/Warsaw');
   if (!name || name.length > 100) return { problem: 'name' };
   if (!addressLine || addressLine.length > 200) return { problem: 'address' };
   if (!city || city.length > 100) return { problem: 'city' };
-  if (postalCode.length < 3 || postalCode.length > 12) return { problem: 'postalCode' };
+  if (postalCode === null) return { problem: 'postalCode' };
   const typed = form.phone.trim();
   const phone = typed ? normalizePhone(typed, dialForTimeZone(form.timezone)) : null;
   if (phone !== null && !/^\+[1-9]\d{6,14}$/.test(phone)) return { problem: 'phone' };
