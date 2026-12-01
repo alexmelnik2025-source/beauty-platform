@@ -485,6 +485,14 @@ export class AppointmentsService {
           );
         }
       }
+      // A no-show releases the stock immediately. The client and the shop must see the
+      // same outcome, even if attendance is corrected after someone else reserves the stock.
+      if (input.status === 'no_show') {
+        await tx.productReservation.updateMany({
+          where: { appointmentId, status: 'reserved' },
+          data: { status: 'expired' },
+        });
+      }
       const taken = unpay ? await this.ledger.reverseForVisit(tx, appointment.id, userId) : 0;
       // "Did not come": the coupons were not used after all, the client gets them back.
       const couponsReturned =

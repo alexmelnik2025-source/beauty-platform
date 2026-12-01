@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -9,6 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { z } from 'zod';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
@@ -59,7 +61,7 @@ export class VisitReservationsController {
   @ApiOperation({
     summary: '"Rozlicz wizytę i produkt": the product is handed over and sold at this visit',
     description:
-      'Task Q3 (part 4). The usual sale of task 394: the visit must be marked "came" (409 NOT_COMPLETED), the pieces leave the stock (409 OUT_OF_STOCK), the price is the product’s now. A product no longer waiting → 409 NOT_RESERVED.',
+      'Task Q3 (part 4). The usual sale of task 394: the visit must be marked "came" (409 NOT_COMPLETED), the pieces leave the stock (409 OUT_OF_STOCK), the whole reservation is sold at its reserved unit price. Send an empty body. A product no longer waiting → 409 NOT_RESERVED.',
   })
   @ApiZodResponse(visitReservationsSchema)
   handOver(
@@ -68,6 +70,7 @@ export class VisitReservationsController {
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('appointmentId', uuid('Appointment')) appointmentId: string,
     @Param('reservationId', uuid('Reservation')) reservationId: string,
+    @Body(new ZodValidationPipe(z.strictObject({}))) _body: Record<string, never>,
   ): Promise<VisitReservationsResponse> {
     return this.reservations.handOver(m, auth.userId, locationId, appointmentId, reservationId);
   }

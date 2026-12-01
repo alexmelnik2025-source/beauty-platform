@@ -3794,7 +3794,7 @@ export interface paths {
         put?: never;
         /**
          * "Rozlicz wizytę i produkt": the product is handed over and sold at this visit
-         * @description Task Q3 (part 4). The usual sale of task 394: the visit must be marked "came" (409 NOT_COMPLETED), the pieces leave the stock (409 OUT_OF_STOCK), the price is the product’s now. A product no longer waiting → 409 NOT_RESERVED.
+         * @description Task Q3 (part 4). The usual sale of task 394: the visit must be marked "came" (409 NOT_COMPLETED), the pieces leave the stock (409 OUT_OF_STOCK), the whole reservation is sold at its reserved unit price. Send an empty body. A product no longer waiting → 409 NOT_RESERVED.
          */
         post: operations["VisitReservationsController_handOver"];
         delete?: never;
