@@ -70,6 +70,20 @@ function withoutEntry(data: TabData, removal: Removal): TabData {
   return data;
 }
 
+/** Keep a confirmed change visible even if the list refresh fails on the way back. */
+export function updateListedVisit(data: TabData, visit: ClientAppointment): TabData {
+  if (data.tab !== 'upcoming' && data.tab !== 'past') return data;
+  if (!data.items.some((item) => item.id === visit.id)) return data;
+  const upcoming = visit.status === 'confirmed' && Date.parse(visit.end) > Date.now();
+  const items = data.items.filter((item) => item.id !== visit.id);
+  if (upcoming === (data.tab === 'upcoming')) {
+    items.push(visit);
+    const order = upcoming ? 1 : -1;
+    items.sort((a, b) => order * (Date.parse(a.start) - Date.parse(b.start)));
+  }
+  return { ...data, items };
+}
+
 // Reuse recent reads on quick tab switches. Pull-to-refresh always asks the server.
 const freshForMs = 30_000;
 
@@ -194,7 +208,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<ClientAppointment | null>(null);
-  const changed = useRef(false);
+  const changed = useRef<{ visit?: ClientAppointment } | null>(null);
   const readHistory = useMemo(() => historyReader(api), [api]);
   const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
   const reading = useRef<{
@@ -331,14 +345,16 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const closeVisit = useCallback(() => {
     setOpen(null);
     if (changed.current) {
-      changed.current = false;
+      const { visit } = changed.current;
+      changed.current = null;
+      if (visit) setData((current) => current && updateListedVisit(current, visit));
       cache.current.clear();
       reading.current = null;
       void load(true);
     }
   }, [load]);
-  const visitChanged = useCallback(() => {
-    changed.current = true;
+  const visitChanged = useCallback((visit?: ClientAppointment) => {
+    if (visit || !changed.current) changed.current = { visit };
   }, []);
 
   const items = panel?.tab === 'upcoming' || panel?.tab === 'past' ? panel.items : null;
@@ -741,6 +757,7 @@ const styles = StyleSheet.create({
   salon: { fontSize: 15, fontWeight: '600', color: colors.ink, marginTop: 6 },
   faded: { color: colors.muted, textDecorationLine: 'line-through' },
   badge: {
+    maxWidth: '100%',
     fontSize: 12,
     fontWeight: '700',
     color: colors.muted,
