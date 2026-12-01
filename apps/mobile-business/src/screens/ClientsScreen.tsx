@@ -1,6 +1,6 @@
 import { useFormDraft } from '../formDrafts';
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useCallback, useEffect, useState } from 'react';
+import { BackHandler, Platform, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   BusinessApi,
   ClientFilters,
@@ -282,6 +282,14 @@ export function ClientsScreen(props: {
     }
   }
 
+  const { locale, timeZone } = props;
+  const renderClient = useCallback(
+    ({ item }: { item: CustomerList[number] }) => (
+      <ClientRow client={item} c={c} locale={locale} timeZone={timeZone} onOpen={setOpenId} />
+    ),
+    [c, locale, timeZone],
+  );
+
   if (openId) {
     return (
       <ClientScreen
@@ -303,8 +311,8 @@ export function ClientsScreen(props: {
     );
   }
 
-  return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+  const header = (
+    <View style={styles.header}>
       <View style={styles.row}>
         <Button kind="link" label={c.back} onPress={onBack} />
       </View>
@@ -599,56 +607,81 @@ export function ClientsScreen(props: {
                         ? c.inactiveNone
                         : c.none}
         </Text>
-      ) : (
-        <>
-          {!searched && list.length >= PAGE ? (
-            <Text style={styles.muted}>{fill(c.first, { count: String(PAGE) })}</Text>
-          ) : null}
-          {list.map((client) => (
-            <Pressable
-              key={client.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${c.card}: ${client.name}`}
-              onPress={() => setOpenId(client.id)}
-              style={({ pressed }) => pressed && { opacity: 0.7 }}
-            >
-              <Card>
-                <Text style={styles.name}>{client.name}</Text>
-                {client.phone || client.email ? (
-                  <Text style={styles.muted}>
-                    {[client.phone, client.email].filter(Boolean).join(' · ')}
-                  </Text>
-                ) : null}
-                {client.birthday ? (
-                  <Text style={styles.muted}>
-                    🎂{' '}
-                    {birthdayText(client.birthday, props.locale, c.birthdayToday, props.timeZone)}
-                  </Text>
-                ) : null}
-                {client.tags && client.tags.length > 0 ? (
-                  <Text style={styles.tags}>{client.tags.join(' · ')}</Text>
-                ) : null}
-              </Card>
-            </Pressable>
-          ))}
-          {hasMore ? (
-            <View style={styles.row}>
-              <Button
-                kind="secondary"
-                label={c.more}
-                busy={moreBusy}
-                onPress={() => void loadMore()}
-              />
-            </View>
-          ) : null}
-        </>
-      )}
-    </ScrollView>
+      ) : !searched && list.length >= PAGE ? (
+        <Text style={styles.muted}>{fill(c.first, { count: String(PAGE) })}</Text>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <FlatList
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+      data={list ?? undefined}
+      keyExtractor={clientKey}
+      renderItem={renderClient}
+      ListHeaderComponent={header}
+      ListFooterComponent={
+        list?.length && hasMore ? (
+          <View style={styles.row}>
+            <Button
+              kind="secondary"
+              label={c.more}
+              busy={moreBusy}
+              onPress={() => void loadMore()}
+            />
+          </View>
+        ) : undefined
+      }
+    />
   );
 }
 
+const clientKey = (client: CustomerList[number]) => client.id;
+
+const ClientRow = memo(function ClientRow({
+  client,
+  c,
+  locale,
+  timeZone,
+  onOpen,
+}: {
+  client: CustomerList[number];
+  c: Dictionary['clients'];
+  locale: Locale;
+  timeZone: string;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${c.card}: ${client.name}`}
+      onPress={() => onOpen(client.id)}
+      style={({ pressed }) => pressed && { opacity: 0.7 }}
+    >
+      <Card>
+        <Text style={styles.name}>{client.name}</Text>
+        {client.phone || client.email ? (
+          <Text style={styles.muted}>
+            {[client.phone, client.email].filter(Boolean).join(' · ')}
+          </Text>
+        ) : null}
+        {client.birthday ? (
+          <Text style={styles.muted}>
+            🎂 {birthdayText(client.birthday, locale, c.birthdayToday, timeZone)}
+          </Text>
+        ) : null}
+        {client.tags && client.tags.length > 0 ? (
+          <Text style={styles.tags}>{client.tags.join(' · ')}</Text>
+        ) : null}
+      </Card>
+    </Pressable>
+  );
+});
+
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
+  header: { gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   addTitle: { fontSize: 16, fontWeight: '700', color: colors.ink, marginBottom: 10 },

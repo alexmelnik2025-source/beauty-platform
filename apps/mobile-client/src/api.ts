@@ -166,7 +166,13 @@ export function parseEmail(input: string): string | null {
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
+type PublicReadOptions = { locale: Locale; signal?: AbortSignal; refresh?: boolean };
+const PUBLIC_CACHE_TTL_MS = 30_000;
+const PUBLIC_CACHE_LIMIT = 32;
+
 export class ClientApi {
+  private publicLocale?: Locale;
+  private readonly publicCache = new Map<string, { value?: unknown; expires: number }>();
   private token: string | null = null;
 
   constructor(
@@ -228,6 +234,7 @@ export class ClientApi {
 
   /** The language of the app is also the language of the salon's emails to this client. */
   setLocale(locale: Locale): Promise<ClientPerson> {
+    this.usePublicLocale(locale);
     return this.authed<ClientPerson>('PATCH', '/v1/client/me', { locale });
   }
 
@@ -635,6 +642,7 @@ export class ClientApi {
       nearSalon?: string;
       pageSize?: number;
     } = {},
+    options?: PublicReadOptions,
   ): Promise<PublicSalonDirectory> {
     const params = new URLSearchParams({
       page: String(query.page ?? 1),
@@ -650,7 +658,7 @@ export class ClientApi {
       const { latitude, longitude } = query.near;
       params.set('near', `${latitude.toFixed(4)},${longitude.toFixed(4)}`);
     }
-    return this.call<PublicSalonDirectory>('GET', `/v1/public/locations?${params.toString()}`);
+    return this.cachedPublic<PublicSalonDirectory>(`/v1/public/locations?${params}`, options);
   }
 
   /**
@@ -682,8 +690,11 @@ export class ClientApi {
   }
 
   /** A salon's page: address, description, hours, price list, specialists. No sign-in. */
-  salon(slug: string): Promise<PublicLocation> {
-    return this.call<PublicLocation>('GET', `/v1/public/locations/${encodeURIComponent(slug)}`);
+  salon(slug: string, options?: PublicReadOptions): Promise<PublicLocation> {
+    return this.cachedPublic<PublicLocation>(
+      `/v1/public/locations/${encodeURIComponent(slug)}`,
+      options,
+    );
   }
 
   /**
@@ -707,10 +718,10 @@ export class ClientApi {
   }
 
   /** Task 120: "Wolne dziś" — the specialists who can still be booked today. No sign-in. */
-  freeToday(slug: string): Promise<PublicFreeToday> {
-    return this.call<PublicFreeToday>(
-      'GET',
+  freeToday(slug: string, options?: PublicReadOptions): Promise<PublicFreeToday> {
+    return this.cachedPublic<PublicFreeToday>(
       `/v1/public/locations/${encodeURIComponent(slug)}/free-today`,
+      options,
     );
   }
 
@@ -786,12 +797,50 @@ export class ClientApi {
     }
   }
 
+  private usePublicLocale(locale: Locale) {
+    if (locale !== this.publicLocale) {
+      this.publicCache.clear();
+      this.publicLocale = locale;
+    }
+  }
+
+  private async cachedPublic<T>(path: string, options?: PublicReadOptions): Promise<T> {
+    // Callers outside the discovery screens keep their existing freshness policy.
+    if (!options) return this.call<T>('GET', path);
+    const { signal, locale, refresh } = options;
+    if (signal?.aborted) throw new Error('Request aborted');
+    this.usePublicLocale(locale);
+    const cached = this.publicCache.get(path);
+    if (!refresh && cached && cached.expires > Date.now()) return cached.value as T;
+
+    // Each reader owns its signal. Only the latest request for this key can populate the cache.
+    const entry: { value?: T; expires: number } = { expires: 0 };
+    this.publicCache.delete(path);
+    this.publicCache.set(path, entry);
+    if (this.publicCache.size > PUBLIC_CACHE_LIMIT) {
+      const oldest = this.publicCache.keys().next().value;
+      if (oldest !== undefined) this.publicCache.delete(oldest);
+    }
+    try {
+      const value = await this.call<T>('GET', path, undefined, undefined, {}, signal);
+      if (signal?.aborted) throw new Error('Request aborted');
+      if (value == null) throw new ApiError(502, 'Empty public response');
+      entry.value = value;
+      entry.expires = Date.now() + PUBLIC_CACHE_TTL_MS;
+      return value;
+    } catch (error) {
+      if (this.publicCache.get(path) === entry) this.publicCache.delete(path);
+      throw error;
+    }
+  }
+
   private async call<T>(
     method: string,
     path: string,
     body?: unknown,
     token?: string,
     extraHeaders: Record<string, string> = {},
+    signal?: AbortSignal,
   ): Promise<T> {
     const headers: Record<string, string> = { accept: 'application/json', ...extraHeaders };
     if (body !== undefined) headers['content-type'] = 'application/json';
@@ -799,6 +848,7 @@ export class ClientApi {
     const res = await this.fetchFn(`${this.baseUrl}${path}`, {
       method,
       headers,
+      signal,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return this.answer<T>(res);

@@ -25,6 +25,7 @@ export function SalonMap(props: {
   t: Dictionary;
   locale: Locale;
   salons: DirectorySalon[];
+  visible: boolean;
   /** Task 192: the languages chosen in the catalogue (any of them). */
   languages: SpokenLanguage[];
   onOpen: (salon: DirectorySalon) => void;
@@ -40,16 +41,14 @@ export function SalonMap(props: {
 
   useEffect(() => {
     setFreeToday(null);
-    if (!selected) return;
-    let live = true;
+    if (!selected || !props.visible) return;
+    const controller = new AbortController();
     props.api
-      .freeToday(selected)
-      .then((res) => live && setFreeToday(res.staffIds.length > 0))
+      .freeToday(selected, { locale: props.locale, signal: controller.signal })
+      .then((res) => !controller.signal.aborted && setFreeToday(res.staffIds.length > 0))
       .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [props.api, selected]);
+    return () => controller.abort();
+  }, [props.api, props.locale, props.visible, selected]);
 
   // A salon filtered away closes its card.
   const slugs = points.map((s) => s.slug).join('|');
