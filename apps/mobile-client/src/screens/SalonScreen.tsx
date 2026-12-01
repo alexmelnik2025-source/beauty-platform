@@ -86,6 +86,10 @@ export function SalonScreen(props: {
   // Task 357: the salon's QR code for a friend standing next to you.
   const [aboutOpen, setAboutOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  useEffect(() => {
+    setAboutOpen(false);
+    setQrOpen(false);
+  }, [props.slug]);
   const tRef = useRef(t);
   tRef.current = t;
   const viewedRef = useRef(props.onViewed);
@@ -184,6 +188,7 @@ export function SalonScreen(props: {
   }
 
   const groups = serviceGroups(salon);
+  const address = addressText(salon);
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.top}>{back}</View>
@@ -207,7 +212,7 @@ export function SalonScreen(props: {
                     onPress={() => props.onBook(salon, { serviceId: s.id })}
                     style={[styles.row, { minHeight: 44, gap: 8 }]}
                   >
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.body}>{s.name}</Text>
                       <Text style={styles.small}>{durationText(s.durationMinutes, t.units)}</Text>
                     </View>
@@ -253,7 +258,7 @@ export function SalonScreen(props: {
       />
       {aboutOpen ? (
         <View style={{ gap: 10 }}>
-          <Text style={styles.text}>{addressText(salon)}</Text>
+          {address ? <Text style={styles.text}>{address}</Text> : null}
           {salon.languages.length > 0 ? (
             <Text style={styles.small}>
               {t.salon.speaks}: {salon.languages.map((l) => t.spoken[l]).join(', ')}
@@ -303,7 +308,7 @@ export function SalonScreen(props: {
             onPress={() => void Linking.openURL(directionsUrl(salon, Platform.OS))}
           />
 
-          {salon.description ? <Text style={styles.body}>{salon.description}</Text> : null}
+          {salon.description?.trim() ? <Text style={styles.body}>{salon.description}</Text> : null}
 
           <Section title={t.salon.hours}>
             {status ? (
@@ -343,7 +348,7 @@ export function SalonScreen(props: {
                   <Text style={styles.initialText}>{m.displayName.slice(0, 1).toUpperCase()}</Text>
                 </View>
               )}
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.body}>{m.displayName}</Text>
                 {freeToday.has(m.id) ? (
                   <Text role="note" style={styles.freeToday}>
@@ -399,8 +404,8 @@ const styles = StyleSheet.create({
   body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   group: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  price: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
+  price: { maxWidth: '100%', flexShrink: 1, color: colors.ink, fontSize: 15, fontWeight: '600' },
   photo: { width: 220, height: 150, borderRadius: 12, backgroundColor: colors.line },
   person: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.line },

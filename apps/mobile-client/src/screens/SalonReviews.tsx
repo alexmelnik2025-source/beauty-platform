@@ -126,7 +126,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   const reader = useRef<ClientApi | null>(null);
   const active = useRef<{ key: string; before?: string } | null>(null);
   const reads = useRef(new Map<string, Promise<PublicReviews>>());
-  const [failure, setFailure] = useState<FormFailure | null>(null);
+  const [failure, setFailure] = useState<(FormFailure & { before?: string }) | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -176,10 +176,11 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
         setRating(withStars);
         setStars(page.stars);
         setItems((shown) => appendSalonReviews(before ? shown : [], page.items));
-        setNext(page.nextBefore);
+        setNext(page.nextBefore === before ? null : page.nextBefore);
       } catch (e) {
         if (active.current === current) {
           setFailure({
+            before,
             message: errorText(e, tRef.current),
             retry: () => void load(who, withStars, before),
           });
@@ -211,7 +212,8 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   if (all && !all.enabled) return null;
   function selectFilter(who: string | null, withStars: number | null) {
     if (who === staffId && withStars === rating) {
-      setFailure(null);
+      // Keep a pagination error and its retry action when reselecting the displayed filter.
+      if (!failure?.before) setFailure(null);
       // Keep pagination for the displayed filter. Reselecting it cancels a pending filter change.
       if (active.current && !active.current.before) {
         active.current = null;
