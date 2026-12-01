@@ -271,7 +271,7 @@ const WeekGrid = memo(function WeekGrid({
               kind="link"
               compact
               label={gridLabel}
-              a11yLabel={gridLabel + ' · ' + title}
+              a11yLabel={gridLabel + ' · ' + calendarDate(d.date, locale)}
               expanded={expanded === d.date}
               onPress={() => toggle(d.date)}
             />

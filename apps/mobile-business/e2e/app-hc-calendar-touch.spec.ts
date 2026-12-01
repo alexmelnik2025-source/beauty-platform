@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { installAuditSession, auditBase } from '../../web/e2e/audit-business';
 import { serveApp } from '../../web/e2e/mobile-app';
 import { DICTIONARIES } from '../src/i18n';
-import { dayTitle } from '../src/day';
+import { calendarDate, dayTitle } from '../src/day';
 
 async function slide(
   page: Page,
@@ -137,9 +137,10 @@ for (const locale of ['pl', 'en'] as const)
           await button(t.visit.close).click();
           await expect(button(t.blocks.title + ' 09:20–10:00')).toBeVisible();
           await button(t.week.open).click();
-          await button(
-            t.touch.grid + ' · ' + dayTitle(date, locale) + ' · ' + t.week.today,
-          ).click();
+          await expect(
+            page.getByRole('button', { name: new RegExp(dayTitle(date, locale)) }),
+          ).toHaveCount(1);
+          await button(t.touch.grid + ' · ' + calendarDate(date, locale)).click();
           await slide(page, page.getByTestId('resize-visit'), 10, 20, width === 320);
           await expect(page.getByText(t.touch.durationUnavailable, { exact: true })).toBeVisible();
           expect(writes).toHaveLength(3);
