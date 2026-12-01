@@ -2386,8 +2386,9 @@ async function checkedResponse(res: Response): Promise<Response> {
 }
 
 async function readJson<T>(res: Response): Promise<T> {
+  const body = await res.text();
   try {
-    const data: unknown = await res.json();
+    const data: unknown = JSON.parse(body);
     if (data !== null && typeof data === 'object') return data as T;
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
