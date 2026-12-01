@@ -1,4 +1,4 @@
-import { ApiError, type GiftVoucher } from './api';
+import { ApiError, type GiftVoucher, type VisitVoucherPayments } from './api';
 import { addDays, dayTitle, formatPrice, type DayLocale } from './day';
 import { errorText } from './errors';
 import { fill, type Dictionary } from './i18n';
@@ -126,6 +126,26 @@ export function voucherText(
 /** Task 539: the salon page with the voucher code filled in — the client sees what is left. */
 export function voucherCheckLink(bookingPage: string, code: string): string {
   return `${bookingPage}?bon=${encodeURIComponent(code)}`;
+}
+
+export interface VoucherPaymentAttempt {
+  voucherId: string;
+  amountGrosze: number;
+  priorUseIds: ReadonlySet<string>;
+}
+
+/** After a lost redemption response, check the visit ledger before accepting another payment. */
+export function hasNewVoucherPayment(
+  payments: VisitVoucherPayments,
+  attempt: VoucherPaymentAttempt,
+): boolean {
+  return payments.payments.some(
+    (payment) =>
+      payment.voucherId === attempt.voucherId &&
+      payment.amountGrosze === attempt.amountGrosze &&
+      !payment.undoneDate &&
+      !attempt.priorUseIds.has(payment.id),
+  );
 }
 
 function voucherRemainder(toPayGrosze: number | null, paidGrosze: number): number | null {
