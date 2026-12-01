@@ -198,7 +198,7 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
       const sidebar = page.locator('.sidebar');
       await sidebar.evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await expect(menu.getByRole('link', { name: 'Ustawienia sklepu' })).toBeInViewport();
-      await expect(sidebar.locator('.sidebar-foot button')).toBeInViewport();
+      await expect(sidebar.locator('.sidebar-foot > button.link-btn')).toBeInViewport();
       await sidebar.evaluate((el) => el.scrollTo(0, 0));
       await page.setViewportSize(viewport);
       await menu.getByRole('link', { name: 'Marketing', exact: true }).click();
