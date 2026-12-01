@@ -726,6 +726,7 @@ export const ru: Dictionary = {
     stockIn: 'На складе (шт., пусто — не считаем)',
     stockInvalid: 'Введите число штук или оставьте пустым.',
     stockLeft: 'осталось {n} шт.',
+    stockHeld: 'отложено для клиентов: {n}',
     sold30: 'Продано за 30 дней: {n} шт.',
     lastsDays: 'хватит на ~{days} дн.',
     stockNone: 'Нет на складе',
