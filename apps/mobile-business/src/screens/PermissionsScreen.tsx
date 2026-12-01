@@ -209,7 +209,7 @@ function SalonPermissions(props: Props) {
       return true;
     } catch (e) {
       if (signal.aborted) return false;
-      if (changedMeanwhile(e)) {
+      if (changedMeanwhile(e) || (e instanceof ApiError && e.code === 'NOT_A_STAFF_MEMBER')) {
         setError(r.changedMeanwhile);
         if (await load(signal, false)) closeEditor();
       } else if (!onFieldError?.(e)) setError(errorText(e, t));

@@ -2,7 +2,7 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale } from '../api';
+import { ApiError, type BusinessApi, type Locale } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { dialForTimeZone } from '../phone';
@@ -55,7 +55,7 @@ export function TeamScreen(props: {
   );
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [form, setForm] = useFormDraft<Form | null>('team.form', null);
+  const [form, setForm, resetForm] = useFormDraft<Form | null>('team.form', null);
   const [email, setEmail] = useFormDraft('team.email', '');
   const [phone, setPhone] = useFormDraft('team.phone', '');
   const [role, setRole] = useFormDraft<'staff' | 'manager'>('team.role', 'staff');
@@ -109,7 +109,7 @@ export function TeamScreen(props: {
   }
 
   async function send() {
-    if (!form || writing.current) return;
+    if (!form || !roles.length || writing.current) return;
     const checked = inviteBody(
       { email, phone },
       {
@@ -125,19 +125,23 @@ export function TeamScreen(props: {
       return setInviteProblem(checked.problem);
     }
     writing.current = true;
+    setError('');
+    setInfo('');
     setBusy(true);
     try {
       await api.invite(salon.orgId, checked.body);
-      setForm(null);
+      resetForm();
       setInfo(fill(z.sent, { email: checked.body.email }));
       setError('');
       await load();
     } catch (e) {
       const kind = inviteError(e);
-      setInviteProblem(kind === 'alreadyMember' ? kind : null);
-      setError(
-        kind === 'alreadyMember' ? '' : kind === 'other' ? errorText(e, t) : z.problem[kind],
-      );
+      if (kind === 'alreadyMember' || kind === 'email' || kind === 'phone') {
+        setInviteProblem(kind);
+      } else {
+        setInviteProblem(null);
+        setError(kind === 'other' ? errorText(e, t) : z.problem[kind]);
+      }
     } finally {
       writing.current = false;
       setBusy(false);
@@ -147,6 +151,8 @@ export function TeamScreen(props: {
   async function act(run: () => Promise<void>, done: string) {
     if (writing.current) return;
     writing.current = true;
+    setError('');
+    setInfo('');
     setBusy(true);
     try {
       await run();
@@ -154,7 +160,10 @@ export function TeamScreen(props: {
       setError('');
       await load();
     } catch (e) {
-      setError(errorText(e, t));
+      if (e instanceof ApiError && e.code === 'CANNOT_REMOVE_OWNER') {
+        setError(t.rights.changedMeanwhile);
+        await load();
+      } else setError(errorText(e, t));
     } finally {
       writing.current = false;
       setBusy(false);
@@ -238,7 +247,7 @@ export function TeamScreen(props: {
         </>
       ) : null}
 
-      {form ? (
+      {form && roles.length > 0 ? (
         <Card>
           <Text role="heading" aria-level={2} style={styles.section}>
             {form.name ? fill(z.inviteFor, { name: form.name }) : z.inviteTitle}
@@ -345,7 +354,11 @@ export function TeamScreen(props: {
                       </Text>
                       <Button
                         kind="link"
-                        disabled={busy}
+                        disabled={
+                          busy ||
+                          (salon.role !== 'owner' &&
+                            (salon.role !== 'manager' || row.invitation.role !== 'staff'))
+                        }
                         label={z.cancelInvitation}
                         a11yLabel={`${z.cancelInvitation}: ${row.staff.displayName}`}
                         onPress={() =>
@@ -411,7 +424,10 @@ export function TeamScreen(props: {
                     </Text>
                     <Button
                       kind="link"
-                      disabled={busy}
+                      disabled={
+                        busy ||
+                        (salon.role !== 'owner' && (salon.role !== 'manager' || i.role !== 'staff'))
+                      }
                       label={z.cancelInvitation}
                       a11yLabel={`${z.cancelInvitation}: ${i.email}`}
                       onPress={() =>
