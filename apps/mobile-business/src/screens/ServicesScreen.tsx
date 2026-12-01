@@ -123,14 +123,17 @@ export function ServicesScreen(props: {
   }
 
   function changeNew(fields: Partial<NewServiceForm>) {
+    if (fieldError && Object.hasOwn(fields, fieldError.field)) setFieldError(null);
     setNewDraft((draft) => draft && { ...draft, fields: { ...draft.fields, ...fields } });
   }
 
   function changeEdit(fields: Partial<NewServiceForm>) {
+    if (fieldError && Object.hasOwn(fields, fieldError.field)) setFieldError(null);
     setEditDraft((draft) => draft && { ...draft, fields: { ...draft.fields, ...fields } });
   }
 
   function changeCopy(fields: Partial<CopyForm>) {
+    if (fieldError && Object.hasOwn(fields, fieldError.field)) setFieldError(null);
     setCopyDraft((draft) => draft && { ...draft, fields: { ...draft.fields, ...fields } });
   }
 
@@ -448,7 +451,9 @@ export function ServicesScreen(props: {
    */
   function ownRates(service: Service, staffId: string, name: string) {
     const row = rateForm[staffId] ?? { price: '', duration: '' };
-    const set = (change: { price?: string; duration?: string }) =>
+    const set = (change: { price?: string; duration?: string }) => {
+      const field = change.price === undefined ? 'staffDuration' : 'staffPrice';
+      if (problemAt(field, staffId)) setFieldError(null);
       setEditDraft(
         (draft) =>
           draft && {
@@ -456,6 +461,7 @@ export function ServicesScreen(props: {
             rates: { ...draft.rates, [staffId]: { ...draft.rates[staffId], ...change } },
           },
       );
+    };
     const priceLabel = fill(u.ownPrice, { name, currency: salon.currency });
     const durationLabel = fill(u.ownDuration, { name });
     return (
@@ -469,7 +475,8 @@ export function ServicesScreen(props: {
             onChangeText={(price) => set({ price })}
             keyboardType="decimal-pad"
             placeholder={`${priceInput(service.priceGrosze)} ${salon.currency}`}
-            style={[styles.input, styles.small]}
+            containerStyle={styles.small}
+            style={[styles.input, { paddingVertical: 8 }]}
           />
           <FormField
             error={problemAt('staffDuration', staffId)}
@@ -478,7 +485,8 @@ export function ServicesScreen(props: {
             onChangeText={(duration) => set({ duration })}
             keyboardType="number-pad"
             placeholder={`${service.durationMinutes} ${u.units.min}`}
-            style={[styles.input, styles.small]}
+            containerStyle={styles.small}
+            style={[styles.input, { paddingVertical: 8 }]}
           />
         </View>
       </View>
@@ -778,7 +786,9 @@ export function ServicesScreen(props: {
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : groups.length === 0 ? (
-        <Text style={styles.muted}>{u.none}</Text>
+        <Text role="status" style={styles.muted}>
+          {u.none}
+        </Text>
       ) : filtering && !groups.some((group) => group.services.some(visible)) ? (
         <Text style={styles.muted} role="status">
           {t.navigation.noServices}
@@ -887,7 +897,7 @@ export function ServicesScreen(props: {
                       onPress={() => setRowOptions(rowOptions === service.id ? null : service.id)}
                       style={styles.serviceRow}
                     >
-                      <View style={{ flex: 1, minWidth: 0 }}>
+                      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 110 }}>
                         <Text style={[styles.name, !service.active && { color: colors.muted }]}>
                           {service.name}
                         </Text>
@@ -1123,7 +1133,13 @@ export function ServicesScreen(props: {
 }
 
 const styles = StyleSheet.create({
-  serviceRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  serviceRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
@@ -1144,7 +1160,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  small: { minWidth: 110, flexGrow: 1, flexBasis: 110, paddingVertical: 8 },
+  small: { minWidth: 110, flexGrow: 1, flexBasis: 110 },
   box: {
     width: 24,
     height: 24,

@@ -116,7 +116,9 @@ export function parsePrice(text: string): number | null {
 
 /** Minutes in 5-minute steps, 5 to 480 (as the server allows); null otherwise. */
 export function parseDuration(text: string): number | null {
-  const value = Number(text.trim());
+  const minutes = text.trim();
+  if (!/^\d+$/.test(minutes)) return null;
+  const value = Number(minutes);
   if (!Number.isInteger(value) || value < 5 || value > 480 || value % 5 !== 0) return null;
   return value;
 }

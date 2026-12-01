@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   BackHandler,
   Platform,
@@ -36,6 +36,7 @@ import {
   LoadingCards,
   Pressable,
 } from '../ui';
+import { useScreenLifetime } from './HistoryScreen';
 import { ClientScreen } from './ClientScreen';
 import { CommissionsSection } from './CommissionsSection';
 import { csvTools } from './csvTools';
@@ -114,19 +115,30 @@ export function ReportsScreen(props: {
   const [csvInfo, setCsvInfo] = useState('');
   const range = reportRange(period, today);
 
+  const lifetime = useScreenLifetime(salon, JSON.stringify([range.from, range.to, locale]));
+  const latestRead = useRef(0);
+  const csvPending = useRef<AbortSignal | null>(null);
+
   const load = useCallback(async () => {
+    const signal = lifetime.current!.signal;
+    const read = ++latestRead.current;
+    const current = () => !signal.aborted && read === latestRead.current;
+    setError('');
     setLoading(true);
     try {
-      setReport(await api.report(salon.orgId, salon.locationId, range.from, range.to));
-      setError('');
+      const next = await api.report(salon.orgId, salon.locationId, range.from, range.to);
+      if (current()) setReport(next);
     } catch (e) {
-      setError(errorText(e, t));
+      if (current()) setError(errorText(e, t));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [api, salon, range.from, range.to, t]);
+  }, [api, salon, range.from, range.to, t, locale, lifetime]);
 
   useEffect(() => {
+    setReport(null);
+    setCsvBusy(false);
+    setCsvInfo('');
     void load();
   }, [load]);
 
@@ -137,7 +149,9 @@ export function ReportsScreen(props: {
   // Task 455: "stock-history" — every change of the stock in the period (owners and managers).
   const downloadCsv = useCallback(
     async (kind: 'visits' | 'till' | 'payout' | 'products' | 'stock-history' = 'visits') => {
-      if (csvBusy) return;
+      const signal = lifetime.current!.signal;
+      if (signal.aborted || csvPending.current === signal) return;
+      csvPending.current = signal;
       setCsvBusy(true);
       setCsvInfo('');
       try {
@@ -152,15 +166,17 @@ export function ReportsScreen(props: {
                   ? api.stockHistoryCsv
                   : api.visitsCsv
         ).call(api, salon.orgId, salon.locationId, range.from, range.to, locale);
+        if (signal.aborted) return;
         const result = await shareCsv(file, csvTools());
-        setCsvInfo(result === 'failed' ? r.csvFailed : '');
+        if (!signal.aborted) setCsvInfo(result === 'failed' ? r.csvFailed : '');
       } catch (e) {
-        setCsvInfo(errorText(e, t));
+        if (!signal.aborted) setCsvInfo(errorText(e, t));
       } finally {
-        setCsvBusy(false);
+        if (csvPending.current === signal) csvPending.current = null;
+        if (!signal.aborted) setCsvBusy(false);
       }
     },
-    [api, salon.orgId, salon.locationId, range.from, range.to, locale, csvBusy, r.csvFailed, t],
+    [api, salon.orgId, salon.locationId, range.from, range.to, locale, lifetime, r.csvFailed, t],
   );
 
   // Android "back" closes the reports instead of the app (a client card handles it itself).
@@ -1188,7 +1204,8 @@ export function ReportsScreen(props: {
         {REPORT_PERIODS.map((p) => (
           <Button
             key={p}
-            kind={p === period ? 'primary' : 'secondary'}
+            kind="secondary"
+            selected={p === period}
             label={r[p]}
             onPress={() => setPeriod(p)}
           />
@@ -1255,11 +1272,6 @@ export function ReportsScreen(props: {
             <View style={{ gap: 4 }}>
               <Button label={csvBusy ? t.loading : r.csv} onPress={() => void downloadCsv()} />
               <Text style={styles.small}>{Platform.OS === 'web' ? r.csvHint : r.csvHintPhone}</Text>
-              {csvInfo ? (
-                <Text role="status" style={styles.small}>
-                  {csvInfo}
-                </Text>
-              ) : null}
             </View>
           ) : null}
 
@@ -1288,8 +1300,16 @@ export function ReportsScreen(props: {
             </Disclosure>
           ) : null}
 
+          {csvInfo ? (
+            <Text role="status" style={styles.small}>
+              {csvInfo}
+            </Text>
+          ) : null}
+
           {totals.visits === 0 ? (
-            <Text style={styles.muted}>{r.empty}</Text>
+            <Text role="status" style={styles.muted}>
+              {r.empty}
+            </Text>
           ) : (
             <BreakdownTables report={shown} r={r} money={money} />
           )}
@@ -1420,13 +1440,20 @@ const renderReportSection = ({ item }: { item: ReportSection }) => item.render()
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
   header: { gap: 12 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  top: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   salon: { color: colors.accent, fontWeight: '700', fontSize: 15, flexShrink: 1 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stat: {
     flexGrow: 1,
-    flexBasis: '45%',
+    flexBasis: 155,
+    flexShrink: 1,
+    maxWidth: '100%',
     backgroundColor: colors.card,
     borderRadius: 14,
     padding: 14,
@@ -1440,7 +1467,7 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 13 },
   tableRow: { gap: 4 },
   tableDivider: { marginTop: 4, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  cardTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   trend: { fontSize: 13, fontWeight: '600', color: colors.danger },
   trendUp: { color: colors.ink },
