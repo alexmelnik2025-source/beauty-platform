@@ -1,5 +1,6 @@
 import type { StaffList, WorkingHours } from './api';
-import { daysOff, isScheduleDate } from './day';
+import { localToIso } from './blocks';
+import { addDays, daysOff, isScheduleDate } from './day';
 
 /**
  * Task 95: "Grafik zespołu" — the owner or a manager changes a specialist's weekly hours in the
@@ -116,4 +117,36 @@ export function hoursOff(date: string, text: string): { start: string; end: stri
   }
   if (!isScheduleDate(date)) return null;
   return { start: `${date}T${only.start}`, end: `${date}T${only.end}` };
+}
+
+/** A dated interval must use clock times that actually exist in the salon. */
+export function hasLocalEndpoints(date: string, interval: Interval, timezone: string): boolean {
+  const endDate = interval.end === '24:00' ? addDays(date, 1) : date;
+  const endTime = interval.end === '24:00' ? '00:00' : interval.end;
+  return (
+    localToIso(date, interval.start, timezone).startsWith(`${date}T${interval.start}:`) &&
+    localToIso(endDate, endTime, timezone).startsWith(`${endDate}T${endTime}:`)
+  );
+}
+
+/** Check the whole break against this date's shifts, including adjacent intervals. */
+export function scheduledBreak(hours: WorkingHours, date: string, text: string) {
+  const range = hoursOff(date, text);
+  if (!range) return { ok: false, problem: 'invalid' } as const;
+  const start = range.start.slice(11);
+  const end = range.end.startsWith(date) ? range.end.slice(11) : '24:00';
+  if (!hasLocalEndpoints(date, { start, end }, hours.timezone)) {
+    return { ok: false, problem: 'invalid' } as const;
+  }
+  const weekday = new Date(date).getUTCDay() || 7;
+  const shifts =
+    hours.overrides.find((day) => day.date === date) ??
+    hours.weekly.find((day) => day.weekday === weekday);
+  let covered = start;
+  for (const shift of shifts?.intervals ?? []) {
+    if (shift.start > covered) break;
+    if (shift.end > covered) covered = shift.end;
+    if (covered >= end) return { ok: true, range } as const;
+  }
+  return { ok: false, problem: 'outside' } as const;
 }
