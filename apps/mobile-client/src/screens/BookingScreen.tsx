@@ -73,6 +73,7 @@ import { WaitlistPanel } from './WaitlistPanel';
 function bookingErrorText(error: unknown, t: Dictionary): string {
   if (error instanceof ApiError) {
     if (error.code === 'HOLD_EXPIRED' || error.code === 'NOT_FOUND') return t.book.HOLD_EXPIRED;
+    if (error.code === 'REQUEST_IN_PROGRESS') return t.visits.status.held;
     if (error.code === 'TOO_MANY_ATTEMPTS') return t.book.TOO_MANY_ATTEMPTS;
     if (error.code === 'TOO_MANY_CODES') return t.book.TOO_MANY_CODES;
     if (error.code === 'CODE_EXPIRED' || error.code === 'CODE_NOT_SENT') {
@@ -109,6 +110,22 @@ export async function reserveBookingProducts(
     }
   }
   return { confirmed, unconfirmed: productIds.length - confirmed };
+}
+
+// Calendar days and slot labels belong to the salon, even when the phone is abroad.
+function useBookingDay(timeZone: string, active: boolean) {
+  const [day, setDay] = useState(() => todayIn(timeZone));
+  useEffect(() => {
+    if (!active) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function update() {
+      setDay(todayIn(timeZone));
+      timer = setTimeout(update, 60_000 - (Date.now() % 60_000));
+    }
+    update();
+    return () => clearTimeout(timer);
+  }, [active, timeZone]);
+  return active ? day : '';
 }
 
 function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferredDay: string) {
@@ -227,7 +244,8 @@ export function BookingScreen(props: {
   const [gone, setGone] = useState(start.gone);
   const presetStep = props.preset && start.step !== 'service' ? start.step : null;
   const [selectedDay, setDay] = useState('');
-  const [hold, setHold] = useState<Hold | null>(null);
+  const selection = JSON.stringify([salon.slug, serviceId, staffId, rowStaff]);
+  const [hold, setHold] = useState<(Hold & { selection: string }) | null>(null);
   const [holdingSlot, setHoldingSlot] = useState<Slot | null>(null);
   const [payNotice, setPayNotice] = useState<{
     holdId: string;
@@ -247,12 +265,17 @@ export function BookingScreen(props: {
   const [shareInfo, setShareInfo] = useState('');
   const [invalidContact, setInvalidContact] = useState<ContactProblem | null>(null);
   const [codeError, setCodeError] = useState('');
-  const [failure, setFailure] = useState<FormFailure | null>(null);
+  const [failure, setFailure] = useState<(FormFailure & { confirmationPending?: boolean }) | null>(
+    null,
+  );
   const [invalidWish, setInvalidWish] = useState<WishField>();
   const setError = useCallback((message: string) => setFailure(message ? { message } : null), []);
   const fail = useCallback(
-    (error: unknown, retry: () => void) =>
-      setFailure(formFailure(error, t, retry, bookingErrorText(error, t))),
+    (error: unknown, retry: () => void, confirming = false) => {
+      const problem = formFailure(error, t, retry, bookingErrorText(error, t));
+      if (error instanceof ApiError && error.code === 'REQUEST_IN_PROGRESS') problem.retry = retry;
+      setFailure({ ...problem, confirmationPending: confirming && !!problem.retry });
+    },
     [t],
   );
   const [busy, setBusy] = useState(false);
@@ -295,7 +318,7 @@ export function BookingScreen(props: {
     0;
 
   // The staff hints and "any specialist" use exactly the same availability query.
-  const from = step === 'staff' || step === 'time' ? todayIn(salon.timezone) : '';
+  const from = useBookingDay(salon.timezone, step === 'staff' || step === 'time');
   const selectedStaff = step === 'time' ? staffId : undefined;
   const selectedRow = step === 'time' && !staffId && rowStaff.length > 1 ? rowStaff : undefined;
   const query = useMemo(
@@ -325,16 +348,36 @@ export function BookingScreen(props: {
   );
   function nearestFree(id: string): string | undefined {
     if (nearest === null) return undefined;
-    const today = todayIn(salon.timezone);
+    const today = from;
     return nearestText(nearest.get(id), { today, tomorrow: addDays(today, 1) }, b, locale);
   }
 
-  const expireHold = useCallback(() => {
-    reloadSlots();
-    setHold(null);
-    setError(b.HOLD_EXPIRED);
-    setStep('time');
-  }, [b.HOLD_EXPIRED, setError, reloadSlots]);
+  const backToTimes = useCallback(
+    (message: string) => {
+      reloadSlots();
+      setHold(null);
+      setCode('');
+      setPayNotice(null);
+      setError(message);
+      setStep('time');
+    },
+    [setError, reloadSlots],
+  );
+
+  // A lost confirmation can already have booked the visit. Keep its exact retry
+  // available after expiry so the API can return the original result.
+  const canExpire =
+    (step === 'details' || step === 'code' || step === 'time') &&
+    !busy &&
+    !failure?.confirmationPending;
+  useEffect(() => {
+    if (!hold || !canExpire) return;
+    const timer = setTimeout(
+      () => backToTimes(b.HOLD_EXPIRED),
+      Math.max(0, Date.parse(hold.expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [hold, canExpire, backToTimes, b.HOLD_EXPIRED]);
 
   // Leaving the booking gives the held time back to the salon.
   const mounted = useRef(false);
@@ -411,12 +454,31 @@ export function BookingScreen(props: {
     setStaffId(id);
   }
 
+  const lastHoldAttempt = useRef<{
+    selection: string;
+    start: string;
+    key: string;
+    releaseHoldToken?: string;
+  } | null>(null);
   const pickTime = useCallback(
-    async function pickTime(slot: Slot, key = newRequestKey()) {
+    async function pickTime(slot: Slot) {
       if (submitting.current) return;
       setSubmitting(true);
       setHoldingSlot(slot);
       setError('');
+      const attempt =
+        lastHoldAttempt.current?.selection === selection &&
+        lastHoldAttempt.current.start === slot.start
+          ? lastHoldAttempt.current
+          : {
+              selection,
+              start: slot.start,
+              key: newRequestKey(),
+              releaseHoldToken: hold?.holdToken,
+            };
+      lastHoldAttempt.current = attempt;
+      // The server releases the previous hold before it tries the replacement.
+      setHold(null);
       try {
         const created = await api.hold(
           salon.slug,
@@ -424,10 +486,12 @@ export function BookingScreen(props: {
             serviceId,
             ...(staffId ? { staffId } : rowStaff.length > 1 ? { staffIds: rowStaff } : {}),
             start: slot.start,
-            ...(hold ? { releaseHoldToken: hold.holdToken } : {}),
+            releaseHoldToken: attempt.releaseHoldToken,
           },
-          key,
+          attempt.key,
         );
+        if (!created?.holdToken) throw new TypeError('Incomplete hold response');
+        lastHoldAttempt.current = null;
         if (!mounted.current) {
           void api.releaseHold(created);
           return;
@@ -435,10 +499,14 @@ export function BookingScreen(props: {
         holdRef.current = created;
         setPayNotice(null);
         reloadSlots();
-        setHold(created);
+        setHold({ ...created, selection });
+        setDay(created.date);
         setStep('details');
       } catch (e) {
-        fail(e, () => void pickTime(slot, key));
+        if (!isNetworkError(e) && !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')) {
+          lastHoldAttempt.current = null;
+        }
+        fail(e, () => void pickTime(slot));
         if (afterBookingError(e) === 'reloadTimes') reloadSlots();
       } finally {
         setHoldingSlot(null);
@@ -448,6 +516,7 @@ export function BookingScreen(props: {
     [
       api,
       salon.slug,
+      selection,
       serviceId,
       staffId,
       rowStaff,
@@ -459,27 +528,19 @@ export function BookingScreen(props: {
     ],
   );
 
-  function backToTimes(e: unknown) {
-    reloadSlots();
-    setError(bookingErrorText(e, t));
-    setHold(null);
-    setCode('');
-    setStep('time');
-  }
-
   function updateContact(field: 'name' | 'email' | 'phone', value: string) {
     setFailure(null);
     if (invalidContact === field) setInvalidContact(null);
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function contactError(e: unknown, retry: () => void) {
+  function contactError(e: unknown, retry: () => void, confirming = false) {
     const field = validationField(e, ['name', 'phone', 'email', 'acceptTerms']);
     if (field) {
       setInvalidContact(field === 'acceptTerms' ? 'terms' : field);
       setStep('details');
     } else {
-      fail(e, retry);
+      fail(e, retry, confirming);
     }
   }
 
@@ -508,12 +569,13 @@ export function BookingScreen(props: {
     setSubmitting(true);
     setError('');
     try {
-      await api.sendBookingCode(hold, checked.contact, locale);
+      const sent = await api.sendBookingCode(hold, checked.contact, locale);
+      if (sent === null) throw new TypeError('Incomplete code response');
       setForm((f) => ({ ...f, email: checked.contact.email }));
       setCode('');
       setStep('code');
     } catch (e) {
-      if (afterBookingError(e) === 'pickTimeAgain') backToTimes(e);
+      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
       else contactError(e, () => void sendCode());
     } finally {
       setSubmitting(false);
@@ -547,20 +609,21 @@ export function BookingScreen(props: {
     try {
       const { email: _email, ...contact } = checked.contact;
       const questions = salon.wishQuestions;
-      setDone(
-        await api.confirmBookingSignedIn(
-          hold,
-          contact,
-          locale,
-          asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
-          payNoticeAccepted,
-        ),
+      const confirmed = await api.confirmBookingSignedIn(
+        hold,
+        contact,
+        locale,
+        asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
+        payNoticeAccepted,
       );
+      if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
+      setDone(confirmed);
       setStep('done');
     } catch (e) {
       if (showPayNotice(e, hold.holdId)) return;
-      if (afterBookingError(e) === 'pickTimeAgain') backToTimes(e);
-      else if (!showWishError(e)) contactError(e, () => void confirmSignedIn(payNoticeAccepted));
+      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
+      else if (!showWishError(e))
+        contactError(e, () => void confirmSignedIn(payNoticeAccepted), true);
     } finally {
       setSubmitting(false);
     }
@@ -575,21 +638,21 @@ export function BookingScreen(props: {
     setError('');
     try {
       const questions = salon.wishQuestions;
-      setDone(
-        await api.confirmBooking(
-          hold,
-          code,
-          asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
-          payNoticeAccepted,
-        ),
+      const confirmed = await api.confirmBooking(
+        hold,
+        code,
+        asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
+        payNoticeAccepted,
       );
+      if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
+      setDone(confirmed);
       setStep('done');
     } catch (e) {
       if (showPayNotice(e, hold.holdId)) return;
-      if (afterBookingError(e) === 'pickTimeAgain') backToTimes(e);
+      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
       else if (isCodeError(e)) setCodeError(bookingErrorText(e, t));
       else if (validationField(e, ['code'])) setCodeError(t.signIn.badCode);
-      else if (!showWishError(e)) fail(e, () => void confirm(payNoticeAccepted));
+      else if (!showWishError(e)) fail(e, () => void confirm(payNoticeAccepted), true);
     } finally {
       setSubmitting(false);
     }
@@ -611,12 +674,20 @@ export function BookingScreen(props: {
     () => dates.filter((date) => result?.days.get(date)?.slots.length),
     [dates, result],
   );
+  const selectedHold = hold?.selection === selection ? hold : null;
   // A day picked during loading stays selected even when the completed range has no times on it.
   const visibleDates = complete
-    ? dates.filter((date) => date === selectedDay || result.days.get(date)?.slots.length)
+    ? dates.filter(
+        (date) =>
+          date === selectedDay ||
+          date === selectedHold?.date ||
+          result.days.get(date)?.slots.length,
+      )
     : dates;
   const day = visibleDates.includes(selectedDay) ? selectedDay : visibleDates[0];
   const daySlots = day ? result?.days.get(day)?.slots : undefined;
+
+  const heldOnDay = selectedHold?.date === day ? selectedHold : null;
 
   const heldListPrice =
     hold && hold.listPriceGrosze !== null
@@ -920,14 +991,28 @@ export function BookingScreen(props: {
               {!daySlots && !result?.error ? (
                 <Text style={styles.muted}>{t.visit.loadingSlots}</Text>
               ) : null}
-              {daySlots?.length === 0 ? <Text style={styles.muted}>{b.noSlotsDay}</Text> : null}
+              {!heldOnDay && daySlots?.length === 0 ? (
+                <Text style={styles.muted}>{b.noSlotsDay}</Text>
+              ) : null}
               {holdingSlot ? (
                 <Text role="status" aria-live="polite" style={styles.text}>
                   {fill(b.holdingTime, { time: holdingSlot.time })}
                 </Text>
               ) : null}
+              {heldOnDay ? (
+                <Chip
+                  label={heldOnDay.time}
+                  pressed
+                  disabled={busy}
+                  onPress={() => {
+                    setError('');
+                    if (Date.parse(heldOnDay.expiresAt) <= Date.now()) backToTimes(b.HOLD_EXPIRED);
+                    else setStep('details');
+                  }}
+                />
+              ) : null}
               <SlotList
-                slots={daySlots}
+                slots={heldOnDay ? daySlots?.filter((s) => s.start !== heldOnDay.start) : daySlots}
                 slotPrices={slotPrices}
                 locale={locale}
                 currency={salon.currency}
@@ -984,13 +1069,7 @@ export function BookingScreen(props: {
             {heldPrice}
             {hold.happyHourPercent ? ` −${hold.happyHourPercent}%` : ''}
           </Text>
-          <HoldCountdown
-            key={hold.holdId}
-            expiresAt={hold.expiresAt}
-            label={b.heldFor}
-            busy={busy}
-            onExpire={expireHold}
-          />
+          <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
           <View style={{ flexDirection: 'row', marginLeft: -8 }}>
             <Button
               kind="link"
@@ -1358,30 +1437,19 @@ const SlotList = memo(function SlotList({
   );
 });
 
-function HoldCountdown({
-  expiresAt,
-  label,
-  busy,
-  onExpire,
-}: {
-  expiresAt: string;
-  label: string;
-  busy: boolean;
-  onExpire: () => void;
-}) {
+function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string }) {
   const [time, setTime] = useState(() => countdown(expiresAt));
   useEffect(() => {
     const timer = setInterval(() => {
       if (Date.parse(expiresAt) <= Date.now()) {
         clearInterval(timer);
         setTime('0:00');
-        if (!busy) onExpire();
       } else {
         setTime(countdown(expiresAt));
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [expiresAt, busy, onExpire]);
+  }, [expiresAt]);
   return <Text style={styles.muted}>{fill(label, { time })}</Text>;
 }
 
