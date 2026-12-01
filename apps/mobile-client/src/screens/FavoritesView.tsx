@@ -66,6 +66,7 @@ export const FavoritesView = memo(function FavoritesView(props: {
                 kind="link"
                 label={`${t.favorites.open} ›`}
                 a11yLabel={`${t.favorites.open}: ${salon.name}`}
+                disabled={removing !== null}
                 onPress={() => props.onOpen(salon.slug, salon.name)}
               />
             ) : null}

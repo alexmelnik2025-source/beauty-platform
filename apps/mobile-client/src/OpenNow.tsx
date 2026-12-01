@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import type { DirectorySalon, Locale } from './api';
 import type { Dictionary } from './i18n';
@@ -21,6 +21,29 @@ function localClock(minute: number, timezone: string) {
   return now;
 }
 
+const currentMinute = () => Math.floor(Date.now() / 60_000);
+const subscribers = new Set<() => void>();
+let timer: ReturnType<typeof setTimeout>;
+
+function scheduleTick() {
+  timer = setTimeout(
+    () => {
+      for (const notify of subscribers) notify();
+      if (subscribers.size) scheduleTick();
+    },
+    60_000 - (Date.now() % 60_000),
+  );
+}
+
+function subscribeToClock(notify: () => void) {
+  subscribers.add(notify);
+  if (subscribers.size === 1) scheduleTick();
+  return () => {
+    subscribers.delete(notify);
+    if (!subscribers.size) clearTimeout(timer);
+  };
+}
+
 /**
  * Tasks 363–364: "Otwarte · do 20:00" / "Zamknięte · otwarcie o 10:00" / "Zamknięte" on a salon
  * card (catalogue, map) — today's real hours of the salon, in its time zone.
@@ -32,13 +55,16 @@ export function OpenNow(props: {
 }) {
   const { salon, t, locale } = props;
   const { timezone, todayHours } = salon;
-  const minute = Math.floor(Date.now() / 60_000);
+  const minute = useSyncExternalStore(subscribeToClock, currentMinute, currentMinute);
+  // Directory responses contain one local day's intervals without a date.
+  const hours = useMemo(
+    () => ({ date: localClock(currentMinute(), timezone).date, intervals: todayHours }),
+    [timezone, todayHours],
+  );
   return useMemo(() => {
     const now = localClock(minute, timezone);
-    const status = openStatus(
-      { openingHours: [], todayHours: { date: now.date, intervals: todayHours } },
-      now,
-    );
+    if (hours.date !== now.date) return null;
+    const status = openStatus({ openingHours: [], todayHours: hours }, now);
     const text = openStatusText(status, t.salon, locale);
     return (
       <Text
@@ -54,7 +80,7 @@ export function OpenNow(props: {
         {text}
       </Text>
     );
-  }, [minute, timezone, todayHours, t.salon, locale]);
+  }, [minute, timezone, hours, t.salon, locale]);
 }
 
 const styles = StyleSheet.create({

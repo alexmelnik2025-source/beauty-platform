@@ -14,26 +14,29 @@ function readSalon(value: unknown): RecentSalon | null {
   return slug && name ? { slug, name } : null;
 }
 
+function firstDistinctSalons(entries: unknown[]): RecentSalon[] {
+  const salons = new Map<string, RecentSalon>();
+  for (const entry of entries) {
+    const salon = readSalon(entry);
+    if (!salon || salons.has(salon.slug)) continue;
+    salons.set(salon.slug, salon);
+    if (salons.size === RECENT_MAX) break;
+  }
+  return [...salons.values()];
+}
+
 /** The list with `salon` first (moved up when it was there already), at most RECENT_MAX. */
 export function rememberViewed(list: RecentSalon[], salon: RecentSalon): RecentSalon[] {
   const next = readSalon(salon);
   if (!next) return list;
-  return [next, ...list.filter((s) => s.slug !== next.slug)].slice(0, RECENT_MAX);
+  return firstDistinctSalons([next, ...list]);
 }
 
 /** What was stored, without anything broken or foreign in it. */
 export function parseRecent(raw: string | null): RecentSalon[] {
   try {
     const saved: unknown = JSON.parse(raw ?? '[]');
-    if (!Array.isArray(saved)) return [];
-    const salons = new Map<string, RecentSalon>();
-    for (const entry of saved) {
-      const salon = readSalon(entry);
-      if (!salon || salons.has(salon.slug)) continue;
-      salons.set(salon.slug, salon);
-      if (salons.size === RECENT_MAX) break;
-    }
-    return [...salons.values()];
+    return Array.isArray(saved) ? firstDistinctSalons(saved) : [];
   } catch {
     return [];
   }
