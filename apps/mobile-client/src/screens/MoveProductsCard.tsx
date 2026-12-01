@@ -21,7 +21,7 @@ function canMove(reservation: Reservation): reservation is Reservation & { produ
  * specialist and the products come along (put aside right after booking), like on the visit page
  * by link. An empty visit keeps its regular rebooking action.
  */
-export function MoveProductsCard(props: {
+type MoveProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -31,7 +31,12 @@ export function MoveProductsCard(props: {
   /** Offer ordinary rebooking only after the list confirms there is nothing to transfer. */
   emptyAction: ReactNode;
   onBook: (preset: BookingPreset) => void;
-}) {
+};
+export function MoveProductsCard(props: MoveProps) {
+  return <MoveProductsContent key={props.visitId} {...props} />;
+}
+
+function MoveProductsContent(props: MoveProps) {
   const { api, t, locale, visitId } = props;
   const s = t.visitProducts;
   const [data, setData] = useState<VisitProducts | null>(null);

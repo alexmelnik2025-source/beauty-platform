@@ -33,6 +33,15 @@ export function availableOffers(product: ShopProduct): ShopOffer[] {
   return product.offers.filter((o) => o.available);
 }
 
+/** Reflect a rejected pickup in both the detail view and the catalog summary. */
+export function markOfferSoldOut(product: ShopProduct, offerId: string): ShopProduct {
+  const offers = product.offers.map((offer) =>
+    offer.productId === offerId ? { ...offer, available: false } : offer,
+  );
+  offers.sort((a, b) => Number(b.available) - Number(a.available) || a.priceGrosze - b.priceGrosze);
+  return { ...product, offers, fromPriceGrosze: offers[0]?.priceGrosze ?? 0 };
+}
+
 /**
  * What one line under the product's name says: the one salon selling it, or how many do —
  * `null` when no salon has it right now (the card then says "Chwilowo brak").
