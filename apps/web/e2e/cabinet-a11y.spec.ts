@@ -222,6 +222,16 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
         'page',
       );
       await page.screenshot({ path: 'e2e/screenshots/nav-marketing-tabs.png' });
+      // A shop page marks its own item: «Magazyn» on the stock page, not «Produkty».
+      await page.goto('/pl/app/shop/stock');
+      await expect(menu.getByRole('link', { name: 'Magazyn', exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      await expect(menu.getByRole('link', { name: 'Produkty', exact: true })).not.toHaveAttribute(
+        'aria-current',
+        'page',
+      );
       await page.goto('/pl/app/calendar');
       // Task Q6: the language is a compact "PL ▾" next to the wordmark at the top of the sidebar.
       const head = page.locator('.sidebar .sidebar-head');
