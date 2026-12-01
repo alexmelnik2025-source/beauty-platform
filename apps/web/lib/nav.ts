@@ -113,7 +113,10 @@ export function currentItem(items: NavItem[], pathname: string): NavItem | undef
   for (const item of items) {
     for (const tab of item.tabs) {
       const hit = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-      if (hit && (!best || tab.href.length > best.length)) best = { item, length: tab.href.length };
+      // The shop's items share their tabs: the item whose own page is open wins («Magazyn» on
+      // /shop/stock, not the first shop item «Produkty»).
+      const length = tab.href.length + (tab.href === item.href ? 0.5 : 0);
+      if (hit && (!best || length > best.length)) best = { item, length };
     }
   }
   return best?.item;

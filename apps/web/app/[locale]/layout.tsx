@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Anton, Michroma } from 'next/font/google';
+import { Michroma, Oswald } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { I18nProvider } from '@/lib/i18n';
@@ -15,11 +15,11 @@ const display = Michroma({
   display: 'swap',
 });
 
-// Owner 30.11.2026: the cabinet menu's «Mój salon» / «Mój sklep» captions in a bold condensed poster
-// face, like the salon's "Wolne terminy" posts. No Cyrillic: UA/RU captions fall back to the body face.
-const shelf = Anton({
-  weight: '400',
-  subsets: ['latin', 'latin-ext'],
+// Owner 30.11–01.12.2026: the cabinet menu's «Mój salon» / «Mój sklep» captions in a condensed face
+// that has Polish, Ukrainian and Russian letters alike (Anton had no Cyrillic: UA/RU looked different).
+const shelf = Oswald({
+  weight: ['500', '700'],
+  subsets: ['latin', 'latin-ext', 'cyrillic'],
   variable: '--font-shelf',
   display: 'swap',
 });
