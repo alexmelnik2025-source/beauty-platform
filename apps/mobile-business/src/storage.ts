@@ -4,6 +4,11 @@ import type { TokenStore } from './api';
 
 const KEY = 'beauty.business.refreshToken';
 
+// Refresh tokens use the URL-safe alphabet. A damaged entry starts a signed-out session.
+function savedToken(value: string | null | undefined): string | null {
+  return value && !/[^A-Za-z0-9_-]/.test(value) ? value : null;
+}
+
 /**
  * The refresh token: in the iPhone Keychain / Android Keystore. The web preview (used by the
  * e2e test for screenshots) has no Keychain, so it keeps the token in the browser instead.
@@ -13,7 +18,7 @@ export const tokenStore: TokenStore =
     ? {
         async get() {
           try {
-            return globalThis.localStorage?.getItem(KEY) ?? null;
+            return savedToken(globalThis.localStorage?.getItem(KEY));
           } catch {
             return null;
           }
@@ -28,7 +33,7 @@ export const tokenStore: TokenStore =
         },
       }
     : {
-        get: () => SecureStore.getItemAsync(KEY),
+        get: async () => savedToken(await SecureStore.getItemAsync(KEY)),
         set: (value) =>
           value ? SecureStore.setItemAsync(KEY, value) : SecureStore.deleteItemAsync(KEY),
       };
