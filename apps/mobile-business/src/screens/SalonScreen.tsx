@@ -128,6 +128,9 @@ export function SalonScreen(props: {
   const [templated, setTemplated] = useState(false);
   /** Task 325: the salon's photos (null while loading) and the one waiting for "remove?". */
   const [photos, setPhotos] = useState<SalonPhoto[] | null>(null);
+  const [photoAttempt, setPhotoAttempt] = useState(0);
+  const photoWrite = useRef(false);
+  const [deletingPhoto, setDeletingPhoto] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   /** Task 337: photos are being sent. */
   const [uploading, setUploading] = useState(false);
@@ -194,10 +197,13 @@ export function SalonScreen(props: {
       },
     );
     return () => controller.abort();
-  }, [api, salon, section]);
+  }, [api, salon, section, photoAttempt]);
 
   async function removePhoto(id: string) {
     const signal = lifetime.current!.signal;
+    if (photoWrite.current) return;
+    photoWrite.current = true;
+    setDeletingPhoto(true);
     setRemoving(null);
     setError('');
     setInfo('');
@@ -210,6 +216,9 @@ export function SalonScreen(props: {
     } catch (e) {
       if (signal.aborted) return;
       setError(errorText(e, t));
+    } finally {
+      photoWrite.current = false;
+      if (!signal.aborted) setDeletingPhoto(false);
     }
   }
 
@@ -220,18 +229,20 @@ export function SalonScreen(props: {
     setError('');
     setInfo('');
     if (left === 0) return setError(s.photosFull);
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: left > 1,
-      selectionLimit: left,
-      // Smaller files: the API takes at most 3 MB per photo.
-      quality: 0.7,
-    }).catch(() => null);
-    if (signal.aborted) return;
-    if (!picked) return setError(s.photoNoAccess);
-    if (picked.canceled || picked.assets.length === 0) return;
+    if (photoWrite.current) return;
+    photoWrite.current = true;
     setUploading(true);
     try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: left > 1,
+        selectionLimit: left,
+        // Smaller files: the API takes at most 3 MB per photo.
+        quality: 0.7,
+      }).catch(() => null);
+      if (signal.aborted) return;
+      if (!picked) return setError(s.photoNoAccess);
+      if (picked.canceled || picked.assets.length === 0) return;
       for (const asset of picked.assets) {
         const blob = await (await fetch(asset.uri, { signal })).blob();
         if (signal.aborted) return;
@@ -250,6 +261,7 @@ export function SalonScreen(props: {
       if (signal.aborted) return;
       setError(uploadErrorText(e, t) ?? errorText(e, t));
     } finally {
+      photoWrite.current = false;
       if (!signal.aborted) setUploading(false);
     }
   }
@@ -257,7 +269,7 @@ export function SalonScreen(props: {
   const showErrorBySave = dirty && section === 'details';
 
   const goBack = useCallback(() => {
-    if (busy || uploading) return;
+    if (busy || photoWrite.current) return;
     if (section) {
       setSection(null);
       setError('');
@@ -266,7 +278,7 @@ export function SalonScreen(props: {
       if (draft?.dirty) rememberEdits(draft.edits);
       onBack();
     }
-  }, [section, busy, uploading, draft, rememberEdits, onBack]);
+  }, [section, busy, draft, rememberEdits, onBack]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -526,7 +538,7 @@ export function SalonScreen(props: {
             kind="link"
             label={selected ? `‹ ${t.navigation.settings}` : s.back}
             onPress={goBack}
-            disabled={busy || uploading}
+            disabled={busy || uploading || deletingPhoto}
           />
         </View>
         <Heading>{selected?.title ?? t.navigation.settings}</Heading>
@@ -768,6 +780,21 @@ export function SalonScreen(props: {
                 <Card>
                   <Text style={styles.section}>{s.photos}</Text>
                   <Text style={styles.small}>{s.photosHint}</Text>
+                  {photos === null ? (
+                    error ? (
+                      <Button
+                        label={t.day.refresh}
+                        onPress={() => {
+                          setError('');
+                          setPhotoAttempt((attempt) => attempt + 1);
+                        }}
+                      />
+                    ) : (
+                      <Text role="status" style={styles.small}>
+                        {t.loading}
+                      </Text>
+                    )
+                  ) : null}
                   {photos && photos.length === 0 ? (
                     <Text style={[styles.small, { marginTop: 10 }]}>{s.photosNone}</Text>
                   ) : null}
@@ -803,6 +830,7 @@ export function SalonScreen(props: {
                             <Button
                               kind="link"
                               label={s.photoRemove}
+                              disabled={uploading || deletingPhoto}
                               a11yLabel={`${s.photoRemove}: ${name}`}
                               onPress={() => setRemoving(photo.id)}
                             />
@@ -816,7 +844,7 @@ export function SalonScreen(props: {
                       <Button
                         kind="secondary"
                         label={uploading ? s.photoUploading : s.photoAdd}
-                        disabled={uploading || photosLeft(photos.length) === 0}
+                        disabled={uploading || deletingPhoto || photosLeft(photos.length) === 0}
                         onPress={() => void addPhotos()}
                       />
                     </View>

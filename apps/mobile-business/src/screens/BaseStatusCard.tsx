@@ -29,11 +29,13 @@ export function BaseStatusCard(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const [readFailure, setReadFailure] = useState<{ cause: unknown } | null>(null);
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     setStatus(null);
-    setError('');
+    setReadFailure(null);
     readSalonCard(statusCache, salon, signal, () =>
       api.baseStatus(salon.orgId, salon.locationId),
     ).then(
@@ -44,11 +46,11 @@ export function BaseStatusCard(props: {
         setStatus(next);
       },
       (e: unknown) => {
-        if (!signal.aborted) setError(errorText(e, t));
+        if (!signal.aborted) setReadFailure({ cause: e });
       },
     );
     return () => controller.abort();
-  }, [api, salon, t, attempt]);
+  }, [api, salon, attempt]);
 
   const sync = async () => {
     if (syncing.current) return;
@@ -88,9 +90,9 @@ export function BaseStatusCard(props: {
     return (
       <Card>
         {title()}
-        {error ? (
+        {readFailure ? (
           <>
-            <ErrorText>{error}</ErrorText>
+            <ErrorText>{errorText(readFailure.cause, t)}</ErrorText>
             <Button
               kind="secondary"
               label={t.day.refresh}
@@ -163,7 +165,7 @@ export function BaseStatusCard(props: {
                   {fill(s.every, { n: String(status.syncEveryMinutes) })}
                 </Text>
                 {result ? (
-                  <Text accessibilityLiveRegion="polite" style={styles.text}>
+                  <Text role="status" accessibilityLiveRegion="polite" style={styles.text}>
                     {result}
                   </Text>
                 ) : null}

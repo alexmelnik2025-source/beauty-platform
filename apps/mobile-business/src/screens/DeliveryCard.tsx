@@ -150,6 +150,7 @@ export function DeliveryCard(props: {
             ))}
           </View>
         ) : null}
+        {parsed.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
         {parsed.map(({ product: x, value, n }) => (
           <DeliveryRow
             key={x.id}

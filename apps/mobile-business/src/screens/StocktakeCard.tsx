@@ -150,6 +150,7 @@ export function StocktakeCard(props: {
         <Text role="heading" aria-level={3} style={styles.title}>
           {p.stocktakeTitle}
         </Text>
+        {rows.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
         {rows}
         {error ? <ErrorText>{error}</ErrorText> : null}
         <View style={{ marginTop: 8, gap: 8 }}>

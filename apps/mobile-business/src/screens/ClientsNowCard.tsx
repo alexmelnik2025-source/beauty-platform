@@ -23,7 +23,8 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
   const c = t.clientsNow;
   // undefined while reading, null when online booking is switched off.
   const [hours, setHours] = useState<PublicHours | null>();
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? errorText(failure.cause, t) : '';
   const summaryId = useId();
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -37,7 +38,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
     previousRevision.current = calendarRevision;
     const controller = new AbortController();
     const { signal } = controller;
-    setError('');
+    setFailure(null);
     setHours(undefined);
     readSalonCard(hoursCache, salon, signal, async () => {
       const location = await api.location(salon.orgId, salon.locationId);
@@ -52,11 +53,11 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
         }
       },
       (e: unknown) => {
-        if (!signal.aborted) setError(errorText(e, t));
+        if (!signal.aborted) setFailure({ cause: e });
       },
     );
     return () => controller.abort();
-  }, [api, salon, calendarRevision, attempt, t]);
+  }, [api, salon, calendarRevision, attempt]);
 
   useEffect(() => {
     if (!hours) return;
