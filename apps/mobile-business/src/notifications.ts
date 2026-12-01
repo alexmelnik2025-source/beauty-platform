@@ -13,6 +13,14 @@ export function noticesOfSalon(
   return list.filter((n) => n?.organizationId === orgId && n.data?.locationId === locationId);
 }
 
+/** Read receipts are permanent. A list response may predate a successful mark-read request. */
+export function preserveReadReceipts(incoming: Notice[], shown: Notice[]): Notice[] {
+  const readIds = new Set(shown.filter((item) => item.read).map((item) => item.id));
+  return incoming.map((item) =>
+    !item.read && readIds.has(item.id) ? { ...item, read: true } : item,
+  );
+}
+
 /** "booked" | "created" | "rescheduled" | "cancelled" — the key of the text in the dictionary. */
 export function noticeKind(n: Notice): 'booked' | 'created' | 'rescheduled' | 'cancelled' {
   return n.type.slice('appointment.'.length) as 'booked' | 'created' | 'rescheduled' | 'cancelled';

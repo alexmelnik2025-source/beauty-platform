@@ -54,6 +54,13 @@ export function SignInScreen(props: {
     }
   }, [challenge]);
 
+  // After validation the keyboard and screen reader should return to the rejected field.
+  useEffect(() => {
+    if (error && 'field' in error) {
+      (error.field === 'badCode' ? codeInput : contactInput).current?.focus();
+    }
+  }, [error]);
+
   async function send() {
     if (inFlight.current) return;
     const parsed = challenge?.contact ?? parseContact(input);
@@ -74,7 +81,8 @@ export function SignInScreen(props: {
   }
 
   async function confirm() {
-    if (inFlight.current || !challenge || code.length !== 6) return;
+    if (inFlight.current || !challenge) return;
+    if (code.length !== 6) return setError({ field: 'badCode' });
     inFlight.current = true;
     setPending('confirm');
     setError(null);
@@ -94,9 +102,10 @@ export function SignInScreen(props: {
   }
 
   const invalid = error !== null && 'field' in error;
-  const feedback = error ? (
+  const message = error && (invalid ? t.signIn[error.field] : errorText(error.request, t));
+  const feedback = message ? (
     <Text nativeID="signin-error" role="alert" style={styles.error}>
-      ! {invalid ? t.signIn[error.field] : errorText(error.request, t)}
+      ! {message}
     </Text>
   ) : null;
 
@@ -111,6 +120,7 @@ export function SignInScreen(props: {
             <TextInput
               ref={contactInput}
               accessibilityLabel={t.signIn.contact}
+              accessibilityHint={message ?? undefined}
               editable={!busy}
               aria-invalid={invalid}
               aria-describedby={error ? 'signin-error' : undefined}
@@ -141,6 +151,7 @@ export function SignInScreen(props: {
             <TextInput
               ref={codeInput}
               accessibilityLabel={t.signIn.code}
+              accessibilityHint={message ?? undefined}
               editable={!busy}
               aria-invalid={invalid}
               aria-describedby={error ? 'signin-error' : 'signin-delivery'}
@@ -194,9 +205,11 @@ const styles = StyleSheet.create({
   screen: { flexGrow: 1, padding: 24, gap: 16, justifyContent: 'center', maxWidth: 480 },
   brand: { color: colors.accent, fontSize: 14, fontWeight: '700', letterSpacing: 2 },
   text: { color: colors.muted, fontSize: 16, lineHeight: 22 },
-  field: { gap: 4 },
+  field: { gap: 4, minWidth: 0 },
   input: {
     minHeight: 44,
+    minWidth: 44,
+    maxWidth: '100%',
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,
