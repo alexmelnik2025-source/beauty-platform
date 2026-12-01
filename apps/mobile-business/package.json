@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "expo start --port 8082",
     "build": "expo export --platform android --platform ios --platform web --output-dir dist",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p e2e",
     "lint": "eslint .",
     "test": "vitest run"
   },

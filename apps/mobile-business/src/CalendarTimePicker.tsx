@@ -1,0 +1,186 @@
+import { useRef, useState, useEffect, type ComponentRef } from 'react';
+import { Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { colors, Button, Pressable } from './ui';
+import { clock, minutes } from './calendarTouch';
+import type { Dictionary } from './i18n';
+
+const row = 44;
+function Wheel({
+  values,
+  value,
+  label,
+  onChange,
+}: {
+  values: number[];
+  value: number;
+  label: string;
+  onChange: (v: number) => void;
+}) {
+  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const settled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(settled.current), []);
+  const position = Math.max(0, values.indexOf(value));
+  useEffect(() => {
+    ref.current?.scrollTo({ y: position * row, animated: false });
+  }, [position]);
+  return (
+    <View style={{ flex: 1, minWidth: 56 }}>
+      <Text style={{ textAlign: 'center', color: colors.muted }}>{label}</Text>
+      <View style={{ height: row * 3 }}>
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: row,
+            height: row,
+            left: 0,
+            right: 0,
+            backgroundColor: colors.soft,
+            borderRadius: 8,
+          }}
+        />
+        <ScrollView
+          ref={ref}
+          nestedScrollEnabled
+          snapToInterval={row}
+          decelerationRate="fast"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingVertical: row }}
+          scrollEventThrottle={32}
+          onScroll={
+            Platform.OS === 'web'
+              ? (event) => {
+                  clearTimeout(settled.current);
+                  const index = Math.max(
+                    0,
+                    Math.min(
+                      values.length - 1,
+                      Math.round(event.nativeEvent.contentOffset.y / row),
+                    ),
+                  );
+                  if (index !== position)
+                    settled.current = setTimeout(() => onChange(values[index]!), 140);
+                }
+              : undefined
+          }
+          onMomentumScrollEnd={(e) =>
+            onChange(
+              values[
+                Math.max(
+                  0,
+                  Math.min(values.length - 1, Math.round(e.nativeEvent.contentOffset.y / row)),
+                )
+              ]!,
+            )
+          }
+          onScrollEndDrag={(e) => {
+            if (!e.nativeEvent.velocity?.y)
+              onChange(
+                values[
+                  Math.max(
+                    0,
+                    Math.min(values.length - 1, Math.round(e.nativeEvent.contentOffset.y / row)),
+                  )
+                ]!,
+              );
+          }}
+        >
+          {values.map((n) => (
+            <Pressable
+              key={n}
+              accessibilityRole="button"
+              accessibilityLabel={label + ' ' + n}
+              accessibilityState={{ selected: n === value }}
+              onPress={() => {
+                clearTimeout(settled.current);
+                onChange(n);
+                ref.current?.scrollTo({ y: values.indexOf(n) * row, animated: false });
+              }}
+              style={{ height: row, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Text style={{ fontWeight: n === value ? '700' : '400' }}>
+                {String(n).padStart(2, '0')}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+export function CalendarTimePicker({
+  value,
+  step,
+  end,
+  label,
+  onChange,
+  t,
+  disabled,
+}: {
+  value: string;
+  step: number;
+  end?: boolean;
+  label: string;
+  onChange: (value: string) => void;
+  t: Dictionary;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const { width } = useWindowDimensions();
+  const total = minutes(value),
+    hour = Math.floor(total / 60),
+    minute = total % 60;
+  const times = Array.from({ length: 1440 / step + (end ? 1 : 0) }, (_, i) => i * step);
+  if (!times.includes(total)) times.push(total);
+  if (Platform.OS === 'web' && width >= 700) {
+    return (
+      <View>
+        <Text>{label}</Text>
+        <select
+          aria-label={label}
+          value={value}
+          disabled={disabled}
+          style={{ fontSize: 18, minHeight: 44 }}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          {times
+            .sort((a, b) => a - b)
+            .map((n) => (
+              <option key={n} value={clock(n)}>
+                {clock(n)}
+              </option>
+            ))}
+        </select>
+      </View>
+    );
+  }
+  const options = hour === 24 ? [0] : Array.from({ length: 60 / step }, (_, i) => i * step);
+  if (!options.includes(minute)) options.push(minute);
+  return (
+    <View>
+      <Button
+        label={label + ' · ' + value}
+        kind="secondary"
+        expanded={open}
+        disabled={disabled}
+        onPress={() => setOpen(!open)}
+      />
+      {open && !disabled ? (
+        <View style={{ flexDirection: 'row' }}>
+          <Wheel
+            label={t.touch.hours}
+            values={Array.from({ length: end ? 25 : 24 }, (_, i) => i)}
+            value={hour}
+            onChange={(n) => onChange(clock(n * 60 + (n === 24 ? 0 : minute)))}
+          />
+          <Wheel
+            label={t.touch.minutes}
+            values={options.sort((a, b) => a - b)}
+            value={minute}
+            onChange={(n) => onChange(clock(hour * 60 + n))}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}

@@ -1,6 +1,6 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, memo, useEffect, useMemo, useState } from 'react';
 import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale } from '../api';
+import type { BusinessApi, Calendar, Locale } from '../api';
 import { addDays, calendarDate, dayTitle } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -24,6 +24,12 @@ export function WeekScreen(props: {
   /** The day the screen was opened from: its week is shown first. */
   date: string;
   today: string;
+  renderGrid: (
+    calendar: Calendar,
+    date: string,
+    refresh: () => Promise<void>,
+    lock: (v: boolean) => void,
+  ) => ReactNode;
   onOpenDay: (date: string) => void;
   onBack: () => void;
 }) {
@@ -35,9 +41,12 @@ export function WeekScreen(props: {
     action: 'open',
   }));
   const { from, action } = selection;
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
   // Keep summaries and share in-flight reads only while browsing this salon's week screen.
   const cache = useMemo(
     () => ({
+      calendars: new Map<string, Calendar>(),
       days: new Map<string, WeekDay[]>(),
       pending: new Map<string, Promise<WeekDay[]>>(),
     }),
@@ -69,6 +78,7 @@ export function WeekScreen(props: {
         read = api
           .calendarRange(orgId, locationId, from, addDays(from, 6))
           .then((calendar) => {
+            cache.calendars.set(from, calendar);
             const days = weekSummary(calendar, from);
             cache.days.set(from, days);
             return days;
@@ -118,6 +128,7 @@ export function WeekScreen(props: {
 
   return (
     <ScrollView
+      scrollEnabled={!locked}
       contentContainerStyle={styles.screen}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
     >
@@ -170,6 +181,33 @@ export function WeekScreen(props: {
       ) : null}
       {shown ? (
         <WeekGrid
+          gridLabel={t.touch.grid}
+          expanded={expanded}
+          toggle={(day) => {
+            setExpanded(day === expanded ? null : day);
+            setLocked(false);
+          }}
+          grid={
+            expanded &&
+            cache.calendars.has(shownFrom) &&
+            props.renderGrid(
+              cache.calendars.get(shownFrom)!,
+              expanded,
+              async () => {
+                const updated = await api.calendarRange(
+                  orgId,
+                  locationId,
+                  shownFrom,
+                  addDays(shownFrom, 6),
+                );
+                cache.calendars.set(shownFrom, updated);
+                const days = weekSummary(updated, shownFrom);
+                cache.days.set(shownFrom, days);
+                setResult({ selection, cache, days });
+              },
+              setLocked,
+            )
+          }
           days={shown}
           w={w}
           today={today}
@@ -185,11 +223,19 @@ export function WeekScreen(props: {
 
 const WeekGrid = memo(function WeekGrid({
   days,
+  gridLabel,
+  expanded,
+  toggle,
+  grid,
   w,
   today,
   locale,
   onOpenDay,
 }: {
+  gridLabel: string;
+  expanded: string | null;
+  toggle: (day: string) => void;
+  grid: ReactNode;
   days: WeekDay[];
   w: Dictionary['week'];
   today: string;
@@ -209,18 +255,28 @@ const WeekGrid = memo(function WeekGrid({
         ].filter(Boolean);
         const title = `${dayTitle(d.date, locale)}${d.date === today ? ` · ${w.today}` : ''}`;
         return (
-          <Pressable
-            key={d.date}
-            accessibilityRole="button"
-            accessibilityLabel={`${title}: ${parts.join(' · ')}`}
-            onPress={() => onOpenDay(d.date)}
-            style={({ pressed }) => pressed && { opacity: 0.7 }}
-          >
-            <Card>
-              <Text style={[styles.day, d.date === today && styles.today]}>{title}</Text>
-              <Text style={d.visits > 0 ? styles.visits : styles.muted}>{parts.join(' · ')}</Text>
-            </Card>
-          </Pressable>
+          <View key={d.date}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${title}: ${parts.join(' · ')}`}
+              onPress={() => onOpenDay(d.date)}
+              style={({ pressed }) => pressed && { opacity: 0.7 }}
+            >
+              <Card>
+                <Text style={[styles.day, d.date === today && styles.today]}>{title}</Text>
+                <Text style={d.visits > 0 ? styles.visits : styles.muted}>{parts.join(' · ')}</Text>
+              </Card>
+            </Pressable>
+            <Button
+              kind="link"
+              compact
+              label={gridLabel}
+              a11yLabel={gridLabel + ' · ' + title}
+              expanded={expanded === d.date}
+              onPress={() => toggle(d.date)}
+            />
+            {expanded === d.date && grid}
+          </View>
         );
       })}
       <Text style={styles.small}>{w.hint}</Text>

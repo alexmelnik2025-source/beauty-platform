@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale } from '../api';
-import { blockRange, nextFullHour, seriesDoneText, SERIES_WEEKS, shiftTime } from '../blocks';
-import { dayTitle } from '../day';
+import { ApiError, type BusinessApi, type Locale, type TimeBlock } from '../api';
+import {
+  blockRange,
+  nextFullHour,
+  seriesDoneText,
+  SERIES_WEEKS,
+  shiftTime,
+  localToIso,
+} from '../blocks';
+import { CalendarTimePicker } from '../CalendarTimePicker';
+import { clock, minutes, updateCalendarBlock, type CalendarSelection } from '../calendarTouch';
+import { addDays, dayTitle, timeIn, todayIn } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -58,6 +67,9 @@ export function BlockScreen(props: {
   date: string;
   today: string;
   timeZone: string;
+  selection?: CalendarSelection;
+  edit?: TimeBlock;
+  absence?: boolean;
   targets: { staffId: string | null; name: string | null }[];
   onBack: () => void;
   /** What to tell the person on the day screen. */
@@ -65,28 +77,69 @@ export function BlockScreen(props: {
 }) {
   const { api, t, salon, date, onBack } = props;
   const b = t.blocks;
-  const [staffId, setStaffId] = useState<string | null>(
-    () =>
-      props.targets.find((x) => x.staffId !== null)?.staffId ?? props.targets[0]?.staffId ?? null,
+  const { selection, edit, absence } = props;
+  const touch = !!selection || !!edit;
+  const step = selection?.step ?? STEP;
+  const [wholeDay, setWholeDay] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [first, setFirst] = useState(edit ? todayIn(props.timeZone, new Date(edit.start)) : date);
+  const [last, setLast] = useState(edit ? todayIn(props.timeZone, new Date(edit.end)) : date);
+  const [staffId, setStaffId] = useState<string | null>(() =>
+    edit
+      ? edit.staffId
+      : (selection?.staffId ??
+        props.targets.find((x) => x.staffId !== null)?.staffId ??
+        props.targets[0]?.staffId ??
+        null),
   );
   const [from, setFrom] = useState(() =>
-    date === props.today ? nextFullHour(props.timeZone) : '12:00',
+    edit
+      ? timeIn(edit.start, props.timeZone)
+      : selection
+        ? clock(selection.start)
+        : date === props.today
+          ? nextFullHour(props.timeZone)
+          : '12:00',
   );
-  const [to, setTo] = useState(() => shiftTime(from, 60));
-  const draftKey = `block.${salon.locationId}.${date}.`;
-  const [reason, setReason] = useFormDraft(`${draftKey}reason`, '');
+  const [to, setTo] = useState(() =>
+    edit
+      ? timeIn(edit.end, props.timeZone)
+      : selection
+        ? clock(selection.end)
+        : shiftTime(from, 60),
+  );
+  const draftKey = `block.${salon.locationId}.${date}.${touch ? (edit?.id ?? [selection?.staffId, selection?.start, absence].join('-')) + '.' : ''}`;
+  const [reason, setReason] = useFormDraft(`${draftKey}reason`, edit?.reason ?? '');
   const clearDraft = useClearFormDraft(draftKey);
   const [weekly, setWeekly] = useState(false);
   const [weeks, setWeeks] = useState<number>(SERIES_WEEKS.start);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [fields, setFields] = useState<FieldErrors>({});
-  const range = useMemo(
-    () => blockRange(date, from, to, props.timeZone),
-    [date, from, to, props.timeZone],
-  );
+  const range = useMemo(() => {
+    if (wholeDay && last < first) return null;
+    if (wholeDay)
+      return {
+        start: localToIso(first, '00:00', props.timeZone),
+        end: localToIso(last, '24:00', props.timeZone),
+      };
+    if (first === last && !edit) return blockRange(first, from, to, props.timeZone);
+    const start =
+      edit &&
+      todayIn(props.timeZone, new Date(edit.start)) === first &&
+      timeIn(edit.start, props.timeZone) === from
+        ? edit.start
+        : localToIso(first, from, props.timeZone);
+    const end =
+      edit &&
+      todayIn(props.timeZone, new Date(edit.end)) === last &&
+      timeIn(edit.end, props.timeZone) === to
+        ? edit.end
+        : localToIso(last, to, props.timeZone);
+    return Date.parse(start) < Date.parse(end) ? { start, end } : null;
+  }, [first, last, from, to, props.timeZone, wholeDay, edit]);
   const endError = submitted && !range ? b.badRange : fields.end;
-  const reasonError = submitted && !reason.trim() ? b.reason : fields.reason;
+  const reasonError = !touch && submitted && !reason.trim() ? b.reason : fields.reason;
   const [busy, setBusy] = useState(false);
 
   const saving = useRef(false);
@@ -116,7 +169,7 @@ export function BlockScreen(props: {
     setSubmitted(true);
     setError('');
     setFields({});
-    if (!range || !reason.trim()) return;
+    if (!range || (!touch && !reason.trim())) return;
     saving.current = true;
     setBusy(true);
     try {
@@ -125,8 +178,27 @@ export function BlockScreen(props: {
         ...range,
         reason: reason.trim(),
       };
-      let message = b.added;
-      if (weekly) {
+      let message = touch ? t.touch.saved : b.added;
+      if (absence && staffId) {
+        const start = first + 'T' + (wholeDay ? '00:00' : from);
+        const end = wholeDay || to === '24:00' ? addDays(last, 1) + 'T00:00' : last + 'T' + to;
+        const existing = await api.timeOff(salon.orgId, salon.locationId, staffId);
+        if (
+          !existing.some(
+            (off) => off.start === start && off.end === end && (off.note ?? '') === reason.trim(),
+          )
+        )
+          await api.addTimeOff(salon.orgId, salon.locationId, staffId, {
+            start,
+            end,
+            ...(reason.trim() ? { note: reason.trim() } : {}),
+          });
+      } else if (edit) {
+        await updateCalendarBlock(api, salon.orgId, salon.locationId, edit, {
+          ...body,
+          reason: reason.trim() || null,
+        });
+      } else if (weekly) {
         const made = await api.addTimeBlockSeries(salon.orgId, salon.locationId, {
           ...body,
           weeks,
@@ -165,6 +237,56 @@ export function BlockScreen(props: {
     }
   }
 
+  async function remove() {
+    if (!edit || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    try {
+      await api.removeTimeBlock(salon.orgId, salon.locationId, edit.id);
+      clearDraft();
+      props.onSaved(b.removed);
+    } catch (e) {
+      setError(errorText(e, t));
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+  function changeStart(nextDay: string, value: string) {
+    const shiftDays = (Date.parse(nextDay) - Date.parse(first)) / 86400000;
+    const total = minutes(to) + minutes(value) - minutes(from);
+    setLast(addDays(last, shiftDays + Math.floor(total / 1440)));
+    setTo(clock(((total % 1440) + 1440) % 1440));
+    setFirst(nextDay);
+    setFrom(value);
+    clearField('start');
+  }
+  function dateControl(label: string, value: string, change: (day: string) => void) {
+    return (
+      <View style={styles.row}>
+        <Button
+          kind="secondary"
+          compact
+          label="‹"
+          a11yLabel={label + ' · ' + t.schedule.earlier}
+          disabled={busy}
+          onPress={() => change(addDays(value, -1))}
+        />
+        <Text>{dayTitle(value, props.locale)}</Text>
+        <Button
+          kind="secondary"
+          compact
+          label="›"
+          a11yLabel={label + ' · ' + t.schedule.later}
+          disabled={busy}
+          onPress={() => change(addDays(value, 1))}
+        />
+      </View>
+    );
+  }
+  const duration = range
+    ? Math.round((Date.parse(range.end) - Date.parse(range.start)) / 60000)
+    : 0;
   const stepper = (
     label: string,
     value: string,
@@ -216,12 +338,12 @@ export function BlockScreen(props: {
       <View style={styles.row}>
         <Button kind="link" label={t.schedule.back} disabled={busy} onPress={onBack} />
       </View>
-      <Heading>{b.add}</Heading>
-      <Text style={styles.muted}>{title}</Text>
+      <Heading>{absence ? t.touch.absence : edit ? t.touch.edit : b.add}</Heading>
+      {!touch && <Text style={styles.muted}>{title}</Text>}
 
       {props.targets.length > 1 ? (
         <>
-          <Text style={styles.label}>{b.who}</Text>
+          <Text style={styles.label}>{touch ? t.touch.employee : b.who}</Text>
           <View
             role="group"
             accessibilityLabel={b.who}
@@ -246,26 +368,82 @@ export function BlockScreen(props: {
         </>
       ) : null}
 
-      {stepper(b.from, from, setFrom, '00:00', '23:45', 'start', fields.start)}
-      {stepper(b.to, to, setTo, '00:15', '24:00', 'end', endError)}
+      {touch && (
+        <>
+          {props.targets.length === 1 && (
+            <Text>
+              {t.touch.employee} · {props.targets[0]?.name ?? b.wholeSalon}
+            </Text>
+          )}
+          {absence && (
+            <ChoiceButton
+              label={t.touch.wholeDay}
+              selected={wholeDay}
+              disabled={busy}
+              onPress={() => setWholeDay(!wholeDay)}
+            />
+          )}
+          {dateControl(t.touch.start, first, (day) => changeStart(day, from))}
+          {!wholeDay && (
+            <CalendarTimePicker
+              t={t}
+              step={step}
+              disabled={busy}
+              label={t.touch.start}
+              value={from}
+              onChange={(value) => changeStart(first, value)}
+            />
+          )}
+          {fieldError('start', fields.start)}
+          {dateControl(t.touch.end, last, setLast)}
+          {!wholeDay && (
+            <CalendarTimePicker
+              t={t}
+              step={step}
+              disabled={busy}
+              label={t.touch.end}
+              value={to}
+              end
+              onChange={(value) => {
+                setTo(value);
+                clearField('end');
+              }}
+            />
+          )}
+          {fieldError('end', endError)}
+          <Text accessibilityLiveRegion="polite">
+            {t.touch.period} ·{' '}
+            {[
+              duration >= 60 && Math.floor(duration / 60) + ' ' + t.touch.hourUnit,
+              (duration % 60 > 0 || !duration) && (duration % 60) + ' ' + t.touch.minuteUnit,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          </Text>
+        </>
+      )}
+      {!touch && stepper(b.from, from, setFrom, '00:00', '23:45', 'start', fields.start)}
+      {!touch && stepper(b.to, to, setTo, '00:15', '24:00', 'end', endError)}
 
-      <View style={styles.row}>
-        <ChoiceButton
-          selected={!weekly}
-          label={b.once}
-          disabled={busy}
-          onPress={() => {
-            setWeekly(false);
-            clearField('weeks');
-          }}
-        />
-        <ChoiceButton
-          selected={weekly}
-          label={b.repeat}
-          disabled={busy}
-          onPress={() => setWeekly(true)}
-        />
-      </View>
+      {!absence && !edit && (
+        <View style={styles.row}>
+          <ChoiceButton
+            selected={!weekly}
+            label={b.once}
+            disabled={busy}
+            onPress={() => {
+              setWeekly(false);
+              clearField('weeks');
+            }}
+          />
+          <ChoiceButton
+            selected={weekly}
+            label={b.repeat}
+            disabled={busy}
+            onPress={() => setWeekly(true)}
+          />
+        </View>
+      )}
       {weekly ? (
         <View style={styles.stepper}>
           <Text style={styles.label}>{b.weeks}</Text>
@@ -304,9 +482,9 @@ export function BlockScreen(props: {
       ) : null}
 
       <View style={styles.stepper}>
-        <Text style={styles.label}>{b.reason}</Text>
+        <Text style={styles.label}>{touch ? t.touch.optionalReason : b.reason}</Text>
         <TextInput
-          accessibilityLabel={b.reason}
+          accessibilityLabel={touch ? t.touch.optionalReason : b.reason}
           accessibilityHint={reasonError}
           aria-invalid={!!reasonError}
           aria-describedby={reasonError ? 'block-reason-error' : undefined}
@@ -323,7 +501,11 @@ export function BlockScreen(props: {
       </View>
       {error ? <ErrorText>{error}</ErrorText> : null}
       <View style={styles.row}>
-        <Button label={b.save} busy={busy} onPress={save} />
+        <Button
+          label={absence ? t.schedule.save : edit ? t.salon.save : b.save}
+          busy={busy}
+          onPress={save}
+        />
         <Button
           kind="secondary"
           label={b.cancel}
@@ -334,6 +516,26 @@ export function BlockScreen(props: {
           }}
         />
       </View>
+      {edit &&
+        (confirmRemove ? (
+          <View style={styles.stepper}>
+            <Text>{t.touch.irreversible}</Text>
+            <Button label={t.schedule.yes} busy={busy} onPress={remove} />
+            <Button
+              kind="secondary"
+              label={b.cancel}
+              disabled={busy}
+              onPress={() => setConfirmRemove(false)}
+            />
+          </View>
+        ) : (
+          <Button
+            kind="link"
+            label={t.schedule.remove}
+            disabled={busy}
+            onPress={() => setConfirmRemove(true)}
+          />
+        ))}
     </ScrollView>
   );
 }
