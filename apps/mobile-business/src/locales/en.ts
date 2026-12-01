@@ -3,6 +3,29 @@ import type { Dictionary } from './pl';
 export const en: Dictionary = {
   appTitle: 'Salon',
   loading: 'Loading…',
+  businessMenu: {
+    salon: 'My salon',
+    shop: 'My shop',
+    teamAndHours: 'Team & hours',
+    onlineBooking: 'Online booking',
+    marketing: 'Marketing',
+    shopSettings: 'Shop settings',
+    reservationDays: 'Days after the visit (1–90)',
+    reservationDaysInvalid: 'Enter a number of days from 1 to 90.',
+    orders: {
+      title: 'Orders',
+      tabOpen: 'To hand over',
+      tabDone: 'Handed over and cancelled',
+      emptyOpen: 'Nothing is waiting to be handed over.',
+      emptyDone: 'Nothing was handed over or cancelled in the last 30 days.',
+      handOver: 'Hand over and add',
+      cancel: 'Cancel reservation',
+      reserved: 'Waiting',
+      handed: 'Handed over',
+      cancelled: 'Cancelled',
+      expired: 'Not picked up',
+    },
+  },
   signIn: {
     title: 'Sign in',
     subtitle:

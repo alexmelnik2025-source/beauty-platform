@@ -41,6 +41,7 @@ import { paymentBody, type PaymentMethod } from './payment';
  * so the same code is tested with Vitest (test/api.test.ts).
  */
 
+export type ShopOrders = components['schemas']['ShopOrders'];
 export type Locale = 'pl' | 'uk' | 'ru' | 'en';
 export type LocationList = components['schemas']['LocationList'];
 export type Organization = components['schemas']['Organization'];
@@ -468,7 +469,7 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     version: number,
-    changes: SalonChanges | MessagesChanges,
+    changes: SalonChanges | MessagesChanges | { shopReservationDays: number },
   ): Promise<Location> {
     return this.authed<Location>(
       'PATCH',
@@ -944,6 +945,13 @@ export class BusinessApi {
       'POST',
       `${appointmentPath(orgId, locationId, id)}/products`,
       { productId, quantity },
+    );
+  }
+
+  shopOrders(orgId: string, locationId: string, status: 'open' | 'done'): Promise<ShopOrders> {
+    return this.authed<ShopOrders>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/reservations?status=${status}`,
     );
   }
 
