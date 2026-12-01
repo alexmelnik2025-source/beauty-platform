@@ -1,0 +1,122 @@
+import { expect, test } from '@playwright/test';
+import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { installAuditSession } from './audit-business';
+import { serveApp } from './mobile-app';
+
+let app: Awaited<ReturnType<typeof serveApp>>;
+test.beforeAll(async () => {
+  app = await serveApp('mobile-business');
+});
+test.afterAll(() => app.server.close());
+
+for (const language of ['pl', 'en'] as const) {
+  for (const width of [320, 390]) {
+    test.describe(`${language} at ${width}px`, () => {
+      test.use({ locale: language, viewport: { width, height: 800 }, isMobile: true });
+      for (const level of ['owner', 'reception', 'specialist'] as const) {
+        test(`${level} sees their shelves and shortcuts`, async ({ page }) => {
+          await installAuditSession(page, level === 'owner' ? 'owner' : 'staff', {
+            frontDesk: level === 'reception',
+          });
+          await page.route('**/v1/me/notifications/unread-count', (route) =>
+            route.fulfill({ json: { unread: 3 } }),
+          );
+          await page.route('**/shop/reservations?status=*', (route) =>
+            route.fulfill({ json: { currency: 'PLN', orders: [], openCount: 0 } }),
+          );
+          const t = DICTIONARIES[language];
+          const m = t.businessMenu;
+          await page.goto(app.url);
+          const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+          const button = (name: string) => page.getByRole('button', { name, exact: true });
+          await tab(t.navigation.more).click();
+          await expect(
+            page.getByRole('heading', { name: m.salon.toLocaleUpperCase(language), exact: true }),
+          ).toBeVisible();
+          await expect(button(`${t.notifications.open} (3)`)).toBeVisible();
+          await expect(tab(t.clients.open)).toHaveCount(level === 'specialist' ? 0 : 1);
+          await expect(button(t.schedule.open)).toHaveCount(level === 'specialist' ? 1 : 0);
+          await expect(button(t.services.open)).toHaveCount(level === 'owner' ? 1 : 0);
+          await expect(button(t.navigation.inventory)).toHaveCount(level === 'owner' ? 1 : 0);
+          await expect(
+            page.getByRole('heading', { name: m.shop.toLocaleUpperCase(language), exact: true }),
+          ).toHaveCount(level === 'specialist' ? 0 : 1);
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth),
+          ).toBeLessThanOrEqual(width);
+          if (level !== 'specialist') {
+            await button(m.orders.title).click();
+            await expect(page.getByText(m.orders.emptyOpen)).toBeVisible();
+            await button(m.orders.tabDone).click();
+            await expect(page.getByText(m.orders.emptyDone)).toBeVisible();
+            await button(t.shop.back).click();
+          }
+          if (level === 'owner') {
+            await page.route('**/locations/loc/products', (route) =>
+              route.fulfill({ json: { products: [], sold30Days: [] } }),
+            );
+            await button(t.navigation.inventory).click();
+            await expect(
+              page.getByRole('heading', { name: t.navigation.inventory, exact: true }),
+            ).toBeVisible();
+            await expect(page.getByText(t.products.empty, { exact: true })).toBeVisible();
+            await button(t.shop.back).click();
+            await button(t.services.open).click();
+            await expect(
+              page.getByRole('heading', { name: t.services.open, exact: true }),
+            ).toBeVisible();
+            await expect(page.getByText(t.navigation.products, { exact: true })).toHaveCount(0);
+          }
+        });
+      }
+    });
+  }
+}
+
+test('reception can hand over or cancel only rows the server allows', async ({ page }) => {
+  const t = DICTIONARIES.pl;
+  const o = t.businessMenu.orders;
+  await installAuditSession(page, 'staff', { frontDesk: true });
+  const rows = [
+    { id: 'a', name: 'Szampon', canHandOver: true, canCancel: false },
+    { id: 'b', name: 'Odżywka', canHandOver: false, canCancel: true },
+  ];
+  const actions: string[] = [];
+  await page.route('**/shop/reservations?status=open', (route) =>
+    route.fulfill({
+      json: {
+        currency: 'PLN',
+        openCount: rows.length,
+        orders: rows.map((row) => ({
+          ...row,
+          appointmentId: 'visit',
+          clientName: 'Anna',
+          staffName: 'Ola',
+          visitDate: '2026-12-01',
+          visitTime: '12:50',
+          status: 'reserved',
+          quantity: 1,
+          totalGrosze: 2500,
+        })),
+      },
+    }),
+  );
+  await page.route('**/appointments/visit/reservations/*/*', async (route) => {
+    const action = new URL(route.request().url()).pathname.split('/').slice(-2).join('/');
+    actions.push(route.request().method() + ' ' + action);
+    const index = rows.findIndex((row) => action.startsWith(row.id + '/'));
+    if (index >= 0) rows.splice(index, 1);
+    await route.fulfill({ json: { reservations: [] } });
+  });
+  await page.goto(app.url);
+  await page.getByRole('tab', { name: o.title, exact: true }).click();
+  const handOver = page.getByRole('button', { name: o.handOver, exact: true });
+  const cancel = page.getByRole('button', { name: o.cancel, exact: true });
+  await expect(handOver).toHaveCount(1);
+  await expect(cancel).toHaveCount(1);
+  await handOver.click();
+  await expect(handOver).toHaveCount(0);
+  await cancel.click();
+  await expect(page.getByText(o.emptyOpen)).toBeVisible();
+  expect(actions).toEqual(['POST a/hand-over', 'POST b/cancel']);
+});

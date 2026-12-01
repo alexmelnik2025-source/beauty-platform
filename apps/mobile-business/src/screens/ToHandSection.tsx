@@ -11,6 +11,10 @@ import { invalidateSaleStock } from './ProductSalesSection';
 
 const reservationCache = new SalonReadCache<VisitReservations>();
 
+export function invalidateVisitReservations(salon: SalonChoice) {
+  reservationCache.clear(salon);
+}
+
 function hasVisibleReservations(data: VisitReservations) {
   return data.reservations.some((row) => row.status === 'reserved' || row.status === 'handed');
 }
