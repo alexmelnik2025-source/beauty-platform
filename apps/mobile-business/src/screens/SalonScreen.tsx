@@ -243,7 +243,7 @@ export function SalonScreen(props: {
       if (signal.aborted) return;
       if (!picked) return setError(s.photoNoAccess);
       if (picked.canceled || picked.assets.length === 0) return;
-      for (const asset of picked.assets) {
+      for (const asset of picked.assets.slice(0, left)) {
         const blob = await (await fetch(asset.uri, { signal })).blob();
         if (signal.aborted) return;
         const saved = await api.addSalonPhoto(
@@ -355,9 +355,12 @@ export function SalonScreen(props: {
       else setFieldProblem(checked.problem);
       return;
     }
-    const email = form.email.trim().toLowerCase() || null;
+    const email =
+      form.email === (location.email ?? '')
+        ? location.email
+        : form.email.trim().toLowerCase() || null;
     const contact = email ? parseContact(email) : null;
-    if (email && (!contact || !('email' in contact))) {
+    if (email !== location.email && email && (!contact || !('email' in contact))) {
       setSection('details');
       setFieldProblem('email');
       return;
@@ -577,7 +580,10 @@ export function SalonScreen(props: {
                   {field('name', s.name, { maxLength: 100 })}
                   {field('addressLine', s.address, { maxLength: 200 })}
                   {field('city', s.city, { maxLength: 100 })}
-                  {field('postalCode', s.postalCode, { maxLength: 12 })}
+                  {field('postalCode', s.postalCode, {
+                    maxLength: 12,
+                    placeholder: form.timezone === 'Europe/Warsaw' ? '00-000' : undefined,
+                  })}
                   {field('phone', s.phone, {
                     maxLength: 20,
                     keyboardType: 'phone-pad',
@@ -940,6 +946,7 @@ export function ChoiceList<T extends string>(props: {
   label: string;
   hint: string;
   value: T;
+  disabled?: boolean;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
 }) {
@@ -961,6 +968,7 @@ export function ChoiceList<T extends string>(props: {
         <Button
           kind="link"
           label={s.choiceChange}
+          disabled={props.disabled}
           expanded={open}
           a11yLabel={`${s.choiceChange}: ${props.label}`}
           onPress={() => {

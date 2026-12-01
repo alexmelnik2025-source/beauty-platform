@@ -59,8 +59,12 @@ export function withTimeZone(form: NewSalonForm, timezone: string): NewSalonForm
 
 /** Polish postal codes are "00-000"; "00000" becomes "00-000". Other countries: as typed. */
 export function postalCodeFor(timezone: string, typed: string): string | null {
+  return normalizePostalCode(typed, regionForTimeZone(timezone) === 'PL');
+}
+
+export function normalizePostalCode(typed: string, polish: boolean): string | null {
   const code = typed.trim();
-  if (regionForTimeZone(timezone) === 'PL') {
+  if (polish) {
     const digits = /^(\d{2})-?(\d{3})$/.exec(code);
     return digits ? `${digits[1]}-${digits[2]}` : null;
   }
