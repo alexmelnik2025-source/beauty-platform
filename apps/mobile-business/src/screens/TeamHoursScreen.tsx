@@ -157,7 +157,11 @@ export function TeamHoursScreen(props: {
           <Button kind="secondary" label={t.day.refresh} onPress={load} />
         </>
       ) : null}
-      {info ? <Text style={styles.info}>{info}</Text> : null}
+      {info ? (
+        <Text role="status" style={styles.info}>
+          {info}
+        </Text>
+      ) : null}
       {!team ? (
         !loadError ? (
           <Text style={styles.muted}>{t.loading}</Text>
@@ -226,7 +230,10 @@ export function TeamHoursScreen(props: {
             maxLength={80}
             autoFocus
             editable={!busy}
-            onChangeText={setNewName}
+            onChangeText={(value) => {
+              setNewName(value);
+              if (error === p.noName) setError('');
+            }}
             style={styles.input}
           />
           <Text style={styles.small}>{p.newHint}</Text>

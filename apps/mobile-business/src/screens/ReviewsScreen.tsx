@@ -686,11 +686,13 @@ const ReviewSettingsCard = memo(function ReviewSettingsCard(props: {
       <Text style={styles.muted}>{r.settingsHint}</Text>
       <View role="group" accessibilityLabel={r.settings} style={styles.actions}>
         <Chip
+          disabled={busy}
           label={r.collect}
           on={form.enabled}
           onPress={() => setForm({ ...form, enabled: true })}
         />
         <Chip
+          disabled={busy}
           label={r.dontCollect}
           on={!form.enabled}
           onPress={() => setForm({ ...form, enabled: false })}
@@ -702,6 +704,7 @@ const ReviewSettingsCard = memo(function ReviewSettingsCard(props: {
           <View role="group" accessibilityLabel={r.askAfter} style={styles.actions}>
             {reviewHoursChoices(form.requestHours).map((n) => (
               <Chip
+                disabled={busy}
                 key={n}
                 label={fill(r.hours, { n: String(n) })}
                 a11yLabel={fill(r.hoursLabel, { n: String(n) })}
@@ -731,13 +734,20 @@ const ReviewSettingsCard = memo(function ReviewSettingsCard(props: {
   );
 });
 
-function Chip(props: { label: string; a11yLabel?: string; on: boolean; onPress: () => void }) {
+function Chip(props: {
+  label: string;
+  a11yLabel?: string;
+  on: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.a11yLabel ?? props.label}
       aria-pressed={props.on}
-      accessibilityState={{ selected: props.on }}
+      disabled={props.disabled}
+      accessibilityState={{ selected: props.on, disabled: props.disabled }}
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
@@ -786,6 +796,8 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 14 },
   info: { color: '#2e7d32', fontSize: 15 },
   chip: {
+    minHeight: 44,
+    justifyContent: 'center',
     maxWidth: '100%',
     borderWidth: 1,
     borderColor: colors.line,

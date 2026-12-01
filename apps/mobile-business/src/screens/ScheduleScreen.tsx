@@ -1,6 +1,6 @@
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale, TimeOffList, WorkingHours } from '../api';
 import { addDays, dayTitle, daysOff, timeOffText, weekRows } from '../day';
@@ -40,10 +40,12 @@ export function ScheduleScreen(props: {
   const canEdit = salon.role !== 'staff';
   const [hours, setHours] = useState<WorkingHours | null>(null);
   const [offs, setOffs] = useState<TimeOffList>([]);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   // The profile reads staff and services separately and must also reload after an offline opening.
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [info, setInfo] = useState(props.notice ?? '');
+  const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   /** Time off being added; task 338: `part` = the hours of one day ("12:00–15:00"), null = whole days. */
   const [form, setForm, resetForm] = useFormDraft<{
@@ -73,6 +75,7 @@ export function ScheduleScreen(props: {
   const [removingSpecial, setRemovingSpecial] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoadError('');
     try {
       const [h, o] = await Promise.all([
         api.workingHours(salon.orgId, salon.locationId, staffId),
@@ -81,7 +84,7 @@ export function ScheduleScreen(props: {
       setHours(h);
       setOffs(o);
     } catch (e) {
-      setError(errorText(e, t));
+      setLoadError(errorText(e, t));
     }
   }, [api, salon, staffId, t]);
 
@@ -99,6 +102,8 @@ export function ScheduleScreen(props: {
   }, [onBack]);
 
   async function run(action: () => Promise<unknown>, done: string, onSuccess?: () => void) {
+    if (writing.current) return;
+    writing.current = true;
     setBusy(true);
     setError('');
     setInfo('');
@@ -110,6 +115,7 @@ export function ScheduleScreen(props: {
     } catch (e) {
       setError(errorText(e, t));
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
@@ -204,26 +210,29 @@ export function ScheduleScreen(props: {
         />
       ) : null}
       {error && error !== s.badOffHours && error !== s.badRange ? (
+        <ErrorText>{error}</ErrorText>
+      ) : null}
+      {loadError ? (
         <>
-          <ErrorText>{error}</ErrorText>
-          {hours === null ? (
-            <Button
-              kind="secondary"
-              label={t.day.refresh}
-              onPress={() => {
-                setError('');
-                setLoadAttempt((attempt) => attempt + 1);
-              }}
-            />
-          ) : null}
+          <ErrorText>{loadError}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            disabled={busy}
+            onPress={() => (hours ? load() : setLoadAttempt((attempt) => attempt + 1))}
+          />
         </>
       ) : null}
-      {info ? <Text style={styles.info}>{info}</Text> : null}
+      {info ? (
+        <Text role="status" style={styles.info}>
+          {info}
+        </Text>
+      ) : null}
 
       {hours ? (
         <>
           <Text style={styles.section}>{s.week}</Text>
-          {week ? (
+          {canEdit && week ? (
             <Card>
               <Text style={styles.small}>{s.weekHint}</Text>
               {weekRows(hours, props.locale).map((d) => (
@@ -307,7 +316,8 @@ export function ScheduleScreen(props: {
                             () =>
                               api.removeSpecialDay(salon.orgId, salon.locationId, staffId, o.date),
                             s.specialRemoved,
-                          ).then(() => setRemovingSpecial(null))
+                            () => setRemovingSpecial(null),
+                          )
                         }
                       />
                     </View>
@@ -410,7 +420,8 @@ export function ScheduleScreen(props: {
                       void run(
                         () => api.removeTimeOff(salon.orgId, salon.locationId, staffId, o.id),
                         '',
-                      ).then(() => setRemoving(null))
+                        () => setRemoving(null),
+                      )
                     }
                   />
                 </View>
@@ -438,11 +449,13 @@ export function ScheduleScreen(props: {
               <View style={[styles.row, { marginBottom: 8 }]}>
                 <Button
                   kind={form.part === null ? 'primary' : 'secondary'}
+                  selected={form.part === null}
                   label={s.wholeDays}
                   onPress={() => setForm({ ...form, part: null })}
                 />
                 <Button
                   kind={form.part !== null ? 'primary' : 'secondary'}
+                  selected={form.part !== null}
                   label={s.partDay}
                   onPress={() => setForm({ ...form, to: form.from, part: form.part ?? '' })}
                 />
@@ -508,7 +521,7 @@ export function ScheduleScreen(props: {
             </Card>
           ) : null}
         </>
-      ) : !error ? (
+      ) : !loadError ? (
         <Text style={styles.muted}>{t.loading}</Text>
       ) : null}
     </ScrollView>
