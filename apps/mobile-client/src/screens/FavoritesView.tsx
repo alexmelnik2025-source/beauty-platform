@@ -1,6 +1,7 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { FavoriteSalon, Locale } from '../api';
+import { distinctFavoriteSalons } from '../favorite';
 import type { Dictionary } from '../i18n';
 import { OpenNow } from '../OpenNow';
 import { addressText } from '../salon';
@@ -20,10 +21,16 @@ export const FavoritesView = memo(function FavoritesView(props: {
   /** Resolves when the server has removed it (the list then reloads). */
   onRemove: (slug: string) => Promise<void>;
 }) {
-  const { t, items } = props;
+  const { t } = props;
+  const items = useMemo(() => distinctFavoriteSalons(props.items), [props.items]);
   const removalPending = useRef(false);
   const [removing, setRemoving] = useState<string | null>(null);
-  if (items.length === 0) return <Text style={styles.empty}>{t.favorites.empty}</Text>;
+  if (items.length === 0)
+    return (
+      <Text role="status" style={styles.empty}>
+        {t.favorites.empty}
+      </Text>
+    );
 
   const remove = async (slug: string) => {
     if (removalPending.current) return;
