@@ -30,10 +30,14 @@ export function cashInput(hundredths: number): string {
 
 /** "150", "150,5", "150.50" → hundredths; null when empty or not an amount. */
 export function parseCash(text: string): number | null {
-  const compact = text.replace(/\s/g, '').replace(',', '.');
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(compact)) return null;
-  const value = Math.round(Number(compact) * 100);
-  return value <= 100_000_000 ? value : null;
+  // Spaces in a pasted amount may group thousands. Never join separate lines or fractions.
+  const match = /^(\d{1,7}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})(?:[,.](\d{1,2}))?$/.exec(
+    text.trim(),
+  );
+  if (!match) return null;
+  const whole = match[1]!.replace(/\s/g, '');
+  const grosze = Number(whole + (match[2] ?? '').padEnd(2, '0'));
+  return whole.length <= 7 && grosze <= 100_000_000 ? grosze : null;
 }
 
 /** Task 235: "+10,00 zł" / "−10,00 zł" / "0,00 zł" — a difference with its sign. */
