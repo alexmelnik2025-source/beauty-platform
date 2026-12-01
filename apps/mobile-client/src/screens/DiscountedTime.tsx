@@ -51,6 +51,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { color: colors.ink, fontWeight: '600', fontSize: 14 },
-  listPrice: { color: colors.muted, fontSize: 12, textDecorationLine: 'line-through' },
+  label: {
+    maxWidth: '100%',
+    textAlign: 'center',
+    color: colors.ink,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  listPrice: {
+    maxWidth: '100%',
+    textAlign: 'center',
+    color: colors.muted,
+    fontSize: 12,
+    textDecorationLine: 'line-through',
+  },
 });
