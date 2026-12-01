@@ -248,11 +248,10 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);
     await app.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(signIn.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    await app.getByRole('tab', { name: 'Historia', exact: true }).click();
-    await app
-      .getByRole('button', { name: /Strzyżenie, Po Wizycie Apka/ })
-      .first()
-      .click();
+    const history = app.getByRole('tab', { name: 'Historia', exact: true });
+    const completedVisit = app.getByRole('button', { name: /Strzyżenie, Po Wizycie Apka/ });
+    await history.click();
+    await completedVisit.click();
     const used = app.getByRole('region', { name: 'Na wizycie użyto' });
     await expect(used.getByText('Pomada Reuzel różowa')).toBeVisible();
     await expect(used.getByText('Wosk matowy')).toBeVisible();
@@ -263,6 +262,16 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     await expect(used.getByText('Zamówiono. Odbiór i płatność w salonie.')).toBeVisible();
     await used.getByRole('button', { name: /Odłóż na następną wizytę: Pomada/ }).click();
     await used.getByRole('button', { name: /Odłóż na następną wizytę: Wosk/ }).click();
+    const chosen = used
+      .getByRole('status')
+      .filter({ hasText: 'Odłożymy na Twoją następną wizytę' });
+    await expect(chosen).toHaveCount(2);
+    await app.reload();
+    await history.click();
+    await completedVisit.click();
+    await expect(chosen).toHaveCount(2);
+    const pickup = app.getByTestId('visit-products');
+    await expect(pickup.getByText('Odbierz w salonie', { exact: true })).toBeVisible();
     await used.scrollIntoViewIfNeeded();
     await shot(app, 'Q3-C-app');
 
@@ -279,10 +288,22 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     await app.getByRole('checkbox', { name: /Akceptuję regulamin rezerwacji/ }).click();
     await app.getByRole('button', { name: 'Potwierdź wizytę' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
-    await expect(
-      app.getByText('✓ Produkty czekają na Ciebie w salonie: 2. Zapłacisz przy odbiorze.'),
-    ).toBeVisible();
     await shot(app, 'Q3-C-app-booked');
+
+    const reservationsUrl = salon.base + '/appointments/' + id + '/reservations';
+    const { reservations } = await json<{ reservations: { id: string; name: string }[] }>(
+      await request.get(reservationsUrl, { headers: salon.auth }),
+    );
+    const wax = reservations.find((item) => item.name === 'Wosk matowy')!;
+    await json(
+      await request.post(reservationsUrl + '/' + wax.id + '/hand-over', { headers: salon.auth }),
+    );
+    await app.reload();
+    await history.click();
+    await expect(completedVisit).toContainText('Kupione: Wosk matowy');
+    await completedVisit.click();
+    await expect(pickup.getByText('Kupione', { exact: true })).toBeVisible();
+    await expect(used.getByText('Kupione', { exact: true })).toBeVisible();
     await phone.close();
   } finally {
     clientApp.server.close();
@@ -295,10 +316,17 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     }),
   );
   const fresh = visits.find((v) => v.id !== id && v.status === 'confirmed');
-  const waiting = await json<{ reservations: { status: string }[] }>(
+  const waiting = await json<{
+    reservations: { name: string; status: string; quantity: number }[];
+  }>(
     await request.get(`${salon.base}/appointments/${fresh!.id}/reservations`, {
       headers: salon.auth,
     }),
   );
-  expect(waiting.reservations.map((r) => r.status)).toEqual(['reserved', 'reserved']);
+  expect(waiting.reservations).toHaveLength(2);
+  for (const name of ['Pomada Reuzel różowa', 'Wosk matowy']) {
+    expect(waiting.reservations).toContainEqual(
+      expect.objectContaining({ name, status: 'reserved', quantity: 1 }),
+    );
+  }
 });

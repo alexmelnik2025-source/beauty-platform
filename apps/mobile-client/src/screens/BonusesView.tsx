@@ -25,9 +25,12 @@ export const BonusesView = memo(function BonusesView(props: {
   onBook: (slug: string, name: string) => void;
 }) {
   const { t, locale, items } = props;
-  if (items.length === 0) return <Text style={styles.empty}>{t.bonuses.empty}</Text>;
   return (
     <View style={{ gap: 16 }}>
+      {items.length === 0 && <Text style={styles.empty}>{t.bonuses.empty}</Text>}
+      {(items.length === 0 || items.some((card) => card.enabled)) && (
+        <Text style={styles.muted}>{t.bonuses.appOnly}</Text>
+      )}
       {items.map((card) => (
         <BonusCard
           key={card.organization.id}
