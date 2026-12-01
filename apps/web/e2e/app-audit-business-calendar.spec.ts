@@ -259,6 +259,10 @@ for (const lang of LOCALES) {
             ],
           }),
         );
+        await page.route('**/v1/organizations/org/customers?*', (route) => {
+          expect(new URL(route.request().url()).searchParams.get('search')).toBe('+48600100200');
+          return route.fulfill({ json: [] });
+        });
         const slot = {
           date: tomorrow,
           time: '12:00',
