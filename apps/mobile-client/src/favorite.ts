@@ -1,4 +1,4 @@
-import type { ClientAppointment } from './api';
+import type { ClientAppointment, FavoriteSalon } from './api';
 import type { BookingPreset } from './booking';
 
 /**
@@ -61,4 +61,14 @@ export function favoriteSpecialists(
     if (result.length >= limit) break;
   }
   return result;
+}
+
+/** Keep the newest card per salon when the saved list contains duplicate entries. */
+export function distinctFavoriteSalons(items: FavoriteSalon[]): FavoriteSalon[] {
+  const seen = new Set<string>();
+  return items.filter((salon) => {
+    if (seen.has(salon.slug)) return false;
+    seen.add(salon.slug);
+    return true;
+  });
 }

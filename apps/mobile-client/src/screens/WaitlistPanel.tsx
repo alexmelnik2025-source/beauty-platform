@@ -7,6 +7,7 @@ import { FieldGroup, FormFeedback } from '../FormFeedback';
 import { dayChip, formatDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { waitlistDays, waitlistPhone } from '../waitlist';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
@@ -85,6 +86,7 @@ export function WaitlistPanel(props: {
       setLastDate(date);
       return;
     }
+    setLastDate(null);
     if (!name.trim()) {
       setNameError(w.nameNeeded);
       return;
@@ -99,20 +101,22 @@ export function WaitlistPanel(props: {
     try {
       let auto = autoBook;
       if (!awaitingPreferences.current.has(date)) {
-        const result = await api.joinWaitlist(salon.slug, {
-          serviceId: props.serviceId,
-          ...(props.staffId ? { staffId: props.staffId } : {}),
-          date,
-          name: name.trim(),
-          locale,
-          ...(normalized ? { autoBook: true, phone: normalized } : {}),
-        });
+        const result = await withNetworkTimeout(
+          api.joinWaitlist(salon.slug, {
+            serviceId: props.serviceId,
+            ...(props.staffId ? { staffId: props.staffId } : {}),
+            date,
+            name: name.trim(),
+            locale,
+            ...(normalized ? { autoBook: true, phone: normalized } : {}),
+          }),
+        );
         if (!submitting.current) return;
         if (result.alreadyWaiting) awaitingPreferences.current.add(date);
       }
       // A repeat join keeps the original preference. Only retry the read if it fails.
       if (awaitingPreferences.current.has(date)) {
-        const { items } = await api.waitlist();
+        const { items } = await withNetworkTimeout(api.waitlist());
         if (!submitting.current) return;
         auto = items.some(
           (entry) =>
@@ -171,6 +175,7 @@ export function WaitlistPanel(props: {
               setFailure(null);
               setNameError('');
             }}
+            maxLength={100}
             autoComplete="name"
             style={styles.input}
           />
@@ -242,7 +247,7 @@ export function WaitlistPanel(props: {
         </>
       )}
       {lastDate ? (
-        <Text role="status" style={styles.ok}>
+        <Text role="status" aria-live="polite" accessibilityLiveRegion="polite" style={styles.ok}>
           {fill(joinedDates[lastDate] ? w.joinedAuto : w.joined, {
             day: formatDay(lastDate, locale),
           })}
