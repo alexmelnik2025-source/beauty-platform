@@ -36,6 +36,7 @@ function split(url: string): { path: string[]; query: URLSearchParams } | null {
     if (!host) return null;
     try {
       const link = new URL(url.trim());
+      if (link.username || link.password) return null;
       const previewOrigin = typeof window === 'undefined' ? undefined : window.location?.origin;
       if (link.origin !== new URL(WEB_URL).origin && link.origin !== previewOrigin) return null;
     } catch {
