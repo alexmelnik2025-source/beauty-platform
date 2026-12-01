@@ -193,12 +193,19 @@ export function HistoryScreen(props: {
         if (previous?.next) {
           const older = await withNetworkTimeout(api.auditLog(salon.orgId, previous.next), signal);
           if (signal.aborted) return;
-          result = { ...older, items: appendPage(previous.items, older.items) };
+          result = {
+            ...older,
+            next: older.next === previous.next ? null : older.next,
+            items: appendPage(previous.items, older.items),
+          };
           historyCache.set(salon, result);
         } else {
           result = await historyCache.read(
             salon,
-            () => api.auditLog(salon.orgId),
+            async () => {
+              const first = await api.auditLog(salon.orgId);
+              return { ...first, items: appendPage([], first.items) };
+            },
             undefined,
             signal,
           );
