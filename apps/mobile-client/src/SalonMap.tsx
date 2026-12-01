@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, SpokenLanguage } from './api';
 import { API_URL } from './config';
 import { formatPrice, ratingText } from './format';
 import { fill, type Dictionary } from './i18n';
-import { mapLayout, MARKER_SIZE } from './map';
+import { mapHeight, mapLayout, MARKER_SIZE } from './map';
 import { OpenNow } from './OpenNow';
 import { addressText } from './salon';
 import { Button, colors, Pressable } from './ui';
-
-const HEIGHT = 300;
 
 type Located = DirectorySalon & { latitude: number; longitude: number };
 
@@ -35,8 +33,12 @@ export function SalonMap(props: {
   const [selected, setSelected] = useState<string | null>(null);
   const [freeToday, setFreeToday] = useState<boolean | null>(null);
   const [tilesFailed, setTilesFailed] = useState(false);
+  const [tileAttempt, setTileAttempt] = useState(0);
+  const { fontScale } = useWindowDimensions();
   const points = props.salons.filter(located);
-  const layout = mapLayout(points, width, HEIGHT);
+  const height = width > 0 ? mapHeight(width, points.length) : 300;
+  const layout = mapLayout(points, width, height);
+  const hasMarkers = Boolean(layout?.markers.length);
   const salon = points.find((s) => s.slug === selected) ?? null;
 
   useEffect(() => {
@@ -61,12 +63,13 @@ export function SalonMap(props: {
       <View
         role="region"
         aria-label={t.catalog.mapTitle}
-        style={styles.map}
+        style={[styles.map, { height }]}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
         {layout?.tiles.map((tile) => (
           <Image
-            key={tile.key}
+            key={`${tileAttempt}/${tile.key}`}
+            accessible={false}
             source={{ uri: tile.url }}
             style={[styles.tile, { left: tile.x, top: tile.y }]}
             onError={() => setTilesFailed(true)}
@@ -80,6 +83,7 @@ export function SalonMap(props: {
               key={item.slug}
               accessibilityRole="button"
               accessibilityLabel={fill(t.catalog.marker, { name: item.name })}
+              accessibilityState={{ selected: on }}
               aria-pressed={on}
               onPress={() => setSelected(item.slug)}
               style={[styles.marker, { left: x - MARKER_SIZE / 2, top: y - MARKER_SIZE / 2 }]}
@@ -90,7 +94,7 @@ export function SalonMap(props: {
             </Pressable>
           );
         })}
-        {width > 0 && (points.length === 0 || tilesFailed) ? (
+        {width > 0 && (!hasMarkers || tilesFailed) ? (
           <View style={styles.empty} pointerEvents="none">
             <Text role={tilesFailed ? 'alert' : undefined} style={styles.emptyText}>
               {tilesFailed ? t.catalog.mapOffline : t.catalog.mapEmpty}
@@ -98,6 +102,16 @@ export function SalonMap(props: {
           </View>
         ) : null}
       </View>
+      {tilesFailed ? (
+        <Button
+          kind="secondary"
+          label={t.retry}
+          onPress={() => {
+            setTilesFailed(false);
+            setTileAttempt((attempt) => attempt + 1);
+          }}
+        />
+      ) : null}
       <Pressable
         accessibilityLabel="OpenStreetMap"
         accessibilityRole="link"
@@ -107,7 +121,11 @@ export function SalonMap(props: {
         <Text style={styles.creditText}>© OpenStreetMap</Text>
       </Pressable>
       {salon ? (
-        <View role="region" aria-label={salon.name} style={styles.card}>
+        <View
+          role="region"
+          aria-label={salon.name}
+          style={[styles.card, (width < 320 || fontScale > 1) && { flexDirection: 'column' }]}
+        >
           {salon.photoUrl ? (
             <Image
               source={{ uri: `${API_URL}${salon.photoUrl}` }}
@@ -115,7 +133,7 @@ export function SalonMap(props: {
               style={styles.photo}
             />
           ) : null}
-          <View style={{ flex: 1, gap: 4 }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 4 }}>
             <Text style={styles.name}>{salon.name}</Text>
             <Text style={styles.small}>{addressText(salon)}</Text>
             <OpenNow salon={salon} t={t} locale={props.locale} />
@@ -147,7 +165,7 @@ export function SalonMap(props: {
             </View>
           </View>
         </View>
-      ) : points.length > 0 ? (
+      ) : hasMarkers ? (
         <Text style={styles.small}>{t.catalog.mapHint}</Text>
       ) : null}
     </View>
@@ -156,7 +174,6 @@ export function SalonMap(props: {
 
 const styles = StyleSheet.create({
   map: {
-    height: HEIGHT,
     borderRadius: 14,
     overflow: 'hidden',
     backgroundColor: colors.soft,
