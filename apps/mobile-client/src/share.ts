@@ -25,6 +25,13 @@ export function shareMessage(template: string, name: string, url: string): Share
 
 export type ShareResult = 'shared' | 'copied' | 'cancelled' | 'failed';
 
+// Browser share sheets may reject with a DOMException from a different realm.
+export function isShareCancellation(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  );
+}
+
 export interface ShareTools {
   /** The phone's share sheet (React Native Share). */
   native?: (content: ShareMessage) => Promise<{ action: string }>;
@@ -47,7 +54,8 @@ export async function shareSalon(
     try {
       const result = await tools.native(content);
       return result.action === 'dismissedAction' ? 'cancelled' : 'shared';
-    } catch {
+    } catch (error) {
+      if (isShareCancellation(error)) return 'cancelled';
       // The device could not open the share sheet. Try the remaining tools.
     }
   }
@@ -57,7 +65,7 @@ export async function shareSalon(
       return 'shared';
     } catch (error) {
       // The person closed the menu: nothing to say. Any other problem: copy the link instead.
-      if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
+      if (isShareCancellation(error)) return 'cancelled';
     }
   }
   if (tools.copy) {

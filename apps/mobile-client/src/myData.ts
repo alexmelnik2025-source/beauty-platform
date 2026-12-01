@@ -1,4 +1,5 @@
 import { Platform, Share } from 'react-native';
+import { isShareCancellation } from './share';
 
 /** The little of the browser's document used here (the app's types are React Native's). */
 interface BrowserDocument {
@@ -27,5 +28,9 @@ export async function saveMyData(json: string, fileName: string, title: string):
     }
     return;
   }
-  await Share.share({ title, message: json }, { subject: fileName, dialogTitle: title });
+  try {
+    await Share.share({ title, message: json }, { subject: fileName, dialogTitle: title });
+  } catch (error) {
+    if (!isShareCancellation(error)) throw error;
+  }
 }
