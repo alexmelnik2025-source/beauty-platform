@@ -856,8 +856,22 @@ fieldset.field > legend {
   cursor: pointer;
 }
 
-.col .slot-btn:hover {
-  background: rgba(0, 0, 0, 0.04);
+/* Owner 01.12.2026: only the slot under the pointer is marked, with its time — not the column. */
+.col .slot-hover {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 1;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-s);
+  background: var(--fog);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .event {
@@ -923,9 +937,43 @@ fieldset.field > legend {
 
 .event.is-ghost {
   z-index: 3;
-  border-style: dashed;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
   pointer-events: none;
+  cursor: grabbing;
+}
+
+/* Owner 01.12.2026: where a dropped visit went, with «Cofnij». */
+.drop-note {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 40;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--radius-s);
+  background: #111;
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.drop-note .btn,
+.drop-note .btn:hover {
+  background: transparent;
+  color: #fff;
+  border: 1px solid #fff;
+}
+
+.drop-note-close {
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .block {

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, FlatList, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -14,6 +14,8 @@ import { csvTools } from './csvTools';
 import { fill, type Dictionary } from '../i18n';
 import {
   appendReviews,
+  REPLY_LIMIT,
+  replyProblem,
   reviewHoursChoices,
   reviewLine,
   reviewSettingsChanged,
@@ -70,7 +72,7 @@ const settingsCache = new SalonReadCache<ReviewSettings>();
 type ReplyEditor = {
   editing: boolean;
   busy?: boolean;
-  missingText?: boolean;
+  validateText?: boolean;
   error?: string;
 };
 
@@ -194,7 +196,9 @@ export function ReviewsScreen(props: {
                   : { enabled: current.enabled, unanswered: current.unanswered }),
                 items: appendReviews(current.items, result.items),
               }
-            : result;
+            : cached
+              ? result
+              : { ...result, items: appendReviews([], result.items) };
         if (!cached)
           pages.set(key, {
             value: merged,
@@ -346,7 +350,7 @@ export function ReviewsScreen(props: {
             />
           ) : null}
           {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
-          {team.length > 1 ? (
+          {team.length > 1 || staffId !== null ? (
             <View style={styles.actions} role="group" aria-label={r.bySpecialist}>
               {[
                 { staffId: null, label: r.everyone },
@@ -362,6 +366,7 @@ export function ReviewsScreen(props: {
                   aria-pressed={staffId === chip.staffId}
                   accessibilityState={{ selected: staffId === chip.staffId }}
                   onPress={() => {
+                    if (staffId === chip.staffId) return;
                     setStaffId(chip.staffId);
                     setRating(null);
                   }}
@@ -390,6 +395,7 @@ export function ReviewsScreen(props: {
                   aria-pressed={serviceId === chip.serviceId}
                   accessibilityState={{ selected: serviceId === chip.serviceId }}
                   onPress={() => {
+                    if (serviceId === chip.serviceId) return;
                     setServiceId(chip.serviceId);
                     setRating(null);
                   }}
@@ -485,7 +491,10 @@ const ReviewRow = memo(function ReviewRow(props: {
   ) => Promise<void>;
 }) {
   const { review, t } = props;
-  const [draft, setDraft] = useFormDraft<string | null>(`reviews.${review.id}.reply`, null);
+  const [draft, setDraft, resetDraft] = useFormDraft<string | null>(
+    `reviews.${review.id}.reply`,
+    null,
+  );
   const editor = props.editor ?? { editing: props.manager && draft !== null };
   const { editing, busy, error } = editor;
   const text = draft ?? review.reply ?? '';
@@ -494,22 +503,23 @@ const ReviewRow = memo(function ReviewRow(props: {
     () => reviewLine(review, t, props.locale, props.timeZone),
     [review, t, props.locale, props.timeZone],
   );
-  const missingText = Boolean(editor.missingText);
-  const fieldError = missingText ? r.reply : error;
+  const problem = editor.validateText ? replyProblem(text) : null;
+  const fieldError =
+    problem === 'empty'
+      ? r.reply
+      : problem === 'tooLong'
+        ? `${text.trim().length} / ${REPLY_LIMIT}`
+        : error;
   const errorId = `reply-error-${review.id}`;
   function submit(value: string | null) {
-    void props.reply(review, value, editor, () => {
-      // A manager can leave and start a newer draft before this request finishes.
-      setDraft((current) => (current === draft ? null : current));
-    });
+    return props.reply(review, value, editor, resetDraft);
   }
   function publish() {
-    const value = text.trim();
-    if (!value) {
-      props.edit(review.id, { ...editor, missingText: true, error: undefined });
+    if (replyProblem(text)) {
+      props.edit(review.id, { ...editor, validateText: true, error: undefined });
       return;
     }
-    submit(value);
+    return submit(text.trim());
   }
   return (
     <View role="group" accessibilityLabel={line} style={styles.row}>
@@ -540,7 +550,7 @@ const ReviewRow = memo(function ReviewRow(props: {
           <TextInput
             accessibilityLabel={r.replyLabel}
             aria-required
-            aria-invalid={missingText}
+            aria-invalid={Boolean(fieldError)}
             aria-describedby={fieldError ? errorId : undefined}
             accessibilityHint={fieldError}
             placeholder={r.replyLabel}
@@ -549,17 +559,11 @@ const ReviewRow = memo(function ReviewRow(props: {
             value={text}
             onChangeText={(text) => {
               setDraft(text);
-              if (error || (missingText && text.trim())) {
-                props.edit(review.id, {
-                  ...editor,
-                  missingText: missingText && !text.trim(),
-                  error: undefined,
-                });
-              }
+              if (error) props.edit(review.id, { ...editor, error: undefined });
             }}
-            maxLength={1000}
             multiline
-            style={[styles.input, styles.multiline, missingText && { borderColor: colors.danger }]}
+            scrollEnabled={false}
+            style={[styles.input, styles.multiline, fieldError && { borderColor: colors.danger }]}
           />
           {fieldError ? (
             <View nativeID={errorId}>
@@ -779,7 +783,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-  multiline: { minHeight: 80, textAlignVertical: 'top' },
+  multiline: {
+    minHeight: 80,
+    textAlignVertical: 'top',
+    ...Platform.select({ web: { fieldSizing: 'content' } }),
+  },
   screen: { padding: 20 },
   header: { gap: 12, marginBottom: 12 },
   row: {

@@ -11,6 +11,15 @@ import { fill, type Dictionary } from './i18n';
 
 export type Review = SalonReviews['items'][number];
 
+export const REPLY_LIMIT = 1000;
+
+export function replyProblem(text: string) {
+  const length = text.trim().length;
+  if (!length) return 'empty';
+  if (length > REPLY_LIMIT) return 'tooLong';
+  return null;
+}
+
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
 /** An older page is added below; a review already shown is not repeated. */

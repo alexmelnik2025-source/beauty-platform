@@ -300,13 +300,13 @@ function TillMovements(props: PartProps) {
       )}
       {open ? (
         <View style={styles.box} testID="till-move-form">
-          <View style={styles.row} accessibilityRole="radiogroup">
+          <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={d.tillMove}>
             {(['out', 'in'] as const).map((k) => (
               <Pressable
                 accessibilityLabel={k === 'in' ? d.tillMoveIn : d.tillMoveOut}
                 key={k}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: kind === k }}
+                accessibilityState={{ checked: kind === k, disabled: busy }}
                 disabled={busy}
                 aria-checked={kind === k}
                 onPress={() => setKind(k)}
@@ -462,7 +462,7 @@ function TillCount(props: PartProps) {
             role="checkbox"
             aria-checked={checked}
             accessibilityLabel={d.tillNonCashChecked}
-            accessibilityState={{ checked }}
+            accessibilityState={{ checked, disabled: busy }}
             disabled={busy}
             onPress={() => setChecked(!checked)}
             style={styles.check}
@@ -476,7 +476,7 @@ function TillCount(props: PartProps) {
         ) : null}
         {error ? <ErrorText>{error}</ErrorText> : null}
         <View style={styles.row}>
-          <Button label={d.tillSave} busy={busy} onPress={() => void save()} />
+          <Button label={d.tillSave} busy={busy} onPress={save} />
           <Button kind="link" label={d.tillCancel} disabled={busy} onPress={() => setOpen(false)} />
         </View>
       </View>
@@ -494,7 +494,7 @@ function TillCount(props: PartProps) {
   const diff = tillDifference(close);
   return (
     <View style={styles.box} testID="till-closed">
-      <Text style={styles.title}>
+      <Text role="status" accessibilityLiveRegion="polite" style={styles.title}>
         {d.tillClosed}:{' '}
         {fill(d.tillCountedOf, {
           counted: money(close.countedCashGrosze),
@@ -525,7 +525,7 @@ function TillCount(props: PartProps) {
         })}
       </Text>
       {changedSinceClose(view) ? (
-        <Text style={styles.muted}>
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.changed}>
           {fill(d.tillChanged, { sum: money(view.expectedCashGrosze) })}
         </Text>
       ) : null}
@@ -563,8 +563,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '600', color: colors.ink },
   diff: { fontSize: 15, color: colors.ink },
   missing: { fontWeight: '700', textDecorationLine: 'underline' },
-  label: { fontSize: 14, color: colors.ink },
-  muted: { fontSize: 14, color: colors.muted },
+  label: { fontSize: 14, color: colors.ink, maxWidth: '100%' },
+  changed: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  muted: { fontSize: 14, color: colors.muted, maxWidth: '100%' },
   chip: {
     borderWidth: 1,
     borderColor: colors.line,

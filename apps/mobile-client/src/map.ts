@@ -38,6 +38,12 @@ export function project(point: MapPoint, zoom: number): { x: number; y: number }
 }
 
 export const MARKER_SIZE = 44;
+/** Keep every tap target reachable on narrow screens, including a full page of salons. */
+export function mapHeight(width: number, markerCount: number) {
+  const columns = Math.max(1, Math.floor(width / MARKER_SIZE));
+  return Math.max(300, Math.ceil(markerCount / columns) * MARKER_SIZE);
+}
+
 const MARKER_RADIUS = MARKER_SIZE / 2;
 
 /** Nearby pins must remain individually tappable, even when salons share an address. */

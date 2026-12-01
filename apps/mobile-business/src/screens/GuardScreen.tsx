@@ -71,7 +71,9 @@ export function GuardScreen(props: {
   const problem = attemptedSave && checked && !checked.ok ? checked.problem : serverProblem;
 
   const lifetime = useScreenLifetime(salon);
+  const latestRead = useRef(0);
   const load = useCallback(async () => {
+    const revision = ++latestRead.current;
     const signal = lifetime.current!.signal;
     if (signal.aborted) return;
     try {
@@ -89,11 +91,11 @@ export function GuardScreen(props: {
           signal,
         ),
       ]);
-      if (signal.aborted) return;
+      if (signal.aborted || revision !== latestRead.current) return;
       setSettings(s);
       setMarked(list);
     } catch (e) {
-      if (!signal.aborted) {
+      if (!signal.aborted && revision === latestRead.current) {
         setSettings(null);
         setMarked(null);
         setError(errorText(e, t));
@@ -102,8 +104,13 @@ export function GuardScreen(props: {
   }, [api, salon, t, lifetime]);
 
   useEffect(() => {
+    // A specialist’s settings grant may have changed since the previous visit.
+    if (salon.role === 'staff') {
+      settingsCache.clear(salon);
+      clientsCache.clear(salon);
+    }
     void load();
-  }, [load]);
+  }, [load, salon]);
 
   const back = useCallback(() => {
     if (pending.current !== 'saving') onBack();
@@ -141,7 +148,14 @@ export function GuardScreen(props: {
     } catch (e) {
       if (signal.aborted) return;
       setInfo('');
-      if (e instanceof ApiError && e.status === 409) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        latestRead.current++;
+        settingsCache.clear(salon);
+        clientsCache.clear(salon);
+        setSettings(null);
+        setMarked(null);
+        setError(errorText(e, t));
+      } else if (e instanceof ApiError && e.status === 409) {
         settingsCache.clear(salon);
         clientsCache.clear(salon);
         setError(g.conflict);
@@ -165,7 +179,10 @@ export function GuardScreen(props: {
       signal,
     );
     settingsCache.set(salon, saved);
-    if (!signal.aborted) setSettings(saved);
+    if (!signal.aborted) {
+      setSettings(saved);
+      setMarked(null);
+    }
   }
 
   function switchTo(enabled: boolean) {
@@ -222,7 +239,7 @@ export function GuardScreen(props: {
     <FlatList
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"
-      data={settings?.enabled ? (marked?.items ?? []) : []}
+      data={marked?.items ?? []}
       keyExtractor={(client) => client.customerId}
       ListHeaderComponent={
         <View style={styles.header}>
@@ -413,7 +430,9 @@ export function GuardScreen(props: {
       }
       ListEmptyComponent={
         settings && marked ? (
-          <Text style={styles.muted}>{settings.enabled ? g.none : g.offList}</Text>
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+            {settings.enabled ? g.none : g.offList}
+          </Text>
         ) : undefined
       }
       renderItem={({ item: client }) => (

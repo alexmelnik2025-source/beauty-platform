@@ -36,6 +36,7 @@ export function TeamHoursScreen(props: {
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<{ id: string; name: string; notice?: string } | null>(null);
   /** Task 328: the name typed for a new specialist (null = the form is closed). */
@@ -72,9 +73,10 @@ export function TeamHoursScreen(props: {
   }, [onBack, open]);
 
   async function move(index: number, delta: -1 | 1) {
-    if (!team || busy || !canMove(team, index, delta)) return;
+    if (!team || writing.current || !canMove(team, index, delta)) return;
     const order = movedOrder(team, team[index]!.id, delta);
     if (!order) return;
+    writing.current = true;
     setBusy(true);
     setError('');
     setInfo('');
@@ -87,12 +89,13 @@ export function TeamHoursScreen(props: {
       setError(errorText(e, t));
       await load();
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
 
   async function create() {
-    if (!team || newName === null || busy) return;
+    if (!team || newName === null || writing.current) return;
     const displayName = newName.trim();
     setError('');
     setInfo('');
@@ -100,6 +103,7 @@ export function TeamHoursScreen(props: {
       setError(p.noName);
       return;
     }
+    writing.current = true;
     setBusy(true);
     try {
       const services = await api.services(salon.orgId, salon.locationId);
@@ -114,6 +118,7 @@ export function TeamHoursScreen(props: {
     } catch (e) {
       setError(errorText(e, t));
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }

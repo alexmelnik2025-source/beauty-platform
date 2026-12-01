@@ -6,12 +6,25 @@ import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { parseTip as parseAmount } from '../tip';
 import { Button, colors, ErrorText } from '../ui';
-import { printedCode, visitVoucherAmount, visitVoucherLeft, voucherErrorText } from '../vouchers';
+import {
+  type VoucherPaymentAttempt,
+  hasNewVoucherPayment,
+  printedCode,
+  visitVoucherAmount,
+  visitVoucherLeft,
+  voucherErrorText,
+} from '../vouchers';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
+type UnconfirmedPayment = VoucherPaymentAttempt & { clearDraft: () => void };
+const unconfirmedPayments = new WeakMap<SalonChoice, Map<string, UnconfirmedPayment>>();
 const voucherCache = new SalonReadCache<VisitVoucherPayments>();
+export function invalidateVisitVoucherPayments(salon: SalonChoice) {
+  voucherCache.clear(salon);
+}
+
 const pendingVoucherWrites = new PendingVisitWrites();
 const emptyDraft: { code: string; amount?: string } = { code: '' };
 
@@ -70,6 +83,14 @@ function VoucherPayments(props: Props) {
           appointmentId,
         );
         if (signal.aborted) return;
+        const attempts = unconfirmedPayments.get(salon);
+        const attempt = attempts?.get(appointmentId);
+        if (attempt && hasNewVoucherPayment(data, attempt)) {
+          attempt.clearDraft();
+          setOpen(false);
+          setError(null);
+        }
+        attempts?.delete(appointmentId);
         setPayments(data);
         setLoadFailure(null);
       } catch (cause) {
@@ -109,6 +130,10 @@ function VoucherPayments(props: Props) {
     try {
       const found = await api.giftVoucherByCode(salon.orgId, salon.locationId, wanted);
       if (signal.aborted) return;
+      if (found.voucher.status === 'used') {
+        setError({ field: 'code', text: v.statusUsed });
+        return;
+      }
       field = 'amount';
       const next = await pendingVoucherWrites.track(
         salon,
@@ -123,10 +148,24 @@ function VoucherPayments(props: Props) {
             appointmentId,
           )
           .then((result) => {
-            voucherCache.clear(salon);
             clearSubmittedDraft();
             return result;
-          }),
+          })
+          .catch((cause: unknown) => {
+            if (!(cause instanceof ApiError) || cause.status >= 500) {
+              const attempts =
+                unconfirmedPayments.get(salon) ?? new Map<string, UnconfirmedPayment>();
+              attempts.set(appointmentId, {
+                voucherId: found.voucher.id,
+                amountGrosze: grosze,
+                priorUseIds: new Set((found.uses ?? payments?.payments ?? []).map((use) => use.id)),
+                clearDraft: clearSubmittedDraft,
+              });
+              unconfirmedPayments.set(salon, attempts);
+            }
+            throw cause;
+          })
+          .finally(() => voucherCache.clear(salon)),
       );
       if (signal.aborted) return;
       setInfo(fill(v.paid, { amount: money(grosze), left: money(next.voucher.balanceGrosze) }));
@@ -144,6 +183,7 @@ function VoucherPayments(props: Props) {
       )
         setError({ field: 'code', text });
       else setError({ field, text });
+      if (unconfirmedPayments.get(salon)?.has(appointmentId)) await load(signal);
     } finally {
       submitting.current = false;
       if (!signal.aborted) setBusy(false);

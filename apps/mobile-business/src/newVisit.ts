@@ -1,6 +1,7 @@
 import {
   ApiError,
   type Availability,
+  type Calendar,
   type Locale,
   type NewAppointment,
   type PermissionCatalog,
@@ -160,6 +161,31 @@ export function newAppointmentBody(input: {
     }
   }
   return body;
+}
+
+/** After a lost create response, check the salon calendar before repeating the write. */
+export function findSubmittedVisit(visits: Calendar['appointments'], body: NewAppointment) {
+  return visits.find((visit) => {
+    const customer = visit.customer;
+    if (!customer) return false;
+    const sameClient = body.customerId
+      ? customer.id === body.customerId
+      : body.customer &&
+        customer.phone === body.customer.phone &&
+        customer.name === body.customer.name &&
+        (!body.customer.email || customer.email === body.customer.email);
+    return (
+      sameClient &&
+      visit.source === 'manual' &&
+      visit.status === (body.alreadyHappened ? 'completed' : 'confirmed') &&
+      visit.staff.id === body.staffId &&
+      visit.service.id === body.serviceId &&
+      Date.parse(visit.start) === Date.parse(body.start) &&
+      visit.note === (body.note ?? null) &&
+      Boolean(visit.paidAt) === Boolean(body.paid) &&
+      visit.paymentMethod === (body.paymentMethod ?? null)
+    );
+  });
 }
 
 /** Which message the screen shows when the server says no. */

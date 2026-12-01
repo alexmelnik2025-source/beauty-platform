@@ -17,6 +17,7 @@ import type {
   PermissionCatalog,
   SalonReport,
   StaffList,
+  TillClose,
   TimeBlockList,
 } from '../api';
 import { blocksOfDay, blockTargets, canRemoveBlock } from '../blocks';
@@ -37,8 +38,7 @@ import { shareText, type TextShareTools } from '../share';
 import { errorText } from '../errors';
 import { badge } from '../notifications';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
-import { LanguagePicker } from './LanguagePicker';
+import { Button, Card, colors, ErrorText, LoadingCards, Pressable } from '../ui';
 import { BlockScreen } from './BlockScreen';
 import { NotificationsScreen } from './NotificationsScreen';
 import { ProfileScreen } from './ProfileScreen';
@@ -57,9 +57,6 @@ import { BookingLinkScreen } from './BookingLinkScreen';
 import { GuardScreen } from './GuardScreen';
 import { VouchersScreen } from './VouchersScreen';
 import { MyShopScreen } from './MyShopScreen';
-import { mayManageGuard } from '../guard';
-import { mayViewHistory } from '../history';
-import { mayManageLoyalty } from '../loyalty';
 import { ScheduleScreen } from './ScheduleScreen';
 import { SalonScreen } from './SalonScreen';
 import { MessagesScreen } from './MessagesScreen';
@@ -72,6 +69,10 @@ import { TillCloseSection, TillReminder } from './TillCloseSection';
 import { ClientsNowCard } from './ClientsNowCard';
 import { SetupCard } from './SetupCard';
 import { presetFromEntry, type NewVisitPreset } from '../waitlist';
+
+import { businessMenuAccess } from '../businessMenu';
+import { BusinessMenu, type MenuDestination } from './BusinessMenu';
+import { MenuDetail, type DetailPage } from './MenuDetail';
 
 type MainTab = 'calendar' | 'clients' | 'shop' | 'more';
 
@@ -99,6 +100,7 @@ export function DayScreen(props: {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [teamHoursOpen, setTeamHoursOpen] = useState(false);
   const [tab, setTab] = useState<MainTab>('calendar');
+  const [detail, setDetail] = useState<DetailPage | null>(null);
   const [teamOpen, setTeamOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [reviewsOpen, setReviewsOpen] = useState(false);
@@ -132,7 +134,10 @@ export function DayScreen(props: {
   const [preset, setPreset] = useState<NewVisitPreset | null>(null);
   const [reloads, setReloads] = useState(0);
   /** Task 228: "Kasa dnia" — the report of the shown day. */
-  const [dayReport, setDayReport] = useState<SalonReport | null>(null);
+  const [dayReport, setDayReport] = useState<{
+    report: SalonReport;
+    close: TillClose | null;
+  } | null>(null);
 
   // Once per salon: may this person mark visits, and are they one of the specialists?
   useEffect(() => {
@@ -211,8 +216,13 @@ export function DayScreen(props: {
     let alive = true;
     api
       .report(salon.orgId, salon.locationId, date, date)
-      .then((r) => {
-        if (alive) setDayReport(r);
+      .then(async (report) => {
+        if (!alive) return;
+        const close =
+          report.scope === 'location'
+            ? await api.tillClose(salon.orgId, salon.locationId, date).catch(() => null)
+            : null;
+        if (alive) setDayReport({ report, close });
       })
       .catch(() => {
         if (alive) setDayReport(null);
@@ -221,10 +231,11 @@ export function DayScreen(props: {
       alive = false;
     };
   }, [api, salon, date, today, canReport, calendar]);
-  const till = tillOf(dayReport, date);
+  const till = dayReport && tillOf(dayReport.report, date, dayReport.close);
 
   const all = calendar && calendar.from === date ? visitsOfDay(calendar, date) : null;
   const canBrowseSalon = salon.role !== 'staff';
+  const access = businessMenuAccess(salon.role, myPerms?.permissions);
   const selectedStaff = staffList.find((staff) => staff.id === staffId);
   const staffLabel = canBrowseSalon
     ? (selectedStaff?.displayName ?? t.navigation.allStaff)
@@ -232,21 +243,25 @@ export function DayScreen(props: {
   const visits = all ? onlyMine(all, canBrowseSalon ? staffId : null) : null;
 
   useEffect(() => {
-    if (tab !== 'more') return;
+    if (tab !== 'more' || detail) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       setTab('calendar');
       return true;
     });
     return () => sub.remove();
-  }, [tab]);
+  }, [tab, detail]);
 
   function withNavigation(content: ReactNode) {
     const tabs: { id: MainTab; icon: string; label: string }[] = [
       { id: 'calendar', icon: '▦', label: t.navigation.calendar },
-      ...(canBrowseSalon
+      ...(access.clients ? [{ id: 'clients' as const, icon: '♙', label: t.clients.open }] : []),
+      ...(access.orders
         ? [
-            { id: 'clients' as const, icon: '♙', label: t.clients.open },
-            { id: 'shop' as const, icon: '▣', label: t.shop.open },
+            {
+              id: 'shop' as const,
+              icon: '▣',
+              label: access.shop ? t.shop.open : t.businessMenu.orders.title,
+            },
           ]
         : []),
       { id: 'more', icon: '⋯', label: t.navigation.more },
@@ -264,6 +279,7 @@ export function DayScreen(props: {
               aria-selected={tab === id}
               onPress={() => {
                 setStaffPicker(false);
+                setDetail(null);
                 setTab(id);
               }}
               style={[styles.tab, tab === id && styles.tabSelected]}
@@ -511,7 +527,30 @@ export function DayScreen(props: {
     return <BookingLinkScreen api={api} t={t} salon={salon} onBack={() => setLinkOpen(false)} />;
   }
 
-  if (tab === 'shop') {
+  if (detail || (tab === 'shop' && access.orders && !access.shop)) {
+    return withNavigation(
+      <MenuDetail
+        {...props}
+        page={detail ?? 'orders'}
+        canEdit={access.settings}
+        date={date < today ? today : date}
+        today={today}
+        reload={reloads}
+        onBook={(entry) => {
+          setDetail(null);
+          setTab('calendar');
+          if (date < today) setDate(today);
+          setPreset(presetFromEntry(entry));
+          setAdding(true);
+        }}
+        onBack={() => {
+          if (detail) setDetail(null);
+          else setTab('calendar');
+        }}
+      />,
+    );
+  }
+  if (tab === 'shop' && access.shop) {
     return withNavigation(
       <MyShopScreen
         api={api}
@@ -652,67 +691,40 @@ export function DayScreen(props: {
   }
 
   if (tab === 'more') {
-    const items = [
-      { label: t.notifications.open, open: () => setBellOpen(true), visible: true },
-      { label: t.services.open, open: () => setServicesOpen(true), visible: canBrowseSalon },
-      { label: t.happyHours.open, open: () => setHappyOpen(true), visible: canBrowseSalon },
-      { label: t.team.open, open: () => setTeamOpen(true), visible: canBrowseSalon },
-      { label: t.schedule.teamOpen, open: () => setTeamHoursOpen(true), visible: canBrowseSalon },
-      { label: t.schedule.open, open: () => setScheduleOpen(true), visible: !!mineId },
-      { label: t.reports.open, open: () => setReportsOpen(true), visible: canReport },
-      {
-        label: t.loyalty.open,
-        open: () => setLoyaltyOpen(true),
-        visible: mayManageLoyalty(salon.role),
-      },
-      { label: t.guard.open, open: () => setGuardOpen(true), visible: mayManageGuard(salon.role) },
-      { label: t.reviews.open, open: () => setReviewsOpen(true), visible: true },
-      { label: t.vouchers.open, open: () => setVouchersOpen(true), visible: true },
-      {
-        label: t.history.open,
-        open: () => setHistoryOpen(true),
-        visible: mayViewHistory(salon.role),
-      },
-      { label: t.bookingLink.open, open: () => setLinkOpen(true), visible: canBrowseSalon },
-      {
-        label: t.messages.open,
-        open: () => setMessagesOpen(true),
-        visible: maySeeSalon(salon.role),
-      },
-      {
-        label: t.navigation.settings,
-        open: () => setSalonOpen(true),
-        visible: maySeeSalon(salon.role),
-      },
-      { label: t.profile.open, open: () => setProfileOpen(true), visible: !!mineId },
-      { label: t.changeSalon, open: props.onChangeSalon, visible: props.canChangeSalon },
-    ];
+    const destinations: Record<MenuDestination, () => void> = {
+      calendar: () => setTab('calendar'),
+      clients: () => setTab('clients'),
+      products: () => setTab('shop'),
+      team: () => setTeamOpen(true),
+      teamHours: () => setTeamHoursOpen(true),
+      schedule: () => setScheduleOpen(true),
+      services: () => setServicesOpen(true),
+      link: () => setLinkOpen(true),
+      guard: () => setGuardOpen(true),
+      happy: () => setHappyOpen(true),
+      vouchers: () => setVouchersOpen(true),
+      loyalty: () => setLoyaltyOpen(true),
+      waitlist: () => setDetail('waitlist'),
+      reviews: () => setReviewsOpen(true),
+      reports: () => setReportsOpen(true),
+      history: () => setHistoryOpen(true),
+      messages: () => setMessagesOpen(true),
+      settings: () => setSalonOpen(true),
+      stock: () => setDetail('stock'),
+      orders: () => setDetail('orders'),
+      shopSettings: () => setDetail('shopSettings'),
+      profile: () => setProfileOpen(true),
+      changeSalon: props.onChangeSalon,
+      bell: () => setBellOpen(true),
+    };
     return withNavigation(
-      <ScrollView contentContainerStyle={styles.screen}>
-        <View style={styles.top}>
-          <Heading>{t.navigation.more}</Heading>
-          <LanguagePicker t={t} locale={props.locale} onLocale={props.onLocale} />
-        </View>
-        <Card>
-          {items
-            .filter((item) => item.visible)
-            .map(({ label, open }) => (
-              <Pressable
-                accessibilityLabel={label}
-                key={label}
-                accessibilityRole="button"
-                onPress={open}
-                style={styles.menuItem}
-              >
-                <Text style={styles.menuText}>{label}</Text>
-                <Text aria-hidden style={styles.muted}>
-                  ›
-                </Text>
-              </Pressable>
-            ))}
-        </Card>
-        <Button kind="link" label={t.signOut} onPress={props.onSignOut} />
-      </ScrollView>,
+      <BusinessMenu
+        {...props}
+        access={access}
+        hasProfile={!!mineId}
+        unread={unread}
+        open={(destination) => destinations[destination]()}
+      />,
     );
   }
 

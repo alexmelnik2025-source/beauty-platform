@@ -171,7 +171,7 @@ export function HappyHoursScreen(props: {
                 placeholderTextColor={colors.placeholder}
                 value={form.hours}
                 onChangeText={(hours) => {
-                  setProblem(null);
+                  if (problem === 'lastMinuteHours') setProblem(null);
                   setForm({ ...form, hours });
                 }}
                 keyboardType="number-pad"
@@ -304,7 +304,9 @@ export function HappyHoursScreen(props: {
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : rules.length === 0 ? (
-        <Text style={styles.muted}>{h.empty}</Text>
+        <Text role="status" style={styles.muted}>
+          {h.empty}
+        </Text>
       ) : (
         rules.map((rule) => (
           <Card key={rule.id}>

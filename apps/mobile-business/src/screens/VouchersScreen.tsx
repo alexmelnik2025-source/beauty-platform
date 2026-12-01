@@ -28,6 +28,7 @@ import { bookingLink, shareCsv, shareText } from '../share';
 import { csvTools, orderShareTools } from './csvTools';
 import type { PaymentMethod } from '../payment';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
+import { invalidateVisitVoucherPayments } from './VisitVoucherSection';
 import type { SalonChoice } from './SalonsScreen';
 
 function Input(props: {
@@ -35,6 +36,7 @@ function Input(props: {
   value: string;
   onChange: (value: string) => void;
   numeric?: boolean;
+  editable?: boolean;
   error?: string;
   caps?: boolean;
 }) {
@@ -42,6 +44,7 @@ function Input(props: {
     <View style={styles.field}>
       <Text style={styles.label}>{props.label}</Text>
       <FormField
+        editable={props.editable}
         error={props.error}
         accessibilityLabel={props.label}
         value={props.value}
@@ -73,6 +76,7 @@ function VoucherCard(props: {
   const [note, setNote, clearNote] = useFormDraft(`voucher.${voucher.id}.note`, '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [paymentError, setPaymentError] = useState('');
   const [info, setInfo] = useState('');
   const [editDraft, setEditDraft, clearEdit] = useFormDraft<{
     until?: string;
@@ -120,6 +124,7 @@ function VoucherCard(props: {
     } catch (e) {
       setError(voucherErrorText(e, t));
     } finally {
+      invalidateVisitVoucherPayments(salon);
       setBusy(false);
     }
   }
@@ -156,9 +161,10 @@ function VoucherCard(props: {
 
   async function pay() {
     setError('');
+    setPaymentError('');
     setInfo('');
     const grosze = parseAmount(amount);
-    if (!grosze) return setError(v.wrongAmount);
+    if (!grosze) return setPaymentError(v.wrongAmount);
     setBusy(true);
     try {
       const next = await api.redeemGiftVoucher(
@@ -173,13 +179,12 @@ function VoucherCard(props: {
       clearNote();
       setInfo(fill(v.paid, { amount: money(grosze), left: money(next.voucher.balanceGrosze) }));
     } catch (e) {
-      setError(voucherErrorText(e, t));
+      setPaymentError(voucherErrorText(e, t));
     } finally {
       setBusy(false);
     }
   }
 
-  const amountError = error === v.wrongAmount || error === v.errorBalance;
   const dateError = error === v.wrongDate || error === v.errorDatePast;
   return (
     <Card>
@@ -191,7 +196,7 @@ function VoucherCard(props: {
         <Text style={styles.text}>{fill(v.forWhom, { name: voucher.recipient })}</Text>
       ) : null}
       {voucher.note ? <Text style={styles.muted}>{voucher.note}</Text> : null}
-      {error && !amountError && !dateError ? <ErrorText>{error}</ErrorText> : null}
+      {error && !dateError ? <ErrorText>{error}</ErrorText> : null}
       {info ? (
         <Text role="status" style={styles.info}>
           {info}
@@ -200,16 +205,17 @@ function VoucherCard(props: {
       {voucher.status === 'active' ? (
         <>
           <Input
-            error={amountError ? error : undefined}
+            error={paymentError}
+            editable={!busy}
             label={v.payAmount}
             value={amount}
             onChange={(value) => {
               setAmount(value);
-              if (amountError) setError('');
+              setPaymentError('');
             }}
             numeric
           />
-          <Input label={v.payNote} value={note} onChange={setNote} />
+          <Input editable={!busy} label={v.payNote} value={note} onChange={setNote} />
           <Button label={v.pay} busy={busy} onPress={pay} />
           <Button
             kind="secondary"
@@ -593,6 +599,7 @@ export function VouchersScreen(props: {
             {v.newTitle}
           </Text>
           <Input
+            editable={!selling}
             error={sellError === v.wrongAmount ? sellError : undefined}
             label={v.amount}
             value={amount}
@@ -603,6 +610,7 @@ export function VouchersScreen(props: {
             numeric
           />
           <Input
+            editable={!selling}
             error={saleDateError ? sellError : undefined}
             label={v.validUntilField}
             value={validUntil}
@@ -612,11 +620,13 @@ export function VouchersScreen(props: {
             }}
           />
           <Input
+            editable={!selling}
             label={v.recipient}
             value={recipient}
             onChange={(recipient) => setSale((draft) => ({ ...draft, recipient }))}
           />
           <Input
+            editable={!selling}
             label={v.note}
             value={note}
             onChange={(note) => setSale((draft) => ({ ...draft, note }))}

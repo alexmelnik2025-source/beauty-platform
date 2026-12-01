@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, BusinessApi } from '../src/api';
+import { errorText } from '../src/errors';
+import { DICTIONARIES } from '../src/i18n';
 
 describe('BusinessApi response boundaries', () => {
   const fetchFn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
@@ -141,17 +143,47 @@ describe('BusinessApi response boundaries', () => {
     expect(url.hash).toBe('');
   });
 
-  it('preserves a dropped connection while reading a successful JSON list', async () => {
-    const offline = new TypeError('Connection closed');
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.error(offline);
-      },
-    });
-    fetchFn.mockResolvedValueOnce(new Response(body));
-    await expect(api.locations('org')).rejects.toBe(offline);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
-  });
+  it.each([new TypeError('Connection closed'), new SyntaxError('Stream decoding failed')])(
+    'shows the same network message before and during download and allows retry (%s)',
+    async (offline) => {
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.error(offline);
+        },
+      });
+      fetchFn
+        .mockRejectedValueOnce(offline)
+        .mockResolvedValueOnce(new Response(body))
+        .mockResolvedValueOnce(Response.json([]));
+      const t = DICTIONARIES.pl;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const request = api.locations('org');
+        await expect(request).rejects.toBe(offline);
+        await expect(request.catch((error) => errorText(error, t))).resolves.toBe(t.error.network);
+      }
+      await expect(api.locations('org')).resolves.toEqual([]);
+      expect(fetchFn).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it.each([
+    [429, 'tooMany'],
+    [503, 'generic'],
+  ] as const)(
+    'shows the localized HTTP %i error if its body is interrupted',
+    async (status, key) => {
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.error(new TypeError('Connection closed'));
+        },
+      });
+      fetchFn.mockResolvedValueOnce(new Response(body, { status }));
+      const request = api.locations('org');
+      const t = DICTIONARIES.pl;
+      await expect(request).rejects.toMatchObject({ status, message: `HTTP ${status}` });
+      await expect(request.catch((error) => errorText(error, t))).resolves.toBe(t.error[key]);
+    },
+  );
 
   it('preserves the HTTP error when a CSV download receives an HTML error page', async () => {
     fetchFn.mockResolvedValueOnce(new Response('<html>Unavailable</html>', { status: 503 }));

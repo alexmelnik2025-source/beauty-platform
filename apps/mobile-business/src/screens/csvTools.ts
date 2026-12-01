@@ -7,7 +7,23 @@ import type { CsvShareTools, TextShareTools } from '../share';
  */
 export function csvTools(type = 'text/csv;charset=utf-8'): CsvShareTools {
   if (Platform.OS !== 'web') {
-    return { native: (c) => Share.share({ message: c.message, title: c.title }) };
+    return {
+      async native(content) {
+        try {
+          return await Share.share(content);
+        } catch (error) {
+          if (
+            typeof error === 'object' &&
+            error !== null &&
+            'name' in error &&
+            error.name === 'AbortError'
+          ) {
+            return { action: 'dismissedAction' };
+          }
+          throw error;
+        }
+      },
+    };
   }
   return {
     download: (fileName, csv) => {

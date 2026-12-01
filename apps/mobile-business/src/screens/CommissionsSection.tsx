@@ -28,7 +28,7 @@ export function CommissionsSection(props: {
 }) {
   const { api, t, locale, salon, report, money } = props;
   const r = t.reports;
-  const canSet = report.scope === 'location';
+  const canSet = report.scope === 'location' && salon.role !== 'staff';
   const rows = report.staff.filter((s) => s.commissionPercent !== null);
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
   const [drafts, setDrafts] = useFormDraft<Record<string, string>>(
@@ -168,7 +168,7 @@ export function CommissionsSection(props: {
         />
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
-      {list ? (
+      {canSet && list ? (
         <View style={{ gap: 8 }} testID="commission-list">
           {list.length === 0 ? <Text style={styles.muted}>{t.schedule.noStaff}</Text> : null}
           {list.map((s) => {

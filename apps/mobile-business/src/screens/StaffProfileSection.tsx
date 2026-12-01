@@ -1,8 +1,8 @@
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import * as ImagePicker from 'expo-image-picker';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Image, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Image, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type ServiceList, type StaffList } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -80,9 +80,9 @@ export function StaffProfileSection(props: {
       serviceIds: editedChoices(savedForm.serviceIds, draft.serviceIds),
     };
   const [error, setError] = useState('');
+  const [rejectedFields, setRejectedFields] = useState<string[]>([]);
   const [nameInvalid, setNameInvalid] = useState(false);
   const [bioInvalid, setBioInvalid] = useState(false);
-  const nameErrorId = useId();
   const nameError = form && form.displayName.trim().length > 80 ? `${p.name} (≤ 80)` : p.noName;
   const [readError, setReadError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -123,6 +123,7 @@ export function StaffProfileSection(props: {
   }, [load]);
 
   function editField<K extends keyof ProfileFields>(key: K, value: ProfileFields[K]) {
+    setRejectedFields((fields) => fields.filter((field) => field !== key));
     setDraft((current) => {
       if (!current || !savedForm) return current;
       const next = { ...current, [key]: value };
@@ -147,6 +148,7 @@ export function StaffProfileSection(props: {
     if (!staff || !form) return;
     setError('');
     setInfo('');
+    setRejectedFields([]);
     const checked = profileChanges(staff, form);
     const invalidName = 'problem' in checked || form.displayName.trim().length > 80;
     const invalidBio = form.bio.trim().length > 500;
@@ -194,7 +196,15 @@ export function StaffProfileSection(props: {
         setError(p.changedMeanwhile);
         setDraft((current) => (current === draft ? null : current));
         await load();
-      } else setError(errorText(e, t));
+      } else {
+        const fields = e instanceof ApiError ? e.details.map(({ path }) => path) : [];
+        setRejectedFields(fields);
+        if (
+          !fields.length ||
+          fields.some((field) => !['displayName', 'bio', 'customSpecialty'].includes(field))
+        )
+          setError(errorText(e, t));
+      }
     } finally {
       if (saved !== staff) {
         if (saved.displayName !== staff.displayName) onRenamed(saved.displayName);
@@ -359,6 +369,7 @@ export function StaffProfileSection(props: {
               setError('');
               setNameInvalid(false);
               setBioInvalid(false);
+              setRejectedFields([]);
               setDraft({});
             }}
           />
@@ -382,10 +393,14 @@ export function StaffProfileSection(props: {
 
           <View style={styles.field}>
             <Text style={styles.label}>{p.name}</Text>
-            <TextInput
-              aria-invalid={nameInvalid}
-              aria-describedby={nameInvalid ? nameErrorId : undefined}
-              accessibilityHint={nameInvalid ? nameError : undefined}
+            <FormField
+              error={
+                rejectedFields.includes('displayName')
+                  ? t.error.generic
+                  : nameInvalid
+                    ? nameError
+                    : undefined
+              }
               accessibilityLabel={p.name}
               value={form.displayName}
               maxLength={80}
@@ -393,19 +408,20 @@ export function StaffProfileSection(props: {
                 if (displayName.trim() && displayName.trim().length <= 80) setNameInvalid(false);
                 editField('displayName', displayName);
               }}
-              style={[styles.input, nameInvalid && { borderColor: colors.danger }]}
+              style={styles.input}
             />
-            {nameInvalid ? (
-              <Text nativeID={nameErrorId} role="alert" style={styles.warn}>
-                ! {nameError}
-              </Text>
-            ) : null}
           </View>
 
           <View style={styles.field}>
             <Text style={styles.label}>{p.bio}</Text>
             <FormField
-              error={bioInvalid ? t.services.problem.description : undefined}
+              error={
+                rejectedFields.includes('bio')
+                  ? t.error.generic
+                  : bioInvalid
+                    ? t.services.problem.description
+                    : undefined
+              }
               accessibilityLabel={p.bio}
               value={form.bio}
               maxLength={500}
@@ -455,7 +471,8 @@ export function StaffProfileSection(props: {
               })}
             </View>
             <Text style={styles.small}>{p.specialtiesHint}</Text>
-            <TextInput
+            <FormField
+              error={rejectedFields.includes('customSpecialty') ? t.error.generic : undefined}
               accessibilityLabel={p.custom}
               placeholder={p.customHint}
               value={form.customSpecialty}

@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, Specialty, SpokenLanguage } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -58,7 +49,7 @@ export function CatalogScreen(props: {
   /** Task 379: opened from "★ Najlepiej oceniane" on the start screen. */
   initialBestRated?: boolean;
 }) {
-  const { api, t } = props;
+  const { api, t, locale } = props;
   // Task 192: several languages at once (any of them), remembered on the device; null until read.
   const [filter, setFilter] = useState<'language' | 'kind' | null>(null);
   const [languages, setLanguages] = useState<SpokenLanguage[] | null>(null);
@@ -79,11 +70,17 @@ export function CatalogScreen(props: {
   const [query, setQuery] = useState(props.initialQuery ?? '');
   // What the server is asked for: the query once typing stops.
   const [search, setSearch] = useState((props.initialQuery ?? '').trim());
+  const typing = query.trim() !== search;
   const [near, setNear] = useState<Place | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationFailed, setLocationFailed] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const failedPage = useRef(1);
+  const request = useRef<AbortController | null>(null);
+  const covered = useRef(false);
+  const [mapVisible, setMapVisible] = useState(true);
+  const pending = useRef<{ nextPage: number; append: boolean; refresh: boolean } | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -105,21 +102,31 @@ export function CatalogScreen(props: {
     choose(chosen.includes(l) ? chosen.filter((x) => x !== l) : [...chosen, l]);
 
   const load = useCallback(
-    async (nextPage: number, append: boolean) => {
-      if (languages === null) return;
+    async (nextPage: number, append: boolean, refresh = false) => {
+      if (languages === null || typing) return;
+      pending.current = { nextPage, append, refresh };
+      if (covered.current) return;
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
       setBusy(true);
       setError('');
+      if (!append) setItems([]);
       try {
-        const res = await api.directory({
-          page: nextPage,
-          pageSize: MAP_PAGE,
-          language: languages,
-          specialty: specialty ?? undefined,
-          q: search || undefined,
-          near: near ?? undefined,
-          openNow,
-          bestRated,
-        });
+        const res = await api.directory(
+          {
+            page: nextPage,
+            pageSize: MAP_PAGE,
+            language: languages,
+            specialty: specialty ?? undefined,
+            q: search || undefined,
+            near: near ?? undefined,
+            openNow,
+            bestRated,
+          },
+          { locale, signal: controller.signal, refresh },
+        );
+        if (controller.signal.aborted) return;
         setLanguageCounts(res.languageCounts);
         setSpecialtyCounts(res.specialtyCounts);
         setOpenNowCount(res.openNowCount);
@@ -128,17 +135,23 @@ export function CatalogScreen(props: {
         setPageCount(res.pageCount);
         setTotal(res.total);
       } catch (e) {
-        setError(errorText(e, tRef.current));
+        if (!controller.signal.aborted) {
+          failedPage.current = nextPage;
+          setError(errorText(e, tRef.current));
+        }
       } finally {
-        setBusy(false);
+        if (!controller.signal.aborted) {
+          pending.current = null;
+          setBusy(false);
+        }
       }
     },
-    // The texts follow the app language, but switching it does not reload the list.
-    [api, languages, specialty, search, near, openNow, bestRated],
+    [api, locale, languages, specialty, search, near, openNow, bestRated, typing],
   );
 
   useEffect(() => {
     void load(1, false);
+    return () => request.current?.abort();
   }, [load]);
 
   useEffect(() => {
@@ -163,11 +176,23 @@ export function CatalogScreen(props: {
     } else setLocationFailed(true);
   };
 
-  const shown = items;
-  const { fontScale } = useWindowDimensions();
-  const wrapFilters = Platform.OS === 'web' || fontScale > 1;
+  // Opening a salon hides the catalogue without unmounting it. Resume interrupted work
+  // when its layout becomes visible again, preserving the loaded pages and map selection.
+  const openSalon = (salon: DirectorySalon) => {
+    covered.current = true;
+    setMapVisible(false);
+    request.current?.abort();
+    props.onOpen(salon);
+  };
+  const shown = typing ? [] : items;
   const filters = (
     <>
+      <Chip
+        compact
+        label={`${t.catalog.openNow} (${openNowCount})`}
+        pressed={openNow}
+        onPress={() => setOpenNow(!openNow)}
+      />
       <Chip
         compact
         label={`${t.catalog.filterLanguage} ${filter === 'language' ? '▴' : '▾'}`}
@@ -186,13 +211,8 @@ export function CatalogScreen(props: {
       />
       <Chip
         compact
-        label={`${t.catalog.openNow} (${openNowCount})`}
-        pressed={openNow}
-        onPress={() => setOpenNow(!openNow)}
-      />
-      <Chip
-        compact
         label={locating ? t.catalog.locating : t.catalog.near}
+        disabled={locating}
         pressed={near !== null}
         onPress={() => void toggleNear()}
       />
@@ -200,7 +220,17 @@ export function CatalogScreen(props: {
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+      onLayout={({ nativeEvent: { layout } }) => {
+        if (!covered.current || layout.width <= 0 || layout.height <= 0) return;
+        covered.current = false;
+        setMapVisible(true);
+        const interrupted = pending.current;
+        if (interrupted) void load(interrupted.nextPage, interrupted.append, interrupted.refresh);
+      }}
+    >
       <View style={styles.top}>
         <Button kind="link" label={t.salon.back} onPress={props.onBack} />
       </View>
@@ -211,24 +241,27 @@ export function CatalogScreen(props: {
         placeholder={t.catalog.search}
         placeholderTextColor={colors.placeholder}
         value={query}
-        onChangeText={setQuery}
+        onChangeText={(text) => {
+          if (text.trim() !== search) request.current?.abort();
+          setQuery(text);
+        }}
         autoCorrect={false}
         inputMode="search"
         onSubmitEditing={() => setSearch(query.trim())}
         style={styles.input}
       />
-      {wrapFilters ? (
-        <View style={[styles.filters, styles.wrapFilters]}>{filters}</View>
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filters}
-        >
-          {filters}
-        </ScrollView>
-      )}
-      {locationFailed ? <Text style={styles.small}>{t.catalog.locationFailed}</Text> : null}
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.filters}
+      >
+        {filters}
+      </ScrollView>
+      {locationFailed ? (
+        <Text role="alert" style={styles.small}>
+          {t.catalog.locationFailed}
+        </Text>
+      ) : null}
       {filter === 'language' ? (
         <View style={styles.chips} accessibilityLabel={t.catalog.filterLanguage}>
           <Chip
@@ -280,26 +313,33 @@ export function CatalogScreen(props: {
           onPress={() => setView('list')}
         />
       </View>
-      {view === 'map' && !error ? (
+      {view === 'map' && !typing && !error && (!busy || shown.length > 0) ? (
         <SalonMap
           api={api}
           t={t}
           locale={props.locale}
           salons={shown}
           languages={chosen}
-          onOpen={props.onOpen}
+          visible={mapVisible}
+          onOpen={openSalon}
         />
       ) : null}
-      {error ? (
+      {!typing && error ? (
         <View style={{ gap: 12 }}>
           <ErrorText>{error}</ErrorText>
-          <Button kind="secondary" label={t.retry} onPress={() => load(1, false)} />
+          <Button
+            kind="secondary"
+            label={t.retry}
+            onPress={() => load(failedPage.current, failedPage.current > 1, true)}
+          />
         </View>
       ) : null}
-      {!error && !busy ? (
-        <Text style={styles.text}>{fill(t.catalog.found, { n: String(total) })}</Text>
+      {!typing && !error && !busy ? (
+        <Text role="status" aria-live="polite" style={styles.text}>
+          {fill(t.catalog.found, { n: String(total) })}
+        </Text>
       ) : null}
-      {!error && !busy && total === 0 ? (
+      {!typing && !error && !busy && total === 0 ? (
         <Text style={styles.text}>
           {search ? t.catalog.noMatch : openNow ? t.catalog.openNowEmpty : t.catalog.empty}
         </Text>
@@ -343,13 +383,18 @@ export function CatalogScreen(props: {
               </Text>
             ) : null}
             <View style={{ marginTop: 8 }}>
-              <Button kind="secondary" label={t.catalog.open} onPress={() => props.onOpen(s)} />
+              <Button
+                kind="secondary"
+                label={t.catalog.open}
+                a11yLabel={`${t.catalog.open}, ${s.name}`}
+                onPress={() => openSalon(s)}
+              />
             </View>
           </Card>
         </View>
       ))}
-      {busy ? <ActivityIndicator style={{ marginTop: 16 }} color={colors.ink} /> : null}
-      {!busy && !error && page < pageCount ? (
+      {busy || typing ? <ActivityIndicator style={{ marginTop: 16 }} color={colors.ink} /> : null}
+      {!typing && !busy && !error && page < pageCount ? (
         <Button kind="secondary" label={t.catalog.more} onPress={() => load(page + 1, true)} />
       ) : null}
       <LanguageRow label={t.language} locale={props.locale} onLocale={props.onLocale} />
@@ -375,6 +420,5 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   filters: { flexDirection: 'row', gap: 5 },
-  wrapFilters: { flexWrap: 'wrap' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

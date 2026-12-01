@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useRef, useState } from 'react';
+import { type ComponentRef, memo, useEffect, useId, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, ClientApi, type Locale, type PublicGiftVoucher } from '../api';
 import { API_URL } from '../config';
@@ -50,6 +50,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
       controller.abort();
     };
   }, [api]);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
   const labelId = useId();
   const errorId = useId();
   const [open, setOpen] = useState(false);
@@ -60,7 +61,12 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
   const [voucher, setVoucher] = useState<PublicGiftVoucher | null>(null);
 
   async function check() {
-    if (!reader.current || code.trim().length < 4 || pending.current) return;
+    if (!reader.current || !code.trim() || pending.current) return;
+    if (code.trim().length < 4) {
+      setInvalidCode(true);
+      field.current?.focus();
+      return;
+    }
     const current = Symbol();
     pending.current = current;
     setBusy(true);
@@ -74,6 +80,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
       if (err instanceof ApiError && err.status === 404) {
         setInvalidCode(true);
         setVoucher(null);
+        field.current?.focus();
       } else setError(errorText(err, t));
     } finally {
       if (current === pending.current) {
@@ -108,6 +115,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
         {t.voucherCheck.code}
       </Text>
       <TextInput
+        ref={field}
         autoFocus
         aria-labelledby={labelId}
         aria-invalid={invalidCode}
@@ -140,7 +148,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
         label={error ? t.retry : t.voucherCheck.check}
         onPress={() => void check()}
         busy={busy}
-        disabled={code.trim().length < 4}
+        disabled={!code.trim()}
       />
       {voucher ? (
         <View role="status" aria-live="polite" style={styles.result}>

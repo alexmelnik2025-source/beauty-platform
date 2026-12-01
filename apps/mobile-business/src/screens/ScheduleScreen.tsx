@@ -6,7 +6,14 @@ import type { BusinessApi, Locale, TimeOffList, WorkingHours } from '../api';
 import { addDays, dayTitle, daysOff, timeOffText, weekRows } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { hoursOff, specialBody, specialInput, weeklyBody, weekInputs } from '../hours';
+import {
+  hasLocalEndpoints,
+  scheduledBreak,
+  specialBody,
+  specialInput,
+  weeklyBody,
+  weekInputs,
+} from '../hours';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { StaffProfileSection } from './StaffProfileSection';
@@ -54,6 +61,7 @@ export function ScheduleScreen(props: {
     note: string;
     part: string | null;
   } | null>(`schedule.${staffId}.form`, null);
+  const [offProblem, setOffProblem] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
   const [weekEdits, setWeekEdits, resetWeek] = useFormDraft<Record<number, string> | null>(
     `schedule.${staffId}.week`,
@@ -111,7 +119,6 @@ export function ScheduleScreen(props: {
       await action();
       onSuccess?.();
       setInfo(done);
-      await load();
     } catch (e) {
       setError(errorText(e, t));
     } finally {
@@ -121,19 +128,42 @@ export function ScheduleScreen(props: {
   }
 
   async function save() {
-    if (!form) return;
-    const range = form.part !== null ? hoursOff(form.from, form.part) : daysOff(form.from, form.to);
-    if (!range) {
-      setError(form.part !== null ? s.badOffHours : s.badRange);
-      return;
+    if (!form || !hours) return;
+    let range;
+    if (form.part !== null) {
+      const result = scheduledBreak(hours, form.from, form.part);
+      if (!result.ok) {
+        setOffProblem(
+          result.problem === 'outside' ? t.newVisit.problem.outsideHours : s.badOffHours,
+        );
+        return;
+      }
+      range = result.range;
+    } else {
+      range = daysOff(form.from, form.to);
+      if (!range) return setOffProblem(s.badRange);
     }
+    setOffProblem('');
     const note = form.note.trim();
     await run(
-      () =>
-        api.addTimeOff(salon.orgId, salon.locationId, staffId, {
+      async () => {
+        // A previous POST may have succeeded even if its response never reached the phone.
+        const existing = await api.timeOff(salon.orgId, salon.locationId, staffId);
+        if (
+          existing.some(
+            (off) =>
+              off.start === range.start && off.end === range.end && (off.note ?? '') === note,
+          )
+        ) {
+          setOffs(existing);
+          return;
+        }
+        const added = await api.addTimeOff(salon.orgId, salon.locationId, staffId, {
           ...range,
           ...(note ? { note } : {}),
-        }),
+        });
+        setOffs([...existing, added].sort((a, b) => a.start.localeCompare(b.start)));
+      },
       s.added,
       resetForm,
     );
@@ -152,9 +182,11 @@ export function ScheduleScreen(props: {
   }
 
   async function saveSpecial() {
-    if (!special) return;
+    if (!special || !hours) return;
     const body = specialBody(specialText);
     if (!body.ok) return setSpecialProblem(body.problem);
+    if (!body.intervals.every((shift) => hasLocalEndpoints(special.date, shift, hours.timezone)))
+      return setSpecialProblem('bad');
     setSpecialProblem(null);
     await run(
       () =>
@@ -184,6 +216,7 @@ export function ScheduleScreen(props: {
 
   const shift = (key: 'from' | 'to', days: number) => {
     if (!form) return;
+    setOffProblem('');
     const next = { ...form, [key]: addDays(form[key], days) };
     // "From" never goes before today; "to" follows "from" forward.
     if (next.from < props.today) next.from = props.today;
@@ -209,9 +242,7 @@ export function ScheduleScreen(props: {
           onSaved={props.onSaved}
         />
       ) : null}
-      {error && error !== s.badOffHours && error !== s.badRange ? (
-        <ErrorText>{error}</ErrorText>
-      ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {loadError ? (
         <>
           <ErrorText>{loadError}</ErrorText>
@@ -244,7 +275,10 @@ export function ScheduleScreen(props: {
                     placeholder={s.dayOff}
                     value={week[d.weekday] ?? ''}
                     maxLength={80}
-                    onChangeText={(text) => setWeekEdits({ ...weekEdits, [d.weekday]: text })}
+                    onChangeText={(text) => {
+                      if (badDay === d.weekday) setBadDay(null);
+                      setWeekEdits({ ...weekEdits, [d.weekday]: text });
+                    }}
                     style={styles.input}
                   />
                 </View>
@@ -316,7 +350,18 @@ export function ScheduleScreen(props: {
                             () =>
                               api.removeSpecialDay(salon.orgId, salon.locationId, staffId, o.date),
                             s.specialRemoved,
-                            () => setRemovingSpecial(null),
+                            () => {
+                              setHours(
+                                (current) =>
+                                  current && {
+                                    ...current,
+                                    overrides: current.overrides.filter(
+                                      (day) => day.date !== o.date,
+                                    ),
+                                  },
+                              );
+                              setRemovingSpecial(null);
+                            },
                           )
                         }
                       />
@@ -420,7 +465,10 @@ export function ScheduleScreen(props: {
                       void run(
                         () => api.removeTimeOff(salon.orgId, salon.locationId, staffId, o.id),
                         '',
-                        () => setRemoving(null),
+                        () => {
+                          setOffs((current) => current.filter((off) => off.id !== o.id));
+                          setRemoving(null);
+                        },
                       )
                     }
                   />
@@ -439,6 +487,7 @@ export function ScheduleScreen(props: {
               label={s.add}
               onPress={() => {
                 setInfo('');
+                setOffProblem('');
                 setForm({ from: props.today, to: props.today, note: '', part: null });
               }}
             />
@@ -451,13 +500,19 @@ export function ScheduleScreen(props: {
                   kind={form.part === null ? 'primary' : 'secondary'}
                   selected={form.part === null}
                   label={s.wholeDays}
-                  onPress={() => setForm({ ...form, part: null })}
+                  onPress={() => {
+                    setOffProblem('');
+                    setForm({ ...form, part: null });
+                  }}
                 />
                 <Button
                   kind={form.part !== null ? 'primary' : 'secondary'}
                   selected={form.part !== null}
                   label={s.partDay}
-                  onPress={() => setForm({ ...form, to: form.from, part: form.part ?? '' })}
+                  onPress={() => {
+                    setOffProblem('');
+                    setForm({ ...form, to: form.from, part: form.part ?? '' });
+                  }}
                 />
               </View>
               {(form.part !== null ? (['from'] as const) : (['from', 'to'] as const)).map((key) => {
@@ -484,17 +539,20 @@ export function ScheduleScreen(props: {
                   </View>
                 );
               })}
-              {error === s.badRange ? <ErrorText>! {error}</ErrorText> : null}
+              {form.part === null && offProblem ? <ErrorText>! {offProblem}</ErrorText> : null}
               {form.part !== null ? (
                 <View style={styles.dateRow}>
                   <Text style={styles.label}>{s.offHours}</Text>
                   <FormField
-                    error={error === s.badOffHours ? error : undefined}
+                    error={offProblem}
                     accessibilityLabel={s.offHours}
                     placeholder="12:00–15:00"
                     value={form.part}
                     maxLength={20}
-                    onChangeText={(part) => setForm({ ...form, part })}
+                    onChangeText={(part) => {
+                      setOffProblem('');
+                      setForm({ ...form, part });
+                    }}
                     style={styles.input}
                   />
                 </View>
@@ -535,7 +593,9 @@ const styles = StyleSheet.create({
   dayRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 12,
+    flexWrap: 'wrap',
+    columnGap: 12,
+    rowGap: 2,
     paddingVertical: 4,
   },
   dayName: { fontSize: 15, color: colors.ink, textTransform: 'capitalize' },

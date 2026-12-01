@@ -7,7 +7,7 @@ import { formatDay, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { usedProductLists } from '../shop';
 import { ProductActionButton, useProductLock, useVisitProductList } from './VisitProductsCard';
-import { Button, Chip, colors } from '../ui';
+import { Button, colors } from '../ui';
 
 /** Products marked by the specialist. Pickup orders use the completed visit;
  * only products selected for a future visit accompany a new booking. */
@@ -25,11 +25,6 @@ export function UsedProductsCard(props: Props) {
 function UsedProductsContent(props: Props) {
   const { api, t, locale, visitId } = props;
   const s = t.visitProducts;
-  const [selected, setSelected] = useState<string[]>([]);
-  const toggle = (id: string) =>
-    setSelected((previous) =>
-      previous.includes(id) ? previous.filter((item) => item !== id) : [...previous, id],
-    );
   const [buying, setBuying] = useState<string | null>(null);
   const lock = useProductLock();
   const { data, setData, feedback, refresh } = useVisitProductList(
@@ -53,9 +48,7 @@ function UsedProductsContent(props: Props) {
   if (!data.products.length) return null;
   const next = data.nextVisit;
   const when = next ? `${next.time} · ${formatDay(next.date, locale)}` : '';
-  const toBring = data.products
-    .filter((p) => p.available && selected.includes(p.id))
-    .map((p) => p.id);
+  const hasChosenProducts = data.products.some((product) => product.reservedForNext);
 
   return (
     <View role="region" aria-label={s.usedTitle} style={styles.card} testID="used-products">
@@ -77,7 +70,7 @@ function UsedProductsContent(props: Props) {
           {p.description && <Text style={styles.muted}>{p.description}</Text>}
           {p.pickupStatus ? (
             <Text role="status" style={styles.saved}>
-              {p.pickupStatus === 'handed' ? s.pickupHanded : s.pickupOrdered}
+              {p.pickupStatus === 'handed' ? s.statusHanded : s.pickupOrdered}
             </Text>
           ) : p.available ? (
             <>
@@ -100,19 +93,11 @@ function UsedProductsContent(props: Props) {
               )}
             </>
           ) : null}
-          {!next && p.available && (
-            <Chip
-              label={s.saveForNext}
-              a11yLabel={`${s.saveForNext}: ${p.name}`}
-              pressed={selected.includes(p.id)}
-              onPress={() => toggle(p.id)}
-            />
-          )}
-          {next && p.reservedForNext ? (
+          {p.reservedForNext ? (
             <Text role="status" style={styles.saved}>
-              ✓ {fill(s.savedForNext, { when })}
+              ✓ {next ? fill(s.savedForNext, { when }) : s.chosenForNext}
             </Text>
-          ) : next ? (
+          ) : (
             <ProductActionButton
               lock={lock}
               refresh={refresh}
@@ -124,7 +109,7 @@ function UsedProductsContent(props: Props) {
               disabled={!p.available}
               action={async () => setData(await api.reserveForNext(visitId, p.id))}
             />
-          ) : null}
+          )}
         </View>
       ))}
       <Text style={styles.muted}>{s.payAtPickup}</Text>
@@ -132,15 +117,15 @@ function UsedProductsContent(props: Props) {
         <>
           <Text style={styles.muted}>
             {s.noNext}
-            {toBring.length ? ` ${s.bookNextHint}` : ''}
+            {hasChosenProducts ? ` ${s.bookNextHint}` : ''}
           </Text>
           <Button
             label={s.bookNext}
+            disabled={lock.busy}
             onPress={() => {
               props.onBookNext({
                 serviceId: data.rebook.serviceId,
                 staffId: data.rebook.staffId,
-                ...(toBring.length ? { productIds: toBring } : {}),
               });
             }}
           />

@@ -17,6 +17,7 @@ import type {
   ShopOffer,
   ShopProduct,
 } from '../api';
+import { ApiError } from '../api';
 import { API_URL } from '../config';
 import { errorText } from '../errors';
 import { formatMoment, formatPrice } from '../format';
@@ -25,6 +26,7 @@ import { tokenStore } from '../storage';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import {
   catalogPages,
+  markOfferSoldOut,
   recentReads,
   searchShop,
   fromCurrency,
@@ -67,7 +69,13 @@ export function ShopScreen(props: {
   const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(true);
   const [failure, setFailure] = useState<{ page: number; message: string } | null>(null);
-  const [open, setOpen] = useState<ShopProduct | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = openId ? items.find((product) => product.id === openId) : null;
+  const markSoldOut = useCallback((productId: string, offerId: string) => {
+    setItems((rows) =>
+      rows.map((row) => (row.id === productId ? markOfferSoldOut(row, offerId) : row)),
+    );
+  }, []);
   const active = useRef<AbortController | null>(null);
   const submit = useRef<(() => void) | null>(null);
   const lastSearch = useRef('');
@@ -143,6 +151,14 @@ export function ShopScreen(props: {
     };
   }, [load, search]);
 
+  const rows = useMemo(
+    () =>
+      items.map((product) => (
+        <ProductRow key={product.id} product={product} locale={locale} t={t} onOpen={setOpenId} />
+      )),
+    [items, locale, t],
+  );
+
   if (open) {
     return (
       <ProductView
@@ -152,7 +168,8 @@ export function ShopScreen(props: {
         signedIn={props.signedIn}
         t={t}
         locale={locale}
-        onBack={() => setOpen(null)}
+        onBack={() => setOpenId(null)}
+        onSoldOut={markSoldOut}
         onOpenSalon={props.onOpenSalon}
         onBookWith={props.onBookWith}
       />
@@ -220,9 +237,7 @@ export function ShopScreen(props: {
           />
         </View>
       ) : null}
-      {items.map((p) => (
-        <ProductRow key={p.id} product={p} locale={locale} t={t} onOpen={setOpen} />
-      ))}
+      {rows}
       {busy && items.length === 0 ? (
         <View
           accessible
@@ -256,7 +271,7 @@ const ProductRow = memo(function ProductRow({
   product: ShopProduct;
   locale: Locale;
   t: Dictionary;
-  onOpen: (product: ShopProduct) => void;
+  onOpen: (productId: string) => void;
 }) {
   const sellers = sellersLine(p);
   const price = formatPrice(p.fromPriceGrosze, fromCurrency(p), locale);
@@ -264,7 +279,7 @@ const ProductRow = memo(function ProductRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${p.name}, ${fill(t.shop.from, { price })}`}
-      onPress={() => onOpen(p)}
+      onPress={() => onOpen(p.id)}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
     >
       {p.photoId ? (
@@ -301,6 +316,7 @@ const ProductRow = memo(function ProductRow({
  * aside right after the visit is booked.
  */
 function ProductView(props: {
+  onSoldOut: (productId: string, offerId: string) => void;
   visitReads: ReturnType<typeof recentReads<ClientAppointmentList>>;
   product: ShopProduct;
   api: ClientApi;
@@ -363,6 +379,8 @@ function ProductView(props: {
         <OfferRow
           key={o.productId}
           offer={o}
+          productId={p.id}
+          onSoldOut={props.onSoldOut}
           productName={p.name}
           visitsKnown={!props.signedIn || visits !== null}
           visit={props.signedIn && o.available && visits ? nextVisitAt(visits, o.salon.slug) : null}
@@ -379,6 +397,8 @@ function ProductView(props: {
 
 const OfferRow = memo(function OfferRow({
   offer: o,
+  productId,
+  onSoldOut,
   productName,
   visitsKnown,
   visit,
@@ -389,6 +409,8 @@ const OfferRow = memo(function OfferRow({
   onBookWith,
 }: {
   offer: ShopOffer;
+  productId: string;
+  onSoldOut: (productId: string, offerId: string) => void;
   productName: string;
   visitsKnown: boolean;
   visit: ClientAppointment | null;
@@ -411,7 +433,11 @@ const OfferRow = memo(function OfferRow({
       <Text style={styles.small}>
         {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ')}
       </Text>
-      {o.available ? null : <Text style={styles.small}>{t.shop.soldOut}</Text>}
+      {o.available ? null : (
+        <Text role="status" style={styles.small}>
+          {t.shop.soldOut}
+        </Text>
+      )}
       {reservedFor ? (
         <Text accessibilityRole="alert" style={styles.done}>
           {fill(t.shop.reserved, { when: reservedFor })}
@@ -425,8 +451,13 @@ const OfferRow = memo(function OfferRow({
             label={fill(t.shop.reserve, { when })}
             a11yLabel={`${fill(t.shop.reserve, { when })}, ${productName}: ${o.salon.name}`}
             action={async (retry) => {
-              await reserve(retry);
-              setReservedFor(when);
+              try {
+                await reserve(retry);
+                setReservedFor(when);
+              } catch (error) {
+                if (!(error instanceof ApiError && error.code === 'OUT_OF_STOCK')) throw error;
+                onSoldOut(productId, o.productId);
+              }
             }}
           />
         </View>
@@ -458,7 +489,7 @@ const styles = StyleSheet.create({
   text: { color: colors.muted, fontSize: 15, lineHeight: 21 },
   body: { color: colors.ink, fontSize: 16, lineHeight: 23 },
   small: { color: colors.muted, fontSize: 14 },
-  price: { color: colors.ink, fontSize: 16, fontWeight: '600' },
+  price: { maxWidth: '100%', color: colors.ink, fontSize: 16, fontWeight: '600' },
   name: { fontSize: 17, fontWeight: '700', color: colors.ink },
   subheading: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
   input: {

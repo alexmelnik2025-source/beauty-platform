@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ClientApi } from '../src/api';
+import { ClientApi, setRequestLocale, type ShopList } from '../src/api';
+import { LOCALES } from '../src/i18n';
+import { searchShop } from '../src/shop';
+import { formFailure } from '../src/errors';
+import { pl } from '../src/locales/pl';
 
 interface RequestCase {
   name: string;
@@ -96,8 +100,7 @@ describe.each(requests)('$name', (request) => {
     const headers = new Headers(init?.headers);
     expect(headers.get('accept')).toBe('application/json');
     expect(headers.get('authorization')).toBe(request.signedIn ? 'Bearer session' : null);
-    // Known CW issue: the client omits the selected language even after sign-in.
-    expect(headers.get('accept-language')).toBeNull();
+    expect(headers.get('accept-language')).toBe('uk');
     if (request.body === undefined) {
       expect(headers.has('content-type')).toBe(false);
       expect(init?.body).toBeUndefined();
@@ -130,18 +133,56 @@ describe.each(requests)('$name', (request) => {
   });
 });
 
-it('currently returns null if the shop response stream breaks after HTTP 200', async () => {
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.error(new TypeError('Connection reset while reading the body'));
-    },
-  });
+it('uses the guest’s current language on every cancellable shop search', async () => {
+  const fetchFn = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json({ products: [] }));
+  const store = { get: async () => null, set: async () => {} };
+  try {
+    for (const locale of LOCALES) {
+      setRequestLocale(locale);
+      await searchShop('https://api.test', store, {}, new AbortController().signal);
+      expect(new Headers(fetchFn.mock.lastCall?.[1]?.headers).get('accept-language')).toBe(locale);
+    }
+  } finally {
+    fetchFn.mockRestore();
+  }
+});
+
+it.each([
+  [
+    'broken stream',
+    () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new TypeError('Connection reset while reading the body'));
+          },
+        }),
+      ),
+  ],
+  ['truncated JSON', () => new Response('{"products":')],
+] as const)('offers a retry after HTTP 200 with %s', async (_case, brokenResponse) => {
+  const page: ShopList = { products: [], total: 0, page: 1, pageSize: 24 };
+  const fetchFn = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(brokenResponse())
+    .mockResolvedValueOnce(Response.json(page));
   const api = new ClientApi(
     'https://api.test',
     { get: async () => null, set: async () => {} },
-    async () => new Response(body),
+    fetchFn,
   );
+  const retry = () => api.shop();
 
-  // Known CW issue: the screen expects a ShopList or a rejected request.
-  await expect(api.shop()).resolves.toBeNull();
+  const feedback = await api.shop().then(
+    () => {
+      throw new Error('Expected the shop read to fail');
+    },
+    (error: unknown) => formFailure(error, pl, retry),
+  );
+  expect(feedback.message).toBe(pl.error.network);
+  expect(fetchFn).toHaveBeenCalledTimes(1);
+  expect(feedback.retry).toBe(retry);
+  await expect(feedback.retry!()).resolves.toEqual(page);
 });

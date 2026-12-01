@@ -9,7 +9,7 @@ export const RECENT_MAX = 5;
 
 function readSalon(value: unknown): RecentSalon | null {
   if (!value || typeof value !== 'object' || !('slug' in value) || !('name' in value)) return null;
-  const slug = typeof value.slug === 'string' && value.slug.trim();
+  const slug = typeof value.slug === 'string' && value.slug.trim().toLowerCase();
   const name = typeof value.name === 'string' && value.name.trim();
   return slug && name ? { slug, name } : null;
 }

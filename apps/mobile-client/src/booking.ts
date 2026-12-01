@@ -193,9 +193,12 @@ export function dayParts(
  * What the screen does after an error: back to the times (the held time is gone or no more
  * codes can be sent), fresh times (the time was taken), or stay and show the message.
  */
-export function afterBookingError(error: unknown): 'pickTimeAgain' | 'reloadTimes' | 'stay' {
+export function afterBookingError(
+  error: unknown,
+  stage: 'selecting' | 'held' = 'selecting',
+): 'pickTimeAgain' | 'reloadTimes' | 'stay' {
   if (!(error instanceof ApiError)) return 'stay';
-  if (error.code === 'SLOT_TAKEN') return 'reloadTimes';
+  if (error.code === 'SLOT_TAKEN') return stage === 'held' ? 'pickTimeAgain' : 'reloadTimes';
   if (
     error.code &&
     ['HOLD_EXPIRED', 'TOO_MANY_ATTEMPTS', 'TOO_MANY_CODES', 'NOT_FOUND'].includes(error.code)

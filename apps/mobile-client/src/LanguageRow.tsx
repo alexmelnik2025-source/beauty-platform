@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { Locale } from './api';
+import { setRequestLocale, type Locale } from './api';
 import { formFailure, validationField, type FormFailure } from './errors';
 import { FieldGroup, FormFeedback } from './FormFeedback';
 import { DICTIONARIES, LANGUAGE_NAMES, LOCALES } from './i18n';
@@ -35,6 +35,7 @@ export const LanguageRow = memo(function LanguageRow(props: {
     setInvalid(false);
     setFailure(null);
     try {
+      setRequestLocale(locale);
       await props.onLocale(locale);
       lastSaved.current = locale;
     } catch (error) {

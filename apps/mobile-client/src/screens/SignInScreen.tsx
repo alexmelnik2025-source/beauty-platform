@@ -17,6 +17,7 @@ import {
   View,
 } from 'react-native';
 import { ApiError, parseEmail, type ClientApi, type ClientPerson, type Locale } from '../api';
+import { countdown } from '../booking';
 import { errorText, formFailure, isCodeError, validationField } from '../errors';
 import { FormFeedback } from '../FormFeedback';
 import { fill, type Dictionary } from '../i18n';
@@ -150,6 +151,23 @@ export function SignInScreen(props: SignInProps) {
   );
 }
 
+function CodeTimer({ expiresAt }: { expiresAt: string }) {
+  const [time, setTime] = useState(() => countdown(expiresAt));
+  useEffect(() => {
+    if (Date.parse(expiresAt) <= Date.now()) return;
+    const timer = setInterval(() => {
+      setTime(countdown(expiresAt));
+      if (Date.parse(expiresAt) <= Date.now()) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [expiresAt]);
+  return (
+    <Text accessible role="timer" aria-live="off" style={styles.text}>
+      {time}
+    </Text>
+  );
+}
+
 const SignInForm = memo(function SignInForm(
   props: Pick<SignInProps, 'api' | 't' | 'locale' | 'initialEmail' | 'onSignedIn'>,
 ) {
@@ -157,6 +175,7 @@ const SignInForm = memo(function SignInForm(
   const [input, setInput] = useState(props.initialEmail ?? '');
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const [fieldIssue, setFieldIssue] = useState<{
     reason: 'badEmail' | 'badCode' | ApiError;
@@ -191,7 +210,8 @@ const SignInForm = memo(function SignInForm(
     submitting.current = true;
     setActiveRequest('send');
     try {
-      await api.requestCode(email, locale);
+      const { codeExpiresAt } = await api.requestCode(email, locale);
+      setExpiresAt(Number.isFinite(Date.parse(codeExpiresAt)) ? codeExpiresAt : null);
       focusAfterSend.current = true;
       setSentTo(email);
       setCode('');
@@ -214,8 +234,10 @@ const SignInForm = memo(function SignInForm(
     try {
       props.onSignedIn(await api.verifyCode(sentTo, code, locale));
     } catch (e) {
-      if (e instanceof ApiError && isCodeError(e)) setFieldIssue({ reason: e });
-      else if (validationField(e, ['code'])) setFieldIssue({ reason: 'badCode' });
+      if (e instanceof ApiError && isCodeError(e)) {
+        if (e.code !== 'INVALID_CODE') setExpiresAt(null);
+        setFieldIssue({ reason: e });
+      } else if (validationField(e, ['code'])) setFieldIssue({ reason: 'badCode' });
       else setRequestIssue({ error: e, action: 'confirm' });
       submitting.current = false;
       setActiveRequest(null);
@@ -266,6 +288,7 @@ const SignInForm = memo(function SignInForm(
       ) : (
         <>
           <Text style={styles.text}>{fill(t.signIn.sent, { email: sentTo })}</Text>
+          {expiresAt ? <CodeTimer key={expiresAt} expiresAt={expiresAt} /> : null}
           <SignInField
             key="code"
             ref={field}

@@ -618,10 +618,12 @@ it('uses the current web app language after the user switches it', async () => {
         return Response.json({});
       },
     );
-    await api.publicHours('salon');
-    element.lang = 'ru';
-    await api.publicHours('salon');
-    expect(languages).toEqual(['pl', 'ru']);
+    const appLanguages = ['pl', 'en', 'uk', 'ru'];
+    for (const language of appLanguages) {
+      element.lang = language;
+      await api.publicHours('salon');
+    }
+    expect(languages).toEqual(appLanguages);
   } finally {
     vi.unstubAllGlobals();
   }

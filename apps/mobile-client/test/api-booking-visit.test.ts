@@ -159,8 +159,7 @@ describe.each(requests)('$name', (request) => {
     const headers = new Headers(init?.headers);
     expect(headers.get('accept')).toBe('application/json');
     expect(headers.get('authorization')).toBe(request.signedIn ? 'Bearer session' : null);
-    // Known CW issue: the client omits the selected language even after sign-in.
-    expect(headers.get('accept-language')).toBeNull();
+    expect(headers.get('accept-language')).toBe('uk');
     for (const [name, value] of Object.entries(request.headers ?? {})) {
       expect(headers.get(name)).toBe(value);
     }

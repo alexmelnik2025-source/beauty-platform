@@ -11,6 +11,7 @@ import type {
   ServiceList,
   StaffList,
 } from '../api';
+import { ApiError } from '../api';
 import { localToIso } from '../blocks';
 import { addDays, dayTitle, formatPrice } from '../day';
 import { errorText } from '../errors';
@@ -19,6 +20,7 @@ import {
   activeServices,
   checkNewClient,
   createProblem,
+  findSubmittedVisit,
   freeTimes,
   maySearchClients,
   newAppointmentBody,
@@ -59,7 +61,7 @@ export function NewVisitScreen(props: {
    */
   preset?: NewVisitPreset;
   onBack: () => void;
-  onCreated: (visit: AppointmentDetail) => void;
+  onCreated: (visit: Pick<AppointmentDetail, 'id' | 'date'>) => void;
 }) {
   const { api, t, salon, me, mineId, onBack, preset } = props;
   const n = t.newVisit;
@@ -133,6 +135,13 @@ export function NewVisitScreen(props: {
   const [problem, setProblem] = useState<ClientProblem | 'time' | 'client' | null>(null);
   const [timeError, setTimeError] = useState('');
   const [error, setError] = useState('');
+  const [uncertain, setUncertain] = useFormDraft<string | null>(`${draftKey}uncertain`, null);
+  const [phoneLookup, setPhoneLookup] = useState<{
+    input: string;
+    matches: CustomerList;
+    error: string;
+  } | null>(null);
+  const phoneFeedback = phoneLookup?.input === phone ? phoneLookup : null;
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const searchable = maySearchClients(me);
@@ -178,6 +187,7 @@ export function NewVisitScreen(props: {
   );
 
   const chooseService = (id: string) => {
+    setTimeError('');
     setServiceId(id);
     setStart('');
     const options = staffForService(staff, id, me, mineId);
@@ -241,7 +251,7 @@ export function NewVisitScreen(props: {
       const time = parseTime(walkInTime);
       if (!time) return setProblem('time');
       when = new Date(localToIso(walkInDay, time, props.timeZone)).toISOString();
-    } else if (!times?.some((slot) => slot.start === when)) {
+    } else if (!when) {
       return setProblem('time');
     }
     let customer: { id: string } | { name: string; phone: string; email?: string };
@@ -253,32 +263,70 @@ export function NewVisitScreen(props: {
       if (!checked.ok) return setProblem(checked.problem);
       customer = checked.customer;
     }
+    const body = newAppointmentBody({
+      serviceId,
+      staffId,
+      start: when,
+      client: customer,
+      locale: props.locale,
+      note,
+      walkIn: walkIn ? { paid, method: paidWith } : null,
+    });
+    const submission = JSON.stringify(body);
+    const retry = uncertain === submission;
+    const available = walkIn || times?.some((slot) => slot.start === when);
+    if (!available && !retry) return setProblem('time');
     saving.current = true;
     setBusy(true);
+    setPhoneLookup(null);
+    let sending = false;
     try {
-      const created = await api.createAppointment(
-        salon.orgId,
-        salon.locationId,
-        newAppointmentBody({
-          serviceId,
-          staffId,
-          start: when,
-          client: customer,
-          locale: props.locale,
-          note,
-          walkIn: walkIn ? { paid, method: paidWith } : null,
-        }),
-      );
+      if (retry) {
+        const calendar = await api.calendar(
+          salon.orgId,
+          salon.locationId,
+          walkIn ? walkInDay : date,
+        );
+        const saved = findSubmittedVisit(calendar.appointments, body);
+        if (saved) {
+          clearDraft();
+          props.onCreated(saved);
+          return;
+        }
+        if (!available) return setProblem('time');
+      }
+      if ('phone' in customer && searchable && me.permissions.viewClientContacts) {
+        const normalized = customer.phone;
+        try {
+          const candidates = await api.customers(salon.orgId, normalized);
+          const matches = candidates.filter((c) => c.phone === normalized);
+          if (matches.length) {
+            setPhoneLookup({ input: phone, matches, error: t.clientCard.phoneExists });
+            return;
+          }
+        } catch (e) {
+          setPhoneLookup({ input: phone, matches: [], error: errorText(e, t) });
+          return;
+        }
+      }
+      sending = true;
+      const created = await api.createAppointment(salon.orgId, salon.locationId, body);
       clearDraft();
       props.onCreated(created);
     } catch (e) {
+      if (sending && (!(e instanceof ApiError) || e.status >= 500 || e.status < 300)) {
+        setUncertain(submission);
+      }
       const kind = createProblem(e);
       if (kind === 'other' || kind === 'forbidden') {
         setError(kind === 'other' ? errorText(e, t) : n.problem.forbidden);
       } else {
         setTimeError(n.problem[kind]);
       }
-      if (kind === 'taken') setTimesRevision((revision) => revision + 1);
+      if (!walkIn && (kind === 'taken' || kind === 'outsideHours' || kind === 'past')) {
+        setStart('');
+        setTimesRevision((revision) => revision + 1);
+      }
     } finally {
       saving.current = false;
       setBusy(false);
@@ -294,7 +342,6 @@ export function NewVisitScreen(props: {
         <Button kind="link" label={n.back} disabled={busy} onPress={onBack} />
       </View>
       <Heading>{n.title}</Heading>
-      {error ? <ErrorText>{error}</ErrorText> : null}
 
       {/* 1. Service */}
       <Text style={styles.section}>{n.service}</Text>
@@ -337,6 +384,7 @@ export function NewVisitScreen(props: {
               label={specialist.displayName}
               change={who.length > 1 ? n.change : null}
               onChange={() => {
+                setTimeError('');
                 setStaffId('');
                 setStart('');
               }}
@@ -359,6 +407,7 @@ export function NewVisitScreen(props: {
               label={n.walkIn}
               checked={walkIn}
               onPress={() => {
+                setTimeError('');
                 setWalkIn(!walkIn);
                 setStart('');
                 setPaid(false);
@@ -374,7 +423,10 @@ export function NewVisitScreen(props: {
                     key={d}
                     kind={walkInDay === d ? 'primary' : 'secondary'}
                     label={i === 0 ? n.today : n.yesterday}
-                    onPress={() => setWalkInDay(d)}
+                    onPress={() => {
+                      setTimeError('');
+                      setWalkInDay(d);
+                    }}
                   />
                 ))}
               </View>
@@ -405,6 +457,7 @@ export function NewVisitScreen(props: {
                   a11yLabel={n.previousDay}
                   disabled={date <= props.today}
                   onPress={() => {
+                    setTimeError('');
                     setDate(addDays(date, -1));
                     setStart('');
                   }}
@@ -415,6 +468,7 @@ export function NewVisitScreen(props: {
                   label="›"
                   a11yLabel={n.nextDay}
                   onPress={() => {
+                    setTimeError('');
                     setDate(addDays(date, 1));
                     setStart('');
                   }}
@@ -542,7 +596,7 @@ export function NewVisitScreen(props: {
                   style={styles.input}
                 />
                 <FormField
-                  error={problem === 'phone' ? n.badPhone : undefined}
+                  error={problem === 'phone' ? n.badPhone : phoneFeedback?.error}
                   accessibilityLabel={n.phone}
                   placeholder={`${n.phone} (+${dialForTimeZone(props.timeZone)})`}
                   value={phone}
@@ -550,10 +604,23 @@ export function NewVisitScreen(props: {
                   maxLength={20}
                   onChangeText={(value) => {
                     setPhone(value);
+                    setPhoneLookup(null);
                     if (problem === 'phone' || problem === 'client') setProblem(null);
                   }}
                   style={styles.input}
                 />
+                {phoneFeedback?.matches.map((match) => (
+                  <Option
+                    key={match.id}
+                    label={match.name}
+                    detail={match.phone ?? undefined}
+                    onPress={() => {
+                      setChosenClient(match);
+                      setClientId(match.id);
+                      setPhoneLookup(null);
+                    }}
+                  />
+                ))}
                 <FormField
                   error={problem === 'email' ? n.badEmail : undefined}
                   accessibilityLabel={n.email}
@@ -581,6 +648,7 @@ export function NewVisitScreen(props: {
             onChangeText={setNote}
             style={[styles.input, { minHeight: 64 }]}
           />
+          {error ? <ErrorText>{error}</ErrorText> : null}
           <Button
             label={n.save}
             busy={busy}

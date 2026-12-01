@@ -1,6 +1,6 @@
 import { useFormDraft } from '../formDrafts';
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Platform, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   BusinessApi,
   ClientFilters,
@@ -10,7 +10,7 @@ import type {
   CustomerTags,
   Locale,
 } from '../api';
-import { birthdayText } from '../clients';
+import { appendClients, birthdayText, clientSearchText } from '../clients';
 import {
   emptyContacts,
   existingClient,
@@ -62,7 +62,10 @@ export function ClientsScreen(props: {
   const [searched, setSearched] = useState('');
   const [list, setList] = useState<CustomerList | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const generation = useRef(0);
+  const offset = useRef(0);
+  const submitted = useRef('');
+  const saving = useRef(false);
   const [openId, setOpenId] = useState<string | null>(null);
   /** Task 332: the new client being written, what to fix, and a client already there. */
   const [adding, setAdding] = useFormDraft<ContactsForm | null>('clients.adding', null);
@@ -132,6 +135,7 @@ export function ClientsScreen(props: {
 
   const loadMore = async () => {
     if (!list || moreBusy) return;
+    const request = generation.current;
     setMoreBusy(true);
     try {
       const page = await api.customers(
@@ -146,16 +150,18 @@ export function ClientsScreen(props: {
         overdue,
         noShows,
         once,
-        list.length,
+        offset.current,
         order,
       );
-      const seen = new Set(list.map((client) => client.id));
-      setList([...list, ...page.filter((client) => !seen.has(client.id))]);
+      if (request !== generation.current) return;
+      offset.current += page.length;
+      setList(appendClients(list, page));
       setHasMore(page.length === PAGE);
+      setError('');
     } catch (e) {
-      setError(errorText(e, t));
+      if (request === generation.current) setError(errorText(e, t));
     } finally {
-      setMoreBusy(false);
+      if (request === generation.current) setMoreBusy(false);
     }
   };
 
@@ -176,11 +182,17 @@ export function ClientsScreen(props: {
 
   const search = useCallback(
     async (text: string) => {
-      setBusy(true);
+      const request = ++generation.current;
+      submitted.current = clientSearchText(text);
+      setSearched(submitted.current);
+      setList(null);
+      setError('');
+      setMoreBusy(false);
+      setHasMore(false);
       try {
         const page = await api.customers(
           salon.orgId,
-          text,
+          submitted.current,
           PAGE,
           inactiveDays,
           tag,
@@ -193,14 +205,12 @@ export function ClientsScreen(props: {
           0,
           order,
         );
-        setList(page);
+        if (request !== generation.current) return;
+        offset.current = page.length;
+        setList(appendClients([], page));
         setHasMore(page.length === PAGE);
-        setSearched(text.trim());
-        setError('');
       } catch (e) {
-        setError(errorText(e, t));
-      } finally {
-        setBusy(false);
+        if (request === generation.current) setError(errorText(e, t));
       }
     },
     [
@@ -228,7 +238,10 @@ export function ClientsScreen(props: {
   }, [api, salon]);
 
   useEffect(() => {
-    void search('');
+    void search(submitted.current);
+    return () => {
+      generation.current++;
+    };
   }, [search]);
 
   const loadSegments = useCallback(async () => {
@@ -258,11 +271,12 @@ export function ClientsScreen(props: {
   }, [onBack, openId]);
 
   async function addClient(allowDuplicatePhone = false) {
-    if (!adding || addBusy) return;
+    if (!adding || saving.current) return;
     const checked = newCustomerBody(adding, dialForTimeZone(props.timeZone));
     if (!checked.ok) return setAddProblem(checked.problem);
     setAddProblem(null);
     setAddError('');
+    saving.current = true;
     setAddBusy(true);
     try {
       const created = await api.createCustomer(salon.orgId, {
@@ -278,9 +292,18 @@ export function ClientsScreen(props: {
       if (there) setExists(there);
       else setAddError(errorText(e, t));
     } finally {
+      saving.current = false;
       setAddBusy(false);
     }
   }
+
+  const { locale, timeZone } = props;
+  const renderClient = useCallback(
+    ({ item }: { item: CustomerList[number] }) => (
+      <ClientRow client={item} c={c} locale={locale} timeZone={timeZone} onOpen={setOpenId} />
+    ),
+    [c, locale, timeZone],
+  );
 
   if (openId) {
     return (
@@ -303,8 +326,8 @@ export function ClientsScreen(props: {
     );
   }
 
-  return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+  const header = (
+    <View style={styles.header}>
       <View style={styles.row}>
         <Button kind="link" label={c.back} onPress={onBack} />
       </View>
@@ -319,9 +342,10 @@ export function ClientsScreen(props: {
             form={adding}
             onChange={(next) => {
               setAdding(next);
-              setAddProblem(null);
-              setExists(null);
+              if (addProblem && next[addProblem] !== adding[addProblem]) setAddProblem(null);
+              if (exists && next[exists.field] !== adding[exists.field]) setExists(null);
             }}
+            disabled={addBusy}
             problem={addProblem}
             duplicate={exists ?? undefined}
             timeZone={props.timeZone}
@@ -333,6 +357,7 @@ export function ClientsScreen(props: {
                 {exists.id ? (
                   <Button
                     kind="secondary"
+                    disabled={addBusy}
                     label={t.clientCard.openExisting}
                     onPress={() => {
                       setExists(null);
@@ -355,6 +380,7 @@ export function ClientsScreen(props: {
             <Button label={t.clientCard.create} busy={addBusy} onPress={() => void addClient()} />
             <Button
               kind="link"
+              disabled={addBusy}
               label={t.clientCard.cancel}
               onPress={() => {
                 setAdding(null);
@@ -387,7 +413,7 @@ export function ClientsScreen(props: {
           autoCorrect={false}
           style={styles.input}
         />
-        <Button label={c.find} busy={busy} onPress={() => void search(query)} />
+        <Button label={c.find} onPress={() => void search(query)} />
       </View>
       <Text style={styles.muted}>{c.inactive}</Text>
       <View style={styles.row} accessibilityRole="radiogroup">
@@ -400,6 +426,8 @@ export function ClientsScreen(props: {
             accessibilityRole="radio"
             accessibilityState={{ checked: days === inactiveDays }}
             onPress={() => {
+              if (days === inactiveDays) return;
+              submitted.current = '';
               setQuery('');
               setInactiveDays(days);
             }}
@@ -431,6 +459,8 @@ export function ClientsScreen(props: {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: value === sort }}
                 onPress={() => {
+                  if (value === sort) return;
+                  submitted.current = '';
                   setQuery('');
                   setSort(value);
                 }}
@@ -546,6 +576,8 @@ export function ClientsScreen(props: {
                 accessibilityRole="radio"
                 accessibilityState={{ checked: item.tag === tag }}
                 onPress={() => {
+                  if (!item.tag && !tag) return;
+                  submitted.current = '';
                   setQuery('');
                   setTag(item.tag === tag ? '' : item.tag);
                 }}
@@ -579,10 +611,12 @@ export function ClientsScreen(props: {
 
       {list === null ? (
         !error ? (
-          <Text style={styles.muted}>{t.loading}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.muted}>
+            {t.loading}
+          </Text>
         ) : null
       ) : list.length === 0 ? (
-        <Text style={styles.muted}>
+        <Text accessibilityLiveRegion="polite" style={styles.muted}>
           {birthdays
             ? c.birthdaysNone
             : newcomers
@@ -599,60 +633,79 @@ export function ClientsScreen(props: {
                         ? c.inactiveNone
                         : c.none}
         </Text>
-      ) : (
-        <>
-          {!searched && list.length >= PAGE ? (
-            <Text style={styles.muted}>{fill(c.first, { count: String(PAGE) })}</Text>
-          ) : null}
-          {list.map((client) => (
-            <Pressable
-              key={client.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${c.card}: ${client.name}`}
-              onPress={() => setOpenId(client.id)}
-              style={({ pressed }) => pressed && { opacity: 0.7 }}
-            >
-              <Card>
-                <Text style={styles.name}>{client.name}</Text>
-                {client.phone || client.email ? (
-                  <Text style={styles.muted}>
-                    {[client.phone, client.email].filter(Boolean).join(' · ')}
-                  </Text>
-                ) : null}
-                {client.birthday ? (
-                  <Text style={styles.muted}>
-                    🎂{' '}
-                    {birthdayText(client.birthday, props.locale, c.birthdayToday, props.timeZone)}
-                  </Text>
-                ) : null}
-                {client.tags && client.tags.length > 0 ? (
-                  <Text style={styles.tags}>{client.tags.join(' · ')}</Text>
-                ) : null}
-              </Card>
-            </Pressable>
-          ))}
-          {hasMore ? (
-            <View style={styles.row}>
-              <Button
-                kind="secondary"
-                label={c.more}
-                busy={moreBusy}
-                onPress={() => void loadMore()}
-              />
-            </View>
-          ) : null}
-        </>
-      )}
-    </ScrollView>
+      ) : !searched && list.length >= PAGE ? (
+        <Text style={styles.muted}>{fill(c.first, { count: String(PAGE) })}</Text>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <FlatList
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+      data={list ?? undefined}
+      keyExtractor={clientKey}
+      renderItem={renderClient}
+      ListHeaderComponent={header}
+      ListFooterComponent={
+        list?.length && hasMore ? (
+          <View style={styles.row}>
+            <Button kind="secondary" label={c.more} busy={moreBusy} onPress={loadMore} />
+          </View>
+        ) : undefined
+      }
+    />
   );
 }
 
+const clientKey = (client: CustomerList[number]) => client.id;
+
+const ClientRow = memo(function ClientRow({
+  client,
+  c,
+  locale,
+  timeZone,
+  onOpen,
+}: {
+  client: CustomerList[number];
+  c: Dictionary['clients'];
+  locale: Locale;
+  timeZone: string;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${c.card}: ${client.name}`}
+      onPress={() => onOpen(client.id)}
+      style={({ pressed }) => pressed && { opacity: 0.7 }}
+    >
+      <Card>
+        <Text style={styles.name}>{client.name}</Text>
+        {client.phone || client.email ? (
+          <Text style={styles.muted}>
+            {[client.phone, client.email].filter(Boolean).join(' · ')}
+          </Text>
+        ) : null}
+        {client.birthday ? (
+          <Text style={styles.muted}>
+            🎂 {birthdayText(client.birthday, locale, c.birthdayToday, timeZone)}
+          </Text>
+        ) : null}
+        {client.tags && client.tags.length > 0 ? (
+          <Text style={styles.tags}>{client.tags.join(' · ')}</Text>
+        ) : null}
+      </Card>
+    </Pressable>
+  );
+});
+
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
+  header: { gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   addTitle: { fontSize: 16, fontWeight: '700', color: colors.ink, marginBottom: 10 },
-  warn: { color: colors.danger, fontSize: 15 },
   input: {
     flex: 1,
     minWidth: 0,
@@ -671,6 +724,7 @@ const styles = StyleSheet.create({
   csv: { gap: 6 },
   tags: { color: colors.accent, fontSize: 14, fontWeight: '600' },
   chip: {
+    maxWidth: '100%',
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,

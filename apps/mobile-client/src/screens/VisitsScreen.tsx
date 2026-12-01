@@ -25,6 +25,8 @@ import {
 import { favoriteSpecialists, type FavoriteSpecialist } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { LanguageRow } from '../LanguageRow';
+import { visitProductLists } from '../shop';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { saveMyData } from '../myData';
 import {
   Button,
@@ -68,6 +70,20 @@ function withoutEntry(data: TabData, removal: Removal): TabData {
   return data;
 }
 
+/** Keep a confirmed change visible even if the list refresh fails on the way back. */
+export function updateListedVisit(data: TabData, visit: ClientAppointment): TabData {
+  if (data.tab !== 'upcoming' && data.tab !== 'past') return data;
+  if (!data.items.some((item) => item.id === visit.id)) return data;
+  const upcoming = visit.status === 'confirmed' && Date.parse(visit.end) > Date.now();
+  const items = data.items.filter((item) => item.id !== visit.id);
+  if (upcoming === (data.tab === 'upcoming')) {
+    items.push(visit);
+    const order = upcoming ? 1 : -1;
+    items.sort((a, b) => order * (Date.parse(a.start) - Date.parse(b.start)));
+  }
+  return { ...data, items };
+}
+
 // Reuse recent reads on quick tab switches. Pull-to-refresh always asks the server.
 const freshForMs = 30_000;
 
@@ -106,6 +122,50 @@ async function readTab(
     waitlist: waiting.items,
     mine: favoriteSpecialists(history.items),
   };
+}
+
+// The visit list does not include purchases. Read visible history groups newest first,
+// sharing the product detail cache and keeping the history usable during slow reads.
+function usePurchasedProducts(
+  api: ClientApi,
+  groups: ReturnType<typeof groupByDay>,
+  visible: boolean,
+) {
+  const [byVisit, setByVisit] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    async function read() {
+      for (const { items } of groups) {
+        for (const visit of items) {
+          if (!active) return;
+          if (visit.status !== 'completed') continue;
+          try {
+            const products = await visitProductLists.read(api, visit.id, () =>
+              withNetworkTimeout(api.visitProducts(visit.id)),
+            );
+            if (!active) return;
+            const names = products.reservations
+              .filter((row) => row.status === 'handed')
+              .map((row) => row.name);
+            const summary = [...new Set(names)].join(', ');
+            setByVisit((previous) =>
+              (previous[visit.id] ?? '') === summary
+                ? previous
+                : { ...previous, [visit.id]: summary },
+            );
+          } catch {
+            // The visit still opens if its optional purchase summary is unavailable.
+          }
+        }
+      }
+    }
+    void read();
+    return () => {
+      active = false;
+    };
+  }, [api, groups, visible]);
+  return byVisit;
 }
 
 /**
@@ -148,7 +208,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<ClientAppointment | null>(null);
-  const changed = useRef(false);
+  const changed = useRef<{ visit?: ClientAppointment } | null>(null);
   const readHistory = useMemo(() => historyReader(api), [api]);
   const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
   const reading = useRef<{
@@ -285,14 +345,16 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const closeVisit = useCallback(() => {
     setOpen(null);
     if (changed.current) {
-      changed.current = false;
+      const { visit } = changed.current;
+      changed.current = null;
+      if (visit) setData((current) => current && updateListedVisit(current, visit));
       cache.current.clear();
       reading.current = null;
       void load(true);
     }
   }, [load]);
-  const visitChanged = useCallback(() => {
-    changed.current = true;
+  const visitChanged = useCallback((visit?: ClientAppointment) => {
+    if (visit || !changed.current) changed.current = { visit };
   }, []);
 
   const items = panel?.tab === 'upcoming' || panel?.tab === 'past' ? panel.items : null;
@@ -308,6 +370,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ),
     [items, selectedSalon],
   );
+  const purchases = usePurchasedProducts(api, groups, visible && tab === 'past' && !open);
   const retryRemoval = error?.removal;
 
   if (open) {
@@ -328,7 +391,15 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   return (
     <ScrollView
       contentContainerStyle={styles.screen}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load(true)} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={loading}
+          onRefresh={() => {
+            if (tab === 'past') visitProductLists.clear(api);
+            void load(true);
+          }}
+        />
+      }
     >
       <View style={styles.header}>
         <Heading>
@@ -503,7 +574,14 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         <View key={group.date} style={{ gap: 8 }}>
           <Text style={styles.day}>{formatDay(group.date, locale)}</Text>
           {group.items.map((visit) => (
-            <VisitCard key={visit.id} visit={visit} t={t} locale={locale} onOpen={setOpen} />
+            <VisitCard
+              key={visit.id}
+              visit={visit}
+              purchased={purchases[visit.id]}
+              t={t}
+              locale={locale}
+              onOpen={setOpen}
+            />
           ))}
         </View>
       ))}
@@ -565,22 +643,25 @@ function SummaryCard({
 
 const VisitCard = memo(function VisitCard({
   visit,
+  purchased,
   t,
   locale,
   onOpen,
 }: {
   visit: ClientAppointment;
+  purchased?: string;
   t: Dictionary;
   locale: Locale;
   onOpen: (visit: ClientAppointment) => void;
 }) {
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
   const address = salonAddress(visit.salon);
+  const purchaseLine = purchased ? `${t.visitProducts.statusHanded}: ${purchased}` : '';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${visit.time} ${visit.service.name}, ${visit.salon.name}`}
-      accessibilityHint={t.visit.open}
+      accessibilityHint={[purchaseLine, t.visit.open].filter(Boolean).join('. ')}
       onPress={() => onOpen(visit)}
       style={({ pressed }) => pressed && { opacity: 0.7 }}
     >
@@ -605,6 +686,7 @@ const VisitCard = memo(function VisitCard({
         </Text>
         <Text style={styles.salon}>{visit.salon.name}</Text>
         {address ? <Text style={styles.muted}>{address}</Text> : null}
+        {purchaseLine ? <Text style={styles.muted}>{purchaseLine}</Text> : null}
         <Text style={styles.more}>{t.visit.open} ›</Text>
       </Card>
     </Pressable>
@@ -675,6 +757,7 @@ const styles = StyleSheet.create({
   salon: { fontSize: 15, fontWeight: '600', color: colors.ink, marginTop: 6 },
   faded: { color: colors.muted, textDecorationLine: 'line-through' },
   badge: {
+    maxWidth: '100%',
     fontSize: 12,
     fontWeight: '700',
     color: colors.muted,

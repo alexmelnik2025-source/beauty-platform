@@ -5,7 +5,8 @@ import { formatKm, formatPrice, ratingText } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { OpenNow } from '../OpenNow';
 import { addressText, nearbyOnly } from '../salon';
-import { Card, colors, Pressable } from '../ui';
+import { errorText } from '../errors';
+import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 
 const NEARBY_COUNT = 3;
 
@@ -24,24 +25,42 @@ export function NearbySalons(props: {
   const { api, t, locale, slug } = props;
   const [salons, setSalons] = useState<DirectorySalon[]>([]);
 
-  useEffect(() => {
-    let live = true;
-    api
-      .directory({ nearSalon: slug, pageSize: NEARBY_COUNT })
-      .then((res) => live && setSalons(nearbyOnly(res.items)))
-      .catch(() => live && setSalons([]));
-    return () => {
-      live = false;
-    };
-  }, [api, slug]);
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState('');
 
-  if (salons.length === 0) return null;
+  useEffect(() => {
+    setSalons([]);
+    setError('');
+    const controller = new AbortController();
+    api
+      .directory(
+        { nearSalon: slug, pageSize: NEARBY_COUNT },
+        { locale, signal: controller.signal, refresh: attempt > 0 },
+      )
+      .then((res) => !controller.signal.aborted && setSalons(nearbyOnly(res.items)))
+      .catch((reason) => !controller.signal.aborted && setError(errorText(reason, t)));
+    return () => {
+      controller.abort();
+    };
+  }, [api, slug, locale, attempt, t]);
+
+  if (!error && salons.length === 0) return null;
   return (
     <Card>
       <Text role="heading" aria-level={2} style={styles.section}>
         {t.salon.nearbyTitle}
       </Text>
       <View style={{ gap: 4, marginTop: 6 }}>
+        {error ? (
+          <>
+            <ErrorText>{error}</ErrorText>
+            <Button
+              kind="secondary"
+              label={t.retry}
+              onPress={() => setAttempt((value) => value + 1)}
+            />
+          </>
+        ) : null}
         {salons.map((s) => (
           <Pressable
             key={s.slug}
