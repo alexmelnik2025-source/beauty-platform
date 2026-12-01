@@ -49,19 +49,27 @@ function linkify(escapedLine: string): string {
  * The HTML version of a plain-text email: the same words, paragraphs at blank lines,
  * links clickable. Simple inline styles only — mail apps ignore style sheets.
  */
-export function textToHtml(text: string, lang = 'pl'): string {
+export function textToHtml(
+  text: string,
+  lang = 'pl',
+  actions: { label: string; url: string }[] = [],
+): string {
   const paragraphs = text
     .replace(/\r\n/g, '\n')
     .split(/\n{2,}/)
     .map((block) => block.trim())
     .filter(Boolean)
-    .map(
-      (block) =>
-        `<p style="margin:0 0 16px">${block
-          .split('\n')
-          .map((line) => linkify(escapeHtml(line)))
-          .join('<br>')}</p>`,
-    )
+    .map((block) => {
+      const action = actions.find(
+        (a) => block === `${a.label}:\n${a.url}` && /^https?:\/\//.test(a.url),
+      );
+      if (action)
+        return `<p><a style="display:inline-block;padding:10px 16px;border:1px solid;color:#1d1d1b;border-radius:6px" href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a></p>`;
+      return `<p style="margin:0 0 16px">${block
+        .split('\n')
+        .map((line) => linkify(escapeHtml(line)))
+        .join('<br>')}</p>`;
+    })
     .join('\n');
   return [
     '<!doctype html>',

@@ -113,8 +113,8 @@ test('the owner sets the messages to clients in the business app (task 208)', as
     });
 
     await expect(app.getByRole('heading', { name: 'Wiadomości do klientów' })).toBeVisible();
-    // The salon's defaults: a reminder 24 hours before, nothing held, no "next visit" email.
-    await expect(app.getByRole('button', { name: '24 godz. przed', exact: true })).toHaveAttribute(
+    // The salon's defaults: a reminder 3 hours before, nothing held, no "next visit" email.
+    await expect(app.getByRole('button', { name: '3 godz. przed', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     );

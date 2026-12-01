@@ -2,6 +2,16 @@ import type { Dict } from './pl';
 
 export const en: Dict = {
   langName: 'English',
+  reminders: {
+    preview: 'Preview',
+    confirmed: 'Confirmed by the client',
+    title: 'Client notifications',
+    early: 'Advance reminder',
+    late: 'Visit-day reminder',
+    days: 'Days before the visit',
+    hours: 'Hours before the visit',
+    success: 'Visit confirmed',
+  },
   common: {
     save: 'Save',
     cancel: 'Cancel',
@@ -1678,7 +1688,7 @@ export const en: Dict = {
       booking: 'Link, times, reminders, place on the map',
       salon: 'Name, address, currency, languages, photos',
       wishes: 'Mood, drink, a note for the specialist',
-      rebook: 'An email when a client has not been for a while',
+      rebook: 'Visit reminders and emails',
       share: 'Short link, QR code, button for your website',
       legal: 'Texts the client accepts when booking',
     },

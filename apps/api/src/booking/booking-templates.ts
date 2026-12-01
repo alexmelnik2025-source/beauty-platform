@@ -17,6 +17,8 @@ export interface AppointmentDetails {
   customerName: string;
   customerPhone: string;
   manageLink?: string;
+  reminderStart?: string;
+  products?: string[];
   /** Task 20: the visit as a calendar file (.ics) to add to the phone's calendar. */
   calendarLink?: string;
   reason?: string | null;
@@ -44,6 +46,10 @@ interface Words {
   price: string;
   client: string;
   manage: string;
+  confirmVisit: string;
+  moveVisit: string;
+  cancelVisit: string;
+  reservedProducts: string;
   addToCalendar: string;
   /** Task 361: the maps link in the client's emails. */
   directions: string;
@@ -56,6 +62,10 @@ interface Words {
 
 const WORDS: Record<Locale, Words> = {
   pl: {
+    confirmVisit: 'Potwierdzam wizytę',
+    moveVisit: 'Zmień termin',
+    cancelVisit: 'Odwołaj',
+    reservedProducts: 'Czeka na Ciebie w salonie',
     subjects: {
       client_confirmation: 'Wizyta potwierdzona',
       client_rescheduled: 'Termin wizyty zmieniony',
@@ -96,6 +106,10 @@ const WORDS: Record<Locale, Words> = {
     codeSms: (code, salon) => `${code} — kod rezerwacji w ${salon}. Ważny 10 min.`,
   },
   uk: {
+    confirmVisit: 'Підтверджую візит',
+    moveVisit: 'Перенести візит',
+    cancelVisit: 'Скасувати',
+    reservedProducts: 'На вас у салоні чекає',
     subjects: {
       client_confirmation: 'Візит підтверджено',
       client_rescheduled: 'Час візиту змінено',
@@ -136,6 +150,10 @@ const WORDS: Record<Locale, Words> = {
     codeSms: (code, salon) => `${code} — код запису в ${salon}. Дійсний 10 хв.`,
   },
   ru: {
+    confirmVisit: 'Подтверждаю визит',
+    moveVisit: 'Перенести визит',
+    cancelVisit: 'Отменить',
+    reservedProducts: 'Вас ждёт в салоне',
     subjects: {
       client_confirmation: 'Запись подтверждена',
       client_rescheduled: 'Время записи изменено',
@@ -176,6 +194,10 @@ const WORDS: Record<Locale, Words> = {
     codeSms: (code, salon) => `${code} — код записи в ${salon}. Действует 10 мин.`,
   },
   en: {
+    confirmVisit: 'Confirm my visit',
+    moveVisit: 'Reschedule',
+    cancelVisit: 'Cancel',
+    reservedProducts: 'Waiting for you at the salon',
     subjects: {
       client_confirmation: 'Appointment confirmed',
       client_rescheduled: 'Appointment time changed',
@@ -216,6 +238,10 @@ const WORDS: Record<Locale, Words> = {
     codeSms: (code, salon) => `${code} is your booking code for ${salon}. Valid 10 min.`,
   },
   tr: {
+    confirmVisit: 'Randevumu onaylıyorum',
+    moveVisit: 'Saati değiştir',
+    cancelVisit: 'İptal et',
+    reservedProducts: 'Salonda sizi bekleyen ürünler',
     subjects: {
       client_confirmation: 'Randevunuz onaylandı',
       client_rescheduled: 'Randevu saati değişti',
@@ -256,6 +282,10 @@ const WORDS: Record<Locale, Words> = {
     codeSms: (code, salon) => `${code} — ${salon} rezervasyon kodunuz. 10 dk geçerli.`,
   },
   sq: {
+    confirmVisit: 'Konfirmoj vizitën',
+    moveVisit: 'Ndrysho orarin',
+    cancelVisit: 'Anulo',
+    reservedProducts: 'Të presin në sallon',
     subjects: {
       client_confirmation: 'Takimi u konfirmua',
       client_rescheduled: 'Ora e takimit ndryshoi',
@@ -336,8 +366,9 @@ export function renderAppointmentEmail(
   kind: Kind,
   locale: Locale,
   d: AppointmentDetails,
-): { subject: string; text: string } {
+): { subject: string; text: string; actions: { label: string; url: string }[] } {
   const w = WORDS[locale];
+  const actions: { label: string; url: string }[] = [];
   const forSalon = kind.startsWith('salon_');
   const lines = [
     w.intro[kind],
@@ -351,13 +382,26 @@ export function renderAppointmentEmail(
       : `${w.where}: ${d.salonName}, ${d.address}`,
   ];
   if (d.reason) lines.push(`${w.reason}: ${d.reason}`);
-  if (d.manageLink) lines.push('', `${w.manage}:`, d.manageLink);
+  if (kind === 'client_reminder' && d.products?.length) {
+    lines.push('', `${w.reservedProducts}: ${d.products.join(', ')}`);
+  }
+  if (d.manageLink && d.reminderStart) {
+    actions.push(
+      {
+        label: w.confirmVisit,
+        url: `${d.manageLink}?action=confirm&start=${encodeURIComponent(d.reminderStart)}`,
+      },
+      { label: w.moveVisit, url: `${d.manageLink}?action=move` },
+      { label: w.cancelVisit, url: `${d.manageLink}?action=cancel` },
+    );
+    for (const action of actions) lines.push('', `${action.label}:`, action.url);
+  } else if (d.manageLink) lines.push('', `${w.manage}:`, d.manageLink);
   if (d.calendarLink) lines.push('', `${w.addToCalendar}:`, d.calendarLink);
   // Task 361: the way to the salon — in the client's emails about a visit that is still on.
   if (!forSalon && kind !== 'client_cancelled') {
     lines.push('', `${w.directions}:`, directionsLink(d.salonName, d.address));
   }
-  return { subject: `${w.subjects[kind]} — ${d.salonName}`, text: lines.join('\n') };
+  return { subject: `${w.subjects[kind]} — ${d.salonName}`, text: lines.join('\n'), actions };
 }
 
 /** Task 20: title and notes of the visit in the client's calendar, in the client's language. */

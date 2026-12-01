@@ -1,6 +1,16 @@
 /** Polish — the reference dictionary. Other languages must have exactly the same keys. */
 export const pl = {
   langName: 'Polski',
+  reminders: {
+    preview: 'Podgląd',
+    confirmed: 'Potwierdzone przez klienta',
+    title: 'Powiadomienia dla klientów',
+    early: 'Przypomnienie przed wizytą',
+    late: 'Przypomnienie w dniu wizyty',
+    days: 'Dni przed wizytą',
+    hours: 'Godziny przed wizytą',
+    success: 'Wizyta potwierdzona',
+  },
   common: {
     save: 'Zapisz',
     cancel: 'Anuluj',
@@ -1675,7 +1685,7 @@ export const pl = {
       booking: 'Link, terminy, przypomnienia, miejsce na mapie',
       salon: 'Nazwa, adres, waluta, języki, zdjęcia',
       wishes: 'Nastrój, napój, informacja dla specjalisty',
-      rebook: 'E-mail, gdy klient dawno nie był',
+      rebook: 'Przypomnienia i wiadomości o wizytach',
       share: 'Krótki link, kod QR, przycisk na stronę',
       legal: 'Teksty, które klient akceptuje przy rezerwacji',
     },

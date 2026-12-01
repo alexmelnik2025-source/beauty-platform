@@ -106,6 +106,8 @@ export const signedInConfirmSchema = z.object({
 
 export const releaseHoldSchema = z.object({ holdToken: token });
 
+export const attendanceSchema = z.object({ start: instant });
+
 export const clientRescheduleSchema = z.object({
   start: instant,
   /** Omit to keep the current staff member if free, otherwise anyone who is. */

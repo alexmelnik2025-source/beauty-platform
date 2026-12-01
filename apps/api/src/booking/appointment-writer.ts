@@ -199,7 +199,7 @@ export class AppointmentWriter {
    * and what was offered is what gets written (task 602).
    */
   async move(
-    appointment: Pick<Appointment, 'id' | 'version'>,
+    appointment: Pick<Appointment, 'id' | 'version' | 'startAt'>,
     staffId: string,
     times: Times & Partial<Pick<Appointment, 'bufferMinutes'>>,
     expectedVersion: number,
@@ -208,7 +208,14 @@ export class AppointmentWriter {
     return this.write(staffId, times, async (tx) => {
       const result = await tx.appointment.updateMany({
         where: { id: appointment.id, version: expectedVersion, status: 'confirmed' },
-        data: { ...times, staffId, version: { increment: 1 } },
+        data: {
+          ...times,
+          staffId,
+          ...(times.startAt.getTime() !== appointment.startAt.getTime()
+            ? { clientConfirmedAt: null }
+            : {}),
+          version: { increment: 1 },
+        },
       });
       if (result.count !== 1) throw versionConflict();
       const newVersion = expectedVersion + 1;

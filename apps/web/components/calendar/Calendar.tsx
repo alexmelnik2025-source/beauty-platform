@@ -758,6 +758,11 @@ function AppointmentBlock({
         {a.time}–{end}
       </span>
       <span className="n">
+        {a.clientConfirmedAt && a.status === 'confirmed' ? (
+          <span role="img" aria-label={t.reminders.confirmed} title={t.reminders.confirmed}>
+            ✓{' '}
+          </span>
+        ) : null}
         {a.status === 'held'
           ? t.calendar.held
           : `${a.awaitingApproval ? '⏳ ' : ''}${a.customer?.birthdayToday ? '🎂 ' : ''}${a.customer?.name ?? '—'}`}

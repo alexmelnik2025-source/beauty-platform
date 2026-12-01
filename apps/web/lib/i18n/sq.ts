@@ -8,6 +8,16 @@ import type { Dict } from './pl';
 export const sq: Dict = {
   ...en,
   langName: 'Shqip',
+  reminders: {
+    preview: 'Pamje paraprake',
+    confirmed: 'Konfirmuar nga klienti',
+    title: 'Njoftimet për klientët',
+    early: 'Kujtesë para vizitës',
+    late: 'Kujtesë ditën e vizitës',
+    days: 'Ditë para vizitës',
+    hours: 'Orë para vizitës',
+    success: 'Vizita u konfirmua',
+  },
   common: {
     save: 'Ruaj',
     cancel: 'Anulo',

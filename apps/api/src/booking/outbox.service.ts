@@ -123,33 +123,13 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /**
-   * The reminder email before a visit, as many hours before as the salon chose
-   * (location.reminderHoursBefore; 0 = the salon sends none). Not queued when that
-   * moment has already passed (a visit booked shortly before it starts).
-   */
-  async enqueueReminder(
-    tx: Prisma.TransactionClient,
-    appointment: { id: string; version: number; startAt: Date },
-  ): Promise<void> {
-    const { location } = await tx.appointment.findUniqueOrThrow({
-      where: { id: appointment.id },
-      select: { location: { select: { reminderHoursBefore: true } } },
-    });
-    if (location.reminderHoursBefore <= 0) return;
-    const remindAt = appointment.startAt.getTime() - location.reminderHoursBefore * 3_600_000;
-    if (remindAt <= Date.now()) return;
-    const startAt = appointment.startAt.getTime();
-    await this.enqueue(
-      tx,
-      'client_reminder',
-      { appointmentId: appointment.id, version: appointment.version, startAt },
-      // One reminder per visit time: changes that keep the time do not queue another.
-      {
-        notBefore: new Date(remindAt),
-        dedupeKey: `client_reminder:${appointment.id}:at:${startAt}`,
-      },
-    );
+  async enqueueReminder(tx: Prisma.TransactionClient, appointment: { id: string }): Promise<void> {
+    // Serialize a concurrent change of reminder settings with this booking or move.
+    await tx.$executeRaw`SELECT l.id FROM location l JOIN appointment a ON a.location_id = l.id
+      WHERE a.id = ${appointment.id}::uuid FOR SHARE OF l`;
+    for (const stage of ['client_reminder_days', 'client_reminder']) {
+      await tx.$executeRaw`SELECT schedule_visit_reminders(NULL, ${appointment.id}::uuid, ${stage})`;
+    }
   }
 
   /** One worker cycle: housekeeping, then send what is due. */
@@ -520,10 +500,19 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         row.payload as unknown as RebookReminderNotification,
       );
     }
-    const kind = row.type as NotificationKind;
+    const firstReminder = row.type === 'client_reminder_days';
+    const kind = firstReminder ? 'client_reminder' : (row.type as NotificationKind);
     const appointment = await this.prisma.appointment.findUnique({
       where: { id: row.payload.appointmentId },
       include: {
+        productReservations:
+          kind === 'client_reminder'
+            ? {
+                where: { status: 'reserved' },
+                select: { name: true, quantity: true },
+                orderBy: { id: 'asc' },
+              }
+            : false,
         location: true,
         service: true,
         staff: { include: { user: true } },
@@ -534,6 +523,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
     if (kind === 'client_reminder') {
       const stillValid =
+        (firstReminder
+          ? appointment.location.reminderDaysBefore
+          : appointment.location.reminderHoursBefore) > 0 &&
         appointment.status === 'confirmed' &&
         // Task 161b: no reminder while the salon has yet to accept the visit.
         appointment.approvalRequestedAt === null &&
@@ -571,6 +563,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       customerName: appointment.customer?.name ?? '',
       customerPhone: showPhone ? (appointment.customer?.phone ?? '') : '',
       manageLink,
+      reminderStart: firstReminder ? appointment.startAt.toISOString() : undefined,
+      products: appointment.productReservations?.map((p) =>
+        p.quantity > 1 ? `${p.name} × ${p.quantity}` : p.name,
+      ),
       calendarLink,
       reason: row.payload.reason ?? null,
     });
@@ -597,7 +593,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         // Task 20: the same link as a calendar file (the web server passes /v1 to the API).
         calendarLink = `${this.config.APP_WEB_URL}/v1/public/appointments/${token}/calendar.ics`;
       }
-      const { subject, text } = renderAppointmentEmail(
+      const { subject, text, actions } = renderAppointmentEmail(
         kind,
         locale,
         details(locale, manageLink, calendarLink),
@@ -608,6 +604,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           to: email,
           subject,
           text,
+          actions,
           lang: locale,
           senderName: appointment.location.name,
           ...(appointment.location.email ? { replyTo: appointment.location.email } : {}),

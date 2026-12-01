@@ -76,6 +76,7 @@ const locationFields = {
     .min(0)
     .max(7 * 24 * 60),
   /** Hours before the visit the client gets a reminder email; 0 = none (task 22). */
+  reminderDaysBefore: z.number().int().min(0).max(30),
   reminderHoursBefore: z.union(REMINDER_HOURS.map((h) => z.literal(h))),
   waitlistHoldMinutes: z.union(WAITLIST_HOLD_MINUTES.map((m) => z.literal(m))),
   /** Task 165c: "time for your next visit" this many days after the last visit; 0 = off. */
@@ -131,7 +132,8 @@ export const createLocationSchema = z.object({
   minLeadMinutes: locationFields.minLeadMinutes.default(60),
   bookingHorizonDays: locationFields.bookingHorizonDays.default(30),
   clientCancelDeadlineMinutes: locationFields.clientCancelDeadlineMinutes.default(120),
-  reminderHoursBefore: locationFields.reminderHoursBefore.default(24),
+  reminderDaysBefore: locationFields.reminderDaysBefore.default(3),
+  reminderHoursBefore: locationFields.reminderHoursBefore.default(3),
   waitlistHoldMinutes: locationFields.waitlistHoldMinutes.default(0),
   rebookReminderDays: locationFields.rebookReminderDays.default(0),
   rebookReminderText: locationFields.rebookReminderText.optional(),

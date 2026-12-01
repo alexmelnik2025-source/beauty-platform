@@ -6,7 +6,7 @@ import { useSession } from '@/components/Session';
 import { LanguagePicker } from '@/components/Languages';
 import { SalonPhotos } from '@/components/SalonPhotos';
 import { ShareBooking } from '@/components/ShareBooking';
-import { ErrorBox, FieldError, Spinner } from '@/components/ui';
+import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
@@ -15,7 +15,7 @@ import { CURRENCIES, currencyName } from '@/lib/time';
 import { salonTimeZones } from '@/lib/country';
 import type { LegalTemplates, Location } from '@/lib/types';
 
-type LocationSettings = Location;
+type LocationSettings = Location & { reminderDaysBefore: number };
 type LegalKey = 'bookingTerms' | 'privacyPolicy';
 const LEGAL_KEYS: LegalKey[] = ['bookingTerms', 'privacyPolicy'];
 
@@ -62,6 +62,8 @@ const FIELD_SECTION = {
   minLeadMinutes: 'booking',
   bookingHorizonDays: 'booking',
   clientCancelDeadlineMinutes: 'booking',
+  reminderDaysBefore: 'rebook',
+  reminderHoursBefore: 'rebook',
   rebookReminderDays: 'rebook',
 } as const satisfies Record<string, SectionKey>;
 type SettingsField = keyof typeof FIELD_SECTION;
@@ -71,6 +73,8 @@ const NUMBER_RANGE: Partial<Record<SettingsField, [number, number]>> = {
   minLeadMinutes: [0, 10080],
   bookingHorizonDays: [1, 365],
   clientCancelDeadlineMinutes: [0, 10080],
+  reminderDaysBefore: [1, 30],
+  reminderHoursBefore: [1, 48],
   rebookReminderDays: [7, 365],
 };
 
@@ -99,6 +103,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{ subject: string; text: string } | null>(null);
+  const [previewError, setPreviewError] = useState<{ kind: string; text: string } | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [coordinates, setCoordinates] = useState('');
   const [templateNote, setTemplateNote] = useState(false);
@@ -142,10 +149,11 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   }, [problem, coordinatesError, section]);
 
   useEffect(() => {
-    api<LocationSettings>(url)
+    api<Location>(url)
       .then((l) => {
-        setLoc(l);
-        setForm(l);
+        const settings = { ...l, reminderDaysBefore: l.reminderDaysBefore ?? 3 };
+        setLoc(settings);
+        setForm(settings);
         setCoordinates(formatCoordinates(l.latitude, l.longitude));
       })
       .catch((err) => setError(errorText(t, err)));
@@ -189,7 +197,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   /** The first field the server would refuse, checked here so the error is at the field at once. */
   function firstProblem(f: LocationSettings): SettingsField | null {
     for (const field of FIELDS) {
-      if (field === 'rebookReminderDays' && f.rebookReminderDays === 0) continue;
+      if (FIELD_SECTION[field] === 'rebook' && f[field] === 0) continue;
       const range = NUMBER_RANGE[field];
       if (range) {
         const value = f[field] as number;
@@ -250,6 +258,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           minLeadMinutes: form.minLeadMinutes,
           bookingHorizonDays: form.bookingHorizonDays,
           clientCancelDeadlineMinutes: form.clientCancelDeadlineMinutes,
+          reminderDaysBefore: form.reminderDaysBefore,
           reminderHoursBefore: form.reminderHoursBefore,
           waitlistHoldMinutes: form.waitlistHoldMinutes,
           rebookReminderDays: form.rebookReminderDays,
@@ -305,11 +314,44 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     booking: t.settings.booking,
     salon: t.settings.salon,
     wishes: t.wishes.settingsTitle,
-    rebook: t.settings.rebookTitle,
+    rebook: t.reminders.title,
     share: t.share.title,
     legal: t.legal.title,
   };
 
+  function previewButton(kind: string) {
+    return (
+      <>
+        <button
+          type="button"
+          className="btn btn--quiet"
+          disabled={previewBusy}
+          onClick={async () => {
+            setPreviewBusy(true);
+            setPreviewError(null);
+            try {
+              setPreview(
+                await api<{ subject: string; text: string }>(url + '/notification-preview', {
+                  method: 'POST',
+                  body: {
+                    kind,
+                    ...(kind === 'rebook' ? { salonText: form?.rebookReminderText ?? '' } : {}),
+                  },
+                }),
+              );
+            } catch (err) {
+              setPreviewError({ kind, text: errorText(t, err) });
+            } finally {
+              setPreviewBusy(false);
+            }
+          }}
+        >
+          {t.reminders.preview}
+        </button>
+        {previewError?.kind === kind ? <p role="alert">{previewError.text}</p> : null}
+      </>
+    );
+  }
   function discard() {
     if (!loc) return;
     setForm(loc);
@@ -493,28 +535,6 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   </select>
                 </label>
               </div>
-              <label className="field">
-                <span>{t.settings.reminder}</span>
-                <select value={form.reminderHoursBefore} onChange={num('reminderHoursBefore')}>
-                  {[2, 3, 6, 12, 24, 48, 0].map((h) => (
-                    <option key={h} value={h}>
-                      {h === 0 ? t.settings.reminderNone : `${h} ${t.settings.reminderHours}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>{t.settings.waitlistHold}</span>
-                <select value={form.waitlistHoldMinutes} onChange={num('waitlistHoldMinutes')}>
-                  {[0, 10, 15, 30, 60].map((m) => (
-                    <option key={m} value={m}>
-                      {m === 0
-                        ? t.settings.waitlistHoldOff
-                        : `${m} ${t.settings.waitlistHoldMinutes}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
             </section>
           ) : null}
           {shown === 'salon' ? (
@@ -679,7 +699,44 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           ) : null}
           {shown === 'rebook' ? (
             <section className="section" aria-labelledby="rebook-title">
-              <h2 id="rebook-title">{t.settings.rebookTitle}</h2>
+              <h2 id="rebook-title">{t.reminders.title}</h2>
+              {(['reminderDaysBefore', 'reminderHoursBefore'] as const).map((field) => {
+                const days = field === 'reminderDaysBefore';
+                const enabled = form[field] !== 0;
+                return (
+                  <div key={field} className="stack">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={(e) => {
+                          setForm({ ...form, [field]: e.target.checked ? 3 : 0 });
+                          clear(field);
+                        }}
+                      />
+                      <span>{days ? t.reminders.early : t.reminders.late}</span>
+                    </label>
+                    {enabled ? (
+                      <label className="field">
+                        <span>{days ? t.reminders.days : t.reminders.hours}</span>
+                        <select value={form[field]} {...invalid(field)} onChange={num(field)}>
+                          {(days
+                            ? Array.from({ length: 30 }, (_, i) => i + 1)
+                            : [2, 3, 6, 12, 24, 48]
+                          ).map((n) => (
+                            <option key={n} value={n}>
+                              {n}
+                            </option>
+                          ))}
+                        </select>
+                        {fieldError(field)}
+                      </label>
+                    ) : null}
+                    {previewButton(days ? 'days' : 'hours')}
+                  </div>
+                );
+              })}
+              <h3>{t.settings.rebookTitle}</h3>
               <label className="check">
                 <input
                   type="checkbox"
@@ -718,6 +775,43 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 </>
               ) : null}
               <p className="small muted">{t.settings.rebookHint}</p>
+              {previewButton('rebook')}
+              <label className="field">
+                <span>{t.settings.waitlistHold}</span>
+                <select value={form.waitlistHoldMinutes} onChange={num('waitlistHoldMinutes')}>
+                  {[0, 10, 15, 30, 60].map((m) => (
+                    <option key={m} value={m}>
+                      {m === 0
+                        ? t.settings.waitlistHoldOff
+                        : `${m} ${t.settings.waitlistHoldMinutes}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {previewButton('waitlist')}
+              {(
+                [
+                  ['review', t.reviewsCabinet.title],
+                  ['client_confirmation', t.reminders.success],
+                  ['client_rescheduled', t.notifications.types['appointment.rescheduled']],
+                  ['client_cancelled', t.notifications.types['appointment.cancelled']],
+                ] as const
+              ).map(([kind, label]) => (
+                <div key={kind} className="row">
+                  <span>{label}</span>
+                  {previewButton(kind)}
+                </div>
+              ))}
+              {preview ? (
+                <Sheet title={t.reminders.preview} onClose={() => setPreview(null)}>
+                  <article lang={loc.defaultLocale} className="stack">
+                    <strong>{preview.subject}</strong>
+                    <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                      {preview.text}
+                    </p>
+                  </article>
+                </Sheet>
+              ) : null}
             </section>
           ) : null}
           {shown === 'share' ? <ShareBooking slug={loc.slug} name={loc.name} /> : null}
