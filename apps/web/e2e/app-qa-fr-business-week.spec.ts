@@ -11,7 +11,7 @@ import type {
 } from '@beauty/api-client';
 import {
   expect,
-  test,
+  test as baseTest,
   type APIRequestContext,
   type APIResponse,
   type Page,
@@ -78,25 +78,54 @@ async function json<T>(response: APIResponse): Promise<T> {
   return response.json();
 }
 
-// Each case has a separate till, stock and linked specialist. An earlier paid cut (80 zł)
-// makes the till visible even on a day when the tested visit brings in nothing.
-async function prepare(api: APIRequestContext) {
-  const salon = await createRoleSalon(api);
-  const owner = await salon.login('owner');
-  const headers = { Authorization: 'Bearer ' + owner.accessToken };
-  const [location] = await json<Location[]>(await api.get(salon.base + '/locations', { headers }));
-  const base = salon.base + '/locations/' + location!.id;
-  await expect(
-    await api.patch(base, {
-      headers,
-      data: {
-        version: location!.version,
-        onlineBookingEnabled: true,
-        bookingTerms: 'Regulamin salonu FR.',
-        privacyPolicy: 'Polityka prywatności salonu FR.',
-      },
-    }),
-  ).toBeOK();
+type RoleSalon = Awaited<ReturnType<typeof createRoleSalon>>;
+interface OnlineSalon {
+  salon: RoleSalon;
+  owner: Awaited<ReturnType<RoleSalon['login']>>;
+  headers: { Authorization: string };
+  location: Location;
+  base: string;
+}
+
+const test = baseTest.extend<{ onlineSalon: OnlineSalon }>({
+  onlineSalon: async ({ request }, use) => {
+    const salon = await createRoleSalon(request);
+    const owner = await salon.login('owner');
+    const headers = { Authorization: 'Bearer ' + owner.accessToken };
+    const [location] = await json<Location[]>(
+      await request.get(salon.base + '/locations', { headers }),
+    );
+    const base = salon.base + '/locations/' + location!.id;
+    const online = await json<Location>(
+      await request.patch(base, {
+        headers,
+        data: {
+          version: location!.version,
+          onlineBookingEnabled: true,
+          bookingTerms: 'Regulamin salonu FR.',
+          privacyPolicy: 'Polityka prywatności salonu FR.',
+        },
+      }),
+    );
+    try {
+      await use({ salon, owner, headers, location: online, base });
+    } finally {
+      // The public catalogue is shared with the rest of the browser suite.
+      await expect(
+        await request.patch(base, {
+          headers,
+          data: { version: online.version, onlineBookingEnabled: false },
+        }),
+      ).toBeOK();
+    }
+  },
+});
+
+// An earlier paid cut (80 zł) makes the till visible even when the tested visit brings in nothing.
+async function prepare(
+  api: APIRequestContext,
+  { salon, headers, owner, base, location }: OnlineSalon,
+) {
   const members = await json<Member[]>(await api.get(salon.base + '/members', { headers }));
   const member = members.find((m) => m.role === 'staff')!;
   expect(member.access).toBe('specialist');
@@ -143,7 +172,7 @@ async function prepare(api: APIRequestContext) {
   ).toBeOK();
 
   const hold = await json<Hold>(
-    await api.post('/v1/public/locations/' + location!.slug + '/holds', {
+    await api.post('/v1/public/locations/' + location.slug + '/holds', {
       data: {
         serviceId,
         staffId: staff.id,
@@ -351,8 +380,8 @@ for (const width of [320, 1280]) {
       for (const { outcome, services, goods, stock, handed } of scenarios) {
         test.describe(role + ' — ' + outcome, () => {
           test.use({ extraHTTPHeaders: freshAddress() });
-          test('visit, stock and till', async ({ page, request, context }) => {
-            const f = await prepare(request);
+          test('visit, stock and till', async ({ page, request, context, onlineSalon }) => {
+            const f = await prepare(request, onlineSalon);
             const tokens = role === 'owner' ? f.owner : await f.salon.login(role);
             const instant = f.date + (outcome === 'rescheduled' ? 'T08:00:00Z' : 'T18:00:00Z');
             await openDay(page, app.url, tokens.refreshToken, instant);
