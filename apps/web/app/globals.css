@@ -422,6 +422,13 @@ fieldset.field > legend {
   gap: 28px;
   padding: 24px 16px;
   border-right: 1px solid var(--line);
+  /* Owner 01.12.2026: on a short laptop screen the lower menu items and «Wyloguj» were cut off. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sidebar > * {
+  flex-shrink: 0;
 }
 
 .sidebar .sidebar-head {
