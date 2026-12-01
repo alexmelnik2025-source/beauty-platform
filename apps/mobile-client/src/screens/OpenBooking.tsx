@@ -35,10 +35,9 @@ export function OpenBooking(props: {
   onBack: () => void;
 }) {
   const { api, slug, onLoaded } = props;
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const loaded = useEffectEvent(onLoaded);
-  const failed = useEffectEvent((e: unknown) => setError(errorText(e, props.t)));
 
   useEffect(() => {
     let live = true;
@@ -47,7 +46,7 @@ export function OpenBooking(props: {
         if (live) loaded(salon);
       },
       (e: unknown) => {
-        if (live) failed(e);
+        if (live) setFailure({ cause: e });
       },
     );
     return () => {
@@ -56,7 +55,7 @@ export function OpenBooking(props: {
   }, [api, slug, attempt]);
 
   function retry() {
-    setError('');
+    setFailure(null);
     setAttempt((n) => n + 1);
   }
 
@@ -66,9 +65,9 @@ export function OpenBooking(props: {
         <Button kind="link" label={props.t.book.back} onPress={props.onBack} />
       </View>
       <Heading>{props.name || props.t.book.title}</Heading>
-      {error ? (
+      {failure ? (
         <>
-          <ErrorText>{error}</ErrorText>
+          <ErrorText>{errorText(failure.cause, props.t)}</ErrorText>
           <Button kind="secondary" label={props.t.retry} onPress={retry} />
         </>
       ) : (

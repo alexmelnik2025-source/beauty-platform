@@ -18,7 +18,7 @@ import {
   exceptionOf,
   memberUnchanged,
   specialistsWithAccess,
-  withException,
+  applyExceptionDraft,
   type Exception,
   type PermissionMap,
   type PermissionKey,
@@ -103,22 +103,33 @@ function SalonPermissions(props: Props) {
   );
   const [nameError, setNameError] = useState<string>();
   const categoryNameInput = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (nameError && !busy) categoryNameInput.current?.focus();
+  }, [nameError, busy]);
   const [removing, setRemoving] = useState<string | null>(null);
 
   const categoriesById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const member = people.find((person) => person.membershipId === memberId);
+  const member = useMemo(
+    () => (memberId ? people.find((person) => person.membershipId === memberId) : undefined),
+    [people, memberId],
+  );
+  const overrides = useMemo(
+    () =>
+      member && catalog
+        ? applyExceptionDraft(member.overrides, catalog, memberDraft?.exceptions)
+        : undefined,
+    [member, catalog, memberDraft?.exceptions],
+  );
   const selectedCategory = memberDraft?.categoryId;
-  const editing = member && {
-    id: member.membershipId,
-    categoryId:
-      selectedCategory === null || (selectedCategory && categoriesById.has(selectedCategory))
-        ? selectedCategory
-        : member.staffCategoryId,
-    overrides: (catalog ?? []).reduce((overrides, { key }) => {
-      const change = memberDraft?.exceptions?.[key];
-      return change ? withException(overrides, key, change) : overrides;
-    }, member.overrides),
-  };
+  const editing = member &&
+    overrides && {
+      id: member.membershipId,
+      categoryId:
+        selectedCategory === null || (selectedCategory && categoriesById.has(selectedCategory))
+          ? selectedCategory
+          : member.staffCategoryId,
+      overrides,
+    };
   const savedCategory = useMemo(() => {
     if (!catalog || !categoryId) return null;
     const existing = categoriesById.get(categoryId);
@@ -304,6 +315,17 @@ function SalonPermissions(props: Props) {
     [setEditor],
   );
 
+  const selectMemberCategory = useCallback(
+    (id: string | null) => {
+      if (!member) return;
+      setMemberDraft((current) => ({
+        ...current,
+        categoryId: id === member.staffCategoryId ? undefined : id,
+      }));
+    },
+    [member, setMemberDraft],
+  );
+
   const changeException = useCallback(
     (permission: PermissionKey, value: Exception) => {
       if (!member) return;
@@ -357,30 +379,13 @@ function SalonPermissions(props: Props) {
       <Card key={member.membershipId}>
         <Text style={styles.name}>{member.user.name}</Text>
         <Text style={styles.label}>{r.category}</Text>
-        <View style={styles.row}>
-          {[null, ...categories.map((c) => c.id)].map((id) => {
-            const on = open.categoryId === id;
-            return (
-              <Pressable
-                accessibilityLabel={categoryName(id)}
-                key={id ?? 'default'}
-                accessibilityRole="button"
-                aria-pressed={on}
-                disabled={busy}
-                accessibilityState={{ selected: on, disabled: busy }}
-                onPress={() =>
-                  setMemberDraft((current) => ({
-                    ...current,
-                    categoryId: id === member.staffCategoryId ? undefined : id,
-                  }))
-                }
-                style={[styles.chip, on && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, on && { color: '#fff' }]}>{categoryName(id)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <CategoryPicker
+          categories={categories}
+          defaultLabel={r.defaultPerms}
+          selected={open.categoryId}
+          busy={busy}
+          onSelect={selectMemberCategory}
+        />
         <Text style={[styles.label, { marginTop: 12 }]}>{r.exceptions}</Text>
         {catalog.map(({ key }) => (
           <MemberPermission
@@ -401,7 +406,7 @@ function SalonPermissions(props: Props) {
         ) : null}
         {error ? <ErrorText>{error}</ErrorText> : null}
         <View style={styles.row}>
-          <Button label={r.save} busy={busy} onPress={() => void saveMember(member)} />
+          <Button label={r.save} busy={busy} onPress={() => saveMember(member)} />
           <Button kind="link" disabled={busy} label={r.cancel} onPress={closeEditor} />
         </View>
       </Card>
@@ -464,7 +469,7 @@ function SalonPermissions(props: Props) {
         ) : null}
         {error ? <ErrorText>{error}</ErrorText> : null}
         <View style={styles.row}>
-          <Button label={r.save} busy={busy} onPress={() => void saveCategory()} />
+          <Button label={r.save} busy={busy} onPress={saveCategory} />
           <Button kind="link" disabled={busy} label={r.cancel} onPress={closeEditor} />
         </View>
       </Card>
@@ -623,6 +628,44 @@ const CategorySummary = memo(function CategorySummary({
   );
 });
 
+const CategoryPicker = memo(function CategoryPicker({
+  categories,
+  defaultLabel,
+  selected,
+  busy,
+  onSelect,
+}: {
+  categories: StaffCategoryList;
+  defaultLabel: string;
+  selected: string | null;
+  busy: boolean;
+  onSelect: (id: string | null) => void;
+}) {
+  function option(id: string | null, name: string) {
+    const on = selected === id;
+    return (
+      <Pressable
+        key={id ?? 'default'}
+        accessibilityLabel={name}
+        accessibilityRole="button"
+        aria-pressed={on}
+        disabled={busy}
+        accessibilityState={{ selected: on, disabled: busy }}
+        onPress={() => onSelect(id)}
+        style={[styles.chip, on && styles.chipOn]}
+      >
+        <Text style={[styles.chipText, on && { color: '#fff' }]}>{name}</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <View style={styles.row}>
+      {option(null, defaultLabel)}
+      {categories.map((category) => option(category.id, category.name))}
+    </View>
+  );
+});
+
 const MemberPermission = memo(function MemberPermission({
   permission,
   label,
@@ -651,7 +694,7 @@ const MemberPermission = memo(function MemberPermission({
         {label}
         <Text style={styles.small}> · {allowed ? r.allow : r.deny}</Text>
       </Text>
-      <View style={styles.row} accessibilityRole="radiogroup" aria-label={label}>
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
         {options.map(([key, text]) => {
           const on = value === key;
           return (

@@ -50,13 +50,16 @@ export function TeamScreen(props: {
   const [team, setTeam] = useState<Team | null>(null);
   const [loadError, setLoadError] = useState('');
   const reads = useRef(0);
-  const [inviteProblem, setInviteProblem] = useState<'email' | 'phone' | null>(null);
+  const [inviteProblem, setInviteProblem] = useState<'email' | 'phone' | 'alreadyMember' | null>(
+    null,
+  );
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [form, setForm] = useFormDraft<Form | null>('team.form', null);
   const [email, setEmail] = useFormDraft('team.email', '');
   const [phone, setPhone] = useFormDraft('team.phone', '');
   const [role, setRole] = useFormDraft<'staff' | 'manager'>('team.role', 'staff');
+  const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
   /** Task 330: "Uprawnienia" is open. */
@@ -95,6 +98,8 @@ export function TeamScreen(props: {
   }, [onBack, rights]);
 
   function openForm(next: Form) {
+    if (busy) return;
+    setInviteProblem(null);
     setForm(next);
     setEmail('');
     setPhone('');
@@ -104,7 +109,7 @@ export function TeamScreen(props: {
   }
 
   async function send() {
-    if (!form) return;
+    if (!form || writing.current) return;
     const checked = inviteBody(
       { email, phone },
       {
@@ -115,8 +120,11 @@ export function TeamScreen(props: {
         locale: props.locale,
       },
     );
-    setInviteProblem(null);
-    if (!checked.ok) return setInviteProblem(checked.problem);
+    if (!checked.ok) {
+      setError('');
+      return setInviteProblem(checked.problem);
+    }
+    writing.current = true;
     setBusy(true);
     try {
       await api.invite(salon.orgId, checked.body);
@@ -126,13 +134,19 @@ export function TeamScreen(props: {
       await load();
     } catch (e) {
       const kind = inviteError(e);
-      setError(kind === 'other' ? errorText(e, t) : z.problem[kind]);
+      setInviteProblem(kind === 'alreadyMember' ? kind : null);
+      setError(
+        kind === 'alreadyMember' ? '' : kind === 'other' ? errorText(e, t) : z.problem[kind],
+      );
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
 
   async function act(run: () => Promise<void>, done: string) {
+    if (writing.current) return;
+    writing.current = true;
     setBusy(true);
     try {
       await run();
@@ -142,6 +156,7 @@ export function TeamScreen(props: {
     } catch (e) {
       setError(errorText(e, t));
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
@@ -229,12 +244,18 @@ export function TeamScreen(props: {
             {form.name ? fill(z.inviteFor, { name: form.name }) : z.inviteTitle}
           </Text>
           <FormField
-            error={inviteProblem === 'email' ? z.problem.email : undefined}
+            error={
+              inviteProblem && inviteProblem !== 'phone' ? z.problem[inviteProblem] : undefined
+            }
             accessibilityLabel={z.email}
             placeholder={z.email}
             placeholderTextColor={colors.placeholder}
             value={email}
-            onChangeText={setEmail}
+            editable={!busy}
+            onChangeText={(value) => {
+              setEmail(value);
+              if (inviteProblem !== 'phone') setInviteProblem(null);
+            }}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
@@ -246,7 +267,11 @@ export function TeamScreen(props: {
             placeholder={`${z.phone} (+${dialForTimeZone(props.timeZone)})`}
             placeholderTextColor={colors.placeholder}
             value={phone}
-            onChangeText={setPhone}
+            editable={!busy}
+            onChangeText={(value) => {
+              setPhone(value);
+              if (inviteProblem === 'phone') setInviteProblem(null);
+            }}
             keyboardType="phone-pad"
             style={styles.input}
           />
@@ -259,7 +284,8 @@ export function TeamScreen(props: {
                   key={r}
                   accessibilityRole="button"
                   aria-pressed={role === r}
-                  accessibilityState={{ selected: role === r }}
+                  disabled={busy}
+                  accessibilityState={{ selected: role === r, disabled: busy }}
                   onPress={() => setRole(r)}
                   style={[styles.chip, role === r && styles.chipOn]}
                 >
@@ -273,7 +299,12 @@ export function TeamScreen(props: {
           <Text style={styles.muted}>{z.hint}</Text>
           <View style={styles.row}>
             <Button label={z.send} busy={busy} onPress={send} />
-            <Button kind="secondary" label={z.cancel} onPress={() => setForm(null)} />
+            <Button
+              kind="secondary"
+              label={z.cancel}
+              disabled={busy}
+              onPress={() => setForm(null)}
+            />
           </View>
         </Card>
       ) : roles.length > 0 ? (
@@ -314,6 +345,7 @@ export function TeamScreen(props: {
                       </Text>
                       <Button
                         kind="link"
+                        disabled={busy}
                         label={z.cancelInvitation}
                         a11yLabel={`${z.cancelInvitation}: ${row.staff.displayName}`}
                         onPress={() =>
@@ -330,6 +362,7 @@ export function TeamScreen(props: {
                       {roles.includes('staff') ? (
                         <Button
                           kind="link"
+                          disabled={busy}
                           label={z.invite}
                           a11yLabel={`${z.invite}: ${row.staff.displayName}`}
                           onPress={() =>
@@ -344,22 +377,24 @@ export function TeamScreen(props: {
             </Card>
           ) : null}
 
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {z.managers}
-          </Text>
           {team.managers.length > 0 ? (
-            <Card>
-              {team.managers.map((m, index) => (
-                <View
-                  key={m.membershipId}
-                  style={[styles.tableRow, index > 0 && styles.tableDivider]}
-                >
-                  <Text style={styles.name}>{m.user.name}</Text>
-                  <Text style={styles.muted}>{`${roleName(m.role)} · ${m.user.email}`}</Text>
-                  {removeButtons(m, m.user.name)}
-                </View>
-              ))}
-            </Card>
+            <>
+              <Text role="heading" aria-level={2} style={styles.section}>
+                {z.managers}
+              </Text>
+              <Card>
+                {team.managers.map((m, index) => (
+                  <View
+                    key={m.membershipId}
+                    style={[styles.tableRow, index > 0 && styles.tableDivider]}
+                  >
+                    <Text style={styles.name}>{m.user.name}</Text>
+                    <Text style={styles.muted}>{`${roleName(m.role)} · ${m.user.email}`}</Text>
+                    {removeButtons(m, m.user.name)}
+                  </View>
+                ))}
+              </Card>
+            </>
           ) : null}
 
           {team.invitations.length > 0 ? (
@@ -376,6 +411,7 @@ export function TeamScreen(props: {
                     </Text>
                     <Button
                       kind="link"
+                      disabled={busy}
                       label={z.cancelInvitation}
                       a11yLabel={`${z.cancelInvitation}: ${i.email}`}
                       onPress={() =>

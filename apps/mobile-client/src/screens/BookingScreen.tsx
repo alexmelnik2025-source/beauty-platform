@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   addDays,
@@ -46,6 +46,7 @@ import {
   type FormFailure,
   type WishField,
 } from '../errors';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { tokenStore } from '../storage';
 import { paymentNoticeAmount } from '../paymentNotice';
 import {
@@ -145,11 +146,13 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
       fetch(url, { ...init, signal: controller.signal }),
     );
     const load = async (range: string[]) => {
-      const { slots } = await reader.availability(slug, {
-        ...query,
-        from: range[0]!,
-        to: range[range.length - 1]!,
-      });
+      const { slots } = await withNetworkTimeout(
+        reader.availability(slug, {
+          ...query,
+          from: range[0]!,
+          to: range[range.length - 1]!,
+        }),
+      );
       if (controller.signal.aborted) return;
       const grouped = new Map(slotsByDay(slots).map((day) => [day.date, day.slots]));
       const loadedAt = Date.now();
@@ -168,7 +171,10 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
         await load(dates.slice(first, i));
       }
     }
-    void loadMissing().catch(publish);
+    void loadMissing().catch((error: unknown) => {
+      publish(error);
+      controller.abort();
+    });
     return () => controller.abort();
   }, [slug, query, preferredDay, cache, dates]);
 
@@ -251,10 +257,10 @@ export function BookingScreen(props: {
   );
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  function setSubmitting(value: boolean) {
+  const setSubmitting = useCallback((value: boolean) => {
     submitting.current = value;
     setBusy(value);
-  }
+  }, []);
   const holdRef = useRef<Hold | null>(null);
   holdRef.current = hold;
   const doneRef = useRef(false);
@@ -331,12 +337,14 @@ export function BookingScreen(props: {
   }, [b.HOLD_EXPIRED, setError, reloadSlots]);
 
   // Leaving the booking gives the held time back to the salon.
-  useEffect(
-    () => () => {
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       if (holdRef.current && !doneRef.current) void api.releaseHold(holdRef.current);
-    },
-    [api],
-  );
+    };
+  }, [api]);
 
   const goBack = useCallback(() => {
     if (submitting.current) return;
@@ -403,34 +411,53 @@ export function BookingScreen(props: {
     setStaffId(id);
   }
 
-  async function pickTime(slot: Slot, key = newRequestKey()) {
-    if (submitting.current) return;
-    setSubmitting(true);
-    setHoldingSlot(slot);
-    setError('');
-    try {
-      const created = await api.hold(
-        salon.slug,
-        {
-          serviceId,
-          ...(staffId ? { staffId } : rowStaff.length > 1 ? { staffIds: rowStaff } : {}),
-          start: slot.start,
-          ...(hold ? { releaseHoldToken: hold.holdToken } : {}),
-        },
-        key,
-      );
-      setPayNotice(null);
-      reloadSlots();
-      setHold(created);
-      setStep('details');
-    } catch (e) {
-      fail(e, () => void pickTime(slot, key));
-      if (afterBookingError(e) === 'reloadTimes') reloadSlots();
-    } finally {
-      setHoldingSlot(null);
-      setSubmitting(false);
-    }
-  }
+  const pickTime = useCallback(
+    async function pickTime(slot: Slot, key = newRequestKey()) {
+      if (submitting.current) return;
+      setSubmitting(true);
+      setHoldingSlot(slot);
+      setError('');
+      try {
+        const created = await api.hold(
+          salon.slug,
+          {
+            serviceId,
+            ...(staffId ? { staffId } : rowStaff.length > 1 ? { staffIds: rowStaff } : {}),
+            start: slot.start,
+            ...(hold ? { releaseHoldToken: hold.holdToken } : {}),
+          },
+          key,
+        );
+        if (!mounted.current) {
+          void api.releaseHold(created);
+          return;
+        }
+        holdRef.current = created;
+        setPayNotice(null);
+        reloadSlots();
+        setHold(created);
+        setStep('details');
+      } catch (e) {
+        fail(e, () => void pickTime(slot, key));
+        if (afterBookingError(e) === 'reloadTimes') reloadSlots();
+      } finally {
+        setHoldingSlot(null);
+        setSubmitting(false);
+      }
+    },
+    [
+      api,
+      salon.slug,
+      serviceId,
+      staffId,
+      rowStaff,
+      hold,
+      reloadSlots,
+      setError,
+      setSubmitting,
+      fail,
+    ],
+  );
 
   function backToTimes(e: unknown) {
     reloadSlots();
@@ -580,8 +607,14 @@ export function BookingScreen(props: {
   const stepNames = [b.stepService, b.stepStaff, b.stepTime, b.stepDetails];
   const stepIndex = { service: 0, staff: 1, time: 2, details: 3, code: 3, done: 4 }[step];
   const complete = !!result && result.days.size === dates.length;
-  const freeDates = dates.filter((date) => result?.days.get(date)?.slots.length);
-  const visibleDates = complete ? freeDates : dates;
+  const freeDates = useMemo(
+    () => dates.filter((date) => result?.days.get(date)?.slots.length),
+    [dates, result],
+  );
+  // A day picked during loading stays selected even when the completed range has no times on it.
+  const visibleDates = complete
+    ? dates.filter((date) => date === selectedDay || result.days.get(date)?.slots.length)
+    : dates;
   const day = visibleDates.includes(selectedDay) ? selectedDay : visibleDates[0];
   const daySlots = day ? result?.days.get(day)?.slots : undefined;
 
@@ -656,7 +689,7 @@ export function BookingScreen(props: {
 
       <FormFeedback
         failure={
-          step === 'time' && result?.error
+          (step === 'staff' || step === 'time') && result?.error
             ? formFailure(result.error, t, reloadSlots, bookingErrorText(result.error, t))
             : failure
         }
@@ -893,43 +926,16 @@ export function BookingScreen(props: {
                   {fill(b.holdingTime, { time: holdingSlot.time })}
                 </Text>
               ) : null}
-              {dayParts(daySlots ?? []).map((p) => (
-                <View key={p.part} style={{ gap: 6 }}>
-                  <Text style={styles.muted}>{b[p.part]}</Text>
-                  <View style={styles.times}>
-                    {p.slots.map((slot) => {
-                      const select = () => void pickTime(slot);
-                      if (!slot.discountPercent) {
-                        return (
-                          <Chip
-                            key={slot.start}
-                            label={slot.time}
-                            pressed={holdingSlot?.start === slot.start}
-                            disabled={busy}
-                            onPress={select}
-                          />
-                        );
-                      }
-                      const prices = new Set(slot.staffIds.map((id) => slotPrices.get(id)));
-                      const listPrice =
-                        prices.size === 1 ? prices.values().next().value : undefined;
-                      return (
-                        <DiscountedTime
-                          key={slot.start}
-                          time={slot.time}
-                          percent={slot.discountPercent}
-                          disabled={busy}
-                          labels={t.visit}
-                          listPrice={
-                            listPrice ? formatPrice(listPrice, salon.currency, locale) : undefined
-                          }
-                          onPress={select}
-                        />
-                      );
-                    })}
-                  </View>
-                </View>
-              ))}
+              <SlotList
+                slots={daySlots}
+                slotPrices={slotPrices}
+                locale={locale}
+                currency={salon.currency}
+                t={t}
+                busy={busy}
+                holdingSlot={holdingSlot}
+                pickTime={pickTime}
+              />
             </>
           )}
           {complete && serviceId ? (
@@ -982,6 +988,7 @@ export function BookingScreen(props: {
             key={hold.holdId}
             expiresAt={hold.expiresAt}
             label={b.heldFor}
+            busy={busy}
             onExpire={expireHold}
           />
           <View style={{ flexDirection: 'row', marginLeft: -8 }}>
@@ -1067,7 +1074,8 @@ export function BookingScreen(props: {
           <Check
             label={b.acceptTerms}
             checked={form.acceptTerms}
-            error={invalidContact === 'terms'}
+            error={invalidContact === 'terms' ? b.termsNeeded : undefined}
+            disabled={busy}
             onChange={(acceptTerms) => {
               if (busy) return;
               setFailure(null);
@@ -1075,7 +1083,6 @@ export function BookingScreen(props: {
               setForm({ ...form, acceptTerms });
             }}
           />
-          {invalidContact === 'terms' ? <ErrorText>! {b.termsNeeded}</ErrorText> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
             <Button
               kind="link"
@@ -1091,6 +1098,7 @@ export function BookingScreen(props: {
           <Check
             label={b.marketing}
             checked={form.marketingConsent}
+            disabled={busy}
             onChange={(marketingConsent) => {
               if (busy) return;
               setFailure(null);
@@ -1290,13 +1298,75 @@ export function BookingScreen(props: {
   );
 }
 
+const SlotList = memo(function SlotList({
+  slots,
+  slotPrices,
+  locale,
+  currency,
+  t,
+  busy,
+  holdingSlot,
+  pickTime,
+}: {
+  slots?: Slot[];
+  slotPrices: Map<string, number>;
+  locale: Locale;
+  currency: string;
+  t: Dictionary;
+  busy: boolean;
+  holdingSlot: Slot | null;
+  pickTime: (slot: Slot) => void;
+}) {
+  const parts = useMemo(() => dayParts(slots ?? []), [slots]);
+  return (
+    <>
+      {parts.map((p) => (
+        <View key={p.part} style={{ gap: 6 }}>
+          <Text style={styles.muted}>{t.book[p.part]}</Text>
+          <View style={styles.times}>
+            {p.slots.map((slot) => {
+              const select = () => void pickTime(slot);
+              if (!slot.discountPercent) {
+                return (
+                  <Chip
+                    key={slot.start}
+                    label={slot.time}
+                    pressed={holdingSlot?.start === slot.start}
+                    disabled={busy}
+                    onPress={select}
+                  />
+                );
+              }
+              const prices = new Set(slot.staffIds.map((id) => slotPrices.get(id)));
+              const listPrice = prices.size === 1 ? prices.values().next().value : undefined;
+              return (
+                <DiscountedTime
+                  key={slot.start}
+                  time={slot.time}
+                  percent={slot.discountPercent}
+                  disabled={busy}
+                  labels={t.visit}
+                  listPrice={listPrice ? formatPrice(listPrice, currency, locale) : undefined}
+                  onPress={select}
+                />
+              );
+            })}
+          </View>
+        </View>
+      ))}
+    </>
+  );
+});
+
 function HoldCountdown({
   expiresAt,
   label,
+  busy,
   onExpire,
 }: {
   expiresAt: string;
   label: string;
+  busy: boolean;
   onExpire: () => void;
 }) {
   const [time, setTime] = useState(() => countdown(expiresAt));
@@ -1304,18 +1374,15 @@ function HoldCountdown({
     const timer = setInterval(() => {
       if (Date.parse(expiresAt) <= Date.now()) {
         clearInterval(timer);
-        onExpire();
+        setTime('0:00');
+        if (!busy) onExpire();
       } else {
         setTime(countdown(expiresAt));
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [expiresAt, onExpire]);
-  return (
-    <Text style={styles.muted} aria-live="polite">
-      {fill(label, { time })}
-    </Text>
-  );
+  }, [expiresAt, busy, onExpire]);
+  return <Text style={styles.muted}>{fill(label, { time })}</Text>;
 }
 
 function Choice(props: {
@@ -1362,29 +1429,36 @@ function Field(props: { label: string; hint?: string; children: ReactNode }) {
 function Check(props: {
   label: string;
   checked: boolean;
-  error?: boolean;
+  error?: string;
+  disabled: boolean;
   onChange: (v: boolean) => void;
 }) {
   return (
-    <Pressable
-      role="checkbox"
-      aria-checked={props.checked}
-      aria-invalid={props.error}
-      accessibilityLabel={props.label}
-      onPress={() => props.onChange(!props.checked)}
-      style={styles.check}
-    >
-      <View
-        style={[
-          styles.box,
-          props.checked && styles.boxOn,
-          props.error && { borderColor: colors.danger },
-        ]}
+    <>
+      <Pressable
+        role="checkbox"
+        aria-checked={props.checked}
+        aria-invalid={Boolean(props.error)}
+        aria-describedby={props.error ? 'booking-terms-error' : undefined}
+        accessibilityHint={props.error}
+        disabled={props.disabled}
+        accessibilityLabel={props.label}
+        onPress={() => props.onChange(!props.checked)}
+        style={styles.check}
       >
-        {props.checked ? <Text style={styles.boxMark}>✓</Text> : null}
-      </View>
-      <Text style={[styles.text, { flex: 1 }]}>{props.label}</Text>
-    </Pressable>
+        <View
+          style={[
+            styles.box,
+            props.checked && styles.boxOn,
+            props.error && { borderColor: colors.danger },
+          ]}
+        >
+          {props.checked ? <Text style={styles.boxMark}>✓</Text> : null}
+        </View>
+        <Text style={[styles.text, { flex: 1 }]}>{props.label}</Text>
+      </Pressable>
+      {props.error ? <ErrorText nativeID="booking-terms-error">! {props.error}</ErrorText> : null}
+    </>
   );
 }
 

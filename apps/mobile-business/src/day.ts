@@ -2,14 +2,33 @@ import type { AppointmentDetail, Calendar, StaffList, TimeOff, WorkingHours } fr
 
 /** Dates of the day calendar: always the salon's local date, YYYY-MM-DD. */
 
+/** A stale salon time zone can be unknown to the device's Intl database. */
+export function salonFormatter(
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+  locale = 'en-GB',
+) {
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone });
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
 /** Today in the salon's time zone (not the phone's). */
 export function todayIn(timeZone: string, now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
+  const format = salonFormatter(
     timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+    {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    },
+    'en-CA',
+  );
+  // Navigation still needs a valid date when the local clock is unavailable.
+  return format?.format(now) ?? now.toISOString().slice(0, 10);
 }
 
 export function addDays(date: string, days: number): string {
@@ -52,14 +71,8 @@ export function calendarDate(date: string, locale: DayLocale): string {
 
 /** HH:MM of a moment in the salon's time zone. */
 export function timeIn(iso: string, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(iso));
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
-  return `${part('hour')}:${part('minute')}`;
+  const format = salonFormatter(timeZone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return format?.format(new Date(iso)) ?? '—';
 }
 
 export type DayVisit = {
@@ -69,7 +82,7 @@ export type DayVisit = {
   status: Calendar['appointments'][number]['status'];
   service: string;
   staff: string;
-  staffId: string;
+  staffId: string | null;
   customer: string | null;
   phone: string | null;
   /** Task 161b: booked by a client the cancellation guard marks; the salon has to accept it. */
@@ -83,23 +96,37 @@ export type DayVisit = {
  * expired holds and cancelled visits are not shown — the list is what will happen.
  */
 export function visitsOfDay(calendar: Calendar, date: string): DayVisit[] {
-  const tz = calendar.location.timezone;
+  const clock = salonFormatter(calendar.location.timezone, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const zone = salonFormatter(calendar.location.timezone, { timeZoneName: 'shortOffset' });
+  const offset = (instant: Date) =>
+    zone?.formatToParts(instant).find((p) => p.type === 'timeZoneName')?.value;
   return calendar.appointments
     .filter((a) => a.date === date && !['held', 'expired', 'cancelled'].includes(a.status))
-    .sort((a, b) => a.start.localeCompare(b.start))
-    .map((a) => ({
-      id: a.id,
-      start: a.time,
-      end: timeIn(a.end, tz),
-      status: a.status,
-      service: a.service.name,
-      staff: a.staff.displayName,
-      staffId: a.staff.id,
-      customer: a.customer?.name ?? null,
-      phone: a.customer?.phone ?? null,
-      waiting: a.awaitingApproval === true,
-      birthday: a.customer?.birthdayToday === true,
-    }));
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+    .map((a) => {
+      const end = new Date(a.end);
+      const endTime = clock?.format(end) ?? '—';
+      const startZone = offset(new Date(a.start));
+      const endZone = offset(end);
+      const changesOffset = startZone !== endZone;
+      return {
+        id: a.id,
+        start: changesOffset ? `${a.time} ${startZone}` : a.time,
+        end: changesOffset ? `${endTime} ${endZone}` : endTime,
+        status: a.status,
+        service: a.service.name,
+        staff: a.staff?.displayName ?? '—',
+        staffId: a.staff?.id ?? null,
+        customer: a.customer?.name ?? null,
+        phone: a.customer?.phone ?? null,
+        waiting: a.awaitingApproval === true,
+        birthday: a.customer?.birthdayToday === true,
+      };
+    });
 }
 
 /** Who works that day and when, e.g. "Kasia 08:00–21:00". Days off are left out. */

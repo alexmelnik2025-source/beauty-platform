@@ -66,6 +66,7 @@ export function LoyaltyScreen(props: {
     import('../rewardEdit').RewardFullProblem | null
   >(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [askOff, setAskOff] = useState(false);
@@ -109,9 +110,9 @@ export function LoyaltyScreen(props: {
       setOperations(ops);
       setServiceNames(new Map(list.map((s) => [s.id, s.name])));
       setServices(list.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name })));
-      setError('');
+      setLoadError('');
     } catch (e) {
-      setError(errorText(e, t));
+      setLoadError(errorText(e, t));
     } finally {
       setLoading(false);
     }
@@ -209,6 +210,7 @@ export function LoyaltyScreen(props: {
             rewardUpdate(savedReward, checked.reward),
           )
         : await api.addLoyaltyReward(salon.orgId, checked.reward);
+      setRewards((current) => sortedRewards([...current.filter((r) => r.id !== saved.id), saved]));
       setRewardDraft((current) => {
         if (current === rewardDraft) return null;
         // Further edits to a just-created reward must update it on the next save.
@@ -219,7 +221,6 @@ export function LoyaltyScreen(props: {
       });
       setInfo(savedReward ? l.updated : l.added);
       setError('');
-      await load();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setInfo('');
@@ -241,7 +242,7 @@ export function LoyaltyScreen(props: {
     setRemoveId(null);
     return run(async () => {
       await api.removeLoyaltyReward(salon.orgId, id);
-      await load();
+      setRewards((current) => current.filter((reward) => reward.id !== id));
     }, l.removed);
   }
 
@@ -330,7 +331,7 @@ export function LoyaltyScreen(props: {
                 key={s.id}
                 label={s.name}
                 a11yLabel={fill(l.onlyOne, { service: s.name })}
-                on={form.serviceIds.includes(s.id)}
+                on={serviceIds.has(s.id)}
                 onPress={() =>
                   setRewardDraft(
                     (draft) =>
@@ -350,7 +351,7 @@ export function LoyaltyScreen(props: {
       ) : null}
       <View style={styles.row}>
         <Button label={l.save} busy={busy} onPress={saveReward} />
-        <Button kind="secondary" label={l.cancel} onPress={closeForm} />
+        <Button kind="secondary" disabled={busy} label={l.cancel} onPress={closeForm} />
       </View>
     </Card>
   ) : null;
@@ -369,10 +370,15 @@ export function LoyaltyScreen(props: {
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
 
-      {program === null ? (
-        error ? (
+      {loadError ? (
+        <>
+          <ErrorText>{loadError}</ErrorText>
           <Button kind="secondary" label={t.day.refresh} busy={loading} onPress={load} />
-        ) : (
+        </>
+      ) : null}
+
+      {program === null ? (
+        loadError ? null : (
           <Text style={styles.muted}>{t.loading}</Text>
         )
       ) : (
@@ -483,7 +489,12 @@ export function LoyaltyScreen(props: {
               </View>
               <View style={styles.row}>
                 <Button label={l.rulesSave} busy={busy} onPress={saveRules} />
-                <Button kind="secondary" label={l.cancel} onPress={() => setRuleChanges(null)} />
+                <Button
+                  kind="secondary"
+                  disabled={busy}
+                  label={l.cancel}
+                  onPress={() => setRuleChanges(null)}
+                />
               </View>
             </Card>
           ) : (

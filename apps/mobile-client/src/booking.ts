@@ -30,11 +30,11 @@ export function checkContact(
   dial = '48',
 ): { ok: true; contact: BookingContact } | { ok: false; problem: ContactProblem } {
   const name = form.name.trim().replace(/\s+/g, ' ');
-  if (name.length < 2) return { ok: false, problem: 'name' };
+  if (name.length < 2 || name.length > 100) return { ok: false, problem: 'name' };
   const phone = normalizePhone(form.phone, dial);
-  if (!/^\+\d{8,15}$/.test(phone)) return { ok: false, problem: 'phone' };
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return { ok: false, problem: 'phone' };
   const email = parseEmail(form.email);
-  if (!email) return { ok: false, problem: 'email' };
+  if (!email || email.length > 254) return { ok: false, problem: 'email' };
   if (!form.acceptTerms) return { ok: false, problem: 'terms' };
   return {
     ok: true,

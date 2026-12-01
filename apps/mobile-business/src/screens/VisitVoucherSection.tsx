@@ -41,7 +41,10 @@ function VoucherPayments(props: Props) {
   const v = t.vouchers;
   const [payments, setPayments] = useState<VisitVoucherPayments | null>(null);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useFormDraft(`visitVoucher.${appointmentId}.payment`, emptyDraft);
+  const [draft, setDraft, clearSubmittedDraft] = useFormDraft(
+    `visitVoucher.${appointmentId}.payment`,
+    emptyDraft,
+  );
   const remainingAmount = visitVoucherAmount(props.toPayGrosze, payments?.totalGrosze ?? 0);
   const amount =
     draft.amount ?? (props.locale === 'en' ? remainingAmount.replace(',', '.') : remainingAmount);
@@ -121,7 +124,7 @@ function VoucherPayments(props: Props) {
           )
           .then((result) => {
             voucherCache.clear(salon);
-            setDraft(emptyDraft);
+            clearSubmittedDraft();
             return result;
           }),
       );
@@ -233,7 +236,7 @@ function VoucherPayments(props: Props) {
             </View>
           ) : null}
           <View style={styles.row}>
-            <Button label={v.pay} busy={busy} onPress={() => void pay()} />
+            <Button label={v.pay} busy={busy} onPress={pay} />
             <Button
               kind="link"
               label={t.clients.cancel}

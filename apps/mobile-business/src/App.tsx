@@ -1,4 +1,4 @@
-import { FormDrafts } from './formDrafts';
+import { createDraftStore, FormDrafts } from './formDrafts';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
@@ -14,13 +14,15 @@ import { SignInScreen } from './screens/SignInScreen';
 import { tokenStore } from './storage';
 import { Button, colors, ErrorText } from './ui';
 
+type Salon = SalonChoice & { timeZone: string; drafts: ReturnType<typeof createDraftStore> };
+
 type Stage =
   | { kind: 'loading' }
-  | { kind: 'failed'; message: string }
+  | { kind: 'failed'; error: unknown }
   | { kind: 'signIn' }
-  | { kind: 'salons'; choices: SalonChoice[] }
-  | { kind: 'newSalon' }
-  | { kind: 'day'; choices: SalonChoice[]; salon: SalonChoice; timeZone: string };
+  | { kind: 'salons'; choices: Salon[] }
+  | { kind: 'newSalon'; choices: Salon[] }
+  | { kind: 'day'; choices: Salon[]; salon: Salon };
 
 const deviceLocale = pickLocale(Intl.DateTimeFormat().resolvedOptions().locale);
 const deviceName = `Business app (${Platform.OS})`;
@@ -31,64 +33,53 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>(deviceLocale);
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [pendingOrganization, setPendingOrganization] = useState<PendingOrganization | null>(null);
-  const [timeZones, setTimeZones] = useState<Record<string, string>>({});
+  const starting = useRef<Promise<void> | null>(null);
   const t = DICTIONARIES[locale];
 
   useEffect(() => {
     if (typeof document !== 'undefined') document.documentElement.lang = locale;
   }, [locale]);
-  // Read by the loaders below, so that switching the language does not reload the app.
-  const localeRef = useRef(locale);
-  localeRef.current = locale;
+  const start = useCallback(() => {
+    if (starting.current) return starting.current;
 
-  /** After sign-in: every salon (location) of every organization the person belongs to. */
-  const openSalons = useCallback(async () => {
-    setStage({ kind: 'loading' });
-    try {
-      const me = await api.me();
-      const choices: SalonChoice[] = [];
-      const zones: Record<string, string> = {};
-      for (const org of me.organizations) {
-        for (const location of await api.locations(org.id)) {
-          zones[location.id] = location.timezone;
-          choices.push({
-            orgId: org.id,
-            orgName: org.name,
-            role: org.role,
-            locationId: location.id,
-            locationName: location.name,
-            city: location.city,
-            currency: location.currency,
-          });
+    async function load() {
+      let restoring = true;
+      setStage((current) => (current.kind === 'loading' ? current : { kind: 'loading' }));
+      try {
+        if (!api.signedIn && !(await api.restore())) {
+          setStage({ kind: 'signIn' });
+          return;
         }
+        restoring = false;
+        const me = await api.me();
+        const choices: Salon[] = [];
+        for (const org of me.organizations) {
+          for (const location of await api.locations(org.id)) {
+            choices.push({
+              orgId: org.id,
+              orgName: org.name,
+              role: org.role,
+              locationId: location.id,
+              locationName: location.name,
+              city: location.city,
+              currency: location.currency,
+              timeZone: location.timezone ?? 'Europe/Warsaw',
+              drafts: createDraftStore(),
+            });
+          }
+        }
+        const only = choices.length === 1 ? choices[0] : undefined;
+        setStage(only ? { kind: 'day', choices, salon: only } : { kind: 'salons', choices });
+      } catch (error) {
+        setStage(!restoring && !api.signedIn ? { kind: 'signIn' } : { kind: 'failed', error });
       }
-      setTimeZones(zones);
-      const only = choices.length === 1 ? choices[0] : undefined;
-      setStage(
-        only
-          ? {
-              kind: 'day',
-              choices,
-              salon: only,
-              timeZone: zones[only.locationId] ?? 'Europe/Warsaw',
-            }
-          : { kind: 'salons', choices },
-      );
-    } catch (e) {
-      if (!api.signedIn) setStage({ kind: 'signIn' });
-      else setStage({ kind: 'failed', message: errorText(e, DICTIONARIES[localeRef.current]) });
     }
-  }, [api]);
 
-  const start = useCallback(async () => {
-    setStage({ kind: 'loading' });
-    try {
-      if (await api.restore()) await openSalons();
-      else setStage({ kind: 'signIn' });
-    } catch (e) {
-      setStage({ kind: 'failed', message: errorText(e, DICTIONARIES[localeRef.current]) });
-    }
-  }, [api, openSalons]);
+    starting.current = load().finally(() => {
+      starting.current = null;
+    });
+    return starting.current;
+  }, [api]);
 
   useEffect(() => {
     void start();
@@ -102,7 +93,7 @@ export default function App() {
 
   function openFreshSalonList() {
     setPendingOrganization(null);
-    return openSalons();
+    return start();
   }
 
   return (
@@ -111,10 +102,15 @@ export default function App() {
         <StatusBar style="dark" />
         <View style={styles.content}>
           {stage.kind === 'loading' ? (
-            <ActivityIndicator style={{ marginTop: 80 }} color={colors.ink} />
+            <ActivityIndicator
+              style={{ marginTop: 80 }}
+              color={colors.ink}
+              accessibilityLabel={t.loading}
+              accessibilityState={{ busy: true }}
+            />
           ) : stage.kind === 'failed' ? (
             <View style={{ padding: 24, gap: 16 }}>
-              <ErrorText>{stage.message}</ErrorText>
+              <ErrorText>{errorText(stage.error, t)}</ErrorText>
               <Button label={t.day.refresh} onPress={start} />
             </View>
           ) : stage.kind === 'signIn' ? (
@@ -130,15 +126,11 @@ export default function App() {
               t={t}
               choices={stage.choices}
               onSignOut={signOut}
-              onCreate={() => setStage({ kind: 'newSalon' })}
-              onChoose={(salon) =>
-                setStage({
-                  kind: 'day',
-                  choices: stage.choices,
-                  salon,
-                  timeZone: timeZones[salon.locationId] ?? 'Europe/Warsaw',
-                })
-              }
+              onCreate={() => setStage({ kind: 'newSalon', choices: stage.choices })}
+              onChoose={(choice) => {
+                const salon = stage.choices.find((item) => item === choice);
+                if (salon) setStage({ kind: 'day', choices: stage.choices, salon });
+              }}
             />
           ) : stage.kind === 'newSalon' ? (
             <NewSalonScreen
@@ -148,16 +140,16 @@ export default function App() {
               organization={pendingOrganization}
               onOrganizationCreated={setPendingOrganization}
               onCreated={openFreshSalonList}
-              onBack={openSalons}
+              onBack={() => setStage({ kind: 'salons', choices: stage.choices })}
             />
           ) : (
-            <FormDrafts key={stage.salon.locationId}>
+            <FormDrafts store={stage.salon.drafts}>
               <DayScreen
                 api={api}
                 t={t}
                 locale={locale}
                 salon={stage.salon}
-                timeZone={stage.timeZone}
+                timeZone={stage.salon.timeZone}
                 canChangeSalon={stage.choices.length > 1}
                 onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
                 onSignOut={signOut}

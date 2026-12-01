@@ -235,7 +235,7 @@ export function NewSalonScreen(props: {
         {field('city', t.salon.city, { maxLength: 100 })}
         {field('postalCode', t.salon.postalCode, {
           maxLength: 12,
-          numeric: true,
+          numeric: poland,
           placeholder: poland ? '00-000' : undefined,
         })}
       </Card>

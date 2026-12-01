@@ -22,7 +22,7 @@ export const colors = {
   muted: '#666666',
   line: '#e2e2e2',
   accent: '#111111',
-  placeholder: '#9a9a9a',
+  placeholder: '#696969',
   soft: '#ececec',
   danger: '#b3261e',
 };
@@ -82,7 +82,7 @@ export function Button(props: {
       }}
       aria-busy={props.busy}
       aria-expanded={props.expanded}
-      aria-selected={props.selected}
+      aria-pressed={props.selected}
       disabled={props.disabled || props.busy}
       onPress={handlePress}
       style={({ pressed }) => [
@@ -98,7 +98,7 @@ export function Button(props: {
         style={[
           styles.buttonText,
           props.compact && styles.compactText,
-          kind !== 'primary' && { color: colors.ink },
+          (kind !== 'primary' || props.selected) && { color: colors.ink },
           props.busy && { opacity: 0 },
         ]}
       >
@@ -107,7 +107,7 @@ export function Button(props: {
       {props.busy && (
         <ActivityIndicator
           style={StyleSheet.absoluteFill}
-          color={kind === 'primary' ? '#fff' : colors.ink}
+          color={kind === 'primary' && !props.selected ? '#fff' : colors.ink}
         />
       )}
     </Pressable>
@@ -122,9 +122,9 @@ export function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
+export function ErrorText({ children, nativeID }: { children: ReactNode; nativeID?: string }) {
   return (
-    <Text role="alert" style={styles.error}>
+    <Text role="alert" nativeID={nativeID} style={styles.error}>
       {children}
     </Text>
   );

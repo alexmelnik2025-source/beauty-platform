@@ -31,10 +31,7 @@ export function TiersSection(props: {
     period?: string;
     rows: RuleRowChanges<TierRow>;
   } | null>('loyaltyTiers.form', null);
-  const [invalid, setInvalid] = useState<Extract<
-    ReturnType<typeof tiersToSave>,
-    { ok: false }
-  > | null>(null);
+  const [showProblems, setShowProblems] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
@@ -66,11 +63,6 @@ export function TiersSection(props: {
     ) : null;
   }
   const money = (grosze: number) => formatPrice(grosze, salon.currency, props.locale);
-
-  const errorAt = (problem: NonNullable<typeof invalid>['problem'], row?: number) =>
-    invalid?.problem === problem && invalid.row === row
-      ? fill(l.tiersProblem[problem], { n: String((row ?? 0) + 1) })
-      : undefined;
 
   const message = note ? (
     note.bad ? (
@@ -127,16 +119,25 @@ export function TiersSection(props: {
     (rows) => setDraft({ ...draft, rows }),
   );
 
-  const { session } = draft;
-
-  async function save() {
-    const checked = tiersToSave(
+  const validate = () =>
+    tiersToSave(
       basis,
       period,
       editor.rows.map(({ value }) => value),
     );
-    setInvalid(null);
-    if (!checked.ok) return setInvalid(checked);
+  const checked = showProblems ? validate() : null;
+  const invalid = checked && !checked.ok ? checked : null;
+  const errorAt = (problem: NonNullable<typeof invalid>['problem'], row?: number) =>
+    invalid?.problem === problem && invalid.row === row
+      ? fill(l.tiersProblem[problem], { n: String((row ?? 0) + 1) })
+      : undefined;
+
+  const { session } = draft;
+
+  async function save() {
+    const checked = validate();
+    setShowProblems(!checked.ok);
+    if (!checked.ok) return;
     setBusy(true);
     try {
       setData(await api.saveLoyaltyTiers(salon.orgId, checked.save));
@@ -153,11 +154,13 @@ export function TiersSection(props: {
     <Card>
       <View style={styles.row}>
         <Chip
+          disabled={busy}
           label={l.tierBasisVisits}
           on={basis === 'visits'}
           onPress={() => setDraft({ ...draft, basis: 'visits' })}
         />
         <Chip
+          disabled={busy}
           label={l.tierBasisSpend}
           on={basis === 'spend'}
           onPress={() => setDraft({ ...draft, basis: 'spend' })}
@@ -165,6 +168,7 @@ export function TiersSection(props: {
       </View>
       <Text style={styles.label}>{l.tierPeriod}</Text>
       <FormField
+        editable={!busy}
         error={errorAt('period')}
         accessibilityLabel={l.tierPeriod}
         value={period}
@@ -177,6 +181,7 @@ export function TiersSection(props: {
         return (
           <View key={key} style={styles.tier}>
             <FormField
+              editable={!busy}
               error={errorAt('name', i)}
               accessibilityLabel={fill(l.tierName, n)}
               placeholder={fill(l.tierName, n)}
@@ -188,6 +193,7 @@ export function TiersSection(props: {
             />
             <View style={styles.row}>
               <FormField
+                editable={!busy}
                 error={errorAt('threshold', i) || errorAt('same', i)}
                 accessibilityLabel={
                   basis === 'spend'
@@ -206,6 +212,7 @@ export function TiersSection(props: {
                 style={[styles.input, styles.grow]}
               />
               <FormField
+                editable={!busy}
                 error={errorAt('discount', i)}
                 accessibilityLabel={fill(l.tierDiscount, n)}
                 placeholder={fill(l.tierDiscount, n)}
@@ -220,6 +227,7 @@ export function TiersSection(props: {
               <Button
                 kind="link"
                 label={fill(l.tierRemove, n)}
+                disabled={busy}
                 onPress={() => editor.remove(key)}
               />
             </View>
@@ -227,7 +235,7 @@ export function TiersSection(props: {
         );
       })}
       {editor.rows.length < MAX_TIERS ? (
-        <Button kind="secondary" label={l.tierAdd} onPress={editor.add} />
+        <Button kind="secondary" label={l.tierAdd} disabled={busy} onPress={editor.add} />
       ) : null}
       <FieldError message={errorAt('tooMany')} />
       {message}
@@ -236,9 +244,10 @@ export function TiersSection(props: {
         <Button
           kind="secondary"
           label={l.cancel}
+          disabled={busy}
           onPress={() => {
             setDraft(null);
-            setInvalid(null);
+            setShowProblems(false);
             setNote(null);
           }}
         />
@@ -247,13 +256,14 @@ export function TiersSection(props: {
   );
 }
 
-function Chip(props: { label: string; on: boolean; onPress: () => void }) {
+function Chip(props: { disabled: boolean; label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityLabel={props.label}
       accessibilityRole="button"
       aria-pressed={props.on}
-      accessibilityState={{ selected: props.on }}
+      disabled={props.disabled}
+      accessibilityState={{ selected: props.on, disabled: props.disabled }}
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
@@ -281,6 +291,8 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   chip: {
+    minHeight: 44,
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,

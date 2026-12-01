@@ -31,15 +31,19 @@ const byCategoryOrder = (a: ServiceCategoryList[number], b: ServiceCategoryList[
 
 /** Categories in the salon's order; empty categories are left out. */
 export function priceList(services: ServiceList, categories: ServiceCategoryList): ServiceGroup[] {
-  const groups: ServiceGroup[] = [...categories].sort(byCategoryOrder).map((c) => ({
-    id: c.id,
-    name: c.name,
-    services: services.filter((s) => s.categoryId === c.id).sort(byOrder),
+  const groups = [...categories].sort(byCategoryOrder).map((category): ServiceGroup => ({
+    id: category.id,
+    name: category.name,
+    services: [],
   }));
-  const known = new Set(categories.map((c) => c.id));
-  const rest = services.filter((s) => !s.categoryId || !known.has(s.categoryId)).sort(byOrder);
-  if (rest.length > 0) groups.push({ id: null, name: null, services: rest });
-  return groups.filter((g) => g.services.length > 0);
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  const other: ServiceGroup = { id: null, name: null, services: [] };
+  for (const service of services) {
+    (byId.get(service.categoryId) ?? other).services.push(service);
+  }
+  groups.push(other);
+  for (const group of groups) group.services.sort(byOrder);
+  return groups.filter((group) => group.services.length > 0);
 }
 
 /**

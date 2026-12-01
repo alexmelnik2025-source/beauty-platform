@@ -27,8 +27,11 @@ export function hasCoupons(c: VisitCoupons): boolean {
 
 /** "K7QM-4XTB" as the client says it: spaces out, upper case; 4–20 characters (the server's limits). */
 export function couponCode(typed: string): string | null {
-  const code = typed.replace(/\s+/g, '').toUpperCase();
-  return code.length >= 4 && code.length <= 20 ? code : null;
+  const code = typed.replace(/\s+/g, '').replace(/[‐‑]/g, '-');
+  // Validate before uppercasing: Unicode case folding can turn non-ASCII letters into ASCII.
+  if (code.length < 4 || code.length > 20 || !/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(code))
+    return null;
+  return code.toUpperCase();
 }
 
 /** Why the server refused, in words; null = say the usual error. */

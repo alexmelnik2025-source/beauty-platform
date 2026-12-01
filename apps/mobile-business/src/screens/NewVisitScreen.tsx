@@ -1,6 +1,6 @@
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { FieldGroup, FormField } from '../formFields';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   AppointmentDetail,
@@ -11,6 +11,7 @@ import type {
   ServiceList,
   StaffList,
 } from '../api';
+import { localToIso } from '../blocks';
 import { addDays, dayTitle, formatPrice } from '../day';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -19,7 +20,6 @@ import {
   checkNewClient,
   createProblem,
   freeTimes,
-  localToInstant,
   maySearchClients,
   newAppointmentBody,
   parseTime,
@@ -96,7 +96,11 @@ export function NewVisitScreen(props: {
   );
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [timesRevision, setTimesRevision] = useState(0);
-  const times = availability ? freeTimes(availability, staffId, date) : null;
+  const [availabilityError, setAvailabilityError] = useState('');
+  const times = useMemo(
+    () => (availability ? freeTimes(availability, staffId, date) : null),
+    [availability, staffId, date],
+  );
   const suggestedStart = preset?.time && times?.find((slot) => slot.time === preset.time)?.start;
   const [start, setStart] = useFormDraft(`${draftKey}start`, suggestedStart ?? '');
   const [walkIn, setWalkIn] = useFormDraft(`${draftKey}walkIn`, false);
@@ -114,6 +118,7 @@ export function NewVisitScreen(props: {
     preset?.customer?.id ?? null,
   );
   const [chosenClient, setChosenClient] = useState<Client>(null);
+  const [clientRevision, setClientRevision] = useState(0);
   const [clientError, setClientError] = useState('');
   const client =
     chosenClient?.id === clientId
@@ -167,7 +172,10 @@ export function NewVisitScreen(props: {
     return () => sub.remove();
   }, [onBack, busy]);
 
-  const who = serviceId ? staffForService(staff, serviceId, me, mineId) : [];
+  const who = useMemo(
+    () => (serviceId ? staffForService(staff, serviceId, me, mineId) : []),
+    [staff, serviceId, me, mineId],
+  );
 
   const chooseService = (id: string) => {
     setServiceId(id);
@@ -178,11 +186,12 @@ export function NewVisitScreen(props: {
 
   useEffect(() => {
     setAvailability(null);
+    setAvailabilityError('');
     if (!serviceId || !staffId || walkIn) return;
     let alive = true;
     void api.availability(salon.orgId, salon.locationId, { serviceId, staffId, date }).then(
       (result) => alive && setAvailability(result),
-      (e) => alive && setError(errorText(e, t)),
+      (e) => alive && setAvailabilityError(errorText(e, t)),
     );
     return () => {
       alive = false;
@@ -201,13 +210,13 @@ export function NewVisitScreen(props: {
     return () => {
       alive = false;
     };
-  }, [api, salon.orgId, restoreClientId, t]);
+  }, [api, salon.orgId, restoreClientId, t, clientRevision]);
 
+  const query = search.trim();
   // Clients of the salon as the owner or manager types (from 2 characters).
   useEffect(() => {
     setFound(null);
     setSearchError('');
-    const query = search.trim();
     if (!searchable || query.length < 2) return;
     let alive = true;
     const timer = setTimeout(() => {
@@ -220,7 +229,7 @@ export function NewVisitScreen(props: {
       alive = false;
       clearTimeout(timer);
     };
-  }, [api, salon.orgId, search, searchable, t, searchRevision]);
+  }, [api, salon.orgId, query, searchable, t, searchRevision]);
 
   async function save() {
     if (saving.current) return;
@@ -231,7 +240,7 @@ export function NewVisitScreen(props: {
     if (walkIn) {
       const time = parseTime(walkInTime);
       if (!time) return setProblem('time');
-      when = localToInstant(walkInDay, time, props.timeZone);
+      when = new Date(localToIso(walkInDay, time, props.timeZone)).toISOString();
     } else if (!times?.some((slot) => slot.start === when)) {
       return setProblem('time');
     }
@@ -413,7 +422,17 @@ export function NewVisitScreen(props: {
               </View>
               <Text style={styles.section}>{n.time}</Text>
               <FieldGroup error={problem === 'time' ? n.pickTime : timeError || undefined}>
-                {!times ? (
+                {availabilityError ? (
+                  <>
+                    <ErrorText>{availabilityError}</ErrorText>
+                    <Button
+                      kind="secondary"
+                      label={t.day.refresh}
+                      a11yLabel={`${t.day.refresh}: ${n.time}`}
+                      onPress={() => setTimesRevision((r) => r + 1)}
+                    />
+                  </>
+                ) : !times ? (
                   <Text style={styles.muted}>{t.loading}</Text>
                 ) : times.length === 0 ? (
                   <Text style={styles.muted}>{n.noTimes}</Text>
@@ -455,7 +474,15 @@ export function NewVisitScreen(props: {
           ) : restoreClientId ? (
             <View>
               {clientError ? (
-                <ErrorText>{clientError}</ErrorText>
+                <>
+                  <ErrorText>{clientError}</ErrorText>
+                  <Button
+                    kind="secondary"
+                    label={t.day.refresh}
+                    a11yLabel={`${t.day.refresh}: ${n.client}`}
+                    onPress={() => setClientRevision((r) => r + 1)}
+                  />
+                </>
               ) : (
                 <Text style={styles.muted}>{t.loading}</Text>
               )}
@@ -508,7 +535,10 @@ export function NewVisitScreen(props: {
                   placeholder={n.name}
                   value={name}
                   maxLength={100}
-                  onChangeText={setName}
+                  onChangeText={(value) => {
+                    setName(value);
+                    if (problem === 'name' || problem === 'client') setProblem(null);
+                  }}
                   style={styles.input}
                 />
                 <FormField
@@ -518,7 +548,10 @@ export function NewVisitScreen(props: {
                   value={phone}
                   inputMode="tel"
                   maxLength={20}
-                  onChangeText={setPhone}
+                  onChangeText={(value) => {
+                    setPhone(value);
+                    if (problem === 'phone' || problem === 'client') setProblem(null);
+                  }}
                   style={styles.input}
                 />
                 <FormField
@@ -529,7 +562,10 @@ export function NewVisitScreen(props: {
                   inputMode="email"
                   autoCapitalize="none"
                   maxLength={254}
-                  onChangeText={setEmail}
+                  onChangeText={(value) => {
+                    setEmail(value);
+                    if (problem === 'email') setProblem(null);
+                  }}
                   style={styles.input}
                 />
               </Card>
@@ -548,7 +584,7 @@ export function NewVisitScreen(props: {
           <Button
             label={n.save}
             busy={busy}
-            disabled={!!restoreClientId}
+            disabled={!!restoreClientId || (!walkIn && !times)}
             onPress={() => void save()}
           />
         </>

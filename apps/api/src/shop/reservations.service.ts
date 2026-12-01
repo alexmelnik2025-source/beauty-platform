@@ -565,8 +565,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * "Rozlicz wizytę i produkt": the product is handed to the client — the usual sale at the visit
-   * (task 394: the visit must be marked "came", the pieces leave the stock, the price is the
-   * product's now) and the reservation is marked `handed` with that sale.
+   * (task 394: the visit must be marked "came", the pieces leave the stock, the sale keeps
+   * the reserved unit price) and the reservation is marked `handed` with that sale.
    */
   async handOver(
     m: MembershipContext,
@@ -625,7 +625,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         id: true,
         createdAt: true,
         afterVisitPickup: true,
-        appointment: { select: { startAt: true } },
+        appointment: { select: { startAt: true, status: true } },
         location: { select: { shopReservationDays: true } },
       },
     });
@@ -633,9 +633,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     const overdue = waiting
       .filter(
         (r) =>
+          r.appointment.status === 'no_show' ||
           (r.afterVisitPickup ? r.createdAt : r.appointment.startAt).getTime() +
             r.location.shopReservationDays * DAY <=
-          now.getTime(),
+            now.getTime(),
       )
       .map((r) => r.id);
     if (overdue.length === 0) return 0;

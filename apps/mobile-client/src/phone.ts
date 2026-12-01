@@ -71,6 +71,8 @@ export function dialForTimeZone(timeZone: string): string {
  */
 export function normalizePhone(value: string, dial = '48'): string {
   const compact = value.replace(/[\s()-]/g, '');
+  // An international calling code cannot start with zero.
+  if (/^(?:\+|00)0/.test(compact)) return '';
   if (compact.startsWith('+')) return compact;
   if (compact.startsWith('00')) return `+${compact.slice(2)}`;
   if (!/^\d{6,14}$/.test(compact)) return compact;

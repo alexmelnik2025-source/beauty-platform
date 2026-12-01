@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -60,7 +60,12 @@ export function Button(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.a11yLabel ?? props.label}
-      accessibilityState={{ disabled: props.disabled || props.busy, expanded: props.expanded }}
+      accessibilityState={{
+        disabled: props.disabled || props.busy,
+        busy: props.busy,
+        expanded: props.expanded,
+      }}
+      aria-busy={props.busy}
       aria-expanded={props.expanded}
       disabled={props.disabled || props.busy}
       onPress={props.onPress}
@@ -99,7 +104,11 @@ export function Chip(props: {
       accessibilityLabel={props.a11yLabel ?? props.label}
       aria-pressed={props.pressed}
       aria-expanded={props.expanded}
-      accessibilityState={{ disabled: props.disabled }}
+      accessibilityState={{
+        disabled: props.disabled,
+        selected: props.pressed,
+        expanded: props.expanded,
+      }}
       disabled={props.disabled}
       onPress={props.onPress}
       style={[
@@ -124,14 +133,16 @@ export function Chip(props: {
 
 /** Input feedback stays with the field that the client can correct. */
 export function FieldInput({ error, style, ...props }: TextInputProps & { error?: string }) {
+  const errorId = useId();
   return (
     <View style={{ gap: 4 }}>
       <TextInput
         {...props}
         aria-invalid={Boolean(error)}
+        {...(error && { 'aria-describedby': errorId, accessibilityHint: error })}
         style={[style, error && styles.invalid]}
       />
-      {error ? <ErrorText>! {error}</ErrorText> : null}
+      {error ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
     </View>
   );
 }
@@ -144,9 +155,9 @@ export function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
+export function ErrorText({ children, nativeID }: { children: ReactNode; nativeID?: string }) {
   return (
-    <Text role="alert" style={styles.error}>
+    <Text nativeID={nativeID} role="alert" style={styles.error}>
       {children}
     </Text>
   );

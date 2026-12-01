@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { BusinessApi, Location } from '../api';
+import { ApiError, type BusinessApi, type Location } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -196,6 +196,19 @@ export function MessagesScreen(props: {
         setError(m.changedMeanwhile);
         const current = await load();
         if (current) clearSubmittedEdits(current);
+      } else if (
+        e instanceof ApiError &&
+        form.rebookOn &&
+        e.details.some(({ path }) => path === 'rebookReminderDays')
+      ) {
+        setFieldError('rebookDays');
+      } else if (
+        e instanceof ApiError &&
+        form.rebookOn &&
+        customTextEnabled &&
+        e.details.some(({ path }) => path === 'rebookReminderText')
+      ) {
+        setFieldError('rebookText');
       } else setError(errorText(e, t));
     } finally {
       saving.current = false;
@@ -417,6 +430,7 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { fieldSizing: 'content' } }),
   },
   chip: {
+    minHeight: 44,
     maxWidth: '100%',
     borderWidth: 1,
     borderColor: colors.line,
