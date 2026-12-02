@@ -1,0 +1,71 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { View, type GestureResponderEvent } from 'react-native';
+
+export interface CalendarGestureProps {
+  children: ReactNode;
+  label: string;
+  testID?: string;
+  onTap: (y: number) => void;
+  onDrag: (y: number, delta: number, released: boolean) => void;
+  onCancel: () => void;
+  onLock: (locked: boolean) => void;
+}
+export function CalendarGesture(props: CalendarGestureProps) {
+  const gesture = useRef<{ y: number; pageY: number; armed: boolean } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+    },
+    [],
+  );
+  function clear() {
+    clearTimeout(timer.current);
+    gesture.current = null;
+    props.onLock(false);
+  }
+  function finish(event: GestureResponderEvent, released: boolean) {
+    const g = gesture.current;
+    if (!g) return;
+    const dy = event.nativeEvent.pageY - g.pageY;
+    if (g.armed) props.onDrag(g.y, dy, released);
+    else if (Math.abs(dy) > 7) {
+      clear();
+      props.onCancel();
+      return;
+    } else if (released) props.onTap(g.y);
+    if (released) clear();
+  }
+  return (
+    <View
+      style={{ flex: 1 }}
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      testID={props.testID}
+      accessibilityActions={[{ name: 'activate' }]}
+      onAccessibilityAction={() => props.onTap(0)}
+      onStartShouldSetResponder={() => true}
+      onResponderGrant={(event) => {
+        const g = { y: event.nativeEvent.locationY, pageY: event.nativeEvent.pageY, armed: false };
+        gesture.current = g;
+        timer.current = setTimeout(() => {
+          g.armed = true;
+          props.onLock(true);
+          props.onDrag(g.y, 0, false);
+        }, 350);
+      }}
+      onResponderMove={(event) => finish(event, false)}
+      onResponderRelease={(event) => finish(event, true)}
+      onResponderTerminationRequest={() => !gesture.current?.armed}
+      onResponderTerminate={() => {
+        clear();
+        props.onCancel();
+      }}
+    >
+      <View pointerEvents="none" style={{ flex: 1 }}>
+        {props.children}
+      </View>
+    </View>
+  );
+}

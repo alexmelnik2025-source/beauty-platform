@@ -19,7 +19,11 @@ import type {
   StaffList,
   TillClose,
   TimeBlockList,
+  TimeBlock,
 } from '../api';
+import { CalendarGrid } from '../CalendarGrid';
+import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
+import { activeServices } from '../newVisit';
 import { blocksOfDay, blockTargets, canRemoveBlock } from '../blocks';
 import {
   addDays,
@@ -110,6 +114,13 @@ export function DayScreen(props: {
   const [servicesOpen, setServicesOpen] = useState(false);
   const [happyOpen, setHappyOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
+  const [gridOpen, setGridOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [slot, setSlot] = useState<{
+    selection: CalendarSelection;
+    edit?: TimeBlock;
+    absence: boolean;
+  } | null>(null);
   const [blockOpen, setBlockOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -295,6 +306,66 @@ export function DayScreen(props: {
     );
   }
 
+  const targets = myPerms ? blockTargets(myPerms, staffList, mineId) : [];
+  async function calendarAction(
+    action: CalendarAction,
+    selection: CalendarSelection,
+    edit?: TimeBlock,
+  ) {
+    if (action === 'visit') {
+      const services = activeServices(await api.services(salon.orgId, salon.locationId)).filter(
+        (s) => s.staffIds.includes(selection.staffId),
+      );
+      if (!services.length) throw new Error(t.newVisit.noServices);
+      const service =
+        services.find((s) => s.durationMinutes === selection.end - selection.start) ?? services[0]!;
+      setPreset({
+        serviceId: service.id,
+        staffId: selection.staffId,
+        date: selection.date,
+        time: clock(selection.start),
+        client: { name: '', phone: '', email: '' },
+      });
+      setAdding(true);
+    } else {
+      setSlot({ selection, edit, absence: action === 'absence' });
+      setBlockOpen(true);
+    }
+    setDate(selection.date);
+    setWeekOpen(false);
+    setLocked(false);
+    setInfo('');
+  }
+  function renderGrid(
+    cal: Calendar,
+    day: string,
+    refresh: () => Promise<void>,
+    lock: (v: boolean) => void,
+  ) {
+    return (
+      <CalendarGrid
+        key={day}
+        calendar={cal}
+        date={day}
+        salon={salon}
+        t={t}
+        api={api}
+        filter={canBrowseSalon ? staffId : mineId}
+        mine={mineId}
+        rights={rights}
+        targets={targets}
+        lock={lock}
+        refresh={refresh}
+        onAction={calendarAction}
+        onVisit={(id) => {
+          setDate(day);
+          setWeekOpen(false);
+          setLocked(false);
+          setOpenId(id);
+        }}
+      />
+    );
+  }
   if (weekOpen) {
     return (
       <WeekScreen
@@ -304,6 +375,7 @@ export function DayScreen(props: {
         salon={salon}
         date={date}
         today={today}
+        renderGrid={renderGrid}
         onOpenDay={(day) => {
           setDate(day);
           setWeekOpen(false);
@@ -361,8 +433,6 @@ export function DayScreen(props: {
       />
     );
   }
-
-  const targets = myPerms ? blockTargets(myPerms, staffList, mineId) : [];
 
   if (adding && rights) {
     return (
@@ -434,10 +504,17 @@ export function DayScreen(props: {
         date={date}
         today={today}
         timeZone={props.timeZone}
-        targets={targets}
-        onBack={() => setBlockOpen(false)}
+        selection={slot?.selection}
+        edit={slot?.edit}
+        absence={slot?.absence}
+        targets={slot?.absence ? targets.filter((x) => x.staffId !== null) : targets}
+        onBack={() => {
+          setSlot(null);
+          setBlockOpen(false);
+        }}
         onSaved={(message) => {
           setBlockOpen(false);
+          setSlot(null);
           setInfo(message);
           void load();
         }}
@@ -730,6 +807,7 @@ export function DayScreen(props: {
 
   return withNavigation(
     <ScrollView
+      scrollEnabled={!locked}
       contentContainerStyle={styles.screen}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
     >
@@ -825,6 +903,18 @@ export function DayScreen(props: {
       {rights && mayAddVisits(rights, mineId) ? (
         <Button label={t.newVisit.open} onPress={() => setAdding(true)} />
       ) : null}
+      {calendar?.from === date && calendar.staff.length > 0 && (
+        <Button
+          kind="secondary"
+          label={t.touch.grid}
+          expanded={gridOpen}
+          onPress={() => {
+            setGridOpen(!gridOpen);
+            setLocked(false);
+          }}
+        />
+      )}
+      {gridOpen && calendar?.from === date && renderGrid(calendar, date, load, setLocked)}
       {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? <Text style={styles.info}>{info}</Text> : null}
 

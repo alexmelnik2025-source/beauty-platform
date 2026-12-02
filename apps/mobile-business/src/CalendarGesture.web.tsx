@@ -1,0 +1,125 @@
+import { useEffect, useRef } from 'react';
+import type { CalendarGestureProps } from './CalendarGesture';
+
+export function CalendarGesture(props: CalendarGestureProps) {
+  const element = useRef<HTMLDivElement>(null);
+  const handlers = useRef(props);
+  handlers.current = props;
+  useEffect(() => {
+    const node = element.current!;
+    let gesture: { y: number; origin: number; armed: boolean; moved: boolean } | null = null;
+    let timer: ReturnType<typeof setTimeout>;
+    function start(clientY: number, mouse: boolean) {
+      gesture = {
+        y: clientY - node.getBoundingClientRect().top,
+        origin: clientY,
+        armed: mouse,
+        moved: false,
+      };
+      if (!mouse)
+        timer = setTimeout(() => {
+          if (gesture) {
+            gesture.armed = true;
+            handlers.current.onLock(true);
+            handlers.current.onDrag(gesture.y, 0, false);
+          }
+        }, 350);
+    }
+    function clear() {
+      clearTimeout(timer);
+      gesture = null;
+      handlers.current.onLock(false);
+    }
+    function move(clientY: number, released: boolean) {
+      if (!gesture) return;
+      const delta = clientY - gesture.origin;
+      if (Math.abs(delta) > 4) gesture.moved = true;
+      if (gesture.moved && !gesture.armed) {
+        clear();
+        return;
+      }
+      if (gesture.moved) handlers.current.onDrag(gesture.y, delta, released);
+      else if (released) handlers.current.onTap(gesture.y);
+      if (released) clear();
+    }
+    function cancel() {
+      if (gesture) {
+        clear();
+        handlers.current.onCancel();
+      }
+    }
+    const down = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      node.setPointerCapture(e.pointerId);
+      start(e.clientY, true);
+    };
+    const drag = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') move(e.clientY, false);
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') move(e.clientY, true);
+    };
+    const touch = (e: TouchEvent) => {
+      if (e.touches.length === 1) start(e.touches[0]!.clientY, false);
+      else cancel();
+    };
+    const slide = (e: TouchEvent) => {
+      if (gesture?.armed && e.cancelable) e.preventDefault();
+      if (e.touches[0]) move(e.touches[0].clientY, false);
+    };
+    const lift = (e: TouchEvent) => {
+      if (e.changedTouches[0]) move(e.changedTouches[0].clientY, true);
+    };
+    node.addEventListener('pointerdown', down);
+    node.addEventListener('pointermove', drag);
+    node.addEventListener('pointerup', up);
+    node.addEventListener('pointercancel', cancelMouse);
+    function cancelMouse(e: PointerEvent) {
+      if (e.pointerType !== 'touch') cancel();
+    }
+    node.addEventListener('touchstart', touch, { passive: true });
+    node.addEventListener('touchmove', slide, { passive: false });
+    node.addEventListener('touchend', lift);
+    node.addEventListener('touchcancel', cancel);
+    return () => {
+      clearTimeout(timer);
+      if (gesture?.armed) handlers.current.onLock(false);
+      node.removeEventListener('pointerdown', down);
+      node.removeEventListener('pointermove', drag);
+      node.removeEventListener('pointerup', up);
+      node.removeEventListener('pointercancel', cancelMouse);
+      node.removeEventListener('touchstart', touch);
+      node.removeEventListener('touchmove', slide);
+      node.removeEventListener('touchend', lift);
+      node.removeEventListener('touchcancel', cancel);
+    };
+  }, []);
+  return (
+    <div
+      ref={element}
+      role="button"
+      tabIndex={0}
+      aria-label={props.label}
+      data-testid={props.testID}
+      onClick={(e) => {
+        if (e.detail === 0) props.onTap(0);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          props.onTap(0);
+        }
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{
+        height: '100%',
+        userSelect: 'none',
+        cursor: 'pointer',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {props.children}
+    </div>
+  );
+}
