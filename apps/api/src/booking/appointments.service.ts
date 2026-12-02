@@ -1045,6 +1045,7 @@ export class AppointmentsService {
       note: a.note,
       wishes: toWishes(a),
       holdExpiresAt: a.holdExpiresAt?.toISOString() ?? null,
+      clientConfirmedAt: a.clientConfirmedAt?.toISOString() ?? null,
       awaitingApproval: a.status === 'confirmed' && a.approvalRequestedAt !== null,
       owedGrosze: a.owedGrosze,
       cancelledAt: a.cancelledAt?.toISOString() ?? null,

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
@@ -9,6 +10,12 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import type { z } from 'zod';
+import {
+  notificationPreview,
+  previewInput,
+  previewResponse,
+} from '../booking/notification-preview';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
@@ -143,6 +150,20 @@ export class LocationsController {
     @Body(new ZodValidationPipe(updateLocationSchema)) body: UpdateLocationInput,
   ): Promise<LocationResponse> {
     return this.organizations.updateLocation(membership, auth.userId, locationId, body);
+  }
+
+  @Post(':locationId/notification-preview')
+  @RequireSection('manageSettings')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Preview an example email in the location’s language' })
+  @ApiZodBody(previewInput)
+  @ApiZodResponse(previewResponse)
+  async preview(
+    @CurrentMembership() membership: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Body(new ZodValidationPipe(previewInput)) input: z.infer<typeof previewInput>,
+  ) {
+    return notificationPreview(await this.organizations.getLocation(membership, locationId), input);
   }
 
   @Get(':locationId/legal-templates')

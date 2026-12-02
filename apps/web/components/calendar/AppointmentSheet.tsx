@@ -261,6 +261,9 @@ export function AppointmentSheet({
     <Sheet title={t.appointment.title} onClose={onClose} footer={footer}>
       <div className="chips">
         <span className="chip">{t.appointment.status[a.status]}</span>
+        {a.clientConfirmedAt && a.status === 'confirmed' ? (
+          <span className="chip chip--ready">✓ {t.reminders.confirmed}</span>
+        ) : null}
         {a.awaitingApproval ? (
           <span className="chip chip--ready">⏳ {t.appointment.awaitingApproval}</span>
         ) : null}

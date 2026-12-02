@@ -19,15 +19,64 @@ import { ShareVisit } from './ShareVisit';
 type Mode = 'view' | 'move' | 'cancel';
 
 /** The "manage my appointment" page behind the secret link from the email. */
-export function ManageAppointment({ token }: { token: string }) {
+export function ManageAppointment({
+  token,
+  action,
+  start,
+}: {
+  token: string;
+  action?: string | null;
+  start?: string | null;
+}) {
   const endpoint = `/v1/public/appointments/${token}`;
   // Task 20: the server's .ics keeps the same event when the visit moves (UID + SEQUENCE).
   return (
     <AppointmentManager
       endpoint={endpoint}
       calendarHref={`${endpoint}/calendar.ics`}
+      action={action}
+      reminderStart={start}
       usedProducts
     />
+  );
+}
+
+/** Opening the reminder action submits attendance for its original time; GET remains read-only. */
+function AttendanceConfirmation({ endpoint, start }: { endpoint: string; start: string }) {
+  const { t } = useI18n();
+  const [state, setState] = useState<'pending' | 'done' | 'failed'>('pending');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (state !== 'pending') return;
+    let active = true;
+    api(`${endpoint}/attendance`, { method: 'POST', auth: false, body: { start } })
+      .then(() => {
+        if (active) setState('done');
+      })
+      .catch((err) => {
+        if (active) {
+          setError(errorText(t, err));
+          setState('failed');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [endpoint, start, state, t]);
+  if (state === 'pending') return <Spinner />;
+  if (state === 'done')
+    return (
+      <p className="note" role="status">
+        ✓ {t.reminders.success}
+      </p>
+    );
+  return (
+    <div>
+      <ErrorBox>{error}</ErrorBox>
+      <button type="button" className="btn btn--quiet" onClick={() => setState('pending')}>
+        {t.common.retry}
+      </button>
+    </div>
   );
 }
 
@@ -42,8 +91,12 @@ export function AppointmentManager<T extends PublicAppointment>({
   top,
   extra,
   usedProducts = false,
+  action,
+  reminderStart,
 }: {
   endpoint: string;
+  action?: string | null;
+  reminderStart?: string | null;
   /** Task Q3 (screen C): "Na wizycie użyto" under the review, by the visit link. */
   usedProducts?: boolean;
   /** The visit as an .ics file from the server; without it the file is made in the browser. */
@@ -60,6 +113,7 @@ export function AppointmentManager<T extends PublicAppointment>({
   const [a, setA] = useState<T | null>(null);
   const [missing, setMissing] = useState(false);
   const [mode, setMode] = useState<Mode>('view');
+
   const [reason, setReason] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -93,7 +147,8 @@ export function AppointmentManager<T extends PublicAppointment>({
 
   const load = useCallback(async () => {
     try {
-      setA(await api<T>(endpoint, { auth: false }));
+      const visit = await api<T>(endpoint, { auth: false });
+      setA(visit);
     } catch {
       setMissing(true);
     }
@@ -102,6 +157,13 @@ export function AppointmentManager<T extends PublicAppointment>({
   useEffect(() => {
     void load();
   }, [load]);
+
+  const openedAction = useRef(false);
+  useEffect(() => {
+    if (!a || openedAction.current) return;
+    openedAction.current = true;
+    if (a.canChange && (action === 'move' || action === 'cancel')) openMode(action);
+  }, [a, action, openMode]);
 
   useEffect(() => {
     if (mode !== 'move' || !a) return;
@@ -224,6 +286,13 @@ export function AppointmentManager<T extends PublicAppointment>({
           </span>
           <span className="small">{t.appointment.status[a.status]}</span>
         </div>
+        {action === 'confirm' && reminderStart ? (
+          <AttendanceConfirmation
+            key={endpoint + reminderStart}
+            endpoint={endpoint}
+            start={reminderStart}
+          />
+        ) : null}
         {a.awaitingApproval ? (
           <p className="small">
             <strong>⏳ {t.manage.awaitingApproval}</strong>

@@ -8,6 +8,16 @@ import type { Dict } from './pl';
 export const tr: Dict = {
   ...en,
   langName: 'Türkçe',
+  reminders: {
+    preview: 'Önizleme',
+    confirmed: 'Müşteri onayladı',
+    title: 'Müşteri bildirimleri',
+    early: 'Ön hatırlatma',
+    late: 'Randevu günü hatırlatması',
+    days: 'Randevudan kaç gün önce',
+    hours: 'Randevudan kaç saat önce',
+    success: 'Randevu onaylandı',
+  },
   common: {
     save: 'Kaydet',
     cancel: 'İptal',

@@ -8,6 +8,7 @@ export interface MailMessage {
   text: string;
   /** Shown as the sender instead of the platform's name, e.g. the salon ("Berber Moda"). */
   senderName?: string;
+  actions?: { label: string; url: string }[];
   /** Where the client's reply goes, e.g. the salon's own email. */
   replyTo?: string;
   /** Language of the email (the HTML version's lang attribute). */
@@ -31,7 +32,7 @@ export function outgoing(message: MailMessage, mailFrom: string): OutgoingMail {
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
     subject: message.subject,
     text: message.text,
-    html: textToHtml(message.text, message.lang),
+    html: textToHtml(message.text, message.lang, message.actions),
   };
 }
 

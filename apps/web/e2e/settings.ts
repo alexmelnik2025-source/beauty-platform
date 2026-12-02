@@ -5,7 +5,7 @@ const CARD_KEYS: [string, string][] = [
   ['Rezerwacje online', 'booking'],
   ['Salon', 'salon'],
   ['Pytania przy rezerwacji', 'wishes'],
-  ['Pora na kolejną wizytę', 'rebook'],
+  ['Powiadomienia dla klientów', 'rebook'],
   ['Instagram i Twoja strona', 'share'],
   ['Regulamin i prywatność', 'legal'],
 ];

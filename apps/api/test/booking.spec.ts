@@ -159,7 +159,7 @@ describe('online booking: hold → code → confirm', () => {
     expect(appointment.holdContact).toBeNull();
     expect(appointment.events.map((e) => e.type)).toEqual(['confirmed']);
 
-    // The email queue: confirmation + salon now, reminder 24 h before the visit.
+    // The email queue: confirmation + salon now, hour reminder 3 h before the visit.
     await outbox.drain();
     const toClient = ctx.mail.allTo(CLIENT.email).map((m) => m.subject);
     expect(toClient).toEqual(
@@ -172,7 +172,7 @@ describe('online booking: hold → code → confirm', () => {
       where: { type: 'client_reminder' },
     });
     expect(reminder.status).toBe('pending');
-    expect(reminder.nextAttemptAt.getTime()).toBe(Date.parse(at(day, 10)) - 24 * 3600_000);
+    expect(reminder.nextAttemptAt.getTime()).toBe(Date.parse(at(day, 10)) - 3 * 3600_000);
 
     // The salon sees it in the calendar.
     const calendar = await ctx

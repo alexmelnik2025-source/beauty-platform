@@ -309,6 +309,23 @@ export interface paths {
         patch: operations["LocationsController_update"];
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/notification-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview an example email in the location’s language */
+        post: operations["LocationsController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/legal-templates": {
         parameters: {
             query?: never;
@@ -1173,6 +1190,23 @@ export interface paths {
         get: operations["PublicBookingController_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/appointments/{token}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The client confirms attendance at the time shown in the reminder */
+        post: operations["PublicBookingController_confirmAttendance"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4498,6 +4532,7 @@ export interface components {
                 note: string | null;
             };
             holdExpiresAt: string | null;
+            clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
             /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
@@ -4593,6 +4628,7 @@ export interface components {
                 note: string | null;
             };
             holdExpiresAt: string | null;
+            clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
             /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
@@ -4694,6 +4730,7 @@ export interface components {
                 note: string | null;
             };
             holdExpiresAt: string | null;
+            clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
             /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
@@ -5066,6 +5103,7 @@ export interface components {
                     note: string | null;
                 };
                 holdExpiresAt: string | null;
+                clientConfirmedAt?: string | null;
                 /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
                 awaitingApproval: boolean;
                 /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
@@ -6262,6 +6300,8 @@ export interface components {
             minLeadMinutes: number;
             bookingHorizonDays: number;
             clientCancelDeadlineMinutes: number;
+            /** @description Days before the visit for the first reminder; 0 = off */
+            reminderDaysBefore?: number;
             /** @description The reminder email goes this many hours before the visit; 0 = none */
             reminderHoursBefore: number;
             /** @description Task 164: a freed time is held this many minutes for the first client on the waiting list, then the next; 0 = everyone waiting gets one email with the free times */
@@ -6316,6 +6356,8 @@ export interface components {
             minLeadMinutes: number;
             bookingHorizonDays: number;
             clientCancelDeadlineMinutes: number;
+            /** @description Days before the visit for the first reminder; 0 = off */
+            reminderDaysBefore?: number;
             /** @description The reminder email goes this many hours before the visit; 0 = none */
             reminderHoursBefore: number;
             /** @description Task 164: a freed time is held this many minutes for the first client on the waiting list, then the next; 0 = everyone waiting gets one email with the free times */
@@ -6823,6 +6865,10 @@ export interface components {
             read: boolean;
             createdAt: string;
         }[];
+        NotificationPreview: {
+            subject: string;
+            text: string;
+        };
         NotificationsMarked: {
             /** @description How many became read */
             updated: number;
@@ -9339,7 +9385,9 @@ export interface operations {
                     bookingHorizonDays?: number;
                     /** @default 120 */
                     clientCancelDeadlineMinutes?: number;
-                    /** @default 24 */
+                    /** @default 3 */
+                    reminderDaysBefore?: number;
+                    /** @default 3 */
                     reminderHoursBefore?: 0 | 2 | 3 | 6 | 12 | 24 | 48;
                     /** @default 0 */
                     waitlistHoldMinutes?: 0 | 10 | 15 | 30 | 60;
@@ -9426,6 +9474,7 @@ export interface operations {
                     minLeadMinutes?: number;
                     bookingHorizonDays?: number;
                     clientCancelDeadlineMinutes?: number;
+                    reminderDaysBefore?: number;
                     reminderHoursBefore?: 0 | 2 | 3 | 6 | 12 | 24 | 48;
                     waitlistHoldMinutes?: 0 | 10 | 15 | 30 | 60;
                     rebookReminderDays?: number;
@@ -9451,6 +9500,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Location"];
+                };
+            };
+        };
+    };
+    LocationsController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "days" | "hours" | "rebook" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
+                    salonText?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreview"];
                 };
             };
         };
@@ -11135,6 +11213,32 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicAppointment"];
                 };
+            };
+        };
+    };
+    PublicBookingController_confirmAttendance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    start: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

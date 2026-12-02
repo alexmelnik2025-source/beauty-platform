@@ -67,9 +67,9 @@ async function setReminder(hours: number, expected = 200) {
     .expect(expected);
 }
 
-/** Books a visit 3 days ahead from the cabinet; returns its start and the queued reminder. */
-async function book(): Promise<{ id: string; start: number; reminder: Date | null }> {
-  const start = zonedToInstant(addDays(localToday(Date.now(), TZ), 3), hour++ * 60, TZ);
+/** Books a future visit from the cabinet; returns its start and the queued reminder. */
+async function book(daysAhead = 5): Promise<{ id: string; start: number; reminder: Date | null }> {
+  const start = zonedToInstant(addDays(localToday(Date.now(), TZ), daysAhead), hour++ * 60, TZ);
   const booked = await ctx
     .http()
     .post(`${base}/appointments`)
@@ -85,6 +85,7 @@ async function book(): Promise<{ id: string; start: number; reminder: Date | nul
   const row = await ctx.prisma.notificationOutbox.findFirst({
     where: {
       type: 'client_reminder',
+      status: 'pending',
       payload: { path: ['appointmentId'], equals: booked.body.id },
     },
   });
@@ -92,11 +93,11 @@ async function book(): Promise<{ id: string; start: number; reminder: Date | nul
 }
 
 describe('reminder before the visit', () => {
-  it('24 hours by default, as many hours as the salon chose, or none', async () => {
+  it('3 hours by default, as many hours as the salon chose, or none', async () => {
     const created = await ctx.http().get(location).set(owner.auth).expect(200);
-    expect(created.body.reminderHoursBefore).toBe(24);
+    expect(created.body).toMatchObject({ reminderHoursBefore: 3, reminderDaysBefore: 3 });
     const daily = await book();
-    expect(daily.reminder?.getTime()).toBe(daily.start - 24 * 3_600_000);
+    expect(daily.reminder?.getTime()).toBe(daily.start - 3 * 3_600_000);
 
     const saved = await setReminder(2);
     expect(saved.body.reminderHoursBefore).toBe(2);
@@ -218,5 +219,122 @@ describe('reminder and visit e-mails (task 623)', () => {
       data: { permissionOverrides: { viewClientContacts: true } },
     });
     expect((await newBooking()).kasia).toContain('Jan Nowak, +48600000002');
+  });
+});
+
+describe('the two service reminders', () => {
+  const stages = ['client_reminder', 'client_reminder_days'];
+  const reminders = (id: string) =>
+    ctx.prisma.notificationOutbox.findMany({
+      where: { type: { in: stages }, payload: { path: ['appointmentId'], equals: id } },
+      orderBy: { nextAttemptAt: 'asc' },
+    });
+
+  it('schedules each stage once, skips elapsed stages and respects each switch', async () => {
+    const visit = await book();
+    const outbox = ctx.app.get(OutboxService);
+    await ctx.prisma.$transaction((tx) => outbox.enqueueReminder(tx, visit));
+    const queued = await reminders(visit.id);
+    expect(queued.map((r) => r.type)).toEqual(['client_reminder_days', 'client_reminder']);
+    expect(queued[0]!.nextAttemptAt.getTime()).toBe(
+      zonedToInstant(addDays(localToday(visit.start, TZ), -3), 9 * 60, TZ),
+    );
+    expect(queued[1]!.nextAttemptAt.getTime()).toBe(visit.start - 3 * 3600000);
+    const soon = await book(1);
+    expect((await reminders(soon.id)).map((r) => r.type)).toEqual(['client_reminder']);
+    await setReminder(0);
+    expect((await reminders((await book()).id)).map((r) => r.type)).toEqual([
+      'client_reminder_days',
+    ]);
+    const settings = await ctx.http().get(location).set(owner.auth);
+    await ctx
+      .http()
+      .patch(location)
+      .set(owner.auth)
+      .send({
+        version: settings.body.version,
+        reminderDaysBefore: 0,
+        reminderHoursBefore: 2,
+      })
+      .expect(200);
+    expect(
+      (await reminders(visit.id)).filter((r) => r.status === 'pending').map((r) => r.type),
+    ).toEqual(['client_reminder']);
+    expect((await reminders((await book()).id)).map((r) => r.type)).toEqual(['client_reminder']);
+  });
+
+  it('renders reserved products in both emails, confirms once and rejects the old time after a move', async () => {
+    const visit = await book();
+    const appointment = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    const reserved = {
+      appointmentId: visit.id,
+      locationId: appointment.locationId,
+      quantity: 2,
+      unitPriceGrosze: 2500,
+    };
+    await ctx.prisma.productReservation.createMany({
+      data: [
+        { ...reserved, name: 'Pomada' },
+        { ...reserved, name: 'Olej', status: 'cancelled' },
+      ],
+    });
+    await makeQueueDue();
+    await ctx.app.get(OutboxService).drain();
+    const letters = ctx.mail
+      .allTo('jan@example.com')
+      .filter((m) => m.subject.includes('Przypomnienie'));
+    expect(letters).toHaveLength(2);
+    for (const letter of letters) {
+      expect(letter.text).toContain('Czeka na Ciebie w salonie: Pomada × 2');
+      expect(letter.text).not.toContain('Olej');
+    }
+    const first = letters.find((m) => m.text.includes('Potwierdzam wizytę'))!;
+    for (const label of ['Potwierdzam wizytę', 'Zmień termin', 'Odwołaj'])
+      expect(first.outgoing.html).toContain('>' + label + '</a>');
+    const second = letters.find((m) => m !== first)!;
+    expect(second.text).toMatch(/Adres: .+/);
+    expect(second.text).toMatch(/Jak dojechać:\nhttps:\/\/www.google.com\/maps\/dir\//);
+    const url = new URL(first.text.match(/Potwierdzam wizytę:\n(\S+)/)![1]!);
+    const endpoint = '/v1/public/appointments/' + url.pathname.split('/').pop() + '/attendance';
+    const attend = () =>
+      ctx
+        .http()
+        .post(endpoint)
+        .send({ start: url.searchParams.get('start') });
+    const detail = () =>
+      ctx
+        .http()
+        .get(base + '/appointments/' + visit.id)
+        .set(owner.auth);
+    await attend().expect(204);
+    const confirmedAt = (await detail()).body.clientConfirmedAt;
+    expect(confirmedAt).toEqual(expect.any(String));
+    await attend().expect(204);
+    expect((await detail()).body.clientConfirmedAt).toBe(confirmedAt);
+    const moved = await ctx
+      .http()
+      .post(base + '/appointments/' + visit.id + '/reschedule')
+      .set(owner.auth)
+      .send({
+        version: appointment.version,
+        start: new Date(visit.start + 3600000).toISOString(),
+        allowOutsideHours: true,
+      })
+      .expect(200);
+    expect(moved.body.clientConfirmedAt).toBeNull();
+    await attend().expect(409);
+    expect((await reminders(visit.id)).filter((r) => r.status === 'pending')).toHaveLength(2);
+    await ctx
+      .http()
+      .post(base + '/appointments/' + visit.id + '/cancel')
+      .set(owner.auth)
+      .send({ version: moved.body.version, reason: 'Cancelled' })
+      .expect(200);
+    await makeQueueDue();
+    await ctx.app.get(OutboxService).drain();
+    expect((await reminders(visit.id)).filter((r) => r.status === 'skipped')).toHaveLength(2);
+    expect(
+      ctx.mail.allTo('jan@example.com').filter((m) => m.subject.includes('Przypomnienie')),
+    ).toHaveLength(2);
   });
 });

@@ -540,6 +540,28 @@ export class PublicBookingService {
 
   // ── 4. Manage via the link from the email ─────────────
 
+  async confirmAttendance(token: string, start: number): Promise<void> {
+    const visit = await this.byToken(token);
+    const where = {
+      id: visit.id,
+      status: 'confirmed' as const,
+      approvalRequestedAt: null,
+      startAt: { equals: new Date(start), gt: new Date() },
+    };
+    const result = await this.prisma.appointment.updateMany({
+      where: { ...where, clientConfirmedAt: null },
+      data: { clientConfirmedAt: new Date() },
+    });
+    if (
+      !result.count &&
+      !(await this.prisma.appointment.count({
+        where: { ...where, clientConfirmedAt: { not: null } },
+      }))
+    ) {
+      throw tooLate();
+    }
+  }
+
   async getByToken(token: string): Promise<PublicAppointmentResponse> {
     return this.toPublic(await this.byToken(token));
   }

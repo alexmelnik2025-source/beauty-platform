@@ -264,7 +264,12 @@ export class OrganizationsService {
       const location = await this.prisma.$transaction(async (tx) => {
         const before = await tx.location.findUnique({
           where: { id: locationId },
-          select: { onlineBookingEnabled: true, slug: true },
+          select: {
+            onlineBookingEnabled: true,
+            slug: true,
+            reminderDaysBefore: true,
+            reminderHoursBefore: true,
+          },
         });
         // Task 625: the old link stays reserved for this salon; another salon's old link is taken.
         if (before && fields.slug !== undefined && fields.slug !== before.slug) {
@@ -301,6 +306,18 @@ export class OrganizationsService {
         );
         const after = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
         assertLegalTexts(before, after, fields);
+        for (const [field, stage] of [
+          ['reminderDaysBefore', 'client_reminder_days'],
+          ['reminderHoursBefore', 'client_reminder'],
+        ] as const) {
+          if (before && before[field] !== after[field]) {
+            await tx.$executeRaw`UPDATE notification_outbox q SET status = 'skipped'
+              FROM appointment a WHERE a.location_id = ${locationId}::uuid AND a.start_at > now()
+                AND q.payload->>'appointmentId' = a.id::text AND q.type = ${stage}
+                AND q.status = 'pending' AND (q.locked_until IS NULL OR q.locked_until < now())`;
+            await tx.$executeRaw`SELECT schedule_visit_reminders(${locationId}::uuid, NULL, ${stage})`;
+          }
+        }
         return after;
       });
       return toLocation(location);
