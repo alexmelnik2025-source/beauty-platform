@@ -4,7 +4,7 @@ import type { BusinessApi, Product, StockDelivery } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { orderQuantity, parseDelivery } from '../stock';
+import { needsReorder, orderQuantity, parseDelivery } from '../stock';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -84,7 +84,7 @@ export function DeliveryCard(props: {
   const parsed = shown.map((product) => {
     const value =
       draft.pieces[product.id] ??
-      (product.lowStock || product.stockQuantity === 0
+      (needsReorder(product)
         ? String(orderQuantity(product, props.sold30.get(product.id) ?? 0))
         : '');
     return { product, value, n: parseDelivery(value) };

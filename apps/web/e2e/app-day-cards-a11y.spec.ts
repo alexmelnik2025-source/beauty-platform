@@ -179,7 +179,6 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
     await checkLayout(base);
 
     await tab(t.navigation.products).click();
-    await button(`${t.navigation.inventory} ▸`).click();
     await button(t.products.stocktake).click();
     const stock = group(t.products.stocktakeTitle);
     const count = stock.getByRole('textbox', {

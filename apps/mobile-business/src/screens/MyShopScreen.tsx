@@ -77,7 +77,15 @@ export function MyShopScreen(props: {
           </Pressable>
         ))}
       </View>
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error ? (
+        <>
+          <ErrorText>{error}</ErrorText>
+          <Button
+            label={t.day.refresh}
+            onPress={() => load().catch((cause: unknown) => setError(errorText(cause, t)))}
+          />
+        </>
+      ) : null}
     </View>
   );
 
@@ -94,7 +102,6 @@ export function MyShopScreen(props: {
   return (
     <ProductListSection
       {...props}
-      initialSection="products"
       inventory={inventory}
       onReload={load}
       loadFailed={Boolean(error)}

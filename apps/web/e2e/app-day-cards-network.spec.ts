@@ -118,7 +118,6 @@ test('Base retries locally and a failed stocktake keeps both counts for the next
   );
 
   await tab(t.navigation.products).click();
-  await page.getByRole('button', { name: `${t.navigation.inventory} ▸` }).click();
   await page.getByRole('button', { name: t.products.stocktake, exact: true }).click();
   const stock = page.getByTestId('stocktake');
   const count = (name: string) =>

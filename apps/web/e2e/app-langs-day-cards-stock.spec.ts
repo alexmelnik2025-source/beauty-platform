@@ -271,7 +271,6 @@ for (const [locale, tag] of [
           fill(t.shop.base.every, { n: '60' }),
         );
         await tab(t.navigation.products).click();
-        await button(`${t.navigation.inventory} ▸`).click();
         await button(t.products.stocktake).click();
         const stock = page.getByTestId('stocktake');
         const count = stock.getByRole('textbox', {

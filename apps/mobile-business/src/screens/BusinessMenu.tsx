@@ -127,7 +127,6 @@ export function BusinessMenu({
           {shelf(m.shop)}
           <Card>
             {row('products', t.navigation.products, access.shop)}
-            {row('stock', t.navigation.inventory, access.shop)}
             {row('orders', m.orders.title)}
             {row('shopSettings', m.shopSettings, access.shop)}
           </Card>

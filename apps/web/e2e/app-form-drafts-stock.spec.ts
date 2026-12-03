@@ -74,7 +74,6 @@ test.afterAll(() => app?.server.close());
 
 async function openWarehouse(page: Page) {
   await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
-  await page.getByRole('button', { name: 'Magazyn ▸', exact: true }).click();
   await page.getByRole('button', { name: 'Inwentaryzacja', exact: true }).click();
   await page.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
 }

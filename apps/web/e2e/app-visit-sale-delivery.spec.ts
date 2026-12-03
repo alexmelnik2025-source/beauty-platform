@@ -171,7 +171,6 @@ test('business app records a visit sale, payment and stock delivery at 320 px', 
 
     await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
     await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await page.getByRole('button', { name: 'Magazyn ▸', exact: true }).click();
     await page.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
     const delivery = page.getByTestId('delivery');
     const quantity = delivery.getByLabel(`Przyszło — ${productName}`);

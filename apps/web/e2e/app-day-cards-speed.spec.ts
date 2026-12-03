@@ -229,7 +229,6 @@ test('returning to Base reuses its status and typing a count renders one stockta
     await tab(t.navigation.products).click();
   }
   expect(reads(base + '/shop/integrations/base')).toBe(1);
-  await page.getByRole('button', { name: `${t.navigation.inventory} ▸` }).click();
   await page.getByRole('button', { name: t.products.stocktake, exact: true }).click();
   const stock = page.getByTestId('stocktake');
   await expect(stock.getByTestId('stocktake-row')).toHaveCount(products.length);

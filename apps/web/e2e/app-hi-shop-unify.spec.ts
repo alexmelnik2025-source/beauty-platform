@@ -13,9 +13,7 @@ for (const language of ['pl', 'en'] as const) {
   for (const width of [320, 390, 1280]) {
     test.describe(`${language}, ${width}px`, () => {
       test.use({ locale: language, viewport: { width, height: 844 }, isMobile: true });
-      test('shop managers use one catalogue and open the same product from stock', async ({
-        page,
-      }) => {
+      test('shop managers edit catalogue and stock from the same product', async ({ page }) => {
         await installAuditSession(page, language === 'pl' ? 'owner' : 'manager');
         const t = DICTIONARIES[language];
         const p = t.products;
@@ -41,6 +39,7 @@ for (const language of ['pl', 'en'] as const) {
         const menu = page.getByRole('tab', { name: t.navigation.more, exact: true });
         await page.goto(app.url);
         await menu.click();
+        await expect(button(t.navigation.inventory)).toHaveCount(0);
         await button(t.navigation.products).click();
         const row = button(product.name);
         await expect(row).toHaveCount(1);
@@ -53,37 +52,33 @@ for (const language of ['pl', 'en'] as const) {
         await expect(row).toContainText(p.onSalonPage);
         await expect(row).toContainText(p.lowBadge);
         await expect(button(p.add)).toBeVisible();
-        await expect(button(p.delivery)).toHaveCount(0);
+        await expectAuditTextFits(button(p.delivery));
+        await expectAuditTextFits(button(p.stocktake));
+        await expectAuditTextFits(button(p.toOrderFilter));
+        await expect(button(`${t.navigation.inventory} ▸`)).toHaveCount(0);
         if (language === 'pl' && width >= 390)
           await page.screenshot({ path: `e2e/screenshots/HI-products-${width}.png` });
-        await row.click();
-        await expect(button(t.shop.hideFromSalon)).toBeVisible();
-        await expect(button(fill(p.historyFor, { name: product.name }))).toHaveCount(0);
-
-        await menu.click();
-        await button(t.navigation.inventory).click();
-        await expect(button(p.add)).toHaveCount(0);
-        await expect(button(p.delivery)).toBeVisible();
-        await expect(button(p.stocktake)).toBeVisible();
+        await button(p.toOrderFilter).click();
         await expect(page.getByTestId('products-to-order')).toContainText(product.name);
+        await expect(button(p.orderSend)).toBeVisible();
+        await expect(button(p.stockCsv)).toHaveCount(0);
+        await button(p.moreStockActions).click();
         await expect(page.getByTestId('products-stock-value')).toBeVisible();
+        await expect(button(p.stockCsv)).toBeVisible();
         if (language === 'pl' && width >= 390)
           await page.screenshot({ path: `e2e/screenshots/HI-stock-${width}.png` });
+        await expect(row).toHaveCount(1);
         await row.click();
-        await expect(button(fill(p.historyFor, { name: product.name }))).toBeVisible();
-        await expect(button(fill(p.writeOffFor, { name: product.name }))).toBeVisible();
-        const edit = button(fill(p.changeFor, { name: product.name }));
-        await expect(edit).toHaveCount(0);
-        await expect(button(t.shop.hideFromSalon)).toHaveCount(0);
-        await expectAuditTextFits(button(p.editInProducts));
-        await button(p.editInProducts).click();
-        await expect(page.getByRole('heading', { name: t.navigation.products })).toBeVisible();
+        await expectAuditTextFits(button(fill(p.historyFor, { name: product.name })));
+        await expectAuditTextFits(button(fill(p.restockFor, { name: product.name })));
+        await expectAuditTextFits(button(fill(p.writeOffFor, { name: product.name })));
         await expect(button(t.shop.hideFromSalon)).toBeVisible();
+        const edit = button(fill(p.changeFor, { name: product.name }));
         await edit.click();
         await expect(page.getByLabel(p.name, { exact: true })).toHaveValue(product.name);
         await expect(page.getByLabel(p.barcodeNew)).toHaveValue(product.barcode);
         await expect(page.getByLabel(p.lowIn)).toHaveValue('3');
-        await button(t.shop.back).click();
+        await button(p.cancel).click();
         await expect(page.getByRole('textbox', { name: p.name, exact: true })).toHaveCount(0);
         await button(p.importSettings).click();
         await expect(
