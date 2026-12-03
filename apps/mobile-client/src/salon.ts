@@ -43,18 +43,15 @@ export type ServiceGroup = {
 export function serviceGroups(
   salon: Pick<PublicLocation, 'services' | 'categories'>,
 ): ServiceGroup[] {
-  const groups: ServiceGroup[] = salon.categories.map((c) => ({
-    id: c.id,
-    name: c.name,
-    services: salon.services.filter((s) => s.categoryId === c.id),
-  }));
-  const known = new Set(salon.categories.map((c) => c.id));
-  groups.push({
-    id: null,
-    name: null,
-    services: salon.services.filter((s) => s.categoryId === null || !known.has(s.categoryId)),
-  });
-  return groups.filter((g) => g.services.length > 0);
+  const groups = new Map<string, ServiceGroup>();
+  for (const { id, name } of salon.categories) groups.set(id, { id, name, services: [] });
+  const other: ServiceGroup = { id: null, name: null, services: [] };
+  for (const service of salon.services) {
+    const { categoryId } = service;
+    const group = categoryId == null ? other : (groups.get(categoryId) ?? other);
+    group.services.push(service);
+  }
+  return [...groups.values(), other].filter((group) => group.services.length > 0);
 }
 
 export function weekdayName(weekday: number, locale: Locale): string {

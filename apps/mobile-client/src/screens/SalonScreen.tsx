@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -71,13 +71,7 @@ export function SalonScreen(props: {
   const [freeToday, setFreeToday] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  // Task 362: "Otwarte · do 20:00" — refreshed every minute while the page is open.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const status = salon ? openStatus(salon, salonNow(now, salon.timezone)) : null;
+  const serviceListId = useId();
   // null = not known yet (or not signed in): no button.
   const [saved, setSaved] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
@@ -181,7 +175,11 @@ export function SalonScreen(props: {
             />
           </>
         ) : (
-          <ActivityIndicator style={{ marginTop: 24 }} color={colors.ink} />
+          <ActivityIndicator
+            accessibilityLabel={props.name || t.salon.about}
+            style={{ marginTop: 24 }}
+            color={colors.ink}
+          />
         )}
       </View>
     );
@@ -204,20 +202,27 @@ export function SalonScreen(props: {
             {g.services.map((s) => {
               // Task 70c: who does it for how much, when the specialists' prices or lengths differ.
               const rows = priceRows(salon, s.id);
+              const duration = durationText(s.durationMinutes, t.units);
+              const price = servicePriceText(s, salon.currency, locale, t.book.priceFrom);
+              const detailId = `${serviceListId}-${s.id}`;
               return (
                 <View key={s.id} style={{ gap: 2 }}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={s.name}
+                    accessibilityHint={`${duration}, ${price}`}
+                    aria-describedby={`${detailId}-duration ${detailId}-price`}
                     onPress={() => props.onBook(salon, { serviceId: s.id })}
                     style={[styles.row, { minHeight: 44, gap: 8 }]}
                   >
-                    <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 120 }}>
                       <Text style={styles.body}>{s.name}</Text>
-                      <Text style={styles.small}>{durationText(s.durationMinutes, t.units)}</Text>
+                      <Text nativeID={detailId + '-duration'} style={styles.small}>
+                        {duration}
+                      </Text>
                     </View>
-                    <Text style={styles.price}>
-                      {servicePriceText(s, salon.currency, locale, t.book.priceFrom)}
+                    <Text nativeID={detailId + '-price'} style={styles.price}>
+                      {price}
                     </Text>
                   </Pressable>
                   {rows.length > 1
@@ -299,26 +304,7 @@ export function SalonScreen(props: {
 
           {salon.description?.trim() ? <Text style={styles.body}>{salon.description}</Text> : null}
 
-          <Section title={t.salon.hours}>
-            {status ? (
-              <Text
-                style={[styles.body, styles.openStatus]}
-                testID="salon-open-status"
-                accessibilityLabel={openStatusText(status, t.salon, locale)}
-              >
-                <Text style={{ color: status.kind === 'open' ? '#1f7a45' : colors.muted }}>● </Text>
-                {openStatusText(status, t.salon, locale)}
-              </Text>
-            ) : null}
-            {openingRows(salon, locale).map((row) => (
-              <View key={row.weekday} style={styles.row}>
-                <Text style={styles.body}>{row.name}</Text>
-                <Text style={[styles.body, !row.hours && { color: colors.muted }]}>
-                  {row.hours ?? t.salon.closed}
-                </Text>
-              </View>
-            ))}
-          </Section>
+          <SalonHours salon={salon} t={t} locale={locale} />
         </View>
       ) : null}
 
@@ -367,6 +353,46 @@ export function SalonScreen(props: {
       <SalonReviews api={api} t={t} locale={locale} slug={salon.slug} />
       <NearbySalons api={api} t={t} locale={locale} slug={salon.slug} onOpen={props.onOpenSalon} />
     </ScrollView>
+  );
+}
+
+function SalonHours({
+  salon,
+  t,
+  locale,
+}: {
+  salon: PublicLocation;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  // Task 362: "Otwarte · do 20:00" — refreshed every minute while the page is open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const status = openStatus(salon, salonNow(now, salon.timezone));
+  const label = openStatusText(status, t.salon, locale);
+  return (
+    <Section title={t.salon.hours}>
+      <Text
+        style={[styles.body, styles.openStatus]}
+        testID="salon-open-status"
+        accessibilityLabel={label}
+      >
+        <Text style={{ color: status.kind === 'open' ? '#1f7a45' : colors.muted }}>● </Text>
+        {label}
+      </Text>
+
+      {openingRows(salon, locale).map((row) => (
+        <View key={row.weekday} style={styles.row}>
+          <Text style={styles.body}>{row.name}</Text>
+          <Text style={[styles.body, !row.hours && { color: colors.muted }]}>
+            {row.hours ?? t.salon.closed}
+          </Text>
+        </View>
+      ))}
+    </Section>
   );
 }
 
