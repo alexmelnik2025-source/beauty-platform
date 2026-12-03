@@ -5453,7 +5453,7 @@ export interface components {
                 }[];
                 /** @description Loyalty cards in this salon (one per program) */
                 loyalty: {
-                    /** @description Stamps of the current cycle or points */
+                    /** @description Bonus balance in złoty */
                     balance: number;
                     lifetimeEarned: number;
                     history: {

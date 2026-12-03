@@ -20633,15 +20633,11 @@
                     "type": "object",
                     "properties": {
                       "balance": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991,
-                        "description": "Stamps of the current cycle or points"
+                        "type": "number",
+                        "description": "Bonus balance in złoty"
                       },
                       "lifetimeEarned": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
+                        "type": "number"
                       },
                       "history": {
                         "type": "array",
@@ -20659,14 +20655,10 @@
                               ]
                             },
                             "points": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                              "type": "number"
                             },
                             "balanceAfter": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                              "type": "number"
                             },
                             "expiresAt": {
                               "nullable": true,
