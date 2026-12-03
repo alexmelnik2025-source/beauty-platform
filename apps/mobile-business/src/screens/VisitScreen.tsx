@@ -35,7 +35,7 @@ import { wishLines } from '../wishes';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ClientScreen } from './ClientScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
-import { VisitCouponsSection } from './VisitCouponsSection';
+import { PendingVisitWrites, VisitCouponsSection } from './VisitCouponsSection';
 import { mayUseCoupons } from '../visitCoupons';
 import type { PaymentMethod } from '../payment';
 import { parseTip, tipInput } from '../tip';
@@ -70,6 +70,8 @@ type VisitAction = 'approve' | 'status' | 'payment' | 'tip' | 'move' | 'cancel';
 type MoveDraft = { date: string; start: string | null };
 type PendingAction = VisitAction | 'refresh' | null;
 
+const pendingVisitWrites = new PendingVisitWrites();
+
 function isDraftSave(action: PendingAction) {
   return action === 'move' || action === 'cancel';
 }
@@ -94,9 +96,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   /** Task 227: how the client paid, chosen before "Opłacono". */
   const [method, setMethod] = useState<PaymentMethod | null>(null);
   /** Task 229: the tip field, as typed. */
-  const [tipText, setTipText] = useState<string | null>(null);
+  const [tipText, setTipText, clearTip] = useFormDraft<string | null>(`${draftKey}.tip`, null);
   // Move / cancel (task 17b).
-  const [mode, setMode] = useState<'move' | 'cancel' | null>(null);
+  const [editor, setEditor] = useState<'move' | 'cancel' | null>(null);
+  const canMoveOrCancel = visit && mayMoveOrCancel(visit, props.canChange);
+  const mode = canMoveOrCancel ? editor : null;
   const [moveDraft, setMoveDraft] = useFormDraft<MoveDraft | null>(`${draftKey}.move`, null);
   const clearMove = useClearFormDraft(`${draftKey}.move`);
   const today = mode === 'move' ? todayIn(props.timeZone) : '';
@@ -120,6 +124,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const loadDetail = useCallback(
     async (signal: AbortSignal, afterConflict = false) => {
       try {
+        // A reopened card must read the result of the previous card’s pending mutation.
+        await pendingVisitWrites.waitFor(salon, id);
+        if (signal.aborted) return;
         const detail = await api.appointment(orgId, locationId, id);
         if (!signal.aborted) {
           setVisit(detail);
@@ -130,7 +137,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         if (!signal.aborted) setLoadFailure({ cause, afterConflict });
       }
     },
-    [api, orgId, locationId, id, t.visit.conflict],
+    [api, salon, orgId, locationId, id, t.visit.conflict],
   );
 
   useEffect(() => {
@@ -179,7 +186,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     setActionError(null);
     setNotice('');
     try {
-      const updated = await action(visit);
+      const updated = await pendingVisitWrites.track(salon, id, action(visit));
       onSaved?.();
       if (signal.aborted) return false;
       setVisit(updated);
@@ -526,11 +533,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
               disabled={tipValue === null || tipValue === visit.tipGrosze}
               onPress={() => {
                 if (tipValue === null) return;
-                void run('tip', (a) =>
-                  api.setTip(salon.orgId, salon.locationId, a.id, a.version, tipValue),
-                ).then((ok) => {
-                  if (ok) setTipText(null);
-                });
+                void run(
+                  'tip',
+                  (a) => api.setTip(salon.orgId, salon.locationId, a.id, a.version, tipValue),
+                  clearTip,
+                );
               }}
             />
           </View>
@@ -595,7 +602,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </Card>
       ) : null}
 
-      {mayMoveOrCancel(visit, props.canChange) && !mode ? (
+      {canMoveOrCancel && !mode ? (
         <View style={styles.row}>
           <Button
             kind="secondary"
@@ -604,7 +611,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             onPress={() => {
               setActionError(null);
               setTimes(null);
-              setMode('move');
+              setEditor('move');
             }}
           />
           <Button
@@ -613,7 +620,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             disabled={busy}
             onPress={() => {
               setActionError(null);
-              setMode('cancel');
+              setEditor('cancel');
               setReasonSubmitted(false);
               setAskCancel(false);
             }}
@@ -659,7 +666,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                       clearMove,
                     ).then((ok) => {
                       if (!ok) return;
-                      setMode(null);
+                      setEditor(null);
                       setNotice(v.moved);
                     })
                   }
@@ -709,7 +716,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             disabled={busy}
             onPress={() => {
               clearMove();
-              setMode(null);
+              setEditor(null);
             }}
           />
         </Card>
@@ -761,7 +768,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                       clearReason,
                     ).then((ok) => {
                       if (!ok) return;
-                      setMode(null);
+                      setEditor(null);
                       setNotice(v.cancelled);
                     })
                   }
@@ -790,7 +797,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                 disabled={busy}
                 onPress={() => {
                   clearReason();
-                  setMode(null);
+                  setEditor(null);
                 }}
               />
             </View>

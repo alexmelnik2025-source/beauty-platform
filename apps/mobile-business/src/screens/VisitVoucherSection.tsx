@@ -1,10 +1,9 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VisitVoucherPayments } from '../api';
 import { formatPrice } from '../day';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { parseTip as parseAmount } from '../tip';
 import { Button, colors, ErrorText } from '../ui';
 import {
   type VoucherPaymentAttempt,
@@ -12,6 +11,7 @@ import {
   printedCode,
   visitVoucherAmount,
   visitVoucherLeft,
+  voucherAmount,
   voucherErrorText,
 } from '../vouchers';
 import type { SalonChoice } from './SalonsScreen';
@@ -65,6 +65,11 @@ function VoucherPayments(props: Props) {
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field: 'code' | 'amount'; text: string } | null>(null);
+  const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (error && !busy) (error.field === 'code' ? codeInput : amountInput).current?.focus();
+  }, [error, busy]);
   const [info, setInfo] = useState('');
   const money = (hundredths: number) => formatPrice(hundredths, salon.currency, props.locale);
 
@@ -113,11 +118,11 @@ function VoucherPayments(props: Props) {
     setLoadFailure(null);
     setError(null);
     setInfo('');
-    const wanted = code.trim().toUpperCase().replace(/[\s-]/g, '');
-    if (wanted.length < 4)
+    const wanted = code.replace(/[\s‐‑-]/g, '');
+    if (!/^[a-zA-Z0-9]{4,20}$/.test(wanted))
       return setError({ field: 'code', text: code.trim() ? v.notFound : v.code });
-    const grosze = parseAmount(amount);
-    if (!grosze) return setError({ field: 'amount', text: v.wrongAmount });
+    const grosze = voucherAmount(amount, 'payment');
+    if (grosze === null) return setError({ field: 'amount', text: v.wrongAmount });
     if (props.toPayGrosze !== null && payments) {
       const remaining = Math.max(0, props.toPayGrosze - payments.totalGrosze);
       if (grosze > remaining) {
@@ -128,10 +133,21 @@ function VoucherPayments(props: Props) {
     submitting.current = true;
     setBusy(true);
     try {
-      const found = await api.giftVoucherByCode(salon.orgId, salon.locationId, wanted);
+      const found = await api.giftVoucherByCode(
+        salon.orgId,
+        salon.locationId,
+        wanted.toUpperCase(),
+      );
       if (signal.aborted) return;
       if (found.voucher.status === 'used') {
         setError({ field: 'code', text: v.statusUsed });
+        return;
+      }
+      if (found.voucher.status === 'expired' || found.voucher.status === 'cancelled') {
+        setError({
+          field: 'code',
+          text: found.voucher.status === 'expired' ? v.errorExpired : v.errorCancelled,
+        });
         return;
       }
       field = 'amount';
@@ -227,6 +243,7 @@ function VoucherPayments(props: Props) {
           {!payments.payments.length ? <Text style={styles.muted}>{v.noUses}</Text> : null}
           <Text style={styles.label}>{v.code}</Text>
           <TextInput
+            ref={codeInput}
             accessibilityLabel={v.code}
             accessibilityHint={error?.field === 'code' ? error.text : undefined}
             placeholder="ABCD-EFGH"
@@ -256,6 +273,7 @@ function VoucherPayments(props: Props) {
           ) : null}
           <Text style={styles.label}>{v.payAmount}</Text>
           <TextInput
+            ref={amountInput}
             accessibilityLabel={v.payAmount}
             accessibilityHint={error?.field === 'amount' ? error.text : undefined}
             value={amount}
