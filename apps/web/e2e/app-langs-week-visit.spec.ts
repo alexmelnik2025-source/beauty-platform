@@ -169,7 +169,7 @@ for (const [lang, locale] of [
     }) => {
       const { monday, now, refreshToken } = await prepareVisits(request);
       const app = await serveApp('mobile-business');
-      const { day, week, visit, blocks } = DICTIONARIES[lang];
+      const { day, week, visit, blocks, navigation } = DICTIONARIES[lang];
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const text = (value: string) => page.getByText(value, { exact: true });
       try {
@@ -179,6 +179,8 @@ for (const [lang, locale] of [
         );
         await page.clock.setFixedTime(now);
         await page.goto(app.url);
+        // The staff picker replaces a label above Week and moves the button on a narrow screen.
+        await expect(button(`${navigation.specialist}: ${navigation.allStaff}`)).toBeVisible();
         await button(week.open).click();
         const heading = page.getByRole('heading', { name: week.title });
         await enlargeText(page, heading);
