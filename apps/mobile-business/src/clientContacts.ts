@@ -73,6 +73,15 @@ export function contactsChange(
   return { ok: true, change: Object.keys(change).length > 0 ? change : null };
 }
 
+/** Attach a server validation error to the same field as local validation. */
+export function contactFieldProblem(error: unknown): ClientProblem | null {
+  if (!(error instanceof ApiError) || error.code !== 'VALIDATION_ERROR') return null;
+  for (const { path } of error.details) {
+    if (path === 'name' || path === 'phone' || path === 'email') return path;
+  }
+  return null;
+}
+
 /** Why the new card was refused when the client is already there: which field, and their card. */
 export function existingClient(
   error: unknown,

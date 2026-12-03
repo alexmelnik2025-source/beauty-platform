@@ -7,7 +7,9 @@ const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as co
 
 export function clientSearchText(input: string): string {
   const text = input.trim().normalize('NFC');
-  return /^\+?[\d\s()-]+$/.test(text) && /\d/.test(text) ? text.replace(/[\s()-]/g, '') : text;
+  // Pasted phone numbers can contain a typographic or non-breaking hyphen.
+  const compact = text.replace(/[\s()\u2010\u2011-]/g, '');
+  return /^\+?\d+$/.test(compact) ? compact : text;
 }
 
 export function appendClients(current: CustomerList, page: CustomerList): CustomerList {
