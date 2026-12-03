@@ -79,11 +79,22 @@ test('older notices retry at the same cursor and read receipts require confirmat
   await openBusinessMenu(page, n.open);
   await scaleAuditText(page, page.getByRole('heading', { name: n.title }));
   const list = page.getByRole('list', { name: n.title });
+  // FlatList measures rows as they enter its render window. Reach the real page
+  // boundary before pressing the footer, which moves while rows are measured.
+  const lastOnPage = list.getByRole('button', { name: /Klient 98 ·/ });
   const more = list.getByRole('button', { name: pl.history.more, exact: true });
+  await expect(async () => {
+    await list.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(lastOnPage).toBeInViewport({ ratio: 1, timeout: 500 });
+    await expect(more).toBeInViewport({ ratio: 1, timeout: 500 });
+  }).toPass({ timeout: 15000 });
   await more.click();
   await expect(list.getByRole('alert')).toHaveText(pl.error.network);
   await expectAuditTextFits(more);
   await more.click();
+  await expect(more).toHaveCount(0);
   const unread = list.getByRole('button', {
     name: /^Nowe: Wizyta odwołana, .*Aleksandra Kowalska/,
   });
@@ -91,7 +102,6 @@ test('older notices retry at the same cursor and read receipts require confirmat
     /09:00 .*Strzyżenie z konsultacją i modelowaniem · Maria.*przez klienta/,
   );
   await expectAuditTextFits(unread);
-  await expect(more).toHaveCount(0);
   await unread.click();
   await expect(list.getByRole('alert')).toHaveText(pl.error.network);
   await expect(unread).toBeVisible();
