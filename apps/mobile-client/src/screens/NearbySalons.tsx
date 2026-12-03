@@ -4,7 +4,8 @@ import type { ClientApi, DirectorySalon, Locale } from '../api';
 import { formatKm, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { OpenNow, SalonRating } from '../OpenNow';
-import { addressText, nearbyOnly } from '../salon';
+import { nearestSalons } from '../location';
+import { addressText } from '../salon';
 import { errorText } from '../errors';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 
@@ -38,7 +39,9 @@ export function NearbySalons(props: {
         { nearSalon: slug, pageSize: NEARBY_COUNT },
         { locale, signal: controller.signal, refresh: attempt > 0 },
       )
-      .then((res) => !controller.signal.aborted && setSalons(nearbyOnly(res.items)))
+      .then(
+        (res) => !controller.signal.aborted && setSalons(nearestSalons(res.items, NEARBY_COUNT)),
+      )
       .catch((reason) => !controller.signal.aborted && setError(errorText(reason, t)));
     return () => {
       controller.abort();
