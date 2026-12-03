@@ -24,6 +24,7 @@ import {
   staffReviewChip,
   starChips,
   stars,
+  withReviewReply,
   type Review,
 } from '../reviews';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
@@ -46,23 +47,10 @@ function recentPages(salon: SalonChoice) {
   for (const [key, entry] of pages) if (entry.expires <= now) pages.delete(key);
   return pages;
 }
-function withReply(page: SalonReviews, saved: Review, unansweredOnly: boolean) {
-  const previous = page.items.find((item) => item.id === saved.id);
-  if (!previous) return;
-  return {
-    ...page,
-    unanswered: Math.max(0, page.unanswered + Number(!saved.reply) - Number(!previous.reply)),
-    items:
-      unansweredOnly && saved.reply
-        ? page.items.filter((item) => item.id !== saved.id)
-        : page.items.map((item) => (item.id === saved.id ? saved : item)),
-  };
-}
-
 function cacheReply(salon: SalonChoice, saved: Review) {
   const pages = new Map(recentPages(salon));
   for (const [key, entry] of pages) {
-    const value = withReply(entry.value, saved, entry.unansweredOnly);
+    const value = withReviewReply(entry.value, saved, entry.unansweredOnly);
     if (value) pages.set(key, { ...entry, value });
     else pages.delete(key); // The filtered count or an unloaded page may have changed.
   }
@@ -260,7 +248,7 @@ export function ReviewsScreen(props: {
         if (current) {
           const updated =
             recentPages(salon).get(filter.key)?.value ??
-            withReply(current, saved, filter.unanswered);
+            withReviewReply(current, saved, filter.unanswered);
           if (updated) show(updated);
         }
       } catch (e) {
@@ -460,7 +448,7 @@ export function ReviewsScreen(props: {
             <View aria-hidden style={[styles.skeletonLine, { width: '40%' }]} />
             <View aria-hidden style={styles.skeletonLine} />
           </View>
-        ) : (
+        ) : page.nextBefore ? undefined : (
           <Text role="status" style={styles.muted}>
             {r.none}
           </Text>

@@ -66,7 +66,9 @@ export function messagesChanges(
   if (days !== (location.rebookReminderDays ?? 0)) changes.rebookReminderDays = days;
   if (form.rebookText !== (location.rebookReminderText ?? '')) {
     const text = form.rebookText.trim();
-    if (text.length > 500) return { problem: 'rebookText' };
+    // When reminders are switched off the editor is hidden. Keep the saved template
+    // if its unfinished replacement is too long to send.
+    if (text.length > 500) return form.rebookOn ? { problem: 'rebookText' } : { changes };
     if ((text || null) !== (location.rebookReminderText ?? null))
       changes.rebookReminderText = text || null;
   }
