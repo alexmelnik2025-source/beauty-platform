@@ -108,9 +108,9 @@ export function priceInput(hundredths: number): string {
 
 /** "90", "90,5", "90.50", "1 200" → hundredths; null when it is not a price. */
 export function parsePrice(text: string): number | null {
-  const compact = text.replace(/\s/g, '').replace(',', '.');
-  if (!/^\d{1,6}(\.\d{1,2})?$/.test(compact)) return null;
-  const value = Math.round(Number(compact) * 100);
+  const price = text.trim();
+  if (!/^(?:\d{1,6}|\d{1,3}[ \u00a0\u202f]\d{3})(?:[.,]\d{1,2})?$/.test(price)) return null;
+  const value = Math.round(Number(price.replace(/\s/g, '').replace(',', '.')) * 100);
   return value <= 10_000_000 ? value : null;
 }
 

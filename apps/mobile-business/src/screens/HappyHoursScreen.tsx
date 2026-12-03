@@ -1,6 +1,6 @@
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { errorText } from '../errors';
@@ -44,6 +44,7 @@ export function HappyHoursScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const h = t.happyHours;
+  const daysErrorId = useId();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [staffNames, setStaffNames] = useState(new Map<string, string>());
   const [serviceNames, setServiceNames] = useState(new Map<string, string>());
@@ -147,7 +148,7 @@ export function HappyHoursScreen(props: {
       </View>
       <Heading>{h.title}</Heading>
       {info ? (
-        <Text role="status" style={styles.info}>
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
           {info}
         </Text>
       ) : null}
@@ -181,7 +182,13 @@ export function HappyHoursScreen(props: {
           ) : (
             <>
               <Text style={styles.label}>{h.days}</Text>
-              <View style={styles.row}>
+              <View
+                role="group"
+                accessibilityLabel={h.days}
+                aria-invalid={problem === 'days'}
+                aria-describedby={problem === 'days' ? daysErrorId : undefined}
+                style={[styles.row, problem === 'days' && styles.invalidDays]}
+              >
                 {WEEK.map((d) => {
                   const on = form.weekdays.includes(d);
                   return (
@@ -189,6 +196,7 @@ export function HappyHoursScreen(props: {
                       key={d}
                       label={shortWeekday(d, props.locale)}
                       on={on}
+                      hint={problem === 'days' ? h.problem.days : undefined}
                       onPress={() => {
                         setForm({ ...form, weekdays: toggled(form.weekdays, d) });
                         if (problem === 'days') setProblem(null);
@@ -197,10 +205,12 @@ export function HappyHoursScreen(props: {
                   );
                 })}
               </View>
-              {problem === 'days' ? <ErrorText>! {h.problem.days}</ErrorText> : null}
+              {problem === 'days' ? (
+                <ErrorText nativeID={daysErrorId}>! {h.problem.days}</ErrorText>
+              ) : null}
               <View style={styles.row}>
                 <FormField
-                  containerStyle={{ flex: 1, minWidth: 92 }}
+                  containerStyle={styles.timeField}
                   error={
                     problem === 'clock' && !parseClock(form.start) ? h.problem.clock : undefined
                   }
@@ -216,7 +226,7 @@ export function HappyHoursScreen(props: {
                   style={styles.input}
                 />
                 <FormField
-                  containerStyle={{ flex: 1, minWidth: 92 }}
+                  containerStyle={styles.timeField}
                   error={
                     problem === 'clock' && !parseClock(form.end)
                       ? h.problem.clock
@@ -304,7 +314,7 @@ export function HappyHoursScreen(props: {
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : rules.length === 0 ? (
-        <Text role="status" style={styles.muted}>
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
           {h.empty}
         </Text>
       ) : (
@@ -358,10 +368,11 @@ function toggled<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
-function Chip(props: { label: string; on: boolean; onPress: () => void }) {
+function Chip(props: { label: string; hint?: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityLabel={props.label}
+      accessibilityHint={props.hint}
       accessibilityRole="button"
       aria-pressed={props.on}
       accessibilityState={{ selected: props.on }}
@@ -376,6 +387,8 @@ function Chip(props: { label: string; on: boolean; onPress: () => void }) {
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+  timeField: { flexGrow: 1, flexBasis: 180, minWidth: 0 },
+  invalidDays: { borderWidth: 1, borderColor: colors.danger, padding: 8, borderRadius: 12 },
   name: { fontSize: 17, fontWeight: '600', color: colors.ink },
   discount: { fontSize: 22, fontWeight: '700', color: colors.accent },
   text: { fontSize: 15, color: colors.ink },
