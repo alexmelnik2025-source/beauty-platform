@@ -5,17 +5,7 @@ import { WEB_URL } from '../config';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { encodeQr, qrRuns } from '../qr';
-import {
-  bookingLink,
-  embedCode,
-  qrLink,
-  shareLink,
-  shareText,
-  shortLink,
-  staffQrLink,
-  type ShareTools,
-  type TextShareTools,
-} from '../share';
+import { bookingLinks, shareLink, shareText, type ShareTools, type TextShareTools } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
@@ -119,21 +109,9 @@ function BookingLinks(props: Props) {
     );
   }
 
-  const links = useMemo(
-    () =>
-      location && {
-        booking: bookingLink(WEB_URL, location),
-        short: shortLink(WEB_URL, location),
-        qr: qrLink(WEB_URL, location),
-        embed: embedCode(WEB_URL, location),
-      },
-    [location],
-  );
+  const links = useMemo(() => location && bookingLinks(WEB_URL, location), [location]);
   const specialist = staff.find((s) => s.id === qrStaff);
-  const specialistLink = useMemo(
-    () => (location && qrStaff ? staffQrLink(WEB_URL, location, qrStaff) : null),
-    [location, qrStaff],
-  );
+  const specialistLink = links && specialist ? links.staffQr(specialist.id) : null;
   const selectStaff = useCallback((id: string) => {
     setQrStaff((current) => (current === id ? '' : id));
     setStaffInfo(null);
@@ -203,10 +181,14 @@ function BookingLinks(props: Props) {
       <Button kind="link" label={b.back} onPress={onBack} />
       <Heading>{b.title}</Heading>
       {failure ? readError(failure, () => retryLocation((n) => n + 1)) : null}
-      {!location || !links ? (
+      {!location ? (
         failure ? null : (
           <Text style={styles.muted}>{t.loading}</Text>
         )
+      ) : !links ? (
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+          {fill(t.salon.missing, { list: b.title })}
+        </Text>
       ) : (
         <>
           <Card>
