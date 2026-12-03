@@ -25,6 +25,7 @@ export function ProductVisibility({
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<CatalogProduct[] | null>(null);
+  const [searchError, setSearchError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -39,12 +40,13 @@ export function ProductVisibility({
     const current = ++revision.current;
     setQuery(value);
     setFound(null);
+    setSearchError('');
     if (value.trim().length < 2) return;
     try {
       const result = await api.catalogSearch(salon.orgId, salon.locationId, value.trim());
       if (current === revision.current) setFound(result.products);
     } catch (e) {
-      if (current === revision.current) setError(errorText(e, t));
+      if (current === revision.current) setSearchError(errorText(e, t));
     }
   }
   async function run(action: () => Promise<unknown>) {
@@ -120,7 +122,8 @@ export function ProductVisibility({
             disabled={busy}
             onPress={() => {
               setPicking(!picking);
-              if (!picking) void search(product.barcode ?? product.name);
+              if (picking) revision.current++;
+              else void search(product.barcode ?? product.name);
             }}
           />
         </View>
@@ -130,11 +133,25 @@ export function ProductVisibility({
           <Text style={styles.label}>{s.search}</Text>
           <TextInput
             accessibilityLabel={s.search}
+            accessibilityHint={searchError || undefined}
+            aria-invalid={Boolean(searchError)}
+            aria-describedby={searchError ? `catalog-search-error-${product.id}` : undefined}
             value={query}
             onChangeText={(v) => void search(v)}
-            style={styles.input}
+            style={[styles.input, !!searchError && { borderColor: colors.danger }]}
             autoFocus
           />
+          {searchError ? (
+            <>
+              <ErrorText nativeID={`catalog-search-error-${product.id}`}>! {searchError}</ErrorText>
+              <Button
+                kind="secondary"
+                label={t.day.refresh}
+                a11yLabel={`${t.day.refresh}: ${s.search}`}
+                onPress={() => search(query)}
+              />
+            </>
+          ) : null}
           {found && found.length > 0 ? (
             found.map((c) => (
               <View key={c.id} style={styles.foundRow}>
@@ -161,7 +178,9 @@ export function ProductVisibility({
               </View>
             ))
           ) : found ? (
-            <Text style={styles.small}>{s.nothingFound}</Text>
+            <Text role="status" accessibilityLiveRegion="polite" style={styles.small}>
+              {s.nothingFound}
+            </Text>
           ) : null}
           <Button
             kind="secondary"
