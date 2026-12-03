@@ -254,6 +254,13 @@ export function BlockScreen(props: {
   }
   function changeStart(nextDay: string, value: string) {
     const shiftDays = (Date.parse(nextDay) - Date.parse(first)) / 86400000;
+    if (value === from) {
+      // Moving the date preserves the inclusive last day, even with a hidden 24:00 end.
+      setFirst(nextDay);
+      setLast(addDays(last, shiftDays));
+      clearField('start');
+      return;
+    }
     const total = minutes(to) + minutes(value) - minutes(from);
     setLast(addDays(last, shiftDays + Math.floor(total / 1440)));
     setTo(clock(((total % 1440) + 1440) % 1440));

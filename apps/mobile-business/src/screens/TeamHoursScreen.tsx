@@ -134,6 +134,7 @@ export function TeamHoursScreen(props: {
         t={t}
         locale={props.locale}
         salon={salon}
+        manageTeam
         staffId={open.id}
         staffName={open.name}
         notice={open.notice}

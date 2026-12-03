@@ -44,18 +44,18 @@ export function blocksOfDay(
 
 /**
  * Whose time may this person block? Owners and managers: anyone or the whole salon (null);
- * a specialist with "blocks own time": only themselves; otherwise nobody.
+ * reception: active specialists; other specialists with "blocks own time": only themselves.
  */
 export function blockTargets(
   me: PermissionCatalog['me'],
   staff: StaffList,
   mineId: string | null,
 ): { staffId: string | null; name: string | null }[] {
-  if (me.role !== 'staff') {
-    return [
-      { staffId: null, name: null },
-      ...staff.filter((s) => s.active).map((s) => ({ staffId: s.id, name: s.displayName })),
-    ];
+  if (me.role !== 'staff' || me.permissions.frontDesk) {
+    const active = staff
+      .filter((s) => s.active)
+      .map((s) => ({ staffId: s.id, name: s.displayName }));
+    return me.role === 'staff' ? active : [{ staffId: null, name: null }, ...active];
   }
   if (!me.permissions.blockOwnTime || !mineId) return [];
   const own = staff.find((s) => s.id === mineId);
