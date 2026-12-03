@@ -250,6 +250,7 @@ export const tr: Dictionary = {
     nearestOn: 'En yakın boş saat: {day}, {time}',
     nearestNone: 'Önümüzdeki 3 haftada boş saat yok',
     noSlotsDay: 'Bu gün boş saat yok.',
+    noStaffForService: 'Bu hizmeti sunan uzman yok.',
     noSlotsAtAll: 'Yakın zamanda boş saat yok.',
     morning: 'Sabah',
     afternoon: 'Öğleden sonra',

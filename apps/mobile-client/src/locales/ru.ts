@@ -255,6 +255,7 @@ export const ru: Dictionary = {
     nearestOn: 'Ближайшее свободное время: {day}, {time}',
     nearestNone: 'Нет свободного времени в ближайшие 3 недели',
     noSlotsDay: 'В этот день свободного времени нет.',
+    noStaffForService: 'Эту услугу пока не оказывает ни один мастер.',
     noSlotsAtAll: 'В ближайшее время свободных часов нет.',
     morning: 'Утром',
     afternoon: 'Днём',

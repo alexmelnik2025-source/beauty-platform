@@ -250,6 +250,7 @@ export const sq: Dictionary = {
     nearestOn: 'Ora e parë e lirë: {day}, {time}',
     nearestNone: 'Nuk ka orë të lira në 3 javët e ardhshme',
     noSlotsDay: 'Nuk ka orë të lira këtë ditë.',
+    noStaffForService: 'Asnjë specialist nuk e ofron këtë shërbim.',
     noSlotsAtAll: 'Nuk ka orë të lira së shpejti.',
     morning: 'Mëngjes',
     afternoon: 'Pasdite',

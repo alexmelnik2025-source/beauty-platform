@@ -244,6 +244,7 @@ export const pl = {
     nearestOn: 'Najbliższy wolny termin: {day}, {time}',
     nearestNone: 'Brak wolnych terminów w najbliższych 3 tygodniach',
     noSlotsDay: 'Brak wolnych terminów tego dnia.',
+    noStaffForService: 'Żaden specjalista nie wykonuje tej usługi.',
     noSlotsAtAll: 'W najbliższym czasie nie ma wolnych terminów.',
     morning: 'Rano',
     afternoon: 'Po południu',

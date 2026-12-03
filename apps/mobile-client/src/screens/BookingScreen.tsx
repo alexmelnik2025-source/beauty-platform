@@ -319,11 +319,12 @@ export function BookingScreen(props: {
 
   // The staff hints and "any specialist" use exactly the same availability query.
   const from = useBookingDay(salon.timezone, step === 'staff' || step === 'time');
+  const hasStaff = staffList.length > 0;
   const selectedStaff = step === 'time' ? staffId : undefined;
   const selectedRow = step === 'time' && !staffId && rowStaff.length > 1 ? rowStaff : undefined;
   const query = useMemo(
     () =>
-      from
+      from && hasStaff
         ? {
             serviceId,
             staffId: selectedStaff,
@@ -332,7 +333,7 @@ export function BookingScreen(props: {
             to: addDays(from, BOOKING_DAYS - 1),
           }
         : null,
-    [serviceId, selectedStaff, selectedRow, from],
+    [serviceId, selectedStaff, selectedRow, from, hasStaff],
   );
   const {
     dates,
@@ -689,6 +690,12 @@ export function BookingScreen(props: {
 
   const heldOnDay = selectedHold?.date === day ? selectedHold : null;
 
+  const heldStart = heldOnDay?.start;
+  const availableSlots = useMemo(
+    () => (heldStart ? daySlots?.filter((slot) => slot.start !== heldStart) : daySlots),
+    [daySlots, heldStart],
+  );
+
   const heldListPrice =
     hold && hold.listPriceGrosze !== null
       ? formatPrice(hold.listPriceGrosze, hold.currency, locale)
@@ -873,7 +880,12 @@ export function BookingScreen(props: {
             </View>
           ) : null}
           {/* "Any specialist" could pick someone without the language: hidden while filtering. */}
-          {activeSpeaks.length > 0 ? null : (
+          {!hasStaff ? (
+            <Text role="status" style={styles.muted}>
+              {b.noStaffForService}
+            </Text>
+          ) : null}
+          {!hasStaff || activeSpeaks.length > 0 ? null : (
             <Choice
               title={b.anyStaff}
               meta={b.anyStaffHint}
@@ -1012,7 +1024,7 @@ export function BookingScreen(props: {
                 />
               ) : null}
               <SlotList
-                slots={heldOnDay ? daySlots?.filter((s) => s.start !== heldOnDay.start) : daySlots}
+                slots={availableSlots}
                 slotPrices={slotPrices}
                 locale={locale}
                 currency={salon.currency}

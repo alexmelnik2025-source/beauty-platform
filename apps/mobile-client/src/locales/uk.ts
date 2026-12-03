@@ -252,6 +252,7 @@ export const uk: Dictionary = {
     nearestOn: 'Найближчий вільний час: {day}, {time}',
     nearestNone: 'Немає вільного часу найближчі 3 тижні',
     noSlotsDay: 'Цього дня вільного часу немає.',
+    noStaffForService: 'Цю послугу поки не надає жоден майстер.',
     noSlotsAtAll: 'Найближчим часом вільних годин немає.',
     morning: 'Зранку',
     afternoon: 'Удень',
