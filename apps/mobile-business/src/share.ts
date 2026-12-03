@@ -90,6 +90,12 @@ export interface ShareTools {
   copy?: (text: string) => Promise<void>;
 }
 
+function shareCancelled(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError'
+  );
+}
+
 /** Shares with what the platform has: share sheet → browser menu → copying the link. */
 export async function shareLink(content: ShareMessage, tools: ShareTools): Promise<ShareResult> {
   // URL alone repairs "https:/pl/b/..." by turning the language into the host.
@@ -112,7 +118,7 @@ export async function shareLink(content: ShareMessage, tools: ShareTools): Promi
       await tools.webShare({ title: content.title, text: content.message, url: content.url });
       return 'shared';
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
+      if (shareCancelled(error)) return 'cancelled';
     }
   }
   if (tools.copy) {
@@ -196,7 +202,7 @@ export async function shareText(
       await tools.webShare({ title: content.title, text: content.message });
       return 'shared';
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return 'cancelled';
+      if (shareCancelled(error)) return 'cancelled';
     }
   }
   if (tools.copy) {
