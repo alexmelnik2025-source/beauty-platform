@@ -12,3 +12,5 @@ apps/web/next-env.d.ts
 packages/api-client/openapi.json
 packages/api-client/src/schema.d.ts
 .expo
+# Edited directly on main by the hourly Codex routine; formatting there broke every PR
+docs/CODEX.md

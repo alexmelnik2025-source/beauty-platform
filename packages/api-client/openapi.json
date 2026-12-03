@@ -1460,6 +1460,28 @@
                       }
                     ]
                   },
+                  "drinkMenu": {
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 30
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ]
+                    }
+                  },
                   "version": {
                     "type": "integer",
                     "minimum": 1,
@@ -4467,6 +4489,103 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/drinks/{drinkId}": {
+      "put": {
+        "operationId": "LocationPhotosController_setDrink",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "drinkId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "JPEG or WebP, up to 2 MiB. Center cropped to 256 × 256.",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the drink photo",
+        "tags": [
+          "photos"
+        ]
+      },
+      "delete": {
+        "operationId": "LocationPhotosController_removeDrink",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "drinkId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove the drink photo",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/photos/{photoId}": {
       "delete": {
         "operationId": "LocationPhotosController_remove",
@@ -5269,6 +5388,18 @@
                           }
                         ]
                       },
+                      "drinkId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "note": {
                         "anyOf": [
                           {
@@ -5478,6 +5609,18 @@
                           "water",
                           "none"
                         ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "drinkId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       },
                       {
                         "type": "null"
@@ -10971,6 +11114,18 @@
                           }
                         ]
                       },
+                      "drinkId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "note": {
                         "anyOf": [
                           {
@@ -11302,6 +11457,18 @@
                           "water",
                           "none"
                         ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "drinkId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       },
                       {
                         "type": "null"
@@ -17009,6 +17176,19 @@
                   "none"
                 ]
               },
+              "drinkId": {
+                "nullable": true,
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "drinkName": {
+                "type": "string"
+              },
+              "drinkPhotoUrl": {
+                "nullable": true,
+                "type": "string"
+              },
               "note": {
                 "nullable": true,
                 "type": "string"
@@ -17375,6 +17555,19 @@
                   "water",
                   "none"
                 ]
+              },
+              "drinkId": {
+                "nullable": true,
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "drinkName": {
+                "type": "string"
+              },
+              "drinkPhotoUrl": {
+                "nullable": true,
+                "type": "string"
               },
               "note": {
                 "nullable": true,
@@ -17776,6 +17969,19 @@
                     "water",
                     "none"
                   ]
+                },
+                "drinkId": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "drinkName": {
+                  "type": "string"
+                },
+                "drinkPhotoUrl": {
+                  "nullable": true,
+                  "type": "string"
                 },
                 "note": {
                   "nullable": true,
@@ -18730,6 +18936,19 @@
                       "none"
                     ]
                   },
+                  "drinkId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "drinkName": {
+                    "type": "string"
+                  },
+                  "drinkPhotoUrl": {
+                    "nullable": true,
+                    "type": "string"
+                  },
                   "note": {
                     "nullable": true,
                     "type": "string"
@@ -18746,6 +18965,32 @@
               "wishQuestions": {
                 "type": "object",
                 "properties": {
+                  "drinkMenu": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "photoUrl": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "photoUrl"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "mood": {
                     "type": "boolean",
                     "description": "Ask how the client wants to spend the visit"
@@ -19203,6 +19448,19 @@
                         "water",
                         "none"
                       ]
+                    },
+                    "drinkId": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "drinkName": {
+                      "type": "string"
+                    },
+                    "drinkPhotoUrl": {
+                      "nullable": true,
+                      "type": "string"
                     },
                     "note": {
                       "nullable": true,
@@ -19770,6 +20028,19 @@
                   "none"
                 ]
               },
+              "drinkId": {
+                "nullable": true,
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "drinkName": {
+                "type": "string"
+              },
+              "drinkPhotoUrl": {
+                "nullable": true,
+                "type": "string"
+              },
               "note": {
                 "nullable": true,
                 "type": "string"
@@ -19786,6 +20057,32 @@
           "wishQuestions": {
             "type": "object",
             "properties": {
+              "drinkMenu": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "photoUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "photoUrl"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "mood": {
                 "type": "boolean",
                 "description": "Ask how the client wants to spend the visit"
@@ -20061,6 +20358,19 @@
                         "none"
                       ]
                     },
+                    "drinkId": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "drinkName": {
+                      "type": "string"
+                    },
+                    "drinkPhotoUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "note": {
                       "nullable": true,
                       "type": "string"
@@ -20077,6 +20387,32 @@
                 "wishQuestions": {
                   "type": "object",
                   "properties": {
+                    "drinkMenu": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "photoUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "photoUrl"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "mood": {
                       "type": "boolean",
                       "description": "Ask how the client wants to spend the visit"
@@ -24019,6 +24355,32 @@
             "type": "boolean",
             "description": "Task 80: ask how the client wants to spend the visit"
           },
+          "drinkMenu": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "photoUrl": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "photoUrl"
+              ],
+              "additionalProperties": false
+            }
+          },
           "askDrink": {
             "type": "boolean",
             "description": "Task 80: offer a drink (only the drinks listed)"
@@ -24252,6 +24614,32 @@
             "askMood": {
               "type": "boolean",
               "description": "Task 80: ask how the client wants to spend the visit"
+            },
+            "drinkMenu": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "photoUrl": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "photoUrl"
+                ],
+                "additionalProperties": false
+              }
             },
             "askDrink": {
               "type": "boolean",
@@ -26960,6 +27348,19 @@
                   "none"
                 ]
               },
+              "drinkId": {
+                "nullable": true,
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "drinkName": {
+                "type": "string"
+              },
+              "drinkPhotoUrl": {
+                "nullable": true,
+                "type": "string"
+              },
               "note": {
                 "nullable": true,
                 "type": "string"
@@ -26976,6 +27377,32 @@
           "wishQuestions": {
             "type": "object",
             "properties": {
+              "drinkMenu": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "photoUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "photoUrl"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "mood": {
                 "type": "boolean",
                 "description": "Ask how the client wants to spend the visit"
@@ -27282,6 +27709,32 @@
           "wishQuestions": {
             "type": "object",
             "properties": {
+              "drinkMenu": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "photoUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "photoUrl"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "mood": {
                 "type": "boolean",
                 "description": "Ask how the client wants to spend the visit"
