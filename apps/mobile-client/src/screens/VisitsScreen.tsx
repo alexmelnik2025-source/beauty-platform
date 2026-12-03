@@ -86,6 +86,7 @@ export function updateListedVisit(data: TabData, visit: ClientAppointment): TabD
 
 // Reuse recent reads on quick tab switches. Pull-to-refresh always asks the server.
 const freshForMs = 30_000;
+const visitsPerPage = 20;
 
 function historyReader(api: ClientApi) {
   let recent: { result: ReturnType<ClientApi['appointments']>; until: number } | undefined;
@@ -128,18 +129,24 @@ async function readTab(
 // sharing the product detail cache and keeping the history usable during slow reads.
 function usePurchasedProducts(
   api: ClientApi,
-  groups: ReturnType<typeof groupByDay>,
+  visits: ClientAppointment[],
+  limit: number,
   visible: boolean,
 ) {
   const [byVisit, setByVisit] = useState<Record<string, string>>({});
+  // Expanding the same list continues with the next row. Refreshing or reopening
+  // history revalidates the visible rows, including any products changed on a visit.
+  const nextRow = useRef(0);
+  useEffect(() => {
+    nextRow.current = 0;
+  }, [api, visits, visible]);
   useEffect(() => {
     if (!visible) return;
     let active = true;
     async function read() {
-      for (const { items } of groups) {
-        for (const visit of items) {
-          if (!active) return;
-          if (visit.status !== 'completed') continue;
+      while (active && nextRow.current < Math.min(limit, visits.length)) {
+        const visit = visits[nextRow.current]!;
+        if (visit.status === 'completed') {
           try {
             const products = await visitProductLists.read(api, visit.id, () =>
               withNetworkTimeout(api.visitProducts(visit.id)),
@@ -155,16 +162,18 @@ function usePurchasedProducts(
                 : { ...previous, [visit.id]: summary },
             );
           } catch {
+            if (!active) return;
             // The visit still opens if its optional purchase summary is unavailable.
           }
         }
+        nextRow.current++;
       }
     }
     void read();
     return () => {
       active = false;
     };
-  }, [api, groups, visible]);
+  }, [api, visits, limit, visible]);
   return byVisit;
 }
 
@@ -202,6 +211,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const panel = data?.tab === tab ? data : null;
   // Task 298: the history of one salon only (its slug); null = every salon.
   const [salon, setSalon] = useState<string | null>(null);
+  const [visitLimit, setVisitLimit] = useState(visitsPerPage);
   const [error, setError] = useState<{
     cause: unknown;
     removal?: Removal;
@@ -286,6 +296,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   function selectTab(next: Tab) {
     if (tab === next) return;
     setSalon(null);
+    setVisitLimit(visitsPerPage);
     setError(null);
     setTab(next);
   }
@@ -361,16 +372,21 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const history = panel?.tab === 'past' ? panel.items : null;
   const salons = useMemo(() => (history ? salonsOf(history) : []), [history]);
   const selectedSalon = salons.some((s) => s.slug === salon) ? salon : null;
-  const groups = useMemo(
+  const filteredVisits = useMemo(
     () =>
-      groupByDay(
-        (items ?? []).filter(
-          (visit) => selectedSalon === null || visit.salon.slug === selectedSalon,
-        ),
-      ),
+      (selectedSalon ? items?.filter((visit) => visit.salon.slug === selectedSalon) : items) ?? [],
     [items, selectedSalon],
   );
-  const purchases = usePurchasedProducts(api, groups, visible && tab === 'past' && !open);
+  const groups = useMemo(
+    () => groupByDay(filteredVisits.slice(0, visitLimit)),
+    [filteredVisits, visitLimit],
+  );
+  const purchases = usePurchasedProducts(
+    api,
+    filteredVisits,
+    visitLimit,
+    visible && tab === 'past' && !open,
+  );
   const retryRemoval = error?.removal;
 
   if (open) {
@@ -559,7 +575,12 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
               accessibilityRole="button"
               accessibilityState={{ selected: selectedSalon === s.slug }}
               aria-pressed={selectedSalon === s.slug}
-              onPress={() => setSalon(s.slug)}
+              onPress={() => {
+                if (selectedSalon !== s.slug) {
+                  setSalon(s.slug);
+                  setVisitLimit(visitsPerPage);
+                }
+              }}
               style={[styles.salonChip, selectedSalon === s.slug && styles.tabActive]}
             >
               <Text style={[styles.tabText, selectedSalon === s.slug && styles.tabTextActive]}>
@@ -571,8 +592,10 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
 
       {groups.map((group) => (
-        <View key={group.date} style={{ gap: 8 }}>
-          <Text style={styles.day}>{formatDay(group.date, locale)}</Text>
+        <View key={group.items[0]!.id} style={{ gap: 8 }}>
+          <Text role="heading" aria-level={2} style={styles.day}>
+            {formatDay(group.date, locale)}
+          </Text>
           {group.items.map((visit) => (
             <VisitCard
               key={visit.id}
@@ -585,6 +608,14 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           ))}
         </View>
       ))}
+
+      {filteredVisits.length > visitLimit ? (
+        <Button
+          kind="secondary"
+          label={t.catalog.more}
+          onPress={() => setVisitLimit(visitLimit + visitsPerPage)}
+        />
+      ) : null}
 
       <Button label={t.catalog.title} onPress={() => props.onFindSalon()} />
       <Button kind="link" label={t.shop.entry} onPress={props.onShop} />
