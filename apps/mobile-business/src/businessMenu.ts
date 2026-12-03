@@ -21,3 +21,9 @@ export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
     messages: manages,
   };
 }
+
+/** The shop accepts a whole reservation period of 1–90 days. */
+export function reservationDaysValue(input: string): number | null {
+  const days = Number(input);
+  return /^\d{1,2}$/.test(input.trim()) && days >= 1 && days <= 90 ? days : null;
+}

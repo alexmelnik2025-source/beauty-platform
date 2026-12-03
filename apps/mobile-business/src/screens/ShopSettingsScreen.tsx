@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text } from 'react-native';
-import type { BusinessApi, Location } from '../api';
+import { ApiError, type BusinessApi, type Location } from '../api';
+import { reservationDaysValue } from '../businessMenu';
 import { canSeeBase } from '../baseStatus';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
@@ -29,43 +30,61 @@ export function ShopSettingsScreen({
   const [fieldError, setFieldError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const dirty = useRef(false);
+  const submitting = useRef(false);
+  const [loading, setLoading] = useState(true);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let current = true;
+    setLoading(true);
     setError('');
     api.location(salon.orgId, salon.locationId).then(
       (next) => {
         if (current) {
+          setLoading(false);
           setLocation(next);
-          setDays(String(next.shopReservationDays));
+          if (!dirty.current) setDays(String(next.shopReservationDays));
         }
       },
       (cause) => {
-        if (current) setError(errorText(cause, t));
+        if (current) {
+          setLoading(false);
+          setError(errorText(cause, t));
+        }
       },
     );
     return () => {
       current = false;
     };
-  }, [api, salon, t, attempt]);
+  }, [api, salon.orgId, salon.locationId, t, attempt]);
   async function save() {
-    if (!location || !canEdit) return;
-    if (!/^\d{1,2}$/.test(days.trim()) || Number(days) < 1 || Number(days) > 90) {
+    if (!location || !canEdit || loading || error || submitting.current) return;
+    const value = reservationDaysValue(days);
+    if (value === null) {
       setFieldError(m.reservationDaysInvalid);
       return;
     }
     setError('');
+    setFieldError('');
+    setSaved(false);
+    submitting.current = true;
     setBusy(true);
     try {
       const next = await api.updateLocation(salon.orgId, salon.locationId, location.version, {
-        shopReservationDays: Number(days),
+        shopReservationDays: value,
       });
       setLocation(next);
       setDays(String(next.shopReservationDays));
+      dirty.current = false;
       setSaved(true);
     } catch (cause) {
-      setError(errorText(cause, t));
+      if (cause instanceof ApiError && cause.status === 409) {
+        setError(errorText(cause, t));
+      } else {
+        setFieldError(errorText(cause, t));
+      }
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -83,16 +102,21 @@ export function ShopSettingsScreen({
                 keyboardType="number-pad"
                 value={days}
                 editable={!busy}
-                error={fieldError}
+                error={error || fieldError}
                 onChangeText={(value) => {
+                  dirty.current = true;
                   setDays(value);
                   setFieldError('');
                   setSaved(false);
-                  setError('');
                 }}
                 style={{ padding: 8, borderWidth: 1, borderColor: colors.line }}
               />
-              <Button label={t.salon.save} busy={busy} onPress={save} />
+              <Button
+                label={t.salon.save}
+                busy={busy}
+                disabled={loading || !!error}
+                onPress={save}
+              />
               {saved && <Text accessibilityLiveRegion="polite">{t.salon.saved}</Text>}
             </>
           ) : (
@@ -103,7 +127,7 @@ export function ShopSettingsScreen({
         )}
         {error && (
           <>
-            <ErrorText>{error}</ErrorText>
+            {(!location || !canEdit) && <ErrorText>{error}</ErrorText>}
             <Button label={t.day.refresh} onPress={() => retry((n) => n + 1)} />
           </>
         )}

@@ -36,7 +36,13 @@ export function MenuDetail(props: {
     return () => sub.remove();
   }, [onBack]);
   if (page === 'orders') return <ShopOrdersScreen {...props} />;
-  if (page === 'shopSettings') return <ShopSettingsScreen {...props} />;
+  if (page === 'shopSettings')
+    return (
+      <ShopSettingsScreen
+        key={JSON.stringify([props.salon.orgId, props.salon.locationId])}
+        {...props}
+      />
+    );
   if (page === 'stock') return <StockScreen {...props} />;
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
