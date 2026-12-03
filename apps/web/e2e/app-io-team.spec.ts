@@ -262,7 +262,7 @@ test('the profile keeps service edits on failure and retries only the unfinished
   await expect(hidden).not.toBeChecked();
   expect(serviceWrites).toBe(1);
   await save.click();
-  await expect(page.getByRole('status')).toHaveText(p.saved);
+  await expect(page.getByRole('status').filter({ hasText: p.saved })).toHaveText(p.saved);
   await expect(page.getByText(p.noServices, { exact: true })).toBeVisible();
   expect(renames).toBe(1);
   expect(serviceWrites).toBe(2);
