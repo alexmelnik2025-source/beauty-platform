@@ -121,9 +121,14 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   const [staffId, setStaffId] = useState<string | null>(null);
   const [rating, setRating] = useState<number | null>(null);
   const [stars, setStars] = useState<number[]>([]);
-  const [{ items, next }, setPage] = useState<{ items: SalonReview[]; next: string | null }>({
+  const [{ items, next }, setPage] = useState<{
+    items: SalonReview[];
+    next: string | null;
+    cursors: string[];
+  }>({
     items: [],
     next: null,
+    cursors: [],
   });
   const [loading, setLoading] = useState<'page' | 'more' | null>('page');
   const reader = useRef<ClientApi | null>(null);
@@ -178,7 +183,10 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
         setStaffId(who);
         setRating(withStars);
         setStars(page.stars);
-        setPage((shown) => applyReviewPage(shown.items, page, before));
+        setPage((shown) => ({
+          ...applyReviewPage(shown.items, page, before, shown.cursors),
+          cursors: before ? [...shown.cursors, before] : [],
+        }));
       } catch (e) {
         if (active.current === current) {
           setFailure({
