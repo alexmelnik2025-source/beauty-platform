@@ -100,7 +100,12 @@ export function ShopOrdersScreen({
       ) : !data ? (
         <Text>{t.loading}</Text>
       ) : data.orders.length === 0 ? (
-        <Text>{status === 'open' ? o.emptyOpen : o.emptyDone}</Text>
+        <>
+          <Text accessibilityLiveRegion="polite">
+            {status === 'open' ? o.emptyOpen : o.emptyDone}
+          </Text>
+          <Button kind="link" label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
+        </>
       ) : (
         data.orders.map((order) => (
           <Card key={order.id}>
