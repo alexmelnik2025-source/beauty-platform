@@ -6,7 +6,7 @@ import { addDays, calendarDate, dayTitle } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
-import { weekStart, weekSummary, type WeekDay } from '../week';
+import { weekDayDescription, weekStart, weekSummary, type WeekDay } from '../week';
 import type { SalonChoice } from './SalonsScreen';
 
 type WeekSelection = { from: string; action: 'open' | 'browse' | 'refresh' };
@@ -250,24 +250,19 @@ const WeekGrid = memo(function WeekGrid({
     <>
       <Text style={styles.section}>{fill(w.total, { n: String(total) })}</Text>
       {days.map((d) => {
-        const parts = [
-          d.visits > 0 ? fill(w.visits, { n: String(d.visits) }) : w.free,
-          d.span,
-          d.waiting > 0 ? fill(w.waiting, { n: String(d.waiting) }) : null,
-          d.working > 0 ? fill(w.working, { n: String(d.working) }) : w.closed,
-        ].filter(Boolean);
+        const description = weekDayDescription(d, w);
         const title = `${dayTitle(d.date, locale)}${d.date === today ? ` · ${w.today}` : ''}`;
         return (
           <View key={d.date}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${title}: ${parts.join(' · ')}`}
+              accessibilityLabel={`${title}: ${description}`}
               onPress={() => onOpenDay(d.date)}
               style={({ pressed }) => pressed && { opacity: 0.7 }}
             >
               <Card>
                 <Text style={[styles.day, d.date === today && styles.today]}>{title}</Text>
-                <Text style={d.visits > 0 ? styles.visits : styles.muted}>{parts.join(' · ')}</Text>
+                <Text style={d.visits > 0 ? styles.visits : styles.muted}>{description}</Text>
               </Card>
             </Pressable>
             <Button

@@ -9,6 +9,7 @@ import { dialForTimeZone } from '../phone';
 import {
   inviteBody,
   inviteError,
+  mayCancelInvitation,
   mayRemove,
   rolesToInvite,
   teamOf,
@@ -351,11 +352,7 @@ export function TeamScreen(props: {
                       </Text>
                       <Button
                         kind="link"
-                        disabled={
-                          busy ||
-                          (salon.role !== 'owner' &&
-                            (salon.role !== 'manager' || row.invitation.role !== 'staff'))
-                        }
+                        disabled={busy || !mayCancelInvitation(salon.role, row.invitation.role)}
                         label={z.cancelInvitation}
                         a11yLabel={`${z.cancelInvitation}: ${row.staff.displayName}`}
                         onPress={() =>
@@ -421,10 +418,7 @@ export function TeamScreen(props: {
                     </Text>
                     <Button
                       kind="link"
-                      disabled={
-                        busy ||
-                        (salon.role !== 'owner' && (salon.role !== 'manager' || i.role !== 'staff'))
-                      }
+                      disabled={busy || !mayCancelInvitation(salon.role, i.role)}
                       label={z.cancelInvitation}
                       a11yLabel={`${z.cancelInvitation}: ${i.email}`}
                       onPress={() =>
