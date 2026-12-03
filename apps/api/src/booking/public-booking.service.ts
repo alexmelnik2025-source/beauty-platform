@@ -1,3 +1,4 @@
+import { locationWithMenu } from '../organizations/location-drinks';
 import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { createClientSession, type NewClientSession } from '../client/client-session';
@@ -250,7 +251,7 @@ export class PublicBookingService {
   ): Promise<{ appointment: PublicAppointmentResponse; manageToken: string }> {
     const hold = await this.prisma.appointment.findUnique({
       where: { id: holdId },
-      include: { location: true },
+      include: { location: locationWithMenu },
     });
     if (
       !hold ||
@@ -456,12 +457,11 @@ export class PublicBookingService {
     );
     const manageToken = generateToken();
     // Task 80: only answers to questions this salon asks.
-    const wishes = acceptedWishes(hold.location, input.wishes);
 
     const confirmed = await this.prisma.$transaction(async (tx) => {
       const appointment = await this.complete(tx, hold, contact, {
         emailConfirmed,
-        wishes,
+        wishes: await this.currentWishes(tx, hold.location.id, input.wishes),
         manageToken,
         needsApproval,
         owedGrosze,
@@ -517,7 +517,7 @@ export class PublicBookingService {
       input.payNoticeAccepted,
     );
     const manageToken = generateToken();
-    const wishes = acceptedWishes(hold.location, input.wishes);
+
     const appointment = await this.prisma.$transaction(async (tx) => {
       await tx.appointment.updateMany({
         where: { id: hold.id, status: 'held' },
@@ -525,7 +525,7 @@ export class PublicBookingService {
       });
       const confirmed = await this.complete(tx, hold, contact, {
         emailConfirmed: true,
-        wishes,
+        wishes: await this.currentWishes(tx, hold.location.id, input.wishes),
         manageToken,
         needsApproval,
         owedGrosze,
@@ -577,6 +577,20 @@ export class PublicBookingService {
     return this.updateWishes(await this.byToken(token), input);
   }
 
+  private async currentWishes(
+    tx: Prisma.TransactionClient,
+    locationId: string,
+    input?: VisitWishesInput,
+  ) {
+    if (!input) return {};
+    await tx.$queryRaw`SELECT id FROM location WHERE id = ${locationId}::uuid FOR SHARE`;
+    const location = await tx.location.findUniqueOrThrow({
+      where: { id: locationId },
+      ...locationWithMenu,
+    });
+    return acceptedWishes(location, input);
+  }
+
   /** The same for the client app ("My visits"); the caller checked the visit is theirs. */
   async updateWishes(
     appointment: Appointment & { location: Location },
@@ -585,12 +599,13 @@ export class PublicBookingService {
     if (appointment.status !== 'confirmed' || Date.now() >= appointment.startAt.getTime()) {
       throw tooLate();
     }
-    const wishes = acceptedWishes(appointment.location, input);
+
     const updated = await this.prisma.$transaction(async (tx) => {
+      const wishes = await this.currentWishes(tx, appointment.location.id, input);
       const saved = await tx.appointment.update({
         where: { id: appointment.id },
         data: wishes,
-        include: { location: true, service: true, staff: true },
+        include: { location: locationWithMenu, service: true, staff: true },
       });
       if (saved.customerId) {
         await tx.customer.update({ where: { id: saved.customerId }, data: wishes });
@@ -650,7 +665,7 @@ export class PublicBookingService {
       });
       return tx.appointment.findUniqueOrThrow({
         where: { id: appointment.id },
-        include: { location: true, service: true, staff: true },
+        include: { location: locationWithMenu, service: true, staff: true },
       });
     });
     return this.toPublic(updated);
@@ -713,7 +728,7 @@ export class PublicBookingService {
         return this.toPublic(
           await this.prisma.appointment.findUniqueOrThrow({
             where: { id: appointment.id },
-            include: { location: true, service: true, staff: true },
+            include: { location: locationWithMenu, service: true, staff: true },
           }),
         );
       } catch (error) {
@@ -821,7 +836,7 @@ export class PublicBookingService {
         ...(owedGrosze !== null ? { owedGrosze } : {}),
         ...(bookedInApp ? { bookedInApp: true } : {}),
       },
-      include: { location: true, service: true, staff: true },
+      include: { location: locationWithMenu, service: true, staff: true },
     });
     await tx.appointmentAccessToken.create({
       data: {
@@ -978,7 +993,7 @@ export class PublicBookingService {
   private async activeHold(holdId: string, holdToken: string) {
     const hold = await this.prisma.appointment.findFirst({
       where: { id: holdId, holdTokenHash: hashToken(holdToken) },
-      include: { location: true },
+      include: { location: locationWithMenu },
     });
     if (!hold) throw notFound('Hold');
     if (
@@ -999,7 +1014,9 @@ export class PublicBookingService {
   private async byToken(token: string) {
     const access = await this.prisma.appointmentAccessToken.findUnique({
       where: { tokenHash: hashToken(token) },
-      include: { appointment: { include: { location: true, service: true, staff: true } } },
+      include: {
+        appointment: { include: { location: locationWithMenu, service: true, staff: true } },
+      },
     });
     if (!access || access.expiresAt.getTime() <= Date.now()) throw notFound('Appointment');
     return access.appointment;

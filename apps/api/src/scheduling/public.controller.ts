@@ -1,3 +1,4 @@
+import { locationWithMenu } from '../organizations/location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
 import { Controller, Get, Param, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
@@ -100,7 +101,7 @@ export class PublicLocationsController {
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       }),
       this.prisma.photo.findMany({
-        where: { locationId: location.id, staffId: null, catalogProductId: null },
+        where: { locationId: location.id, staffId: null, catalogProductId: null, drinkId: null },
         select: { id: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
@@ -274,7 +275,10 @@ export class PublicLocationsController {
   }
 
   private async findBookable(slug: string): Promise<Location> {
-    const location = await this.prisma.location.findUnique({ where: { slug: slug.toLowerCase() } });
+    const location = await this.prisma.location.findUnique({
+      where: { slug: slug.toLowerCase() },
+      ...locationWithMenu,
+    });
     if (!location || !location.onlineBookingEnabled) {
       throw notFound('Salon');
     }
