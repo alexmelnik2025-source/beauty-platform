@@ -9,7 +9,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 // Returning to the same booking while its public salon data is loading can reuse the GET.
 const pendingByApi = new WeakMap<ClientApi, Map<string, Promise<PublicLocation>>>();
 
-function loadSalon(api: ClientApi, slug: string) {
+export function loadSalon(api: ClientApi, slug: string) {
   let requests = pendingByApi.get(api);
   if (!requests) {
     requests = new Map();

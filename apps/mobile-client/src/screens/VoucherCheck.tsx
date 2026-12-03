@@ -20,6 +20,52 @@ function dayWithYear(date: string, tag: string): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
+/** Spaces and dashes are separators in a printed voucher code. */
+export function voucherLookupCode(input: string): string | null {
+  const code = input.replace(/\s/g, '').toUpperCase();
+  return code.replace(/-/g, '').length >= 4 ? code : null;
+}
+
+export function VoucherResult({
+  voucher,
+  t,
+  locale,
+}: {
+  voucher: PublicGiftVoucher;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  const status = {
+    active: t.voucherCheck.statusActive,
+    used: t.voucherCheck.statusUsed,
+    expired: t.voucherCheck.statusExpired,
+    cancelled: t.voucherCheck.statusCancelled,
+  }[voucher.status];
+  const money = (value: number) => formatPrice(value, voucher.currency ?? 'PLN', locale);
+  return (
+    <View role="status" aria-live="polite" style={styles.result}>
+      <Text style={styles.strong}>
+        {fill(t.voucherCheck.left, {
+          left: money(voucher.balanceGrosze),
+          amount: money(voucher.amountGrosze),
+        })}
+      </Text>
+      <Text style={styles.body}>
+        {status}
+        {' · '}
+        {voucher.validUntil
+          ? fill(t.voucherCheck.validUntil, {
+              date: dayWithYear(voucher.validUntil, LOCALE_TAGS[locale]),
+            })
+          : t.voucherCheck.noEnd}
+      </Text>
+      {voucher.status === 'active' ? (
+        <Text style={styles.small}>{t.voucherCheck.payAtSalon}</Text>
+      ) : null}
+    </View>
+  );
+}
+
 /**
  * Task 538: "Sprawdź bon" on the salon screen — a client with a gift voucher of this salon types
  * its code and sees what is left and until when (the same as on the salon page, task 537). Only
@@ -62,7 +108,8 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
 
   async function check() {
     if (!reader.current || !code.trim() || pending.current) return;
-    if (code.trim().length < 4) {
+    const lookupCode = voucherLookupCode(code);
+    if (!lookupCode) {
       setInvalidCode(true);
       field.current?.focus();
       return;
@@ -73,7 +120,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
     setError('');
     setInvalidCode(false);
     try {
-      const result = await withNetworkTimeout(reader.current.voucherBalance(slug, code));
+      const result = await withNetworkTimeout(reader.current.voucherBalance(slug, lookupCode));
       if (current === pending.current) setVoucher(result);
     } catch (err) {
       if (current !== pending.current) return;
@@ -94,16 +141,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
     return <Button kind="secondary" label={t.voucherCheck.open} onPress={() => setOpen(true)} />;
   }
 
-  const status = voucher
-    ? {
-        active: t.voucherCheck.statusActive,
-        used: t.voucherCheck.statusUsed,
-        expired: t.voucherCheck.statusExpired,
-        cancelled: t.voucherCheck.statusCancelled,
-      }[voucher.status]
-    : '';
   const message = invalidCode ? t.voucherCheck.notFound : error;
-  const money = (value: number) => formatPrice(value, voucher?.currency ?? 'PLN', locale);
 
   return (
     <Card>
@@ -150,28 +188,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
         busy={busy}
         disabled={!code.trim()}
       />
-      {voucher ? (
-        <View role="status" aria-live="polite" style={styles.result}>
-          <Text style={styles.strong}>
-            {fill(t.voucherCheck.left, {
-              left: money(voucher.balanceGrosze),
-              amount: money(voucher.amountGrosze),
-            })}
-          </Text>
-          <Text style={styles.body}>
-            {status}
-            {' · '}
-            {voucher.validUntil
-              ? fill(t.voucherCheck.validUntil, {
-                  date: dayWithYear(voucher.validUntil, LOCALE_TAGS[locale]),
-                })
-              : t.voucherCheck.noEnd}
-          </Text>
-          {voucher.status === 'active' ? (
-            <Text style={styles.small}>{t.voucherCheck.payAtSalon}</Text>
-          ) : null}
-        </View>
-      ) : null}
+      {voucher ? <VoucherResult voucher={voucher} t={t} locale={locale} /> : null}
     </Card>
   );
 }

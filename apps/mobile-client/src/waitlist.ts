@@ -15,3 +15,18 @@ export function waitlistPhone(phone: string, timezone: string): string | null {
   const normalized = normalizePhone(phone, dialForTimeZone(timezone));
   return /^\+[1-9]\d{6,14}$/.test(normalized) ? normalized : null;
 }
+
+/** A second press confirms the existing entry even if the form has since been edited. */
+export function waitlistChoice(
+  joined: boolean,
+  name: string,
+  autoBook: boolean,
+  phone: string,
+  timezone: string,
+) {
+  if (joined) return { kind: 'joined' } as const;
+  if (!name.trim()) return { kind: 'name' } as const;
+  const normalized = autoBook ? waitlistPhone(phone, timezone) : null;
+  if (autoBook && !normalized) return { kind: 'phone' } as const;
+  return { kind: 'join', name: name.trim(), phone: normalized } as const;
+}

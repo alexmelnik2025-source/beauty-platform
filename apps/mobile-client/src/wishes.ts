@@ -1,4 +1,5 @@
-import type { ClientAppointment } from './api';
+import type { ImagePickerAsset, ImagePickerResult } from 'expo-image-picker';
+import { ApiError, type ClientAppointment, type VisitPhoto } from './api';
 
 /**
  * Task 80: the client's wishes for a visit — how they want to spend it, a drink, a note
@@ -58,4 +59,37 @@ export function photoType(mimeType: string | null | undefined, blobType: string)
   if (picked && PHOTO_TYPES.includes(picked)) return picked;
   const uploaded = blobType.toLowerCase();
   return PHOTO_TYPES.includes(uploaded) ? uploaded : 'image/jpeg';
+}
+
+/** The web gallery can return more assets than the requested selection limit. */
+export function selectedWishPhotos(result: ImagePickerResult, places: number) {
+  return result.canceled ? [] : result.assets.slice(0, Math.max(0, places));
+}
+
+export async function readWishPhoto(
+  asset: Pick<ImagePickerAsset, 'uri' | 'file'>,
+  signal: AbortSignal,
+): Promise<Blob> {
+  let blob: Blob;
+  if (asset.file) {
+    blob = asset.file;
+  } else {
+    const response = await fetch(asset.uri, { signal });
+    // Local file URIs can return status 0. An HTTP error body is never the selected photo.
+    if (response.status >= 400) throw new ApiError(response.status, 'Could not read photo');
+    blob = await response.blob();
+  }
+  if (blob.size > MAX_WISH_PHOTO_BYTES) {
+    throw new ApiError(413, 'Photo too large', 'PHOTO_TOO_LARGE');
+  }
+  return blob;
+}
+
+/** Only the first pending POST could have succeeded before the connection was lost. */
+export function remainingWishUploads(
+  pending: ImagePickerAsset[],
+  knownIds: string[],
+  refreshed: Pick<VisitPhoto, 'id'>[],
+) {
+  return refreshed.some((photo) => !knownIds.includes(photo.id)) ? pending.slice(1) : pending;
 }
