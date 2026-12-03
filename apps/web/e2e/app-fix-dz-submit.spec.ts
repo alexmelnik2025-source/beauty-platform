@@ -46,7 +46,7 @@ test.beforeEach(async ({ page }) => {
     version: 1,
   });
   await reply(page, loyalty + '/transactions?*', []);
-  await reply(page, loyalty + '/rewards', []);
+  await reply(page, location + '/products', { products: [] });
   await reply(page, loyalty + '/tiers', tiers);
   await reply(page, loyalty + '/bonus-rules', { rules: [] });
 });
@@ -71,6 +71,7 @@ async function failFirstSave(
   method: 'POST' | 'PUT',
   saved: unknown,
   networkError: string,
+  successMessage?: Locator,
 ) {
   const writes: unknown[] = [];
   let response: Promise<boolean>;
@@ -111,7 +112,8 @@ async function failFirstSave(
   expect(writes).toHaveLength(1);
   return async () => {
     await submit(true);
-    await expect(save).toBeHidden();
+    if (successMessage) await expect(successMessage).toBeVisible();
+    else await expect(save).toBeHidden();
     expect(writes).toHaveLength(2);
     expect(writes[1]).toEqual(writes[0]);
   };
@@ -148,6 +150,7 @@ test.describe('loyalty tiers and extra rules', () => {
 
   test('a second tap keeps the edited tier period', async ({ page }) => {
     await openScreen(page, t, 'loyalty');
+    await button(page, l.moreSettings + ' ▸').click();
     await button(page, l.tiersChange).click();
     const period = page.getByLabel(l.tierPeriod, { exact: true });
     await period.fill('180');
@@ -166,6 +169,7 @@ test.describe('loyalty tiers and extra rules', () => {
 
   test('a second tap leaves the empty bonus rule list unchanged', async ({ page }) => {
     await openScreen(page, t, 'loyalty');
+    await button(page, l.moreSettings + ' ▸').click();
     await button(page, l.bonusChange).click();
     const retry = await failFirstSave(
       page,
@@ -181,37 +185,44 @@ test.describe('loyalty tiers and extra rules', () => {
   });
 });
 
-test.describe('reward editor', () => {
+test.describe('cashback settings', () => {
   test.use({ locale: 'uk-UA' });
-  test('the corrected discount and reward stay in the editor through a failed save', async ({
-    page,
-  }) => {
+  test('the corrected rate and spending rules survive a failed save', async ({ page }) => {
     const t = DICTIONARIES.uk;
     const l = t.loyalty;
     await openScreen(page, t, 'loyalty');
-    await button(page, l.add).click();
-    const name = page.getByLabel(l.name, { exact: true });
-    const percent = page.getByLabel(l.percent, { exact: true });
-    const cost = page.getByLabel(l.costStamps, { exact: true });
-    await name.fill('Welcome');
-    await percent.fill('101');
-    await cost.fill('5');
-    await button(page, l.save).click();
-    await expect(percent).toHaveAttribute('aria-invalid', 'true');
-    await percent.fill('25');
-    await expect(percent).not.toHaveAttribute('aria-invalid', 'true');
+    const rate = page.getByLabel(l.cashback, { exact: true });
+    const minimum = page.getByLabel(l.minBalance, { exact: true });
+    const cap = page.getByLabel(l.spendCap, { exact: true });
+    await rate.fill('51');
+    await minimum.fill('25');
+    await cap.fill('40');
+    const save = button(page, l.rulesSave);
+    await save.click();
+    await expect(rate).toHaveAttribute('aria-invalid', 'true');
+    await rate.fill('10');
+    await expect(rate).not.toHaveAttribute('aria-invalid', 'true');
+    const saved = page.getByText(l.rulesSaved, { exact: true });
     const retry = await failFirstSave(
       page,
-      button(page, l.save),
-      loyalty + '/rewards',
-      'POST',
-      { id: 'welcome' },
+      save,
+      loyalty + '/program',
+      'PUT',
+      {
+        enabled: true,
+        cashbackPercent: 10,
+        minimumBalanceGrosze: 2500,
+        spendPercent: 40,
+        earnRules: [],
+        version: 2,
+      },
       t.error.network,
+      saved,
     );
-    await expect(name).toHaveValue('Welcome');
-    await expect(percent).toHaveValue('25');
-    await expect(cost).toHaveValue('5');
+    await expect(rate).toHaveValue('10');
+    await expect(minimum).toHaveValue('25');
+    await expect(cap).toHaveValue('40');
     await retry();
-    await expect(page.getByText(l.added, { exact: true })).toBeVisible();
+    await expect(rate).toHaveValue('10');
   });
 });
