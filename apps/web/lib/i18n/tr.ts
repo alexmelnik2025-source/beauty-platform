@@ -512,10 +512,9 @@ export const tr: Dict = {
     tierNextVisits: '“{name}” seviyesine kalan ziyaret: {count}',
     tierNextSpend: '“{name}” seviyesine kalan: {amount}',
     tierTop: 'Bu salondaki en yüksek seviye',
-    empty:
-      'Henüz bonus yok. Gittiğiniz salonun bir sadakat programı varsa damgalarınız ve puanlarınız burada görünür.',
+    empty: 'Henüz bonusunuz yok.',
     /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
-    appOnly: 'Damga ve puanlar, uygulamadan rezerve edilen ziyaretler için kazanılır.',
+    appOnly: 'Yalnızca uygulamadan randevu alan müşteriler bonus kazanır.',
     book: 'Randevu al',
     programOff: 'Salon programı kapattı — kuponlarınız hâlâ geçerli.',
     readyStamps:
@@ -623,7 +622,7 @@ export const tr: Dict = {
     freeLabel: 'Ücretsiz: {service}',
     type_earn: 'Ziyaret için kazanıldı',
     type_reverse: 'Geri alındı',
-    type_redeem: 'Ödülle değiştirildi',
+    type_redeem: 'Bonus ödemesi',
     type_adjust: 'Elle değişiklik',
     type_expire: 'Süresi doldu',
     balanceStamps: 'Karttaki damgalar: {count}',

@@ -238,7 +238,7 @@ function validBody(route: Route): object {
     return { version: 1, couponId: currentIds?.couponId };
   }
   if (p.endsWith('/loyalty/earn-rules')) {
-    return { rules: [{ serviceId: currentIds?.serviceId, points: 1000 }] };
+    return { rules: [{ serviceId: currentIds?.serviceId, points: 50 }] };
   }
   if (p.endsWith('/appointments')) {
     return { ...appointmentBody(), allowOutsideHours: true };

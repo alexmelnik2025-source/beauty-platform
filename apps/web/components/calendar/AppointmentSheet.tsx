@@ -92,6 +92,34 @@ export function AppointmentSheet({
     void load();
   }, [load]);
 
+  // The balance and the products or vouchers attached to an unpaid visit can change while its card is open.
+  const quoteOpen = a?.status === 'completed' && !a.paidAt && mode === 'view';
+  useEffect(() => {
+    if (!quoteOpen) return;
+    let active = true;
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const detail = await api<AppointmentDetail>(`${base}/appointments/${id}`);
+        if (active)
+          setA((previous) =>
+            previous?.id === detail.id && previous.version === detail.version
+              ? { ...previous, availableBonusGrosze: detail.availableBonusGrosze }
+              : previous,
+          );
+      } catch {
+        // The payment request checks the balance again and reports any error at the button.
+      }
+    };
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [base, id, quoteOpen]);
+
   // Task 723: a field error that appears with the server's answer (e.g. the "outside working hours"
   // choice) gets the cursor once it is on the screen.
   useEffect(() => {
@@ -121,7 +149,8 @@ export function AppointmentSheet({
         if (!canOutside) document.getElementById('visit-moveTime')?.focus();
         return;
       }
-      if (err instanceof ApiError && err.code === 'VERSION_CONFLICT') await load();
+      if (err instanceof ApiError && ['VERSION_CONFLICT', 'LOYALTY_NOT_ENOUGH'].includes(err.code))
+        await load();
       setActionError({ at, text: calendarErrorText(t, err) });
     } finally {
       setBusy(false);
@@ -232,7 +261,7 @@ export function AppointmentSheet({
         <FieldError id="visit-footer-error" text={errorAt('footer')} />
       </>
     ) : mode === 'view' && canChange && a.status === 'completed' ? (
-      // "Paid" earns loyalty stamps or points; undoing it (a refund) takes them back.
+      // Confirm the remaining tender and any bonus contribution together.
       <>
         <button
           type="button"
@@ -253,6 +282,30 @@ export function AppointmentSheet({
         >
           {a.paidAt ? t.appointment.unmarkPaid : t.appointment.markPaid}
         </button>
+        {!a.paidAt && (a.availableBonusGrosze ?? 0) > 0 ? (
+          <button
+            type="button"
+            className="btn btn--quiet"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () =>
+                  api(`${base}/appointments/${a.id}/payment`, {
+                    method: 'POST',
+                    body: {
+                      version: a.version,
+                      paid: true,
+                      method,
+                      bonusGrosze: a.availableBonusGrosze,
+                    },
+                  }),
+                'footer',
+              )
+            }
+          >
+            {fill(t.loyalty.payBonus, { amount: formatPrice(a.availableBonusGrosze!, 'PLN', tag) })}
+          </button>
+        ) : null}
         <FieldError id="visit-footer-error" text={errorAt('footer')} />
       </>
     ) : undefined;
@@ -358,7 +411,10 @@ export function AppointmentSheet({
           currency={session.location.currency}
           canChange={canChange}
           completed={a.status === 'completed'}
-          onHanded={() => setSalesKey((k) => k + 1)}
+          onHanded={() => {
+            setSalesKey((k) => k + 1);
+            void load();
+          }}
         />
       ) : null}
       {mode === 'view' && (a.status === 'completed' || (canChange && a.status === 'confirmed')) ? (

@@ -91,7 +91,7 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
       where: {
         balance: { gt: 0 },
         customer: { email: { not: null } },
-        program: { enabled: true, mode: 'points' },
+        program: { enabled: true },
         transactions: { some: soon },
       },
       select: {

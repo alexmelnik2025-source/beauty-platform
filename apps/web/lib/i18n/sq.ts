@@ -516,10 +516,9 @@ export const sq: Dict = {
     tierNextVisits: 'Deri te niveli “{name}” mungojnë vizita: {count}',
     tierNextSpend: 'Deri te niveli “{name}” mungojnë: {amount}',
     tierTop: 'Niveli më i lartë në këtë sallon',
-    empty:
-      'Ende nuk keni bonuse. Kur një sallon që vizitoni ka program besnikërie, vulat dhe pikët tuaja shfaqen këtu.',
+    empty: 'Nuk keni ende bonuse.',
     /** Owner's rule 30.11.2026: only visits booked in the client app earn. */
-    appOnly: 'Vulat dhe pikët fitohen për vizitat e rezervuara në aplikacion.',
+    appOnly: 'Bonuse fitojnë vetëm klientët që rezervojnë në aplikacion.',
     book: 'Rezervo',
     programOff: 'Salloni e ka çaktivizuar programin — kuponët tuaj janë ende të vlefshëm.',
     readyStamps:
@@ -627,7 +626,7 @@ export const sq: Dict = {
     freeLabel: 'Falas: {service}',
     type_earn: 'Fituar për një vizitë',
     type_reverse: 'Kthyer mbrapsht',
-    type_redeem: 'Shkëmbyer me shpërblim',
+    type_redeem: 'Pagesë me bonuse',
     type_adjust: 'Ndryshim manual',
     type_expire: 'Skaduar',
     balanceStamps: 'Vula në kartë: {count}',

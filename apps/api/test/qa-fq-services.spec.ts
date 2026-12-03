@@ -259,7 +259,7 @@ it('any specialist books the remaining qualified person, even with an unqualifie
   expectError((await hold(combo, at(540)).expect(409)).body, 'SLOT_TAKEN');
 });
 
-it('two consecutive services for one client, products at every visit, specialist calendar, day till and app-only points', async () => {
+it('two consecutive services for one client, products at every visit, specialist calendar, day till and app-only cashback', async () => {
   const ola = await signUp(ctx, 'fq-ola@example.com');
   await ctx.prisma.membership.create({
     data: {
@@ -424,7 +424,7 @@ it('two consecutive services for one client, products at every visit, specialist
     where: { type: 'earn' },
     select: { appointmentId: true, points: true },
   });
-  expect(earnings).toEqual([{ appointmentId: ids[0], points: 105 }]);
+  expect(earnings).toEqual([{ appointmentId: ids[0], points: 650 }]);
   const wallet = await ctx.http().get('/v1/client/loyalty').set(auth).expect(200);
-  expect(wallet.body.items).toEqual([expect.objectContaining({ balance: 105 })]);
+  expect(wallet.body.items).toEqual([expect.objectContaining({ balance: 6.5 })]);
 });

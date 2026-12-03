@@ -402,8 +402,8 @@ describe('tier discount on a visit', () => {
       .set(owner.auth)
       .send({ version: used.body.version, paid: true })
       .expect(200);
-    // 40 zł paid → 4 points (10 per 100 zł).
-    expect(paid.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 4 } });
+    // 40 zł paid → 200 grosze at 5%.
+    expect(paid.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 200 } });
     expectError(
       (await removeTier(visit, paid.body.version).expect(409)).body,
       'VISIT_NOT_CHANGEABLE',

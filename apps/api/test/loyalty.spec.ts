@@ -169,14 +169,12 @@ const account = (customerId: string) =>
 
 describe('earning rules', () => {
   it('follow the salon’s numbers', () => {
-    const points = { ...POINTS, minSpendGrosze: 5000 };
-    expect(earnAmount(points, undefined, 8000)).toBe(8);
-    expect(earnAmount(points, undefined, 12_999)).toBe(12);
-    expect(earnAmount(points, undefined, 4999)).toBe(0);
-    expect(earnAmount(points, 5, 8000)).toBe(5);
-    expect(earnAmount(points, 0, 8000)).toBe(0);
-    expect(earnAmount(STAMPS, undefined, 100)).toBe(1);
-    expect(earnAmount({ ...STAMPS, stampsPerVisit: 2 }, undefined, 100)).toBe(2);
+    const program = { cashbackPercent: 5 };
+    expect(earnAmount(program, undefined, 8000)).toBe(400);
+    expect(earnAmount(program, undefined, 12_999)).toBe(649);
+    expect(earnAmount(program, 50, 4999)).toBe(2499);
+    expect(earnAmount(program, 0, 8000)).toBe(0);
+    expect(earnAmount(program, 0, 8000, 2500)).toBe(125);
   });
 });
 
@@ -246,7 +244,7 @@ describe('program settings', () => {
       .http()
       .put(`${base}/loyalty/earn-rules`)
       .set(owner.auth)
-      .send({ rules: [{ serviceId: foreign.body.id, points: 100 }] })
+      .send({ rules: [{ serviceId: foreign.body.id, points: 50 }] })
       .expect(404);
     await ctx
       .http()
@@ -287,7 +285,7 @@ describe('earning for paid visits', () => {
     const paid = await pay(visit, visit.version).expect(200);
     expectShape('AppointmentDetail', paid.body);
     expect(paid.body.paidAt).not.toBeNull();
-    expect(paid.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 8 } });
+    expect(paid.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 400 } });
 
     // A double click or a retry with the old version earns nothing more.
     await pay(visit, visit.version).expect(409);
@@ -295,10 +293,10 @@ describe('earning for paid visits', () => {
 
     const acc = await account(visit.customerId);
     expectShape('LoyaltyAccount', acc.body);
-    expect(acc.body).toMatchObject({ mode: 'points', balance: 8, lifetimeEarned: 8 });
+    expect(acc.body).toMatchObject({ mode: 'points', balance: 4, lifetimeEarned: 4 });
     expect(acc.body.transactions).toHaveLength(1);
     const [earn] = acc.body.transactions;
-    expect(earn).toMatchObject({ type: 'earn', points: 8, balanceAfter: 8 });
+    expect(earn).toMatchObject({ type: 'earn', points: 4, balanceAfter: 4 });
     expect(earn.appointmentId).toBe(visit.id);
     expect(earn.actorUserId).toBe(owner.userId);
     // Points expire after the salon's validity (365 days).
@@ -313,7 +311,7 @@ describe('earning for paid visits', () => {
     expect(after.body).toMatchObject({ balance: 0, lifetimeEarned: 0 });
     expect(after.body.transactions[0]).toMatchObject({
       type: 'reverse',
-      points: -8,
+      points: -4,
       balanceAfter: 0,
       reversesId: earn.id,
       note: null,
@@ -321,7 +319,7 @@ describe('earning for paid visits', () => {
 
     // Paid again (the refund was a mistake): earns again, under a new key.
     await pay(visit, refunded.body.version).expect(200);
-    expect((await account(visit.customerId)).body.balance).toBe(8);
+    expect((await account(visit.customerId)).body.balance).toBe(4);
     expect(await ctx.prisma.loyaltyTransaction.count({ where: { type: 'earn' } })).toBe(2);
   });
 
@@ -344,7 +342,7 @@ describe('earning for paid visits', () => {
 
     const visit = await completedVisit();
     const paid = await pay(visit, visit.version).expect(200);
-    expect((await account(visit.customerId)).body.balance).toBe(1);
+    expect((await account(visit.customerId)).body.balance).toBe(4);
     const noShow = await ctx
       .http()
       .post(`${base}/appointments/${visit.id}/status`)
@@ -354,16 +352,16 @@ describe('earning for paid visits', () => {
     expect(noShow.body.paidAt).toBeNull();
     expect(noShow.body.history.at(-1)).toMatchObject({
       type: 'no_show',
-      data: { loyaltyTakenBack: 1 },
+      data: { loyaltyTakenBack: 400 },
     });
     expect((await account(visit.customerId)).body.balance).toBe(0);
   });
 
-  it('nothing is earned while the program is off, below the minimum or for a 0-rule', async () => {
+  it('nothing is earned while the program is off, at zero percent or for a 0-rule', async () => {
     const off = await completedVisit();
     await pay(off, off.version).expect(200);
 
-    await saveProgram({ ...POINTS, minSpendGrosze: 5000 });
+    await saveProgram({ ...POINTS, cashbackPercent: 0 });
     await ctx
       .http()
       .put(`${base}/loyalty/earn-rules`)
@@ -391,7 +389,7 @@ describe('earning for paid visits', () => {
       .expect(200);
     const visit = await completedVisit({ serviceId: beardId });
     await pay(visit, visit.version).expect(200);
-    expect((await account(visit.customerId)).body.balance).toBe(5);
+    expect((await account(visit.customerId)).body.balance).toBe(2);
   });
 
   it('a staff member marks only own visits as paid, by the salon’s rules', async () => {
@@ -400,7 +398,7 @@ describe('earning for paid visits', () => {
     const other = await completedVisit({ staffId: olaStaffId });
     await pay(own, own.version, true, kasia.auth).expect(200);
     await pay(other, other.version, true, kasia.auth).expect(404);
-    expect((await account(own.customerId)).body.balance).toBe(8);
+    expect((await account(own.customerId)).body.balance).toBe(4);
   });
 
   it('refund after the points were spent: the balance never goes below zero', async () => {
@@ -412,8 +410,8 @@ describe('earning for paid visits', () => {
     await pay(visit, paid.body.version, false).expect(200);
     const acc = await account(visit.customerId);
     expect(acc.body.balance).toBe(0);
-    expect(acc.body.transactions[0]).toMatchObject({ type: 'reverse', points: -3 });
-    expect(acc.body.transactions[0].note).toContain('5 of 8');
+    expect(acc.body.transactions[0]).toMatchObject({ type: 'reverse', points: -0.03 });
+    expect(acc.body.transactions[0].note).toContain('397 of 400');
   });
 
   it('many visits paid at the same moment: one account, every visit counted once', async () => {
@@ -428,8 +426,8 @@ describe('earning for paid visits', () => {
 
     expect(await ctx.prisma.loyaltyAccount.count()).toBe(1);
     const acc = await account(visits[0]!.customerId);
-    expect(acc.body.balance).toBe(4);
-    expect(acc.body.lifetimeEarned).toBe(4);
+    expect(acc.body.balance).toBe(16);
+    expect(acc.body.lifetimeEarned).toBe(16);
     expect(
       acc.body.transactions.filter((t: { type: string }) => t.type === 'reverse'),
     ).toHaveLength(1);
@@ -725,34 +723,19 @@ describe('exchanging for rewards', () => {
     });
   });
 
-  it('stamps: taking a reward starts the card again', async () => {
+  it('legacy stamp cards charge the coupon cost and preserve the remaining bonuses', async () => {
     await saveProgram(STAMPS);
-    const customerId = await client();
-    for (let i = 0; i < 5; i++) {
-      const visit = await completedVisit();
-      await pay(visit, visit.version).expect(200);
-    }
-    const r25 = await reward({
-      name: '−25%',
+    const visit = await completedVisit();
+    await pay(visit, visit.version).expect(200);
+    const offer = await reward({
+      name: 'Rabat',
       kind: 'discount_percent',
       discountPercent: 25,
       cost: 3,
     }).expect(201);
-    const free = await reward({
-      name: 'Gratis',
-      kind: 'free_service',
-      freeServiceId: haircutId,
-      cost: 6,
-    }).expect(201);
-    expectError((await redeem(customerId, free.body.id).expect(409)).body, 'LOYALTY_NOT_ENOUGH');
-
-    const coupon = await redeem(customerId, r25.body.id).expect(201);
-    expect(coupon.body).toMatchObject({ cost: 5, status: 'active', expiresAt: null });
-    const acc = await account(customerId);
-    expect(acc.body.balance).toBe(0);
-    expect(acc.body.lifetimeEarned).toBe(5);
-    expect(acc.body.transactions[0]).toMatchObject({ type: 'redeem', points: -5 });
-    expect(acc.body.transactions[0].note).toContain('starts again');
+    const coupon = await redeem(visit.customerId, offer.body.id).expect(201);
+    expect(coupon.body).toMatchObject({ cost: 3, status: 'active' });
+    expect((await account(visit.customerId)).body).toMatchObject({ balance: 1, lifetimeEarned: 4 });
   });
 
   it('a removed reward, a switched-off program or another salon’s reward cannot be taken', async () => {
@@ -895,5 +878,144 @@ describe('manual corrections', () => {
       where: { organizationId: orgId, action: 'loyalty.balance.adjusted' },
     });
     expect(audit).toHaveLength(2);
+  });
+});
+
+describe('paying with this salon’s bonuses', () => {
+  const bonusPay = (visit: { id: string; version: number }, bonusGrosze: number) =>
+    ctx
+      .http()
+      .post(`${base}/appointments/${visit.id}/payment`)
+      .set(owner.auth)
+      .send({ version: visit.version, paid: true, method: 'cash', bonusGrosze });
+  const quote = async (id: string) =>
+    (await ctx.http().get(`${base}/appointments/${id}`).set(owner.auth).expect(200)).body
+      .availableBonusGrosze;
+
+  it('limits the payment by balance and visit percentage, splits the drawer and restores a refund', async () => {
+    await saveProgram({ enabled: true });
+    const v = await completedVisit();
+    await adjust(v.customerId, 19.99).expect(201);
+    expect(await quote(v.id)).toBe(0);
+    await bonusPay(v, 1).expect(409);
+    await adjust(v.customerId, 25.01).expect(201);
+    expect(await quote(v.id)).toBe(2400);
+    await bonusPay(v, 2401).expect(409);
+    const paid = await bonusPay(v, 2400).expect(200);
+    expect((await account(v.customerId)).body.balance).toBe(23.8); // 4500 - 2400 + 5% of 5600
+    const date = paid.body.date;
+    const till = async () =>
+      (
+        await ctx
+          .http()
+          .get(`${base}/reports/till-close`)
+          .query({ date })
+          .set(owner.auth)
+          .expect(200)
+      ).body;
+    expect(await till()).toMatchObject({ expectedCashGrosze: 5600, bonusesGrosze: 2400 });
+    const report = await ctx
+      .http()
+      .get(`${base}/reports`)
+      .query({ from: date, to: date })
+      .set(owner.auth)
+      .expect(200);
+    expect(report.body.payments).toContainEqual({ method: 'cash', paid: 1, revenueGrosze: 5600 });
+    expect(report.body.bonusPayment).toMatchObject({ method: 'bonusy', serviceGrosze: 2400 });
+    await pay(v, paid.body.version, false).expect(200);
+    expect((await account(v.customerId)).body.balance).toBe(45);
+    expect(await till()).toMatchObject({ expectedCashGrosze: 0, bonusesGrosze: 0 });
+  });
+
+  it('rejects concurrent spending of the same balance and reverses the winner on no-show', async () => {
+    await saveProgram({ enabled: true, cashbackPercent: 0 });
+    const a = await completedVisit(),
+      b = await completedVisit();
+    await adjust(a.customerId, 24).expect(201);
+    const results = await Promise.all([bonusPay(a, 2400), bonusPay(b, 2400)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const paid = results.find((r) => r.status === 200)!.body;
+    expect((await account(a.customerId)).body.balance).toBe(0);
+    await ctx
+      .http()
+      .post(`${base}/appointments/${paid.id}/status`)
+      .set(owner.auth)
+      .send({ version: paid.version, status: 'no_show' })
+      .expect(200);
+    expect((await account(a.customerId)).body.balance).toBe(24);
+  });
+
+  it('counts only allowed product lines and services and only this organization’s balance', async () => {
+    const v = await completedVisit();
+    const product = await ctx.prisma.product.create({
+      data: { locationId, name: 'Wax', priceGrosze: 750 },
+    });
+    const other = await ctx.prisma.product.create({
+      data: { locationId, name: 'Comb', priceGrosze: 500 },
+    });
+    await saveProgram({
+      enabled: true,
+      spendServices: false,
+      spendProductIds: [product.id],
+      spendPercent: 100,
+      minimumBalanceGrosze: 0,
+    });
+    await ctx.prisma.productSale.createMany({
+      data: [product, other].map((p) => ({
+        productId: p.id,
+        quantity: 2,
+        unitPriceGrosze: p.priceGrosze,
+        name: p.name,
+        locationId,
+        appointmentId: v.id,
+      })),
+    });
+    const second = await createOrgWithLocation(ctx, owner, 'Other salon');
+    const customer = await ctx.prisma.customer.create({
+      data: {
+        organizationId: second.orgId,
+        name: 'Jan',
+        email: 'jan@example.com',
+        phone: '+48600000002',
+      },
+    });
+    const foreignProgram = await ctx.prisma.loyaltyProgram.create({
+      data: { organizationId: second.orgId, enabled: true },
+    });
+    await ctx.prisma.loyaltyAccount.create({
+      data: { customerId: customer.id, programId: foreignProgram.id, balance: 5000 },
+    });
+    expect(await quote(v.id)).toBe(0);
+    await bonusPay(v, 1).expect(409);
+    await adjust(v.customerId, 50).expect(201);
+    expect(await quote(v.id)).toBe(1500);
+    await saveProgram({
+      enabled: true,
+      spendProducts: false,
+      spendServices: true,
+      spendServiceIds: [beardId],
+    });
+    expect(await quote(v.id)).toBe(0);
+    await saveProgram({ enabled: true, spendProducts: true });
+    const paid = await bonusPay(v, 1500).expect(200);
+    expect((await account(v.customerId)).body.balance).toBe(39.5); // 5% of 90 zł paid after bonuses
+    const till = await ctx
+      .http()
+      .get(`${base}/reports/till-close`)
+      .query({ date: paid.body.date })
+      .set(owner.auth)
+      .expect(200);
+    expect(till.body).toMatchObject({
+      expectedCashGrosze: 9000,
+      bonusesGrosze: 1500,
+      visitsProductsGrosze: 1000,
+    });
+    expect(
+      (
+        await ctx.prisma.loyaltyAccount.findFirstOrThrow({
+          where: { programId: foreignProgram.id },
+        })
+      ).balance,
+    ).toBe(5000);
   });
 });
