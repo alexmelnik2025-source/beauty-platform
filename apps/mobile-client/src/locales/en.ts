@@ -244,6 +244,7 @@ export const en: Dictionary = {
     nearestOn: 'Next free time: {day}, {time}',
     nearestNone: 'No free times in the next 3 weeks',
     noSlotsDay: 'No free times on this day.',
+    noStaffForService: 'No specialist offers this service.',
     noSlotsAtAll: 'There are no free times soon.',
     morning: 'Morning',
     afternoon: 'Afternoon',
