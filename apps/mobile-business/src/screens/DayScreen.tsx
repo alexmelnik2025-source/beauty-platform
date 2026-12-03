@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
@@ -115,6 +115,7 @@ export function DayScreen(props: {
   const [happyOpen, setHappyOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
+  const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
   const [locked, setLocked] = useState(false);
   const [slot, setSlot] = useState<{
     selection: CalendarSelection;
@@ -345,6 +346,7 @@ export function DayScreen(props: {
     return (
       <CalendarGrid
         key={day}
+        viewport={calendarViewport}
         calendar={cal}
         date={day}
         salon={salon}
@@ -375,6 +377,7 @@ export function DayScreen(props: {
         salon={salon}
         date={date}
         today={today}
+        viewport={calendarViewport}
         renderGrid={renderGrid}
         onOpenDay={(day) => {
           setDate(day);
@@ -807,6 +810,7 @@ export function DayScreen(props: {
 
   return withNavigation(
     <ScrollView
+      ref={calendarViewport}
       scrollEnabled={!locked}
       contentContainerStyle={styles.screen}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}

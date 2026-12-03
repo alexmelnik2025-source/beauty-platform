@@ -1,0 +1,256 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { installAuditSession, auditBase } from './audit-business';
+import { serveApp } from './mobile-app';
+import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { calendarDate, dayTitle } from '../../mobile-business/src/day';
+
+const date = '2026-12-03';
+
+async function installCalendar(page: Page, getBlocks: () => unknown[] = () => []) {
+  await installAuditSession(page, 'owner');
+  await page.clock.setFixedTime(new Date(date + 'T07:00:00Z'));
+  const staff = {
+    id: 'staff',
+    displayName: 'Anna',
+    days: [
+      {
+        date,
+        intervals: [
+          { start: '09:00', end: '12:00' },
+          { start: '12:30', end: '13:00' },
+        ],
+      },
+    ],
+  };
+  const visit = {
+    id: 'visit',
+    staff,
+    service: { id: 's', name: 'Cut' },
+    date,
+    time: '11:00',
+    start: date + 'T11:00:00+01:00',
+    end: date + 'T11:30:00+01:00',
+    status: 'confirmed',
+    version: 3,
+  };
+  await page.route('**' + auditBase + '/calendar?**', (r) => {
+    const url = new URL(r.request().url());
+    return r.fulfill({
+      json: {
+        from: url.searchParams.get('from'),
+        to: url.searchParams.get('to'),
+        location: { timezone: 'Europe/Warsaw', slotStepMinutes: 10 },
+        staff: [staff, { ...staff, id: 'other', displayName: 'Ola' }],
+        timeOff: [],
+        appointments: [visit],
+        blocks: getBlocks(),
+      },
+    });
+  });
+}
+
+async function slide(
+  page: Page,
+  control: Locator,
+  offset: number,
+  distance: number,
+  touch: boolean,
+) {
+  await control.scrollIntoViewIfNeeded();
+  const box = (await control.boundingBox())!;
+  const x = box.x + 10,
+    y = box.y + offset;
+  if (!touch) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + distance, { steps: 8 });
+    await page.mouse.up();
+    return;
+  }
+  const input = await page.context().newCDPSession(page);
+  try {
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    // Longer than the calendar's hold threshold. A short swipe scrolls the page.
+    await page.waitForTimeout(410);
+    await input.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y: y + distance }],
+    });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally {
+    await input.detach();
+  }
+}
+
+for (const locale of ['pl', 'en'] as const)
+  for (const width of [320, 390]) {
+    test.describe(locale + ' ' + width, () => {
+      test.use({ locale, hasTouch: true, isMobile: true, viewport: { width, height: 800 } });
+      test('select a range, save a block, resize and recover from a conflict', async ({ page }) => {
+        const t = DICTIONARIES[locale];
+        const button = (name: string) => page.getByRole('button', { name, exact: true });
+        let block:
+          | {
+              id: string;
+              staffId: string;
+              start: string;
+              end: string;
+              version: number;
+              date: string;
+              reason: string;
+            }
+          | undefined;
+        await installCalendar(page, () => (block ? [block] : []));
+        const writes: unknown[] = [];
+        await page.route('**' + auditBase + '/time-blocks', async (r) => {
+          if (r.request().method() === 'GET') return r.fallback();
+          const body = r.request().postDataJSON();
+          writes.push(body);
+          block = { ...body, date, id: 'block', version: 1 };
+          await r.fulfill({ json: block, status: 201 });
+        });
+        await page.route('**' + auditBase + '/time-blocks/block', async (r) => {
+          const body = r.request().postDataJSON();
+          writes.push(body);
+          if (writes.length === 3)
+            return r.fulfill({ status: 409, json: { error: { code: 'APPOINTMENTS_IN_THE_WAY' } } });
+          block = { ...block!, ...body, version: 2 };
+          await r.fulfill({ json: block });
+        });
+        const app = await serveApp('mobile-business');
+        try {
+          await page.goto(app.url);
+          const toggle = button(t.touch.grid);
+          await expect(toggle).toBeVisible();
+          await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+          await toggle.click();
+          const free = page.getByTestId('free-09:00');
+          await free.click({ position: { x: 10, y: 20 } });
+          await expect(button(t.touch.visit)).toBeVisible();
+          await expect(button(t.touch.absence)).toBeVisible();
+          await button(t.blocks.cancel).click();
+          await slide(page, free, 80, -60, width === 320);
+          await expect(page.getByText('09:10–09:40', { exact: true })).toBeVisible();
+          await button(t.blocks.add).click();
+          await button(t.touch.start + ' · 09:10').click();
+          await button(t.touch.minutes + ' 20').click();
+          await expect(button(t.touch.end + ' · 09:50')).toBeVisible();
+          await button(t.blocks.save).dblclick();
+          await expect(page.getByText(t.touch.saved, { exact: true })).toBeVisible();
+          expect(writes).toHaveLength(1);
+          expect(writes[0]).toMatchObject({
+            staffId: 'staff',
+            start: date + 'T09:20:00+01:00',
+            end: date + 'T09:50:00+01:00',
+          });
+          const handle = button(t.touch.resize + ' · ' + t.blocks.title);
+          await slide(page, handle, 10, 20, width === 320);
+          await expect.poll(() => block?.end).toBe(date + 'T10:00:00+01:00');
+          await slide(page, handle, 10, 20, width === 320);
+          await expect(page.getByText(t.blocks.inTheWay, { exact: true })).toBeVisible();
+          expect(writes[2]).toMatchObject({ version: 2, end: date + 'T10:10:00+01:00' });
+          await button(t.visit.close).click();
+          await expect(button(t.blocks.title + ' 09:20–10:00')).toBeVisible();
+          await button(t.week.open).click();
+          await expect(
+            page.getByRole('button', { name: new RegExp(dayTitle(date, locale)) }),
+          ).toHaveCount(1);
+          await button(t.touch.grid + ' · ' + calendarDate(date, locale)).click();
+          await slide(page, button(t.touch.resize + ' · Cut'), 10, 20, width === 320);
+          await expect(page.getByText(t.touch.durationUnavailable, { exact: true })).toBeVisible();
+          expect(writes).toHaveLength(3);
+        } finally {
+          app.server.close();
+        }
+      });
+    });
+  }
+
+test.describe('calendar gesture boundaries', () => {
+  test.use({ locale: 'pl', hasTouch: true, isMobile: true, viewport: { width: 320, height: 640 } });
+  const t = DICTIONARIES.pl;
+
+  test('release outside a free interval stops at a visit, break or shift boundary', async ({
+    page,
+  }) => {
+    await installCalendar(page);
+    const app = await serveApp('mobile-business');
+    try {
+      await page.goto(app.url);
+      const button = (name: string) => page.getByRole('button', { name, exact: true });
+      await button(t.touch.grid).click();
+      const last = page.getByTestId('free-12:30');
+      // Keep the tap near the bottom of the visible scroll area. Enlarge the actual
+      // menu text even on Chromium builds that ignore mobile text autosizing.
+      await page.addStyleTag({
+        content: '[role="button"] [dir="auto"] { font-size: 130% !important }',
+      });
+      await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      const tapY = (await last.boundingBox())!.y + 40;
+      await last.tap({ position: { x: 10, y: 40 } });
+      for (const name of [t.touch.visit, t.blocks.add, t.touch.absence, t.blocks.cancel]) {
+        await expect(button(name)).toBeInViewport({ ratio: 1 });
+      }
+      await expect
+        .poll(async () => {
+          const cancel = (await button(t.blocks.cancel).boundingBox())!;
+          return Math.abs(tapY - (cancel.y + cancel.height));
+        })
+        .toBeLessThan(20);
+      await button(t.blocks.cancel).click();
+      for (const [start, offset, delta, range] of [
+        ['12:30', 20, 120, '12:40–13:00'],
+        ['11:30', 20, 120, '11:40–12:00'],
+        ['11:30', 20, -120, '11:30–11:40'],
+        ['09:00', 3, -120, '09:00–09:10'],
+      ] as const) {
+        await slide(page, page.getByTestId('free-' + start), offset, delta, false);
+        await expect(page.getByText(range, { exact: true })).toBeVisible();
+        await button(t.blocks.cancel).click();
+      }
+    } finally {
+      app.server.close();
+    }
+  });
+
+  test('a quick swipe scrolls and switching staff cancels a held selection', async ({ page }) => {
+    await installCalendar(page);
+    const app = await serveApp('mobile-business');
+    const input = await page.context().newCDPSession(page);
+    try {
+      await page.goto(app.url);
+      await page.getByRole('button', { name: t.touch.grid, exact: true }).click();
+      const free = page.getByTestId('free-09:00');
+      await free.scrollIntoViewIfNeeded();
+      const box = (await free.boundingBox())!;
+      const point = { x: box.x + 10, y: box.y + 100 };
+      await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await input.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: point.x, y: point.y - 80 }],
+      });
+      await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(async () => (await free.boundingBox())!.y).toBeLessThan(box.y);
+      await expect(page.getByRole('button', { name: t.touch.visit, exact: true })).toHaveCount(0);
+
+      await free.scrollIntoViewIfNeeded();
+      const bounds = (await free.boundingBox())!;
+      await input.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: bounds.x + 10, y: bounds.y + 40 }],
+      });
+      await expect(page.getByText('09:20–10:20', { exact: true })).toBeVisible();
+      // Activate the staff switch independently of the finger held on Anna's grid.
+      const other = page.getByRole('button', { name: 'Ola', exact: true });
+      await other.press('Enter');
+      await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(other).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByText('09:20–10:20', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: t.touch.visit, exact: true })).toHaveCount(0);
+      await expect(free).toHaveAccessibleName(t.touch.free + ' 09:00–12:00');
+    } finally {
+      await input.detach();
+      app.server.close();
+    }
+  });
+});

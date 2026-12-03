@@ -1,5 +1,6 @@
 import { type ReactNode, memo, useEffect, useMemo, useState } from 'react';
 import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { CalendarViewport } from '../CalendarGrid';
 import type { BusinessApi, Calendar, Locale } from '../api';
 import { addDays, calendarDate, dayTitle } from '../day';
 import { errorText } from '../errors';
@@ -24,6 +25,7 @@ export function WeekScreen(props: {
   /** The day the screen was opened from: its week is shown first. */
   date: string;
   today: string;
+  viewport: CalendarViewport;
   renderGrid: (
     calendar: Calendar,
     date: string,
@@ -128,6 +130,7 @@ export function WeekScreen(props: {
 
   return (
     <ScrollView
+      ref={props.viewport}
       scrollEnabled={!locked}
       contentContainerStyle={styles.screen}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
