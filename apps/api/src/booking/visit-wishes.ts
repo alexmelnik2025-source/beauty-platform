@@ -1,3 +1,4 @@
+import { menuItem, menuItemSchema, type MenuRow } from '../organizations/location-drinks';
 import { z } from 'zod';
 import type { Location, VisitDrink, VisitMood } from '../generated/prisma/client';
 
@@ -17,6 +18,7 @@ export const offeredDrinkSchema = z.enum(['coffee', 'tea', 'water']);
 export const visitWishesInputSchema = z.object({
   mood: visitMoodSchema.nullable().optional(),
   drink: visitDrinkSchema.nullable().optional(),
+  drinkId: z.uuid().nullable().optional(),
   /** E.g. "wrażliwa skóra głowy"; an empty text clears it. */
   note: z
     .string()
@@ -32,12 +34,16 @@ export const visitWishesSchema = z
   .strictObject({
     mood: visitMoodSchema.nullable(),
     drink: visitDrinkSchema.nullable(),
+    drinkId: z.uuid().nullable().optional(),
+    drinkName: z.string().optional(),
+    drinkPhotoUrl: z.string().nullable().optional(),
     note: z.string().nullable(),
   })
   .describe("The client's wishes for the visit (task 80); null = not answered");
 
 export const wishQuestionsSchema = z
   .strictObject({
+    drinkMenu: z.array(menuItemSchema).optional(),
     mood: z.boolean().describe('Ask how the client wants to spend the visit'),
     drinks: z
       .array(offeredDrinkSchema)
@@ -49,10 +55,15 @@ export const wishQuestionsSchema = z
 export type WishQuestions = z.infer<typeof wishQuestionsSchema>;
 export type VisitWishes = z.infer<typeof visitWishesSchema>;
 
-type AskingLocation = Pick<Location, 'askMood' | 'askDrink' | 'drinks' | 'askNote'>;
+type AskingLocation = Pick<Location, 'askMood' | 'askDrink' | 'drinks' | 'askNote'> & {
+  drinkMenu?: MenuRow[];
+};
 
 export function wishQuestions(location: AskingLocation): WishQuestions {
   return {
+    ...(location.askDrink && location.drinkMenu?.length
+      ? { drinkMenu: location.drinkMenu.map(menuItem) }
+      : {}),
     mood: location.askMood,
     drinks: location.askDrink
       ? location.drinks.filter((d): d is Exclude<VisitDrink, 'none'> => d !== 'none')
@@ -66,24 +77,36 @@ export function wishQuestions(location: AskingLocation): WishQuestions {
  * salon does not offer is dropped ("none" is always allowed when drinks are asked). Fields
  * of skipped questions are left out, so remembered answers are not wiped by a skip.
  */
-export function acceptedWishes(
-  location: AskingLocation,
-  input: VisitWishesInput | undefined,
-): { wishMood?: VisitMood | null; wishDrink?: VisitDrink | null; wishNote?: string | null } {
-  if (!input) return {};
-  const asked = wishQuestions(location);
+export function acceptedWishes(location: AskingLocation, input: VisitWishesInput | undefined) {
   const out: {
     wishMood?: VisitMood | null;
-    wishDrink?: VisitDrink | null;
     wishNote?: string | null;
+    wishDrink?: VisitDrink | null;
+    wishDrinkName?: string | null;
+    wishDrinkId?: string | null;
   } = {};
+  if (!input) return out;
+  const asked = wishQuestions(location);
   if (asked.mood && input.mood !== undefined) out.wishMood = input.mood;
-  if (
-    asked.drinks.length > 0 &&
-    input.drink !== undefined &&
-    (input.drink === null || input.drink === 'none' || asked.drinks.includes(input.drink))
-  ) {
-    out.wishDrink = input.drink;
+  if (location.askDrink && (location.drinkMenu?.length || asked.drinks.length)) {
+    const selected = input.drinkId
+      ? location.drinkMenu?.find((d) => d.id === input.drinkId)
+      : location.drinkMenu?.find((d) => d.legacy && d.legacy === input.drink);
+    if (selected) {
+      out.wishDrink = selected.legacy;
+      out.wishDrinkId = selected.id;
+      out.wishDrinkName = selected.name;
+    } else if (
+      !input.drinkId &&
+      (input.drink === null ||
+        input.drink === 'none' ||
+        (input.drinkId === null && input.drink === undefined) ||
+        (input.drink && asked.drinks.includes(input.drink)))
+    ) {
+      out.wishDrink = input.drink ?? null;
+      out.wishDrinkId = null;
+      out.wishDrinkName = null;
+    }
   }
   if (asked.note && input.note !== undefined) out.wishNote = input.note;
   return out;
@@ -92,7 +115,23 @@ export function acceptedWishes(
 export function toWishes(row: {
   wishMood: VisitMood | null;
   wishDrink: VisitDrink | null;
+  wishDrinkId?: string | null;
+  wishDrinkName?: string | null;
+  selectedDrink?: { photo: { id: string } | null } | null;
   wishNote: string | null;
 }): VisitWishes {
-  return { mood: row.wishMood, drink: row.wishDrink, note: row.wishNote };
+  return {
+    ...(row.wishDrinkName
+      ? {
+          drinkId: row.wishDrinkId,
+          drinkName: row.wishDrinkName,
+          drinkPhotoUrl: row.selectedDrink?.photo
+            ? `/v1/public/photos/${row.selectedDrink.photo.id}`
+            : null,
+        }
+      : {}),
+    mood: row.wishMood,
+    drink: row.wishDrink,
+    note: row.wishNote,
+  };
 }

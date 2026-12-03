@@ -969,6 +969,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/drinks/{drinkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the drink photo */
+        put: operations["LocationPhotosController_setDrink"];
+        post?: never;
+        /** Remove the drink photo */
+        delete: operations["LocationPhotosController_removeDrink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/photos/{photoId}": {
         parameters: {
             query?: never;
@@ -4529,6 +4547,10 @@ export interface components {
                 mood: "chat" | "quiet" | "relax" | null;
                 /** @enum {string|null} */
                 drink: "coffee" | "tea" | "water" | "none" | null;
+                /** Format: uuid */
+                drinkId?: string | null;
+                drinkName?: string;
+                drinkPhotoUrl?: string | null;
                 note: string | null;
             };
             holdExpiresAt: string | null;
@@ -4625,6 +4647,10 @@ export interface components {
                 mood: "chat" | "quiet" | "relax" | null;
                 /** @enum {string|null} */
                 drink: "coffee" | "tea" | "water" | "none" | null;
+                /** Format: uuid */
+                drinkId?: string | null;
+                drinkName?: string;
+                drinkPhotoUrl?: string | null;
                 note: string | null;
             };
             holdExpiresAt: string | null;
@@ -4729,6 +4755,10 @@ export interface components {
                 mood: "chat" | "quiet" | "relax" | null;
                 /** @enum {string|null} */
                 drink: "coffee" | "tea" | "water" | "none" | null;
+                /** Format: uuid */
+                drinkId?: string | null;
+                drinkName?: string;
+                drinkPhotoUrl?: string | null;
                 note: string | null;
             };
             holdExpiresAt: string | null;
@@ -4979,10 +5009,20 @@ export interface components {
                     mood: "chat" | "quiet" | "relax" | null;
                     /** @enum {string|null} */
                     drink: "coffee" | "tea" | "water" | "none" | null;
+                    /** Format: uuid */
+                    drinkId?: string | null;
+                    drinkName?: string;
+                    drinkPhotoUrl?: string | null;
                     note: string | null;
                 };
                 /** @description Questions the salon asks on the last booking step (task 80) */
                 wishQuestions: {
+                    drinkMenu?: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        photoUrl: string | null;
+                    }[];
                     /** @description Ask how the client wants to spend the visit */
                     mood: boolean;
                     /** @description Drinks to offer; empty = the drink question is not asked */
@@ -5102,6 +5142,10 @@ export interface components {
                     mood: "chat" | "quiet" | "relax" | null;
                     /** @enum {string|null} */
                     drink: "coffee" | "tea" | "water" | "none" | null;
+                    /** Format: uuid */
+                    drinkId?: string | null;
+                    drinkName?: string;
+                    drinkPhotoUrl?: string | null;
                     note: string | null;
                 };
                 holdExpiresAt: string | null;
@@ -5241,10 +5285,20 @@ export interface components {
                 mood: "chat" | "quiet" | "relax" | null;
                 /** @enum {string|null} */
                 drink: "coffee" | "tea" | "water" | "none" | null;
+                /** Format: uuid */
+                drinkId?: string | null;
+                drinkName?: string;
+                drinkPhotoUrl?: string | null;
                 note: string | null;
             };
             /** @description Questions the salon asks on the last booking step (task 80) */
             wishQuestions: {
+                drinkMenu?: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    photoUrl: string | null;
+                }[];
                 /** @description Ask how the client wants to spend the visit */
                 mood: boolean;
                 /** @description Drinks to offer; empty = the drink question is not asked */
@@ -5315,10 +5369,20 @@ export interface components {
                     mood: "chat" | "quiet" | "relax" | null;
                     /** @enum {string|null} */
                     drink: "coffee" | "tea" | "water" | "none" | null;
+                    /** Format: uuid */
+                    drinkId?: string | null;
+                    drinkName?: string;
+                    drinkPhotoUrl?: string | null;
                     note: string | null;
                 };
                 /** @description Questions the salon asks on the last booking step (task 80) */
                 wishQuestions: {
+                    drinkMenu?: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        photoUrl: string | null;
+                    }[];
                     /** @description Ask how the client wants to spend the visit */
                     mood: boolean;
                     /** @description Drinks to offer; empty = the drink question is not asked */
@@ -6321,6 +6385,12 @@ export interface components {
             shopReservationDays: number;
             /** @description Task 80: ask how the client wants to spend the visit */
             askMood: boolean;
+            drinkMenu?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                photoUrl: string | null;
+            }[];
             /** @description Task 80: offer a drink (only the drinks listed) */
             askDrink: boolean;
             drinks: ("coffee" | "tea" | "water")[];
@@ -6377,6 +6447,12 @@ export interface components {
             shopReservationDays: number;
             /** @description Task 80: ask how the client wants to spend the visit */
             askMood: boolean;
+            drinkMenu?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                photoUrl: string | null;
+            }[];
             /** @description Task 80: offer a drink (only the drinks listed) */
             askDrink: boolean;
             drinks: ("coffee" | "tea" | "water")[];
@@ -7086,10 +7162,20 @@ export interface components {
                 mood: "chat" | "quiet" | "relax" | null;
                 /** @enum {string|null} */
                 drink: "coffee" | "tea" | "water" | "none" | null;
+                /** Format: uuid */
+                drinkId?: string | null;
+                drinkName?: string;
+                drinkPhotoUrl?: string | null;
                 note: string | null;
             };
             /** @description Questions the salon asks on the last booking step (task 80) */
             wishQuestions: {
+                drinkMenu?: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    photoUrl: string | null;
+                }[];
                 /** @description Ask how the client wants to spend the visit */
                 mood: boolean;
                 /** @description Drinks to offer; empty = the drink question is not asked */
@@ -7177,6 +7263,12 @@ export interface components {
             }[];
             /** @description Questions the salon asks on the last booking step (task 80) */
             wishQuestions: {
+                drinkMenu?: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    photoUrl: string | null;
+                }[];
                 /** @description Ask how the client wants to spend the visit */
                 mood: boolean;
                 /** @description Drinks to offer; empty = the drink question is not asked */
@@ -9510,6 +9602,11 @@ export interface operations {
                     description?: string | null;
                     bookingTerms?: string | null;
                     privacyPolicy?: string | null;
+                    drinkMenu?: {
+                        /** Format: uuid */
+                        id?: string;
+                        name: string;
+                    }[];
                     version: number;
                 };
             };
@@ -10826,6 +10923,54 @@ export interface operations {
             };
         };
     };
+    LocationPhotosController_setDrink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                drinkId: string;
+            };
+            cookie?: never;
+        };
+        /** @description JPEG or WebP, up to 2 MiB. Center cropped to 256 × 256. */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
+        };
+    };
+    LocationPhotosController_removeDrink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                drinkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     LocationPhotosController_remove: {
         parameters: {
             query?: never;
@@ -11173,6 +11318,7 @@ export interface operations {
                     wishes?: {
                         mood?: ("chat" | "quiet" | "relax") | null;
                         drink?: ("coffee" | "tea" | "water" | "none") | null;
+                        drinkId?: string | null;
                         note?: string | null;
                     };
                     /** @default false */
@@ -11277,6 +11423,7 @@ export interface operations {
                 "application/json": {
                     mood?: ("chat" | "quiet" | "relax") | null;
                     drink?: ("coffee" | "tea" | "water" | "none") | null;
+                    drinkId?: string | null;
                     note?: string | null;
                 };
             };
@@ -13677,6 +13824,7 @@ export interface operations {
                     wishes?: {
                         mood?: ("chat" | "quiet" | "relax") | null;
                         drink?: ("coffee" | "tea" | "water" | "none") | null;
+                        drinkId?: string | null;
                         note?: string | null;
                     };
                     /** @default false */
@@ -13844,6 +13992,7 @@ export interface operations {
                 "application/json": {
                     mood?: ("chat" | "quiet" | "relax") | null;
                     drink?: ("coffee" | "tea" | "water" | "none") | null;
+                    drinkId?: string | null;
                     note?: string | null;
                 };
             };
