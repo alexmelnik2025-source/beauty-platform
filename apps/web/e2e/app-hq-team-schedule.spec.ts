@@ -1,0 +1,129 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { TimeOff } from '../../mobile-business/src/api';
+import { pl } from '../../mobile-business/src/locales/pl';
+import {
+  auditBase,
+  expectAuditTextFits,
+  installAuditSession,
+  scaleAuditText,
+} from './audit-business';
+import { openBusinessMenu, serveApp } from './mobile-app';
+
+test.use({
+  viewport: { width: 320, height: 740 },
+  isMobile: true,
+  locale: 'pl-PL',
+  timezoneId: 'America/New_York',
+});
+
+let app: Awaited<ReturnType<typeof serveApp>>;
+test.beforeAll(async () => {
+  app = await serveApp('mobile-business');
+});
+test.afterAll(() => app?.server.close());
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const staffPath = '**' + auditBase + '/staff/staff';
+const s = pl.schedule;
+
+async function openApp(page: Page, role: 'owner' | 'staff') {
+  await installAuditSession(page, role);
+  await page.route(staffPath + '/working-hours', (route) =>
+    route.fulfill({
+      json: { timezone: 'Europe/Warsaw', weekly: [], overrides: [] },
+    }),
+  );
+  // Sunday in Warsaw, still Saturday on the phone.
+  await page.clock.setFixedTime(new Date('2026-03-29T00:30:00Z'));
+  await page.goto(app.url);
+}
+
+test('the owner can validate special hours and retry leave after a lost response', async ({
+  page,
+}) => {
+  const saved: TimeOff[] = [];
+  let posts = 0;
+  let reads = 0;
+  await openApp(page, 'owner');
+  await page.route('**/v1/organizations/org/members', (route) => route.fulfill({ json: [] }));
+  await page.route('**/v1/organizations/org/invitations', (route) => route.fulfill({ json: [] }));
+  await page.route(staffPath + '/time-off', async (route) => {
+    if (route.request().method() === 'GET') {
+      reads++;
+      return route.fulfill({ json: saved });
+    }
+    expect(route.request().method()).toBe('POST');
+    posts++;
+    const body = route.request().postDataJSON();
+    expect(body).toEqual({ start: '2026-03-29T00:00', end: '2026-03-31T00:00', note: 'Urlop' });
+    saved.push({
+      ...body,
+      id: 'leave',
+      startsAt: '2026-03-28T23:00:00Z',
+      endsAt: '2026-03-30T22:00:00Z',
+    });
+    return route.abort('connectionreset');
+  });
+
+  await openBusinessMenu(page, pl.team.open);
+  const name = page.getByText('Anna', { exact: true });
+  await scaleAuditText(page, name);
+  await expectAuditTextFits(button(page, pl.team.invite + ': Anna'));
+  await button(page, pl.team.back).click();
+  await openBusinessMenu(page, s.teamOpen);
+  await expectAuditTextFits(button(page, 'Anna'));
+  await button(page, 'Anna').click();
+  await expect(page.getByText(s.dayOff, { exact: true })).toHaveCount(7);
+
+  await button(page, s.specialAdd).click();
+  const hours = page.getByRole('textbox', { name: s.specialHours });
+  await hours.fill('02:30–04:00');
+  await button(page, s.specialSave).click();
+  await expect(hours).toHaveAttribute('aria-invalid', 'true');
+  await expect(hours).toHaveAccessibleDescription('! ' + s.specialBad);
+  await expectAuditTextFits(page.getByRole('alert'));
+  await button(page, s.cancel).click();
+
+  await button(page, s.add).click();
+  await button(page, s.to + ': ' + s.later).click();
+  const note = page.getByRole('textbox', { name: s.note });
+  await note.fill(' Urlop ');
+  const save = button(page, s.save);
+  await expectAuditTextFits(save);
+  await save.evaluate((node: HTMLElement) => {
+    node.click();
+    node.click();
+  });
+  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(note).toHaveValue(' Urlop ');
+  expect(reads).toBe(2); // Initial load and one check for an existing absence.
+  expect(posts).toBe(1);
+
+  await save.click();
+  await expect(page.getByRole('status')).toHaveText(s.added);
+  await expectAuditTextFits(page.getByText('Urlop', { exact: true }));
+  expect(reads).toBe(3);
+  expect(posts).toBe(1);
+});
+
+test('a specialist sees seven days off in their own schedule and the empty salon week', async ({
+  page,
+}) => {
+  await openApp(page, 'staff');
+  await page.route(staffPath + '/time-off', (route) => route.fulfill({ json: [] }));
+  await openBusinessMenu(page, s.open);
+  const readOnly = page.getByText(s.readOnly, { exact: true });
+  await scaleAuditText(page, readOnly);
+  await expectAuditTextFits(readOnly);
+  await expect(page.getByText(s.dayOff, { exact: true })).toHaveCount(7);
+  await expect(button(page, s.editWeek)).toHaveCount(0);
+  await button(page, s.back).click();
+  await page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
+  await button(page, pl.week.open).click();
+  const free = pl.week.free + ' · ' + pl.week.closed;
+  await expect(page.getByText(free, { exact: true })).toHaveCount(7);
+  const sunday = button(page, 'niedziela, 29 marca · ' + pl.week.today + ': ' + free);
+  await expectAuditTextFits(sunday);
+  await sunday.click();
+  await expect(button(page, pl.week.open)).toBeVisible();
+});

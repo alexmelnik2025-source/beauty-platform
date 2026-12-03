@@ -6,13 +6,10 @@ import type { BusinessApi, Locale, StaffList } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { movedOrder, nextSortOrder, teamForProfiles } from '../staffProfile';
+import { canMoveSpecialist } from '../team';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ScheduleScreen } from './ScheduleScreen';
 import type { SalonChoice } from './SalonsScreen';
-
-function canMove(team: StaffList, index: number, delta: -1 | 1) {
-  return team[index + delta]?.active === team[index]!.active;
-}
 
 /**
  * Task 95: "Grafik zespołu" — owner or manager: the salon's specialists → one of them →
@@ -73,7 +70,7 @@ export function TeamHoursScreen(props: {
   }, [onBack, open]);
 
   async function move(index: number, delta: -1 | 1) {
-    if (!team || writing.current || !canMove(team, index, delta)) return;
+    if (!team || writing.current || !canMoveSpecialist(team, index, delta)) return;
     const order = movedOrder(team, team[index]!.id, delta);
     if (!order) return;
     writing.current = true;
@@ -197,14 +194,14 @@ export function TeamHoursScreen(props: {
                     kind="secondary"
                     label="↑"
                     a11yLabel={fill(p.up, { name: member.displayName })}
-                    disabled={busy || !canMove(team, i, -1)}
+                    disabled={busy || !canMoveSpecialist(team, i, -1)}
                     onPress={() => move(i, -1)}
                   />
                   <Button
                     kind="secondary"
                     label="↓"
                     a11yLabel={fill(p.down, { name: member.displayName })}
-                    disabled={busy || !canMove(team, i, 1)}
+                    disabled={busy || !canMoveSpecialist(team, i, 1)}
                     onPress={() => move(i, 1)}
                   />
                 </View>

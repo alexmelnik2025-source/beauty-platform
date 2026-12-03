@@ -1,4 +1,5 @@
 import type { Calendar } from './api';
+import { fill, type Dictionary } from './i18n';
 import { addDays, timeIn } from './day';
 
 /** Task 214: the Monday of the week that holds `date` (ISO weeks, Monday first). */
@@ -57,4 +58,15 @@ export function weekSummary(calendar: Calendar, from: string): WeekDay[] {
     working,
     span: first ? `${first.time}–${timeIn(end, calendar.location.timezone)}` : null,
   }));
+}
+
+export function weekDayDescription(day: WeekDay, w: Dictionary['week']): string {
+  return [
+    day.visits > 0 ? fill(w.visits, { n: String(day.visits) }) : w.free,
+    day.span,
+    day.waiting > 0 ? fill(w.waiting, { n: String(day.waiting) }) : null,
+    day.working > 0 ? fill(w.working, { n: String(day.working) }) : w.closed,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

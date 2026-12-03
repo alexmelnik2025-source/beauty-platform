@@ -1,4 +1,4 @@
-import type { StaffList, WorkingHours } from './api';
+import type { StaffList, TimeOff, WorkingHours } from './api';
 import { localToIso } from './blocks';
 import { addDays, daysOff, isScheduleDate } from './day';
 
@@ -149,4 +149,20 @@ export function scheduledBreak(hours: WorkingHours, date: string, text: string) 
     if (covered >= end) return { ok: true, range } as const;
   }
   return { ok: false, problem: 'outside' } as const;
+}
+
+export type TimeOffDraft = { from: string; to: string; part: string | null; note: string };
+
+export function timeOffRange(hours: WorkingHours, form: TimeOffDraft) {
+  if (form.part !== null) return scheduledBreak(hours, form.from, form.part);
+  const range = daysOff(form.from, form.to);
+  return range ? ({ ok: true, range } as const) : ({ ok: false, problem: 'badRange' } as const);
+}
+
+/** A retry can find the original absence even if the phone lost the response to its POST. */
+export function matchesTimeOff(
+  off: Pick<TimeOff, 'start' | 'end' | 'note'>,
+  body: { start: string; end: string; note?: string },
+): boolean {
+  return off.start === body.start && off.end === body.end && (off.note ?? '') === (body.note ?? '');
 }
