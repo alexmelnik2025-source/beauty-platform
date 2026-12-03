@@ -274,11 +274,15 @@ const ProductRow = memo(function ProductRow({
   onOpen: (productId: string) => void;
 }) {
   const sellers = sellersLine(p);
-  const price = formatPrice(p.fromPriceGrosze, fromCurrency(p), locale);
+  const from = p.offers.length
+    ? fill(t.shop.from, { price: formatPrice(p.fromPriceGrosze, fromCurrency(p), locale) })
+    : null;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${p.name}, ${fill(t.shop.from, { price })}`}
+      accessibilityLabel={[p.name, from, sellers === null && t.shop.soldOut]
+        .filter(Boolean)
+        .join(', ')}
       onPress={() => onOpen(p.id)}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
     >
@@ -295,7 +299,7 @@ const ProductRow = memo(function ProductRow({
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.name}>{p.name}</Text>
         {p.brand ? <Text style={styles.small}>{p.brand}</Text> : null}
-        <Text style={styles.price}>{fill(t.shop.from, { price })}</Text>
+        {from && <Text style={styles.price}>{from}</Text>}
         <Text style={styles.small}>
           {sellers === null
             ? t.shop.soldOut
@@ -331,9 +335,10 @@ function ProductView(props: {
   const [visits, setVisits] = useState<ClientAppointment[] | null>(null);
   const [visitsError, setVisitsError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const needsVisits = props.signedIn && p.offers.some((offer) => offer.available);
 
   useEffect(() => {
-    if (!props.signedIn) return;
+    if (!needsVisits) return;
     let live = true;
     setVisits(null);
     setVisitsError('');
@@ -344,7 +349,7 @@ function ProductView(props: {
     return () => {
       live = false;
     };
-  }, [api, props.signedIn, props.visitReads, attempt, t]);
+  }, [api, needsVisits, props.visitReads, attempt, t]);
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -366,15 +371,20 @@ function ProductView(props: {
         {t.shop.where}
       </Text>
       <Text style={styles.small}>{t.shop.pickup}</Text>
-      {props.signedIn && visits === null && !visitsError ? (
+      {needsVisits && visits === null && !visitsError ? (
         <ActivityIndicator accessibilityLabel={t.visits.upcoming} color={colors.ink} />
       ) : null}
-      {visitsError ? (
+      {needsVisits && visitsError ? (
         <View>
           <ErrorText>{visitsError}</ErrorText>
           <Button kind="secondary" label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
         </View>
       ) : null}
+      {p.offers.length === 0 && (
+        <Text role="status" style={styles.small}>
+          {t.shop.soldOut}
+        </Text>
+      )}
       {p.offers.map((o) => (
         <OfferRow
           key={o.productId}
@@ -433,7 +443,7 @@ const OfferRow = memo(function OfferRow({
       <Text style={styles.small}>
         {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ')}
       </Text>
-      {o.available ? null : (
+      {!o.available && !reservedFor && (
         <Text role="status" style={styles.small}>
           {t.shop.soldOut}
         </Text>
@@ -452,7 +462,10 @@ const OfferRow = memo(function OfferRow({
             a11yLabel={`${fill(t.shop.reserve, { when })}, ${productName}: ${o.salon.name}`}
             action={async (retry) => {
               try {
-                await reserve(retry);
+                const result = await reserve(retry);
+                if (result.available.some((item) => item.id === o.productId && !item.available)) {
+                  onSoldOut(productId, o.productId);
+                }
                 setReservedFor(when);
               } catch (error) {
                 if (!(error instanceof ApiError && error.code === 'OUT_OF_STOCK')) throw error;
