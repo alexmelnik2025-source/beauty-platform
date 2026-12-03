@@ -1,14 +1,29 @@
-import { useEffect, useState } from 'react';
-import { Image, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  AccessibilityInfo,
+  Image,
+  Linking,
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, SpokenLanguage } from './api';
 import { API_URL } from './config';
-import { formatPrice, ratingText } from './format';
+import { formatPrice } from './format';
 import { fill, type Dictionary } from './i18n';
 import { hasCoordinates } from './location';
 import { mapHeight, mapLayout, MARKER_SIZE } from './map';
-import { OpenNow } from './OpenNow';
+import { OpenNow, SalonRating } from './OpenNow';
 import { addressText } from './salon';
 import { Button, colors, Pressable } from './ui';
+
+function focusSalonHeading(heading: ComponentRef<typeof View> | null) {
+  if (!heading) return;
+  if (Platform.OS === 'web') heading.focus();
+  else AccessibilityInfo.sendAccessibilityEvent(heading, 'focus');
+}
 
 /**
  * Task 160: the catalogue's map (OpenStreetMap tiles, free). A tap on a marker opens a small
@@ -26,6 +41,7 @@ export function SalonMap(props: {
   onOpen: (salon: DirectorySalon) => void;
 }) {
   const { t } = props;
+  const heading = useRef<ComponentRef<typeof View>>(null);
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [freeToday, setFreeToday] = useState<boolean | null>(null);
@@ -37,6 +53,10 @@ export function SalonMap(props: {
   const layout = mapLayout(points, width, height);
   const hasMarkers = Boolean(layout?.markers.length);
   const salon = points.find((s) => s.slug === selected) ?? null;
+
+  useEffect(() => {
+    focusSalonHeading(heading.current);
+  }, [salon?.slug]);
 
   useEffect(() => {
     setFreeToday(null);
@@ -82,7 +102,10 @@ export function SalonMap(props: {
               accessibilityLabel={fill(t.catalog.marker, { name: item.name })}
               accessibilityState={{ selected: on }}
               aria-pressed={on}
-              onPress={() => setSelected(item.slug)}
+              onPress={() => {
+                if (on) focusSalonHeading(heading.current);
+                else setSelected(item.slug);
+              }}
               style={[styles.marker, { left: x - MARKER_SIZE / 2, top: y - MARKER_SIZE / 2 }]}
             >
               <View style={[styles.pin, on && styles.pinOn]}>
@@ -93,30 +116,12 @@ export function SalonMap(props: {
         })}
         {width > 0 && (!hasMarkers || tilesFailed) ? (
           <View style={styles.empty} pointerEvents="none">
-            <Text role={tilesFailed ? 'alert' : undefined} style={styles.emptyText}>
+            <Text role={tilesFailed ? 'alert' : 'status'} style={styles.emptyText}>
               {tilesFailed ? t.catalog.mapOffline : t.catalog.mapEmpty}
             </Text>
           </View>
         ) : null}
       </View>
-      {tilesFailed ? (
-        <Button
-          kind="secondary"
-          label={t.retry}
-          onPress={() => {
-            setTilesFailed(false);
-            setTileAttempt((attempt) => attempt + 1);
-          }}
-        />
-      ) : null}
-      <Pressable
-        accessibilityLabel="OpenStreetMap"
-        accessibilityRole="link"
-        onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
-        style={styles.credit}
-      >
-        <Text style={styles.creditText}>© OpenStreetMap</Text>
-      </Pressable>
       {salon ? (
         <View
           role="region"
@@ -126,17 +131,25 @@ export function SalonMap(props: {
           {salon.photoUrl ? (
             <Image
               source={{ uri: `${API_URL}${salon.photoUrl}` }}
-              accessibilityLabel={salon.name}
+              accessible={false}
+              aria-hidden
               style={styles.photo}
             />
           ) : null}
           <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 4 }}>
-            <Text style={styles.name}>{salon.name}</Text>
+            <View
+              ref={heading}
+              role="heading"
+              aria-level={2}
+              accessible
+              accessibilityLabel={salon.name}
+              tabIndex={Platform.OS === 'web' ? -1 : undefined}
+            >
+              <Text style={styles.name}>{salon.name}</Text>
+            </View>
             <Text style={styles.small}>{addressText(salon)}</Text>
             <OpenNow salon={salon} t={t} locale={props.locale} />
-            {ratingText(salon, t.catalog.rating, props.locale) ? (
-              <Text style={styles.small}>{ratingText(salon, t.catalog.rating, props.locale)}</Text>
-            ) : null}
+            <SalonRating salon={salon} t={t} locale={props.locale} style={styles.small} />
             {props.languages.length > 0 && salon.staffSpeaking ? (
               <Text style={styles.small}>
                 {fill(t.catalog.speakingStaff, {
@@ -158,13 +171,35 @@ export function SalonMap(props: {
               </Text>
             ) : null}
             <View style={{ marginTop: 6 }}>
-              <Button label={t.salon.book} onPress={() => props.onOpen(salon)} />
+              <Button
+                label={t.salon.book}
+                a11yLabel={`${t.salon.book}: ${salon.name}`}
+                onPress={() => props.onOpen(salon)}
+              />
             </View>
           </View>
         </View>
       ) : hasMarkers ? (
         <Text style={styles.small}>{t.catalog.mapHint}</Text>
       ) : null}
+      {tilesFailed ? (
+        <Button
+          kind="secondary"
+          label={t.retry}
+          onPress={() => {
+            setTilesFailed(false);
+            setTileAttempt((attempt) => attempt + 1);
+          }}
+        />
+      ) : null}
+      <Pressable
+        accessibilityLabel="OpenStreetMap"
+        accessibilityRole="link"
+        onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
+        style={styles.credit}
+      >
+        <Text style={styles.creditText}>© OpenStreetMap</Text>
+      </Pressable>
     </View>
   );
 }

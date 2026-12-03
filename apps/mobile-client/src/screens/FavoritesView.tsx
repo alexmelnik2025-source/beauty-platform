@@ -27,7 +27,7 @@ export const FavoritesView = memo(function FavoritesView(props: {
   const [removing, setRemoving] = useState<string | null>(null);
   if (items.length === 0)
     return (
-      <Text role="status" style={styles.empty}>
+      <Text role="status" aria-live="polite" style={styles.empty}>
         {t.favorites.empty}
       </Text>
     );
@@ -47,46 +47,48 @@ export const FavoritesView = memo(function FavoritesView(props: {
   return (
     <View style={{ gap: 12 }}>
       {items.map((salon) => (
-        <Card key={salon.slug}>
-          <Text role="heading" aria-level={2} style={styles.name}>
-            {salon.name}
-          </Text>
-          <Text style={styles.muted}>{addressText(salon)}</Text>
-          {salon.bookable ? (
-            <View style={styles.status}>
-              <OpenNow salon={salon} t={t} locale={props.locale} />
-            </View>
-          ) : null}
-          {salon.bookable ? (
-            <Button
-              label={t.salon.book}
-              a11yLabel={`${t.salon.book}: ${salon.name}`}
-              onPress={() => props.onBook(salon.slug, salon.name)}
-              disabled={removing !== null}
-            />
-          ) : (
-            <Text style={styles.paused}>{t.favorites.notBookable}</Text>
-          )}
-          <Disclosure label={t.catalog.more}>
+        <View key={salon.slug} role="article" aria-label={salon.name}>
+          <Card>
+            <Text role="heading" aria-level={2} style={styles.name}>
+              {salon.name}
+            </Text>
+            <Text style={styles.muted}>{addressText(salon)}</Text>
+            {salon.bookable ? (
+              <View style={styles.status}>
+                <OpenNow salon={salon} t={t} locale={props.locale} />
+              </View>
+            ) : null}
             {salon.bookable ? (
               <Button
-                kind="link"
-                label={`${t.favorites.open} ›`}
-                a11yLabel={`${t.favorites.open}: ${salon.name}`}
+                label={t.salon.book}
+                a11yLabel={`${t.salon.book}: ${salon.name}`}
+                onPress={() => props.onBook(salon.slug, salon.name)}
                 disabled={removing !== null}
-                onPress={() => props.onOpen(salon.slug, salon.name)}
               />
-            ) : null}
-            <Button
-              kind="link"
-              label={t.favorites.remove}
-              a11yLabel={`${t.favorites.remove}: ${salon.name}`}
-              busy={removing === salon.slug}
-              disabled={removing !== null && removing !== salon.slug}
-              onPress={() => void remove(salon.slug)}
-            />
-          </Disclosure>
-        </Card>
+            ) : (
+              <Text style={styles.paused}>{t.favorites.notBookable}</Text>
+            )}
+            <Disclosure label={t.catalog.more}>
+              {salon.bookable ? (
+                <Button
+                  kind="link"
+                  label={`${t.favorites.open} ›`}
+                  a11yLabel={`${t.favorites.open}: ${salon.name}`}
+                  disabled={removing !== null}
+                  onPress={() => props.onOpen(salon.slug, salon.name)}
+                />
+              ) : null}
+              <Button
+                kind="link"
+                label={t.favorites.remove}
+                a11yLabel={`${t.favorites.remove}: ${salon.name}`}
+                busy={removing === salon.slug}
+                disabled={removing !== null && removing !== salon.slug}
+                onPress={() => void remove(salon.slug)}
+              />
+            </Disclosure>
+          </Card>
+        </View>
       ))}
     </View>
   );
