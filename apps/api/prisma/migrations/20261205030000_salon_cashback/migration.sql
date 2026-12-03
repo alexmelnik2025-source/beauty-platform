@@ -18,6 +18,11 @@ UPDATE loyalty_transaction SET points = points * 100, balance_after = balance_af
 ALTER TABLE loyalty_transaction ENABLE TRIGGER loyalty_transaction_append_only;
 UPDATE loyalty_account SET balance = balance * 100, lifetime_earned = lifetime_earned * 100;
 UPDATE loyalty_coupon SET cost = cost * 100;
+-- Expiry reminders already waiting to be sent must use the same units as the new ledger.
+UPDATE notification_outbox
+SET payload = jsonb_set(payload, '{points}', to_jsonb((payload->>'points')::numeric * 100))
+WHERE type = 'loyalty_points_expiring' AND status IN ('pending', 'failed')
+  AND jsonb_typeof(payload->'points') = 'number';
 UPDATE loyalty_reward SET cost = cost * 100, archived_at = COALESCE(archived_at, now());
 -- Translate a fixed reward for a service into the closest supported percentage at today's price.
 UPDATE loyalty_earn_rule r SET points = CASE WHEN s.price_grosze > 0

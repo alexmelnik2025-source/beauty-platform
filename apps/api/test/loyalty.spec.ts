@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { earnAmount } from '../src/loyalty/loyalty-ledger';
+import { bonusExpiry } from '../src/loyalty/salon-bonuses';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
@@ -114,13 +115,14 @@ async function saveProgram(settings: object, auth = owner.auth, expected = 200) 
 
 /** A visit that already happened (an hour slot in the past), status "came". */
 async function completedVisit(
-  opts: { serviceId?: string; staffId?: string; email?: string } = {},
+  opts: { serviceId?: string; staffId?: string; email?: string; locationBase?: string } = {},
 ): Promise<{ id: string; version: number; customerId: string }> {
+  const visitBase = opts.locationBase ?? base;
   const day = addDays(localToday(Date.now(), TZ), 2);
   const start = new Date(zonedToInstant(day, hour++ * 60, TZ));
   const booked = await ctx
     .http()
-    .post(`${base}/appointments`)
+    .post(`${visitBase}/appointments`)
     .set(owner.auth)
     .send({
       serviceId: opts.serviceId ?? haircutId,
@@ -148,7 +150,7 @@ async function completedVisit(
   });
   const came = await ctx
     .http()
-    .post(`${base}/appointments/${booked.body.id}/status`)
+    .post(`${visitBase}/appointments/${booked.body.id}/status`)
     .set(owner.auth)
     .send({ version: booked.body.version, status: 'completed' })
     .expect(200);
@@ -182,6 +184,14 @@ describe('program settings', () => {
   it('starts switched off; the owner saves it, with versions', async () => {
     const empty = await program().expect(200);
     expectShape('LoyaltyProgram', empty.body);
+    expect(empty.body).toMatchObject({
+      cashbackPercent: 5,
+      spendPercent: 30,
+      minimumBalanceGrosze: 2000,
+      validityMonths: 12,
+      spendServices: true,
+      spendProducts: true,
+    });
     expect(empty.body).toMatchObject({ enabled: false, mode: 'stamps', version: 0 });
 
     const saved = await saveProgram(POINTS);
@@ -201,6 +211,19 @@ describe('program settings', () => {
       where: { organizationId: orgId, action: 'loyalty.program.updated' },
     });
     expect(audit).toHaveLength(1);
+  });
+
+  it('caps the salon rate and supports calendar months or no expiry', async () => {
+    await saveProgram({ enabled: true, cashbackPercent: 51 }, owner.auth, 400);
+    await saveProgram({ enabled: true, cashbackPercent: 50, validityMonths: null });
+    const v = await completedVisit();
+    await pay(v, v.version).expect(200);
+    expect((await account(v.customerId)).body.transactions[0]).toMatchObject({
+      points: 40,
+      expiresAt: null,
+    });
+    const january = new Date('2028-01-31T12:34:56.000Z');
+    expect(bonusExpiry(1, january)?.toISOString()).toBe('2028-02-29T12:34:56.000Z');
   });
 
   it('per-service rules belong to one location and only to its services', async () => {
@@ -943,6 +966,84 @@ describe('paying with this salon’s bonuses', () => {
       .send({ version: paid.version, status: 'no_show' })
       .expect(200);
     expect((await account(a.customerId)).body.balance).toBe(24);
+  });
+
+  it('shares the balance between branches of the same company', async () => {
+    await saveProgram({ enabled: true });
+    const first = await completedVisit();
+    await adjust(first.customerId, 45).expect(201);
+    const branch = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send({
+        name: 'Barber Wola',
+        addressLine: 'Wolska 10',
+        city: 'Warszawa',
+        postalCode: '01-001',
+      })
+      .expect(201);
+    const secondBase = `/v1/organizations/${orgId}/locations/${branch.body.id}`;
+    const service = await ctx
+      .http()
+      .post(`${secondBase}/services`)
+      .set(owner.auth)
+      .send({ name: 'Broda', durationMinutes: 30, priceGrosze: 4000 })
+      .expect(201);
+    const staff = await ctx
+      .http()
+      .post(`${secondBase}/staff`)
+      .set(owner.auth)
+      .send({ displayName: 'Adam', serviceIds: [service.body.id] })
+      .expect(201);
+    const visit = await completedVisit({
+      serviceId: service.body.id,
+      staffId: staff.body.id,
+      locationBase: secondBase,
+    });
+    expect(visit.customerId).toBe(first.customerId);
+    await ctx
+      .http()
+      .post(`${secondBase}/appointments/${visit.id}/payment`)
+      .set(owner.auth)
+      .send({ version: visit.version, paid: true, method: 'card', bonusGrosze: 1200 })
+      .expect(200);
+    expect((await account(first.customerId)).body.balance).toBe(34.4);
+  });
+
+  it('excludes expired credit from a quote before the next hourly job', async () => {
+    await saveProgram({ enabled: true });
+    const visit = await completedVisit();
+    const program = await ctx.prisma.loyaltyProgram.findUniqueOrThrow({
+      where: { organizationId: orgId },
+    });
+    await ctx.prisma.loyaltyAccount.create({
+      data: {
+        programId: program.id,
+        customerId: visit.customerId,
+        balance: 3000,
+        transactions: {
+          create: {
+            type: 'adjust',
+            points: 3000,
+            balanceAfter: 3000,
+            dedupeKey: 'expired-import',
+            expiresAt: new Date(Date.now() - 60000),
+            note: 'Old credit',
+          },
+        },
+      },
+    });
+    expect(await quote(visit.id)).toBe(0);
+    await bonusPay(visit, 1).expect(409);
+    await adjust(visit.customerId, 25).expect(201);
+    expect(await quote(visit.id)).toBe(2400);
+    await bonusPay(visit, 2400).expect(200);
+    const result = await account(visit.customerId);
+    expect(result.body.balance).toBe(3.8);
+    expect(result.body.transactions).toContainEqual(
+      expect.objectContaining({ type: 'expire', points: -30 }),
+    );
   });
 
   it('counts only allowed product lines and services and only this organization’s balance', async () => {
