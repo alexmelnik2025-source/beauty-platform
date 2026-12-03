@@ -1,7 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Image,
+  FlatList,
   ScrollView,
   StyleSheet,
   Text,
@@ -37,8 +38,7 @@ import {
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
 
-/** The search asks the server once the client stops typing for this long. */
-const TYPING_MS = 350;
+import { useCatalogQuery } from './CatalogScreen';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
@@ -61,8 +61,8 @@ export function ShopScreen(props: {
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
   const { api, t, locale } = props;
-  const [query, setQuery] = useState('');
-  const search = query.trim();
+  const { draft, search, typing, edit, submit } = useCatalogQuery('');
+  const searchField = useRef<ComponentRef<typeof TextInput>>(null);
   const [category, setCategory] = useState<ShopCategory | null>(null);
   const [items, setItems] = useState<ShopProduct[]>([]);
   const [page, setPage] = useState(1);
@@ -77,8 +77,6 @@ export function ShopScreen(props: {
     );
   }, []);
   const active = useRef<AbortController | null>(null);
-  const submit = useRef<(() => void) | null>(null);
-  const lastSearch = useRef('');
   const visits = useMemo(() => recentReads<ClientAppointmentList>(), [api, props.signedIn]);
   const tRef = useRef(t);
   tRef.current = t;
@@ -127,38 +125,20 @@ export function ShopScreen(props: {
   useEffect(() => {
     // A failed search must not leave products from the previous filters available to open.
     setItems([]);
-    const start = () => {
-      submit.current = null;
-      lastSearch.current = search;
-      void load(1);
-    };
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    if (search && lastSearch.current !== search) {
-      setBusy(true);
-      timer = setTimeout(start, TYPING_MS);
-      submit.current = () => {
-        clearTimeout(timer);
-        start();
-      };
-    } else {
-      start();
-    }
+    if (typing) setBusy(true);
+    else void load(1);
     return () => {
-      clearTimeout(timer);
-      submit.current = null;
       active.current?.abort();
       active.current = null;
     };
-  }, [load, search]);
+  }, [load, typing]);
 
-  const rows = useMemo(
-    () =>
-      items.map((product) => (
-        <ProductRow key={product.id} product={product} locale={locale} t={t} onOpen={setOpenId} />
-      )),
-    [items, locale, t],
+  const renderProduct = useCallback(
+    ({ item }: { item: ShopProduct }) => (
+      <ProductRow product={item} locale={locale} t={t} onOpen={setOpenId} />
+    ),
+    [locale, t],
   );
-
   if (open) {
     return (
       <ProductView
@@ -179,88 +159,112 @@ export function ShopScreen(props: {
   const filtered = Boolean(search || category);
   const empty = !busy && !failure && items.length === 0;
   function clearFilters() {
-    setQuery('');
+    searchField.current?.clear();
+    edit('');
     setCategory(null);
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      {(!empty || filtered) && (
-        <View style={styles.top}>
-          <Button kind="link" label={t.salon.back} onPress={props.onBack} />
-        </View>
-      )}
-      <Heading>{t.shop.title}</Heading>
-      <Text style={styles.text}>{t.shop.lead}</Text>
-      <TextInput
-        accessibilityLabel={t.shop.search}
-        placeholder={t.shop.search}
-        placeholderTextColor={colors.placeholder}
-        value={query}
-        onChangeText={setQuery}
-        autoCorrect={false}
-        inputMode="search"
-        onSubmitEditing={() => submit.current?.()}
-        style={styles.input}
-      />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chips}
-        accessibilityLabel={t.shop.categoriesLabel}
-      >
-        <Chip label={t.shop.all} pressed={category === null} onPress={() => setCategory(null)} />
-        {SHOP_CATEGORIES.map((c) => (
-          <Chip
-            key={c}
-            label={t.shop.categories[c]}
-            pressed={category === c}
-            onPress={() => setCategory(category === c ? null : c)}
+    <FlatList
+      data={items}
+      renderItem={renderProduct}
+      keyExtractor={productKey}
+      windowSize={5}
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={
+        <View style={styles.group}>
+          {(!empty || filtered) && (
+            <View style={styles.top}>
+              <Button kind="link" label={t.salon.back} onPress={props.onBack} />
+            </View>
+          )}
+          <Heading>{t.shop.title}</Heading>
+          <Text style={styles.text}>{t.shop.lead}</Text>
+          <TextInput
+            accessibilityLabel={t.shop.search}
+            placeholder={t.shop.search}
+            placeholderTextColor={colors.placeholder}
+            ref={searchField}
+            defaultValue={draft.current}
+            onChangeText={(text) => {
+              if (text.trim() !== search) active.current?.abort();
+              edit(text);
+            }}
+            autoCorrect={false}
+            inputMode="search"
+            onSubmitEditing={submit}
+            style={styles.input}
           />
-        ))}
-      </ScrollView>
-      {failure && !busy ? (
-        <View>
-          <ErrorText>{failure.message}</ErrorText>
-          <Button kind="secondary" label={t.retry} onPress={() => void load(failure.page)} />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+            accessibilityLabel={t.shop.categoriesLabel}
+          >
+            <Chip
+              label={t.shop.all}
+              pressed={category === null}
+              onPress={() => setCategory(null)}
+            />
+            {SHOP_CATEGORIES.map((c) => (
+              <Chip
+                key={c}
+                label={t.shop.categories[c]}
+                pressed={category === c}
+                onPress={() => setCategory(category === c ? null : c)}
+              />
+            ))}
+          </ScrollView>
+          {failure && !busy ? (
+            <View>
+              <ErrorText>{failure.message}</ErrorText>
+              <Button kind="secondary" label={t.retry} onPress={() => void load(failure.page)} />
+            </View>
+          ) : null}
+          {empty ? (
+            <View style={styles.empty}>
+              <Text role="status" style={styles.text}>
+                {filtered ? t.shop.noMatch : t.shop.empty}
+              </Text>
+              <Button
+                kind="secondary"
+                label={filtered ? t.catalog.clearLanguages : t.salon.back}
+                onPress={filtered ? clearFilters : props.onBack}
+              />
+            </View>
+          ) : null}
         </View>
-      ) : null}
-      {empty ? (
-        <View style={styles.empty}>
-          <Text role="status" style={styles.text}>
-            {filtered ? t.shop.noMatch : t.shop.empty}
-          </Text>
-          <Button
-            kind="secondary"
-            label={filtered ? t.catalog.clearLanguages : t.salon.back}
-            onPress={filtered ? clearFilters : props.onBack}
-          />
+      }
+      ListFooterComponent={
+        <View style={styles.group}>
+          {busy && items.length === 0 ? (
+            <View
+              accessible
+              role="progressbar"
+              accessibilityLabel={t.shop.title}
+              aria-busy
+              style={styles.row}
+            >
+              <View style={[styles.thumb, styles.noPhoto]} />
+              <View style={{ flex: 1, gap: 8 }}>
+                <View style={styles.skeletonLine} />
+                <View style={[styles.skeletonLine, { width: '65%' }]} />
+              </View>
+            </View>
+          ) : busy ? (
+            <ActivityIndicator accessibilityLabel={t.shop.title} color={colors.ink} />
+          ) : null}
+          {!busy && !failure && items.length < total ? (
+            <Button kind="secondary" label={t.shop.more} onPress={() => void load(page + 1)} />
+          ) : null}
         </View>
-      ) : null}
-      {rows}
-      {busy && items.length === 0 ? (
-        <View
-          accessible
-          role="progressbar"
-          accessibilityLabel={t.shop.title}
-          aria-busy
-          style={styles.row}
-        >
-          <View style={[styles.thumb, styles.noPhoto]} />
-          <View style={{ flex: 1, gap: 8 }}>
-            <View style={styles.skeletonLine} />
-            <View style={[styles.skeletonLine, { width: '65%' }]} />
-          </View>
-        </View>
-      ) : busy ? (
-        <ActivityIndicator accessibilityLabel={t.shop.title} color={colors.ink} />
-      ) : null}
-      {!busy && !failure && items.length < total ? (
-        <Button kind="secondary" label={t.shop.more} onPress={() => void load(page + 1)} />
-      ) : null}
-    </ScrollView>
+      }
+    />
   );
 }
+
+const productKey = (product: ShopProduct) => product.id;
 
 const ProductRow = memo(function ProductRow({
   product: p,
@@ -497,6 +501,7 @@ const OfferRow = memo(function OfferRow({
 });
 
 const styles = StyleSheet.create({
+  group: { gap: 14 },
   screen: { padding: 20, gap: 14 },
   top: { flexDirection: 'row', marginLeft: -8 },
   text: { color: colors.muted, fontSize: 15, lineHeight: 21 },
