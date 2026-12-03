@@ -270,7 +270,9 @@ export function HistoryScreen(props: {
       }
       ListEmptyComponent={
         page ? (
-          <Text style={styles.muted}>{h.empty}</Text>
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+            {h.empty}
+          </Text>
         ) : !failure ? (
           <LoadingSkeleton label={t.loading} />
         ) : undefined

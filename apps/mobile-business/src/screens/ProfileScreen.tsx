@@ -2,13 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type StaffList } from '../api';
 import { errorText } from '../errors';
+import { useFormDraft } from '../formDrafts';
 import type { Dictionary } from '../i18n';
-import { flags, languagesChanged, SPOKEN, toggleLanguage, type SpokenLanguage } from '../profile';
+import {
+  flags,
+  languagesChanged,
+  selectedLanguages,
+  SPOKEN,
+  toggleLanguageEdit,
+  type LanguageEdits,
+} from '../profile';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
 const profiles = new SalonReadCache<StaffList[number]>();
+const noEdits: LanguageEdits = {};
 
 /**
  * Task 96: "Mój profil" — the signed-in specialist's own profile in this salon: the languages
@@ -35,7 +44,12 @@ function StaffProfile(props: ProfileProps) {
   const { api, t, salon, staffId, onBack } = props;
   const p = t.profile;
   const [me, setMe] = useState<StaffList[number] | null>(null);
-  const [chosen, setChosen] = useState<SpokenLanguage[]>([]);
+  const [edits, setEdits, clearSubmittedEdits] = useFormDraft<LanguageEdits>(
+    `profile.${salon.orgId}.${salon.locationId}.${staffId}.languages`,
+    noEdits,
+  );
+  const chosen = selectedLanguages(me?.languages ?? [], edits);
+  const dirty = !!me && languagesChanged(me.languages, chosen);
   const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
   const [saveError, setSaveError] = useState('');
   const [info, setInfo] = useState('');
@@ -61,7 +75,6 @@ function StaffProfile(props: ProfileProps) {
       .then((mine) => {
         if (signal.aborted) return;
         setMe(mine);
-        setChosen(mine.languages);
       })
       .catch((cause: unknown) => !signal.aborted && setLoadError({ cause }));
     return () => controller.abort();
@@ -91,7 +104,7 @@ function StaffProfile(props: ProfileProps) {
         staffId,
       );
       setMe(saved);
-      setChosen(saved.languages);
+      clearSubmittedEdits();
       setInfo(p.saved);
     } catch (e) {
       setSaveError(errorText(e, t));
@@ -156,7 +169,7 @@ function StaffProfile(props: ProfileProps) {
                   onPress={() => {
                     setInfo('');
                     setSaveError('');
-                    setChosen((current) => toggleLanguage(current, l.code));
+                    setEdits((current) => toggleLanguageEdit(me.languages, current, l.code));
                   }}
                   style={[styles.option, on && styles.optionOn]}
                 >
@@ -178,17 +191,16 @@ function StaffProfile(props: ProfileProps) {
               ! {saveError}
             </Text>
           ) : null}
-          {info ? (
-            <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
-              {info}
+          {dirty || info ? (
+            <Text
+              role="status"
+              accessibilityLiveRegion="polite"
+              style={dirty ? styles.muted : styles.info}
+            >
+              {dirty ? t.navigation.unsaved : info}
             </Text>
           ) : null}
-          <Button
-            label={p.save}
-            busy={busy}
-            disabled={!languagesChanged(me.languages, chosen)}
-            onPress={() => void save()}
-          />
+          <Button label={p.save} busy={busy} disabled={!dirty} onPress={() => void save()} />
         </>
       ) : !loadError ? (
         <Text style={styles.muted}>{t.loading}</Text>
