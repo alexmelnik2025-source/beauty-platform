@@ -132,10 +132,10 @@ describe('texts', () => {
     };
     expect(operationTitle(entry, pl)).toBe('Naliczenie za wizytę · Jan Kowalski');
     expect(operationLine(entry, pl, 'pl', 'Europe/Warsaw')).toMatch(
-      /^\+1 · saldo: 3 · 5 lis 2026.*14:05$/,
+      /^\+1,00\s*zł · saldo: 3,00\s*zł · 5 lis 2026.*14:05$/,
     );
     expect(operationLine({ ...entry, type: 'redeem', points: -5 }, pl, 'pl', 'UTC')).toMatch(
-      /^-5 · saldo: 3 · 5 lis 2026.*13:05$/,
+      /^-5,00\s*zł · saldo: 3,00\s*zł · 5 lis 2026.*13:05$/,
     );
   });
 });

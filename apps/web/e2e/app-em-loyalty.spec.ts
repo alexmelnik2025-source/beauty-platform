@@ -28,7 +28,7 @@ async function signIn(page: Page, role: 'staff' | 'manager') {
   await reply(page, org + '/locations', [salon]);
 }
 
-test('manager retries the reward catalogue in an empty customer account', async ({ page }) => {
+test('manager retries the bonus program in an empty customer account', async ({ page }) => {
   await signIn(page, 'manager');
   const customer = { id: 'anna', name: 'Anna', email: null, phone: null };
   await reply(page, org + '/customers?*', [customer]);
@@ -48,10 +48,11 @@ test('manager retries the reward catalogue in an empty customer account', async 
     coupons: [],
     transactions: [],
   });
-  await reply(page, org + '/loyalty/program', { enabled: true });
   let reads = 0;
-  await page.route(org + '/loyalty/rewards', (route) =>
-    ++reads === 1 ? route.abort('internetdisconnected') : route.fulfill({ json: [] }),
+  await page.route(org + '/loyalty/program', (route) =>
+    ++reads === 1
+      ? route.abort('internetdisconnected')
+      : route.fulfill({ json: { enabled: true } }),
   );
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.clients.open, exact: true }).click();
@@ -60,7 +61,7 @@ test('manager retries the reward catalogue in an empty customer account', async 
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
   await expect(page.getByText(pl.clients.bonus.programOff)).toHaveCount(0);
   await button(page, pl.day.refresh).click();
-  await expect(page.getByText(pl.clients.bonus.noRewards)).toBeVisible();
+  await expect(button(page, pl.clients.bonus.adjustOpen)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(reads).toBe(2);
 });

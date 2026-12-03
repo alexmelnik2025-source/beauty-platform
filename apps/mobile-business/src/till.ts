@@ -1,6 +1,9 @@
 import type { SalonReport, TillClose } from './api';
 
-type TillPayment = Pick<SalonReport['payments'][number], 'method' | 'revenueGrosze'>;
+type TillPayment = {
+  method: SalonReport['payments'][number]['method'] | 'bonusy';
+  revenueGrosze: number;
+};
 
 /**
  * "Kasa dnia" uses the closing till for the salon and the visit report for a specialist.
@@ -40,15 +43,24 @@ export function tillOf(
     report.scope === 'location' && close?.date === date
       ? closingPayments(close, report.payments)
       : null;
+  const methods: TillPayment[] = [...(closing ?? report.payments)];
+  const bonus = report.bonusPayment;
+  const amount =
+    closing && close?.bonusesGrosze !== undefined
+      ? close.bonusesGrosze
+      : bonus
+        ? bonus.serviceGrosze + bonus.productsGrosze
+        : 0;
+  if (amount > 0) methods.push({ method: 'bonusy', revenueGrosze: amount });
   const unpaid = report.totals.completed - report.totals.paid;
   if (report.totals.paid === 0 && unpaid === 0 && !closing?.length) return null;
   return {
     revenueGrosze: closing
-      ? closing.reduce((sum, row) => sum + row.revenueGrosze, 0)
+      ? methods.reduce((sum, row) => sum + row.revenueGrosze, 0)
       : report.totals.revenueGrosze,
     currency: report.location.currency,
     own: report.scope === 'own',
-    methods: closing ?? report.payments,
+    methods,
     unpaid,
     tipsGrosze: report.tips.totalGrosze,
   };

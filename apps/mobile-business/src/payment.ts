@@ -28,6 +28,12 @@ export function paymentBody(
   version: number,
   paid: boolean,
   method?: PaymentMethod | null,
-): { version: number; paid: boolean; method?: PaymentMethod | null } {
-  return paid && method !== undefined ? { version, paid, method } : { version, paid };
+  bonusGrosze?: number,
+): { version: number; paid: boolean; method?: PaymentMethod | null; bonusGrosze?: number } {
+  return {
+    version,
+    paid,
+    ...(paid && method !== undefined && { method }),
+    ...(paid && bonusGrosze !== undefined && { bonusGrosze }),
+  };
 }

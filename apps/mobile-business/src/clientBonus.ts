@@ -19,8 +19,8 @@ export function parseAdjustment(
   reason: string,
 ): { ok: true; points: number; reason: string } | { ok: false; problem: AdjustProblem } {
   const raw = points.trim().replace(/\s+/g, '').replace('−', '-');
-  const n = /^[+-]?\d+$/.test(raw) ? Number(raw) : NaN;
-  if (!Number.isInteger(n) || n === 0 || n < -100_000 || n > 100_000) {
+  const n = /^[+-]?\d+(?:[.,]\d{1,2})?$/.test(raw) ? Number(raw.replace(',', '.')) : NaN;
+  if (!Number.isFinite(n) || n === 0 || n < -100_000 || n > 100_000) {
     return { ok: false, problem: 'points' };
   }
   const why = reason.trim();

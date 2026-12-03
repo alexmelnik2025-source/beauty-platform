@@ -8,12 +8,7 @@ import {
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 
-/**
- * Task 340: "Program lojalnościowy" in the client card of the business app (web preview of
- * apps/mobile-business). The owner adds stamps by hand with a reason (a wrong number is pointed
- * out), exchanges them for a reward after a question (the client gets a coupon) and cancels the
- * coupon again (the stamps come back). Screenshots 340, 340a.
- */
+/** A manager adjusts a fractional bonus balance and cancels an already-issued coupon. */
 
 const PASSWORD = 'e2e-password-123';
 const run = Date.now().toString(36);
@@ -61,7 +56,7 @@ type Account = {
   transactions: { type: string; points: number; note: string | null }[];
 };
 
-test('business app: stamps by hand, a reward and a cancelled coupon in the client card', async ({
+test('business app: fractional bonuses and cancellation of an existing coupon in the client card', async ({
   browser,
   request,
 }) => {
@@ -81,7 +76,7 @@ test('business app: stamps by hand, a reward and a cancelled coupon in the clien
     }),
   );
   const orgBase = `/v1/organizations/${org.id}`;
-  // The program on (stamps, as by default) and one reward: −25% for 5 stamps.
+  // Seed the enabled program and a legacy coupon.
   const program = await json<Record<string, unknown>>(
     await request.get(`${orgBase}/loyalty/program`, { headers: owner }),
   );
@@ -92,7 +87,7 @@ test('business app: stamps by hand, a reward and a cancelled coupon in the clien
       data: { ...program, enabled: true },
     }),
   );
-  await json(
+  const reward = await json<{ id: string }>(
     await request.post(`${orgBase}/loyalty/rewards`, {
       headers: owner,
       data: {
@@ -113,9 +108,18 @@ test('business app: stamps by hand, a reward and a cancelled coupon in the clien
   await json(
     await request.post(`${orgBase}/loyalty/accounts/${anna.id}/adjustments`, {
       headers: owner,
-      data: { points: 3, reason: 'Start programu' },
+      data: { points: 8, reason: 'Start programu' },
     }),
   );
+
+  // The retired catalogue may still have issued coupons. This legacy coupon costs five złoty.
+  const coupon = await json<{ code: string }>(
+    await request.post(`${orgBase}/loyalty/accounts/${anna.id}/redemptions`, {
+      headers: owner,
+      data: { rewardId: reward.id },
+    }),
+  );
+  const couponCode = coupon.code;
 
   const businessApp = await serveApp('mobile-business');
   try {
@@ -138,46 +142,31 @@ test('business app: stamps by hand, a reward and a cancelled coupon in the clien
     await phone.getByRole('tab', { name: 'Klienci', exact: true }).click();
     await phone.getByRole('button', { name: 'Karta klienta: Anna Kowalska', exact: true }).click();
     await phone.getByRole('button', { name: 'Więcej', exact: true }).click();
-    await expect(phone.getByText('Pieczątki: 3', { exact: true })).toBeVisible();
-    const redeem = phone.getByRole('button', {
-      name: 'Wymień na nagrodę: −25% na strzyżenie',
-    });
-    await expect(redeem).toBeDisabled();
+    await expect(phone.getByText(/^3,00\s*zł$/)).toBeVisible();
+    await expect(phone.getByRole('button', { name: /Wymień na nagrodę/ })).toHaveCount(0);
     await expect(phone.getByText('Start programu')).toBeVisible();
 
-    // ── +2 stamps by hand (zero is pointed out first) ──────────────────
+    // Add 2.50 zł manually after checking the zero-amount validation.
     await phone.getByRole('button', { name: 'Zmień saldo' }).click();
     await phone.getByLabel('Ile (np. 5 albo -2)').fill('0');
     await phone.getByLabel('Powód (widać go w historii)').fill('Papierowa karta');
     await phone.getByRole('button', { name: 'Zapisz zmianę' }).click();
     await expect(phone.getByText('Wpisz liczbę różną od zera, np. 5 albo -2.')).toBeVisible();
-    await phone.getByLabel('Ile (np. 5 albo -2)').fill('2');
+    await phone.getByLabel('Ile (np. 5 albo -2)').fill('2,50');
     await shot(phone, '340-business-app-client-bonus-adjust');
     await phone.getByRole('button', { name: 'Zapisz zmianę' }).click();
     await expect(phone.getByText('Saldo zmienione.')).toBeVisible();
-    await expect(phone.getByText('Pieczątki: 5', { exact: true })).toBeVisible();
+    await expect(phone.getByText(/^5,50\s*zł$/)).toBeVisible();
     await expect(phone.getByText('Papierowa karta')).toBeVisible();
 
-    // ── 5 stamps → a coupon, after a question ──────────────────────────
-    await expect(redeem).toBeEnabled();
-    await redeem.click();
-    await expect(phone.getByText(/Wymienić pieczątki: 5 na „−25% na strzyżenie”\?/)).toBeVisible();
-    await phone.getByRole('button', { name: 'Tak, wymień' }).click();
-    await expect(phone.getByText(/^Kupon wydany: /)).toBeVisible();
-    await expect(phone.getByText('Pieczątki: 0', { exact: true })).toBeVisible();
-    const issued = await json<Account>(
-      await request.get(`${orgBase}/loyalty/accounts/${anna.id}`, { headers: owner }),
-    );
-    const couponCode = issued.coupons[0]!.code;
-    await expect(phone.getByText(`Kupon wydany: ${couponCode}.`, { exact: false })).toBeVisible();
     await shot(phone, '340a-business-app-client-bonus-coupon');
 
-    // ── The coupon is cancelled; the stamps come back ──────────────────
+    // Cancelling the legacy coupon restores its original cost.
     await phone.getByRole('button', { name: `Anuluj kupon ${couponCode}` }).click();
     await expect(phone.getByText(`Anulować kupon ${couponCode}?`, { exact: false })).toBeVisible();
     await phone.getByRole('button', { name: 'Tak, anuluj' }).click();
     await expect(phone.getByText('Kupon anulowany, saldo wróciło do klienta.')).toBeVisible();
-    await expect(phone.getByText('Pieczątki: 5', { exact: true })).toBeVisible();
+    await expect(phone.getByText(/^10,50\s*zł$/)).toBeVisible();
     await context.close();
   } finally {
     businessApp.server.close();
@@ -186,9 +175,9 @@ test('business app: stamps by hand, a reward and a cancelled coupon in the clien
   const account = await json<Account>(
     await request.get(`${orgBase}/loyalty/accounts/${anna.id}`, { headers: owner }),
   );
-  expect(account.balance).toBe(5);
+  expect(account.balance).toBe(10.5);
   expect(account.coupons.map((c) => c.status)).toEqual(['cancelled']);
-  expect(account.transactions.find((t) => t.type === 'adjust' && t.points === 2)?.note).toBe(
+  expect(account.transactions.find((t) => t.type === 'adjust' && t.points === 2.5)?.note).toBe(
     'Papierowa karta',
   );
 });

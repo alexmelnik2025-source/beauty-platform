@@ -74,7 +74,8 @@ export type LoyaltyReward = components['schemas']['LoyaltyReward'];
 export type LoyaltyTransaction = components['schemas']['LoyaltyTransaction'];
 export type LoyaltyCoupon = components['schemas']['LoyaltyCoupon'];
 /** What PUT …/loyalty/program takes: every setting plus the version read. */
-export type LoyaltyProgramSave = Omit<LoyaltyProgram, 'earnRules'>;
+export type LoyaltyProgramSave = Pick<LoyaltyProgram, 'enabled' | 'version'> &
+  Partial<Omit<LoyaltyProgram, 'earnRules'>>;
 /** A new reward as the server takes it: a discount in % or a free service, for stamps or points. */
 export interface NewLoyaltyReward {
   name: string;
@@ -1201,11 +1202,12 @@ export class BusinessApi {
     paid: boolean,
     /** Task 227: how the client paid; on a paid visit another method only changes it. */
     method?: PaymentMethod | null,
+    bonusGrosze?: number,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method),
+      paymentBody(version, paid, method, bonusGrosze),
     );
   }
 

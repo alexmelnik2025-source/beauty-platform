@@ -253,13 +253,22 @@ export function ReportsScreen(props: {
     const maxStars = Math.max(1, ...(ratings?.stars ?? [1]));
     const maxWeekday = Math.max(1, ...(shown.weekdays.map((d) => d.completed) ?? [1]));
     const days = dayBars(shown.days);
-    if (shown.payments.length > 0) {
+    const payments = [...shown.payments] as {
+      method: (typeof shown.payments)[number]['method'] | 'bonusy';
+      revenueGrosze: number;
+      paid: number;
+    }[];
+    if (shown.bonusPayment) {
+      const { method, paid, serviceGrosze, productsGrosze } = shown.bonusPayment;
+      payments.push({ method, paid, revenueGrosze: serviceGrosze + productsGrosze });
+    }
+    if (payments.length > 0) {
       items.push({
         key: 'payments',
         render: () => (
           <View style={{ gap: 6 }} testID="report-payments">
             <Text style={styles.section}>{r.payments}</Text>
-            {shown.payments.map((p) => (
+            {payments.map((p) => (
               <View key={p.method} style={styles.cardTop}>
                 <Text style={styles.name}>
                   {p.method === 'unknown' ? r.paymentsUnknown : t.visit.paymentMethods[p.method]}

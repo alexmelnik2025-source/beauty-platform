@@ -42,7 +42,7 @@ export function EarnRulesSection(props: {
   const rows =
     changes &&
     Object.fromEntries(services.map(({ id }) => [id, changes[id] ?? defaults[id] ?? '']));
-  const unit = program.mode === 'stamps' ? l.earnStamps : l.earnPoints;
+  const unit = '%';
 
   async function save() {
     if (!rows) return;

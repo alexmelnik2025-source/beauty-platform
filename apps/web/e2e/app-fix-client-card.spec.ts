@@ -102,9 +102,7 @@ test('one bonus adjustment per confirmation, including after a failed attempt', 
   await expect(page.getByLabel(b.adjustReason)).toHaveValue(reason);
   await confirmTwice();
   await expect(page.getByRole('status')).toHaveText(b.adjusted);
-  await expect(
-    page.getByText(pl.clients.stamps.replace('{count}', '13'), { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(/^13,00\s*zł$/)).toBeVisible();
   expect(writes).toEqual([
     { points: 10, reason },
     { points: 10, reason },

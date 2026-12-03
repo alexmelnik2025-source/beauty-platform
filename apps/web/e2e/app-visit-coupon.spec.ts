@@ -171,7 +171,7 @@ test('business app: the owner uses a client’s coupon on a visit, from the list
   await json(
     await request.post(`${account}/adjustments`, {
       headers: owner,
-      data: { points: 5, reason: 'Papierowa karta' },
+      data: { points: 35, reason: 'Papierowa karta' },
     }),
   );
   let coupon: { id: string; code: string };
@@ -242,6 +242,19 @@ test('business app: the owner uses a client’s coupon on a visit, from the list
     await phone.getByRole('button', { name: 'Użyj kodu' }).click();
     await expect(phone.getByText('Rabat dodany do wizyty.')).toBeVisible();
     await expect(phone.getByText(/Do zapłaty: 67,50\s*zł/)).toBeVisible();
+    const bonusPay = phone.getByRole('button', { name: /Zapłać bonusami .*20,25\s*zł/ });
+    await expect(bonusPay).toBeVisible({ timeout: 25000 });
+    await expectTarget(bonusPay);
+    await phone.getByRole('radio', { name: 'Karta', exact: true }).click();
+    await bonusPay.click();
+    const refund = phone.getByRole('button', { name: 'Cofnij opłatę (zwrot)' });
+    await expect(refund).toBeVisible();
+    const balance = async () =>
+      (await json<{ balance: number }>(await request.get(account, { headers: owner }))).balance;
+    expect(await balance()).toBe(9.75);
+    await refund.click();
+    await expect(bonusPay).toBeVisible();
+    expect(await balance()).toBe(30);
     const vouchers = phone.getByTestId('visit-vouchers');
     await vouchers.getByRole('button', { name: 'Klient płaci bonem podarunkowym?' }).click();
     await expect(vouchers.getByText('Bonem jeszcze nie płacono.')).toBeVisible();

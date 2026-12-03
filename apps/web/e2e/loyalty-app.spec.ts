@@ -8,11 +8,7 @@ import {
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
 
-/**
- * Task 206: "Program lojalnościowy" in the business app (web preview of apps/mobile-business).
- * The owner switches the program on, adds a discount and a free service as rewards, sees a
- * client's operation and removes a reward again. Screenshots 206–206b.
- */
+/** The owner enables cashback, checks the customer history and switches the program off. */
 
 const PASSWORD = 'e2e-password-123';
 const run = Date.now().toString(36);
@@ -110,47 +106,13 @@ test('the owner runs the loyalty program from the business app (task 206)', asyn
     await openBusinessMenu(app, 'Program lojalnościowy');
     await expect(app.getByRole('heading', { name: 'Program lojalnościowy' })).toBeVisible();
     await expect(app.getByText('Program wyłączony')).toBeVisible();
-    await expect(app.getByText('Karta pieczątek: 1 za opłaconą wizytę')).toBeVisible();
-    await expect(app.getByText(/Nie ma jeszcze nagród/)).toBeVisible();
-
-    // ── Switched on ────────────────────────────────────────────────────
-    await app.getByRole('button', { name: 'Włącz program' }).click();
-    await expect(app.getByText('Program jest włączony.')).toBeVisible();
-    await expect(app.getByText('Program włączony', { exact: true })).toBeVisible();
-    const on = await json<{ enabled: boolean; mode: string }>(
-      await request.get(`${orgBase}/loyalty/program`, { headers: owner }),
-    );
-    expect(on).toMatchObject({ enabled: true, mode: 'stamps' });
-
-    // ── −25% for 5 stamps, a free beard for 8 ──────────────────────────
-    await app.getByRole('button', { name: '+ Dodaj nagrodę' }).click();
-    await app.getByRole('button', { name: 'Zapisz' }).click();
-    await expect(app.getByText('Wpisz nazwę nagrody (do 80 znaków).')).toBeVisible();
-    await app.getByLabel('Nazwa nagrody (np. −25% na strzyżenie)').fill('−25% na strzyżenie');
-    await app.getByLabel('Zniżka, %').fill('25');
-    await app.getByLabel('Ile pieczątek').fill('5');
-    await app.getByRole('button', { name: 'Zapisz' }).click();
-    await expect(app.getByText('Dodano nagrodę.')).toBeVisible();
-    await expect(app.getByText('Zniżka 25% · pieczątki: 5')).toBeVisible();
-
-    await app.getByRole('button', { name: '+ Dodaj nagrodę' }).click();
-    await app.getByLabel('Nazwa nagrody (np. −25% na strzyżenie)').fill('Broda gratis');
-    await app.getByRole('button', { name: 'Darmowa usługa' }).click();
+    await expect(app.getByLabel('Bonus (% od zapłaconej kwoty)')).toHaveValue('5');
+    await app.getByRole('button', { name: 'Program wyłączony' }).click();
     await app.getByRole('button', { name: 'Broda', exact: true }).click();
-    await app.getByLabel('Ile pieczątek').fill('8');
-    await shot(app, '206-business-app-loyalty-add');
-    await app.getByRole('button', { name: 'Zapisz' }).click();
-    await expect(app.getByText('Gratis: Broda · pieczątki: 8')).toBeVisible();
-    const rewards = await json<
-      { name: string; kind: string; cost: number; freeServiceId: string | null }[]
-    >(await request.get(`${orgBase}/loyalty/rewards`, { headers: owner }));
-    expect(rewards.map((r) => [r.name, r.kind, r.cost])).toEqual([
-      ['−25% na strzyżenie', 'discount_percent', 5],
-      ['Broda gratis', 'free_service', 8],
-    ]);
-    expect(rewards[1]!.freeServiceId).toBe(beard.id);
-
-    // ── A client brought a paper card with 2 stamps ────────────────────
+    await app.getByRole('button', { name: 'Zapisz zasady' }).click();
+    await expect(app.getByText('Zasady programu zapisane.')).toBeVisible();
+    const on = await json(await request.get(`${orgBase}/loyalty/program`, { headers: owner }));
+    expect(on).toMatchObject({ enabled: true, spendServiceIds: [beard.id] });
     const customer = await json<{ id: string }>(
       await request.post(`${orgBase}/customers`, {
         headers: owner,
@@ -166,24 +128,14 @@ test('the owner runs the loyalty program from the business app (task 206)', asyn
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await openBusinessMenu(app, 'Program lojalnościowy');
     await expect(app.getByText('Ręczna zmiana · Anna Kowalska')).toBeVisible();
-    await expect(app.getByText(/^\+2 · saldo: 2 · /)).toBeVisible();
+    await expect(app.getByText(/^\+2,00\s*zł · saldo: 2,00\s*zł · /)).toBeVisible();
     await expect(app.getByText('Papierowa karta')).toBeVisible();
     await shot(app, '206a-business-app-loyalty');
 
-    // ── The free beard is removed; the discount stays ──────────────────
-    await app.getByRole('button', { name: 'Usuń nagrodę: Broda gratis' }).click();
-    await expect(app.getByText(/Usunąć tę nagrodę z katalogu\?/)).toBeVisible();
-    await app.getByRole('button', { name: 'Tak, usuń' }).click();
-    await expect(app.getByText('Usunięto nagrodę.')).toBeVisible();
-    await expect(app.getByText('Gratis: Broda · pieczątki: 8')).toHaveCount(0);
-    await expect(app.getByText('Zniżka 25% · pieczątki: 5')).toBeVisible();
-
-    // ── Switched off again, after a question ───────────────────────────
-    await app.getByRole('button', { name: 'Wyłącz program' }).click();
-    await expect(app.getByText(/Wyłączyć program\?/)).toBeVisible();
-    await shot(app, '206b-business-app-loyalty-off');
-    await app.getByRole('button', { name: 'Tak, wyłącz' }).click();
-    await expect(app.getByText('Program jest wyłączony.')).toBeVisible();
+    await app.getByRole('button', { name: 'Program włączony' }).click();
+    await shot(app, 'jl-business-app-loyalty-off');
+    await app.getByRole('button', { name: 'Zapisz zasady' }).click();
+    await expect(app.getByText('Zasady programu zapisane.')).toBeVisible();
     const off = await json<{ enabled: boolean }>(
       await request.get(`${orgBase}/loyalty/program`, { headers: owner }),
     );

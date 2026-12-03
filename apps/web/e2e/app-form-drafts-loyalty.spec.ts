@@ -36,80 +36,40 @@ test.beforeEach(async ({ page }) => {
   await reply(page, location + '/services', []);
 });
 
-test('a reward keeps its edited cost on return and saves the current catalog name', async ({
+test('cashback keeps the edited rate on return and saves the latest spending limit', async ({
   page,
 }) => {
   const l = pl.loyalty;
-  const loyalty = org + '/loyalty';
-  await reply(page, loyalty + '/program', {
-    enabled: true,
-    mode: 'stamps',
-    stampsPerVisit: 1,
-    pointsPerUnit: 1,
-    spendUnitGrosze: 100,
-    minSpendGrosze: 0,
-    pointsValidityDays: null,
-    maxDiscountPercent: 100,
-    allowStacking: false,
-    marketplaceEnabled: false,
-    earnRules: [],
-    version: 1,
+  let program = { enabled: true, cashbackPercent: 5, spendPercent: 30, earnRules: [], version: 1 };
+  const writes: unknown[] = [];
+  await page.route(org + '/loyalty/program', (route) => {
+    if (route.request().method() === 'PUT') {
+      const change = route.request().postDataJSON();
+      writes.push(change);
+      program = { ...program, ...change, version: program.version + 1 };
+    }
+    return route.fulfill({ json: program });
   });
-  await reply(page, loyalty + '/transactions?*', []);
-  await reply(page, loyalty + '/tiers', { basis: 'visits', periodDays: 365, tiers: [] });
-  await reply(page, loyalty + '/bonus-rules', { rules: [] });
-  await reply(page, location + '/staff', []);
-  let reward = {
-    id: 'gift',
-    name: 'Rabat',
-    kind: 'discount_percent',
-    discountPercent: 20,
-    freeServiceId: null,
-    cost: 4,
-    serviceIds: [],
-    couponValidityDays: null,
-    sortOrder: 0,
-    archivedAt: null,
-    version: 1,
-  };
-  await page.route(loyalty + '/rewards', (route) => route.fulfill({ json: [reward] }));
-  const updates: unknown[] = [];
-  await page.route(loyalty + '/rewards/gift', (route) => {
-    expect(route.request().method()).toBe('PUT');
-    const update = route.request().postDataJSON();
-    updates.push(update);
-    reward = { ...reward, ...update, version: reward.version + 1 };
-    return route.fulfill({ json: reward });
-  });
-
+  await reply(page, org + '/loyalty/transactions?*', []);
+  await reply(page, location + '/products', { products: [] });
   await page.goto(app.url);
   await openBusinessMenu(page, l.open);
-  await button(page, l.editOne.replace('{name}', reward.name)).click();
-  const name = page.getByLabel(l.name, { exact: true });
-  const cost = page.getByLabel(l.costStamps, { exact: true });
-  await expect(name).toHaveValue('Rabat');
-  await cost.fill('7');
+  const rate = page.getByLabel(l.cashback, { exact: true });
+  await rate.fill('8');
   await button(page, l.back).click();
-  reward = { ...reward, name: 'Rabat letni', version: 2 };
+  program = { ...program, spendPercent: 45, version: 2 };
   await openBusinessMenu(page, l.open);
-  await expect(cost).toHaveValue('7');
-  await expect(name).toHaveValue('Rabat letni');
-  await button(page, l.save).click();
-  await expect(page.getByText(l.updated, { exact: true })).toBeVisible();
-  expect(updates).toEqual([expect.objectContaining({ name: 'Rabat letni', cost: 7, version: 2 })]);
-
+  await expect(rate).toHaveValue('8');
+  await expect(page.getByLabel(l.spendCap)).toHaveValue('45');
+  await button(page, l.rulesSave).click();
+  await expect(page.getByRole('status')).toHaveText(l.rulesSaved);
+  expect(writes).toEqual([
+    expect.objectContaining({ cashbackPercent: 8, spendPercent: 45, version: 2 }),
+  ]);
   await button(page, l.back).click();
+  program = { ...program, cashbackPercent: 9, version: 4 };
   await openBusinessMenu(page, l.open);
-  await expect(button(page, l.editOne.replace('{name}', reward.name))).toBeVisible();
-  await button(page, l.add).click();
-  await expect(name).toHaveValue('');
-  await expect(cost).toHaveValue('');
-  await name.fill('Anulowana nagroda');
-  await button(page, l.cancel).click();
-  await button(page, l.back).click();
-  await openBusinessMenu(page, l.open);
-  await button(page, l.add).click();
-  await expect(name).toHaveValue('');
+  await expect(rate).toHaveValue('9');
 });
 
 test('team hours clears finished drafts and restores profile edits over current staff data', async ({
