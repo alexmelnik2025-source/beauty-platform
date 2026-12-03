@@ -99,8 +99,8 @@ export class ClientLoyaltyService {
         .map((c) => toCoupon(c, now, names, serviceName))
         .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'))
         .slice(0, COUPON_LIMIT);
-      // A switched-off program is shown only while the client still holds a usable coupon.
-      if (!p.enabled && !coupons.some((c) => c.status === 'active')) continue;
+      // Keep the salon visible while it holds the client's money or an active coupon.
+      if (!p.enabled && !account?.balance && !coupons.some((c) => c.status === 'active')) continue;
 
       const balance = account?.balance ?? 0;
       const rewards = p.rewards.map((r) => ({
@@ -110,8 +110,8 @@ export class ClientLoyaltyService {
         discountPercent: r.discountPercent,
         freeServiceName: r.freeServiceId ? (serviceName.get(r.freeServiceId) ?? null) : null,
         serviceNames: names(r.serviceIds),
-        cost: r.cost,
-        missing: Math.max(0, r.cost - balance),
+        cost: r.cost / 100,
+        missing: Math.max(0, r.cost - balance) / 100,
         couponValidityDays: r.couponValidityDays,
       }));
       const upcoming = rewards.find((r) => r.missing > 0);
@@ -125,10 +125,12 @@ export class ClientLoyaltyService {
         currency: shownAs?.currency ?? DEFAULT_CURRENCY,
         enabled: p.enabled,
         mode: p.mode,
-        balance,
+        balance: balance / 100,
         tier,
-        lifetimeEarned: account?.lifetimeEarned ?? 0,
+        lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
         earning: {
+          cashbackPercent: p.cashbackPercent,
+          validityMonths: p.validityMonths,
           stampsPerVisit: p.stampsPerVisit,
           pointsPerUnit: p.pointsPerUnit,
           spendUnitGrosze: p.spendUnitGrosze,
@@ -165,8 +167,8 @@ export class ClientLoyaltyService {
         history: (account?.transactions ?? []).map((t) => ({
           id: t.id,
           type: t.type,
-          points: t.points,
-          balanceAfter: t.balanceAfter,
+          points: t.points / 100,
+          balanceAfter: t.balanceAfter / 100,
           serviceName: t.appointment?.service.name ?? null,
           expiresAt: t.expiresAt?.toISOString() ?? null,
           createdAt: t.createdAt.toISOString(),

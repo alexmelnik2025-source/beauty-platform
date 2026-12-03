@@ -7,14 +7,9 @@ import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
-import type { LoyaltyAccount, LoyaltyProgram, LoyaltyReward } from '@/lib/types';
-import { costLabel } from './RewardSheet';
+import type { LoyaltyAccount, LoyaltyProgram } from '@/lib/types';
 
-/**
- * "Bonusy" in the client card (owners and managers): balance, exchange for a reward → coupon,
- * cancelling an unused coupon, a manual change with a reason, and the client's history.
- * How much a visit earns is decided by the server ("Paid" in the visit card).
- */
+/** Salon bonuses, manual adjustments and existing coupons in the client card. */
 export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId: string }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
@@ -22,7 +17,6 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
   const org = `/v1/organizations/${orgId}`;
   const [account, setAccount] = useState<LoyaltyAccount | null>(null);
   const [program, setProgram] = useState<LoyaltyProgram | null>(null);
-  const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [error, setError] = useState('');
   /**
    * Task 763 (owner's rule: errors where the action is): a refused "Wymień", "Anuluj kupon" or
@@ -44,14 +38,12 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
   >({});
 
   const load = useCallback(async () => {
-    const [a, p, r] = await Promise.all([
+    const [a, p] = await Promise.all([
       api<LoyaltyAccount>(`${org}/loyalty/accounts/${customerId}`),
       api<LoyaltyProgram>(`${org}/loyalty/program`),
-      api<LoyaltyReward[]>(`${org}/loyalty/rewards`),
     ]);
     setAccount(a);
     setProgram(p);
-    setRewards(r);
   }, [org, customerId]);
 
   useEffect(() => {
@@ -83,7 +75,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
     );
   }
 
-  const stamps = account.mode === 'stamps';
+  const money = (amount: number) => formatPrice(Math.round(amount * 100), 'PLN', tag);
   const date = (iso: string) =>
     new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric' }).format(
       new Date(iso),
@@ -91,10 +83,15 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
 
   function saveAdjust(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const points = Number(adjust.points);
+    const points = Math.round(Number(adjust.points.replace(',', '.')) * 100);
     const found: Partial<Record<'points' | 'reason', string>> = {};
     if (!adjust.points.trim()) found.points = t.onboarding.fieldRequired;
-    else if (!Number.isInteger(points) || points === 0 || Math.abs(points) > 100000) {
+    else if (
+      !/^-?\d+([.,]\d{1,2})?$/.test(adjust.points) ||
+      !Number.isInteger(points) ||
+      points === 0 ||
+      Math.abs(points) > 100000
+    ) {
       found.points = t.loyalty.adjustPointsInvalid;
     }
     if (!adjust.reason.trim()) found.reason = t.onboarding.fieldRequired;
@@ -108,7 +105,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
     void run('adjust', async () => {
       await api(`${org}/loyalty/accounts/${customerId}/adjustments`, {
         method: 'POST',
-        body: { points, reason: adjust.reason.trim() },
+        body: { points: points / 100, reason: adjust.reason.trim() },
       });
       setAdjust({ points: '', reason: '' });
       return t.actions.saved;
@@ -130,13 +127,9 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
         </p>
       ) : null}
       <div>
-        <strong>
-          {fill(stamps ? t.loyalty.balanceStamps : t.loyalty.balancePoints, {
-            count: String(account.balance),
-          })}
-        </strong>
+        <strong>{money(account.balance)}</strong>
         <div className="small muted">
-          {fill(t.loyalty.lifetime, { count: String(account.lifetimeEarned) })}
+          {fill(t.loyalty.lifetime, { count: money(account.lifetimeEarned) })}
         </div>
       </div>
       {account.tier ? (
@@ -162,46 +155,6 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
                   })
               : t.loyalty.tierTop}
           </span>
-        </div>
-      ) : null}
-
-      {program.enabled && rewards.length ? (
-        <div className="stack" style={{ gap: 8 }}>
-          <h4>{t.loyalty.redeemTitle}</h4>
-          {stamps ? <p className="small muted">{t.loyalty.redeemStampsHint}</p> : null}
-          <ul className="history">
-            {rewards.map((r) => (
-              <li
-                key={r.id}
-                className={errorAt(`reward:${r.id}`) ? 'history__row--error' : undefined}
-              >
-                <span>
-                  {r.name} <span className="muted">· {costLabel(t, account.mode, r.cost)}</span>
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--small btn--quiet"
-                  aria-label={`${t.loyalty.redeem}: ${r.name}`}
-                  aria-describedby={
-                    errorAt(`reward:${r.id}`) ? errorId(`reward:${r.id}`) : undefined
-                  }
-                  disabled={busy || account.balance < r.cost}
-                  onClick={() =>
-                    void run(`reward:${r.id}`, async () => {
-                      const coupon = await api<{ code: string }>(
-                        `${org}/loyalty/accounts/${customerId}/redemptions`,
-                        { method: 'POST', body: { rewardId: r.id } },
-                      );
-                      return fill(t.loyalty.redeemed, { code: coupon.code });
-                    })
-                  }
-                >
-                  {t.loyalty.redeem}
-                </button>
-                <FieldError id={errorId(`reward:${r.id}`)} text={errorAt(`reward:${r.id}`)} />
-              </li>
-            ))}
-          </ul>
         </div>
       ) : null}
 
@@ -257,12 +210,13 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
         <h4>{t.loyalty.adjustTitle}</h4>
         <div className="row">
           <label className="field" style={{ flex: '0 1 140px' }}>
-            <span>{t.loyalty.adjustPoints}</span>
+            <span>{t.loyalty.adjustPoints} (zł)</span>
             <input
               type="number"
               required
-              min={-100000}
-              max={100000}
+              step="0.01"
+              min={-1000}
+              max={1000}
               name="points"
               value={adjust.points}
               aria-invalid={adjustProblems.points ? true : undefined}
@@ -320,9 +274,12 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
                   </span>
                 </span>
                 <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <strong>{h.points > 0 ? `+${h.points}` : h.points}</strong>
+                  <strong>
+                    {h.points > 0 ? '+' : ''}
+                    {money(h.points)}
+                  </strong>
                   <span className="muted" style={{ display: 'block' }}>
-                    {fill(t.loyalty.balanceAfter, { count: String(h.balanceAfter) })}
+                    {fill(t.loyalty.balanceAfter, { count: money(h.balanceAfter) })}
                   </span>
                 </span>
               </li>

@@ -1,6 +1,6 @@
 import { FormField } from '../formFields';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -149,7 +149,7 @@ export function ClientScreen(props: {
       alive = false;
       latestRead.current++;
     };
-  }, [api, salon, id, load, loadAttempt]);
+  }, [api, salon.orgId, salon.locationId, salon.role, id, load, loadAttempt]);
 
   // Android "back" closes the card instead of the app.
   useEffect(() => {
@@ -365,21 +365,7 @@ export function ClientScreen(props: {
     );
   }
 
-  const { upcoming, past } = splitVisits(client.visits, salon.locationId);
   const notesVisible = client.note !== null || client.tags !== null;
-  const visitRow = (v: ClientVisit) => (
-    <View key={v.id} style={styles.visit}>
-      <View style={styles.visitTop}>
-        <Text style={styles.value}>{visitWhen(v.start, props.timeZone, props.locale)}</Text>
-        <Text style={[styles.chip, v.status === 'no_show' && styles.chipBad]}>
-          {c.status[v.status]}
-        </Text>
-      </View>
-      <Text style={styles.muted}>
-        {v.serviceName} · {v.staffName}
-      </Text>
-    </View>
-  );
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -895,51 +881,179 @@ export function ClientScreen(props: {
       ) : null}
 
       {ownOnly ? <Text style={styles.muted}>{c.ownOnly}</Text> : null}
-      {upcoming.length > 0 ? (
+      <ClientHistory
+        key={client.id}
+        visits={client.visits}
+        products={client.products}
+        locationId={salon.locationId}
+        timeZone={props.timeZone}
+        locale={props.locale}
+        t={t}
+      />
+    </ScrollView>
+  );
+}
+
+const PAGE_SIZE = 20;
+type Purchase = CustomerDetail['products']['purchases'][number];
+
+function purchaseName(p: Purchase, t: Dictionary) {
+  return p.quantity > 1
+    ? fill(t.clients.productsRow, { name: p.name, n: String(p.quantity) })
+    : p.name;
+}
+
+function HistoryPage<T>({
+  rows,
+  title,
+  more,
+  renderRow,
+}: {
+  rows: T[];
+  title: string;
+  more: string;
+  renderRow: (row: T, index: number) => React.ReactNode;
+}) {
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  return (
+    <Card>
+      {rows.slice(0, limit).map(renderRow)}
+      {rows.length > limit && (
+        <Button
+          kind="link"
+          label={more}
+          a11yLabel={more + ': ' + title}
+          onPress={() => setLimit((n) => n + PAGE_SIZE)}
+        />
+      )}
+    </Card>
+  );
+}
+
+export const ClientHistory = memo(function ClientHistory({
+  visits,
+  products,
+  locationId,
+  timeZone,
+  locale,
+  t,
+}: {
+  visits: ClientVisit[];
+  products: CustomerDetail['products'];
+  locationId: string;
+  timeZone: string;
+  locale: Locale;
+  t: Dictionary;
+}) {
+  const { upcoming, past } = splitVisits(visits, locationId);
+  const c = t.clients;
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const byVisit = useMemo(() => {
+    const groups = new Map<string, Purchase[]>();
+    for (const purchase of products.purchases) {
+      const group = groups.get(purchase.appointmentId);
+      if (group) group.push(purchase);
+      else groups.set(purchase.appointmentId, [purchase]);
+    }
+    return groups;
+  }, [products.purchases]);
+  const visitRow = (visit: ClientVisit) => {
+    const when = visitWhen(visit.start, timeZone, locale);
+    const purchases = byVisit.get(visit.id);
+    const summary = (
+      <>
+        <View style={styles.visitTop}>
+          <Text style={styles.value}>{when}</Text>
+          <Text style={[styles.chip, visit.status === 'no_show' && styles.chipBad]}>
+            {c.status[visit.status]}
+          </Text>
+        </View>
+        <Text style={styles.muted}>
+          {visit.serviceName} · {visit.staffName}
+        </Text>
+      </>
+    );
+    if (!purchases)
+      return (
+        <View key={visit.id} style={styles.visit}>
+          {summary}
+        </View>
+      );
+    const open = expanded === visit.id;
+    return (
+      <View key={visit.id} style={styles.visit}>
+        <Pressable
+          accessibilityRole="button"
+          aria-expanded={open}
+          accessibilityLabel={[
+            when,
+            visit.serviceName,
+            visit.staffName,
+            c.status[visit.status],
+            t.navigation.products,
+          ].join(' · ')}
+          onPress={() => setExpanded(open ? null : visit.id)}
+        >
+          {summary}
+          <Text style={styles.small}>
+            {t.navigation.products} {open ? '▾' : '▸'}
+          </Text>
+        </Pressable>
+        {open &&
+          purchases.map((p, i) => (
+            <Text style={styles.muted} key={i}>
+              {purchaseName(p, t)} · {formatPrice(p.totalGrosze, p.currency, locale)}
+            </Text>
+          ))}
+      </View>
+    );
+  };
+  const total = productsTotal(products, locale);
+  const productTitle = fill(c.productsTitle, { amount: total.amount });
+  return (
+    <>
+      {upcoming.length > 0 && (
         <>
           <Text style={styles.section}>{c.upcoming}</Text>
-          <Card>{upcoming.map(visitRow)}</Card>
+          <HistoryPage
+            rows={upcoming}
+            title={c.upcoming}
+            more={t.navigation.more}
+            renderRow={visitRow}
+          />
         </>
-      ) : null}
+      )}
       <Text style={styles.section}>{c.history}</Text>
       {past.length === 0 ? (
         <Text style={styles.muted}>{c.noVisits}</Text>
       ) : (
-        <Card>{past.map(visitRow)}</Card>
+        <HistoryPage rows={past} title={c.history} more={t.navigation.more} renderRow={visitRow} />
       )}
-      {/* Task 425: what the client bought at the visits the user may see (as 424 in the cabinet). */}
-      {client.products.purchases.length > 0 ? (
+      {products.purchases.length > 0 && (
         <>
           <Text style={styles.section} testID="client-products">
-            {fill(c.productsTitle, { amount: productsTotal(client.products, props.locale).amount })}
+            {productTitle}
           </Text>
-          <Card>
-            {client.products.purchases.map((p, i) => (
-              <View key={`${p.appointmentId}-${i}`} style={styles.visit}>
+          <HistoryPage
+            rows={products.purchases}
+            title={productTitle}
+            more={t.navigation.more}
+            renderRow={(p, i) => (
+              <View key={p.appointmentId + '-' + i} style={styles.visit}>
                 <View style={styles.visitTop}>
-                  <Text style={styles.value}>
-                    {p.quantity > 1
-                      ? fill(c.productsRow, { name: p.name, n: String(p.quantity) })
-                      : p.name}
-                  </Text>
-                  <Text style={styles.muted}>
-                    {formatPrice(p.totalGrosze, p.currency, props.locale)}
-                  </Text>
+                  <Text style={styles.value}>{purchaseName(p, t)}</Text>
+                  <Text style={styles.muted}>{formatPrice(p.totalGrosze, p.currency, locale)}</Text>
                 </View>
-                <Text style={styles.muted}>{visitWhen(p.start, props.timeZone, props.locale)}</Text>
+                <Text style={styles.muted}>{visitWhen(p.start, timeZone, locale)}</Text>
               </View>
-            ))}
-          </Card>
-          <Text style={styles.small}>
-            {fill(c.productsHint, {
-              n: String(productsTotal(client.products, props.locale).pieces),
-            })}
-          </Text>
+            )}
+          />
+          <Text style={styles.small}>{fill(c.productsHint, { n: String(total.pieces) })}</Text>
         </>
-      ) : null}
-    </ScrollView>
+      )}
+    </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   ruleOption: { minHeight: 44, paddingVertical: 7, justifyContent: 'center', gap: 3 },

@@ -286,7 +286,9 @@ const WaitlistDetails = memo(function WaitlistDetails({
       <View
         accessible
         role="group"
-        accessibilityLabel={entry.autoBook === true ? `${entry.name}, Auto` : entry.name}
+        accessibilityLabel={
+          entry.autoBook === true ? `${entry.name}, ${w.automaticBooking}` : entry.name
+        }
         style={styles.row}
       >
         <Text aria-hidden style={styles.name}>
@@ -294,7 +296,7 @@ const WaitlistDetails = memo(function WaitlistDetails({
         </Text>
         {entry.autoBook === true ? (
           <Text aria-hidden style={styles.autoBadge}>
-            Auto
+            {w.automaticBooking}
           </Text>
         ) : null}
       </View>

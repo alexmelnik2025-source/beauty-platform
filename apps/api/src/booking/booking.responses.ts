@@ -130,6 +130,13 @@ export const appointmentListSchema = responseSchema('AppointmentList', z.array(a
 export const appointmentDetailSchema = responseSchema(
   'AppointmentDetail',
   appointmentSchema.extend({
+    availableBonusGrosze: z
+      .number()
+      .int()
+      .optional()
+      .describe(
+        'Amount this visit can pay now from the client’s balance in this salon, in PLN grosze',
+      ),
     history: z.array(
       z.strictObject({
         type: z.string(),

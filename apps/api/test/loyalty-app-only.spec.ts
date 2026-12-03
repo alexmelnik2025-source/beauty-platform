@@ -252,8 +252,8 @@ describe('loyalty only for visits booked in the client app (owner 30.11.2026)', 
     const id = await bookSignedIn(app, { channel: 'app' });
     const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
     expect(visit).toMatchObject({ bookedInApp: true, channel: 'app' });
-    expect(await cameAndPaid(id)).toBe(8);
-    expect(await earned()).toBe(8);
+    expect(await cameAndPaid(id)).toBe(400);
+    expect(await earned()).toBe(400);
     const detail = await ctx.http().get(`${base}/appointments/${id}`).set(owner.auth).expect(200);
     await ctx
       .http()
@@ -271,7 +271,7 @@ describe('loyalty only for visits booked in the client app (owner 30.11.2026)', 
     // The channel stays as sent (for "Skąd przyszli"), the visit still earns.
     const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
     expect(visit).toMatchObject({ bookedInApp: true, channel: null });
-    expect(await cameAndPaid(id)).toBe(8);
+    expect(await cameAndPaid(id)).toBe(400);
   });
 
   it('a hold sent with channel "app" (or bookedInApp) and confirmed with the email code earns nothing', async () => {
@@ -343,7 +343,7 @@ describe('loyalty only for visits booked in the client app (owner 30.11.2026)', 
     expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: byCode } })).toMatchObject(
       { bookedInApp: false },
     );
-    expect(await cameAndPaid(inApp)).toBe(8);
+    expect(await cameAndPaid(inApp)).toBe(400);
     expect(await cameAndPaid(byCode)).toBe(0);
   });
 

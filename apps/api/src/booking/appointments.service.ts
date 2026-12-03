@@ -137,6 +137,12 @@ export class AppointmentsService {
     const coupons = await this.visitCoupons.usedOn(this.prisma, [appointment]);
     return {
       ...this.toResponse(appointment, m, firsts, coupons),
+      availableBonusGrosze:
+        appointment.status === 'completed' &&
+        !appointment.paidAt &&
+        (m.permissions.viewOwnEarnings || m.permissions.frontDesk)
+          ? await this.ledger.availableForVisit(this.prisma, appointment)
+          : 0,
       history: events.map(toHistory),
     };
   }
@@ -479,7 +485,15 @@ export class AppointmentsService {
         data: {
           status: input.status,
           version: { increment: 1 },
-          ...(unpay ? { paidAt: null, paidByUserId: null } : {}),
+          ...(unpay
+            ? {
+                paidAt: null,
+                paidByUserId: null,
+                paymentMethod: null,
+                bonusServiceGrosze: 0,
+                bonusProductGrosze: 0,
+              }
+            : {}),
         },
       });
       if (result.count !== 1) throw versionConflict();
@@ -507,6 +521,7 @@ export class AppointmentsService {
         });
       }
       const taken = unpay ? await this.ledger.reverseForVisit(tx, appointment.id, userId) : 0;
+      if (unpay) await this.ledger.refundBonuses(tx, appointment.id, userId);
       // "Did not come": the coupons were not used after all, the client gets them back.
       const couponsReturned =
         input.status === 'no_show'
@@ -530,7 +545,7 @@ export class AppointmentsService {
 
   /**
    * "Paid" / "not paid (refund)" on a visit marked as "came". Until payments exist, this
-   * mark is the payment confirmation that loyalty needs: paid → stamps or points by the
+   * mark is the payment confirmation that loyalty needs: paid → cashback by the
    * salon's rules, not paid → taken back. The visit's version makes double clicks harmless.
    */
   async setPaid(
@@ -542,6 +557,8 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    if (input.bonusGrosze && !(m.permissions.viewOwnEarnings || m.permissions.frontDesk))
+      throw forbidden();
     if (input.paid && appointment.status !== 'completed') {
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -551,6 +568,11 @@ export class AppointmentsService {
     }
     if (input.paid === (appointment.paidAt !== null)) {
       if (appointment.version !== input.version) throw versionConflict();
+      if (
+        input.bonusGrosze &&
+        input.bonusGrosze !== appointment.bonusServiceGrosze + appointment.bonusProductGrosze
+      )
+        throw versionConflict();
       // Task 227: a paid visit keeps its loyalty; only how it was paid changes.
       if (input.paid && input.method !== undefined && input.method !== appointment.paymentMethod) {
         await this.prisma.$transaction(async (tx) => {
@@ -577,6 +599,8 @@ export class AppointmentsService {
         },
         data: {
           paidAt: input.paid ? new Date() : null,
+          bonusServiceGrosze: 0,
+          bonusProductGrosze: 0,
           paidByUserId: input.paid ? userId : null,
           paymentMethod: input.paid ? (input.method ?? null) : null,
           version: { increment: 1 },
@@ -584,6 +608,19 @@ export class AppointmentsService {
       });
       if (result.count !== 1) throw versionConflict();
       if (input.paid) {
+        const bonus = input.bonusGrosze
+          ? await this.ledger.payWithBonuses(tx, appointment, input.bonusGrosze, userId)
+          : { bonusServiceGrosze: 0, bonusProductGrosze: 0 };
+        const sales = appointment.bookedInApp
+          ? await tx.productSale.findMany({
+              where: { appointmentId },
+              select: { quantity: true, unitPriceGrosze: true },
+            })
+          : [];
+        const productTotal = sales.reduce(
+          (sum, sale) => sum + sale.quantity * sale.unitPriceGrosze,
+          0,
+        );
         const earned = await this.ledger.earnForVisit(
           tx,
           {
@@ -592,16 +629,20 @@ export class AppointmentsService {
             serviceId: appointment.serviceId,
             customerId: appointment.customerId,
             // Earned on what the client actually paid, after coupons.
-            priceGrosze: appointment.priceGrosze - appointment.discountGrosze,
+            priceGrosze:
+              appointment.priceGrosze - appointment.discountGrosze - bonus.bonusServiceGrosze,
+            productGrosze: productTotal - bonus.bonusProductGrosze,
           },
           userId,
         );
         await this.writer.event(tx, appointment.id, 'paid', 'staff', userId, {
           loyaltyEarned: earned,
           ...(input.method ? { method: input.method } : {}),
+          ...(input.bonusGrosze ? { bonusGrosze: input.bonusGrosze } : {}),
         });
       } else {
         const taken = await this.ledger.reverseForVisit(tx, appointment.id, userId);
+        await this.ledger.refundBonuses(tx, appointment.id, userId);
         await this.writer.event(tx, appointment.id, 'unpaid', 'staff', userId, {
           loyaltyTakenBack: taken,
         });

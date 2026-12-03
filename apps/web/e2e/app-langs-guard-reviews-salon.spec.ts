@@ -179,7 +179,7 @@ for (const [locale, t] of [
         await button(t.reviews.reply).click();
         const reply = page.getByRole('textbox', { name: t.reviews.replyLabel });
         await button(t.reviews.replySave).click();
-        await expectFieldError(reply, t.reviews.reply);
+        await expectFieldError(reply, t.reviews.replyRequired);
         await expectLayout(page);
         await reply.fill('✓');
         await expect(page.getByRole('alert')).toHaveCount(0);

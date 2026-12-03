@@ -38,6 +38,7 @@ function SignInField({
     <View style={styles.field}>
       <TextInput
         {...props}
+        blurOnSubmit={false}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errorId : undefined}
         accessibilityHint={error}
@@ -181,6 +182,7 @@ const SignInForm = memo(function SignInForm(
     reason: 'badEmail' | 'badCode' | ApiError;
   } | null>(null);
   const reason = fieldIssue?.reason;
+  const codeWasRejected = reason instanceof ApiError;
   const fieldError = typeof reason === 'string' ? t.signIn[reason] : reason && errorText(reason, t);
   const [requestIssue, setRequestIssue] = useState<{
     error: unknown;
@@ -204,15 +206,15 @@ const SignInForm = memo(function SignInForm(
 
   async function send(email = parseEmail(input)) {
     if (submitting.current) return;
-    setFieldIssue(null);
     setRequestIssue(null);
-    if (!email) return setFieldIssue({ reason: 'badEmail' });
+    if (!email || email.length > 254) return setFieldIssue({ reason: 'badEmail' });
     submitting.current = true;
     setActiveRequest('send');
     try {
       const { codeExpiresAt } = await api.requestCode(email, locale);
       setExpiresAt(Number.isFinite(Date.parse(codeExpiresAt)) ? codeExpiresAt : null);
       focusAfterSend.current = true;
+      setFieldIssue(null);
       setSentTo(email);
       setCode('');
     } catch (e) {
@@ -225,7 +227,7 @@ const SignInForm = memo(function SignInForm(
   }
 
   async function confirm() {
-    if (submitting.current) return;
+    if (submitting.current || codeWasRejected) return;
     setRequestIssue(null);
     if (code.length !== 6) return setFieldIssue({ reason: 'badCode' });
     setFieldIssue(null);
@@ -298,16 +300,17 @@ const SignInForm = memo(function SignInForm(
             placeholderTextColor={colors.muted}
             editable={!busy}
             value={code}
-            onChangeText={(v) => {
+            onChangeText={(value) => {
+              const digits = value.replace(/\D/g, '').slice(0, 6);
+              if (digits === code) return;
+              setCode(digits);
               setFieldIssue(null);
               setRequestIssue(null);
-              setCode(v.replace(/\D/g, '').slice(0, 6));
             }}
             onSubmitEditing={confirm}
             autoComplete="one-time-code"
             textContentType="oneTimeCode"
             inputMode="numeric"
-            maxLength={6}
             style={styles.code}
           />
           <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
@@ -315,7 +318,7 @@ const SignInForm = memo(function SignInForm(
             label={t.signIn.confirm}
             onPress={confirm}
             busy={activeRequest === 'confirm'}
-            disabled={busy || code.length !== 6}
+            disabled={busy || codeWasRejected || code.length !== 6}
           />
           <View style={styles.row}>
             <Button

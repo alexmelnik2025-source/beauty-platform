@@ -218,6 +218,8 @@ export class ReportsService {
         tierDiscountGrosze: true,
         listPriceGrosze: true,
         paidAt: true,
+        bonusServiceGrosze: true,
+        bonusProductGrosze: true,
         paymentMethod: true,
         tipGrosze: true,
         cancelledBy: true,
@@ -253,6 +255,12 @@ export class ReportsService {
       ]),
     );
     const clients = new Set<string>();
+    const bonusPayment = {
+      method: 'bonusy' as const,
+      paid: 0,
+      serviceGrosze: 0,
+      productsGrosze: 0,
+    };
     const payments = new Map<
       PaymentKey,
       { method: PaymentKey; paid: number; revenueGrosze: number }
@@ -356,11 +364,18 @@ export class ReportsService {
           }
           totals.discountGrosze += a.discountGrosze;
           const method: PaymentKey = a.paymentMethod ?? 'unknown';
-          const payment =
-            payments.get(method) ??
-            payments.set(method, { method, paid: 0, revenueGrosze: 0 }).get(method)!;
-          payment.paid++;
-          payment.revenueGrosze += paid;
+          if (a.bonusServiceGrosze || a.bonusProductGrosze) {
+            bonusPayment.paid++;
+            bonusPayment.serviceGrosze += a.bonusServiceGrosze;
+            bonusPayment.productsGrosze += a.bonusProductGrosze;
+          }
+          if (paid > a.bonusServiceGrosze || !a.bonusServiceGrosze) {
+            const payment =
+              payments.get(method) ??
+              payments.set(method, { method, paid: 0, revenueGrosze: 0 }).get(method)!;
+            payment.paid++;
+            payment.revenueGrosze += paid - a.bonusServiceGrosze;
+          }
           if (day) day.revenueGrosze += paid;
           weekday.revenueGrosze += paid;
         }
@@ -477,6 +492,7 @@ export class ReportsService {
         : [],
       days: [...days.values()],
       // Task 227: how the paid visits were paid, most money first; "unknown" (not said) last.
+      ...(bonusPayment.paid ? { bonusPayment } : {}),
       payments: [...payments.values()].sort(
         (x, y) =>
           Number(x.method === 'unknown') - Number(y.method === 'unknown') ||

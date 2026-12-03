@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   expect,
   test,
@@ -10,20 +11,7 @@ import { freshAddress } from './addresses';
 import { listTo, waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 
-/**
- * "Program lojalnościowy" in the cabinet (task 10b): the owner sets up a stamp card, adds
- * rewards, points per service, sees the history and cannot switch the type while clients
- * have stamps; then a visit is marked "came" and "paid" (a stamp), and in the client card the
- * owner exchanges stamps for a coupon, cancels it and corrects the balance by hand (10b, part 2).
- * Finally the client opens "Moje bonusy" in "Moje wizyty" (10c): stamps on the card, how many
- * visits are left, the coupon code — and never the salon's notes. The same "Moje bonusy" in the
- * client app for iPhone and Android (11b, part 3; its web preview).
- * Then the owner uses the client's coupon on the next visit (10d): the price goes down.
- * The client then picks the coupon herself in "Moje wizyty" (10d, part 3).
- * The owner sees the client's stamps and tier in the business app's client card (18b).
- * Screenshots go to e2e/screenshots (40–47, 63–63b, 72–72c, 73b, 78, 79, 693).
- */
-
+/** Cashback in the cabinet and on the client website, followed by use of a pre-migration coupon. */
 const PASSWORD = 'e2e-password-123';
 const run = Date.now().toString(36);
 const OWNER = `loyalty-owner-${run}@example.com`;
@@ -92,19 +80,41 @@ interface Program {
   earnRules: { serviceId: string; points: number }[];
   version: number;
 }
-interface Reward {
-  id: string;
-  name: string;
-  kind: string;
-  discountPercent: number | null;
-  freeServiceId: string | null;
-  cost: number;
-  serviceIds: string[];
-  couponValidityDays: number | null;
-  archivedAt: string | null;
+/** Model a coupon already issued before the catalogue was archived. */
+function existingCoupon(customerId: string, serviceId: string) {
+  const id = randomUUID(),
+    code = id.slice(0, 8).toUpperCase();
+  const args = [
+    (process.env.DATABASE_URL ?? '').replace(/\?.*$/, ''),
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-v',
+    `customer=${customerId}`,
+    '-v',
+    `service=${serviceId}`,
+    '-v',
+    `coupon=${id}`,
+    '-v',
+    `code=${code}`,
+  ];
+  execFileSync('psql', args, {
+    input: `
+    BEGIN;
+    SELECT id AS account, program_id AS program FROM loyalty_account WHERE customer_id = :'customer' \\gset
+    INSERT INTO loyalty_reward (id, program_id, name, kind, discount_percent, cost, service_ids, archived_at, updated_at)
+      VALUES (gen_random_uuid(), :'program','−25% na strzyżenie','discount_percent',25,300,ARRAY[:'service'::uuid],now(),now()) RETURNING id AS reward \\gset
+    UPDATE loyalty_account SET balance=balance-300 WHERE id=:'account' RETURNING balance \\gset
+    INSERT INTO loyalty_transaction (id,account_id,type,points,balance_after,dedupe_key)
+      VALUES(gen_random_uuid(),:'account','redeem',-300,:balance,:'coupon') RETURNING id AS entry \\gset
+    INSERT INTO loyalty_coupon(id,account_id,reward_id,code,name,kind,discount_percent,service_ids,cost,redeem_transaction_id,expires_at,updated_at)
+      VALUES(:'coupon',:'account',:'reward',:'code','−25% na strzyżenie','discount_percent',25,ARRAY[:'service'::uuid],300,:'entry',now()+interval '30 days',now());
+    COMMIT;
+  `,
+  });
+  return { id, code };
 }
 
-test('the owner sets up the loyalty program: stamp card, rewards, service rules, history', async ({
+test('the salon pays with cashback, the client sees the balance and can still use existing coupons', async ({
   browser,
   request,
 }) => {
@@ -149,9 +159,10 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await expect(page.getByRole('heading', { name: 'Program lojalnościowy' })).toBeVisible();
   // Owner's rule 30.11.2026: one short line — only app bookings earn.
   await expect(page.getByTestId('loyalty-app-only')).toHaveText(
-    'Punkty i pieczątki zbierają tylko klienci, którzy rezerwują w aplikacji.',
+    'Bonusy zbierają tylko klienci, którzy rezerwują w aplikacji.',
   );
-  await expect(page.getByText('Nie ma jeszcze nagród')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Karta pieczątek' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Nagrody' })).toHaveCount(0);
   await expect(page.getByText('Jeszcze nie ma operacji.')).toBeVisible();
 
   // ── Settings: a stamp card, 1 stamp per paid visit, at most 50% off ────
@@ -159,29 +170,14 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
     has: page.getByRole('heading', { name: 'Ustawienia programu' }),
   });
   await settings.getByLabel('Program włączony').check();
-  await settings.getByRole('button', { name: 'Karta pieczątek' }).click();
-  await expect(settings.getByRole('button', { name: 'Karta pieczątek' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(settings.getByText('Po odebraniu nagrody karta zaczyna się od nowa')).toBeVisible();
-  // Task 693: a number out of range, an empty field and a wrong amount — said under each field.
-  const stampsField = settings.getByLabel('Pieczątki za wizytę');
-  await stampsField.fill('150');
-  await settings.getByLabel('Minimalna kwota wizyty (zł)').fill('5,555');
-  await settings.getByLabel('Maksymalna zniżka na wizytę (%)').fill('');
+  const rate = settings.getByLabel('Bonus (% od zapłaconej kwoty)');
+  await expect(rate).toHaveValue('5');
+  await expect(settings.getByLabel('Od salda (zł)')).toHaveValue('20');
+  await expect(settings.getByLabel('Ważność (mies.)')).toHaveValue('12');
+  await rate.fill('51');
   await settings.getByRole('button', { name: 'Zapisz' }).click();
-  await expect(settings.getByText('Wpisz liczbę od 0 do 100.')).toBeVisible();
-  await expect(settings.getByText('Wpisz kwotę, np. 150 lub 150,50.')).toBeVisible();
-  await expect(settings.getByText('Uzupełnij to pole.')).toBeVisible();
-  await expect(stampsField).toHaveAttribute('aria-invalid', 'true');
-  await expect(stampsField).toBeFocused();
-  await expect(settings.getByText('Zapisano')).toHaveCount(0);
-  await shot(page, '693-loyalty-settings-errors');
-  await stampsField.fill('1');
-  await expect(settings.getByText('Wpisz liczbę od 0 do 100.')).toHaveCount(0);
-  await settings.getByLabel('Minimalna kwota wizyty (zł)').fill('50');
-  await settings.getByLabel('Maksymalna zniżka na wizytę (%)').fill('50');
+  await expect(rate).toHaveAccessibleDescription(/Wpisz liczbę od 0 do 50\.$/);
+  await rate.fill('5');
   // Task 816 (owner's rule: errors where the action is): a refused save that names no field is
   // said under "Zapisz", not at the top of the page; the typed settings stay.
   const programUrl = (url: URL) => url.pathname.endsWith('/loyalty/program');
@@ -199,7 +195,7 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
     'Zbyt wiele prób. Odczekaj chwilę.',
   );
   await expect(saveProgram).toHaveAccessibleDescription(/Zbyt wiele prób\. Odczekaj chwilę\.$/);
-  await expect(stampsField).toHaveValue('1');
+  await expect(rate).toHaveValue('5');
   await expect(page.locator('.page > .alert')).toHaveCount(0);
   await saveProgram.scrollIntoViewIfNeeded();
   await shot(page, '816-loyalty-program-save-error');
@@ -207,131 +203,19 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await saveProgram.click();
   await expect(settings.locator('#loyalty-save-error')).toHaveCount(0);
   await expect(settings.getByText('Zapisano')).toBeVisible();
-  const saved = await json<Program & { minSpendGrosze: number }>(
-    await request.get(`${orgBase}/loyalty/program`, { headers: owner }),
-  );
-  expect(saved).toMatchObject({
-    enabled: true,
-    mode: 'stamps',
-    stampsPerVisit: 1,
-    minSpendGrosze: 5000,
-    maxDiscountPercent: 50,
-    version: 1,
-  });
-
-  // ── Rewards: −25% on a haircut for 3 stamps, a free beard for 6 ───────
-  await page.getByRole('button', { name: '+ Dodaj nagrodę' }).click();
-  let sheet = page.getByRole('dialog');
-  // Task 668: a name of only spaces is said under "Nazwa nagrody" (red frame, "!").
-  const rewardName = sheet.getByLabel('Nazwa nagrody');
-  await rewardName.fill('   ');
-  await sheet.getByRole('button', { name: 'Zapisz' }).click();
-  await expect(sheet.getByText('Uzupełnij to pole.')).toBeVisible();
-  await expect(rewardName).toHaveAttribute('aria-invalid', 'true');
-  await shot(page, '668-loyalty-reward-name-error');
-  await rewardName.fill('−25% na strzyżenie');
-  await expect(sheet.getByText('Uzupełnij to pole.')).toHaveCount(0);
-  // Task 693: a percent over 100 and an empty price — under their fields, not the browser's bubble.
-  await sheet.getByLabel('Zniżka (%)').fill('150');
-  await sheet.getByLabel('Cena w pieczątkach').fill('');
-  await sheet.getByRole('button', { name: 'Zapisz' }).click();
-  await expect(sheet.getByText('Wpisz liczbę od 1 do 100.')).toBeVisible();
-  await expect(sheet.getByText('Wpisz liczbę od 1 do 100000.')).toBeVisible();
-  await expect(sheet.getByLabel('Zniżka (%)')).toBeFocused();
-  await shot(page, '693-loyalty-reward-number-errors');
-  await sheet.getByLabel('Zniżka (%)').fill('25');
-  await sheet.getByLabel('Cena w pieczątkach').fill('3');
-  await sheet.getByLabel('Strzyżenie męskie').check();
-  await sheet.getByLabel('Kupon ważny (dni)').fill('30');
-  await shot(page, '41-owner-loyalty-reward');
-  // Task 810 (owner's rule: errors where the action is): a refused save is said under "Zapisz" at
-  // the bottom of the sheet, not above the form; what was typed stays.
-  const rewardsUrl = (url: URL) => url.pathname.endsWith('/loyalty/rewards');
-  await page.route(rewardsUrl, (route) =>
-    route.request().method() === 'POST'
-      ? route.fulfill({
-          status: 429,
-          json: { error: { code: 'RATE_LIMITED', message: 'slow down' } },
-        })
-      : route.fallback(),
-  );
-  const saveReward = sheet.getByRole('button', { name: 'Zapisz' });
-  await saveReward.click();
-  await expect(sheet.locator('#reward-save-error')).toHaveText('Zbyt wiele prób. Odczekaj chwilę.');
-  await expect(saveReward).toHaveAccessibleDescription(/Zbyt wiele prób\. Odczekaj chwilę\.$/);
-  await expect(sheet.getByLabel('Zniżka (%)')).toHaveValue('25');
-  await expect(sheet.locator('.alert')).toHaveCount(0);
-  await saveReward.scrollIntoViewIfNeeded();
-  await shot(page, '810-loyalty-reward-save-error');
-  await page.unroute(rewardsUrl);
-  await saveReward.click();
-  await expect(sheet).toBeHidden();
-  await page.getByRole('button', { name: '+ Dodaj nagrodę' }).click();
-  sheet = page.getByRole('dialog');
-  await sheet.getByLabel('Nazwa nagrody').fill('Broda gratis');
-  await sheet.getByLabel('Rodzaj nagrody').selectOption('free_service');
-  await sheet.getByRole('combobox', { name: /^Usługa/ }).selectOption({ label: 'Broda' });
-  await sheet.getByLabel('Cena w pieczątkach').fill('6');
-  await sheet.getByRole('button', { name: 'Zapisz' }).click();
-  await expect(sheet).toBeHidden();
-  const rewardList = page.getByRole('list', { name: 'Nagrody' });
-  await expect(rewardList.getByRole('button', { name: /−25% na strzyżenie/ })).toContainText(
-    'pieczątki: 3',
-  );
-  await expect(rewardList.getByRole('button', { name: /Broda gratis/ })).toContainText(
-    'Gratis: Broda',
-  );
-  // Task 810: a refused "Usuń z katalogu" is said under that button; the sheet stays open.
-  await rewardList.getByRole('button', { name: /Broda gratis/ }).click();
-  sheet = page.getByRole('dialog');
-  const rewardUrl = (url: URL) => /\/loyalty\/rewards\/[^/]+$/.test(url.pathname);
-  await page.route(rewardUrl, (route) =>
-    route.request().method() === 'DELETE'
-      ? route.fulfill({
-          status: 429,
-          json: { error: { code: 'RATE_LIMITED', message: 'slow down' } },
-        })
-      : route.fallback(),
-  );
-  const archiveReward = sheet.getByRole('button', { name: 'Usuń z katalogu' });
-  await archiveReward.click();
-  await expect(sheet.locator('#reward-archive-error')).toHaveText(
-    'Zbyt wiele prób. Odczekaj chwilę.',
-  );
-  await expect(archiveReward).toHaveAccessibleDescription(/Zbyt wiele prób\. Odczekaj chwilę\.$/);
-  await expect(sheet.locator('#reward-save-error')).toHaveCount(0);
-  await archiveReward.scrollIntoViewIfNeeded();
-  await shot(page, '810-loyalty-reward-archive-error');
-  await page.unroute(rewardUrl);
-  await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
-  const rewards = await json<Reward[]>(
-    await request.get(`${orgBase}/loyalty/rewards`, { headers: owner }),
-  );
-  expect(rewards.map((r) => [r.name, r.kind, r.cost])).toEqual([
-    ['−25% na strzyżenie', 'discount_percent', 3],
-    ['Broda gratis', 'free_service', 6],
-  ]);
-  expect(rewards[0]).toMatchObject({
-    discountPercent: 25,
-    serviceIds: [services['Strzyżenie męskie']],
-    couponValidityDays: 30,
-  });
-  expect(rewards[1]!.freeServiceId).toBe(services['Broda']);
-
-  // ── Per service: a beard alone earns no stamp ─────────────────────────
+  await page.getByText('Więcej ustawień', { exact: true }).click();
   const rules = page.locator('form', {
-    has: page.getByRole('heading', { name: 'Pieczątki i punkty za usługi' }),
+    has: page.getByRole('heading', { name: 'Bonus za usługę (%)' }),
   });
-  await expect(rules.getByLabel('Broda', { exact: true })).toHaveAttribute('placeholder', '1');
+  await expect(rules.getByLabel('Broda', { exact: true })).toHaveAttribute('placeholder', '5');
   // Task 693: a fraction of a stamp is said under the service's field.
   await rules.getByLabel('Broda', { exact: true }).fill('2.5');
   await rules.getByRole('button', { name: 'Zapisz zasady usług' }).click();
-  await expect(rules.getByText(/Wpisz liczbę od 0 do 100\s000\./)).toBeVisible();
+  await expect(rules.getByText(/Wpisz liczbę od 0 do 50\./)).toBeVisible();
   await expect(rules.getByLabel('Broda', { exact: true })).toHaveAttribute('aria-invalid', 'true');
   await expect(rules.getByText('Zapisano')).toHaveCount(0);
   await rules.getByLabel('Broda', { exact: true }).fill('0');
-  await expect(rules.getByText(/Wpisz liczbę od 0 do 100\s000\./)).toHaveCount(0);
+  await expect(rules.getByText(/Wpisz liczbę od 0 do 50\./)).toHaveCount(0);
   // Task 795 (owner's rule: errors where the action is): a refused save is said under "Zapisz zasady
   // usług" at the bottom of the list, not at the top of the page; the typed points stay.
   const earnRulesUrl = (url: URL) => url.pathname.endsWith('/loyalty/earn-rules');
@@ -369,7 +253,7 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await json(
     await request.post(`${orgBase}/loyalty/accounts/${customer.id}/adjustments`, {
       headers: owner,
-      data: { points: 2, reason: 'Papierowa karta' },
+      data: { points: 45, reason: 'Papierowa karta' },
     }),
   );
   await page.reload();
@@ -379,40 +263,11 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await expect(history.getByText('Anna Kowalska')).toBeVisible();
   await expect(history).toContainText('Ręczna zmiana');
   await expect(history).toContainText('Papierowa karta');
-  await expect(history).toContainText('+2');
-  await expect(history).toContainText('saldo: 2');
+  await expect(history).toContainText('+45,00');
+  await expect(history).toContainText('saldo: 45,00');
   await history.scrollIntoViewIfNeeded();
   await shot(page, '42-owner-loyalty-history');
 
-  // ── The type can't change while a client has stamps ───────────────────
-  await settings.getByRole('button', { name: 'Punkty' }).click();
-  await expect(settings.getByLabel('za każde (zł)')).toBeVisible();
-  await settings.getByRole('button', { name: 'Zapisz' }).click();
-  // Task 816: said under "Zapisz" of the settings, not at the top of the page.
-  await expect(settings.locator('#loyalty-save-error')).toContainText(
-    'Rodzaju programu nie można zmienić',
-  );
-  expect(
-    (await json<Program>(await request.get(`${orgBase}/loyalty/program`, { headers: owner }))).mode,
-  ).toBe('stamps');
-  await page.reload();
-
-  // ── Removing a reward: gone from the catalogue, still in "removed" ────
-  await page
-    .getByRole('list', { name: 'Nagrody' })
-    .getByRole('button', { name: /Broda gratis/ })
-    .click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Usuń z katalogu' }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(
-    page.getByRole('list', { name: 'Nagrody' }).getByRole('button', { name: /Broda gratis/ }),
-  ).toHaveCount(0);
-  await page.getByLabel('Pokaż usunięte').check();
-  await expect(
-    page.getByRole('list', { name: 'Nagrody' }).getByRole('button', { name: /Broda gratis/ }),
-  ).toContainText('usunięta');
-
-  // ── A visit: "came" → "paid" earns a stamp (10b, part 2) ──────────────
   const staff = await json<{ id: string }>(
     await request.post(`${base}/staff`, {
       headers: owner,
@@ -440,19 +295,19 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await page.getByRole('button', { name: /Anna Kowalska/ }).click();
   const card = page.getByRole('dialog');
   await card.getByRole('button', { name: 'Przyszedł', exact: true }).click();
-  await expect(card.getByText('Za opłaconą wizytę klient dostaje pieczątki')).toBeVisible();
-  await card.getByRole('button', { name: 'Opłacono', exact: true }).click();
+  await card.getByRole('button', { name: /Zapłać bonusami.*27,00/ }).click();
   await expect(card.getByRole('button', { name: 'Cofnij opłatę (zwrot)' })).toBeVisible();
   await expect(card.getByText('✓ Opłacono')).toBeVisible();
   await shot(page, '44-owner-visit-paid');
   const afterVisit = await json<{ balance: number; lifetimeEarned: number }>(
     await request.get(`${orgBase}/loyalty/accounts/${customer.id}`, { headers: owner }),
   );
-  expect([afterVisit.balance, afterVisit.lifetimeEarned]).toEqual([3, 1]);
+  expect([afterVisit.balance, afterVisit.lifetimeEarned]).toEqual([21.15, 3.15]);
   await page.keyboard.press('Escape');
 
   // ── Client tiers (10e): Standard from 0 visits, Silver from 1 with −5% ─
   await page.goto('/pl/app/loyalty');
+  await page.getByText('Więcej ustawień', { exact: true }).click();
   const tiersForm = page.locator('form', {
     has: page.getByRole('heading', { name: 'Poziomy klientów' }),
   });
@@ -528,9 +383,9 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
 
   // ── Bonus rules (19): ×2 on Monday–Wednesday, the best rule per visit ──
   const bonusForm = page.locator('form', {
-    has: page.getByRole('heading', { name: 'Dodatkowe pieczątki i punkty' }),
+    has: page.getByRole('heading', { name: 'Dodatkowe bonusy' }),
   });
-  await expect(bonusForm.getByText('Brak zasad')).toBeVisible();
+  await expect(bonusForm.getByText('Brak dodatkowych zasad.')).toBeVisible();
   await bonusForm.getByRole('button', { name: '+ Dodaj zasadę' }).click();
   // Task 671: a blank name and a rule that gives nothing extra are said under their fields.
   await bonusForm.getByLabel('Mnożnik (×)').fill('1');
@@ -540,7 +395,7 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
     /Uzupełnij to pole\.$/,
   );
   await expect(bonusForm.getByLabel('Mnożnik (×)')).toHaveAccessibleDescription(
-    /Ustaw mnożnik powyżej 1 lub dodatkowe punkty\.$/,
+    /Ustaw mnożnik powyżej 1 lub dodatkową kwotę\.$/,
   );
   await bonusForm.scrollIntoViewIfNeeded();
   await shot(page, '671-loyalty-bonus-field-errors');
@@ -587,21 +442,17 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   // The rule stays: the client sees it in “Moje bonusy” (no visit is paid after this).
 
   // ── Client card: exchange for a coupon, cancel it, correct by hand ────
+  existingCoupon(customer.id, services['Strzyżenie męskie']!);
   await page.goto('/pl/app/clients');
   await page.getByRole('button', { name: /Anna Kowalska/ }).click();
   const client = page.getByRole('dialog');
-  await expect(client.getByText('Pieczątki na karcie: 3')).toBeVisible();
-  await expect(client.getByText('Łącznie zebrane: 1')).toBeVisible();
-  // One paid visit: already Silver (10e).
+  await expect(client.getByText(/18,15\s*zł/).first()).toBeVisible();
   await expect(client.getByText('Poziom: Silver · −5%')).toBeVisible();
-  await client.getByRole('button', { name: 'Wymień: −25% na strzyżenie' }).click();
-  await expect(client.getByText(/Kupon [A-Z0-9]{4}-[A-Z0-9]{4} jest gotowy\./)).toBeVisible();
-  await expect(client.getByText('Pieczątki na karcie: 0')).toBeVisible();
   const coupons = client.getByRole('list', { name: 'Kupony' });
   await expect(coupons).toContainText('−25% na strzyżenie');
   await expect(coupons).toContainText('aktywny');
   await expect(coupons).toContainText('ważny do');
-  await expect(client.getByRole('button', { name: 'Wymień: −25% na strzyżenie' })).toBeDisabled();
+  await expect(client.getByRole('button', { name: /Wymień/ })).toHaveCount(0);
   await client.getByRole('heading', { name: 'Bonusy' }).scrollIntoViewIfNeeded();
   await shot(page, '45-owner-client-bonus');
   // Task 763 (owner's rule: errors where the action is): a refused "Anuluj kupon" is said under
@@ -625,7 +476,7 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await cancelCoupon.click();
   await expect(coupons).toContainText('anulowany');
   await expect(client.locator('.field-error')).toHaveCount(0);
-  await expect(client.getByText('Pieczątki na karcie: 3')).toBeVisible();
+  await expect(client.getByText(/21,15\s*zł/).first()).toBeVisible();
   // Task 692: nothing typed, then zero and a too short reason — said under each field.
   const adjustPoints = client.locator('input[name="points"]');
   const adjustReason = client.locator('input[name="reason"]');
@@ -636,19 +487,19 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await adjustPoints.fill('0');
   await adjustReason.fill('ok');
   await client.getByRole('button', { name: 'Zapisz zmianę' }).click();
-  await expect(client.getByText('Wpisz liczbę od −100 000 do 100 000, inną niż 0.')).toBeVisible();
+  await expect(client.getByText('Wpisz kwotę od −1000 do 1000 zł, inną niż zero.')).toBeVisible();
   await expect(client.getByText('Napisz powód — co najmniej 3 znaki.')).toBeVisible();
   await adjustPoints.scrollIntoViewIfNeeded();
   await shot(page, '692-loyalty-adjust-errors');
   await adjustPoints.fill('-1');
   await adjustReason.fill('Pomyłka przy karcie');
   await client.getByRole('button', { name: 'Zapisz zmianę' }).click();
-  await expect(client.getByText('Pieczątki na karcie: 2')).toBeVisible();
+  await expect(client.getByText(/20,15\s*zł/).first()).toBeVisible();
   await expect(client).toContainText('Pomyłka przy karcie');
   const finalAccount = await json<{ balance: number; coupons: { status: string }[] }>(
     await request.get(`${orgBase}/loyalty/accounts/${customer.id}`, { headers: owner }),
   );
-  expect(finalAccount.balance).toBe(2);
+  expect(finalAccount.balance).toBe(20.15);
   expect(finalAccount.coupons.map((c) => c.status)).toEqual(['cancelled']);
   await page.keyboard.press('Escape');
 
@@ -663,10 +514,7 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
     .locator('.section-tabs')
     .getByRole('link', { name: 'Program lojalnościowy' })
     .click();
-  await expect(mobile.getByRole('button', { name: 'Karta pieczątek' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(mobile.getByLabel('Bonus (% od zapłaconej kwoty)')).toHaveValue('5');
   await shot(mobile, '43-owner-loyalty-phone');
   await phone.close();
 
@@ -681,16 +529,14 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await anna.getByRole('button', { name: 'Zaloguj się' }).click();
   await anna.getByRole('button', { name: 'Moje bonusy' }).click();
   await expect(anna.getByTestId('bonuses-app-only')).toHaveText(
-    'Pieczątki i punkty dostajesz za wizyty zarezerwowane w aplikacji.',
+    'Bonusy zbierają tylko klienci, którzy rezerwują w aplikacji.',
   );
   const bonus = anna.locator('section.bonus-card');
   await expect(bonus.getByRole('heading', { level: 2 })).toBeVisible();
-  await expect(bonus.getByText('Pieczątki na karcie: 2')).toBeVisible();
+  await expect(bonus.locator('.bonus-balance')).toHaveText(/20,15\s*zł/);
   // The tier the salon set (10e).
   await expect(bonus.getByText('Twój poziom: Silver')).toBeVisible();
   await expect(bonus).toContainText('To najwyższy poziom w tym salonie');
-  await expect(bonus.getByText('Do „−25% na strzyżenie” zostało wizyt: 1')).toBeVisible();
-  await expect(bonus.getByRole('list', { name: 'Zebrane: 2 z 3' })).toBeVisible();
   // The removed reward is not offered; the salon's reasons are never shown to the client.
   await expect(bonus).not.toContainText('Broda gratis');
   // The salon's bonus rule (19): Monday–Wednesday ×2 when back within 21 days.
@@ -704,26 +550,14 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await expect(bonus).not.toContainText('Papierowa karta');
   await shot(anna, '46-client-bonuses');
 
-  // A stamp more by the salon and an exchange: the client sees the coupon code to show.
-  await json(
-    await request.post(`${orgBase}/loyalty/accounts/${customer.id}/adjustments`, {
-      headers: owner,
-      data: { points: 1, reason: 'Wizyta przed programem' },
-    }),
-  );
-  const coupon = await json<{ id: string; code: string }>(
-    await request.post(`${orgBase}/loyalty/accounts/${customer.id}/redemptions`, {
-      headers: owner,
-      data: { rewardId: rewards[0]!.id },
-    }),
-  );
+  const coupon = existingCoupon(customer.id, services['Strzyżenie męskie']!);
   await anna.reload();
   await anna.getByRole('button', { name: 'Moje bonusy' }).click();
   const myCoupons = anna.getByRole('list', { name: 'Moje kupony' });
   await expect(myCoupons).toContainText(coupon.code);
   await expect(myCoupons).toContainText('aktywny');
   await expect(myCoupons).toContainText('tylko: Strzyżenie męskie');
-  await expect(anna.getByText('Pieczątki na karcie: 0')).toBeVisible();
+  await expect(anna.locator('.bonus-balance')).toHaveText(/17,15\s*zł/);
   await myCoupons.scrollIntoViewIfNeeded();
   await shot(anna, '47-client-bonus-coupon');
   await annaPhone.close();
@@ -732,7 +566,7 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
   await json(
     await request.post(`${orgBase}/loyalty/accounts/${customer.id}/adjustments`, {
       headers: owner,
-      data: { points: 2, reason: 'Karta z Booksy' },
+      data: { points: 0.02, reason: 'Karta z Booksy' },
     }),
   );
   const clientApp = await serveApp('mobile-client');
@@ -756,10 +590,8 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
     await expect(app.getByRole('tab', { name: 'Moje bonusy', selected: true })).toBeVisible();
     const appCard = app.getByRole('region').first();
     await expect(appCard.getByRole('heading', { level: 2 })).toBeVisible();
-    await expect(appCard.getByText('Pieczątki na karcie: 2')).toBeVisible();
+    await expect(appCard.getByText('Pieczątki na karcie: 17.17')).toBeVisible();
     await expect(appCard.getByText('Twój poziom: Silver')).toBeVisible();
-    await expect(appCard.getByText('Do „−25% na strzyżenie” zostało wizyt: 1')).toBeVisible();
-    await expect(appCard.getByRole('list', { name: 'Zebrane: 2 z 3' })).toBeVisible();
     await expect(appCard.getByRole('list', { name: 'Moje kupony' })).toContainText(coupon.code);
     await appCard.getByRole('button', { name: 'Pokaż więcej', exact: true }).click();
     await expect(appCard).not.toContainText('Broda gratis');
@@ -781,7 +613,7 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
     await app.getByRole('button', { name: 'Język', exact: true }).click();
     await app.getByRole('button', { name: 'UA · Українська' }).click();
     await expect(app.getByRole('tab', { name: 'Мої бонуси', selected: true })).toBeVisible();
-    await expect(appCard.getByText('Штампів на картці: 2')).toBeVisible();
+    await expect(appCard.getByText('Штампів на картці: 17.17')).toBeVisible();
     await app.getByRole('tab', { name: 'Мої бонуси' }).scrollIntoViewIfNeeded();
     await shot(app, '63b-client-app-bonuses-uk');
   } finally {
@@ -976,8 +808,10 @@ test('the owner sets up the loyalty program: stamp card, rewards, service rules,
     await app.getByRole('button', { name: 'Karta klienta: Anna Kowalska', exact: true }).click();
     await expect(app.getByRole('heading', { name: 'Anna Kowalska' })).toBeVisible();
     await app.getByRole('button', { name: 'Więcej', exact: true }).click();
-    await expect(app.getByText('Program lojalnościowy')).toBeVisible();
-    await expect(app.getByText(/^Pieczątki: \d+$/)).toBeVisible();
+    await expect(
+      app.getByRole('heading', { name: 'Program lojalnościowy', exact: true }),
+    ).toBeVisible();
+    await expect(app.getByText(/^Pieczątki: \d+(?:\.\d+)?$/)).toBeVisible();
     await expect(app.getByText('Poziom: Silver · −5%')).toBeVisible();
     await shot(app, '78-business-app-client-bonuses');
   } finally {

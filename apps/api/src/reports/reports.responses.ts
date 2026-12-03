@@ -83,6 +83,14 @@ export const salonReportSchema = responseSchema(
         }),
       )
       .describe('Every day of the period, in the salon time zone'),
+    bonusPayment: z
+      .strictObject({
+        method: z.literal('bonusy'),
+        paid: z.number().int(),
+        serviceGrosze: z.number().int(),
+        productsGrosze: z.number().int(),
+      })
+      .optional(),
     payments: z
       .array(
         z.strictObject({
@@ -700,6 +708,11 @@ export const tillCloseSchema = responseSchema(
       'Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit)',
     ),
     vouchersCashGrosze: money('Task 547: gift vouchers sold that day for cash (not cancelled)'),
+    bonusesGrosze: z
+      .number()
+      .int()
+      .optional()
+      .describe('Services and products paid with salon bonuses, excluded from the cash drawer'),
     otherPayments: z
       .array(
         z.strictObject({

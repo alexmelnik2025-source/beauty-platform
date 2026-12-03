@@ -128,7 +128,7 @@ export class LoyaltyController {
   }
 
   @Get('loyalty/bonus-rules')
-  @ApiOperation({ summary: 'Extra stamps or points at chosen specialists and/or weekdays' })
+  @ApiOperation({ summary: 'Additional cashback at chosen specialists and/or weekdays' })
   @ApiZodResponse(loyaltyBonusRulesSchema)
   getBonusRules(@CurrentMembership() m: MembershipContext): Promise<LoyaltyBonusRulesResponse> {
     return this.loyalty.getBonusRules(m);
@@ -154,7 +154,7 @@ export class LoyaltyController {
 
   @Put('locations/:locationId/loyalty/earn-rules')
   @ApiOperation({
-    summary: 'Stamps or points per service of one location (replaces that location’s list)',
+    summary: 'Cashback percentage per service of one location (replaces that location’s list)',
   })
   @ApiZodBody(replaceEarnRulesSchema)
   @ApiZodResponse(loyaltyProgramSchema)

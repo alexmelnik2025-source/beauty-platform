@@ -193,7 +193,7 @@ for (const lang of LOCALES) {
           const save = button(t.blocks.save);
           await doubleTap(save);
           const reason = page.getByRole('textbox', { name: t.blocks.reason });
-          await expect(reason).toHaveAccessibleDescription('! ' + t.blocks.reason);
+          await expect(reason).toHaveAccessibleDescription('! ' + t.blocks.reasonRequired);
           await reason.fill('DR');
           await interruptDoubleTap(page, '**' + auditBase + '/time-blocks', save);
           await expect(page.getByRole('alert')).toHaveText(t.error.network);

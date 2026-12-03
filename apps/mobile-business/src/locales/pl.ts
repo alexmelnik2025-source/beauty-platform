@@ -2,6 +2,7 @@
 export const pl = {
   appTitle: 'Salon',
   loading: 'Ładowanie…',
+  retry: 'Spróbuj ponownie',
   businessMenu: {
     salon: 'Mój salon',
     shop: 'Mój sklep',
@@ -483,6 +484,7 @@ export const pl = {
     wholeDay: 'Cały dzień',
   },
   blocks: {
+    reasonRequired: 'Podaj powód blokady',
     title: 'Zablokowany czas',
     add: 'Zablokuj czas',
     wholeSalon: 'Cały salon',
@@ -702,6 +704,7 @@ export const pl = {
     },
   },
   waitlist: {
+    automaticBooking: 'Zapis automatyczny',
     title: 'Lista oczekujących',
     hint: 'Chcą wizyty w ten dzień. Gdy zwolni się termin, dostają e-mail i mogą zapisać się sami.',
     anyStaff: 'dowolny specjalista',
@@ -1674,6 +1677,7 @@ export const pl = {
     replyChange: 'Zmień odpowiedź',
     replyRemove: 'Usuń odpowiedź',
     replyLabel: 'Odpowiedź salonu',
+    replyRequired: 'Wpisz odpowiedź',
     replyHint: 'Odpowiedź zobaczą wszyscy na stronie rezerwacji i klient przy swojej opinii.',
     replySave: 'Opublikuj odpowiedź',
     replyCancel: 'Anuluj',

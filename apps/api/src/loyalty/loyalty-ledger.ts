@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { daysBetween, instantToLocal, isoWeekday } from '../scheduling/time';
+import { bonusAllocation, bonusExpiry, type BonusVisit } from './salon-bonuses';
 import { withBonus } from './loyalty-bonus';
 import type {
   LoyaltyCoupon,
@@ -10,25 +11,18 @@ import type {
   Prisma,
 } from '../generated/prisma/client';
 
-type ProgramRules = Pick<
-  LoyaltyProgram,
-  'mode' | 'stampsPerVisit' | 'pointsPerUnit' | 'spendUnitGrosze' | 'minSpendGrosze'
->;
-
-/**
- * Stamps or points for one paid visit, by the salon's own rules:
- * cheaper than the minimum → 0; a rule for the service → its number;
- * otherwise stamps per visit, or points per full spend unit (rounded down).
- */
+/** Monetary amounts are integer grosze. Round a visit's cashback down to a whole grosz. */
 export function earnAmount(
-  program: ProgramRules,
-  servicePoints: number | undefined,
-  priceGrosze: number,
+  program: { cashbackPercent: number },
+  servicePercent: number | undefined,
+  serviceGrosze: number,
+  productGrosze = 0,
 ): number {
-  if (priceGrosze < program.minSpendGrosze) return 0;
-  if (servicePoints !== undefined) return servicePoints;
-  if (program.mode === 'stamps') return program.stampsPerVisit;
-  return Math.floor((priceGrosze * program.pointsPerUnit) / program.spendUnitGrosze);
+  return Math.floor(
+    (serviceGrosze * (servicePercent ?? program.cashbackPercent) +
+      productGrosze * program.cashbackPercent) /
+      100,
+  );
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -57,10 +51,10 @@ export const notEnough = (): AppException =>
   new AppException(
     HttpStatus.CONFLICT,
     'LOYALTY_NOT_ENOUGH',
-    'The client does not have enough stamps or points',
+    'There are not enough available salon bonuses',
   );
 
-type RedeemProgram = Pick<LoyaltyProgram, 'id' | 'mode'>;
+type RedeemProgram = Pick<LoyaltyProgram, 'id'>;
 
 /**
  * Owner's rule (30.11.2026): stamps and points are earned only for a visit booked in the client
@@ -81,6 +75,7 @@ export interface PaidVisit {
   serviceId: string;
   customerId: string | null;
   priceGrosze: number;
+  productGrosze?: number;
 }
 
 /**
@@ -92,7 +87,7 @@ export interface PaidVisit {
 @Injectable()
 export class LoyaltyLedger {
   /**
-   * Stamps or points for a visit just marked as paid. Returns what was earned (0 = nothing,
+   * Cashback in PLN grosze for a visit just marked as paid. Returns what was earned (0 = nothing,
    * also for every visit not booked in the client app — see `earnsLoyalty`).
    */
   async earnForVisit(
@@ -103,15 +98,20 @@ export class LoyaltyLedger {
     if (!visit.customerId) return 0;
     const booked = await tx.appointment.findUnique({
       where: { id: visit.id },
-      select: { bookedInApp: true },
+      select: { bookedInApp: true, location: { select: { currency: true } } },
     });
-    if (!earnsLoyalty(booked)) return 0;
+    if (!earnsLoyalty(booked) || booked?.location.currency !== 'PLN') return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.organizationId },
       include: { earnRules: { where: { serviceId: visit.serviceId } }, bonusRules: true },
     });
     if (!program?.enabled) return 0;
-    const base = earnAmount(program, program.earnRules[0]?.points, visit.priceGrosze);
+    const base = earnAmount(
+      program,
+      program.earnRules[0]?.points,
+      visit.priceGrosze,
+      visit.productGrosze,
+    );
     let points = base;
     let bonusNote: string | null = null;
     if (base > 0 && program.bonusRules.length > 0) {
@@ -143,11 +143,15 @@ export class LoyaltyLedger {
           );
         }
       }
-      const bonus = withBonus(base, program.bonusRules, {
-        staffId: appointment.staffId,
-        weekday: isoWeekday(date),
-        daysSincePrevious,
-      });
+      const bonus = withBonus(
+        base,
+        program.bonusRules.map((r) => ({ ...r, extraPoints: r.extraPoints * 100 })),
+        {
+          staffId: appointment.staffId,
+          weekday: isoWeekday(date),
+          daysSincePrevious,
+        },
+      );
       points = bonus.points;
       if (bonus.rule) bonusNote = `${bonus.rule.name}: ${base} → ${points}`;
     }
@@ -162,10 +166,7 @@ export class LoyaltyLedger {
       where: { id: account.id },
       data: { balance: { increment: points }, lifetimeEarned: { increment: points } },
     });
-    const expiresAt =
-      program.mode === 'points' && program.pointsValidityDays !== null
-        ? new Date(Date.now() + program.pointsValidityDays * DAY_MS)
-        : null;
+    const expiresAt = bonusExpiry(program.validityMonths);
     await tx.loyaltyTransaction.create({
       data: {
         accountId: account.id,
@@ -180,6 +181,81 @@ export class LoyaltyLedger {
       },
     });
     return points;
+  }
+
+  async availableForVisit(db: Prisma.TransactionClient, visit: BonusVisit): Promise<number> {
+    if (!visit.customerId) return 0;
+    const account = await db.loyaltyAccount.findFirst({
+      where: {
+        customerId: visit.customerId,
+        program: { organizationId: visit.location.organizationId, enabled: true },
+      },
+      include: { program: true },
+    });
+    if (!account || !account.balance) return 0;
+    const expired = await this.dueBy(db, account.id, account.balance, new Date());
+    const amount = await bonusAllocation(db, visit, account.program, account.balance - expired);
+    return amount.service + amount.products;
+  }
+
+  /** The caller already holds the visit lock. Reprice the quote under the salon account lock. */
+  async payWithBonuses(
+    tx: Prisma.TransactionClient,
+    visit: BonusVisit,
+    requested: number,
+    actorUserId: string,
+  ) {
+    const program = await tx.loyaltyProgram.findUnique({
+      where: { organizationId: visit.location.organizationId },
+    });
+    if (!program?.enabled || !visit.customerId) throw notEnough();
+    const account = await this.lockedAccount(tx, program.id, visit.customerId);
+    const expired = await this.expireDue(tx, account.id);
+    const available = await bonusAllocation(tx, visit, program, account.balance - expired);
+    if (requested > available.service + available.products) throw notEnough();
+    const service = Math.min(requested, available.service);
+    const updated = await tx.loyaltyAccount.update({
+      where: { id: account.id },
+      data: { balance: { decrement: requested } },
+    });
+    await tx.loyaltyTransaction.create({
+      data: {
+        accountId: account.id,
+        appointmentId: visit.id,
+        type: 'redeem',
+        points: -requested,
+        balanceAfter: updated.balance,
+        dedupeKey: `payment:${visit.id}:${uuidV7()}`,
+        actorUserId,
+      },
+    });
+    const payment = { bonusServiceGrosze: service, bonusProductGrosze: requested - service };
+    await tx.appointment.update({ where: { id: visit.id }, data: payment });
+    return payment;
+  }
+
+  async refundBonuses(tx: Prisma.TransactionClient, appointmentId: string, actorUserId: string) {
+    const spend = await tx.loyaltyTransaction.findFirst({
+      where: { appointmentId, type: 'redeem', reversedBy: null },
+    });
+    if (!spend) return;
+    const updated = await tx.loyaltyAccount.update({
+      where: { id: spend.accountId },
+      data: { balance: { increment: -spend.points } },
+    });
+    await tx.loyaltyTransaction.create({
+      data: {
+        accountId: spend.accountId,
+        appointmentId,
+        type: 'reverse',
+        points: -spend.points,
+        balanceAfter: updated.balance,
+        reversesId: spend.id,
+        dedupeKey: `reverse:${spend.id}`,
+        actorUserId,
+      },
+    });
+    await this.expireDue(tx, spend.accountId);
   }
 
   /**
@@ -225,11 +301,7 @@ export class LoyaltyLedger {
   }
 
   /**
-   * Exchanges stamps or points for a reward: the client gets a coupon with a copy of the
-   * reward's terms. Points: the reward's cost is taken. Stamps: the whole current cycle
-   * is taken (the card starts again from zero), the client needs at least the cost.
-   * 409 LOYALTY_NOT_ENOUGH when the balance is too small — checked with the row locked,
-   * so two exchanges at the same moment can never spend the same points twice.
+   * Legacy coupon exchange charges only its quoted cost. The locked account keeps its remaining bonuses.
    */
   async redeem(
     tx: Prisma.TransactionClient,
@@ -239,8 +311,9 @@ export class LoyaltyLedger {
     actorUserId: string | null,
   ): Promise<LoyaltyCoupon> {
     const account = await this.lockedAccount(tx, program.id, customerId);
-    if (account.balance < reward.cost) throw notEnough();
-    const taken = program.mode === 'stamps' ? account.balance : reward.cost;
+    const expired = await this.expireDue(tx, account.id);
+    if (account.balance - expired < reward.cost) throw notEnough();
+    const taken = reward.cost;
     const updated = await tx.loyaltyAccount.update({
       where: { id: account.id },
       data: { balance: { decrement: taken } },
@@ -254,10 +327,7 @@ export class LoyaltyLedger {
         balanceAfter: updated.balance,
         dedupeKey: `redeem:${couponId}`,
         actorUserId,
-        note:
-          taken > reward.cost
-            ? `${reward.name}: the card starts again (${taken} stamps, the reward needs ${reward.cost})`
-            : reward.name,
+        note: reward.name,
       },
     });
     return tx.loyaltyCoupon.create({
@@ -331,7 +401,7 @@ export class LoyaltyLedger {
    */
   async adjust(
     tx: Prisma.TransactionClient,
-    program: Pick<LoyaltyProgram, 'id' | 'mode' | 'pointsValidityDays'>,
+    program: Pick<LoyaltyProgram, 'id' | 'validityMonths'>,
     customerId: string,
     points: number,
     reason: string,
@@ -350,10 +420,7 @@ export class LoyaltyLedger {
         points,
         balanceAfter: updated.balance,
         dedupeKey: `adjust:${uuidV7()}`,
-        expiresAt:
-          points > 0 && program.mode === 'points' && program.pointsValidityDays !== null
-            ? new Date(Date.now() + program.pointsValidityDays * DAY_MS)
-            : null,
+        expiresAt: points > 0 ? bonusExpiry(program.validityMonths) : null,
         actorUserId,
         note: reason,
       },
