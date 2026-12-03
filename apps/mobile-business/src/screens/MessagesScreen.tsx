@@ -318,7 +318,6 @@ export function MessagesScreen(props: {
                       if (invalidText) setFieldError(null);
                       edit({ customText: true, rebookText });
                     }}
-                    maxLength={500}
                     multiline
                     scrollEnabled={false}
                     style={[styles.input, styles.multiline, invalidText && styles.invalid]}
