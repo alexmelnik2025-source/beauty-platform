@@ -1,4 +1,4 @@
-import { locationWithMenu } from '../organizations/location-drinks';
+import { locationWithMenu, type MenuRow } from '../organizations/location-drinks';
 import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { createClientSession, type NewClientSession } from '../client/client-session';
@@ -1072,7 +1072,7 @@ export class PublicBookingService {
 
   toPublic(
     a: Appointment & {
-      location: Location;
+      location: Location & { drinkMenu?: MenuRow[] };
       service: { id: string; name: string };
       staff: { id: string; displayName: string };
     },
@@ -1106,7 +1106,10 @@ export class PublicBookingService {
       changeableUntil: new Date(until).toISOString(),
       canChange: a.status === 'confirmed' && Date.now() < until,
       awaitingApproval: a.status === 'confirmed' && a.approvalRequestedAt !== null,
-      wishes: toWishes(a),
+      wishes: toWishes({
+        ...a,
+        selectedDrink: a.location.drinkMenu?.find((d) => d.id === a.wishDrinkId),
+      }),
       wishQuestions: wishQuestions(a.location),
       canChangeWishes: a.status === 'confirmed' && Date.now() < a.startAt.getTime(),
     };

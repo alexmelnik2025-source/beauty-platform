@@ -322,6 +322,7 @@ describe('location drink menu', () => {
       ).body,
     ).toEqual([]);
     const visit = await book(10, { drinkId: drink.id });
+    expect(visit.appointment.wishes).toMatchObject({ drinkId: drink.id, drinkPhotoUrl: photo.url });
     const card = async () =>
       (
         await ctx
