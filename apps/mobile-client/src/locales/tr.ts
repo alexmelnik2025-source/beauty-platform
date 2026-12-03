@@ -127,7 +127,8 @@ export const tr: Dictionary = {
     salonReply: 'Salonun yanıtı',
   },
   bonuses: {
-    appOnly: 'Damga ve puanlar, uygulamadan rezerve edilen ziyaretler için kazanılır.',
+    appOnly:
+      'Uygulamadan ayırttığınız randevularda bonus kazanırsınız. Bonusları yalnızca kazandığınız salonda harcayabilirsiniz.',
     extraTitle: 'Ziyarette daha fazla',
     extraAt: '{names} ile',
     extraWithin: dayCount('tr', '{days} içinde tekrar gelirseniz', { other: 'gün' }),
@@ -172,7 +173,7 @@ export const tr: Dictionary = {
     type: {
       earn: 'Ziyaret için kazanıldı',
       reverse: 'Geri alındı',
-      redeem: 'Ödülle değiştirildi',
+      redeem: 'Bonus ödemesi',
       adjust: 'Elle değişiklik',
       expire: 'Süresi doldu',
     },

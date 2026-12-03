@@ -1,22 +1,11 @@
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientLoyaltyCard, Locale } from '../api';
-import {
-  earningText,
-  extraBadge,
-  extraText,
-  formatDate,
-  nextText,
-  progress,
-  readyReward,
-  rewardText,
-  signedPoints,
-  tierText,
-} from '../bonus';
+import { bonusMoney, extraBadge, extraText, formatDate, rewardText, tierText } from '../bonus';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors } from '../ui';
 
-/** "My bonuses": a card per salon — stamps or points, rewards, coupons and history. */
+/** "My bonuses": balances, legacy coupons and transactions by salon. */
 export const BonusesView = memo(function BonusesView(props: {
   t: Dictionary;
   locale: Locale;
@@ -28,9 +17,7 @@ export const BonusesView = memo(function BonusesView(props: {
   return (
     <View style={{ gap: 16 }}>
       {items.length === 0 && <Text style={styles.empty}>{t.bonuses.empty}</Text>}
-      {(items.length === 0 || items.some((card) => card.enabled)) && (
-        <Text style={styles.muted}>{t.bonuses.appOnly}</Text>
-      )}
+      <Text style={styles.muted}>{t.bonuses.appOnly}</Text>
       {items.map((card) => (
         <BonusCard
           key={card.organization.id}
@@ -56,10 +43,6 @@ function BonusCard({
   onBook: (slug: string, name: string) => void;
 }) {
   const [showHistory, setShowHistory] = useState(false);
-  const stamps = card.mode === 'stamps';
-  const ready = readyReward(card);
-  const next = nextText(t, card);
-  const bar = progress(t, card);
   const tier = tierText(t, card, locale);
 
   return (
@@ -68,63 +51,18 @@ function BonusCard({
         <Text role="heading" aria-level={2} style={styles.salon}>
           {card.organization.name}
         </Text>
+        <Text style={styles.balance}>{bonusMoney(card.balance, locale)}</Text>
         {!card.enabled ? <Text style={styles.muted}>{t.bonuses.programOff}</Text> : null}
 
         {card.enabled ? (
           <View style={{ gap: 8, marginTop: 4 }}>
-            <Text style={styles.balance}>
-              {fill(stamps ? t.bonuses.balanceStamps : t.bonuses.balancePoints, {
-                count: String(card.balance),
-              })}
-            </Text>
             {tier ? (
               <View>
                 <Text style={styles.text}>{tier.title}</Text>
                 <Text style={styles.muted}>{tier.detail}</Text>
               </View>
             ) : null}
-            {bar?.kind === 'stamps' ? (
-              <View role="list" aria-label={bar.label} style={styles.stamps}>
-                {bar.stamps.map((s, i) => (
-                  <View
-                    key={i}
-                    role="listitem"
-                    style={[styles.stamp, s.reward && styles.stampReward, s.on && styles.stampOn]}
-                  >
-                    <Text style={[styles.stampText, s.on && { color: '#fff' }]}>
-                      {s.reward ? '★' : i + 1}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            ) : bar ? (
-              <View
-                role="progressbar"
-                aria-label={bar.label}
-                aria-valuemin={0}
-                aria-valuemax={bar.max}
-                aria-valuenow={bar.value}
-                style={styles.bar}
-              >
-                <View
-                  style={[
-                    styles.barFill,
-                    { width: `${Math.min(100, (bar.value / bar.max) * 100)}%` as `${number}%` },
-                  ]}
-                />
-              </View>
-            ) : null}
-            {ready ? (
-              <Text role="status" style={styles.ready}>
-                {fill(stamps ? t.bonuses.readyStamps : t.bonuses.readyPoints, {
-                  count: String(card.balance),
-                  reward: ready.name,
-                })}{' '}
-                {t.bonuses.askSalon}
-              </Text>
-            ) : null}
-            {next ? <Text style={styles.text}>{next}</Text> : null}
-            <BonusDetails t={t} card={card} locale={locale} />
+            {card.bonuses.length > 0 && <BonusDetails t={t} card={card} locale={locale} />}
           </View>
         ) : null}
 
@@ -153,7 +91,7 @@ function BonusCard({
                   </View>
                   <View style={{ alignItems: 'flex-end', maxWidth: '40%' }}>
                     <Text style={styles.text}>{t.bonuses.coupon[c.status]}</Text>
-                    {c.status === 'active' && c.expiresAt ? (
+                    {c.expiresAt ? (
                       <Text style={styles.muted}>
                         {fill(t.bonuses.validUntil, { date: formatDate(c.expiresAt, locale) })}
                       </Text>
@@ -190,12 +128,12 @@ function BonusCard({
                             : ''}
                         </Text>
                       </View>
-                      <Text style={styles.strong}>{signedPoints(h.points)}</Text>
+                      <Text style={styles.strong}>{bonusMoney(h.points, locale, true)}</Text>
                     </View>
                   ))}
                 </View>
                 <Text style={styles.muted}>
-                  {fill(t.bonuses.lifetime, { count: String(card.lifetimeEarned) })}
+                  {fill(t.bonuses.lifetime, { count: bonusMoney(card.lifetimeEarned, locale) })}
                 </Text>
               </>
             ) : null}
@@ -236,59 +174,21 @@ function BonusDetails({
         onPress={() => setExpanded((open) => !open)}
       />
       {expanded ? (
-        <View style={{ gap: 8 }}>
-          <Text style={styles.muted}>{earningText(t, card, locale)}</Text>
-
-          {card.bonuses.length ? (
-            <View style={{ gap: 6, marginTop: 6 }}>
-              <Text role="heading" aria-level={3} style={styles.section}>
-                {t.bonuses.extraTitle}
-              </Text>
-              <View role="list" aria-label={`${t.bonuses.extraTitle}: ${card.organization.name}`}>
-                {card.bonuses.map((b, i) => (
-                  <View key={i} role="listitem" style={styles.row}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.strong}>{b.name}</Text>
-                      <Text style={styles.muted}>{extraText(t, b, locale)}</Text>
-                    </View>
-                    <Text style={[styles.chip, styles.chipReady]}>{extraBadge(b)}</Text>
-                  </View>
-                ))}
+        <View style={{ gap: 6, marginTop: 6 }}>
+          <Text role="heading" aria-level={3} style={styles.section}>
+            {t.bonuses.extraTitle}
+          </Text>
+          <View role="list" aria-label={`${t.bonuses.extraTitle}: ${card.organization.name}`}>
+            {card.bonuses.map((b, i) => (
+              <View key={i} role="listitem" style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.strong}>{b.name}</Text>
+                  <Text style={styles.muted}>{extraText(t, b, locale)}</Text>
+                </View>
+                <Text style={[styles.chip, styles.chipReady]}>{extraBadge(b, locale)}</Text>
               </View>
-            </View>
-          ) : null}
-
-          {card.rewards.length ? (
-            <View style={{ gap: 6, marginTop: 6 }}>
-              <Text role="heading" aria-level={3} style={styles.section}>
-                {t.bonuses.rewards}
-              </Text>
-              <View role="list" aria-label={`${t.bonuses.rewards}: ${card.organization.name}`}>
-                {card.rewards.map((r) => (
-                  <View key={r.id} role="listitem" style={styles.row}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.strong}>{r.name}</Text>
-                      <Text style={styles.muted}>
-                        {rewardText(t, r)} ·{' '}
-                        {fill(
-                          card.mode === 'stamps' ? t.bonuses.stampsCount : t.bonuses.pointsCount,
-                          { count: String(r.cost) },
-                        )}
-                        {r.serviceNames.length
-                          ? ` · ${fill(t.bonuses.onlyFor, { services: r.serviceNames.join(', ') })}`
-                          : ''}
-                      </Text>
-                    </View>
-                    <Text style={[styles.chip, r.missing === 0 && styles.chipReady]}>
-                      {r.missing === 0
-                        ? t.bonuses.available
-                        : fill(t.bonuses.left, { count: String(r.missing) })}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
+            ))}
+          </View>
         </View>
       ) : null}
     </View>
@@ -303,29 +203,6 @@ const styles = StyleSheet.create({
   text: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   strong: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  ready: {
-    color: '#1e6b3a',
-    backgroundColor: '#eef7f0',
-    borderRadius: 10,
-    padding: 10,
-    fontSize: 15,
-    lineHeight: 21,
-  },
-  stamps: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  stamp: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 2,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stampReward: { borderColor: colors.accent },
-  stampOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  stampText: { color: colors.muted, fontSize: 14, fontWeight: '700' },
-  bar: { height: 10, borderRadius: 5, backgroundColor: colors.line, overflow: 'hidden' },
-  barFill: { height: 10, backgroundColor: colors.accent },
   row: {
     flexDirection: 'row',
     gap: 10,

@@ -126,7 +126,8 @@ export const en: Dictionary = {
     salonReply: 'Reply from the salon',
   },
   bonuses: {
-    appOnly: 'Stamps and points are earned for visits booked in the app.',
+    appOnly:
+      'Earn bonuses for visits booked in the app. Spend them only at the salon where you earned them.',
     extraTitle: 'More for a visit',
     extraAt: 'with {names}',
     extraWithin: dayCount('en', 'when you come back within {days}', { one: 'day', other: 'days' }),
@@ -170,7 +171,7 @@ export const en: Dictionary = {
     type: {
       earn: 'Earned for a visit',
       reverse: 'Taken back',
-      redeem: 'Exchanged for a reward',
+      redeem: 'Bonus payment',
       adjust: 'Manual change',
       expire: 'Expired',
     },

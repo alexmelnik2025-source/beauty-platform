@@ -127,7 +127,8 @@ export const sq: Dictionary = {
     salonReply: 'Përgjigjja e sallonit',
   },
   bonuses: {
-    appOnly: 'Vulat dhe pikët fitohen për vizitat e rezervuara në aplikacion.',
+    appOnly:
+      'Fitoni bonuse për vizitat e rezervuara në aplikacion. Mund t’i shpenzoni vetëm në sallonin ku i keni fituar.',
     extraTitle: 'Më shumë për vizitën',
     extraAt: 'te {names}',
     extraWithin: dayCount('sq', 'nëse ktheheni brenda {days}', { other: 'ditësh', one: 'dite' }),
@@ -172,7 +173,7 @@ export const sq: Dictionary = {
     type: {
       earn: 'Fituar për një vizitë',
       reverse: 'Kthyer mbrapsht',
-      redeem: 'Shkëmbyer me shpërblim',
+      redeem: 'Pagesë me bonuse',
       adjust: 'Ndryshim manual',
       expire: 'Skaduar',
     },

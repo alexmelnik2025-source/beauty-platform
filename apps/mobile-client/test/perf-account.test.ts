@@ -47,7 +47,8 @@ it('renders every balance without formatting collapsed bonus rules', () => {
       createElement(BonusesView, { t: DICTIONARIES.en, locale: 'en', items, onBook: () => {} }),
     );
     expect(markup.match(/role="region"/g)).toHaveLength(items.length);
-    expect(markup).toContain(DICTIONARIES.en.bonuses.balancePoints.replace('{count}', '11'));
+    expect(markup).toContain(bonus.bonusMoney(11, 'en'));
+    expect(markup).not.toContain('Points:');
     expect(formatRule).not.toHaveBeenCalled();
   } finally {
     formatRule.mockRestore();

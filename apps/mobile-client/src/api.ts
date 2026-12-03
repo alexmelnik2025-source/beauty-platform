@@ -487,10 +487,7 @@ export class ClientApi {
     );
   }
 
-  /**
-   * "My bonuses": stamps or points in every salon where the client has a loyalty card, the
-   * rewards, coupons to show at the salon and the history (never the salon's notes).
-   */
+  /** PLN balances, coupons and transaction history by salon. */
   loyalty(): Promise<ClientLoyalty> {
     return this.authed<ClientLoyalty>('GET', '/v1/client/loyalty');
   }
