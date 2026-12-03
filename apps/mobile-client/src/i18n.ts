@@ -1,4 +1,5 @@
 import type { Locale } from './api';
+import type { DayCount } from './locales/dayCount';
 import { en } from './locales/en';
 import { pl, type Dictionary } from './locales/pl';
 import { ru } from './locales/ru';
@@ -31,9 +32,26 @@ export function pickLocale(tag: string | undefined): Locale {
   return 'pl';
 }
 
+function dayTemplate(message: DayCount, days: string | undefined): string {
+  const count = Number(days);
+  if (count === 1) return message.one;
+  // Day limits are whole numbers. In Ukrainian and Russian, 21, 22 and 25
+  // follow 1, 2 and 5, while 11–14 always take the plural.
+  if (message.locale === 'uk' || message.locale === 'ru') {
+    const lastTwo = count % 100;
+    const last = count % 10;
+    if (lastTwo < 11 || lastTwo > 14) {
+      if (last === 1) return message.one;
+      if (last >= 2 && last <= 4) return message.few;
+    }
+  }
+  return message.other;
+}
+
 /** "Wysłaliśmy kod na {email}." → fills in {email}. */
-export function fill(text: string, values: Record<string, string>): string {
-  return text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+export function fill(text: string | DayCount, values: Record<string, string>): string {
+  const template = typeof text === 'string' ? text : dayTemplate(text, values.days);
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 }
 
 export type { Dictionary };
