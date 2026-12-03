@@ -218,10 +218,13 @@ function OtherPayments({ view, t, locale }: PartProps) {
   const line = otherPaymentsLine(view, t, (hundredths) =>
     formatPrice(hundredths, view.currency, locale),
   );
-  if (!line) return null;
+  const bonuses = view.bonusesGrosze
+    ? `${t.visit.paymentMethods.bonusy} ${formatPrice(view.bonusesGrosze, view.currency, locale)}`
+    : null;
+  if (!line && !bonuses) return null;
   return (
     <Text style={styles.muted} testID="till-other">
-      {line}
+      {[line, bonuses].filter(Boolean).join(' · ')}
     </Text>
   );
 }

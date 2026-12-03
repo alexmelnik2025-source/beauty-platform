@@ -48,18 +48,18 @@ const coupon = (id: string, over: Partial<Coupon> = {}): Coupon => ({
 });
 
 describe('a manual change of the balance', () => {
-  it('takes signed whole numbers and a reason of at least 3 characters', () => {
+  it('takes signed amounts and a reason of at least 3 characters', () => {
     expect(parseAdjustment(' +5 ', ' Prezent ')).toEqual({
       ok: true,
       points: 5,
       reason: 'Prezent',
     });
-    expect(parseAdjustment('-2', 'Błąd')).toEqual({ ok: true, points: -2, reason: 'Błąd' });
+    expect(parseAdjustment('-2,25', 'Błąd')).toEqual({ ok: true, points: -2.25, reason: 'Błąd' });
     expect(parseAdjustment('−3', 'Błąd')).toEqual({ ok: true, points: -3, reason: 'Błąd' });
   });
 
-  it('points out zero, fractions, words and too big numbers', () => {
-    for (const bad of ['', '0', '1.5', 'pięć', '100001', '-100001', '--1']) {
+  it('points out zero, excess decimal places, words and too big numbers', () => {
+    for (const bad of ['', '0', '1.555', 'pięć', '100001', '-100001', '--1']) {
       expect(parseAdjustment(bad, 'Powód')).toEqual({ ok: false, problem: 'points' });
     }
   });
@@ -209,7 +209,7 @@ describe('the API calls', () => {
     );
     await api.restore();
     await api.redeemLoyaltyReward('o1', 'c1', 'r1');
-    await api.adjustLoyaltyBalance('o1', 'c1', -2, 'Pomyłka');
+    await api.adjustLoyaltyBalance('o1', 'c1', -2.25, 'Pomyłka');
     await api.cancelLoyaltyCoupon('o1', 'k1', 3);
     expect(calls.slice(1)).toEqual([
       {
@@ -218,7 +218,7 @@ describe('the API calls', () => {
       },
       {
         key: 'POST /v1/organizations/o1/loyalty/accounts/c1/adjustments',
-        body: { points: -2, reason: 'Pomyłka' },
+        body: { points: -2.25, reason: 'Pomyłka' },
       },
       { key: 'POST /v1/organizations/o1/loyalty/coupons/k1/cancel', body: { version: 3 } },
     ]);

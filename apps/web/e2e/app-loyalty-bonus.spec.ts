@@ -54,7 +54,7 @@ async function verifiedUser(api: APIRequestContext, email: string, name: string)
   return { Authorization: `Bearer ${login.accessToken}` };
 }
 
-test('business app: the owner adds an extra stamps rule', async ({ browser, request }) => {
+test('business app: the owner adds an extra bonus rule', async ({ browser, request }) => {
   const owner = await verifiedUser(request, OWNER, 'Aleksander Owner');
   const org = await json<{ id: string }>(
     await request.post('/v1/organizations', { headers: owner, data: { name: 'GESTALT' } }),
@@ -97,14 +97,15 @@ test('business app: the owner adds an extra stamps rule', async ({ browser, requ
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
-    await expect(phone.getByText(/^Brak zasad — każda wizyta/)).toBeVisible();
+    await phone.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
+    await expect(phone.getByText(/^Brak dodatkowych zasad/)).toBeVisible();
     await phone.getByRole('button', { name: 'Zmień zasady dodatkowe' }).click();
     await phone.getByRole('button', { name: '+ Dodaj zasadę' }).click();
     await phone.getByLabel('Nazwa zasady 1').fill('Spokojne dni');
     await phone.getByLabel('Mnożnik × (zasada 1)').fill('1');
     await phone.getByRole('button', { name: 'Zapisz zasady dodatkowe' }).click();
     await expect(phone.getByLabel('Mnożnik × (zasada 1)')).toHaveAttribute('aria-invalid', 'true');
-    await expect(phone.getByText(/^! Zasada 1: musi coś dawać/)).toBeVisible();
+    await expect(phone.getByText(/Ustaw mnożnik powyżej 1/)).toBeVisible();
     await phone.getByLabel('Mnożnik × (zasada 1)').fill('2');
     await phone.getByRole('button', { name: 'pon.', exact: true }).click();
     await phone.getByRole('button', { name: 'wt.', exact: true }).click();

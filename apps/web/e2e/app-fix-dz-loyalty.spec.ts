@@ -52,8 +52,10 @@ for (const section of sections) {
     await reply(page, loyalty + '/transactions?*', []);
 
     let catalogReads = 0;
-    await page.route(loyalty + '/rewards', (route) =>
-      ++catalogReads === 1 ? route.abort('internetdisconnected') : route.fulfill({ json: [] }),
+    await page.route(location + '/products', (route) =>
+      ++catalogReads === 1
+        ? route.abort('internetdisconnected')
+        : route.fulfill({ json: { products: [] } }),
     );
     let sectionReads = 0;
     for (const current of sections) {
@@ -80,6 +82,7 @@ for (const section of sections) {
       element.click();
     });
     await expect(page.getByText(l.on, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: l.moreSettings + ' ▸' }).click();
     await expect(alert).toHaveText(pl.error.network);
     await expect(page.getByText(section.empty, { exact: true })).toHaveCount(0);
     await refresh.click();

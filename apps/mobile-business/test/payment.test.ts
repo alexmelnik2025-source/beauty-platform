@@ -13,6 +13,13 @@ describe('payment method (task 227)', () => {
   it('a method goes only with a payment; null clears it on a paid visit', () => {
     expect(paymentBody(3, true, 'blik')).toEqual({ version: 3, paid: true, method: 'blik' });
     expect(paymentBody(3, true, null)).toEqual({ version: 3, paid: true, method: null });
+    expect(paymentBody(3, true, 'card', 2350)).toEqual({
+      version: 3,
+      paid: true,
+      method: 'card',
+      bonusGrosze: 2350,
+    });
+    expect(paymentBody(4, false, 'card', 2350)).toEqual({ version: 4, paid: false });
     expect(paymentBody(3, true)).toEqual({ version: 3, paid: true });
     expect(paymentBody(3, false, 'cash')).toEqual({ version: 3, paid: false });
   });

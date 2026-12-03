@@ -54,7 +54,7 @@ async function verifiedUser(api: APIRequestContext, email: string, name: string)
   return { Authorization: `Bearer ${login.accessToken}` };
 }
 
-test('business app: the owner sets stamps per service', async ({ browser, request }) => {
+test('business app: the owner sets cashback per service', async ({ browser, request }) => {
   const owner = await verifiedUser(request, OWNER, 'Aleksander Owner');
   const org = await json<{ id: string }>(
     await request.post('/v1/organizations', { headers: owner, data: { name: 'GESTALT' } }),
@@ -105,20 +105,21 @@ test('business app: the owner sets stamps per service', async ({ browser, reques
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
+    await phone.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
     await expect(phone.getByText('Wszystkie usługi według zasady ogólnej.')).toBeVisible();
-    await phone.getByRole('button', { name: 'Zmień pieczątki i punkty za usługi' }).click();
-    await phone.getByLabel('Broda: pieczątki (puste — zasada ogólna)').fill('2,5');
-    await phone.getByLabel('Strzyżenie: pieczątki (puste — zasada ogólna)').fill('0');
+    await phone.getByRole('button', { name: 'Bonus za usługę (%)' }).click();
+    await phone.getByLabel('Broda: % (puste — zasada ogólna)').fill('2,5');
+    await phone.getByLabel('Strzyżenie: % (puste — zasada ogólna)').fill('0');
     await phone.getByRole('button', { name: 'Zapisz za usługi' }).click();
     await expect(
-      phone.getByText('Broda: wpisz liczbę od 0 do 100 000 albo zostaw puste.'),
+      phone.getByText('Broda: wpisz liczbę od 0 do 50 albo zostaw puste.'),
     ).toBeVisible();
-    await phone.getByLabel('Broda: pieczątki (puste — zasada ogólna)').fill('2');
+    await phone.getByLabel('Broda: % (puste — zasada ogólna)').fill('2');
     await shot(phone, '347-business-app-loyalty-earn-rules');
     await phone.getByRole('button', { name: 'Zapisz za usługi' }).click();
-    await expect(phone.getByText('Pieczątki i punkty za usługi zapisane.')).toBeVisible();
-    await expect(phone.getByText('Strzyżenie · 0 pieczątki')).toBeVisible();
-    await expect(phone.getByText('Broda · 2 pieczątki')).toBeVisible();
+    await expect(phone.getByText('Zasady programu zapisane.')).toBeVisible();
+    await expect(phone.getByText('Strzyżenie · 0 %')).toBeVisible();
+    await expect(phone.getByText('Broda · 2 %')).toBeVisible();
     await expect(phone.getByText('Mycie głowy ·', { exact: false })).toHaveCount(0);
     await context.close();
   } finally {
