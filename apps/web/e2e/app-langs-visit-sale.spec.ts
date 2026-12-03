@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS } from '../../mobile-business/src/payment';
 import {
   expect,
   test,
@@ -211,8 +212,13 @@ for (const [locale, t] of [
         await expectFits(sales);
 
         const group = page.getByRole('radiogroup', { name: t.visit.paymentMethod, exact: true });
-        for (const name of Object.values(t.visit.paymentMethods)) {
-          await expect(group.getByRole('radio', { name, exact: true })).not.toBeChecked();
+        await expect(
+          group.getByRole('radio', { name: t.visit.paymentMethods.bonusy, exact: true }),
+        ).toHaveCount(0);
+        for (const method of PAYMENT_METHODS) {
+          await expect(
+            group.getByRole('radio', { name: t.visit.paymentMethods[method], exact: true }),
+          ).not.toBeChecked();
         }
         const transfer = group.getByRole('radio', { name: t.visit.paymentMethods.transfer });
         await transfer.click();
