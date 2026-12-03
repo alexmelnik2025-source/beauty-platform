@@ -32,7 +32,7 @@ const POINTS = {
   pointsPerUnit: 10,
   spendUnitGrosze: 10_000,
   minSpendGrosze: 0,
-  pointsValidityDays: 30,
+  validityMonths: 1,
   maxDiscountPercent: 100,
   allowStacking: false,
   marketplaceEnabled: false,
@@ -140,10 +140,10 @@ describe('points past their date', () => {
     await add(jan, 30);
     await spend(jan, 40);
 
-    expect(await expiry.run(inDays(29))).toMatchObject({ accounts: 0, points: 0 });
-    expect(await expiry.run(inDays(31))).toMatchObject({ accounts: 1, points: 40 });
+    expect(await expiry.run(inDays(27))).toMatchObject({ accounts: 0, points: 0 });
+    expect(await expiry.run(inDays(32))).toMatchObject({ accounts: 1, points: 4000 });
     // Running again (or on another server) takes nothing more.
-    expect(await expiry.run(inDays(31))).toMatchObject({ accounts: 0, points: 0 });
+    expect(await expiry.run(inDays(32))).toMatchObject({ accounts: 0, points: 0 });
 
     const acc = await account(jan);
     expect(acc.balance).toBe(0);
@@ -153,13 +153,13 @@ describe('points past their date', () => {
   it('the earliest points go first; later ones wait for their own date', async () => {
     const jan = await client();
     await add(jan, 50); // expires in 30 days
-    await saveProgram({ pointsValidityDays: 60 });
+    await saveProgram({ validityMonths: 2 });
     await add(jan, 30); // expires in 60 days
     await spend(jan, 20); // taken from the 50 that expire first
 
-    expect(await expiry.run(inDays(31))).toMatchObject({ accounts: 1, points: 30 });
+    expect(await expiry.run(inDays(32))).toMatchObject({ accounts: 1, points: 3000 });
     expect((await account(jan)).balance).toBe(30);
-    expect(await expiry.run(inDays(61))).toMatchObject({ accounts: 1, points: 30 });
+    expect(await expiry.run(inDays(63))).toMatchObject({ accounts: 1, points: 3000 });
     expect((await account(jan)).balance).toBe(0);
   });
 
@@ -173,16 +173,16 @@ describe('points past their date', () => {
       .set(owner.auth)
       .send({ version: 1 })
       .expect(200);
-    expect(await expiry.run(inDays(31))).toMatchObject({ accounts: 1, points: 50 });
+    expect(await expiry.run(inDays(32))).toMatchObject({ accounts: 1, points: 5000 });
   });
 
   it('points without a date and other clients are left alone', async () => {
     const jan = await client();
     const ewa = await client('ewa@example.com');
     await add(jan, 20);
-    await saveProgram({ pointsValidityDays: null });
+    await saveProgram({ validityMonths: null });
     await add(ewa, 20);
-    expect(await expiry.run(inDays(400))).toMatchObject({ accounts: 1, points: 20 });
+    expect(await expiry.run(inDays(400))).toMatchObject({ accounts: 1, points: 2000 });
     expect((await account(jan)).balance).toBe(0);
     expect((await account(ewa)).balance).toBe(20);
   });
@@ -190,7 +190,7 @@ describe('points past their date', () => {
   it('the client sees the expiry in "Moje bonusy" history', async () => {
     const jan = await client();
     await add(jan, 20);
-    await expiry.run(inDays(31));
+    await expiry.run(inDays(32));
     await ctx.http().post('/v1/client/auth/code').send({ email: 'jan@example.com' }).expect(202);
     const code = ctx.mail.lastTo('jan@example.com')!.text.match(/\b(\d{6})\b/)![1];
     const session = await ctx
@@ -211,25 +211,25 @@ describe('points past their date', () => {
     const jan = await client();
     await add(jan, 50);
     await spend(jan, 20);
-    expect((await expiry.run(inDays(20))).warned).toBe(0);
-    expect((await expiry.run(inDays(24))).warned).toBe(1);
+    expect((await expiry.run(inDays(19))).warned).toBe(0);
+    expect((await expiry.run(inDays(25))).warned).toBe(1);
     // Once for each date, however often the job runs.
-    expect((await expiry.run(inDays(25))).warned).toBe(0);
+    expect((await expiry.run(inDays(26))).warned).toBe(0);
     await ctx.app.get(OutboxService).drain();
     const mail = ctx.mail.lastTo('jan@example.com');
-    expect(mail?.subject).toBe('Twoje punkty wkrótce wygasną');
-    expect(mail?.text).toContain('W Barber Centrum masz punkty, które wygasną');
-    expect(mail?.text).toContain(': 30 pkt.');
+    expect(mail?.subject).toBe('Twoje bonusy wkrótce wygasną');
+    expect(mail?.text).toContain('W Barber Centrum masz');
+    expect(mail?.text).toMatch(/30(?:,00)?\s*zł bonusów/);
   });
 
   it('no email when the program is off or the points were spent', async () => {
     const jan = await client();
     await add(jan, 20);
     await spend(jan, 20);
-    expect((await expiry.run(inDays(24))).warned).toBe(0);
+    expect((await expiry.run(inDays(25))).warned).toBe(0);
     const ewa = await client('ewa@example.com');
     await add(ewa, 20);
     await saveProgram({ enabled: false });
-    expect((await expiry.run(inDays(24))).warned).toBe(0);
+    expect((await expiry.run(inDays(25))).warned).toBe(0);
   });
 });

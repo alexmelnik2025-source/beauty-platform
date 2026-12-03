@@ -179,6 +179,28 @@ describe('"How was it?" email', () => {
     await review(token, { rating: 5 });
   });
 
+  it('includes the earned amount and the salon balance in the existing post-visit email', async () => {
+    await switchOn(2);
+    const visit = await book(10);
+    await endedHoursAgo(visit.id, 4);
+    const current = await ctx.prisma.appointment.update({
+      where: { id: visit.id },
+      data: { bookedInApp: true },
+    });
+    await ctx.prisma.loyaltyProgram.create({ data: { organizationId: orgId, enabled: true } });
+    await ctx
+      .http()
+      .post(`${base}/appointments/${visit.id}/payment`)
+      .set(owner.auth)
+      .send({ version: current.version, paid: true })
+      .expect(200);
+    expect(await requests.run()).toBe(1);
+    await drain();
+    expect(ctx.mail.lastTo(ANNA.email)?.text).toMatch(
+      /Dostałeś 4,00\s*zł bonusów w Barber Centrum \(razem: 4,00\s*zł\)/,
+    );
+  });
+
   it('a past visit still "confirmed" counts; not without consent, email, after a no-show or long ago', async () => {
     await switchOn(2);
     const confirmed = await book(10, kasiaId, client('jan@example.com'));

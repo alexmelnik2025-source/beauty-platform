@@ -11,6 +11,7 @@ import type {
 } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { cashbackDefaults } from './salon-bonuses';
 import { LoyaltyLedger } from './loyalty-ledger';
 import type {
   LoyaltyAccountResponse,
@@ -38,6 +39,7 @@ import type {
 
 /** What a salon gets before it saves its program: switched off, nothing is earned. */
 const DEFAULTS = {
+  ...cashbackDefaults,
   enabled: false,
   mode: 'stamps',
   stampsPerVisit: 1,
@@ -110,8 +112,26 @@ export class LoyaltyService {
         where: { organizationId: m.organizationId },
       });
       if ((current?.version ?? 0) !== version) throw programConflict();
-      if (current && current.mode !== settings.mode) {
+      if (current && settings.mode && current.mode !== settings.mode) {
         await this.assertNoBalances(tx, current.id);
+      }
+      if (settings.spendServiceIds?.length) {
+        const found = await tx.service.count({
+          where: {
+            id: { in: settings.spendServiceIds },
+            location: { organizationId: m.organizationId },
+          },
+        });
+        if (found !== settings.spendServiceIds.length) throw notFound('Service');
+      }
+      if (settings.spendProductIds?.length) {
+        const found = await tx.product.count({
+          where: {
+            id: { in: settings.spendProductIds },
+            location: { organizationId: m.organizationId },
+          },
+        });
+        if (found !== settings.spendProductIds.length) throw notFound('Product');
       }
       if (current) {
         const result = await tx.loyaltyProgram.updateMany({
@@ -217,8 +237,8 @@ export class LoyaltyService {
     return {
       customer,
       mode: program?.mode ?? DEFAULTS.mode,
-      balance: account?.balance ?? 0,
-      lifetimeEarned: account?.lifetimeEarned ?? 0,
+      balance: (account?.balance ?? 0) / 100,
+      lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
       transactions: (account?.transactions ?? []).map(toTransactionResponse),
       coupons: (account?.coupons ?? []).map(toCouponResponse),
       // Task 613: no tier while the program is off — the card said "Gold 10 %" although the tier
@@ -386,7 +406,7 @@ export class LoyaltyService {
         update: {},
       });
       const created = await tx.loyaltyReward.create({
-        data: { programId: program.id, ...input },
+        data: { programId: program.id, ...input, cost: input.cost * 100 },
       });
       await this.auditReward(tx, m, userId, 'loyalty.reward.created', created.id, input);
       return created;
@@ -406,7 +426,7 @@ export class LoyaltyService {
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.loyaltyReward.updateMany({
         where: { id: rewardId, version },
-        data: { ...fields, version: { increment: 1 } },
+        data: { ...fields, cost: fields.cost * 100, version: { increment: 1 } },
       });
       if (result.count !== 1) throw versionConflict('reward');
       await this.auditReward(tx, m, userId, 'loyalty.reward.updated', rewardId, fields);
@@ -516,7 +536,14 @@ export class LoyaltyService {
         create: { organizationId: m.organizationId },
         update: {},
       });
-      await this.ledger.adjust(tx, program, customerId, input.points, input.reason, userId);
+      await this.ledger.adjust(
+        tx,
+        program,
+        customerId,
+        Math.round(input.points * 100),
+        input.reason,
+        userId,
+      );
       await this.audit.record(
         {
           organizationId: m.organizationId,
@@ -635,6 +662,14 @@ export class LoyaltyService {
       : [];
     const settings = program ?? DEFAULTS;
     return {
+      cashbackPercent: settings.cashbackPercent,
+      validityMonths: settings.validityMonths,
+      spendPercent: settings.spendPercent,
+      minimumBalanceGrosze: settings.minimumBalanceGrosze,
+      spendServices: settings.spendServices,
+      spendProducts: settings.spendProducts,
+      spendServiceIds: settings.spendServiceIds,
+      spendProductIds: settings.spendProductIds,
       enabled: settings.enabled,
       mode: settings.mode,
       stampsPerVisit: settings.stampsPerVisit,
@@ -661,8 +696,8 @@ function toTransactionResponse(t: TransactionWithCustomer): LoyaltyTransactionRe
     id: t.id,
     customer: t.account.customer,
     type: t.type,
-    points: t.points,
-    balanceAfter: t.balanceAfter,
+    points: t.points / 100,
+    balanceAfter: t.balanceAfter / 100,
     appointmentId: t.appointmentId,
     reversesId: t.reversesId,
     expiresAt: t.expiresAt?.toISOString() ?? null,
@@ -679,7 +714,7 @@ function toRewardResponse(r: LoyaltyReward): LoyaltyRewardResponse {
     kind: r.kind,
     discountPercent: r.discountPercent,
     freeServiceId: r.freeServiceId,
-    cost: r.cost,
+    cost: r.cost / 100,
     serviceIds: r.serviceIds,
     couponValidityDays: r.couponValidityDays,
     sortOrder: r.sortOrder,
@@ -699,7 +734,7 @@ function toCouponResponse(c: LoyaltyCoupon): LoyaltyCouponResponse {
     discountPercent: c.discountPercent,
     freeServiceId: c.freeServiceId,
     serviceIds: c.serviceIds,
-    cost: c.cost,
+    cost: c.cost / 100,
     status: expired ? 'expired' : c.status,
     expiresAt: c.expiresAt?.toISOString() ?? null,
     usedAt: c.usedAt?.toISOString() ?? null,

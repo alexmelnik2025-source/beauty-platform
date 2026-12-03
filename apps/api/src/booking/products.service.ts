@@ -691,9 +691,30 @@ export class ProductsService {
   ): Promise<VisitProductSalesResponse> {
     await this.appointments.changeable(m, userId, locationId, appointmentId);
     await this.prisma.$transaction(async (tx) => {
+      const [visit] = await tx.$queryRaw<{ bonus_product_grosze: number; paid_at: Date | null }[]>`
+        SELECT bonus_product_grosze, paid_at FROM appointment WHERE id = ${appointmentId}::uuid FOR UPDATE`;
+      if (visit?.bonus_product_grosze)
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VISIT_ALREADY_PAID',
+          'Refund the bonus payment before removing products',
+        );
       const sale = await tx.productSale.findFirst({
         where: { id: saleId, appointmentId, locationId },
       });
+      if (
+        sale &&
+        visit?.paid_at &&
+        sale.createdAt <= visit.paid_at &&
+        (await tx.loyaltyTransaction.count({
+          where: { appointmentId, type: 'earn', reversedBy: null },
+        }))
+      )
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VISIT_ALREADY_PAID',
+          'Refund the payment before removing products that earned cashback',
+        );
       const result = await tx.productSale.deleteMany({
         where: { id: saleId, appointmentId, locationId },
       });

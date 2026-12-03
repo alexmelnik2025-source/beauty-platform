@@ -166,12 +166,13 @@ export class ClientExportService {
         };
       }),
       loyalty: c.loyaltyAccounts.map((account) => ({
-        balance: account.balance,
-        lifetimeEarned: account.lifetimeEarned,
+        // Bonuses are kept in grosze; the export shows złoty like the other client endpoints.
+        balance: account.balance / 100,
+        lifetimeEarned: account.lifetimeEarned / 100,
         history: account.transactions.map((t) => ({
           type: t.type,
-          points: t.points,
-          balanceAfter: t.balanceAfter,
+          points: t.points / 100,
+          balanceAfter: t.balanceAfter / 100,
           expiresAt: t.expiresAt?.toISOString() ?? null,
           at: t.createdAt.toISOString(),
         })),

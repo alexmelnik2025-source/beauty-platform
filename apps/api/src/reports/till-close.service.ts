@@ -44,6 +44,8 @@ export async function otherPaymentsOfDay(
         paymentMethod: true,
         priceGrosze: true,
         discountGrosze: true,
+        bonusServiceGrosze: true,
+        bonusProductGrosze: true,
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
@@ -65,10 +67,13 @@ export async function otherPaymentsOfDay(
     const servicesGrosze = own.reduce((sum, a) => {
       const price = Math.max(0, a.priceGrosze - a.discountGrosze);
       const byVoucher = a.voucherUses.reduce((s, u) => s + u.amountGrosze, 0);
-      return sum + Math.max(0, price - byVoucher);
+      return sum + Math.max(0, price - byVoucher - a.bonusServiceGrosze);
     }, 0);
     // Task 615: products sold at those visits are paid with the visit, the same way.
-    const productsGrosze = own.reduce((sum, a) => sum + salesGrosze(a.productSales), 0);
+    const productsGrosze = own.reduce(
+      (sum, a) => sum + salesGrosze(a.productSales) - a.bonusProductGrosze,
+      0,
+    );
     const visitsGrosze = servicesGrosze + productsGrosze;
     const sold = vouchers.find((v) => v.paymentMethod === method);
     const vouchersGrosze = sold?._sum.amountGrosze ?? 0;
@@ -262,7 +267,7 @@ export class TillCloseService {
   }
 
   private async view(location: Location, date: string): Promise<TillCloseResponse> {
-    const [cash, row, unclosedDay] = await Promise.all([
+    const [cash, row, unclosedDay, bonuses] = await Promise.all([
       this.cash(location, date),
       this.prisma.tillClose.findUnique({
         where: {
@@ -270,6 +275,18 @@ export class TillCloseService {
         },
       }),
       this.unclosedDay(location, date),
+      this.prisma.appointment.aggregate({
+        where: {
+          locationId: location.id,
+          status: 'completed',
+          paidAt: { not: null },
+          startAt: {
+            gte: new Date(zonedToInstant(date, 0, location.timezone)),
+            lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
+          },
+        },
+        _sum: { bonusServiceGrosze: true, bonusProductGrosze: true },
+      }),
     ]);
     return {
       date,
@@ -279,6 +296,8 @@ export class TillCloseService {
       visitsVoucherGrosze: cash.visitsVouchers,
       visitsProductsGrosze: cash.products,
       vouchersCashGrosze: cash.vouchers,
+      bonusesGrosze:
+        (bonuses._sum.bonusServiceGrosze ?? 0) + (bonuses._sum.bonusProductGrosze ?? 0),
       otherPayments: await otherPaymentsOfDay(this.prisma, location, date),
       cashInGrosze: cash.cashIn,
       cashOutGrosze: cash.cashOut,
@@ -419,6 +438,8 @@ export class TillCloseService {
       select: {
         priceGrosze: true,
         discountGrosze: true,
+        bonusServiceGrosze: true,
+        bonusProductGrosze: true,
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
@@ -432,8 +453,8 @@ export class TillCloseService {
         price,
         a.voucherUses.reduce((sum, u) => sum + u.amountGrosze, 0),
       );
-      const sold = salesGrosze(a.productSales);
-      cash += price - byVoucher + sold;
+      const sold = salesGrosze(a.productSales) - a.bonusProductGrosze;
+      cash += price - byVoucher - a.bonusServiceGrosze + sold;
       vouchers += byVoucher;
       products += sold;
     }

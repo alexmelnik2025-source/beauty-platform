@@ -6191,6 +6191,11 @@
                   "paid": {
                     "type": "boolean"
                   },
+                  "bonusGrosze": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
                   "method": {
                     "anyOf": [
                       {
@@ -9221,6 +9226,57 @@
                   "enabled": {
                     "type": "boolean"
                   },
+                  "cashbackPercent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 50
+                  },
+                  "validityMonths": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "spendPercent": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "minimumBalanceGrosze": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "spendServices": {
+                    "type": "boolean"
+                  },
+                  "spendProducts": {
+                    "type": "boolean"
+                  },
+                  "spendServiceIds": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "spendProductIds": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
                   "mode": {
                     "type": "string",
                     "enum": [
@@ -9274,16 +9330,7 @@
                 },
                 "required": [
                   "version",
-                  "enabled",
-                  "mode",
-                  "stampsPerVisit",
-                  "pointsPerUnit",
-                  "spendUnitGrosze",
-                  "minSpendGrosze",
-                  "pointsValidityDays",
-                  "maxDiscountPercent",
-                  "allowStacking",
-                  "marketplaceEnabled"
+                  "enabled"
                 ]
               }
             }
@@ -9444,7 +9491,7 @@
             "bearer": []
           }
         ],
-        "summary": "Extra stamps or points at chosen specialists and/or weekdays",
+        "summary": "Additional cashback at chosen specialists and/or weekdays",
         "tags": [
           "loyalty"
         ]
@@ -9587,7 +9634,7 @@
                         "points": {
                           "type": "integer",
                           "minimum": 0,
-                          "maximum": 100000
+                          "maximum": 50
                         }
                       },
                       "required": [
@@ -9621,7 +9668,7 @@
             "bearer": []
           }
         ],
-        "summary": "Stamps or points per service of one location (replaces that location’s list)",
+        "summary": "Cashback percentage per service of one location (replaces that location’s list)",
         "tags": [
           "loyalty"
         ]
@@ -10094,9 +10141,10 @@
                 "type": "object",
                 "properties": {
                   "points": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": -100000,
-                    "maximum": 100000
+                    "maximum": 100000,
+                    "multipleOf": 0.01
                   },
                   "reason": {
                     "type": "string",
@@ -17407,6 +17455,12 @@
           "createdAt": {
             "type": "string"
           },
+          "availableBonusGrosze": {
+            "description": "Amount this visit can pay now from the client’s balance in this salon, in PLN grosze",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "history": {
             "type": "array",
             "items": {
@@ -20579,15 +20633,11 @@
                     "type": "object",
                     "properties": {
                       "balance": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991,
-                        "description": "Stamps of the current cycle or points"
+                        "type": "number",
+                        "description": "Bonus balance in złoty"
                       },
                       "lifetimeEarned": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
+                        "type": "number"
                       },
                       "history": {
                         "type": "array",
@@ -20605,14 +20655,10 @@
                               ]
                             },
                             "points": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                              "type": "number"
                             },
                             "balanceAfter": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                              "type": "number"
                             },
                             "expiresAt": {
                               "nullable": true,
@@ -20943,19 +20989,26 @@
                   ]
                 },
                 "balance": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991,
-                  "description": "Stamps of the current cycle or points"
+                  "type": "number",
+                  "description": "Salon bonus balance in PLN"
                 },
                 "lifetimeEarned": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "type": "number"
                 },
                 "earning": {
                   "type": "object",
                   "properties": {
+                    "cashbackPercent": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "validityMonths": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "stampsPerVisit": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -21001,9 +21054,7 @@
                       "type": "string"
                     },
                     "missing": {
-                      "type": "integer",
-                      "minimum": -9007199254740991,
-                      "maximum": 9007199254740991,
+                      "type": "number",
                       "description": "Stamps or points still to collect"
                     },
                     "visits": {
@@ -21064,9 +21115,7 @@
                         "description": "Stamps or points"
                       },
                       "missing": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991,
+                        "type": "number",
                         "description": "Still to collect; 0 = can be taken now"
                       },
                       "couponValidityDays": {
@@ -21186,15 +21235,11 @@
                         ]
                       },
                       "points": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991,
-                        "description": "Signed: + earned, − taken back or spent"
+                        "type": "number",
+                        "description": "Signed PLN: + earned, − taken back or spent"
                       },
                       "balanceAfter": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
+                        "type": "number"
                       },
                       "serviceName": {
                         "nullable": true,
@@ -24358,15 +24403,11 @@
             ]
           },
           "balance": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Stamps of the current cycle or points"
+            "type": "number",
+            "description": "Salon bonus balance in PLN"
           },
           "lifetimeEarned": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "type": "number"
           },
           "transactions": {
             "type": "array",
@@ -24403,15 +24444,11 @@
                   ]
                 },
                 "points": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991,
-                  "description": "Signed: + earned, − taken back or spent"
+                  "type": "number",
+                  "description": "Signed salon bonuses in PLN, including fractional bonuses"
                 },
                 "balanceAfter": {
-                  "type": "integer",
-                  "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "type": "number"
                 },
                 "appointmentId": {
                   "nullable": true,
@@ -24834,6 +24871,45 @@
       "LoyaltyProgram": {
         "type": "object",
         "properties": {
+          "cashbackPercent": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "validityMonths": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "spendPercent": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "minimumBalanceGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "spendServices": {
+            "type": "boolean"
+          },
+          "spendProducts": {
+            "type": "boolean"
+          },
+          "spendServiceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "spendProductIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -24843,7 +24919,7 @@
               "stamps",
               "points"
             ],
-            "description": "stamps = cyclic stamp card, points = points balance exchanged for rewards"
+            "description": "Legacy client display mode. Accrual uses cashbackPercent."
           },
           "stampsPerVisit": {
             "type": "integer",
@@ -24907,7 +24983,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Instead of the general rule; 0 = earns nothing"
+                  "description": "Cashback percentage for this service (0–50); overrides cashbackPercent"
                 }
               },
               "required": [
@@ -25274,15 +25350,11 @@
             ]
           },
           "points": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Signed: + earned, − taken back or spent"
+            "type": "number",
+            "description": "Signed salon bonuses in PLN, including fractional bonuses"
           },
           "balanceAfter": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "type": "number"
           },
           "appointmentId": {
             "nullable": true,
@@ -25359,15 +25431,11 @@
               ]
             },
             "points": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991,
-              "description": "Signed: + earned, − taken back or spent"
+              "type": "number",
+              "description": "Signed salon bonuses in PLN, including fractional bonuses"
             },
             "balanceAfter": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
+              "type": "number"
             },
             "appointmentId": {
               "nullable": true,
@@ -28687,6 +28755,39 @@
               "additionalProperties": false
             },
             "description": "Every day of the period, in the salon time zone"
+          },
+          "bonusPayment": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "bonusy"
+                ]
+              },
+              "paid": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "serviceGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "productsGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "method",
+              "paid",
+              "serviceGrosze",
+              "productsGrosze"
+            ],
+            "additionalProperties": false
           },
           "payments": {
             "type": "array",
@@ -32268,6 +32369,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Task 547: gift vouchers sold that day for cash (not cancelled), in hundredths of the salon currency"
+          },
+          "bonusesGrosze": {
+            "description": "Services and products paid with salon bonuses, excluded from the cash drawer",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "otherPayments": {
             "type": "array",

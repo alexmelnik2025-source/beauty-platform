@@ -19,7 +19,7 @@ const clientLoyaltyRewardSchema = z.strictObject({
   freeServiceName: z.string().nullable().describe('free_service only'),
   serviceNames: z.array(z.string()).describe('Only for these services; empty = any'),
   cost: z.number().int().describe('Stamps or points'),
-  missing: z.number().int().describe('Still to collect; 0 = can be taken now'),
+  missing: z.number().describe('Still to collect; 0 = can be taken now'),
   couponValidityDays: z.number().int().nullable(),
 });
 
@@ -40,8 +40,8 @@ const clientLoyaltyCouponSchema = z.strictObject({
 const clientLoyaltyHistorySchema = z.strictObject({
   id: z.string(),
   type: loyaltyTransactionTypeSchema,
-  points: z.number().int().describe('Signed: + earned, − taken back or spent'),
-  balanceAfter: z.number().int(),
+  points: z.number().describe('Signed PLN: + earned, − taken back or spent'),
+  balanceAfter: z.number(),
   serviceName: z.string().nullable().describe('The visit it was for, if any'),
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
@@ -56,9 +56,11 @@ export const clientLoyaltyCardSchema = z.strictObject({
     .boolean()
     .describe('false: the salon switched the program off; coupons already taken are shown'),
   mode: loyaltyModeSchema,
-  balance: z.number().int().describe('Stamps of the current cycle or points'),
-  lifetimeEarned: z.number().int(),
+  balance: z.number().describe('Salon bonus balance in PLN'),
+  lifetimeEarned: z.number(),
   earning: z.strictObject({
+    cashbackPercent: z.number().int().optional(),
+    validityMonths: z.number().int().nullable().optional(),
     stampsPerVisit: z.number().int(),
     pointsPerUnit: z.number().int(),
     spendUnitGrosze: z.number().int(),
@@ -68,7 +70,7 @@ export const clientLoyaltyCardSchema = z.strictObject({
   next: z
     .strictObject({
       rewardId: z.string(),
-      missing: z.number().int().describe('Stamps or points still to collect'),
+      missing: z.number().describe('Stamps or points still to collect'),
       visits: z
         .number()
         .int()

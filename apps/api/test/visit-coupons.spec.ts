@@ -397,8 +397,8 @@ describe('coupons on a visit', () => {
       .set(owner.auth)
       .send({ version: used.body.version, paid: true })
       .expect(200);
-    // 60 zł paid → 6 points (10 per 100 zł).
-    expect(paid.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 6 } });
+    // 60 zł paid → 300 grosze at 5%.
+    expect(paid.body.history.at(-1)).toMatchObject({ type: 'paid', data: { loyaltyEarned: 300 } });
 
     expectError(
       (await remove(visit, quarter.id, paid.body.version).expect(409)).body,

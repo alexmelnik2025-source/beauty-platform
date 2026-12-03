@@ -1,3 +1,4 @@
+import { bonusReceipt } from '../loyalty/bonus-mail';
 import { generateToken, hashToken } from '../common/crypto';
 import type { Locale } from '../generated/prisma/client';
 import type { MailMessage } from '../mail/mail.service';
@@ -89,7 +90,18 @@ export function renderReviewRequestEmail(
 export async function reviewRequestCandidate(db: Db, appointmentId: string, now: Date) {
   const visit = await db.appointment.findUnique({
     where: { id: appointmentId },
-    include: { location: true, service: true, staff: true, customer: true, review: true },
+    include: {
+      location: true,
+      service: true,
+      staff: true,
+      customer: true,
+      review: true,
+      loyaltyEntries: {
+        where: { type: 'earn', reversedBy: null },
+        select: { points: true, account: { select: { balance: true } } },
+        take: 1,
+      },
+    },
   });
   if (!visit?.customer || visit.review) return null;
   if (!visitTookPlace(visit, now)) return null;
@@ -131,11 +143,15 @@ export async function reviewRequestMail(
     staffName: visit.staff.displayName,
     link: `${config.APP_WEB_URL}/${locale}/m/${token}#review`,
   });
+  const earn = visit.loyaltyEntries[0];
+  const receipt = earn
+    ? bonusReceipt(locale, visit.location.name, earn.points, earn.account.balance)
+    : '';
   return [
     {
       to: visit.customer.email,
       subject,
-      text,
+      text: receipt ? `${text}\n\n${receipt}` : text,
       lang: locale,
       senderName: visit.location.name,
       ...(visit.location.email ? { replyTo: visit.location.email } : {}),
