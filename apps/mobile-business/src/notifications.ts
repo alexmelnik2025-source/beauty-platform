@@ -47,7 +47,7 @@ export async function readInboxPage(
 
 export function appendInboxPage(current: InboxPage, older: InboxPage): InboxPage {
   const seen = new Set(current.notices.map((item) => item.id));
-  const notices = [...current.notices];
+  const notices = preserveReadReceipts(current.notices, older.notices);
   for (const item of older.notices) {
     if (!seen.has(item.id)) {
       notices.push(item);

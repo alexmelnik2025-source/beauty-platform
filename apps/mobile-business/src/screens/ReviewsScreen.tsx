@@ -1,5 +1,23 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, FlatList, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  type ComponentRef,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  AccessibilityInfo,
+  BackHandler,
+  FlatList,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -63,6 +81,12 @@ type ReplyEditor = {
   validateText?: boolean;
   error?: string;
 };
+
+function focusResult(target: ComponentRef<typeof View> | null) {
+  if (!target) return;
+  if (Platform.OS === 'web') target.focus();
+  else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+}
 
 /**
  * Task 201: "Opinie" in the business app — the average, then each review: stars, the client's
@@ -128,6 +152,14 @@ export function ReviewsScreen(props: {
   };
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ message: string; older: boolean } | null>(null);
+  const summaryTarget = useRef<ComponentRef<typeof View>>(null);
+  const focusSummary = useRef(false);
+  useLayoutEffect(() => {
+    if (focusSummary.current) {
+      focusSummary.current = false;
+      focusResult(summaryTarget.current);
+    }
+  }, [page]);
   const displayedFilter = useRef({ key, unanswered });
   const load = useCallback(
     async (previous?: SalonReviews) => {
@@ -249,7 +281,13 @@ export function ReviewsScreen(props: {
           const updated =
             recentPages(salon).get(filter.key)?.value ??
             withReviewReply(current, saved, filter.unanswered);
-          if (updated) show(updated);
+          if (updated) {
+            focusSummary.current =
+              !!saved.reply &&
+              filter.unanswered &&
+              current.items.some((item) => item.id === saved.id);
+            show(updated);
+          }
         }
       } catch (e) {
         if (!signal.aborted) edit(review.id, { ...editor, busy: false, error: errorText(e, t) });
@@ -325,9 +363,15 @@ export function ReviewsScreen(props: {
             <Text style={styles.note}>{r.off}</Text>
           ) : null}
           {summary && summary.count > 0 ? (
-            <Text style={styles.summary} accessibilityRole="header">
-              {reviewSummary(summary, t, props.locale)}
-            </Text>
+            <View
+              ref={summaryTarget}
+              tabIndex={-1}
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={reviewSummary(summary, t, props.locale)}
+            >
+              <Text style={styles.summary}>{reviewSummary(summary, t, props.locale)}</Text>
+            </View>
           ) : null}
           {manager && summary && summary.count > 0 ? (
             <Button
@@ -498,9 +542,20 @@ const ReviewRow = memo(function ReviewRow(props: {
       : problem === 'tooLong'
         ? `${text.trim().length} / ${REPLY_LIMIT}`
         : error;
+  const result = useRef<ComponentRef<typeof View>>(null);
+  const focusSavedReply = useRef(false);
+  useLayoutEffect(() => {
+    if (focusSavedReply.current && !editing) {
+      focusSavedReply.current = false;
+      focusResult(result.current);
+    }
+  }, [editing, review]);
   const errorId = `reply-error-${review.id}`;
   function submit(value: string | null) {
-    return props.reply(review, value, editor, resetDraft);
+    return props.reply(review, value, editor, () => {
+      focusSavedReply.current = value !== null;
+      resetDraft();
+    });
   }
   function publish() {
     if (replyProblem(text)) {
@@ -525,6 +580,8 @@ const ReviewRow = memo(function ReviewRow(props: {
       </View>
       {review.reply && !editing ? (
         <View
+          ref={result}
+          tabIndex={-1}
           style={styles.reply}
           accessible
           accessibilityLabel={`${r.replyLabel}: ${review.reply}`}
