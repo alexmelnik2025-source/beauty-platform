@@ -102,13 +102,27 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.catalog.searchGo, exact: true }).click();
   await page.getByRole('button', { name: pl.catalog.viewList, exact: true }).click();
-  for (let i = 1; i < 6; i++) await page.getByRole('button', { name: pl.catalog.more }).click();
-  await expect(async () => {
-    await reachEnd(page, pl.catalog.title);
-    await expect(page.getByRole('article', { name: 'JG Salon 299', exact: true })).toBeInViewport({
-      timeout: 500,
+  for (let pageNumber = 1; pageNumber <= 6; pageNumber++) {
+    const last = page.getByRole('article', {
+      name: 'JG Salon ' + (pageNumber * 50 - 1),
+      exact: true,
     });
-  }).toPass({ timeout: 15000 });
+    await expect(async () => {
+      await reachEnd(page, pl.catalog.title);
+      await expect(last).toBeInViewport({ timeout: 300 });
+    }).toPass({ intervals: [100], timeout: 15000 });
+    if (pageNumber < 6) {
+      const nextPage = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === '/v1/public/locations' &&
+          url.searchParams.get('page') === String(pageNumber + 1)
+        );
+      });
+      await page.getByRole('button', { name: pl.catalog.more }).click();
+      await nextPage;
+    }
+  }
   const mounted = await page.getByRole('article').count();
   expect(mounted).toBeLessThan(150);
   await page.getByRole('button', { name: pl.catalog.openNow + ' (150)' }).click();
