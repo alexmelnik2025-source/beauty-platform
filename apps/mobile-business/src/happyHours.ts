@@ -32,13 +32,14 @@ export function namesText(ids: string[], names: Map<string, string>, all: string
   return known.length > 0 ? known.join(', ') : all;
 }
 
-/** "9:00" → "09:00", "24:00" stays; null when it is not a time of day on a 5-minute mark. */
-export function parseClock(text: string): string | null {
+/** "9:00" → "09:00", "24:00" is valid only as an end; null when it is not a time of day on a 5-minute mark. */
+export function parseClock(text: string, endpoint: 'start' | 'end' = 'end'): string | null {
   const match = /^(\d{1,2})[:.](\d{2})$/.exec(text.trim());
   if (!match) return null;
   const h = Number(match[1]);
   const m = Number(match[2]);
-  if (h > 24 || m > 59 || (h === 24 && m !== 0) || m % 5 !== 0) return null;
+  if (h > 24 || m > 59 || (h === 24 && (m !== 0 || endpoint === 'start')) || m % 5 !== 0)
+    return null;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
@@ -58,7 +59,7 @@ export function newRule(form: {
   ) {
     return { ok: false, problem: 'days' };
   }
-  const start = parseClock(form.start);
+  const start = parseClock(form.start, 'start');
   const end = parseClock(form.end);
   if (!start || !end) return { ok: false, problem: 'clock' };
   if (start >= end) return { ok: false, problem: 'hours' };

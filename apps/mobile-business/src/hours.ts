@@ -166,3 +166,23 @@ export function matchesTimeOff(
 ): boolean {
   return off.start === body.start && off.end === body.end && (off.note ?? '') === (body.note ?? '');
 }
+
+/** The API resolves a repeated clock time to its first occurrence in the salon. */
+export function timeOffStatus(
+  existing: TimeOff[],
+  body: { start: string; end: string; note?: string },
+  timezone: string,
+): 'saved' | 'overlap' | 'available' {
+  const instant = (local: string) =>
+    Date.parse(localToIso(local.slice(0, 10), local.slice(11), timezone));
+  const start = instant(body.start);
+  const end = instant(body.end);
+  let overlap = false;
+  for (const off of existing) {
+    const offStart = Date.parse(off.startsAt);
+    const offEnd = Date.parse(off.endsAt);
+    if (start === offStart && end === offEnd && matchesTimeOff(off, body)) return 'saved';
+    if (start < offEnd && offStart < end) overlap = true;
+  }
+  return overlap ? 'overlap' : 'available';
+}
