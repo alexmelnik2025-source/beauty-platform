@@ -212,7 +212,9 @@ export function HappyHoursScreen(props: {
                 <FormField
                   containerStyle={styles.timeField}
                   error={
-                    problem === 'clock' && !parseClock(form.start) ? h.problem.clock : undefined
+                    problem === 'clock' && !parseClock(form.start, 'start')
+                      ? h.problem.clock
+                      : undefined
                   }
                   accessibilityLabel={h.start}
                   placeholder={h.start}
