@@ -66,7 +66,7 @@ export function TeamScreen(props: {
   /** Task 330: "Uprawnienia" is open. */
   const [rights, setRights] = useState(false);
   const roles = rolesToInvite(salon.role);
-  const canManageAccess = roles.length > 0;
+  const canManageAccess = salon.role === 'owner' || salon.role === 'manager';
 
   const load = useCallback(async () => {
     const read = ++reads.current;
@@ -111,7 +111,7 @@ export function TeamScreen(props: {
   }
 
   async function send() {
-    if (!form || !roles.length || writing.current) return;
+    if (!form || !canManageAccess || writing.current) return;
     const checked = inviteBody(
       { email, phone },
       {
@@ -248,7 +248,7 @@ export function TeamScreen(props: {
         </>
       ) : null}
 
-      {form && roles.length > 0 ? (
+      {form && canManageAccess ? (
         <Card>
           <Text role="heading" aria-level={2} style={styles.section}>
             {form.name ? fill(z.inviteFor, { name: form.name }) : z.inviteTitle}
@@ -317,7 +317,7 @@ export function TeamScreen(props: {
             />
           </View>
         </Card>
-      ) : roles.length > 0 ? (
+      ) : canManageAccess ? (
         <Button label={z.newPerson} onPress={() => openForm({ staffMemberId: null, name: null })} />
       ) : null}
 
