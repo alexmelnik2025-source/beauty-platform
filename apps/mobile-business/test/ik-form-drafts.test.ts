@@ -66,6 +66,17 @@ it.each(['web', 'ios', 'android'])(
   },
 );
 
+it('keeps drafts local to the editor session when the profile has no user ID', async () => {
+  webStorage();
+  const salon = await restoreSalonDrafts(undefined, 'org', 'main');
+  salon.set('name', '', 'Anna');
+  expect(salon.get('name')?.value).toBe('Anna');
+  expect(records.size).toBe(0);
+  expect((await restoreSalonDrafts(undefined, 'org', 'main')).get('name')).toBeUndefined();
+  await salon.discard();
+  expect(salon.get('name')).toBeUndefined();
+});
+
 it('isolates identical field names by employee, organization and location and drops them on logout', async () => {
   webStorage();
   const salon = await open();

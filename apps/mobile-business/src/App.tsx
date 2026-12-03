@@ -57,13 +57,14 @@ export default function App() {
         restoring = false;
         const me = await api.me();
         const choices: Salon[] = [];
+        const userId = me.user?.id;
         for (const org of me.organizations) {
           for (const location of await api.locations(org.id)) {
-            const scope = JSON.stringify([me.user.id, org.id, location.id]);
-            let drafts = salonDrafts.current.get(scope);
+            const scope = userId && JSON.stringify([userId, org.id, location.id]);
+            let drafts = scope ? salonDrafts.current.get(scope) : undefined;
             if (!drafts) {
-              drafts = await restoreSalonDrafts(me.user.id, org.id, location.id);
-              salonDrafts.current.set(scope, drafts);
+              drafts = await restoreSalonDrafts(userId, org.id, location.id);
+              if (scope) salonDrafts.current.set(scope, drafts);
             }
             choices.push({
               orgId: org.id,

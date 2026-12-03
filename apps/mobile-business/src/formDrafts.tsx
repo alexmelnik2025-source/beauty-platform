@@ -175,7 +175,16 @@ function browserDrafts(prefix: string) {
 }
 
 /** Restore only after authentication, before the salon's editors receive their defaults. */
-export async function restoreSalonDrafts(userId: string, orgId: string, locationId: string) {
+export async function restoreSalonDrafts(
+  userId: string | undefined,
+  orgId: string,
+  locationId: string,
+) {
+  // A partial profile can open a salon, but cannot identify its user's saved drafts.
+  if (!userId) {
+    const store = createDraftStore();
+    return { ...store, discard: async () => store.clear('', store.snapshot()) };
+  }
   const { Platform } = await import('react-native');
   // IDs are length-prefixed so even IDs containing separators cannot share a namespace.
   const key =
