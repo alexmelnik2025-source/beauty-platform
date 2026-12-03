@@ -1,6 +1,15 @@
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { memo, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import {
+  memo,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import {
   BackHandler,
   FlatList,
@@ -25,7 +34,7 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { shareCsv, shareText } from '../share';
 import { isBarcodeTaken, matchesProductSearch, parseBarcode } from '../barcode';
-import { needsReorder, orderText, parseStock, toOrderNames } from '../stock';
+import { needsReorder, orderText, parseDelivery, parseStock, toOrderNames } from '../stock';
 import { parseTip as parseAmount, tipInput as amountInput } from '../tip';
 
 /** Task 448: "" → null (not written), "20,50" → 2050; anything else → undefined (wrong). */
@@ -81,30 +90,16 @@ export function ProductListSection(props: {
   const [filter, setFilter] = useState<'all' | 'active' | 'low'>('all');
   const [moreOpen, setMoreOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [cards, setCards] = useState<Record<string, CatalogProduct>>({});
   const [adding, setAdding] = useFormDraft('products.adding', false);
   const [addOptions, setAddOptions] = useFormDraft('products.addOptions', false);
   const [showOnline, setShowOnline] = useFormDraft('products.showOnline', false);
   const { inventory, onProductsChanged, onReload } = props;
   const products = inventory?.products;
-  useEffect(() => {
-    if (!products) return;
-    let current = true;
-    const ids = [
-      ...new Set(products.flatMap((x) => (x.catalogProductId ? [x.catalogProductId] : []))),
-    ];
-    void Promise.all(
-      ids.map((id) => api.catalogCard(salon.orgId, salon.locationId, id).catch(() => null)),
-    ).then((result) => {
-      if (current)
-        setCards(
-          Object.fromEntries(result.filter((card) => card !== null).map((card) => [card.id, card])),
-        );
-    });
-    return () => {
-      current = false;
-    };
-  }, [products, api, salon.orgId, salon.locationId]);
+  // A fresh inventory can change linked card details. Searches and row remounts reuse its reads.
+  const loadCard = useMemo(
+    () => createCatalogCardLoader((id) => api.catalogCard(salon.orgId, salon.locationId, id)),
+    [api, salon.orgId, salon.locationId, products],
+  );
 
   /** Task 461: pieces sold at the visits of the last 30 days, by product. */
   const sold30 = useMemo(
@@ -141,6 +136,8 @@ export function ProductListSection(props: {
   });
   /** Task 522: "Szukaj" over the list (name or barcode). */
   const [search, setSearch] = useState('');
+  const query = useDeferredValue(search.trim());
+  const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [nameMissing, setNameMissing] = useState(false);
@@ -192,13 +189,15 @@ export function ProductListSection(props: {
   };
 
   const run = async (action: () => Promise<unknown>): Promise<boolean> => {
-    if (busy) return false;
+    if (submitting.current) return false;
+    submitting.current = true;
     setBusy(true);
     setError('');
     try {
       await action();
       invalidateSaleStock(salon, false);
-      await onReload().catch((e: unknown) => setError(errorText(e, t)));
+      // MyShopScreen offers a read-only retry if the refresh after this write fails.
+      await onReload();
       if (history) {
         // The open history shows the change too (gone with a removed product).
         const res = await api
@@ -211,6 +210,7 @@ export function ProductListSection(props: {
       setError(isBarcodeTaken(e) ? p.barcodeTaken : errorText(e, t));
       return false;
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -253,19 +253,19 @@ export function ProductListSection(props: {
   const freshLow = parseStock(fresh.low);
   const draftBarcode = parseBarcode(draft.barcode);
   const freshBarcode = parseBarcode(fresh.barcode);
-  const shown = useMemo(
-    () =>
-      (products ?? []).filter(
-        (x) =>
-          x.id === writeOffId ||
-          x.id === deliveryId ||
-          x.id === editId ||
-          x.id === askRemove ||
-          (matchesProductSearch(x, search) &&
-            (filter === 'all' || (filter === 'active' ? x.active : needsReorder(x)))),
-      ),
-    [products, editId, askRemove, writeOffId, deliveryId, search, filter],
-  );
+  const shown = useMemo(() => {
+    if (!products) return [];
+    if (filter === 'all' && !query) return products;
+    return products.filter(
+      (x) =>
+        x.id === writeOffId ||
+        x.id === deliveryId ||
+        x.id === editId ||
+        x.id === askRemove ||
+        (matchesProductSearch(x, query) &&
+          (filter === 'all' || (filter === 'active' ? x.active : needsReorder(x)))),
+    );
+  }, [products, editId, askRemove, writeOffId, deliveryId, query, filter]);
   const toggleHistory = async (id: string) => {
     if (history?.id === id) {
       setHistory(null);
@@ -280,8 +280,8 @@ export function ProductListSection(props: {
     }
   };
 
-  const deliveryCount = parseStock(delivery);
-  const writeOffCount = parseStock(writeOff.quantity);
+  const deliveryCount = parseDelivery(delivery);
+  const writeOffCount = parseDelivery(writeOff.quantity);
   const { countedSize, stockPieces, stockValue, stockCost, suppliers, toOrder } = useMemo(() => {
     const counted = (products ?? []).filter((x) => x.stockQuantity !== null);
     const stockPieces = counted.reduce((n, x) => n + (x.stockQuantity ?? 0), 0);
@@ -311,7 +311,14 @@ export function ProductListSection(props: {
     });
     return () => listener.remove();
   }, [settingsOpen]);
-  const activeProducts = useMemo(() => products?.filter((x) => x.active), [products]);
+  const summary = useMemo(() => {
+    if (!products) return null;
+    const active = products.filter((x) => x.active);
+    return fill(t.shop.summary, {
+      shown: String(active.filter((x) => x.inSalonShop).length),
+      all: String(active.length),
+    });
+  }, [products, t.shop.summary]);
   if (settingsOpen)
     return (
       <ShopSettingsScreen
@@ -320,7 +327,7 @@ export function ProductListSection(props: {
         salon={salon}
         canEdit
         onBack={() => setSettingsOpen(false)}
-        onSynced={() => void onReload().catch((e: unknown) => setError(errorText(e, t)))}
+        onSynced={onReload}
       />
     );
   const header = (
@@ -492,14 +499,7 @@ export function ProductListSection(props: {
             </View>
           </Card>
         )}
-        {activeProducts && (
-          <Text style={styles.muted}>
-            {fill(t.shop.summary, {
-              shown: String(activeProducts.filter((x) => x.inSalonShop).length),
-              all: String(activeProducts.length),
-            })}
-          </Text>
-        )}
+        {summary && <Text style={styles.muted}>{summary}</Text>}
         {products && products.length > 0 && (
           <View style={styles.row}>
             <Button
@@ -687,9 +687,15 @@ export function ProductListSection(props: {
             )}
           </View>
         )}
-        {products && products.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
+        {products && products.length === 0 ? (
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+            {p.empty}
+          </Text>
+        ) : null}
         {!products && !error && !props.loadFailed ? (
-          <Text style={styles.muted}>{t.loading}</Text>
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+            {t.loading}
+          </Text>
         ) : null}
         {products && products.length > 0 ? (
           <TextInput
@@ -719,7 +725,12 @@ export function ProductListSection(props: {
           </View>
         ) : null}
         {products && products.length > 0 && shown.length === 0 ? (
-          <Text style={styles.muted} role="status" testID="products-search-none">
+          <Text
+            style={styles.muted}
+            role="status"
+            accessibilityLiveRegion="polite"
+            testID="products-search-none"
+          >
             {filter === 'low' && !toOrder.length ? p.nothingToOrder : p.searchNone}
           </Text>
         ) : null}
@@ -733,6 +744,9 @@ export function ProductListSection(props: {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.screen}
       ListHeaderComponent={header}
+      initialNumToRender={8}
+      maxToRenderPerBatch={8}
+      windowSize={5}
       data={shown}
       keyExtractor={productKey}
       renderItem={({ item: x }) =>
@@ -849,8 +863,9 @@ export function ProductListSection(props: {
             product={x}
             t={t}
             api={api}
-            photoId={x.catalogProductId ? cards[x.catalogProductId]?.photoId : null}
-            currency={salon.currency}
+            loadCard={loadCard}
+            salon={salon}
+            onReload={onReload}
             locale={props.locale}
             expanded={expandedId === x.id}
             onToggle={setExpandedId}
@@ -890,7 +905,8 @@ export function ProductListSection(props: {
                 ) : null}
                 {deliveryId === x.id ? (
                   <View style={{ gap: 6, marginTop: 6 }}>
-                    <TextInput
+                    <FormField
+                      error={deliveryCount === undefined ? p.deliveryInvalid : undefined}
                       accessibilityLabel={fill(p.restockFor, { name: x.name })}
                       placeholder={p.restockIn}
                       placeholderTextColor={colors.placeholder}
@@ -925,7 +941,8 @@ export function ProductListSection(props: {
                 ) : writeOffId === x.id ? (
                   // Task 445: "Odpis" — used in the salon, damaged or lost.
                   <View style={{ gap: 6, marginTop: 6 }}>
-                    <TextInput
+                    <FormField
+                      error={writeOffCount === undefined ? p.deliveryInvalid : undefined}
                       accessibilityLabel={fill(p.writeOffFor, { name: x.name })}
                       placeholder={p.writeOffQuantity}
                       placeholderTextColor={colors.placeholder}
@@ -977,7 +994,7 @@ export function ProductListSection(props: {
                         onPress={() =>
                           void run(() =>
                             api.removeProduct(salon.orgId, salon.locationId, x.id),
-                          ).then(() => setAskRemove(null))
+                          ).then((ok) => ok && setAskRemove(null))
                         }
                       />
                       <Button
@@ -1070,16 +1087,6 @@ export function ProductListSection(props: {
                     ),
                   )}
                 </Disclosure>
-                {x.active && (
-                  <ProductVisibility
-                    product={x}
-                    api={api}
-                    salon={salon}
-                    t={t}
-                    card={x.catalogProductId ? cards[x.catalogProductId] : undefined}
-                    onReload={onReload}
-                  />
-                )}
                 {history?.id === x.id ? (
                   <View style={{ gap: 4, marginTop: 8 }} testID="stock-history">
                     <Text style={styles.text}>{fill(p.historyFor, { name: x.name })}</Text>
@@ -1111,28 +1118,66 @@ export function ProductListSection(props: {
 
 const productKey = (product: Product) => product.id;
 
+/** Share both pending and completed reads. A failed card can be requested again. */
+export function createCatalogCardLoader(fetchCard: (id: string) => Promise<CatalogProduct>) {
+  const reads = new Map<string, Promise<CatalogProduct>>();
+  return (id: string) => {
+    const cached = reads.get(id);
+    if (cached) return cached;
+    const read = fetchCard(id).catch((cause: unknown) => {
+      reads.delete(id);
+      throw cause;
+    });
+    reads.set(id, read);
+    return read;
+  };
+}
+
 const ProductRow = memo(function ProductRow({
   product,
   t,
   api,
-  photoId,
-  currency,
+  loadCard,
+  salon,
   locale,
   expanded,
   onToggle,
+  onReload,
   children,
 }: {
   product: Product;
   t: Dictionary;
   api: BusinessApi;
-  photoId: CatalogProduct['photoId'] | undefined;
-  currency: string;
+  loadCard: (id: string) => Promise<CatalogProduct>;
+  salon: SalonChoice;
   locale: Locale;
   expanded: boolean;
   onToggle: (id: string | null) => void;
+  onReload: () => Promise<void>;
   children: ReactNode;
 }) {
-  const p = t.products;
+  const id = product.catalogProductId;
+  const [result, setResult] = useState<
+    { id: string; card: CatalogProduct } | { id: string; error: unknown } | null
+  >(null);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    let current = true;
+    loadCard(id).then(
+      (card) => {
+        if (current) setResult({ id, card });
+      },
+      (error: unknown) => {
+        if (current) setResult({ id, error });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, loadCard, attempt]);
+  const details = result?.id === id ? result : null;
+  const card = details && 'card' in details ? details.card : undefined;
   return (
     <Card>
       <Pressable
@@ -1143,35 +1188,80 @@ const ProductRow = memo(function ProductRow({
         onPress={() => onToggle(expanded ? null : product.id)}
         style={styles.productRow}
       >
-        <ProductPhoto photoId={photoId} api={api} />
-        <View style={styles.productName}>
-          <Text style={styles.name}>{product.name}</Text>
-          <Text style={styles.muted}>{product.active ? t.navigation.active : p.notSold}</Text>
-          <Text style={styles.muted}>{productVisibilityLabel(product, p)}</Text>
-        </View>
-        <View style={styles.productAmounts}>
-          <Text style={styles.name}>{formatPrice(product.priceGrosze, currency, locale)}</Text>
-          <Text
-            style={product.lowStock || product.stockQuantity === 0 ? styles.warn : styles.muted}
-          >
-            {product.stockQuantity === null
-              ? p.historyNotCounted
-              : product.stockQuantity === 0
-                ? p.stockNone
-                : [
-                    fill(t.shop.pieces, { n: String(product.stockQuantity) }),
-                    product.lowStock ? p.lowBadge : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-          </Text>
-        </View>
+        <ProductPhoto photoId={card?.photoId} api={api} />
+        <ProductSummary product={product} t={t} currency={salon.currency} locale={locale} />
         <Text aria-hidden style={styles.muted}>
           {expanded ? '▾' : '›'}
         </Text>
       </Pressable>
       {children}
+      {expanded &&
+        product.active &&
+        (!id || card ? (
+          <ProductVisibility
+            product={product}
+            api={api}
+            salon={salon}
+            t={t}
+            card={card}
+            onReload={onReload}
+          />
+        ) : details && 'error' in details ? (
+          <View>
+            <ErrorText>{errorText(details.error, t)}</ErrorText>
+            <Button
+              kind="secondary"
+              label={t.day.refresh}
+              onPress={() => {
+                setResult(null);
+                retry((value) => value + 1);
+              }}
+            />
+          </View>
+        ) : (
+          <Text style={styles.muted} role="status">
+            {t.loading}
+          </Text>
+        ))}
     </Card>
+  );
+});
+
+const ProductSummary = memo(function ProductSummary({
+  product,
+  t,
+  currency,
+  locale,
+}: {
+  product: Product;
+  t: Dictionary;
+  currency: string;
+  locale: Locale;
+}) {
+  const p = t.products;
+  return (
+    <>
+      <View style={styles.productName}>
+        <Text style={styles.name}>{product.name}</Text>
+        <Text style={styles.muted}>{product.active ? t.navigation.active : p.notSold}</Text>
+        <Text style={styles.muted}>{productVisibilityLabel(product, p)}</Text>
+      </View>
+      <View style={styles.productAmounts}>
+        <Text style={styles.name}>{formatPrice(product.priceGrosze, currency, locale)}</Text>
+        <Text style={product.lowStock || product.stockQuantity === 0 ? styles.warn : styles.muted}>
+          {product.stockQuantity === null
+            ? p.historyNotCounted
+            : product.stockQuantity === 0
+              ? p.stockNone
+              : [
+                  fill(t.shop.pieces, { n: String(product.stockQuantity) }),
+                  product.lowStock ? p.lowBadge : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+        </Text>
+      </View>
+    </>
   );
 });
 
@@ -1213,6 +1303,8 @@ const styles = StyleSheet.create({
   warn: { color: colors.danger, fontSize: 14 },
   input: {
     backgroundColor: colors.card,
+    minHeight: 44,
+    minWidth: 44,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,
