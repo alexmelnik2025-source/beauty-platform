@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApiError, todayIn, type ClientApi, type Locale, type PublicLocation } from '../api';
 import { BOOKING_DAYS } from '../booking';
@@ -57,7 +57,8 @@ export function WaitlistPanel(props: {
   const [joinedDates, setJoinedDates] = useState<Record<string, boolean>>({});
   const [lastDate, setLastDate] = useState<string | null>(null);
   const [failure, setFailure] = useState<FormFailure | null>(null);
-  const [dateError, setDateError] = useState('');
+  const [dateError, setDateError] = useState<{ date: string; message: string } | null>(null);
+  const dateErrorId = useId();
 
   const today = open && props.signedIn ? todayIn(salon.timezone) : null;
   const days = useMemo(
@@ -74,12 +75,17 @@ export function WaitlistPanel(props: {
 
   if (!open)
     return <Button expanded={false} kind="link" label={w.open} onPress={() => setOpen(true)} />;
-  if (!props.signedIn) return <Text style={styles.muted}>{w.signInFirst}</Text>;
+  if (!props.signedIn)
+    return (
+      <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+        {w.signInFirst}
+      </Text>
+    );
 
   const join = async (date: string) => {
     if (submitting.current) return;
     setFailure(null);
-    setDateError('');
+    setDateError(null);
     setNameError('');
     setInvalidPhone(false);
     const choice = waitlistChoice(date in joinedDates, name, autoBook, phone, salon.timezone);
@@ -140,7 +146,7 @@ export function WaitlistPanel(props: {
         field === 'date' ||
         (e instanceof ApiError && ['WAITLIST_DATE', 'SLOTS_AVAILABLE'].includes(e.code ?? ''))
       ) {
-        setDateError(field === 'date' ? w.badDay : waitlistErrorText(e, t));
+        setDateError({ date, message: field === 'date' ? w.badDay : waitlistErrorText(e, t) });
       } else setFailure(formFailure(e, t, () => void join(date), waitlistErrorText(e, t)));
     } finally {
       if (submitting.current) {
@@ -214,7 +220,7 @@ export function WaitlistPanel(props: {
               style={styles.input}
             />
           ) : null}
-          <FieldGroup error={dateError}>
+          <FieldGroup error={dateError?.message} errorId={dateErrorId}>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -222,11 +228,15 @@ export function WaitlistPanel(props: {
             >
               {days.map(({ date, chip, label }) => {
                 const on = date in joinedDates;
+                const error = dateError?.date === date ? dateError.message : undefined;
                 return (
                   <Pressable
                     key={date}
                     accessibilityRole="button"
                     accessibilityLabel={`${w.wait}: ${label}`}
+                    accessibilityHint={error}
+                    aria-describedby={error ? dateErrorId : undefined}
+                    aria-invalid={Boolean(error)}
                     aria-pressed={on}
                     accessibilityState={{
                       selected: on,
@@ -235,7 +245,12 @@ export function WaitlistPanel(props: {
                     }}
                     disabled={busy !== null}
                     onPress={() => void join(date)}
-                    style={[styles.day, on && styles.dayOn, busy === date && { opacity: 0.6 }]}
+                    style={[
+                      styles.day,
+                      on && styles.dayOn,
+                      error && styles.invalidDay,
+                      busy === date && { opacity: 0.6 },
+                    ]}
                   >
                     <Text style={[styles.week, on && styles.onText]}>{chip.weekday}</Text>
                     <Text style={[styles.number, on && styles.onText]}>{chip.day}</Text>
@@ -293,6 +308,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     alignItems: 'center',
   },
+  invalidDay: { borderColor: colors.danger },
   dayOn: { backgroundColor: colors.ink, borderColor: colors.ink, borderStyle: 'solid' },
   week: { color: colors.muted, fontSize: 12, textTransform: 'capitalize' },
   number: { color: colors.ink, fontSize: 17, fontWeight: '700' },
