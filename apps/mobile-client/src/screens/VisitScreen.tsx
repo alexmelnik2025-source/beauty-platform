@@ -45,6 +45,15 @@ import { MoveProductsCard } from './MoveProductsCard';
 import { UsedProductsCard } from './UsedProductsCard';
 import { asksWishes, wishesToSend, type VisitWishes } from '../wishes';
 
+/** Preserve the confirmed action and its key when the server may still apply it. */
+export function visitChangeRetry(cause: unknown): 'pending' | 'network' | null {
+  if (cause instanceof ApiError && cause.code === 'REQUEST_IN_PROGRESS') return 'pending';
+  if (isNetworkError(cause) || (cause instanceof Error && cause.name === 'AbortError')) {
+    return 'network';
+  }
+  return null;
+}
+
 /**
  * One visit: when, what, with whom, where and for how much; change the time or cancel (both
  * ask first, until the salon's deadline), pick one of my coupons, call the salon, book again.
@@ -75,7 +84,8 @@ export function VisitScreen(props: {
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const changingVisit = useRef(false);
-  const [changeFailed, setChangeFailed] = useState(false);
+  const [changeFailure, setChangeFailure] = useState<ReturnType<typeof visitChangeRetry>>(null);
+  const [moveError, setMoveError] = useState('');
   const [lateAction, setLateAction] = useState<'cancel' | 'move' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -220,7 +230,8 @@ export function VisitScreen(props: {
   );
 
   function startMoving() {
-    setChangeFailed(false);
+    setChangeFailure(null);
+    setMoveError('');
     setMoving(true);
     setAsking(false);
     setError('');
@@ -234,10 +245,11 @@ export function VisitScreen(props: {
   }
 
   function handleChangeFailure(e: unknown, action: 'cancel' | 'move') {
-    if (isNetworkError(e)) {
-      // The write may have succeeded even if its response never arrived.
+    const retry = visitChangeRetry(e);
+    if (retry) {
+      if (action === 'cancel') invalidateProductLists(api);
       props.onChanged();
-      setChangeFailed(true);
+      setChangeFailure(retry);
       return true;
     }
     if (e instanceof ApiError && e.code === 'TOO_LATE_TO_CHANGE') {
@@ -254,7 +266,7 @@ export function VisitScreen(props: {
   async function move(slot: Slot) {
     if (changingVisit.current || busy) return;
     changingVisit.current = true;
-    setChangeFailed(false);
+    setChangeFailure(null);
     setBusy(true);
     setError('');
     try {
@@ -272,7 +284,7 @@ export function VisitScreen(props: {
       if (!api.signedIn) return onSessionEnded();
       if (handleChangeFailure(e, 'move')) return;
       setPending(null);
-      setError(errorText(e, t));
+      setMoveError(errorText(e, t));
       moveKeyRef.current = null;
       // Someone took the time meanwhile: show what is free now.
       await loadSlots(visit);
@@ -321,7 +333,7 @@ export function VisitScreen(props: {
   async function cancel() {
     if (changingVisit.current || busy) return;
     changingVisit.current = true;
-    setChangeFailed(false);
+    setChangeFailure(null);
     setBusy(true);
     setError('');
     try {
@@ -334,7 +346,6 @@ export function VisitScreen(props: {
       setDone(t.visit.cancelled);
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
-      if (isNetworkError(e)) invalidateProductLists(api);
       if (handleChangeFailure(e, 'cancel')) return;
       setAsking(false);
       setError(errorText(e, t));
@@ -371,6 +382,7 @@ export function VisitScreen(props: {
     }
   }
 
+  const changeMessage = changeFailure === 'pending' ? t.loading : t.error.network;
   const v = t.visit;
   const day = formatDay(visit.date, locale);
   const actions = visitActions(visit);
@@ -466,11 +478,12 @@ export function VisitScreen(props: {
 
       {actions.move && !moving && !asking ? <Button label={v.move} onPress={startMoving} /> : null}
       {actions.move && moving ? (
-        <View style={styles.move}>
+        <View role="region" aria-label={v.moveTitle} style={styles.move}>
           <Text role="heading" aria-level={2} style={styles.moveTitle}>
             {v.moveTitle}
           </Text>
           <Text style={styles.muted}>{fill(v.moveLead, { staff: visit.staff.displayName })}</Text>
+          {moveError ? <ErrorText>{moveError}</ErrorText> : null}
           {slots === null ? (
             <Text role="status" style={styles.muted}>
               {v.loadingSlots}
@@ -498,7 +511,8 @@ export function VisitScreen(props: {
                       aria-pressed={on}
                       disabled={busy}
                       onPress={() => {
-                        setChangeFailed(false);
+                        setChangeFailure(null);
+                        setMoveError('');
                         setPickedDay(d.date);
                         setPending(null);
                       }}
@@ -518,7 +532,8 @@ export function VisitScreen(props: {
                     pressed={pending?.start === slot.start}
                     disabled={busy}
                     onPress={() => {
-                      setChangeFailed(false);
+                      setChangeFailure(null);
+                      setMoveError('');
                       setPending(slot);
                     }}
                   />
@@ -533,9 +548,7 @@ export function VisitScreen(props: {
               </Text>
               <FormFeedback
                 failure={
-                  changeFailed
-                    ? { message: t.error.network, retry: () => void move(pending) }
-                    : null
+                  changeFailure ? { message: changeMessage, retry: () => void move(pending) } : null
                 }
                 retryLabel={t.retry}
                 busy={busy}
@@ -572,7 +585,7 @@ export function VisitScreen(props: {
           kind="secondary"
           label={v.cancel}
           onPress={() => {
-            setChangeFailed(false);
+            setChangeFailure(null);
             setAsking(true);
           }}
         />
@@ -581,7 +594,7 @@ export function VisitScreen(props: {
         <View role="alertdialog" aria-label={v.cancel} style={styles.ask}>
           <Text style={styles.askText}>{fill(v.cancelAsk, { day, time: visit.time })}</Text>
           <FormFeedback
-            failure={changeFailed ? { message: t.error.network, retry: () => void cancel() } : null}
+            failure={changeFailure ? { message: changeMessage, retry: () => void cancel() } : null}
             retryLabel={t.retry}
             busy={busy}
           />
