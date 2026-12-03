@@ -1,7 +1,7 @@
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { FieldError, FormField } from '../formFields';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   AppointmentDetail,
   Availability,
@@ -355,83 +355,116 @@ export function NewVisitScreen(props: {
 
   const slotError = problem === 'time' ? n.pickTime : timeError;
 
-  return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+  const heading = (
+    <>
       <View style={styles.row}>
         <Button kind="link" label={n.back} disabled={busy} onPress={onBack} />
       </View>
       <Heading>{n.title}</Heading>
-
-      {/* 1. Service */}
       <Text style={styles.section}>{n.service}</Text>
-      <ChoiceGroup
-        label={n.service}
-        error={staffChanged && services ? t.services.conflict : undefined}
-      >
-        {servicesError ? (
-          <>
-            <ErrorText>{servicesError}</ErrorText>
-            <Button
-              kind="secondary"
-              label={t.day.refresh}
-              onPress={() => setServicesRevision((r) => r + 1)}
-            />
-          </>
-        ) : !services ? (
-          <Text style={styles.muted}>{t.loading}</Text>
-        ) : service ? (
-          <Chosen
-            label={`${service.name} · ${service.durationMinutes} ${t.visit.minutes}`}
-            change={n.change}
-            onChange={() => chooseService('')}
-          />
-        ) : services.length === 0 ? (
-          <Text style={styles.muted}>{n.noServices}</Text>
-        ) : (
-          services.map((s) => (
-            <Option
-              key={s.id}
-              label={s.name}
-              detail={`${s.durationMinutes} ${t.visit.minutes} · ${formatPrice(s.priceGrosze, salon.currency, props.locale)}`}
-              onPress={() => chooseService(s.id)}
-            />
-          ))
-        )}
-      </ChoiceGroup>
-
-      {/* 2. Specialist */}
-      {service ? (
-        <>
-          <Text style={styles.section}>{n.staff}</Text>
-          {specialist ? (
-            <Chosen
-              label={specialist.displayName}
-              change={who.length > 1 ? n.change : null}
-              onChange={() => {
-                setTimeError('');
-                setStaffId('');
-                setStart('');
-              }}
-            />
-          ) : who.length === 0 ? (
-            <Text style={styles.muted}>{n.noStaff}</Text>
-          ) : (
-            who.map((s) => (
-              <Option
-                key={s.id}
-                label={s.displayName}
-                onPress={() => {
-                  setStaffChanged(false);
-                  setStaffId(s.id);
-                }}
+    </>
+  );
+  const serviceError = staffChanged && services ? t.services.conflict : undefined;
+  const serviceErrorId = useId();
+  if (!service) {
+    return (
+      <FlatList
+        key="services"
+        role="group"
+        accessibilityLabel={n.service}
+        aria-invalid={!!serviceError}
+        aria-describedby={serviceError ? serviceErrorId : undefined}
+        contentContainerStyle={styles.screen}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={<View style={styles.choices}>{heading}</View>}
+        ListEmptyComponent={
+          servicesError ? (
+            <View style={styles.choices}>
+              <ErrorText>{servicesError}</ErrorText>
+              <Button
+                kind="secondary"
+                label={t.day.refresh}
+                onPress={() => setServicesRevision((r) => r + 1)}
               />
-            ))
-          )}
-        </>
-      ) : null}
+            </View>
+          ) : (
+            <Text style={styles.muted}>{services ? n.noServices : t.loading}</Text>
+          )
+        }
+        ListFooterComponent={
+          serviceError ? <FieldError nativeID={serviceErrorId} message={serviceError} /> : undefined
+        }
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
+        windowSize={3}
+        data={services ?? undefined}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <Option
+            label={item.name}
+            detail={`${item.durationMinutes} ${t.visit.minutes} · ${formatPrice(item.priceGrosze, salon.currency, props.locale)}`}
+            onPress={() => chooseService(item.id)}
+          />
+        )}
+      />
+    );
+  }
+  const header = (
+    <>
+      {heading}
+      <ChoiceGroup label={n.service} error={serviceError}>
+        <Chosen
+          label={`${service.name} · ${service.durationMinutes} ${t.visit.minutes}`}
+          change={n.change}
+          onChange={() => chooseService('')}
+        />
+      </ChoiceGroup>
+      <Text style={styles.section}>{n.staff}</Text>
+    </>
+  );
 
+  if (!specialist && who.length) {
+    return (
+      <FlatList
+        key="staff"
+        contentContainerStyle={styles.screen}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={<View style={styles.choices}>{header}</View>}
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
+        windowSize={2}
+        data={who}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <Option
+            label={item.displayName}
+            onPress={() => {
+              setStaffChanged(false);
+              setStaffId(item.id);
+            }}
+          />
+        )}
+      />
+    );
+  }
+  return (
+    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+      {header}
+      {specialist ? (
+        <Chosen
+          label={specialist.displayName}
+          change={who.length > 1 ? n.change : null}
+          onChange={() => {
+            setTimeError('');
+            setStaffId('');
+            setStart('');
+          }}
+        />
+      ) : (
+        <Text style={styles.muted}>{n.noStaff}</Text>
+      )}
       {/* 3. Day and time */}
-      {service && specialist ? (
+      {specialist ? (
         <>
           {mayMark ? (
             <Check
