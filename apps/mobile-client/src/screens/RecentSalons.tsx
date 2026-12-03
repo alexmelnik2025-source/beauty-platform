@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import type { RecentSalon } from '../recent';
 import { Button, colors } from '../ui';
@@ -15,13 +15,14 @@ export const RecentSalons = memo(function RecentSalons(props: {
   onClear: () => void;
 }) {
   const { t } = props;
+  const { width, fontScale } = useWindowDimensions();
   if (props.recent.length === 0) return null;
   return (
     <View role="group" aria-label={t.catalog.recent} style={styles.recent}>
       <Text role="heading" aria-level={2} style={styles.recentTitle}>
         {t.catalog.recent}
       </Text>
-      <View style={styles.recentRow}>
+      <View style={width <= 320 || fontScale >= 1.3 ? styles.recentColumn : styles.recentRow}>
         {props.recent.map((salon) => (
           <Button
             key={salon.slug}
@@ -39,5 +40,6 @@ export const RecentSalons = memo(function RecentSalons(props: {
 const styles = StyleSheet.create({
   recent: { gap: 2 },
   recentTitle: { color: colors.muted, fontSize: 13, fontWeight: '700', letterSpacing: 1 },
+  recentColumn: { alignItems: 'flex-start' },
   recentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 4 },
 });
