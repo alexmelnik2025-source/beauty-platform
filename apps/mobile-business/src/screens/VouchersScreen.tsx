@@ -9,14 +9,21 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
-import type { BusinessApi, GiftVoucher, GiftVoucherDetails, GiftVoucherList, Locale } from '../api';
+import {
+  ApiError,
+  type BusinessApi,
+  type GiftVoucher,
+  type GiftVoucherDetails,
+  type GiftVoucherList,
+  type Locale,
+} from '../api';
 import { dayTitle, formatPrice } from '../day';
 import { fill, type Dictionary } from '../i18n';
-import { parseTip as parseAmount } from '../tip';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import {
   endsSoon,
   parseValidUntil,
+  voucherAmount,
   voucherErrorText,
   voucherLine,
   voucherCheckLink,
@@ -65,6 +72,8 @@ function VoucherCard(props: {
   locale: Locale;
   salon: SalonChoice;
   details: GiftVoucherDetails;
+  refreshing: boolean;
+  onRefresh: () => void;
   onChange: (next: GiftVoucherDetails) => void;
 }) {
   const { api, t, locale, salon, details } = props;
@@ -74,7 +83,8 @@ function VoucherCard(props: {
   const money = (n: number) => formatPrice(n, salon.currency, locale);
   const [amount, setAmount, clearAmount] = useFormDraft(`voucher.${voucher.id}.amount`, '');
   const [note, setNote, clearNote] = useFormDraft(`voucher.${voucher.id}.note`, '');
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const busy = saving || props.refreshing;
   const [error, setError] = useState('');
   const [paymentError, setPaymentError] = useState('');
   const [info, setInfo] = useState('');
@@ -113,7 +123,7 @@ function VoucherCard(props: {
   async function undo(useId: string, amountGrosze: number) {
     setError('');
     setInfo('');
-    setBusy(true);
+    setSaving(true);
     try {
       const next = await api.undoGiftVoucherUse(salon.orgId, salon.locationId, voucher.id, useId);
       props.onChange(next);
@@ -125,7 +135,7 @@ function VoucherCard(props: {
       setError(voucherErrorText(e, t));
     } finally {
       invalidateVisitVoucherPayments(salon);
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -141,7 +151,7 @@ function VoucherCard(props: {
     setInfo('');
     const until = parseValidUntil(editUntil);
     if (until === undefined) return setError(v.wrongDate);
-    setBusy(true);
+    setSaving(true);
     try {
       const updated = await api.updateGiftVoucher(salon.orgId, salon.locationId, voucher.id, {
         validUntil: until,
@@ -155,7 +165,7 @@ function VoucherCard(props: {
     } catch (e) {
       setError(voucherErrorText(e, t));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -163,9 +173,9 @@ function VoucherCard(props: {
     setError('');
     setPaymentError('');
     setInfo('');
-    const grosze = parseAmount(amount);
-    if (!grosze) return setPaymentError(v.wrongAmount);
-    setBusy(true);
+    const grosze = voucherAmount(amount, 'payment');
+    if (grosze === null) return setPaymentError(v.wrongAmount);
+    setSaving(true);
     try {
       const next = await api.redeemGiftVoucher(
         salon.orgId,
@@ -180,8 +190,16 @@ function VoucherCard(props: {
       setInfo(fill(v.paid, { amount: money(grosze), left: money(next.voucher.balanceGrosze) }));
     } catch (e) {
       setPaymentError(voucherErrorText(e, t));
+      if (
+        e instanceof ApiError &&
+        (e.code === 'VOUCHER_BALANCE' ||
+          e.code === 'VOUCHER_EXPIRED' ||
+          e.code === 'VOUCHER_CANCELLED')
+      ) {
+        props.onRefresh();
+      }
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -248,6 +266,7 @@ function VoucherCard(props: {
             <Text style={styles.subheading}>{v.edit}</Text>
             <Text style={styles.muted}>{v.editHint}</Text>
             <Input
+              editable={!busy}
               error={dateError ? error : undefined}
               label={v.validUntilField}
               value={editUntil}
@@ -257,11 +276,13 @@ function VoucherCard(props: {
               }}
             />
             <Input
+              editable={!busy}
               label={v.recipient}
               value={editRecipient}
               onChange={(recipient) => setEditDraft((draft) => draft && { ...draft, recipient })}
             />
             <Input
+              editable={!busy}
               label={v.note}
               value={editNote}
               onChange={(note) => setEditDraft((draft) => draft && { ...draft, note })}
@@ -374,6 +395,7 @@ export function VouchersScreen(props: {
   const [found, setFound] = useState<GiftVoucherDetails | null>(null);
   const [checkError, setCheckError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [lookupRevision, setLookupRevision] = useState(0);
   const [list, setList] = useState<GiftVoucherList | null>(null);
   const [listError, setListError] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -467,6 +489,7 @@ export function VouchersScreen(props: {
       },
       (e) => {
         if (!live) return;
+        setFound(null);
         const message = voucherErrorText(e, t);
         if ('code' in lookup) setCheckError(message);
         else setListError(message);
@@ -477,7 +500,7 @@ export function VouchersScreen(props: {
     return () => {
       live = false;
     };
-  }, [api, salon.orgId, salon.locationId, lookup, clearLookup, t]);
+  }, [api, salon.orgId, salon.locationId, lookup, lookupRevision, clearLookup, t]);
 
   function check() {
     if (!code.trim()) {
@@ -494,8 +517,8 @@ export function VouchersScreen(props: {
   async function sell() {
     setSellError('');
     setSold(null);
-    const grosze = parseAmount(amount);
-    if (!grosze || grosze < 100) return setSellError(v.wrongAmount);
+    const grosze = voucherAmount(amount, 'sale');
+    if (grosze === null) return setSellError(v.wrongAmount);
     const until = parseValidUntil(validUntil);
     if (until === undefined) return setSellError(v.wrongDate);
     setSelling(true);
@@ -586,6 +609,11 @@ export function VouchersScreen(props: {
           locale={locale}
           salon={salon}
           details={found}
+          refreshing={checking}
+          onRefresh={() => {
+            setLookupRevision((revision) => revision + 1);
+            void load();
+          }}
           onChange={(next) => {
             setFound((current) => (current?.voucher.id === next.voucher.id ? next : current));
             void load();
