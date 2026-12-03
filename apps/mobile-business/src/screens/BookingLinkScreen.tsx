@@ -16,7 +16,7 @@ import {
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
 const staffCache = new SalonReadCache<StaffList>();
 
@@ -27,8 +27,9 @@ export function readWhileOpen<T>(
   salon: SalonChoice,
   signal: AbortSignal,
   fetchValue: () => Promise<T>,
+  key = '',
 ): Promise<T> {
-  return cache.read(salon, fetchValue, undefined, signal);
+  return cache.read(salon, fetchValue, key, signal);
 }
 
 interface Props {
@@ -73,7 +74,13 @@ function BookingLinks(props: Props) {
   useEffect(() => {
     const scope = new AbortController();
     setFailure(null);
-    readWhileOpen(locationCache, salon, scope.signal, () => api.location(orgId, locationId)).then(
+    readWhileOpen(
+      locationCache,
+      salon,
+      scope.signal,
+      () => api.location(orgId, locationId),
+      salonSelectionKey(salon),
+    ).then(
       (loc) => {
         if (!scope.signal.aborted) setLocation(loc);
       },
@@ -87,7 +94,13 @@ function BookingLinks(props: Props) {
   useEffect(() => {
     const scope = new AbortController();
     setStaffFailure(null);
-    readWhileOpen(staffCache, salon, scope.signal, () => api.staff(orgId, locationId)).then(
+    readWhileOpen(
+      staffCache,
+      salon,
+      scope.signal,
+      () => api.staff(orgId, locationId),
+      salonSelectionKey(salon),
+    ).then(
       (team) => {
         if (!scope.signal.aborted) setStaff(team.filter((s) => s.active));
       },
@@ -468,6 +481,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   staffBlock: { gap: 8 },
   chip: {
+    minHeight: 44,
+    minWidth: 44,
     maxWidth: '100%',
     justifyContent: 'center',
     borderWidth: 1,

@@ -15,6 +15,13 @@ export type SalonChoice = {
   currency: string;
 };
 
+// A choice object survives a round trip through the salon picker.
+const selections = new WeakMap<SalonChoice, number>();
+
+export function salonSelectionKey(salon: SalonChoice): string {
+  return String(selections.get(salon) ?? 0);
+}
+
 /** The salons this person was invited to (several organizations or several locations). */
 export function SalonsScreen(props: {
   t: Dictionary;
@@ -68,17 +75,22 @@ export function SalonsScreen(props: {
       {props.choices.length === 0 ? <Text style={styles.text}>{t.salons.none}</Text> : null}
       {props.choices.map((c) => {
         const details = `${c.orgName} · ${c.city} · ${t.salons.role[c.role]}`;
-        const detailsId = `salon-details-${c.locationId}`;
+        const detailsId = `salon-details-${encodeURIComponent(c.orgId)}/${encodeURIComponent(c.locationId)}`;
         return (
           <Pressable
-            key={c.locationId}
+            key={detailsId}
             disabled={signingOut}
             accessibilityState={{ disabled: signingOut }}
             accessibilityRole="button"
             accessibilityLabel={c.locationName}
             accessibilityHint={details}
             aria-describedby={detailsId}
-            onPress={() => navigate(() => props.onChoose(c))}
+            onPress={() =>
+              navigate(() => {
+                selections.set(c, (selections.get(c) ?? 0) + 1);
+                props.onChoose(c);
+              })
+            }
             style={({ pressed }) => [styles.choice, pressed && { opacity: 0.6 }]}
           >
             <Text style={styles.name}>{c.locationName}</Text>

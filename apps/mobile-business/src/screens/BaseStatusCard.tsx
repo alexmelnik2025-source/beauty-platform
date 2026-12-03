@@ -4,6 +4,7 @@ import { ApiError, type BaseIntegration, type BusinessApi } from '../api';
 import {
   baseCardState,
   baseErrorText,
+  checkedBaseStatus,
   isSyncOverdue,
   lastSyncLine,
   runResultText,
@@ -13,7 +14,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText } from '../ui';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
 const statusCache = new SalonReadCache<BaseIntegration>();
 
@@ -48,8 +49,12 @@ export function BaseStatusCard(props: {
     const { signal } = controller;
     setStatus(null);
     setReadFailure(null);
-    readSalonCard(statusCache, salon, signal, () =>
-      api.baseStatus(salon.orgId, salon.locationId),
+    readSalonCard(
+      statusCache,
+      salon,
+      signal,
+      () => api.baseStatus(salon.orgId, salon.locationId).then(checkedBaseStatus),
+      salonSelectionKey(salon),
     ).then(
       (next) => {
         if (signal.aborted) return;
