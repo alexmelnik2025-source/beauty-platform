@@ -1,4 +1,4 @@
-import type { NotificationList } from './api';
+import type { BusinessApi, NotificationList } from './api';
 
 /** The bell of the business app: what happened with visits, newest first — plain functions. */
 
@@ -11,6 +11,50 @@ export function noticesOfSalon(
   locationId: string,
 ): Notice[] {
   return list.filter((n) => n?.organizationId === orgId && n.data?.locationId === locationId);
+}
+
+export interface InboxPage {
+  notices: Notice[];
+  newestId?: string;
+  before?: string;
+}
+
+const pageSize = 100;
+
+export async function readInboxPage(
+  api: BusinessApi,
+  salon: { orgId: string; locationId: string },
+  before?: string,
+  signal?: AbortSignal,
+): Promise<InboxPage> {
+  // The shared session transport handles auth and cancellation for the existing cursor endpoint.
+  const query = new URLSearchParams({ limit: String(pageSize) });
+  if (before) query.set('before', before);
+  const page = await api['authed']<NotificationList>(
+    'GET',
+    `/v1/me/notifications?${query}`,
+    undefined,
+    signal,
+  );
+  // The server pages across all salons. Its last row can belong to a different salon.
+  const last = page.length === pageSize ? page.at(-1)?.id : undefined;
+  return {
+    notices: noticesOfSalon(page, salon.orgId, salon.locationId),
+    newestId: page[0]?.id,
+    before: last !== before ? last : undefined,
+  };
+}
+
+export function appendInboxPage(current: InboxPage, older: InboxPage): InboxPage {
+  const seen = new Set(current.notices.map((item) => item.id));
+  const notices = [...current.notices];
+  for (const item of older.notices) {
+    if (!seen.has(item.id)) {
+      notices.push(item);
+      seen.add(item.id);
+    }
+  }
+  return { notices, newestId: current.newestId, before: older.before };
 }
 
 /** Read receipts are permanent. A list response may predate a successful mark-read request. */

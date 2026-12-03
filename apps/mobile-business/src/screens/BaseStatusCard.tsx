@@ -1,15 +1,27 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BaseIntegration, type BusinessApi } from '../api';
-import { baseCardState, baseErrorText, lastSyncLine, runResultText } from '../baseStatus';
+import {
+  baseCardState,
+  baseErrorText,
+  isSyncOverdue,
+  lastSyncLine,
+  runResultText,
+} from '../baseStatus';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText } from '../ui';
-import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
+import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import type { SalonChoice } from './SalonsScreen';
 
 const statusCache = new SalonReadCache<BaseIntegration>();
+
+function failureText(cause: unknown, t: Dictionary) {
+  return cause instanceof ApiError && cause.code?.startsWith('BASE_')
+    ? baseErrorText(cause.code, t)
+    : errorText(cause, t);
+}
 
 export function BaseStatusCard(props: {
   api: BusinessApi;
@@ -42,7 +54,8 @@ export function BaseStatusCard(props: {
       (next) => {
         if (signal.aborted) return;
         // The owner connects or repairs Base in the cabinet, outside this app.
-        if (baseCardState(next).kind !== 'on') statusCache.clear(salon);
+        if (baseCardState(next).kind !== 'on' || next.lastErrorCode || isSyncOverdue(next))
+          statusCache.clear(salon);
         setStatus(next);
       },
       (e: unknown) => {
@@ -60,15 +73,16 @@ export function BaseStatusCard(props: {
     setError('');
     setResult('');
     try {
-      const run = await api.syncBase(salon.orgId, salon.locationId);
+      const run = await withNetworkTimeout(api.syncBase(salon.orgId, salon.locationId));
       statusCache.clear(salon);
       if (signal.aborted) return;
-      setResult(runResultText(run, t));
+      if (run.errorCode) setError(baseErrorText(run.errorCode, t));
+      else setResult(runResultText(run, t));
       setAttempt((n) => n + 1);
       onSynced();
     } catch (e) {
-      if (!signal.aborted)
-        setError(e instanceof ApiError && e.code ? baseErrorText(e.code, t) : errorText(e, t));
+      statusCache.clear(salon);
+      if (!signal.aborted) setError(failureText(e, t));
     } finally {
       syncing.current = false;
       if (!signal.aborted) setBusy(false);
@@ -92,7 +106,7 @@ export function BaseStatusCard(props: {
         {title()}
         {readFailure ? (
           <>
-            <ErrorText>{errorText(readFailure.cause, t)}</ErrorText>
+            <ErrorText>{failureText(readFailure.cause, t)}</ErrorText>
             <Button
               kind="secondary"
               label={t.day.refresh}
@@ -129,12 +143,13 @@ export function BaseStatusCard(props: {
     n: String(status.importedProducts),
   });
   const lastSync = lastSyncLine(status, t);
+  const reportedError = status.lastErrorCode && baseErrorText(status.lastErrorCode, t);
   const warning =
     state.kind === 'fix'
       ? state.reason === 'reconnect'
         ? s.reconnect
         : s.configure
-      : status.lastErrorCode
+      : status.lastErrorCode || isSyncOverdue(status)
         ? lastSync
         : '';
   return (
@@ -169,8 +184,8 @@ export function BaseStatusCard(props: {
                     {result}
                   </Text>
                 ) : null}
-                {error ? <ErrorText>{error}</ErrorText> : null}
-                <Button label={s.syncNow} busy={busy} onPress={() => void sync()} />
+                {error && error !== reportedError ? <ErrorText>{error}</ErrorText> : null}
+                <Button label={s.syncNow} busy={busy} onPress={sync} />
               </>
             )}
           </>
