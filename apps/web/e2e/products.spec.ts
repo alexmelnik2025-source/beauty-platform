@@ -760,6 +760,8 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await expandBusinessRow(app, 'Pomada matowa');
     await expect(appList.getByText(/^Cena zakupu: 20,00\s*zł$/)).toBeVisible();
     await expect(appList.getByText('Dostawca: Hairgum', { exact: true })).toBeVisible();
+    await appList.getByRole('button', { name: 'Dodaj produkt' }).scrollIntoViewIfNeeded();
+    await shot(app, '397-business-app-products');
     // Both pomades were sold in the cabinet: none left.
     await expect(appList.getByText('Brak w magazynie', { exact: true })).toBeVisible();
     await appList.getByRole('button', { name: 'Magazyn ▸', exact: true }).click();
@@ -769,8 +771,6 @@ test('the owner sells a product at a visit; the report counts it apart', async (
       'Do zamówienia: Barber Hurt — Wosk (zostało 5 szt.); Hairgum — Pomada matowa (Brak w magazynie); bez dostawcy — Szampon (zostało 3 szt.)',
     );
     await expect(appList.getByText('Pomada matowa', { exact: true })).toBeVisible();
-    await appList.getByRole('button', { name: 'Dodaj produkt' }).scrollIntoViewIfNeeded();
-    await shot(app, '397-business-app-products');
     await appList.getByTestId('products-to-order').scrollIntoViewIfNeeded();
     await shot(app, '435-business-app-low-stock');
     await shot(app, '466-business-app-to-order-suppliers');
@@ -813,6 +813,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     expect(appToOrderFile).not.toContain('Zestaw');
     await appList.getByTestId('stock-csv-to-order').scrollIntoViewIfNeeded();
     await shot(app, '470-business-app-stock-csv-to-order');
+    await app.getByRole('button', { name: '‹ Wróć', exact: true }).click();
     // Task 522: "Szukaj" — the pomade by the code written in the cabinet, the wax by its own.
     await expandBusinessRow(app, 'Wosk');
     await expect(appList.getByText('Kod kreskowy: GSTWOSK1', { exact: true })).toBeVisible();
