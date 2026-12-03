@@ -131,7 +131,7 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
       1,
     );
     await expect(app.getByText(/4 szt\./)).toBeVisible();
-    await app.getByRole('tab', { name: 'Sprzedaż online', exact: true }).click();
+    await app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true }).click();
     await expect(app.getByText('Pokazane klientom: 0 z 1 produktów.')).toBeVisible();
 
     await app.getByRole('button', { name: 'Pokaż klientom na stronie salonu' }).click();
@@ -155,7 +155,7 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await expect(app.getByRole('button', { name: 'Nie sprzedawaj w Sklepie' })).toBeVisible();
 
     // A wax, shown to clients at once.
-    await app.getByRole('tab', { name: 'Produkty', exact: true }).click();
+    await app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true }).click();
     await app.getByRole('button', { name: '+ Dodaj produkt', exact: true }).click();
     await app.getByLabel('Nowy produkt').fill('Wosk matowy');
     await app.getByLabel(/Cena produktu/).fill('39,90');
@@ -164,7 +164,9 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await app.getByRole('switch', { name: 'Pokaż klientom na stronie salonu' }).click();
     await app.getByRole('button', { name: 'Zapisz', exact: true }).click();
     await expect(app.getByText('Wosk matowy', { exact: true })).toBeVisible();
-    await app.getByRole('tab', { name: 'Sprzedaż online', exact: true }).click();
+    await expect(app.getByRole('button', { name: 'Wosk matowy' })).toContainText(
+      'Na stronie salonu',
+    );
     await expect(app.getByText('Pokazane klientom: 2 z 2 produktów.')).toBeVisible();
 
     // What the "Sklep" tab answers.

@@ -73,9 +73,12 @@ test('a long inventory keeps the edited product when its row leaves the window',
   await expect(field).toHaveValue('Zmieniona nazwa');
   await row('Anuluj').click();
   await expect(row('Produkt 249')).toBeVisible();
-  await page.getByRole('tab', { name: 'Sprzedaż online' }).click();
+  await search.fill('');
+  await scrollList(search, false);
   await expect(page.getByText('Produkt 0', { exact: true })).toBeVisible();
   await expect(page.getByText('Produkt 249', { exact: true })).toHaveCount(0);
+  await row('Produkt 0').click();
+  await expect(row('Pokaż klientom na stronie salonu')).toBeVisible();
 });
 
 test('clients load the next page only when requested', async ({ page }) => {

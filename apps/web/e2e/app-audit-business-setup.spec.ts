@@ -275,9 +275,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(text(t.products.empty)).toBeVisible();
           await tab(t.navigation.integrations).click();
           await expect(text(t.shop.base.off)).toBeVisible();
-          await tab(t.navigation.online).click();
-          await expect(text(t.shop.empty)).toBeVisible();
           await tab(t.navigation.products).click();
+          await expect(text(t.products.empty)).toBeVisible();
+          await expect(text(fill(t.shop.summary, { shown: '0', all: '0' }))).toBeVisible();
           await button(t.products.add).click();
           await input(t.products.newName).fill('Pomade');
           await input(fill(t.products.priceIn, { currency: 'PLN' })).fill('45');
@@ -289,7 +289,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           );
           await expect(input(t.products.newName)).toHaveValue('Pomade');
           await button(t.products.cancel).click();
-          await tab(t.navigation.online).click();
+          await tab(t.navigation.integrations).click();
           empty[auditBase + '/products'] = {
             products: [
               {

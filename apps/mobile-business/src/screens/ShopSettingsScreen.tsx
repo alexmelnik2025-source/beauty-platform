@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, Text } from 'react-native';
 import { ApiError, type BusinessApi, type Location } from '../api';
 import { reservationDaysValue } from '../businessMenu';
@@ -16,12 +16,16 @@ export function ShopSettingsScreen({
   t,
   canEdit,
   onBack,
+  header,
+  onSynced,
 }: {
   api: BusinessApi;
   salon: SalonChoice;
   t: Dictionary;
   canEdit: boolean;
   onBack: () => void;
+  header?: ReactNode;
+  onSynced?: () => void;
 }) {
   const m = t.businessMenu;
   const [location, setLocation] = useState<Location | null>(null);
@@ -90,7 +94,7 @@ export function ShopSettingsScreen({
   }
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <Button kind="link" label={t.shop.back} onPress={onBack} />
+      {header ?? <Button kind="link" label={t.shop.back} onPress={onBack} />}
       <Heading>{m.shopSettings}</Heading>
       <Card>
         <Text>{m.reservationDays}</Text>
@@ -133,7 +137,7 @@ export function ShopSettingsScreen({
         )}
       </Card>
       {canSeeBase(salon.role) && (
-        <BaseStatusCard api={api} t={t} salon={salon} onSynced={() => {}} />
+        <BaseStatusCard api={api} t={t} salon={salon} onSynced={onSynced ?? (() => {})} />
       )}
     </ScrollView>
   );
