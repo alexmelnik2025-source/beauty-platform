@@ -14,11 +14,12 @@ import {
   type PermissionCatalog,
   type TimeBlock,
 } from './api';
-import { blockRange, canRemoveBlock } from './blocks';
+import { canRemoveBlock } from './blocks';
 import { CalendarGesture } from './CalendarGesture';
 import {
   clock,
   freeRanges,
+  gridEditRange,
   gridItems,
   minutes,
   overlaps,
@@ -26,6 +27,7 @@ import {
   salonStep,
   selectRange,
   shiftStart,
+  skippedMinutes,
   updateCalendarBlock,
   type GridItem,
   type Span,
@@ -60,7 +62,6 @@ type Props = {
   refresh: () => Promise<void>;
   lock: (value: boolean) => void;
 };
-const scale = 2;
 const label = (s: Span) => clock(s.start) + '–' + clock(s.end);
 
 export function CalendarGrid(props: Props) {
@@ -104,7 +105,9 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
     start: minutes(i.start),
     end: minutes(i.end),
   }));
-  const gaps = freeRanges(shifts, items, step);
+  const timezone = calendar.location.timezone;
+  const skipped = useMemo(() => skippedMinutes(date, timezone), [date, timezone]);
+  const gaps = freeRanges(shifts, skipped ? [...items, skipped] : items, step);
   const extents = [...shifts, ...items];
   const begin = Math.floor(Math.min(...extents.map((s) => s.start)) / 60) * 60;
   const finish = Math.ceil(Math.max(...extents.map((s) => s.end)) / 60) * 60;
@@ -112,7 +115,10 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
   const track = useRef<ComponentRef<typeof View>>(null);
   const [menuHeight, setMenuHeight] = useState(0);
   const [menuTop, setMenuTop] = useState<number>();
-  const { height, width } = useWindowDimensions();
+  const { height, width, fontScale } = useWindowDimensions();
+  const textScale = Math.max(1, fontScale);
+  const scale = Math.max(2, Math.ceil(20 * textScale) / step);
+  const laneLeft = Math.ceil(48 * textScale);
   const menuAt = preview?.menuAt;
   const { viewport } = props;
   useLayoutEffect(() => {
@@ -131,7 +137,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
     return () => {
       active = false;
     };
-  }, [menuAt, menuHeight, viewport, height, width]);
+  }, [menuAt, menuHeight, viewport, height, width, fontScale]);
   const [failure, setFailure] = useState<{ at: number; message: string } | null>(null);
   const [pending, setPending] = useState(false);
   const writing = useRef(false);
@@ -186,7 +192,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
       return;
     }
     setPreview(null);
-    if (next.start === item.start && next.end === item.end) return;
+    if (dy === 0 || (next.start === item.start && next.end === item.end)) return;
     void save(item, next, resize);
   }
   async function save(item: GridItem, next: Span, resize: boolean) {
@@ -195,7 +201,13 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
       fail(t.touch.durationUnavailable);
       return;
     }
-    const range = blockRange(date, clock(next.start), clock(next.end), calendar.location.timezone);
+    const range = gridEditRange(
+      date,
+      timezone,
+      next,
+      skipped,
+      resize ? undefined : item.end - item.start,
+    );
     if (!range) {
       fail(t.blocks.badRange);
       return;
@@ -265,7 +277,11 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
           style={[
             styles.lane,
             styles.free,
-            { top: (gap.start - begin) * scale, height: (gap.end - gap.start) * scale },
+            {
+              left: laneLeft,
+              top: (gap.start - begin) * scale,
+              height: (gap.end - gap.start) * scale,
+            },
           ]}
         >
           <CalendarGesture
@@ -281,10 +297,11 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
         </View>
       ))}
       {items.map((item) => {
+        const mayEditBlock = !!item.block && canRemoveBlock(item.block, targets);
         const editable =
           item.whole &&
           (item.block
-            ? canRemoveBlock(item.block, targets)
+            ? mayEditBlock
             : item.visit &&
               mayMoveOrCancel(
                 item.visit,
@@ -293,34 +310,52 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
               ));
         const tap = () => {
           if (item.kind === 'visit') props.onVisit(item.id);
-          else if (item.block && canRemoveBlock(item.block, targets))
-            void act('block', item, item.block);
+          else if (item.block && mayEditBlock) void act('block', item, item.block);
         };
+        const category = item.visit
+          ? item.kind === 'busy'
+            ? t.visit.status.held
+            : t.visit.title
+          : item.block
+            ? t.blocks.title
+            : item.title;
+        const description =
+          (category === item.title ? category : category + ' · ' + item.title) + ' ' + label(item);
+        const itemText = (
+          <Text numberOfLines={2} style={styles.itemText}>
+            {clock(item.start)} · {item.title}
+          </Text>
+        );
         return (
           <View
-            key={item.id}
+            key={item.id + '/' + item.start}
             style={[
               styles.lane,
               styles.item,
               {
+                left: laneLeft,
                 top: (item.start - begin) * scale,
                 height: Math.max(2, (item.end - item.start) * scale),
               },
             ]}
           >
-            <CalendarGesture
-              label={item.title + ' ' + label(item)}
-              onLock={lock}
-              onCancel={() => setPreview(null)}
-              onTap={tap}
-              onDrag={(_, dy, end) => {
-                if (editable) drag(item, false, dy, end);
-              }}
-            >
-              <Text numberOfLines={2} style={styles.itemText}>
-                {clock(item.start)} · {item.title}
-              </Text>
-            </CalendarGesture>
+            {item.kind === 'visit' || mayEditBlock ? (
+              <CalendarGesture
+                label={description}
+                onLock={lock}
+                onCancel={() => setPreview(null)}
+                onTap={tap}
+                onDrag={(_, dy, end) => {
+                  if (editable) drag(item, false, dy, end);
+                }}
+              >
+                {itemText}
+              </CalendarGesture>
+            ) : (
+              <View accessible accessibilityRole="text" accessibilityLabel={description}>
+                {itemText}
+              </View>
+            )}
             {editable && (
               <View
                 style={[styles.handle, { height: Math.min(32, (item.end - item.start) * scale) }]}
@@ -349,7 +384,11 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
           style={[
             styles.lane,
             styles.preview,
-            { top: (preview.start - begin) * scale, height: (preview.end - preview.start) * scale },
+            {
+              left: laneLeft,
+              top: (preview.start - begin) * scale,
+              height: (preview.end - preview.start) * scale,
+            },
           ]}
         >
           <Text style={styles.range}>{label(preview)}</Text>
@@ -415,13 +454,18 @@ const styles = StyleSheet.create({
   name: { fontWeight: '700' },
   track: { position: 'relative', backgroundColor: colors.soft, marginBottom: 8 },
   tick: { position: 'absolute', left: 2, fontSize: 12, color: colors.muted },
-  lane: { position: 'absolute', left: 48, right: 2 },
+  lane: { position: 'absolute', right: 2 },
   free: { backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.line },
   hint: { paddingLeft: 6, fontSize: 12, color: colors.muted },
-  item: { backgroundColor: colors.ink, borderBottomWidth: 1, borderColor: colors.line },
+  item: {
+    overflow: 'hidden',
+    backgroundColor: colors.ink,
+    borderBottomWidth: 1,
+    borderColor: colors.line,
+  },
   itemText: { color: colors.card, fontWeight: '600', paddingHorizontal: 6, paddingRight: 48 },
   handle: { position: 'absolute', bottom: 0, right: 0, width: 46, backgroundColor: colors.muted },
-  handleText: { color: colors.card, textAlign: 'center', fontSize: 18 },
+  handleText: { color: colors.card, textAlign: 'center', fontSize: 14 },
   preview: {
     borderStyle: 'dashed',
     borderWidth: 2,

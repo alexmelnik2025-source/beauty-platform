@@ -1,99 +1,108 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { CalendarGestureProps } from './CalendarGesture';
+
+export function listenToCalendarGesture(
+  node: HTMLDivElement,
+  handlers: RefObject<CalendarGestureProps>,
+) {
+  let gesture: { y: number; origin: number; armed: boolean; moved: boolean } | null = null;
+  let pointerId: number | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  function start(clientY: number, mouse: boolean) {
+    gesture = {
+      y: clientY - node.getBoundingClientRect().top,
+      origin: clientY,
+      armed: mouse,
+      moved: false,
+    };
+    if (!mouse)
+      timer = setTimeout(() => {
+        if (gesture) {
+          gesture.armed = true;
+          handlers.current.onLock(true);
+          handlers.current.onDrag(gesture.y, 0, false);
+        }
+      }, 350);
+  }
+  function clear() {
+    clearTimeout(timer);
+    gesture = null;
+    pointerId = undefined;
+    handlers.current.onLock(false);
+  }
+  function move(clientY: number, released: boolean) {
+    if (!gesture) return;
+    const delta = clientY - gesture.origin;
+    if (Math.abs(delta) > 4) gesture.moved = true;
+    if (gesture.moved && !gesture.armed) {
+      clear();
+      return;
+    }
+    if (gesture.moved) handlers.current.onDrag(gesture.y, delta, released);
+    else if (released) handlers.current.onTap(gesture.y);
+    if (released) clear();
+  }
+  function cancel() {
+    if (gesture) {
+      clear();
+      handlers.current.onCancel();
+    }
+  }
+  const down = (e: PointerEvent) => {
+    if (gesture || e.pointerType === 'touch' || e.button !== 0) return;
+    pointerId = e.pointerId;
+    node.setPointerCapture(e.pointerId);
+    start(e.clientY, true);
+  };
+  const drag = (e: PointerEvent) => {
+    if (pointerId === e.pointerId) move(e.clientY, false);
+  };
+  const up = (e: PointerEvent) => {
+    if (pointerId === e.pointerId) move(e.clientY, true);
+  };
+  const touch = (e: TouchEvent) => {
+    if (e.touches.length === 1) start(e.touches[0]!.clientY, false);
+    else cancel();
+  };
+  const slide = (e: TouchEvent) => {
+    if (gesture?.armed && e.cancelable) e.preventDefault();
+    if (e.touches[0]) move(e.touches[0].clientY, false);
+  };
+  const lift = (e: TouchEvent) => {
+    if (e.changedTouches[0]) move(e.changedTouches[0].clientY, true);
+  };
+  node.addEventListener('pointerdown', down);
+  node.addEventListener('pointermove', drag);
+  node.addEventListener('pointerup', up);
+  node.addEventListener('pointercancel', cancelMouse);
+  node.addEventListener('lostpointercapture', cancelMouse);
+  function cancelMouse(e: PointerEvent) {
+    if (pointerId === e.pointerId) cancel();
+  }
+  node.addEventListener('touchstart', touch, { passive: true });
+  node.addEventListener('touchmove', slide, { passive: false });
+  node.addEventListener('touchend', lift);
+  node.addEventListener('touchcancel', cancel);
+  return () => {
+    clearTimeout(timer);
+    if (gesture?.armed) handlers.current.onLock(false);
+    node.removeEventListener('pointerdown', down);
+    node.removeEventListener('pointermove', drag);
+    node.removeEventListener('pointerup', up);
+    node.removeEventListener('pointercancel', cancelMouse);
+    node.removeEventListener('lostpointercapture', cancelMouse);
+    node.removeEventListener('touchstart', touch);
+    node.removeEventListener('touchmove', slide);
+    node.removeEventListener('touchend', lift);
+    node.removeEventListener('touchcancel', cancel);
+  };
+}
 
 export function CalendarGesture(props: CalendarGestureProps) {
   const element = useRef<HTMLDivElement>(null);
   const handlers = useRef(props);
   handlers.current = props;
-  useEffect(() => {
-    const node = element.current!;
-    let gesture: { y: number; origin: number; armed: boolean; moved: boolean } | null = null;
-    let timer: ReturnType<typeof setTimeout>;
-    function start(clientY: number, mouse: boolean) {
-      gesture = {
-        y: clientY - node.getBoundingClientRect().top,
-        origin: clientY,
-        armed: mouse,
-        moved: false,
-      };
-      if (!mouse)
-        timer = setTimeout(() => {
-          if (gesture) {
-            gesture.armed = true;
-            handlers.current.onLock(true);
-            handlers.current.onDrag(gesture.y, 0, false);
-          }
-        }, 350);
-    }
-    function clear() {
-      clearTimeout(timer);
-      gesture = null;
-      handlers.current.onLock(false);
-    }
-    function move(clientY: number, released: boolean) {
-      if (!gesture) return;
-      const delta = clientY - gesture.origin;
-      if (Math.abs(delta) > 4) gesture.moved = true;
-      if (gesture.moved && !gesture.armed) {
-        clear();
-        return;
-      }
-      if (gesture.moved) handlers.current.onDrag(gesture.y, delta, released);
-      else if (released) handlers.current.onTap(gesture.y);
-      if (released) clear();
-    }
-    function cancel() {
-      if (gesture) {
-        clear();
-        handlers.current.onCancel();
-      }
-    }
-    const down = (e: PointerEvent) => {
-      if (e.pointerType === 'touch' || e.button !== 0) return;
-      node.setPointerCapture(e.pointerId);
-      start(e.clientY, true);
-    };
-    const drag = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') move(e.clientY, false);
-    };
-    const up = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') move(e.clientY, true);
-    };
-    const touch = (e: TouchEvent) => {
-      if (e.touches.length === 1) start(e.touches[0]!.clientY, false);
-      else cancel();
-    };
-    const slide = (e: TouchEvent) => {
-      if (gesture?.armed && e.cancelable) e.preventDefault();
-      if (e.touches[0]) move(e.touches[0].clientY, false);
-    };
-    const lift = (e: TouchEvent) => {
-      if (e.changedTouches[0]) move(e.changedTouches[0].clientY, true);
-    };
-    node.addEventListener('pointerdown', down);
-    node.addEventListener('pointermove', drag);
-    node.addEventListener('pointerup', up);
-    node.addEventListener('pointercancel', cancelMouse);
-    function cancelMouse(e: PointerEvent) {
-      if (e.pointerType !== 'touch') cancel();
-    }
-    node.addEventListener('touchstart', touch, { passive: true });
-    node.addEventListener('touchmove', slide, { passive: false });
-    node.addEventListener('touchend', lift);
-    node.addEventListener('touchcancel', cancel);
-    return () => {
-      clearTimeout(timer);
-      if (gesture?.armed) handlers.current.onLock(false);
-      node.removeEventListener('pointerdown', down);
-      node.removeEventListener('pointermove', drag);
-      node.removeEventListener('pointerup', up);
-      node.removeEventListener('pointercancel', cancelMouse);
-      node.removeEventListener('touchstart', touch);
-      node.removeEventListener('touchmove', slide);
-      node.removeEventListener('touchend', lift);
-      node.removeEventListener('touchcancel', cancel);
-    };
-  }, []);
+  useEffect(() => listenToCalendarGesture(element.current!, handlers), []);
   return (
     <div
       ref={element}
