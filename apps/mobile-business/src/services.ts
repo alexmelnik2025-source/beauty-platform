@@ -46,6 +46,25 @@ export function priceList(services: ServiceList, categories: ServiceCategoryList
   return groups.filter((group) => group.services.length > 0);
 }
 
+/** Keep the original positions for reorder actions when a search hides neighbours. */
+export function visibleServiceGroups(
+  groups: ServiceGroup[],
+  query: string,
+  activeOnly: boolean,
+  pinnedIds: readonly (string | null | undefined)[],
+) {
+  const search = query.trim().toLocaleLowerCase();
+  return groups.flatMap((group, groupIndex) => {
+    const rows = group.services.flatMap((service, index) => {
+      const matches =
+        (!activeOnly || service.active) &&
+        (!search || service.name.toLocaleLowerCase().includes(search));
+      return matches || pinnedIds.includes(service.id) ? [{ service, index }] : [];
+    });
+    return rows.length ? [{ group, groupIndex, rows }] : [];
+  });
+}
+
 /**
  * Task 253: the whole order after moving one service a place up (-1) or down (+1) within its
  * category — the server takes every service of the salon once. null at the edge of the category.
