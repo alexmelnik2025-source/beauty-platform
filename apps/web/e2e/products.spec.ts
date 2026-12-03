@@ -764,7 +764,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await shot(app, '397-business-app-products');
     // Both pomades were sold in the cabinet: none left.
     await expect(appList.getByText('Brak w magazynie', { exact: true })).toBeVisible();
-    await appList.getByRole('button', { name: 'Magazyn ▸', exact: true }).click();
+    await appList.getByRole('button', { name: 'Do zamówienia', exact: true }).click();
     // Task 435: what to order — set in the cabinet (Szampon) and here (Wosk).
     await expect(appList.getByTestId('products-to-order')).toHaveText(
       // Task 466: grouped by supplier, as in the cabinet.
@@ -775,6 +775,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await shot(app, '435-business-app-low-stock');
     await shot(app, '466-business-app-to-order-suppliers');
     // Task 437: "CSV stanu magazynowego" from the phone (saved in the web preview).
+    await appList.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
     const [appStock] = await Promise.all([
       app.waitForEvent('download'),
       appList.getByRole('button', { name: 'CSV stanu magazynowego' }).click(),
@@ -813,7 +814,8 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     expect(appToOrderFile).not.toContain('Zestaw');
     await appList.getByTestId('stock-csv-to-order').scrollIntoViewIfNeeded();
     await shot(app, '470-business-app-stock-csv-to-order');
-    await app.getByRole('button', { name: '‹ Wróć', exact: true }).click();
+    await appList.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
+    await appList.getByRole('button', { name: 'Do zamówienia', exact: true }).click();
     // Task 522: "Szukaj" — the pomade by the code written in the cabinet, the wax by its own.
     await expandBusinessRow(app, 'Wosk');
     await expect(appList.getByText('Kod kreskowy: GSTWOSK1', { exact: true })).toBeVisible();
@@ -888,10 +890,9 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     // Task 439: "Dostawa" from the phone — six pomades arrived.
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await appList.getByRole('button', { name: 'Magazyn ▸', exact: true }).click();
     await expandBusinessRow(app, 'Pomada matowa');
-    await appList.getByRole('button', { name: 'Dostawa — Pomada matowa' }).click();
-    await appList.getByLabel('Dostawa — Pomada matowa').fill('6');
+    await appList.getByRole('button', { name: 'Przyjmij (+N) — Pomada matowa' }).click();
+    await appList.getByLabel('Przyjmij (+N) — Pomada matowa').fill('6');
     await appList.getByRole('button', { name: 'Przyjmij', exact: true }).click();
     await expect(appList.getByText('zostało 6 szt.', { exact: true })).toBeVisible();
     await appList.getByText('zostało 6 szt.', { exact: true }).scrollIntoViewIfNeeded();
@@ -916,6 +917,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await shot(app, '441-business-app-stock-history');
     // Task 442: 6 pomades × 49 + 2 shampoos × 30,50 + 5 waxes × 25 + 2 sets × 80 (one written off,
     // one missing at the stocktake).
+    await appList.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
     await expect(appList.getByTestId('products-stock-value')).toHaveText(
       /^Wartość magazynu: 640,00\s*zł \(15 szt\.\) — w cenach sprzedaży\.$/,
     );

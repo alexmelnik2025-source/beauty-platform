@@ -12,7 +12,7 @@ import { serveApp } from './mobile-app';
 /**
  * Task 473: "Tekst zamówienia" in «Mój sklep» → «Magazyn» of the cabinet — the products to order as
  * a message for each supplier, with suggested numbers of pieces; the owner changes one and
- * copies it (screenshot 473). Task 474: "Wyślij zamówienie" in the business app — the same text
+ * copies it (screenshot 473). Task 474: "Tekst zamówienia" in the business app — the same text
  * goes to the share sheet, in the web preview to the clipboard (screenshot 474).
  * Task 476: "Przyjmij dostawę" in the cabinet — Hairgum's part of the order arrives, with the
  * suggested numbers already written (screenshot 476). Task 477: the same in the business app for
@@ -190,7 +190,7 @@ test('the owner sends the order for the products to order to each supplier', asy
   await expect(products.getByTestId('products-to-order')).not.toContainText('Pomada');
   await context.close();
 
-  // The business app (its web preview): "Wyślij zamówienie" copies the same text.
+  // The business app (its web preview): "Tekst zamówienia" copies the same text.
   const businessApp = await serveApp('mobile-business');
   try {
     const appContext = await browser.newContext({
@@ -213,9 +213,9 @@ test('the owner sends the order for the products to order to each supplier', asy
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await app.getByRole('button', { name: 'Magazyn ▸', exact: true }).click();
+    await app.getByRole('button', { name: 'Do zamówienia', exact: true }).click();
     const appList = app.getByTestId('products');
-    await appList.getByRole('button', { name: 'Wyślij zamówienie' }).click();
+    await appList.getByRole('button', { name: 'Tekst zamówienia' }).click();
     await expect(
       appList.getByText('Zamówienie skopiowane — wklej je w wiadomości do dostawcy.'),
     ).toBeVisible();

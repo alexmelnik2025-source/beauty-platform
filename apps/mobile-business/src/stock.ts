@@ -1,6 +1,12 @@
 import type { Product, ProductList } from './api';
 import { fill, type Dictionary } from './i18n';
 
+export function needsReorder(
+  product: Pick<Product, 'active' | 'lowStock' | 'stockQuantity'>,
+): boolean {
+  return product.active && (product.lowStock || product.stockQuantity === 0);
+}
+
 export type VisitSaleProduct = Product & { reserved: number };
 
 export function visitSaleProducts(list: ProductList): VisitSaleProduct[] {

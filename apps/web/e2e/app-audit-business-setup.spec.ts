@@ -308,7 +308,6 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             sold30Days: [],
           };
           await tab(t.navigation.products).click();
-          await button(t.navigation.inventory + ' ▸').click();
           await button(t.products.stocktake).click();
           const count = input(fill(t.products.stocktakeCount, { name: 'Wax' }));
           await count.fill('2');

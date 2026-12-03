@@ -222,7 +222,6 @@ for (const locale of LOCALES) {
 
       await button(t.visit.back).click();
       await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-      await button(`${t.navigation.inventory} ▸`).click();
       await button(p.delivery).click();
       const delivery = page.getByTestId('delivery');
       const filter = delivery.getByRole('button', { name: supplier, exact: true });

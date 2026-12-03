@@ -37,7 +37,8 @@ for (const language of ['pl', 'en'] as const) {
           await expect(tab(t.clients.open)).toHaveCount(level === 'specialist' ? 0 : 1);
           await expect(button(t.schedule.open)).toHaveCount(level === 'specialist' ? 1 : 0);
           await expect(button(t.services.open)).toHaveCount(level === 'owner' ? 1 : 0);
-          await expect(button(t.navigation.inventory)).toHaveCount(level === 'owner' ? 1 : 0);
+          await expect(button(t.navigation.inventory)).toHaveCount(0);
+          await expect(button(t.navigation.products)).toHaveCount(level === 'owner' ? 1 : 0);
           await expect(
             page.getByRole('heading', { name: m.shop.toLocaleUpperCase(language), exact: true }),
           ).toHaveCount(level === 'specialist' ? 0 : 1);
@@ -55,12 +56,10 @@ for (const language of ['pl', 'en'] as const) {
             await page.route('**/locations/loc/products', (route) =>
               route.fulfill({ json: { products: [], sold30Days: [] } }),
             );
-            await button(t.navigation.inventory).click();
-            await expect(
-              page.getByRole('heading', { name: t.navigation.inventory, exact: true }),
-            ).toBeVisible();
+            await button(t.navigation.products).click();
+            await expect(tab(t.navigation.products)).toHaveAttribute('aria-selected', 'true');
             await expect(page.getByText(t.products.empty, { exact: true })).toBeVisible();
-            await button(t.shop.back).click();
+            await tab(t.navigation.more).click();
             await button(t.services.open).click();
             await expect(
               page.getByRole('heading', { name: t.services.open, exact: true }),

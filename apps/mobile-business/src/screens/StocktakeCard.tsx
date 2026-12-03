@@ -2,6 +2,7 @@ import { memo, useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Product, Stocktake } from '../api';
 import { errorText } from '../errors';
+import { invalidateSaleStock } from './ProductSalesSection';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { stocktakeCount } from '../stock';
@@ -131,6 +132,7 @@ export function StocktakeCard(props: {
     setError('');
     try {
       const result = await api.stocktake(salon.orgId, salon.locationId, changes);
+      invalidateSaleStock(salon, false);
       // A reopened card may already contain edits made while this request was in flight.
       setDrafts((current) =>
         Object.fromEntries(Object.entries(current).filter(([id, value]) => drafts[id] !== value)),
