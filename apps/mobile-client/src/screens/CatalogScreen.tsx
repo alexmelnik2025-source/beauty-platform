@@ -9,7 +9,7 @@ import { SalonMap } from '../SalonMap';
 import { catalogLanguagesStore } from '../storage';
 import { formatKm, formatPrice, ratingText } from '../format';
 import { locate, type Place } from '../location';
-import { addressText } from '../salon';
+import { addressText, catalogSearch } from '../salon';
 import { OpenNow } from '../OpenNow';
 import { Button, Card, Chip, colors, ErrorText, Heading } from '../ui';
 
@@ -119,9 +119,7 @@ export function CatalogScreen(props: {
             pageSize: MAP_PAGE,
             language: languages,
             specialty: specialty ?? undefined,
-            q: search || undefined,
-            near: near ?? undefined,
-            openNow,
+            ...catalogSearch(search, openNow, near),
             bestRated,
           },
           { locale, signal: controller.signal, refresh },

@@ -10,6 +10,24 @@ import { fill, type Dictionary } from './i18n';
 
 export type SalonReview = PublicReviews['items'][number];
 
+type ReviewFilter = { staffId: string | null; rating: number | null };
+
+/** A repeated choice keeps the displayed pages. A new specialist starts with all ratings. */
+export function changedReviewFilter(
+  current: ReviewFilter,
+  choice: { staffId: string | null } | { rating: number | null },
+): ReviewFilter | null {
+  if ('staffId' in choice) {
+    return choice.staffId === current.staffId ? null : { staffId: choice.staffId, rating: null };
+  }
+  return choice.rating === current.rating ? null : { ...current, rating: choice.rating };
+}
+
+export function reviewFieldError(rating: number, text: string): 'rating' | 'text' | undefined {
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return 'rating';
+  if (text.trim().length > 1000) return 'text';
+}
+
 /** "4,7" — one decimal in the client's language. */
 export function oneDecimal(value: number, locale: Locale): string {
   return new Intl.NumberFormat(LOCALE_TAGS[locale], {
@@ -61,6 +79,17 @@ export function appendSalonReviews(shown: SalonReview[], page: SalonReview[]): S
     return Number.isNaN(time) ? -Infinity : time;
   };
   return result.sort((a, b) => timestamp(b) - timestamp(a));
+}
+
+export function applyReviewPage(
+  shown: SalonReview[],
+  page: Pick<PublicReviews, 'items' | 'nextBefore'>,
+  before?: string,
+) {
+  return {
+    items: appendSalonReviews(before ? shown : [], page.items),
+    next: page.nextBefore === before ? null : page.nextBefore,
+  };
 }
 
 /** "★★★★☆" for 4 of 5. */

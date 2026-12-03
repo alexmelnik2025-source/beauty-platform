@@ -264,18 +264,7 @@ export function SalonScreen(props: {
               {t.salon.speaks}: {salon.languages.map((l) => t.spoken[l]).join(', ')}
             </Text>
           ) : null}
-          {salon.photos.length > 0 ? (
-            <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
-              {salon.photos.map((p) => (
-                <Image
-                  key={p.id}
-                  source={{ uri: `${API_URL}${p.url}` }}
-                  accessibilityLabel={salon.name}
-                  style={styles.photo}
-                />
-              ))}
-            </ScrollView>
-          ) : null}
+          <SalonGallery salon={salon} />
           <Button kind="secondary" label={t.salon.share} onPress={() => void share()} />
           {shareInfo ? (
             <Text role="status" style={styles.small}>
@@ -377,6 +366,22 @@ export function SalonScreen(props: {
       <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
       <SalonReviews api={api} t={t} locale={locale} slug={salon.slug} />
       <NearbySalons api={api} t={t} locale={locale} slug={salon.slug} onOpen={props.onOpenSalon} />
+    </ScrollView>
+  );
+}
+
+export function SalonGallery({ salon }: { salon: Pick<PublicLocation, 'name' | 'photos'> }) {
+  if (salon.photos.length === 0) return null;
+  return (
+    <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+      {salon.photos.map((p) => (
+        <Image
+          key={p.id}
+          source={{ uri: `${API_URL}${p.url}` }}
+          accessibilityLabel={salon.name}
+          style={styles.photo}
+        />
+      ))}
     </ScrollView>
   );
 }

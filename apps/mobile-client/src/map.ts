@@ -1,3 +1,5 @@
+import { hasCoordinates } from './location';
+
 /**
  * Task 160: the catalogue's map from OpenStreetMap tiles (free, no map provider, no extra
  * library). Web Mercator in pixels; no React Native here — tested with Vitest.
@@ -104,13 +106,7 @@ export function mapLayout<T extends MapPoint>(
   fixedZoom?: number,
 ): { zoom: number; tiles: MapTile[]; markers: MapMarker<T>[] } | null {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
-  const located = points.filter(
-    (point) =>
-      Number.isFinite(point?.latitude) &&
-      Math.abs(point.latitude) <= 90 &&
-      Number.isFinite(point.longitude) &&
-      Math.abs(point.longitude) <= 180,
-  );
+  const located = points.filter(hasCoordinates);
   if (located.length === 0) {
     // Task 191: no salon has marked its place — the map still shows the country, without markers.
     const empty = mapLayout([FALLBACK_CENTER], width, height, margin, FALLBACK_ZOOM);

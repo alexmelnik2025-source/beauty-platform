@@ -1,4 +1,5 @@
 import type { DirectorySalon, Locale, PublicLocation } from './api';
+import type { Place } from './location';
 import { LOCALE_TAGS } from './format';
 import { fill } from './i18n';
 
@@ -19,6 +20,11 @@ export function filterSalons(items: DirectorySalon[], query: string): DirectoryS
   });
 }
 
+/** The directory searches and sorts before paginating, including salons without a map pin. */
+export function catalogSearch(query: string, openNow: boolean, near: Place | null) {
+  return { q: query.trim() || undefined, openNow, near: near ?? undefined };
+}
+
 /** "45 min", "1 h 15 min" — `h` and `min` come from the dictionary. */
 export function durationText(minutes: number, units: { h: string; min: string }): string {
   const h = Math.floor(minutes / 60);
@@ -34,7 +40,9 @@ export type ServiceGroup = {
 };
 
 /** Price list in the salon's order of groups; services without a group come last. */
-export function serviceGroups(salon: PublicLocation): ServiceGroup[] {
+export function serviceGroups(
+  salon: Pick<PublicLocation, 'services' | 'categories'>,
+): ServiceGroup[] {
   const groups: ServiceGroup[] = salon.categories.map((c) => ({
     id: c.id,
     name: c.name,
@@ -58,7 +66,7 @@ export function weekdayName(weekday: number, locale: Locale): string {
 
 /** Monday…Sunday: "09:00–18:00", "09:00–13:00, 14:00–18:00" or null when closed. */
 export function openingRows(
-  salon: PublicLocation,
+  salon: Pick<PublicLocation, 'openingHours'>,
   locale: Locale,
 ): { weekday: number; name: string; hours: string | null }[] {
   return [1, 2, 3, 4, 5, 6, 7].map((weekday) => {

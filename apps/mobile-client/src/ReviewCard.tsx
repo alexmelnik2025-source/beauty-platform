@@ -4,13 +4,13 @@ import { ApiError, type ClientApi, type Locale, type VisitReview } from './api';
 import { formFailure, isNetworkError, validationField, type FormFailure } from './errors';
 import { FieldGroup, FormFeedback } from './FormFeedback';
 import { fill, type Dictionary } from './i18n';
+import { reviewFieldError } from './salonReviews';
 import { recentReads } from './shop';
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { Button, colors, FieldInput } from './ui';
 
 const visitReviews = recentReads<VisitReview>();
 const saving = new WeakMap<ClientApi, Map<string, Promise<VisitReview>>>();
-const TEXT_MAX = 1000;
 
 /**
  * Task 165b: "Twoja opinia" in the visit card — after a visit that took place the client gives
@@ -89,8 +89,8 @@ export const ReviewCard = memo(function ReviewCard(props: {
 
   async function send() {
     if (submitting.current) return;
-    if (rating === 0) return setField('rating');
-    if (text.length > TEXT_MAX) return setField('text');
+    const invalidField = reviewFieldError(rating, text);
+    if (invalidField) return setField(invalidField);
     submitting.current = true;
     setBusy(true);
     setFailure(null);
@@ -99,7 +99,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
     const writes = saving.get(api) ?? new Map<string, Promise<VisitReview>>();
     saving.set(api, writes);
     visitReviews.clear(api, visitId);
-    const write = api.writeReview(visitId, rating, text);
+    const write = api.writeReview(visitId, rating, text.trim());
     writes.set(visitId, write);
     try {
       const res = await write;
