@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useId, useState } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale } from '../api';
-import { formatKm, formatPrice, ratingText } from '../format';
+import { formatKm, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { OpenNow } from '../OpenNow';
+import { OpenNow, SalonRating } from '../OpenNow';
 import { addressText, nearbyOnly } from '../salon';
 import { errorText } from '../errors';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
@@ -25,6 +25,7 @@ export function NearbySalons(props: {
   const { api, t, locale, slug } = props;
   const [salons, setSalons] = useState<DirectorySalon[]>([]);
 
+  const detailsId = useId();
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
 
@@ -65,26 +66,29 @@ export function NearbySalons(props: {
           <Pressable
             key={s.slug}
             role="link"
-            aria-label={s.name}
+            {...(Platform.OS === 'web' && {
+              'aria-label': s.name,
+              'aria-describedby': `${detailsId}-${s.slug}`,
+            })}
             onPress={() => props.onOpen(s)}
             style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}
           >
             <Text style={styles.name}>{s.name}</Text>
-            <Text style={styles.small}>{addressText(s)}</Text>
-            <Text style={styles.small}>
-              {fill(t.salon.nearbyDistance, { km: formatKm(s.distanceKm ?? 0, locale) })}
-            </Text>
-            <OpenNow salon={s} t={t} locale={locale} />
-            {ratingText(s, t.catalog.rating, locale) ? (
-              <Text style={styles.strong}>{ratingText(s, t.catalog.rating, locale)}</Text>
-            ) : null}
-            {s.priceFromGrosze !== null ? (
-              <Text style={styles.strong}>
-                {fill(t.catalog.priceFrom, {
-                  price: formatPrice(s.priceFromGrosze, s.currency, locale),
-                })}
+            <View nativeID={`${detailsId}-${s.slug}`} style={{ gap: 2 }}>
+              <Text style={styles.small}>{addressText(s)}</Text>
+              <Text style={styles.small}>
+                {fill(t.salon.nearbyDistance, { km: formatKm(s.distanceKm ?? 0, locale) })}
               </Text>
-            ) : null}
+              <OpenNow salon={s} t={t} locale={locale} />
+              <SalonRating salon={s} t={t} locale={locale} style={styles.strong} />
+              {s.priceFromGrosze !== null ? (
+                <Text style={styles.strong}>
+                  {fill(t.catalog.priceFrom, {
+                    price: formatPrice(s.priceFromGrosze, s.currency, locale),
+                  })}
+                </Text>
+              ) : null}
+            </View>
           </Pressable>
         ))}
       </View>

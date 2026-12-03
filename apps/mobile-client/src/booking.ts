@@ -175,18 +175,19 @@ export function bookingStart(
 export function dayParts(
   slots: Slot[],
 ): { part: 'morning' | 'afternoon' | 'evening'; slots: Slot[] }[] {
-  const minutes = (s: Slot) => {
-    const [h, m] = s.time.split(':').map(Number) as [number, number];
-    return h * 60 + m;
-  };
+  const morning: Slot[] = [];
+  const afternoon: Slot[] = [];
+  const evening: Slot[] = [];
+  for (const slot of slots) {
+    const hour = Number.parseInt(slot.time, 10);
+    const group = hour < 12 ? morning : hour < 17 ? afternoon : evening;
+    group.push(slot);
+  }
   return [
-    { part: 'morning' as const, slots: slots.filter((s) => minutes(s) < 12 * 60) },
-    {
-      part: 'afternoon' as const,
-      slots: slots.filter((s) => minutes(s) >= 12 * 60 && minutes(s) < 17 * 60),
-    },
-    { part: 'evening' as const, slots: slots.filter((s) => minutes(s) >= 17 * 60) },
-  ].filter((p) => p.slots.length > 0);
+    { part: 'morning' as const, slots: morning },
+    { part: 'afternoon' as const, slots: afternoon },
+    { part: 'evening' as const, slots: evening },
+  ].filter((group) => group.slots.length > 0);
 }
 
 /**

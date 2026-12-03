@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentRe
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type VisitReview } from './api';
 import { formFailure, isNetworkError, validationField, type FormFailure } from './errors';
+import { formatInstant } from './format';
 import { FieldGroup, FormFeedback } from './FormFeedback';
 import { fill, type Dictionary } from './i18n';
 import { reviewFieldError } from './salonReviews';
@@ -125,9 +126,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
 
   const until =
     !editing && state.canReview && state.reviewUntil
-      ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' }).format(
-          new Date(state.reviewUntil),
-        )
+      ? formatInstant(state.reviewUntil, locale, { day: 'numeric', month: 'long' })
       : null;
 
   return (
@@ -135,7 +134,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
       <Text role="heading" aria-level={2} style={styles.title}>
         {r.title}
       </Text>
-      {thanks ? (
+      {thanks && !editing ? (
         <Text role="status" style={styles.thanks}>
           {r.thanks}
         </Text>
@@ -220,6 +219,9 @@ const RatingPicker = memo(function RatingPicker({
   chooseRating: (rating: number) => void;
 }) {
   const stars = useRef<(ComponentRef<typeof Pressable> | null)[]>([]);
+  useEffect(() => {
+    if (errorId && !busy) stars.current[(rating || 1) - 1]?.focus();
+  }, [errorId, busy, rating]);
   return (
     <View
       style={styles.stars}

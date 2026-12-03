@@ -12,7 +12,7 @@ import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { visitSaleProducts, visitStockLabel, type VisitSaleProduct } from '../stock';
+import { hasSaleStock, visitSaleProducts, visitStockLabel, type VisitSaleProduct } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
@@ -247,7 +247,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                     a11yLabel={
                       fill(p.addSaleFor, { name: x.name }) + (x.reserved > 0 ? suffix : '')
                     }
-                    disabled={busy || (x.stockQuantity !== null && x.stockQuantity < 1)}
+                    disabled={busy || !hasSaleStock(x.stockQuantity)}
                     onPress={() =>
                       void run(() =>
                         api.addProductSale(salon.orgId, salon.locationId, appointmentId, x.id),
@@ -292,9 +292,9 @@ function BarcodeForm({
   const sellByCode = () => {
     if (busy || !wanted) return;
     const found = products.find((x) => x.barcode === wanted);
-    if (!found) {
+    if (!found || !hasSaleStock(found.stockQuantity)) {
       clearError();
-      setCodeError(fill(p.codeUnknown, { code: wanted }));
+      setCodeError(found ? p.outOfStock : fill(p.codeUnknown, { code: wanted }));
       return;
     }
     onSell(found.id, () => setCode((current) => (current === code ? '' : current)));
@@ -305,6 +305,7 @@ function BarcodeForm({
         <Text style={styles.muted}>{p.saleByCode}</Text>
         <TextInput
           accessibilityLabel={p.saleByCode}
+          accessibilityHint={codeHint || undefined}
           value={code}
           maxLength={40}
           autoCapitalize="characters"

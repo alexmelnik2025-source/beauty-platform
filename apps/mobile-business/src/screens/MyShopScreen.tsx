@@ -28,23 +28,26 @@ export function MyShopScreen(props: {
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     const revision = ++inventoryRevision.current;
-    const list = await api.products(salon.orgId, salon.locationId).catch((cause: unknown) => {
-      if (revision === inventoryRevision.current) throw cause;
-      return null;
-    });
-    if (list && revision === inventoryRevision.current) {
-      setInventory(list);
-      setError('');
+    try {
+      const list = await api.products(salon.orgId, salon.locationId);
+      if (revision === inventoryRevision.current) {
+        setInventory(list);
+        setError('');
+      }
+    } catch (cause) {
+      if (revision === inventoryRevision.current) {
+        setError(errorText(cause, t));
+      }
     }
-  }, [api, salon.orgId, salon.locationId]);
+  }, [api, salon.orgId, salon.locationId, t]);
 
   useEffect(() => {
     if (tab === 'integrations') return;
-    void load().catch((e: unknown) => setError(errorText(e, t)));
+    void load();
     return () => {
       inventoryRevision.current++;
     };
-  }, [load, t, tab]);
+  }, [load, tab]);
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
@@ -68,8 +71,10 @@ export function MyShopScreen(props: {
             accessibilityState={{ selected: tab === item }}
             aria-selected={tab === item}
             onPress={() => {
-              setError('');
-              setTab(item);
+              if (item !== tab) {
+                setError('');
+                setTab(item);
+              }
             }}
             style={[styles.tab, tab === item && styles.tabOn]}
           >
@@ -80,10 +85,7 @@ export function MyShopScreen(props: {
       {error ? (
         <>
           <ErrorText>{error}</ErrorText>
-          <Button
-            label={t.day.refresh}
-            onPress={() => load().catch((cause: unknown) => setError(errorText(cause, t)))}
-          />
+          <Button label={t.day.refresh} onPress={load} />
         </>
       ) : null}
     </View>

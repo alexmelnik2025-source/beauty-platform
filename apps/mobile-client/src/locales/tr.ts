@@ -1,3 +1,4 @@
+import { dayCount } from './dayCount';
 import type { Dictionary } from './pl';
 
 /** Turkish. To be proofread by a native speaker before the beta. */
@@ -15,7 +16,7 @@ export const tr: Dictionary = {
     code: 'E-postadaki kod',
     confirm: 'Giriş yap',
     badCode: 'Kod yanlış. E-postanızı kontrol edip tekrar deneyin.',
-    newCodeNeeded: 'Bu kod artık geçerli değil. Yeni bir kod gönderin.',
+    newCodeNeeded: 'Bu kod artık geçerli değil. Yeni bir kod isteyin.',
     resend: 'Kodu yeniden gönder',
     otherEmail: 'Başka bir e-posta',
   },
@@ -59,7 +60,7 @@ export const tr: Dictionary = {
     waitingLead: 'Salonun onayını bekliyor — saat sizin için ayrıldı.',
     back: '‹ Geri',
     coupons: 'Kuponlarım',
-    couponsHint: 'Bu randevu için bir kupon seçin — salon indirimi fiyattan düşer.',
+    couponsHint: 'Bu randevuda indirimden yararlanmak için bir kupon seçin.',
     couponUse: 'Kullan',
     couponRemove: 'Kullanma',
     couponUsed: 'Kupon',
@@ -129,7 +130,7 @@ export const tr: Dictionary = {
     appOnly: 'Damga ve puanlar, uygulamadan rezerve edilen ziyaretler için kazanılır.',
     extraTitle: 'Ziyarette daha fazla',
     extraAt: '{names} ile',
-    extraWithin: '{days} gün içinde tekrar gelirseniz',
+    extraWithin: dayCount('tr', '{days} içinde tekrar gelirseniz', { other: 'gün' }),
     tab: 'Bonuslarım',
     tier: 'Seviyeniz: {name}',
     tierNone: 'Henüz bir seviyeniz yok',
@@ -142,14 +143,14 @@ export const tr: Dictionary = {
     readyStamps:
       '“{reward}” ödülünü şimdi alabilirsiniz — ya da daha büyük bir ödül için biriktirmeye devam edin.',
     readyPoints: '{count} puanınız var — bunları “{reward}” ile değiştirebilirsiniz.',
-    askSalon: 'Değişimi bir sonraki ziyaretinizde isteyin.',
+    askSalon: 'Bir sonraki randevunuzda ödülünüzü salondan isteyebilirsiniz.',
     nextVisits: '“{reward}” için kalan ziyaret: {count}',
     nextStamps: '“{reward}” için kalan damga: {count}',
     nextPoints: '“{reward}” için kalan puan: {count}',
     earnStamps: 'Ödenen her ziyaret için damga: {count}',
     earnPoints: 'Her {amount} için {count} puan',
     minSpend: 'ziyaret başına {amount} ve üzeri',
-    validity: 'puanlar {days} gün geçerlidir',
+    validity: dayCount('tr', 'puanlar {days} geçerlidir', { other: 'gün' }),
     rewards: 'Ödüller',
     onlyFor: 'yalnızca: {services}',
     available: 'kullanılabilir',
@@ -249,6 +250,7 @@ export const tr: Dictionary = {
     nearestOn: 'En yakın boş saat: {day}, {time}',
     nearestNone: 'Önümüzdeki 3 haftada boş saat yok',
     noSlotsDay: 'Bu gün boş saat yok.',
+    noStaffForService: 'Bu hizmeti sunan uzman yok.',
     noSlotsAtAll: 'Yakın zamanda boş saat yok.',
     morning: 'Sabah',
     afternoon: 'Öğleden sonra',
@@ -316,7 +318,7 @@ export const tr: Dictionary = {
     bookAndPickUp: 'Randevu al ve teslim al',
     reserve: 'Ziyaretimde alacağım · {when}',
     reserved:
-      '{when} ziyaretiniz için ayrıldı. Ödeme salonda. “Ziyaretlerim” bölümünden değiştirebilirsiniz.',
+      'Ürün {when} tarihindeki randevunuz için ayrıldı. Ödemeyi salonda yapabilirsiniz. Ürün rezervasyonunu “Randevularım” bölümünden değiştirebilirsiniz.',
   },
   catalog: {
     title: 'Salon bul',
@@ -360,7 +362,8 @@ export const tr: Dictionary = {
     locationFailed: 'Konumunuz bulunamadı. Ayarlardan izin verin veya bir şehir yazın.',
     distance: 'Size {km} km',
     rating: '★ {rating} · yorumlar: {n}',
-    startLead: 'Giriş yapmadan salon arayın — hesabınız ilk randevunuzda kendiliğinden oluşur.',
+    startLead:
+      'Giriş yapmadan salon arayabilirsiniz. İlk randevunuzu aldığınızda hesabınız oluşturulur.',
   },
   /** Task 538: "Sprawdź bon" on the salon screen. */
   voucherCheck: {
@@ -404,7 +407,7 @@ export const tr: Dictionary = {
     noServices: 'Bu salonda henüz çevrimiçi randevu alabileceğiniz bir hizmet yok.',
     share: 'Arkadaşlarına öner',
     shareText: '{name} — çevrimiçi randevu al: {url}',
-    copied: 'Bağlantı kopyalandı — arkadaşlarına yapıştır.',
+    copied: 'Bağlantı kopyalandı. Artık arkadaşlarınıza gönderebilirsiniz.',
     shareFailed: 'Paylaşılamadı. Bağlantı: {url}',
     qrShow: 'QR kodunu göster',
     qrHide: 'QR kodunu gizle',
@@ -450,7 +453,7 @@ export const tr: Dictionary = {
     wait: 'Saat bekliyorum',
     joined: 'Bekleme listesindesiniz: {day}. Bir saat boşalınca e-posta göndereceğiz.',
     tooMany:
-      'Bu salonda aynı anda en fazla 3 gün bekleyebilirsiniz. “Randevularım”dan birinden çıkın.',
+      'Bu salonun bekleme listesinde en fazla 3 gün seçebilirsiniz. Başka bir gün seçmek için “Randevularım” bölümünden seçili günlerden birini kaldırın.',
     slotsAvailable: 'Bu günde zaten boş saatler var — birini ayırtın.',
     badDay: 'Salon bu gün için henüz randevu almıyor.',
     any: 'herhangi bir uzman',

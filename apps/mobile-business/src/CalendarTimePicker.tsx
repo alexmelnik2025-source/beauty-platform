@@ -4,27 +4,30 @@ import { colors, Button, Pressable } from './ui';
 import { clock, minutes } from './calendarTouch';
 import type { Dictionary } from './i18n';
 
-const row = 44;
 function Wheel({
   values,
+  field,
   value,
   label,
   onChange,
 }: {
   values: number[];
+  field: string;
   value: number;
   label: string;
   onChange: (v: number) => void;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const row = Math.ceil(44 * Math.max(1, fontScale));
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const settled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(settled.current), []);
   const position = Math.max(0, values.indexOf(value));
   useEffect(() => {
     ref.current?.scrollTo({ y: position * row, animated: false });
-  }, [position]);
+  }, [position, row]);
   return (
-    <View style={{ flex: 1, minWidth: 56 }}>
+    <View role="group" accessibilityLabel={field + ' · ' + label} style={{ flex: 1, minWidth: 56 }}>
       <Text style={{ textAlign: 'center', color: colors.muted }}>{label}</Text>
       <View style={{ height: row * 3 }}>
         <View
@@ -91,6 +94,7 @@ function Wheel({
               accessibilityRole="button"
               accessibilityLabel={label + ' ' + n}
               accessibilityState={{ selected: n === value }}
+              aria-pressed={n === value}
               onPress={() => {
                 clearTimeout(settled.current);
                 onChange(n);
@@ -130,9 +134,9 @@ export function CalendarTimePicker({
   const total = minutes(value),
     hour = Math.floor(total / 60),
     minute = total % 60;
-  const times = Array.from({ length: 1440 / step + (end ? 1 : 0) }, (_, i) => i * step);
-  if (!times.includes(total)) times.push(total);
   if (Platform.OS === 'web' && width >= 700) {
+    const times = Array.from({ length: 1440 / step + (end ? 1 : 0) }, (_, i) => i * step);
+    if (!times.includes(total)) times.push(total);
     return (
       <View>
         <Text>{label}</Text>
@@ -140,7 +144,7 @@ export function CalendarTimePicker({
           aria-label={label}
           value={value}
           disabled={disabled}
-          style={{ fontSize: 18, minHeight: 44 }}
+          style={{ fontSize: '1.125rem', minHeight: 44 }}
           onChange={(e) => onChange(e.target.value)}
         >
           {times
@@ -168,12 +172,14 @@ export function CalendarTimePicker({
       {open && !disabled ? (
         <View style={{ flexDirection: 'row' }}>
           <Wheel
+            field={label}
             label={t.touch.hours}
             values={Array.from({ length: end ? 25 : 24 }, (_, i) => i)}
             value={hour}
             onChange={(n) => onChange(clock(n * 60 + (n === 24 ? 0 : minute)))}
           />
           <Wheel
+            field={label}
             label={t.touch.minutes}
             values={options.sort((a, b) => a - b)}
             value={minute}

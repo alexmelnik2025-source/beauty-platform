@@ -1,3 +1,4 @@
+import { dayCount } from './dayCount';
 import type { Dictionary } from './pl';
 
 /** Albanian. To be proofread by a native speaker before the beta. */
@@ -15,7 +16,7 @@ export const sq: Dictionary = {
     code: 'Kodi nga emaili',
     confirm: 'Hyr',
     badCode: 'Kodi është i gabuar. Kontrolloni emailin dhe provoni përsëri.',
-    newCodeNeeded: 'Ky kod nuk funksionon më. Dërgoni një të ri.',
+    newCodeNeeded: 'Ky kod nuk vlen më. Kërkoni një kod të ri.',
     resend: 'Ridërgo kodin',
     otherEmail: 'Email tjetër',
   },
@@ -59,7 +60,7 @@ export const sq: Dictionary = {
     waitingLead: 'Pret konfirmimin e sallonit — ora është mbajtur për ju.',
     back: '‹ Kthehu',
     coupons: 'Kuponat e mia',
-    couponsHint: 'Zgjidhni një kupon për këtë takim — salloni e zbret uljen nga çmimi.',
+    couponsHint: 'Zgjidhni një kupon për të përfituar ulje në këtë takim.',
     couponUse: 'Përdor',
     couponRemove: 'Mos e përdor',
     couponUsed: 'Kupon',
@@ -129,7 +130,7 @@ export const sq: Dictionary = {
     appOnly: 'Vulat dhe pikët fitohen për vizitat e rezervuara në aplikacion.',
     extraTitle: 'Më shumë për vizitën',
     extraAt: 'te {names}',
-    extraWithin: 'Afati i rikthimit në ditë: {days}',
+    extraWithin: dayCount('sq', 'nëse ktheheni brenda {days}', { other: 'ditësh', one: 'dite' }),
     tab: 'Bonuset e mia',
     tier: 'Niveli juaj: {name}',
     tierNone: 'Ende nuk keni nivel',
@@ -142,14 +143,14 @@ export const sq: Dictionary = {
     readyStamps:
       'Mund ta merrni tashmë “{reward}” — ose vazhdoni të mblidhni për një shpërblim më të madh.',
     readyPoints: 'Keni {count} pikë — mund t’i shkëmbeni me “{reward}”.',
-    askSalon: 'Kërkoni shkëmbimin në vizitën e ardhshme.',
+    askSalon: 'Kërkoni shpërblimin tuaj në sallon gjatë vizitës së ardhshme.',
     nextVisits: 'Vizita të mbetura deri te “{reward}”: {count}',
     nextStamps: 'Vula të mbetura deri te “{reward}”: {count}',
     nextPoints: 'Pikë të mbetura deri te “{reward}”: {count}',
     earnStamps: 'Vula për çdo vizitë të paguar: {count}',
     earnPoints: '{count} pikë për çdo {amount}',
     minSpend: 'nga {amount} për vizitë',
-    validity: 'pikët janë të vlefshme {days} ditë',
+    validity: dayCount('sq', 'pikët vlejnë për {days}', { other: 'ditë' }),
     rewards: 'Shpërblimet',
     onlyFor: 'vetëm: {services}',
     available: 'në dispozicion',
@@ -249,6 +250,7 @@ export const sq: Dictionary = {
     nearestOn: 'Ora e parë e lirë: {day}, {time}',
     nearestNone: 'Nuk ka orë të lira në 3 javët e ardhshme',
     noSlotsDay: 'Nuk ka orë të lira këtë ditë.',
+    noStaffForService: 'Asnjë specialist nuk e ofron këtë shërbim.',
     noSlotsAtAll: 'Nuk ka orë të lira së shpejti.',
     morning: 'Mëngjes',
     afternoon: 'Pasdite',
@@ -316,7 +318,7 @@ export const sq: Dictionary = {
     bookAndPickUp: 'Rezervo dhe merre',
     reserve: 'Do ta marr në vizitë · {when}',
     reserved:
-      'U la mënjanë për vizitën më {when}. Paguani në sallon. E ndryshoni te “Vizitat e mia”.',
+      'Produkti është rezervuar për takimin tuaj më {when}. Pagesa bëhet në sallon. Rezervimin mund ta ndryshoni te “Takimet e mia”.',
   },
   catalog: {
     title: 'Gjeni një sallon',
@@ -360,7 +362,8 @@ export const sq: Dictionary = {
     locationFailed: 'Nuk e gjetëm vendndodhjen tuaj. Lejojeni te cilësimet ose shkruani një qytet.',
     distance: '{km} km nga ju',
     rating: '★ {rating} · vlerësime: {n}',
-    startLead: 'Kërkoni një sallon pa hyrë — llogaria krijohet vetë me rezervimin e parë.',
+    startLead:
+      'Mund të shfletoni sallonet pa hyrë në llogari. Kur të rezervoni për herë të parë, do t’ju krijojmë një llogari.',
   },
   /** Task 538: "Sprawdź bon" on the salon screen. */
   voucherCheck: {
@@ -384,7 +387,7 @@ export const sq: Dictionary = {
     book: 'Rezervo',
     bookHint: 'Pa fjalëkalim, pa llogari — kodi i konfirmimit vjen me email.',
     speaks: 'Flasim',
-    freeToday: 'I lirë sot',
+    freeToday: 'Ka orare të lira sot',
     about: 'Rreth sallonit',
     hours: 'Orari',
     closed: 'mbyllur',
@@ -404,7 +407,7 @@ export const sq: Dictionary = {
     noServices: 'Salloni nuk ka ende shërbime për rezervim online.',
     share: 'Rekomandoje te miqtë',
     shareText: '{name} — rezervo online: {url}',
-    copied: 'Lidhja u kopjua — ngjite për miqtë.',
+    copied: 'Lidhja u kopjua. Tani mund t’ua dërgoni miqve.',
     shareFailed: 'Ndarja nuk u krye. Lidhja: {url}',
     qrShow: 'Shfaq kodin QR',
     qrHide: 'Fshih kodin QR',
@@ -444,13 +447,13 @@ export const sq: Dictionary = {
     title: 'Lista e pritjes',
     lead: 'Zgjidhni një ditë pa orare të lira. Kur dikush anulon, do të merrni një email — kush vjen i pari, e merr.',
     signInFirst:
-      'Për t’u futur në listën e pritjes në aplikacion, hyni te “Vizitat e mia” (ose regjistrohuni në faqen e rezervimit të sallonit).',
+      'Për t’u shtuar në listën e pritjes, hyni te “Takimet e mia” ose përdorni faqen e rezervimeve të sallonit.',
     noFullDays: 'Ka orare të lira në ditët në vijim — zgjidhni një më sipër.',
     nameNeeded: 'Shkruani emrin dhe mbiemrin.',
     wait: 'Pres një orar',
     joined: 'Jeni në listën e pritjes: {day}. Do t’ju dërgojmë email kur të lirohet një orar.',
     tooMany:
-      'Në këtë sallon mund të prisni për më së shumti 3 ditë njëkohësisht. Dilni nga njëra te “Vizitat e mia”.',
+      'Mund të hyni në listën e pritjes për deri në 3 data në këtë sallon. Për të zgjedhur një datë tjetër, hiqni njërën te “Takimet e mia”.',
     slotsAvailable: 'Kjo ditë ka tashmë orare të lira — rezervoni një prej tyre.',
     badDay: 'Salloni nuk pranon ende rezervime për këtë ditë.',
     any: 'çdo specialist',

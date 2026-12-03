@@ -61,9 +61,11 @@ export function ShopSettingsScreen({
       current = false;
     };
   }, [api, salon.orgId, salon.locationId, t, attempt]);
+  const value = reservationDaysValue(days);
+  const unchanged = value === location?.shopReservationDays;
+
   async function save() {
-    if (!location || !canEdit || loading || error || submitting.current) return;
-    const value = reservationDaysValue(days);
+    if (!location || !canEdit || loading || error || unchanged || submitting.current) return;
     if (value === null) {
       setFieldError(m.reservationDaysInvalid);
       return;
@@ -108,7 +110,7 @@ export function ShopSettingsScreen({
                 editable={!busy}
                 error={error || fieldError}
                 onChangeText={(value) => {
-                  dirty.current = true;
+                  dirty.current = reservationDaysValue(value) !== location.shopReservationDays;
                   setDays(value);
                   setFieldError('');
                   setSaved(false);
@@ -118,10 +120,14 @@ export function ShopSettingsScreen({
               <Button
                 label={t.salon.save}
                 busy={busy}
-                disabled={loading || !!error}
+                disabled={loading || !!error || unchanged}
                 onPress={save}
               />
-              {saved && <Text accessibilityLiveRegion="polite">{t.salon.saved}</Text>}
+              {saved && (
+                <Text role="status" accessibilityLiveRegion="polite">
+                  {t.salon.saved}
+                </Text>
+              )}
             </>
           ) : (
             <Text>{location.shopReservationDays}</Text>

@@ -31,7 +31,10 @@ export function couponCode(typed: string): string | null {
   // Validate before uppercasing: Unicode case folding can turn non-ASCII letters into ASCII.
   if (code.length < 4 || code.length > 20 || !/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(code))
     return null;
-  return code.toUpperCase();
+  const compact = code.replace(/-/g, '').toUpperCase();
+  if (compact.length < 4) return null;
+  // The API prints eight-character coupons in two groups, including when entered without a dash.
+  return compact.length === 8 ? `${compact.slice(0, 4)}-${compact.slice(4)}` : code.toUpperCase();
 }
 
 /** Why the server refused, in words; null = say the usual error. */

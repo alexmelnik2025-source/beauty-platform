@@ -47,7 +47,9 @@ export function CalendarGesture(props: CalendarGestureProps) {
       accessibilityLabel={props.label}
       testID={props.testID}
       accessibilityActions={[{ name: 'activate' }]}
-      onAccessibilityAction={() => props.onTap(0)}
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (nativeEvent.actionName === 'activate') props.onTap(0);
+      }}
       onStartShouldSetResponder={() => true}
       onResponderGrant={(event) => {
         const g = { y: event.nativeEvent.locationY, pageY: event.nativeEvent.pageY, armed: false };

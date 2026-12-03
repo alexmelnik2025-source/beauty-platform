@@ -5,7 +5,14 @@ import { WEB_URL } from '../config';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { encodeQr, qrRuns } from '../qr';
-import { bookingLinks, shareLink, shareText, type ShareTools, type TextShareTools } from '../share';
+import {
+  bookingLinks,
+  shareLink,
+  shareText,
+  type ShareResult,
+  type ShareTools,
+  type TextShareTools,
+} from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
@@ -51,14 +58,14 @@ function BookingLinks(props: Props) {
   const [location, setLocation] = useState<Location | null>(null);
   const [staff, setStaff] = useState<StaffList>([]);
   const [qrStaff, setQrStaff] = useState('');
-  const [staffInfo, setStaffInfo] = useState<{ id: string; text: string } | null>(null);
+  const [staffInfo, setStaffInfo] = useState<{ id: string; result: ShareResult } | null>(null);
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [staffFailure, setStaffFailure] = useState<{ cause: unknown } | null>(null);
   const [locationAttempt, retryLocation] = useState(0);
   const [staffAttempt, retryStaff] = useState(0);
-  const [info, setInfo] = useState('');
-  const [shortInfo, setShortInfo] = useState('');
-  const [embedInfo, setEmbedInfo] = useState('');
+  const [info, setInfo] = useState<ShareResult | null>(null);
+  const [shortInfo, setShortInfo] = useState<ShareResult | null>(null);
+  const [embedInfo, setEmbedInfo] = useState<ShareResult | null>(null);
   const sharing = useRef(false);
   const [sharePending, setSharePending] = useState(false);
 
@@ -136,8 +143,9 @@ function BookingLinks(props: Props) {
       url: links.booking,
       title: location.name,
     };
+    setInfo(null);
     const result = await shareLink(content, shareTools());
-    setInfo(result === 'copied' ? b.copied : result === 'failed' ? b.failed : '');
+    setInfo(result);
   };
 
   const shareShort = async () => {
@@ -147,8 +155,9 @@ function BookingLinks(props: Props) {
       url: links.short,
       title: location.name,
     };
+    setShortInfo(null);
     const result = await shareLink(content, shareTools());
-    setShortInfo(result === 'copied' ? b.copied : result === 'failed' ? b.failed : '');
+    setShortInfo(result);
   };
 
   /**
@@ -163,17 +172,16 @@ function BookingLinks(props: Props) {
       url,
       title: specialist.displayName,
     };
+    setStaffInfo(null);
     const result = await shareLink(content, shareTools());
-    setStaffInfo({
-      id: specialist.id,
-      text: result === 'copied' ? b.copied : result === 'failed' ? b.failed : '',
-    });
+    setStaffInfo({ id: specialist.id, result });
   };
 
   const shareEmbed = async () => {
     if (!links) return;
+    setEmbedInfo(null);
     const result = await shareText({ title: b.embedTitle, message: links.embed }, codeShareTools());
-    setEmbedInfo(result === 'copied' ? b.codeCopied : result === 'failed' ? b.failed : '');
+    setEmbedInfo(result);
   };
 
   return (
@@ -208,11 +216,7 @@ function BookingLinks(props: Props) {
             disabled={sharePending}
             onPress={() => void shareOnce(share)}
           />
-          {info ? (
-            <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
-              {info}
-            </Text>
-          ) : null}
+          <ShareFeedback result={info} copied={b.copied} failed={b.failed} />
           <Card>
             <Text role="heading" style={styles.qrTitle}>
               {b.shortTitle}
@@ -232,11 +236,7 @@ function BookingLinks(props: Props) {
               disabled={sharePending}
               onPress={() => void shareOnce(shareShort)}
             />
-            {shortInfo ? (
-              <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
-                {shortInfo}
-              </Text>
-            ) : null}
+            <ShareFeedback result={shortInfo} copied={b.copied} failed={b.failed} />
           </Card>
           <SalonQr link={links.qr} name={location.name} t={t} />
           {staffFailure ? readError(staffFailure, () => retryStaff((n) => n + 1)) : null}
@@ -275,11 +275,11 @@ function BookingLinks(props: Props) {
                     disabled={sharePending}
                     onPress={() => void shareOnce(shareStaff)}
                   />
-                  {staffInfo?.id === specialist.id && staffInfo.text ? (
-                    <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
-                      {staffInfo.text}
-                    </Text>
-                  ) : null}
+                  <ShareFeedback
+                    result={staffInfo?.id === specialist.id ? staffInfo.result : null}
+                    copied={b.copied}
+                    failed={b.failed}
+                  />
                 </View>
               ) : null}
               <Text style={styles.muted}>{b.staffQrHint}</Text>
@@ -300,15 +300,32 @@ function BookingLinks(props: Props) {
               disabled={sharePending}
               onPress={() => void shareOnce(shareEmbed)}
             />
-            {embedInfo ? (
-              <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
-                {embedInfo}
-              </Text>
-            ) : null}
+            <ShareFeedback result={embedInfo} copied={b.codeCopied} failed={b.failed} />
           </Card>
         </>
       )}
     </ScrollView>
+  );
+}
+
+function ShareFeedback({
+  result,
+  copied,
+  failed,
+}: {
+  result: ShareResult | null;
+  copied: string;
+  failed: string;
+}) {
+  if (result !== 'copied' && result !== 'failed') return null;
+  return (
+    <Text
+      role="status"
+      accessibilityLiveRegion="polite"
+      style={result === 'failed' ? styles.shareError : styles.info}
+    >
+      {result === 'failed' ? failed : copied}
+    </Text>
   );
 }
 
@@ -387,8 +404,8 @@ const SalonQr = memo(function SalonQr(props: {
       <Text style={styles.qrName}>{name}</Text>
       {staffName ? <Text style={styles.qrName}>{staffName}</Text> : null}
       <Text style={styles.qrScan}>{b.qrScan}</Text>
-      <Text style={[styles.muted, styles.qrCaption]}>
-        {link.replace(/^https?:\/\//, '').replace(/\?.*$/, '')}
+      <Text selectable style={[styles.muted, styles.qrCaption]}>
+        {staffName ? link : link.replace(/^https?:\/\//, '').replace(/\?.*$/, '')}
       </Text>
     </View>
   );
@@ -436,6 +453,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 15 },
   warn: { color: colors.accent, fontSize: 15, fontWeight: '600' },
   info: { color: '#2e7d32', fontSize: 15 },
+  shareError: { color: colors.danger, fontSize: 15 },
   qrTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
   qrCard: { alignItems: 'center', gap: 4, paddingVertical: 8 },
   qr: { backgroundColor: '#fff', position: 'relative' },

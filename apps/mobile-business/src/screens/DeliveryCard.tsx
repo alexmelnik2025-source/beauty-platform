@@ -104,7 +104,13 @@ export function DeliveryCard(props: {
       done: api
         .delivery(salon.orgId, salon.locationId, items)
         .then((result) => {
-          setDraft(EMPTY_DELIVERY);
+          const received = new Set(shown.map((product) => product.id));
+          setDraft((current) => {
+            const pieces = Object.fromEntries(
+              Object.entries(current.pieces).filter(([id]) => !received.has(id)),
+            );
+            return Object.keys(pieces).length ? { supplier: '', pieces } : EMPTY_DELIVERY;
+          });
           invalidateSaleStock(salon, false);
           delivery.onSaved(result);
           return '';
@@ -222,6 +228,7 @@ const DeliveryRow = memo(function DeliveryRow({
       <View style={styles.quantity}>
         <TextInput
           accessibilityLabel={fill(p.deliveryCame, { name: x.name })}
+          accessibilityHint={fieldError || undefined}
           editable={!busy}
           aria-invalid={Boolean(fieldError)}
           aria-describedby={

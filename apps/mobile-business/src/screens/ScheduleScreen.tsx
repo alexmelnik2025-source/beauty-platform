@@ -1,6 +1,6 @@
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale, TimeOffList, WorkingHours } from '../api';
 import { addDays, dayTitle, timeOffText, weekRows } from '../day';
@@ -9,7 +9,7 @@ import { fill, type Dictionary } from '../i18n';
 import {
   hasLocalEndpoints,
   hoursInput,
-  matchesTimeOff,
+  timeOffStatus,
   timeOffRange,
   type TimeOffDraft,
   specialBody,
@@ -63,6 +63,7 @@ export function ScheduleScreen(props: {
     null,
   );
   const [offProblem, setOffProblem] = useState('');
+  const offErrorId = useId();
   const [removing, setRemoving] = useState<string | null>(null);
   const [weekEdits, setWeekEdits, resetWeek] = useFormDraft<Record<number, string> | null>(
     `schedule.${staffId}.week`,
@@ -110,14 +111,14 @@ export function ScheduleScreen(props: {
     return () => sub.remove();
   }, [onBack]);
 
-  async function run(action: () => Promise<unknown>, done: string, onSuccess?: () => void) {
+  async function run(action: () => Promise<void | false>, done: string, onSuccess?: () => void) {
     if (writing.current) return;
     writing.current = true;
     setBusy(true);
     setError('');
     setInfo('');
     try {
-      await action();
+      if ((await action()) === false) return;
       onSuccess?.();
       setInfo(done);
     } catch (e) {
@@ -146,9 +147,12 @@ export function ScheduleScreen(props: {
       async () => {
         // A previous POST may have succeeded even if its response never reached the phone.
         const existing = await api.timeOff(salon.orgId, salon.locationId, staffId);
-        if (existing.some((off) => matchesTimeOff(off, body))) {
+        const status = timeOffStatus(existing, body, hours.timezone);
+        if (status !== 'available') {
           setOffs(existing);
-          return;
+          if (status === 'saved') return;
+          setOffProblem(t.touch.overlap);
+          return false;
         }
         const added = await api.addTimeOff(salon.orgId, salon.locationId, staffId, body);
         setOffs([...existing, added].sort((a, b) => a.start.localeCompare(b.start)));
@@ -193,6 +197,7 @@ export function ScheduleScreen(props: {
     let date = addDays(special.date, days);
     if (date < props.today) date = props.today;
     if (date === special.date) return;
+    setSpecialProblem(null);
     if (specialInput(hours, date)) {
       setSpecial({ date });
     } else if (special.text === undefined && savedHours) {
@@ -214,7 +219,7 @@ export function ScheduleScreen(props: {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
+    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <View style={styles.row}>
         <Button kind="link" label={s.back} onPress={onBack} />
       </View>
@@ -244,7 +249,7 @@ export function ScheduleScreen(props: {
         </>
       ) : null}
       {info ? (
-        <Text role="status" style={styles.info}>
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
           {info}
         </Text>
       ) : null}
@@ -416,7 +421,10 @@ export function ScheduleScreen(props: {
                   placeholder="10:00–14:00"
                   value={specialText}
                   maxLength={80}
-                  onChangeText={(text) => setSpecial({ date: special.date, text })}
+                  onChangeText={(text) => {
+                    setSpecialProblem(null);
+                    setSpecial({ date: special.date, text });
+                  }}
                   style={styles.input}
                 />
                 <Text style={styles.small}>{s.specialHint}</Text>
@@ -436,7 +444,11 @@ export function ScheduleScreen(props: {
           ) : null}
 
           <Text style={styles.section}>{s.timeOff}</Text>
-          {offs.length === 0 ? <Text style={styles.muted}>{s.noTimeOff}</Text> : null}
+          {offs.length === 0 ? (
+            <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+              {s.noTimeOff}
+            </Text>
+          ) : null}
           {offs.map((o) => (
             <Card key={o.id}>
               <Text style={styles.value}>{timeOffText(o, props.locale)}</Text>
@@ -505,8 +517,16 @@ export function ScheduleScreen(props: {
               {(form.part !== null ? (['from'] as const) : (['from', 'to'] as const)).map((key) => {
                 // Task 338: one day ("Dzień") for a part of a day, "Od"/"Do" for whole days.
                 const label = form.part !== null ? s.specialDay : key === 'from' ? s.from : s.to;
+                const invalid = key === 'to' && !!offProblem;
                 return (
-                  <View key={key} style={styles.dateRow}>
+                  <View
+                    key={key}
+                    role="group"
+                    accessibilityLabel={label}
+                    aria-invalid={invalid}
+                    aria-describedby={invalid ? offErrorId : undefined}
+                    style={[styles.dateRow, invalid && styles.invalidDate]}
+                  >
                     <Text style={styles.label}>{label}</Text>
                     <View style={styles.row}>
                       <Button
@@ -523,10 +543,10 @@ export function ScheduleScreen(props: {
                         onPress={() => shift(key, 1)}
                       />
                     </View>
+                    {invalid ? <ErrorText nativeID={offErrorId}>! {offProblem}</ErrorText> : null}
                   </View>
                 );
               })}
-              {form.part === null && offProblem ? <ErrorText>! {offProblem}</ErrorText> : null}
               {form.part !== null ? (
                 <View style={styles.dateRow}>
                   <Text style={styles.label}>{s.offHours}</Text>
@@ -587,6 +607,7 @@ const styles = StyleSheet.create({
   },
   dayName: { fontSize: 15, color: colors.ink, textTransform: 'capitalize' },
   dateRow: { gap: 4, marginBottom: 8 },
+  invalidDate: { borderWidth: 1, borderColor: colors.danger, padding: 8, borderRadius: 12 },
   specialRow: { paddingVertical: 2 },
   label: { fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   value: { fontSize: 15, color: colors.ink, flexShrink: 1 },
@@ -594,6 +615,7 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 13 },
   info: { color: colors.ink, fontSize: 15 },
   input: {
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,

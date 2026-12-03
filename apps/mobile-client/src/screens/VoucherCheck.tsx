@@ -22,42 +22,50 @@ function dayWithYear(date: string, tag: string): string {
 
 /** Spaces and dashes are separators in a printed voucher code. */
 export function voucherLookupCode(input: string): string | null {
-  const code = input.replace(/\s/g, '').toUpperCase();
-  return code.replace(/-/g, '').length >= 4 ? code : null;
+  const code = input.replace(/\s/g, '');
+  const compact = code.replace(/-/g, '');
+  if (!/^[A-Za-z0-9]{4,20}$/.test(compact)) return null;
+  // The API also accepts printed dashes, up to 20 characters in the URL segment.
+  return (code.length <= 20 ? code : compact).toUpperCase();
+}
+
+function voucherStatus(status: PublicGiftVoucher['status'], t: Dictionary): string {
+  return {
+    active: t.voucherCheck.statusActive,
+    used: t.voucherCheck.statusUsed,
+    expired: t.voucherCheck.statusExpired,
+    cancelled: t.voucherCheck.statusCancelled,
+  }[status];
 }
 
 export function VoucherResult({
   voucher,
   t,
   locale,
+  statusId,
 }: {
   voucher: PublicGiftVoucher;
   t: Dictionary;
   locale: Locale;
+  statusId?: string;
 }) {
-  const status = {
-    active: t.voucherCheck.statusActive,
-    used: t.voucherCheck.statusUsed,
-    expired: t.voucherCheck.statusExpired,
-    cancelled: t.voucherCheck.statusCancelled,
-  }[voucher.status];
   const money = (value: number) => formatPrice(value, voucher.currency ?? 'PLN', locale);
   return (
     <View role="status" aria-live="polite" style={styles.result}>
-      <Text style={styles.strong}>
-        {fill(t.voucherCheck.left, {
-          left: money(voucher.balanceGrosze),
-          amount: money(voucher.amountGrosze),
-        })}
-      </Text>
-      <Text style={styles.body}>
-        {status}
+      <Text nativeID={statusId} style={styles.body}>
+        {voucherStatus(voucher.status, t)}
         {' · '}
         {voucher.validUntil
           ? fill(t.voucherCheck.validUntil, {
               date: dayWithYear(voucher.validUntil, LOCALE_TAGS[locale]),
             })
           : t.voucherCheck.noEnd}
+      </Text>
+      <Text style={styles.strong}>
+        {fill(t.voucherCheck.left, {
+          left: money(voucher.balanceGrosze),
+          amount: money(voucher.amountGrosze),
+        })}
       </Text>
       {voucher.status === 'active' ? (
         <Text style={styles.small}>{t.voucherCheck.payAtSalon}</Text>
@@ -99,6 +107,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const labelId = useId();
   const errorId = useId();
+  const statusId = useId();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -142,6 +151,8 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
   }
 
   const message = invalidCode ? t.voucherCheck.notFound : error;
+  const inactiveStatus =
+    voucher && voucher.status !== 'active' ? voucherStatus(voucher.status, t) : '';
 
   return (
     <Card>
@@ -157,9 +168,9 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
         autoFocus
         aria-labelledby={labelId}
         aria-invalid={invalidCode}
-        aria-describedby={message ? errorId : undefined}
+        aria-describedby={message ? errorId : inactiveStatus ? statusId : undefined}
         accessibilityLabel={t.voucherCheck.code}
-        accessibilityHint={message || undefined}
+        accessibilityHint={message || inactiveStatus || undefined}
         placeholder="ABCD-EFGH"
         placeholderTextColor={colors.muted}
         value={code}
@@ -174,7 +185,6 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
         onSubmitEditing={() => void check()}
         autoCapitalize="characters"
         autoCorrect={false}
-        maxLength={20}
         style={[styles.input, invalidCode && styles.invalid]}
       />
       {message ? (
@@ -182,13 +192,15 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
           <ErrorText>{invalidCode ? `! ${message}` : message}</ErrorText>
         </View>
       ) : null}
+      {voucher ? (
+        <VoucherResult voucher={voucher} t={t} locale={locale} statusId={statusId} />
+      ) : null}
       <Button
         label={error ? t.retry : t.voucherCheck.check}
         onPress={() => void check()}
         busy={busy}
         disabled={!code.trim()}
       />
-      {voucher ? <VoucherResult voucher={voucher} t={t} locale={locale} /> : null}
     </Card>
   );
 }

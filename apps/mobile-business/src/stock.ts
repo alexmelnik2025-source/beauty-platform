@@ -9,6 +9,11 @@ export function needsReorder(
 
 export type VisitSaleProduct = Product & { reserved: number };
 
+/** Both the button and the scanner sell one piece. Null means stock is not counted. */
+export function hasSaleStock(stockQuantity: number | null): boolean {
+  return stockQuantity === null || stockQuantity >= 1;
+}
+
 export function visitSaleProducts(list: ProductList): VisitSaleProduct[] {
   const reserved = new Map((list.reserved ?? []).map((row) => [row.productId, row.quantity]));
   return list.products
