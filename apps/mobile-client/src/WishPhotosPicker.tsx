@@ -19,7 +19,7 @@ import { fill, type Dictionary } from './i18n';
 import { recentReads } from './shop';
 import { tokenStore } from './storage';
 import { Button, colors } from './ui';
-import { MAX_WISH_PHOTO_BYTES, photoType } from './wishes';
+import { photoType, readWishPhoto, remainingWishUploads, selectedWishPhotos } from './wishes';
 
 const holdLists = recentReads<VisitPhotoList>();
 const visitLists = recentReads<VisitPhotoList>();
@@ -135,11 +135,8 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
       setFailure({ message: w.photosNoAccess });
       return;
     }
-    if (picked.canceled || picked.assets.length === 0) {
-      return;
-    }
-    // The web gallery may return more than selectionLimit.
-    await upload(signal, picked.assets.slice(0, left));
+    const assets = selectedWishPhotos(picked, left);
+    if (assets.length) await upload(signal, assets);
   }
 
   async function upload(
@@ -165,7 +162,7 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
         if (signal.aborted) return;
         setPhotos(items);
         // A lost response may have hidden a successful upload of the first pending photo.
-        if (items.some((photo) => !knownIds.includes(photo.id))) pending = pending.slice(1);
+        pending = remainingWishUploads(pending, knownIds, items);
         knownIds = items.map((photo) => photo.id);
       }
       while (pending.length > 0) {
@@ -175,16 +172,8 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
           setFailure({ message: w.photosTooMany });
           return;
         }
-        const blob =
-          asset.file ??
-          (await photoRequest<Blob>(
-            fetch(asset.uri, { signal: transport.signal }).then((response) => response.blob()),
-            abort,
-          ));
+        const blob = await photoRequest(readWishPhoto(asset, transport.signal), abort);
         if (signal.aborted) return;
-        if (blob.size > MAX_WISH_PHOTO_BYTES) {
-          throw new ApiError(413, 'Photo too large', 'PHOTO_TOO_LARGE');
-        }
         postStarted = true;
         const saved = await photoRequest(
           uploader.addHoldPhoto(hold, blob, photoType(asset.mimeType, blob.type)),

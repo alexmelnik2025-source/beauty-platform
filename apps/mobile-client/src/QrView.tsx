@@ -9,7 +9,14 @@ const QUIET = 4;
 let lastGraphic: ReturnType<typeof buildGraphic> | undefined;
 
 function buildGraphic(text: string) {
-  const qr = encodeQr(text);
+  if (!text.trim()) return null;
+  let qr;
+  try {
+    qr = encodeQr(text);
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
   const runs = qrRuns(qr);
   const modules = qr.size + QUIET * 2;
   const percent = (count: number): `${number}%` => `${(count / modules) * 100}%`;
@@ -58,6 +65,7 @@ export const QrView = memo(function QrView(props: {
   const { text, label } = props;
   const module = props.module ?? 6;
   if (lastGraphic?.text !== text) lastGraphic = buildGraphic(text);
+  if (!lastGraphic) return null;
   const { modules, content } = lastGraphic;
   return (
     <View

@@ -6,6 +6,14 @@ import { FieldGroup, FormFeedback } from './FormFeedback';
 import { DICTIONARIES, LANGUAGE_NAMES, LOCALES } from './i18n';
 import { Button, colors, Pressable } from './ui';
 
+function languageCode(locale: Locale) {
+  return locale === 'uk' ? 'UA' : locale.toUpperCase();
+}
+
+export function needsLanguageSave(chosen: Locale, displayed: Locale, saved: Locale | null) {
+  return chosen !== displayed || chosen !== saved;
+}
+
 /** Each language named in itself; the chosen one is underlined. */
 export const LanguageRow = memo(function LanguageRow(props: {
   label: string;
@@ -28,7 +36,7 @@ export const LanguageRow = memo(function LanguageRow(props: {
     if (saving.current) return;
     setOpen(false);
     // The parent changes the interface before the PATCH succeeds. Only skip a confirmed save.
-    if (locale === props.locale && locale === lastSaved.current) return;
+    if (!needsLanguageSave(locale, props.locale, lastSaved.current)) return;
     saving.current = true;
     lastSaved.current = null;
     setBusy(true);
@@ -47,13 +55,12 @@ export const LanguageRow = memo(function LanguageRow(props: {
     }
   }
 
-  const code = (locale: Locale) => (locale === 'uk' ? 'UA' : locale.toUpperCase());
   return (
     <View style={{ alignSelf: 'flex-start', maxWidth: '100%', marginTop: 12 }}>
       <FieldGroup error={invalid ? DICTIONARIES[props.locale].badLanguage : undefined}>
         <Button
           kind="link"
-          label={`${code(props.locale)} ${open ? '▴' : '▾'}`}
+          label={`${languageCode(props.locale)} ${open ? '▴' : '▾'}`}
           a11yLabel={props.label}
           expanded={open}
           disabled={busy}

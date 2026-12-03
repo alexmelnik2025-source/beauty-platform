@@ -8,7 +8,7 @@ import { dayChip, formatDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { waitlistDays, waitlistPhone } from '../waitlist';
+import { waitlistChoice, waitlistDays } from '../waitlist';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -82,17 +82,17 @@ export function WaitlistPanel(props: {
     setDateError('');
     setNameError('');
     setInvalidPhone(false);
-    if (date in joinedDates) {
+    const choice = waitlistChoice(date in joinedDates, name, autoBook, phone, salon.timezone);
+    if (choice.kind === 'joined') {
       setLastDate(date);
       return;
     }
     setLastDate(null);
-    if (!name.trim()) {
+    if (choice.kind === 'name') {
       setNameError(w.nameNeeded);
       return;
     }
-    const normalized = autoBook ? waitlistPhone(phone, salon.timezone) : null;
-    if (autoBook && !normalized) {
+    if (choice.kind === 'phone') {
       setInvalidPhone(true);
       return;
     }
@@ -106,9 +106,9 @@ export function WaitlistPanel(props: {
             serviceId: props.serviceId,
             ...(props.staffId ? { staffId: props.staffId } : {}),
             date,
-            name: name.trim(),
+            name: choice.name,
             locale,
-            ...(normalized ? { autoBook: true, phone: normalized } : {}),
+            ...(choice.phone ? { autoBook: true, phone: choice.phone } : {}),
           }),
         );
         if (!submitting.current) return;
