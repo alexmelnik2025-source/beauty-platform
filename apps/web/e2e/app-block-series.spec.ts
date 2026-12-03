@@ -130,7 +130,9 @@ test('business app: the owner blocks time every week and removes the whole serie
       .getByRole('alert')
       .filter({ hasText: '„Do” musi być później niż „Od”.' });
     await expect(rangeError).toBeVisible();
-    await expect(phone.getByRole('alert').filter({ hasText: '! Powód' })).toBeVisible();
+    await expect(
+      phone.getByRole('alert').filter({ hasText: '! Podaj powód blokady' }),
+    ).toBeVisible();
     await reason.fill('Szkolenie');
     await later.click();
     await expect(rangeError).toBeVisible(); // Equal start and end.

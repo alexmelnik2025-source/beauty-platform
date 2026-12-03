@@ -151,7 +151,7 @@ test('retries the reply in its rating filter and offers the next unanswered page
   const publish = row.getByRole('button', { name: r.replySave });
   const limit = 'Ż'.repeat(1000);
   for (const [invalid, error] of [
-    ['  \n ', r.reply],
+    ['  \n ', r.replyRequired],
     [limit + '!', '1001 / 1000'],
   ] as const) {
     await field.fill(invalid);

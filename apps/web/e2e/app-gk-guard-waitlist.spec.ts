@@ -104,9 +104,12 @@ for (const lang of ['pl', 'en'] as const) {
       const list = { from: date, items: [waiting] };
       await reply(page, waitlist, list);
       await page.goto(app.url);
-      const badge = page.getByRole('group', { name: customer.name + ', Auto', exact: true });
+      const badge = page.getByRole('group', {
+        name: customer.name + ', ' + t.waitlist.automaticBooking,
+        exact: true,
+      });
       await scaleAuditText(page, badge);
-      await expect(badge.getByText('Auto', { exact: true })).toHaveCount(1);
+      await expect(badge.getByText(t.waitlist.automaticBooking, { exact: true })).toHaveCount(1);
       const book = button(page, fill(t.waitlist.bookFor, { name: customer.name }));
       await expectAuditTextFits(book);
       const reads: Route[] = [];

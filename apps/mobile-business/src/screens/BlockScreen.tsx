@@ -139,7 +139,7 @@ export function BlockScreen(props: {
     return Date.parse(start) < Date.parse(end) ? { start, end } : null;
   }, [first, last, from, to, props.timeZone, wholeDay, edit]);
   const endError = submitted && !range ? b.badRange : fields.end;
-  const reasonError = !touch && submitted && !reason.trim() ? b.reason : fields.reason;
+  const reasonError = !touch && submitted && !reason.trim() ? b.reasonRequired : fields.reason;
   const [busy, setBusy] = useState(false);
 
   const saving = useRef(false);

@@ -203,9 +203,9 @@ test('business app: the owner configures reviews and answers a long review at 32
     await field.fill('   ');
     await publish.click();
     await expect(field).toHaveAttribute('aria-invalid', 'true');
-    await expect(field).toHaveAccessibleDescription('! Odpowiedz');
+    await expect(field).toHaveAccessibleDescription('! Wpisz odpowiedź');
     await expect(field).toHaveCSS('border-top-color', 'rgb(179, 38, 30)');
-    await expect(phone.getByRole('alert')).toHaveText('! Odpowiedz');
+    await expect(phone.getByRole('alert')).toHaveText('! Wpisz odpowiedź');
     await field.fill('  Dziękujemy za opinię!  ');
     await expect(field).toHaveAttribute('aria-invalid', 'false');
     await expect(phone.getByRole('alert')).toHaveCount(0);
