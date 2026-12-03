@@ -4,14 +4,11 @@ import type { ClientApi, DirectorySalon, Locale, SpokenLanguage } from './api';
 import { API_URL } from './config';
 import { formatPrice, ratingText } from './format';
 import { fill, type Dictionary } from './i18n';
+import { hasCoordinates } from './location';
 import { mapHeight, mapLayout, MARKER_SIZE } from './map';
 import { OpenNow } from './OpenNow';
 import { addressText } from './salon';
 import { Button, colors, Pressable } from './ui';
-
-type Located = DirectorySalon & { latitude: number; longitude: number };
-
-const located = (s: DirectorySalon): s is Located => s.latitude !== null && s.longitude !== null;
 
 /**
  * Task 160: the catalogue's map (OpenStreetMap tiles, free). A tap on a marker opens a small
@@ -35,7 +32,7 @@ export function SalonMap(props: {
   const [tilesFailed, setTilesFailed] = useState(false);
   const [tileAttempt, setTileAttempt] = useState(0);
   const { fontScale } = useWindowDimensions();
-  const points = props.salons.filter(located);
+  const points = props.salons.filter(hasCoordinates);
   const height = width > 0 ? mapHeight(width, points.length) : 300;
   const layout = mapLayout(points, width, height);
   const hasMarkers = Boolean(layout?.markers.length);

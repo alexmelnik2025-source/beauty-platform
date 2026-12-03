@@ -7,7 +7,8 @@ import { errorText, type FormFailure } from '../errors';
 import { FormFeedback } from '../FormFeedback';
 import { fill, type Dictionary } from '../i18n';
 import {
-  appendSalonReviews,
+  applyReviewPage,
+  changedReviewFilter,
   oneDecimal,
   salonReviewLine,
   salonReviewSummary,
@@ -77,7 +78,7 @@ function ReviewFilter({
   );
 }
 
-const ReviewRow = memo(function ReviewRow({
+export const ReviewRow = memo(function ReviewRow({
   review,
   locale,
   t,
@@ -120,8 +121,10 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   const [staffId, setStaffId] = useState<string | null>(null);
   const [rating, setRating] = useState<number | null>(null);
   const [stars, setStars] = useState<number[]>([]);
-  const [items, setItems] = useState<SalonReview[]>([]);
-  const [next, setNext] = useState<string | null>(null);
+  const [{ items, next }, setPage] = useState<{ items: SalonReview[]; next: string | null }>({
+    items: [],
+    next: null,
+  });
   const [loading, setLoading] = useState<'page' | 'more' | null>('page');
   const reader = useRef<ClientApi | null>(null);
   const active = useRef<{ key: string; before?: string } | null>(null);
@@ -175,8 +178,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
         setStaffId(who);
         setRating(withStars);
         setStars(page.stars);
-        setItems((shown) => appendSalonReviews(before ? shown : [], page.items));
-        setNext(page.nextBefore === before ? null : page.nextBefore);
+        setPage((shown) => applyReviewPage(shown.items, page, before));
       } catch (e) {
         if (active.current === current) {
           setFailure({
@@ -210,8 +212,9 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   }, [api, load]);
 
   if (all && !all.enabled) return null;
-  function selectFilter(who: string | null, withStars: number | null) {
-    if (who === staffId && withStars === rating) {
+  function selectFilter(choice: Parameters<typeof changedReviewFilter>[1]) {
+    const changed = changedReviewFilter({ staffId, rating }, choice);
+    if (!changed) {
       // Keep a pagination error and its retry action when reselecting the displayed filter.
       if (!failure?.before) setFailure(null);
       // Keep pagination for the displayed filter. Reselecting it cancels a pending filter change.
@@ -221,7 +224,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
       }
       return;
     }
-    void load(who, withStars);
+    void load(changed.staffId, changed.rating);
   }
 
   const summary = all ? salonReviewSummary(all, t, locale) : null;
@@ -265,7 +268,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
                 label={chip.label}
                 selected={staffId === chip.id}
                 description={chip.description}
-                onPress={() => selectFilter(chip.id, chip.id === staffId ? rating : null)}
+                onPress={() => selectFilter({ staffId: chip.id })}
               />
             ))}
           </View>
@@ -282,7 +285,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
                     ? undefined
                     : `${ratingLabel(String(chip.rating))}, ${reviewCount(stars[chip.rating - 1] ?? 0)}`
                 }
-                onPress={() => selectFilter(staffId, chip.rating)}
+                onPress={() => selectFilter({ rating: chip.rating })}
               />
             ))}
           </View>

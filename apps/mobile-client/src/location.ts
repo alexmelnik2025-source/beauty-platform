@@ -5,6 +5,17 @@
  */
 export type Place = { latitude: number; longitude: number };
 
+export function hasCoordinates<T extends { latitude: number | null; longitude: number | null }>(
+  point: T,
+): point is T & Place {
+  return (
+    typeof point?.latitude === 'number' &&
+    Math.abs(point.latitude) <= 90 &&
+    typeof point.longitude === 'number' &&
+    Math.abs(point.longitude) <= 180
+  );
+}
+
 type Geolocation = {
   getCurrentPosition(
     ok: (position: { coords: Place }) => void,
@@ -39,7 +50,12 @@ export function locate(geolocation?: Geolocation, timeoutMs = 10_000): Promise<P
     };
     try {
       provider.getCurrentPosition(
-        ({ coords }) => finish({ latitude: coords.latitude, longitude: coords.longitude }),
+        ({ coords }) =>
+          finish(
+            hasCoordinates(coords)
+              ? { latitude: coords.latitude, longitude: coords.longitude }
+              : null,
+          ),
         () => finish(null),
         { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 5 * 60_000 },
       );
