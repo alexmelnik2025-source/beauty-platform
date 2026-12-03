@@ -1,6 +1,6 @@
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -33,11 +33,11 @@ import {
   staffChange,
   staffChoices,
   toggled,
+  visibleServiceGroups,
   type CopyForm,
   type NewServiceForm,
   type RatesForm,
   type Service,
-  type ServiceGroup,
 } from '../services';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
@@ -61,10 +61,11 @@ export function ServicesScreen(props: {
   salon: SalonChoice;
   onBack: () => void;
 }) {
-  const { api, t, salon, onBack } = props;
+  const { api, t, salon, locale, onBack } = props;
   const u = t.services;
-  const [groups, setGroups] = useState<ServiceGroup[] | null>(null);
+  const [services, setServices] = useState<Service[] | null>(null);
   const [categories, setCategories] = useState<ServiceCategoryList>([]);
+  const groups = useMemo(() => services && priceList(services, categories), [services, categories]);
   const [fieldError, setFieldError] = useState<{
     field: string;
     message: string;
@@ -82,10 +83,15 @@ export function ServicesScreen(props: {
   } | null>('services.edit', null);
   const editId = editDraft?.id;
   const [rates, setRates] = useState<StaffPrices>({ prices: [], durations: [] });
-  const rateForm = editId ? ratesForm(rates, editId) : {};
-  for (const [staffId, overrides] of Object.entries(editDraft?.rates ?? {})) {
-    rateForm[staffId] = { price: '', duration: '', ...rateForm[staffId], ...overrides };
-  }
+  const baseRates = useMemo(() => (editId ? ratesForm(rates, editId) : {}), [rates, editId]);
+  const overrides = editDraft?.rates;
+  const rateForm = useMemo(() => {
+    const form = { ...baseRates };
+    for (const [staffId, fields] of Object.entries(overrides ?? {})) {
+      form[staffId] = { price: '', duration: '', ...baseRates[staffId], ...fields };
+    }
+    return form;
+  }, [baseRates, overrides]);
 
   /** Task 315: the service whose "Usuń" waits for a confirmation. */
   const [removeId, setRemoveId] = useState<string | null>(null);
@@ -159,7 +165,7 @@ export function ServicesScreen(props: {
         api.staff(salon.orgId, salon.locationId),
         api.staffPrices(salon.orgId, salon.locationId),
       ]);
-      setGroups(priceList(services, categories));
+      setServices(services);
       setCategories(categories);
       setStaff(staff);
       setRates(rates);
@@ -221,15 +227,23 @@ export function ServicesScreen(props: {
       return setInfo(u.nothing);
     }
     if (!beginWrite()) return;
+    let savedService = service;
     try {
       if (checked.change) {
-        await api.updateService(salon.orgId, salon.locationId, service.id, checked.change);
+        savedService = await api.updateService(
+          salon.orgId,
+          salon.locationId,
+          service.id,
+          checked.change,
+        );
       }
       // Task 312: who performs it — a list of its own, saved after the rest.
-      if (people) await api.setServiceStaff(salon.orgId, salon.locationId, service.id, people);
+      if (people) {
+        savedService = await api.setServiceStaff(salon.orgId, salon.locationId, service.id, people);
+      }
       // Task 318: only of who performs it, so after the list of who performs it.
       if (own.prices) {
-        await api.saveStaffPrices(salon.orgId, salon.locationId, service.id, own.prices);
+        setRates(await api.saveStaffPrices(salon.orgId, salon.locationId, service.id, own.prices));
       }
       if (own.durations) {
         await api.saveStaffDurations(salon.orgId, salon.locationId, service.id, own.durations);
@@ -245,6 +259,13 @@ export function ServicesScreen(props: {
         await load();
         setError(u.conflict);
       } else {
+        // The base service or its staff may already have been saved before a later request failed.
+        if (savedService !== service) {
+          setServices(
+            (current) =>
+              current?.map((row) => (row.id === service.id ? savedService : row)) ?? null,
+          );
+        }
         setError(errorText(e, t));
       }
     } finally {
@@ -620,7 +641,7 @@ export function ServicesScreen(props: {
     try {
       const services = await api.reorderServices(salon.orgId, salon.locationId, order);
       const categories = await api.serviceCategories(salon.orgId, salon.locationId);
-      setGroups(priceList(services, categories));
+      setServices(services);
       setCategories(categories);
       setInfo(u.orderSaved);
       setError('');
@@ -643,7 +664,7 @@ export function ServicesScreen(props: {
         api.reorderServiceCategories(salon.orgId, salon.locationId, order),
         api.services(salon.orgId, salon.locationId),
       ]);
-      setGroups(priceList(services, sorted));
+      setServices(services);
       setCategories(sorted);
       setInfo(u.orderSaved);
       setError('');
@@ -657,15 +678,13 @@ export function ServicesScreen(props: {
   }
 
   const namedCategories = groups?.filter((group) => group.id).length ?? 0;
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const visible = (service: NonNullable<typeof groups>[number]['services'][number]) =>
-    service.id === editId ||
-    service.id === copyId ||
-    service.id === removeId ||
-    ((!activeOnly || service.active) && service.name.toLocaleLowerCase().includes(normalizedQuery));
-  const filtering = activeOnly || normalizedQuery !== '';
-
-  const price = (hundredths: number) => formatPrice(hundredths, salon.currency, props.locale);
+  const visibleGroups = useMemo(
+    () => visibleServiceGroups(groups ?? [], query, activeOnly, [editId, copyId, removeId]),
+    [groups, query, activeOnly, editId, copyId, removeId],
+  );
+  const toggleRow = useCallback((id: string) => {
+    setRowOptions((current) => (current === id ? null : id));
+  }, []);
 
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
@@ -789,13 +808,12 @@ export function ServicesScreen(props: {
         <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
           {u.none}
         </Text>
-      ) : filtering && !groups.some((group) => group.services.some(visible)) ? (
+      ) : visibleGroups.length === 0 ? (
         <Text style={styles.muted} role="status" accessibilityLiveRegion="polite">
           {t.navigation.noServices}
         </Text>
       ) : (
-        groups.map((group, groupIndex) => {
-          if (filtering && !group.services.some(visible)) return null;
+        visibleGroups.map(({ group, groupIndex, rows }) => {
           const id = group.id;
           return (
             <View key={id ?? '-'} style={{ gap: 10 }}>
@@ -868,18 +886,7 @@ export function ServicesScreen(props: {
                   </View>
                 </Card>
               ) : null}
-              {group.services.map((service, index) => {
-                if (!visible(service)) return null;
-                const problem = bookingProblem(service);
-                const availability =
-                  problem === 'hidden'
-                    ? u.hidden
-                    : problem === 'nobody'
-                      ? u.nobody
-                      : t.navigation.active;
-                const duration = durationText(service.durationMinutes, u.units);
-                const amount = price(service.priceGrosze);
-                const detailsId = `service-details-${service.id}`;
+              {rows.map(({ service, index }) => {
                 const form =
                   editDraft?.id === service.id
                     ? {
@@ -900,43 +907,15 @@ export function ServicesScreen(props: {
                     ? { ...copyForm(service, u.copyName), ...copyDraft.fields }
                     : null;
                 return (
-                  <Card key={service.id}>
-                    <Pressable
-                      accessibilityLabel={service.name}
-                      accessibilityHint={`${duration}, ${amount}. ${availability}`}
-                      aria-describedby={`${detailsId}-duration ${detailsId}-price ${detailsId}-availability`}
-                      accessibilityRole="button"
-                      accessibilityState={{ expanded: rowOptions === service.id }}
-                      aria-expanded={rowOptions === service.id}
-                      onPress={() => setRowOptions(rowOptions === service.id ? null : service.id)}
-                      style={styles.serviceRow}
-                    >
-                      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 110 }}>
-                        <Text style={[styles.name, !service.active && { color: colors.muted }]}>
-                          {service.name}
-                        </Text>
-                        <Text
-                          nativeID={problem ? undefined : `${detailsId}-availability`}
-                          style={styles.muted}
-                        >
-                          {service.active ? t.navigation.active : u.hidden}
-                        </Text>
-                      </View>
-                      <Text nativeID={`${detailsId}-duration`} style={styles.text}>
-                        {duration}
-                      </Text>
-                      <Text nativeID={`${detailsId}-price`} style={styles.name}>
-                        {amount}
-                      </Text>
-                      <Text aria-hidden style={styles.muted}>
-                        {rowOptions === service.id ? '▾' : '›'}
-                      </Text>
-                    </Pressable>
-                    {problem ? (
-                      <Text nativeID={`${detailsId}-availability`} style={styles.warn}>
-                        {availability}
-                      </Text>
-                    ) : null}
+                  <ServiceCard
+                    key={service.id}
+                    service={service}
+                    t={t}
+                    currency={salon.currency}
+                    locale={locale}
+                    expanded={rowOptions === service.id}
+                    onToggle={toggleRow}
+                  >
                     {form ? (
                       <View style={{ gap: 10, marginTop: 6 }}>
                         {nameFields(form, changeEdit)}
@@ -965,6 +944,7 @@ export function ServicesScreen(props: {
                           accessibilityRole="checkbox"
                           accessibilityLabel={u.active}
                           accessibilityState={{ checked: form.active }}
+                          aria-checked={form.active}
                           onPress={() => changeEdit({ active: !form.active })}
                           style={styles.check}
                         >
@@ -1029,6 +1009,7 @@ export function ServicesScreen(props: {
                           accessibilityRole="checkbox"
                           accessibilityLabel={u.active}
                           accessibilityState={{ checked: copy.active }}
+                          aria-checked={copy.active}
                           onPress={() => changeCopy({ active: !copy.active })}
                           style={styles.check}
                         >
@@ -1113,7 +1094,7 @@ export function ServicesScreen(props: {
                         ) : null}
                       </View>
                     ) : null}
-                  </Card>
+                  </ServiceCard>
                 );
               })}
             </View>
@@ -1156,6 +1137,70 @@ export function ServicesScreen(props: {
   );
 }
 
+const ServiceCard = memo(function ServiceCard({
+  service,
+  t,
+  currency,
+  locale,
+  expanded,
+  onToggle,
+  children,
+}: {
+  service: Service;
+  t: Dictionary;
+  currency: string;
+  locale: Locale;
+  expanded: boolean;
+  onToggle: (id: string) => void;
+  children: ReactNode;
+}) {
+  const u = t.services;
+  const problem = bookingProblem(service);
+  const availability =
+    problem === 'hidden' ? u.hidden : problem === 'nobody' ? u.nobody : t.navigation.active;
+  const duration = durationText(service.durationMinutes, u.units);
+  const amount = formatPrice(service.priceGrosze, currency, locale);
+  const detailsId = `service-details-${service.id}`;
+  return (
+    <Card>
+      <Pressable
+        accessibilityLabel={service.name}
+        accessibilityHint={`${duration}, ${amount}. ${availability}`}
+        aria-describedby={`${detailsId}-duration ${detailsId}-price ${detailsId}-availability`}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        onPress={() => onToggle(service.id)}
+        style={styles.serviceRow}
+      >
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 110 }}>
+          <Text style={[styles.name, !service.active && { color: colors.muted }]}>
+            {service.name}
+          </Text>
+          <Text nativeID={problem ? undefined : `${detailsId}-availability`} style={styles.muted}>
+            {service.active ? t.navigation.active : u.hidden}
+          </Text>
+        </View>
+        <Text nativeID={`${detailsId}-duration`} style={styles.text}>
+          {duration}
+        </Text>
+        <Text nativeID={`${detailsId}-price`} style={styles.name}>
+          {amount}
+        </Text>
+        <Text aria-hidden style={styles.muted}>
+          {expanded ? '▾' : '›'}
+        </Text>
+      </Pressable>
+      {problem ? (
+        <Text nativeID={`${detailsId}-availability`} style={styles.warn}>
+          {availability}
+        </Text>
+      ) : null}
+      {children}
+    </Card>
+  );
+});
+
 const styles = StyleSheet.create({
   serviceRow: {
     minHeight: 44,
@@ -1174,6 +1219,7 @@ const styles = StyleSheet.create({
   warn: { color: colors.danger, fontSize: 14 },
   info: { color: '#2e7d32', fontSize: 15 },
   input: {
+    minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,
