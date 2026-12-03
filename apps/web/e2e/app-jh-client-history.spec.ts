@@ -112,12 +112,14 @@ test('long client history, purchases, coupons and note retry', async ({ page }) 
   const elapsed = await measurement;
   const services = page.getByText(/^Usługa \d+ · Anna$/);
   const items = page.getByText(/^Produkt \d+$/);
-  console.log(
-    'JH card (ms), visits, purchases:',
-    elapsed,
-    await services.count(),
-    await items.count(),
-  );
+  await test.info().attach('client-history-opening', {
+    contentType: 'application/json',
+    body: JSON.stringify({
+      milliseconds: elapsed,
+      visits: await services.count(),
+      purchases: await items.count(),
+    }),
+  });
 
   await expect(services).toHaveCount(20);
   await expect(items).toHaveCount(20);
