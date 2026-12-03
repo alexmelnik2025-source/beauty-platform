@@ -383,34 +383,53 @@ export function BlockScreen(props: {
               onPress={() => setWholeDay(!wholeDay)}
             />
           )}
-          {dateControl(t.touch.start, first, (day) => changeStart(day, from))}
-          {!wholeDay && (
-            <CalendarTimePicker
-              t={t}
-              step={step}
-              disabled={busy}
-              label={t.touch.start}
-              value={from}
-              onChange={(value) => changeStart(first, value)}
-            />
-          )}
-          {fieldError('start', fields.start)}
-          {dateControl(t.touch.end, last, setLast)}
-          {!wholeDay && (
-            <CalendarTimePicker
-              t={t}
-              step={step}
-              disabled={busy}
-              label={t.touch.end}
-              value={to}
-              end
-              onChange={(value) => {
-                setTo(value);
-                clearField('end');
-              }}
-            />
-          )}
-          {fieldError('end', endError)}
+          <View
+            role="group"
+            accessibilityLabel={t.touch.start}
+            aria-invalid={!!fields.start}
+            aria-describedby={fields.start ? 'block-start-error' : undefined}
+            style={[styles.stepper, fields.start && styles.invalidRange]}
+          >
+            {dateControl(t.touch.start, first, (day) => changeStart(day, from))}
+            {!wholeDay && (
+              <CalendarTimePicker
+                t={t}
+                step={step}
+                disabled={busy}
+                label={t.touch.start}
+                value={from}
+                onChange={(value) => changeStart(first, value)}
+              />
+            )}
+            {fieldError('start', fields.start)}
+          </View>
+          <View
+            role="group"
+            accessibilityLabel={t.touch.end}
+            aria-invalid={!!endError}
+            aria-describedby={endError ? 'block-end-error' : undefined}
+            style={[styles.stepper, endError && styles.invalidRange]}
+          >
+            {dateControl(t.touch.end, last, (day) => {
+              setLast(day);
+              clearField('end');
+            })}
+            {!wholeDay && (
+              <CalendarTimePicker
+                t={t}
+                step={step}
+                disabled={busy}
+                label={t.touch.end}
+                value={to}
+                end
+                onChange={(value) => {
+                  setTo(value);
+                  clearField('end');
+                }}
+              />
+            )}
+            {fieldError('end', endError)}
+          </View>
           <Text accessibilityLiveRegion="polite">
             {t.touch.period} ·{' '}
             {[

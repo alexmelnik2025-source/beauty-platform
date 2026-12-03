@@ -1,6 +1,6 @@
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
-import { FieldGroup, FormField } from '../formFields';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { FieldError, FormField } from '../formFields';
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   AppointmentDetail,
@@ -133,6 +133,7 @@ export function NewVisitScreen(props: {
   const [email, setEmail] = useFormDraft(`${draftKey}email`, preset?.client.email ?? '');
   const [note, setNote] = useFormDraft(`${draftKey}note`, '');
   const [problem, setProblem] = useState<ClientProblem | 'time' | 'client' | null>(null);
+  const [staffChanged, setStaffChanged] = useState(false);
   const [timeError, setTimeError] = useState('');
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useFormDraft<string | null>(`${draftKey}uncertain`, null);
@@ -186,27 +187,45 @@ export function NewVisitScreen(props: {
     [staff, serviceId, me, mineId],
   );
 
+  const service = services?.find((s) => s.id === serviceId);
+  const specialist = who.find((s) => s.id === staffId);
+  const hasAssignment = !!service && !!specialist;
+
   const chooseService = (id: string) => {
     setTimeError('');
+    setStaffChanged(false);
     setServiceId(id);
     setStart('');
     const options = staffForService(staff, id, me, mineId);
     setStaffId(options.length === 1 ? options[0]!.id : '');
   };
 
+  function refreshMismatchedAssignment(error: unknown) {
+    if (!(error instanceof ApiError) || error.code !== 'STAFF_SERVICE_MISMATCH') return false;
+    setStaffId('');
+    setStart('');
+    setServices(null);
+    setStaffChanged(true);
+    setServicesRevision((revision) => revision + 1);
+    return true;
+  }
+  const onAvailabilityError = useEffectEvent((error: unknown) => {
+    if (!refreshMismatchedAssignment(error)) setAvailabilityError(errorText(error, t));
+  });
+
   useEffect(() => {
     setAvailability(null);
     setAvailabilityError('');
-    if (!serviceId || !staffId || walkIn) return;
+    if (!hasAssignment || walkIn) return;
     let alive = true;
     void api.availability(salon.orgId, salon.locationId, { serviceId, staffId, date }).then(
       (result) => alive && setAvailability(result),
-      (e) => alive && setAvailabilityError(errorText(e, t)),
+      (e) => alive && onAvailabilityError(e),
     );
     return () => {
       alive = false;
     };
-  }, [api, salon, serviceId, staffId, date, walkIn, t, timesRevision]);
+  }, [api, salon, serviceId, staffId, hasAssignment, date, walkIn, t, timesRevision]);
 
   // Only the choice is drafted. Read the current name and visible phone when returning to it.
   useEffect(() => {
@@ -317,6 +336,7 @@ export function NewVisitScreen(props: {
       if (sending && (!(e instanceof ApiError) || e.status >= 500 || e.status < 300)) {
         setUncertain(submission);
       }
+      if (refreshMismatchedAssignment(e)) return;
       const kind = createProblem(e);
       if (kind === 'other' || kind === 'forbidden') {
         setError(kind === 'other' ? errorText(e, t) : n.problem.forbidden);
@@ -333,8 +353,7 @@ export function NewVisitScreen(props: {
     }
   }
 
-  const service = services?.find((s) => s.id === serviceId);
-  const specialist = who.find((s) => s.id === staffId);
+  const slotError = problem === 'time' ? n.pickTime : timeError;
 
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
@@ -345,35 +364,40 @@ export function NewVisitScreen(props: {
 
       {/* 1. Service */}
       <Text style={styles.section}>{n.service}</Text>
-      {servicesError ? (
-        <>
-          <ErrorText>{servicesError}</ErrorText>
-          <Button
-            kind="secondary"
-            label={t.day.refresh}
-            onPress={() => setServicesRevision((r) => r + 1)}
+      <ChoiceGroup
+        label={n.service}
+        error={staffChanged && services ? t.services.conflict : undefined}
+      >
+        {servicesError ? (
+          <>
+            <ErrorText>{servicesError}</ErrorText>
+            <Button
+              kind="secondary"
+              label={t.day.refresh}
+              onPress={() => setServicesRevision((r) => r + 1)}
+            />
+          </>
+        ) : !services ? (
+          <Text style={styles.muted}>{t.loading}</Text>
+        ) : service ? (
+          <Chosen
+            label={`${service.name} · ${service.durationMinutes} ${t.visit.minutes}`}
+            change={n.change}
+            onChange={() => chooseService('')}
           />
-        </>
-      ) : !services ? (
-        <Text style={styles.muted}>{t.loading}</Text>
-      ) : service ? (
-        <Chosen
-          label={`${service.name} · ${service.durationMinutes} ${t.visit.minutes}`}
-          change={n.change}
-          onChange={() => chooseService('')}
-        />
-      ) : services.length === 0 ? (
-        <Text style={styles.muted}>{n.noServices}</Text>
-      ) : (
-        services.map((s) => (
-          <Option
-            key={s.id}
-            label={s.name}
-            detail={`${s.durationMinutes} ${t.visit.minutes} · ${formatPrice(s.priceGrosze, salon.currency, props.locale)}`}
-            onPress={() => chooseService(s.id)}
-          />
-        ))
-      )}
+        ) : services.length === 0 ? (
+          <Text style={styles.muted}>{n.noServices}</Text>
+        ) : (
+          services.map((s) => (
+            <Option
+              key={s.id}
+              label={s.name}
+              detail={`${s.durationMinutes} ${t.visit.minutes} · ${formatPrice(s.priceGrosze, salon.currency, props.locale)}`}
+              onPress={() => chooseService(s.id)}
+            />
+          ))
+        )}
+      </ChoiceGroup>
 
       {/* 2. Specialist */}
       {service ? (
@@ -393,7 +417,14 @@ export function NewVisitScreen(props: {
             <Text style={styles.muted}>{n.noStaff}</Text>
           ) : (
             who.map((s) => (
-              <Option key={s.id} label={s.displayName} onPress={() => setStaffId(s.id)} />
+              <Option
+                key={s.id}
+                label={s.displayName}
+                onPress={() => {
+                  setStaffChanged(false);
+                  setStaffId(s.id);
+                }}
+              />
             ))
           )}
         </>
@@ -406,6 +437,7 @@ export function NewVisitScreen(props: {
             <Check
               label={n.walkIn}
               checked={walkIn}
+              disabled={busy}
               onPress={() => {
                 setTimeError('');
                 setWalkIn(!walkIn);
@@ -444,8 +476,15 @@ export function NewVisitScreen(props: {
                 }}
                 style={styles.input}
               />
-              <Check label={n.paid} checked={paid} onPress={() => setPaid(!paid)} />
-              {paid ? <PaymentMethodPicker t={t} value={paidWith} onChange={setPaidWith} /> : null}
+              <Check label={n.paid} checked={paid} disabled={busy} onPress={() => setPaid(!paid)} />
+              {paid ? (
+                <PaymentMethodPicker
+                  t={t}
+                  value={paidWith}
+                  disabled={busy}
+                  onChange={setPaidWith}
+                />
+              ) : null}
             </Card>
           ) : (
             <>
@@ -475,7 +514,7 @@ export function NewVisitScreen(props: {
                 />
               </View>
               <Text style={styles.section}>{n.time}</Text>
-              <FieldGroup error={problem === 'time' ? n.pickTime : timeError || undefined}>
+              <ChoiceGroup label={n.time} error={slotError}>
                 {availabilityError ? (
                   <>
                     <ErrorText>{availabilityError}</ErrorText>
@@ -494,7 +533,7 @@ export function NewVisitScreen(props: {
                   <View style={styles.times}>
                     {times.map((s) => (
                       <Pressable
-                        accessibilityLabel={s.time}
+                        accessibilityLabel={s.label ?? s.time}
                         key={s.start}
                         accessibilityRole="button"
                         aria-pressed={start === s.start}
@@ -507,13 +546,13 @@ export function NewVisitScreen(props: {
                         style={[styles.time, start === s.start && styles.timeChosen]}
                       >
                         <Text style={[styles.timeText, start === s.start && { color: '#fff' }]}>
-                          {s.time}
+                          {s.label ?? s.time}
                         </Text>
                       </Pressable>
                     ))}
                   </View>
                 )}
-              </FieldGroup>
+              </ChoiceGroup>
             </>
           )}
 
@@ -661,6 +700,30 @@ export function NewVisitScreen(props: {
   );
 }
 
+function ChoiceGroup({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: ReactNode;
+}) {
+  const errorId = useId();
+  return (
+    <View
+      role="group"
+      accessibilityLabel={label}
+      aria-invalid={!!error}
+      aria-describedby={error ? errorId : undefined}
+      style={[styles.choices, error && styles.invalidChoices]}
+    >
+      {children}
+      <FieldError nativeID={errorId} message={error} />
+    </View>
+  );
+}
+
 function Option(props: { label: string; detail?: string; onPress: () => void }) {
   return (
     <Pressable
@@ -684,12 +747,13 @@ function Chosen(props: { label: string; change: string | null; onChange: () => v
   );
 }
 
-function Check(props: { label: string; checked: boolean; onPress: () => void }) {
+function Check(props: { label: string; checked: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="checkbox"
       accessibilityLabel={props.label}
-      accessibilityState={{ checked: props.checked }}
+      disabled={props.disabled}
+      accessibilityState={{ checked: props.checked, disabled: props.disabled }}
       onPress={props.onPress}
       style={styles.check}
     >
@@ -728,6 +792,8 @@ const styles = StyleSheet.create({
     borderColor: colors.accent,
   },
   optionText: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  choices: { gap: 10 },
+  invalidChoices: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, padding: 8 },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   time: {
     minWidth: 72,
