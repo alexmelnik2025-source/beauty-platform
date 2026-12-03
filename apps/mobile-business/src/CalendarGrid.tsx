@@ -1,5 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type RefObject,
+} from 'react';
+import { StyleSheet, Text, View, type ScrollView, useWindowDimensions } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -31,7 +38,10 @@ import { createProblem, mayAddVisits, mayMoveOrCancel } from './newVisit';
 import { Button, colors, ErrorText } from './ui';
 import type { SalonChoice } from './screens/SalonsScreen';
 
+export type CalendarViewport = RefObject<ComponentRef<typeof ScrollView> | null>;
+
 type Props = {
+  viewport: CalendarViewport;
   calendar: Calendar;
   date: string;
   salon: SalonChoice;
@@ -98,7 +108,30 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
   const extents = [...shifts, ...items];
   const begin = Math.floor(Math.min(...extents.map((s) => s.start)) / 60) * 60;
   const finish = Math.ceil(Math.max(...extents.map((s) => s.end)) / 60) * 60;
-  const [preview, setPreview] = useState<(Span & { menu?: boolean; id?: string }) | null>(null);
+  const [preview, setPreview] = useState<(Span & { menuAt?: number; id?: string }) | null>(null);
+  const track = useRef<ComponentRef<typeof View>>(null);
+  const [menuHeight, setMenuHeight] = useState(0);
+  const [menuTop, setMenuTop] = useState<number>();
+  const { height, width } = useWindowDimensions();
+  const menuAt = preview?.menuAt;
+  const { viewport } = props;
+  useLayoutEffect(() => {
+    if (menuAt === undefined || !menuHeight) return;
+    let active = true;
+    viewport.current?.measureInWindow((_, viewportY, _width, viewportHeight) => {
+      track.current?.measureInWindow((_, trackY) => {
+        if (!active) return;
+        const top = viewportY - trackY;
+        const bottom = top + viewportHeight;
+        const below = menuAt + 8;
+        const preferred = below + menuHeight <= bottom ? below : menuAt - menuHeight - 8;
+        setMenuTop(Math.max(top, Math.min(preferred, bottom - menuHeight)));
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [menuAt, menuHeight, viewport, height, width]);
   const [failure, setFailure] = useState<{ at: number; message: string } | null>(null);
   const [pending, setPending] = useState(false);
   const writing = useRef(false);
@@ -135,7 +168,12 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
     if (writing.current || (!canVisit && !canBlock && salon.role === 'staff')) return;
     const anchor = gap.start + y / scale;
     setFailure(null);
-    setPreview({ ...selectRange(anchor, anchor + delta / scale, step, gap), menu });
+    const cursor = anchor + delta / scale;
+    const endPoint = Math.max(gap.start, Math.min(cursor, gap.end));
+    setPreview({
+      ...selectRange(anchor, cursor, step, gap),
+      menuAt: menu ? (endPoint - begin) * scale : undefined,
+    });
   }
   function drag(item: GridItem, resize: boolean, dy: number, released: boolean) {
     if (writing.current) return;
@@ -211,6 +249,8 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
   if (!extents.length) return <Text>{t.day.nobodyWorks}</Text>;
   return (
     <View
+      ref={track}
+      collapsable={false}
       style={[styles.track, { height: (finish - begin) * scale }]}
       accessibilityLabel={t.touch.grid}
     >
@@ -315,9 +355,13 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
           <Text style={styles.range}>{label(preview)}</Text>
         </View>
       )}
-      {preview?.menu && (
+      {preview?.menuAt !== undefined && (
         <View
-          style={[styles.popup, { top: Math.max(0, (preview.start - begin) * scale + 22) }]}
+          onLayout={(event) => setMenuHeight(event.nativeEvent.layout.height)}
+          style={[
+            styles.popup,
+            { top: menuTop ?? preview.menuAt, opacity: menuTop === undefined ? 0 : 1 },
+          ]}
           accessibilityLabel={t.touch.free}
         >
           {canVisit && (

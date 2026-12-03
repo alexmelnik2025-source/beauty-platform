@@ -13,11 +13,14 @@ export interface CalendarGestureProps {
 export function CalendarGesture(props: CalendarGestureProps) {
   const gesture = useRef<{ y: number; pageY: number; armed: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const { onLock } = props;
   useEffect(
     () => () => {
       clearTimeout(timer.current);
+      if (gesture.current?.armed) onLock(false);
+      gesture.current = null;
     },
-    [],
+    [onLock],
   );
   function clear() {
     clearTimeout(timer.current);

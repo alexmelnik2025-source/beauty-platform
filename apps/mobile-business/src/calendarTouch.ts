@@ -29,7 +29,8 @@ export function selectRange(anchor: number, cursor: number, step: number, free: 
   const snap = (n: number) => Math.round(n / step) * step;
   const point = Math.max(free.start, Math.min(free.end - step, snap(anchor)));
   const other = Math.max(free.start, Math.min(free.end, snap(cursor)));
-  if (other === point) return { start: point, end: Math.min(free.end, point + 60) };
+  if (other === point)
+    return { start: point, end: Math.min(free.end, point + (cursor === anchor ? 60 : step)) };
   return { start: Math.min(point, other), end: Math.max(point, other) };
 }
 export function shiftStart(span: Span, start: number): Span {
