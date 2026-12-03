@@ -1,0 +1,217 @@
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { pl } from '../../mobile-business/src/locales/pl';
+import {
+  auditBase,
+  expectAuditTextFits,
+  installAuditSession,
+  scaleAuditText,
+} from './audit-business';
+import { openBusinessMenu, serveApp } from './mobile-app';
+
+let app: Awaited<ReturnType<typeof serveApp>>;
+test.beforeAll(async () => {
+  app = await serveApp('mobile-business');
+});
+test.afterAll(() => app.server.close());
+test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
+test.beforeEach(async ({ page }) => {
+  await installAuditSession(page, 'owner');
+});
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+async function openSection(page: Page, title: string) {
+  await page.goto(app.url);
+  await openBusinessMenu(page, title);
+  await scaleAuditText(page, page.getByRole('heading', { name: title, exact: true }));
+}
+
+async function expectTarget(control: Locator) {
+  const box = await control.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+}
+
+async function pressTwice(control: Locator) {
+  await control.evaluate((element: HTMLElement) => {
+    element.click();
+    element.click();
+  });
+}
+
+const o = pl.businessMenu.orders;
+const order = {
+  id: 'item',
+  appointmentId: 'visit',
+  name: 'Szampon do włosów farbowanych',
+  quantity: 2,
+  totalGrosze: 4898,
+  clientName: 'Ewa',
+  staffName: 'Anna',
+  visitDate: '2026-12-03',
+  visitTime: '15:30',
+  status: 'reserved',
+  canHandOver: true,
+  canCancel: true,
+};
+
+for (const action of ['hand-over', 'cancel'] as const) {
+  test(
+    'recovers the confirmed order status after losing the ' + action + ' response',
+    async ({ page }) => {
+      const finalStatus = action === 'hand-over' ? 'handed' : 'cancelled';
+      let writes = 0;
+      let verification: Route | undefined;
+      const finished = { ...order, status: finalStatus, canHandOver: false, canCancel: false };
+      await page.route('**/shop/reservations?status=*', (route) => {
+        const open = new URL(route.request().url()).searchParams.get('status') === 'open';
+        const orders = open ? (writes ? [] : [order]) : writes ? [finished] : [];
+        return route.fulfill({ json: { orders, currency: 'PLN', openCount: writes ? 0 : 1 } });
+      });
+      const visit = '**' + auditBase + '/appointments/visit/reservations';
+      await page.route(visit + '/item/' + action, (route) => {
+        writes++;
+        return route.abort('connectionreset');
+      });
+      await page.route(visit, (route) => {
+        verification = route;
+      });
+
+      await openSection(page, o.title);
+      const handOver = button(page, o.handOver);
+      const cancel = button(page, o.cancel);
+      await expectTarget(handOver);
+      await expectTarget(cancel);
+      const submit = action === 'hand-over' ? handOver : cancel;
+      await expectAuditTextFits(submit);
+      await pressTwice(submit);
+      await expect.poll(() => Boolean(verification)).toBe(true);
+      await expect(handOver).toBeDisabled();
+      await expect(cancel).toBeDisabled();
+      await verification!.fulfill({ json: { reservations: [finished], toHandGrosze: 0 } });
+      await expect(page.getByRole('status')).toHaveText(o.emptyOpen);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      await button(page, o.tabDone).click();
+      await expect(button(page, o.tabDone)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByText(o[finalStatus], { exact: true })).toBeVisible();
+      await expect(handOver).toHaveCount(0);
+      await expect(cancel).toHaveCount(0);
+      expect(writes).toBe(1);
+    },
+  );
+}
+
+test('keeps an unconfirmed order actionable after a network error', async ({ page }) => {
+  let writes = 0;
+  await page.route('**/shop/reservations?status=open', (route) =>
+    route.fulfill({
+      json: { orders: writes < 2 ? [order] : [], currency: 'PLN', openCount: writes < 2 ? 1 : 0 },
+    }),
+  );
+  const visit = '**' + auditBase + '/appointments/visit/reservations';
+  await page.route(visit, (route) =>
+    route.fulfill({
+      json: { reservations: [{ ...order, id: 'other', status: 'cancelled' }, order] },
+    }),
+  );
+  await page.route(visit + '/item/cancel', (route) =>
+    ++writes === 1
+      ? route.abort('connectionreset')
+      : route.fulfill({ json: { reservations: [{ ...order, status: 'cancelled' }] } }),
+  );
+  await openSection(page, o.title);
+  await button(page, o.cancel).click();
+  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await button(page, o.cancel).click();
+  await expect(page.getByRole('status')).toHaveText(o.emptyOpen);
+  expect(writes).toBe(2);
+});
+
+test('reports a stock refusal on the selected customer’s order', async ({ page }) => {
+  const other = { ...order, id: 'other', clientName: 'Maria' };
+  await page.route('**/shop/reservations?status=open', (route) =>
+    route.fulfill({ json: { orders: [other, order], currency: 'PLN', openCount: 2 } }),
+  );
+  await page.route('**/appointments/visit/reservations/item/hand-over', (route) =>
+    route.fulfill({ status: 409, json: { error: { code: 'OUT_OF_STOCK' } } }),
+  );
+  await openSection(page, o.title);
+  const selected = page.getByRole('group', { name: /Ewa/ });
+  await selected.getByRole('button', { name: o.handOver, exact: true }).click();
+  await expect(selected.getByRole('alert')).toHaveText(pl.products.outOfStock);
+  await expectAuditTextFits(selected.getByRole('alert'));
+  await expect(page.getByRole('group', { name: /Maria/ }).getByRole('alert')).toHaveCount(0);
+});
+
+test('keeps the reservation period through validation and a failed save, then saves once', async ({
+  page,
+}) => {
+  const writes: unknown[] = [];
+  let pending: Route | undefined;
+  await page.route('**' + auditBase, (route) => {
+    if (route.request().method() === 'GET') return route.fallback();
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) return route.abort('internetdisconnected');
+    pending = route;
+  });
+  const m = pl.businessMenu;
+  await openSection(page, m.shopSettings);
+  const field = page.getByRole('textbox', { name: m.reservationDays });
+  const save = button(page, pl.salon.save);
+  await expect(field).toHaveValue('7');
+  await expect(save).toBeDisabled();
+  await expectTarget(field);
+  await expectTarget(save);
+  await field.fill('');
+  await save.click();
+  await expect(field).toHaveAccessibleDescription('! ' + m.reservationDaysInvalid);
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expectAuditTextFits(page.getByText('! ' + m.reservationDaysInvalid, { exact: true }));
+  expect(writes).toEqual([]);
+  await field.fill('90');
+  await save.click();
+  await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
+  await expect(field).toHaveValue('90');
+  await pressTwice(save);
+  await expect.poll(() => Boolean(pending)).toBe(true);
+  await expect(save).toBeDisabled();
+  await pending!.fulfill({ json: { shopReservationDays: 90, version: 2 } });
+  await expect(page.getByRole('status').filter({ hasText: pl.salon.saved })).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  expect(writes).toEqual(Array(2).fill({ version: 1, shopReservationDays: 90 }));
+});
+
+test('offers the full specialist address when sharing and copying fail, then retries', async ({
+  page,
+}) => {
+  await openSection(page, pl.bookingLink.open);
+  await button(page, 'Anna').click();
+  const staff = page.getByRole('group', { name: 'Anna', exact: true });
+  const share = staff.getByRole('button', { name: pl.bookingLink.staffQrShare });
+  const copied: string[] = [];
+  await page.exposeFunction('copySpecialist', (url: string) => {
+    copied.push(url);
+    if (copied.length === 1) throw new Error('Clipboard denied');
+  });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'share', {
+      value: async () => {
+        throw new DOMException('Denied', 'NotAllowedError');
+      },
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: Reflect.get(window, 'copySpecialist') },
+    });
+  });
+  await expectTarget(share);
+  await expectAuditTextFits(share);
+  await share.click();
+  await expect(staff.getByRole('status')).toHaveText(pl.bookingLink.failed);
+  const address = staff.getByText(/^https?:\/\/.*\/s\/studio-dr\?utm_source=qr&staff=staff$/);
+  await expectAuditTextFits(address);
+  expect(await address.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
+  await share.click();
+  await expect(staff.getByRole('status')).toHaveText(pl.bookingLink.copied);
+  expect(copied).toEqual(Array(2).fill(await address.textContent()));
+});

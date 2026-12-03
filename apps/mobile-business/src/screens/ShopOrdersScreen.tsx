@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
-import type { BusinessApi, Locale, ShopOrders } from '../api';
+import { ScrollView, Text, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type ShopOrders } from '../api';
 import { errorText } from '../errors';
 import { formatPrice } from '../day';
 import type { Dictionary } from '../i18n';
@@ -62,10 +62,25 @@ export function ShopOrdersScreen({
         action,
       );
     } catch (cause) {
-      setActionError({ id: order.id, message: errorText(cause, t) });
+      // A lost response can follow a committed sale or cancellation. Check that exact row
+      // before offering the action again.
+      if (!(cause instanceof ApiError) || cause.status < 400 || cause.status >= 500) {
+        const visit = await api
+          .visitReservations(salon.orgId, salon.locationId, order.appointmentId)
+          .catch(() => null);
+        const expected = action === 'hand-over' ? 'handed' : 'cancelled';
+        if (visit?.reservations.some((row) => row.id === order.id && row.status === expected))
+          return;
+      }
+      const message =
+        cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
+          ? t.products.outOfStock
+          : errorText(cause, t);
+      setActionError({ id: order.id, message });
     } finally {
       invalidateVisitReservations(salon);
       invalidateSaleStock(salon, action === 'hand-over');
+      setData(null);
       refresh((n) => n + 1);
       submitting.current = false;
       setBusy(false);
@@ -98,39 +113,51 @@ export function ShopOrdersScreen({
           <Button label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
         </>
       ) : !data ? (
-        <Text>{t.loading}</Text>
+        <Text role="status" accessibilityLiveRegion="polite">
+          {t.loading}
+        </Text>
       ) : data.orders.length === 0 ? (
         <>
-          <Text accessibilityLiveRegion="polite">
+          <Text role="status" accessibilityLiveRegion="polite">
             {status === 'open' ? o.emptyOpen : o.emptyDone}
           </Text>
           <Button kind="link" label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
         </>
       ) : (
         data.orders.map((order) => (
-          <Card key={order.id}>
-            <Text>
-              {order.clientName ?? t.day.walkIn} · {order.visitDate} {order.visitTime} ·{' '}
-              {order.staffName}
-            </Text>
-            <Text>
-              {order.name} × {order.quantity} ·{' '}
-              {formatPrice(order.totalGrosze, data.currency, locale)}
-            </Text>
-            <Text>{o[order.status]}</Text>
-            {order.canHandOver && (
-              <Button disabled={busy} label={o.handOver} onPress={() => act(order, 'hand-over')} />
-            )}
-            {order.canCancel && (
-              <Button
-                disabled={busy}
-                kind="link"
-                label={o.cancel}
-                onPress={() => act(order, 'cancel')}
-              />
-            )}
-            {actionError?.id === order.id && <ErrorText>{actionError.message}</ErrorText>}
-          </Card>
+          <View
+            key={order.id}
+            role="group"
+            accessibilityLabel={`${order.name} · ${order.clientName ?? t.day.walkIn} · ${order.visitDate} ${order.visitTime}`}
+          >
+            <Card>
+              <Text>
+                {order.clientName ?? t.day.walkIn} · {order.visitDate} {order.visitTime} ·{' '}
+                {order.staffName}
+              </Text>
+              <Text>
+                {order.name} × {order.quantity} ·{' '}
+                {formatPrice(order.totalGrosze, data.currency, locale)}
+              </Text>
+              <Text>{o[order.status]}</Text>
+              {order.canHandOver && (
+                <Button
+                  disabled={busy}
+                  label={o.handOver}
+                  onPress={() => act(order, 'hand-over')}
+                />
+              )}
+              {order.canCancel && (
+                <Button
+                  disabled={busy}
+                  kind="link"
+                  label={o.cancel}
+                  onPress={() => act(order, 'cancel')}
+                />
+              )}
+              {actionError?.id === order.id && <ErrorText>{actionError.message}</ErrorText>}
+            </Card>
+          </View>
         ))
       )}
     </ScrollView>
