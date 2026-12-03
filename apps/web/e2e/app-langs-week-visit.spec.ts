@@ -226,9 +226,9 @@ for (const [lang, locale] of [
         await reason.fill('   ');
         await button(blocks.save).click();
         await expect(end).toHaveAccessibleDescription(`! ${blocks.badRange}`);
-        await expect(reason).toHaveAccessibleDescription(`! ${blocks.reason}`);
+        await expect(reason).toHaveAccessibleDescription(`! ${blocks.reasonRequired}`);
         await fits(page.getByRole('alert').filter({ hasText: blocks.badRange }));
-        await fits(page.getByRole('alert').filter({ hasText: blocks.reason }));
+        await fits(page.getByRole('alert').filter({ hasText: blocks.reasonRequired }));
         await reason.fill('Szkolenie');
         await expect(reason).toHaveAttribute('aria-invalid', 'false');
         await expect(end).toHaveAccessibleDescription(`! ${blocks.badRange}`);

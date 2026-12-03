@@ -494,7 +494,7 @@ const ReviewRow = memo(function ReviewRow(props: {
   const problem = editor.validateText ? replyProblem(text) : null;
   const fieldError =
     problem === 'empty'
-      ? r.reply
+      ? r.replyRequired
       : problem === 'tooLong'
         ? `${text.trim().length} / ${REPLY_LIMIT}`
         : error;

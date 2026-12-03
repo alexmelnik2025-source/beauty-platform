@@ -3,6 +3,7 @@ import type { Dictionary } from './pl';
 export const ru: Dictionary = {
   appTitle: 'Салон',
   loading: 'Загрузка…',
+  retry: 'Попробовать снова',
   businessMenu: {
     salon: 'Мой салон',
     shop: 'Мой магазин',
@@ -485,6 +486,7 @@ export const ru: Dictionary = {
     wholeDay: 'Весь день',
   },
   blocks: {
+    reasonRequired: 'Укажите причину блокировки',
     title: 'Заблокированное время',
     add: 'Заблокировать время',
     wholeSalon: 'Весь салон',
@@ -704,6 +706,7 @@ export const ru: Dictionary = {
     },
   },
   waitlist: {
+    automaticBooking: 'Автоматическая запись',
     title: 'Лист ожидания',
     hint: 'Хотят визит в этот день. Когда освободится время, получат письмо и смогут записаться сами.',
     anyStaff: 'любой мастер',
@@ -1675,6 +1678,7 @@ export const ru: Dictionary = {
     replyChange: 'Изменить ответ',
     replyRemove: 'Удалить ответ',
     replyLabel: 'Ответ салона',
+    replyRequired: 'Введите ответ на отзыв',
     replyHint: 'Ответ увидят все на странице записи, а клиент — под своим отзывом.',
     replySave: 'Опубликовать ответ',
     replyCancel: 'Отмена',

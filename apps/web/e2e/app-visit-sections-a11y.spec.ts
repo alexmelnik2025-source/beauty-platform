@@ -212,7 +212,7 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
     const original = await size();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     expect(await size()).toBeCloseTo(original * 1.3, 1);
-    expect(await waitlist.ariaSnapshot()).toContain('Auto');
+    expect(await waitlist.ariaSnapshot()).toContain(w.automaticBooking);
     await expect(button(waitlist, fill(w.bookFor, { name: customer }))).toBeVisible();
     await expectLayout(waitlist);
     await button(waitlist, `${w.remove}: ${customer}`).click();

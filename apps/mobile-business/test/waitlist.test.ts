@@ -95,7 +95,7 @@ describe('waiting list of a day', () => {
     ]);
   });
 
-  it('shows Auto only for automatic entries, including when an older response omits the flag', () => {
+  it('labels only automatic entries, including when an older response omits the flag', () => {
     const legacy = entry({ id: 'old', name: 'Legacy' });
     Reflect.deleteProperty(legacy, 'autoBook');
     const items = [
@@ -130,7 +130,7 @@ describe('waiting list of a day', () => {
     );
     const rows = html.replace(/<[^>]+>/g, '');
     expect(rows).toContain('ManualStrzyżenie');
-    expect(rows).toContain('AutomaticAutoStrzyżenie');
+    expect(rows).toContain('Automatic' + DICTIONARIES.pl.waitlist.automaticBooking + 'Strzyżenie');
     expect(rows).toContain('LegacyStrzyżenie');
     expect(rows).not.toContain('Already booked');
   });
