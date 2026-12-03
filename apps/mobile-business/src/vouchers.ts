@@ -88,6 +88,11 @@ export function parseValidUntil(text: string): string | null | undefined {
     : undefined;
 }
 
+export function voucherLookupCode(text: string): string | null {
+  const compact = text.replace(/[\s‐‑-]/g, '');
+  return /^[a-zA-Z0-9]{4,20}$/.test(compact) ? compact.toUpperCase() : null;
+}
+
 /** "ABCD-EFGH": easier to read and type; the dash does not matter when the code is checked. */
 export function printedCode(code: string): string {
   return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;

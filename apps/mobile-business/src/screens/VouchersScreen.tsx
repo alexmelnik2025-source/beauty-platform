@@ -1,6 +1,6 @@
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   ScrollView,
@@ -24,6 +24,7 @@ import {
   endsSoon,
   parseValidUntil,
   voucherAmount,
+  voucherLookupCode,
   voucherErrorText,
   voucherLine,
   voucherCheckLink,
@@ -64,6 +65,38 @@ function Input(props: {
     </View>
   );
 }
+
+const VoucherSummary = memo(function VoucherSummary({
+  voucher: x,
+  t,
+  locale,
+  currency,
+  until,
+}: {
+  voucher: GiftVoucher;
+  t: Dictionary;
+  locale: Locale;
+  currency: string;
+  until: string;
+}) {
+  const v = t.vouchers;
+  return (
+    <>
+      <Text style={styles.code}>
+        {x.code} · {voucherStatus(x, t)}
+      </Text>
+      <Text style={styles.text}>{voucherLine(x, t, currency, locale)}</Text>
+      {endsSoon(x, until) ? <Text style={styles.warn}>{v.expiringMark}</Text> : null}
+      <Text style={styles.muted}>
+        {fill(v.soldOn, { date: dayTitle(x.soldDate, locale) })}
+        {x.recipient ? ` · ${fill(v.forWhom, { name: x.recipient })}` : ''}
+        {x.paymentMethod
+          ? ` · ${fill(v.paidWith, { method: t.visit.paymentMethods[x.paymentMethod] })}`
+          : ''}
+      </Text>
+    </>
+  );
+});
 
 /** One voucher: code, status, what is left; "Zapłać bonem" while it may be used; its payments. */
 function VoucherCard(props: {
@@ -503,15 +536,17 @@ export function VouchersScreen(props: {
   }, [api, salon.orgId, salon.locationId, lookup, lookupRevision, clearLookup, t]);
 
   function check() {
-    if (!code.trim()) {
+    const wanted = voucherLookupCode(code);
+    if (!wanted) {
       clearLookup();
       setFound(null);
-      setCheckError(fill(t.salon.missing, { list: v.code }));
+      setChecking(false);
+      setCheckError(code.trim() ? v.notFound : fill(t.salon.missing, { list: v.code }));
       return;
     }
     setCheckError('');
     setFound(null);
-    setLookup({ code });
+    setLookup({ code: wanted });
   }
 
   async function sell() {
@@ -721,20 +756,13 @@ export function VouchersScreen(props: {
               <Card>
                 {list.vouchers.map((x, i) => (
                   <View key={x.id} style={[styles.row, i > 0 && styles.divider]}>
-                    <Text style={styles.code}>
-                      {x.code} · {voucherStatus(x, t)}
-                    </Text>
-                    <Text style={styles.text}>{voucherLine(x, t, salon.currency, locale)}</Text>
-                    {endsSoon(x, list.expiringSoon.until) ? (
-                      <Text style={styles.warn}>{v.expiringMark}</Text>
-                    ) : null}
-                    <Text style={styles.muted}>
-                      {fill(v.soldOn, { date: dayTitle(x.soldDate, locale) })}
-                      {x.recipient ? ` · ${fill(v.forWhom, { name: x.recipient })}` : ''}
-                      {x.paymentMethod
-                        ? ` · ${fill(v.paidWith, { method: t.visit.paymentMethods[x.paymentMethod] })}`
-                        : ''}
-                    </Text>
+                    <VoucherSummary
+                      voucher={x}
+                      t={t}
+                      locale={locale}
+                      currency={salon.currency}
+                      until={list.expiringSoon.until}
+                    />
                     <Button
                       kind="link"
                       label={v.show}
