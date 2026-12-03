@@ -56,6 +56,17 @@ export function baseErrorText(code: string, t: Dictionary): string {
   }
 }
 
+/** The next scheduled stock/price update is due for this catalogue. */
+export function isSyncOverdue(status: BaseIntegration, now = new Date()): boolean {
+  const sync = Date.parse(status.lastSyncAt ?? '');
+  const last = Number.isFinite(sync) ? sync : Date.parse(status.lastImportAt ?? '');
+  return (
+    status.importedProducts > 0 &&
+    status.syncEveryMinutes > 0 &&
+    now.getTime() - last >= status.syncEveryMinutes * 60_000
+  );
+}
+
 /** The line under the products: when it was renewed last, or that it failed. */
 export function lastSyncLine(status: BaseIntegration, t: Dictionary, now = new Date()): string {
   const s = t.shop.base;
