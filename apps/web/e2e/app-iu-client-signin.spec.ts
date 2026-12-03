@@ -45,7 +45,7 @@ test('pastes all six digits and requires a changed code after a rejected attempt
     }
     return route.fulfill({ status: 400, json: { error: { code: 'INVALID_CODE' } } });
   });
-  await page.route('**/v1/client/appointments?*', (route) =>
+  await page.route('**/v1/client/{appointments?*,waitlist}', (route) =>
     route.fulfill({ json: { items: [] } }),
   );
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.url });
@@ -84,6 +84,7 @@ test('pastes all six digits and requires a changed code after a rejected attempt
   await code.fill('012346');
   await expect(confirm).toBeEnabled();
   await confirm.click();
+  await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
   await expect(
     page.getByText(fill(t.visits.signedInAs, { email: account }), { exact: true }),
   ).toBeVisible();
