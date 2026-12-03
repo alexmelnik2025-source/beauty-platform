@@ -62,12 +62,13 @@ export function setupState(input: {
   /** Whether a bookable specialist has weekly hours (false when nobody is bookable). */
   hoursSet: boolean;
 }): { step: SetupStep; done: boolean }[] {
+  const hasTeam = bookableStaff(input.services, input.staff).length > 0;
   const done: Record<SetupStep, boolean> = {
     services: Array.isArray(input.services) && input.services.some(isActiveService),
-    team: bookableStaff(input.services, input.staff).length > 0,
-    hours: input.hoursSet,
+    team: hasTeam,
+    hours: hasTeam && input.hoursSet,
     legal: hasText(input.location.bookingTerms) && hasText(input.location.privacyPolicy),
-    online: input.location.onlineBookingEnabled,
+    online: input.location.onlineBookingEnabled === true,
   };
   return SETUP_STEPS.map((step) => ({ step, done: done[step] }));
 }
