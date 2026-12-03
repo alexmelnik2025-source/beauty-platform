@@ -240,9 +240,9 @@ test('the profile keeps service edits on failure and retries only the unfinished
   await page.goto(app.url);
   await openBusinessMenu(page, s.teamOpen);
   await button(page, 'Anna').click();
-  const title = page.getByRole('heading', { name: p.title, level: 2 });
-  await scaleAuditText(page, title);
   await button(page, p.edit).click();
+  await expect(page.getByRole('heading', { name: p.title, level: 2 })).toBeVisible();
+  await scaleAuditText(page, page.getByText(p.servicesHint, { exact: true }));
   const hidden = page.getByRole('checkbox', { name: 'Masaż · ' + p.hidden, exact: true });
   await expectTarget(hidden);
   await expect(hidden).toBeChecked();
