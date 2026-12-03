@@ -125,6 +125,8 @@ export function VisitScreen(props: {
   });
 
   const openingFailed = useEffectEvent((e: unknown) => {
+    if (!api.signedIn) return onSessionEnded();
+    if (details) return; // A later mutation already supplied authoritative details.
     visitError(e);
     // The list snapshot still supports the secondary cards when revalidation fails.
     setVisit((current) => current ?? props.visit);
@@ -492,6 +494,7 @@ export function VisitScreen(props: {
                       key={d.date}
                       accessibilityRole="button"
                       accessibilityLabel={d.label}
+                      accessibilityState={{ selected: on, disabled: busy }}
                       aria-pressed={on}
                       disabled={busy}
                       onPress={() => {
@@ -513,8 +516,8 @@ export function VisitScreen(props: {
                     key={slot.start}
                     label={slot.time}
                     pressed={pending?.start === slot.start}
+                    disabled={busy}
                     onPress={() => {
-                      if (busy) return;
                       setChangeFailed(false);
                       setPending(slot);
                     }}

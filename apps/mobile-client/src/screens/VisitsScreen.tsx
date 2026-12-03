@@ -449,7 +449,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           <ErrorText>{errorText(error.cause, t)}</ErrorText>
           <Button
             kind="secondary"
-            label={retryRemoval ? t.retry : t.visits.refresh}
+            label={retryRemoval || !data ? t.retry : t.visits.refresh}
             busy={retryRemoval ? busy.has(`${retryRemoval.tab}:${retryRemoval.id}`) : loading}
             onPress={() => (retryRemoval ? remove(retryRemoval) : load(true))}
           />
