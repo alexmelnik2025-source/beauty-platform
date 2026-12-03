@@ -8,6 +8,22 @@ import type { Dict } from './pl';
 export const sq: Dict = {
   ...en,
   langName: 'Shqip',
+  reservation: {
+    title: 'Rezervimi i kohës',
+    absence: 'Ditë pushimi / mungesë',
+    start: 'Fillimi',
+    end: 'Fundi',
+    hours: 'Orët',
+    minutes: 'Minutat',
+    period: 'Kohëzgjatja',
+    hourUnit: 'orë',
+    employee: 'Punonjësi',
+    optionalReason: 'Arsyeja (opsionale)',
+    saved: 'U ruajt',
+    irreversible: 'Ky veprim nuk mund të zhbëhet.',
+    resize: 'Ndrysho orën e përfundimit',
+    wholeDay: 'Gjithë ditën',
+  },
   reminders: {
     preview: 'Pamje paraprake',
     confirmed: 'Konfirmuar nga klienti',

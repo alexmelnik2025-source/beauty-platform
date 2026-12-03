@@ -11371,6 +11371,7 @@ export interface operations {
                     staffId: string;
                     /** Format: date-time */
                     start: string;
+                    durationMinutes?: number;
                     /** Format: uuid */
                     customerId?: string;
                     customer?: {
@@ -11441,6 +11442,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    durationMinutes?: number;
                     version: number;
                     /** Format: date-time */
                     start: string;

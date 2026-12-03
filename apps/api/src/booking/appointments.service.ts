@@ -181,14 +181,22 @@ export class AppointmentsService {
         );
       }
       if (!input.allowOutsideHours) {
-        await this.assertWithinHours(location, service.id, staff.id, input.start);
+        await this.assertWithinHours(
+          location,
+          service.id,
+          staff.id,
+          input.start,
+          undefined,
+          input.durationMinutes,
+        );
       }
     }
 
     const customer = await this.resolveCustomer(location, input);
     // The specialist's own price and duration of the service, if any (tasks 62, 70).
     const offer = await offerFor(this.prisma, staff.id, service);
-    const times = timesFor(input.start, { ...service, durationMinutes: offer.durationMinutes });
+    const durationMinutes = input.durationMinutes ?? offer.durationMinutes;
+    const times = timesFor(input.start, { ...service, durationMinutes });
     // The salon's happy hours (task 16) set the price for this staff member and time.
     const price = await this.happyHours.priceFor(this.prisma, location, {
       staffId: staff.id,
@@ -220,7 +228,7 @@ export class AppointmentsService {
             source: 'manual',
             ...times,
             ...price,
-            durationMinutes: offer.durationMinutes,
+            durationMinutes,
             bufferMinutes: service.bufferMinutes,
             note: input.note ?? null,
             locale: customer.locale,
@@ -275,7 +283,7 @@ export class AppointmentsService {
           source: 'manual',
           ...times,
           ...price,
-          durationMinutes: offer.durationMinutes,
+          durationMinutes,
           bufferMinutes: service.bufferMinutes,
           note: input.note ?? null,
           locale: customer.locale,
@@ -321,6 +329,7 @@ export class AppointmentsService {
     if (input.start < Date.now()) {
       throw new AppException(HttpStatus.BAD_REQUEST, 'IN_THE_PAST', 'This time has already passed');
     }
+    const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
     if (!input.allowOutsideHours) {
       await this.assertWithinHours(
         appointment.location,
@@ -328,17 +337,18 @@ export class AppointmentsService {
         staffId,
         input.start,
         appointment.id,
-        appointment.durationMinutes,
+        durationMinutes,
       );
     }
-    // Task 602: the length stays, the buffer is the service's current one — the same the
+    // Keep the service's current buffer, the same one the
     // free-time check above used.
     const { bufferMinutes } = await this.prisma.service.findUniqueOrThrow({
       where: { id: appointment.serviceId },
       select: { bufferMinutes: true },
     });
     const times = {
-      ...timesFor(input.start, { durationMinutes: appointment.durationMinutes, bufferMinutes }),
+      ...timesFor(input.start, { durationMinutes, bufferMinutes }),
+      durationMinutes,
       bufferMinutes,
     };
     await this.writer.move(appointment, staffId, times, input.version, async (tx, version) => {
@@ -347,6 +357,9 @@ export class AppointmentsService {
         to: times.startAt.toISOString(),
         staffId,
         fromStaffId: appointment.staffId,
+        ...(durationMinutes !== appointment.durationMinutes
+          ? { fromEnd: appointment.endAt.toISOString(), toEnd: times.endAt.toISOString() }
+          : {}),
       });
       await this.notifyClient(tx, { ...appointment, ...times, version }, 'client_rescheduled');
     });

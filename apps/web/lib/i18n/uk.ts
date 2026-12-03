@@ -2,6 +2,22 @@ import type { Dict } from './pl';
 
 export const uk: Dict = {
   langName: 'Українська',
+  reservation: {
+    title: 'Бронювання часу',
+    absence: 'Вихідний / відсутність',
+    start: 'Початок',
+    end: 'Кінець',
+    hours: 'Години',
+    minutes: 'Хвилини',
+    period: 'Тривалість',
+    hourUnit: 'год',
+    employee: 'Працівник',
+    optionalReason: 'Причина (необов’язково)',
+    saved: 'Збережено',
+    irreversible: 'Цю дію неможливо скасувати.',
+    resize: 'Змінити закінчення',
+    wholeDay: 'Увесь день',
+  },
   reminders: {
     preview: 'Перегляд',
     confirmed: 'Підтверджено клієнтом',

@@ -877,31 +877,33 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     .click();
   const weekly = ownerPage.getByRole('dialog');
   await weekly.getByRole('button', { name: 'Zablokuj czas' }).click();
-  await weekly.getByLabel('Specjalista').selectOption(staffIds[1]!);
-  await weekly.getByLabel('Data').fill(visit!.date);
-  await weekly.getByLabel('Od', { exact: true }).fill('19:30');
+  await weekly.getByLabel('Pracownik').selectOption(staffIds[1]!);
+  await weekly.getByLabel('Początek · Data').fill(visit!.date);
+  await weekly
+    .getByRole('combobox', { name: 'Początek', exact: true })
+    .selectOption(String(19 * 60 + 30));
   // Task 672: "Do" before "Od" is said under "Do", before anything is sent (the error under it
   // becomes part of its label, so the field is found by its place).
-  const blockTo = weekly.locator('input[type="time"]').nth(1);
-  await blockTo.fill('19:00');
-  await weekly.getByRole('button', { name: 'Zablokuj', exact: true }).click();
+  const blockTo = weekly.getByRole('combobox', { name: 'Koniec', exact: true });
+  await blockTo.selectOption(String(19 * 60));
+  await weekly.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await expect(blockTo).toBeFocused();
   await expect(blockTo).toHaveAccessibleDescription(/Godzina „Do” musi być późniejsza niż „Od”\.$/);
   await shot(ownerPage, '672-block-time-to-error');
-  await blockTo.fill('20:15');
+  await blockTo.selectOption(String(20 * 60 + 15));
   await expect(weekly.locator('.field-error')).toHaveCount(0);
-  await weekly.getByLabel('Powód (np. szkolenie)').fill('Booksy');
+  await weekly.getByLabel('Powód (opcjonalnie)').fill('Booksy');
   await weekly.getByLabel('Powtarzaj co tydzień').check();
   // Task 694: more weeks than allowed — said under the field.
   await weekly.getByLabel('Przez ile tygodni').fill('30');
-  await weekly.getByRole('button', { name: 'Zablokuj', exact: true }).click();
+  await weekly.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await expect(weekly.getByLabel('Przez ile tygodni')).toBeFocused();
   await expect(weekly.getByLabel('Przez ile tygodni')).toHaveAccessibleDescription(
     /Wpisz liczbę od 2 do 26\.$/,
   );
   await shot(ownerPage, '694-block-weeks-error');
   await weekly.getByLabel('Przez ile tygodni').fill('3');
-  await weekly.getByRole('button', { name: 'Zablokuj', exact: true }).click();
+  await weekly.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await expect(weekly.getByRole('status')).toContainText('Zablokowano 2.');
   await shot(ownerPage, '70-owner-weekly-block');
   await weekly.getByRole('button', { name: 'Gotowe' }).click();
@@ -921,6 +923,8 @@ test('a client books online; the visit is in the salon and staff calendars; emai
         })
       : route.continue(),
   );
+  await seriesSheet.getByRole('button', { name: 'Usuń całą serię' }).click();
+  await expect(seriesSheet.getByRole('alert')).toHaveText('Tej operacji nie można cofnąć.');
   await seriesSheet.getByRole('button', { name: 'Usuń całą serię' }).click();
   await expect(seriesSheet.locator('.sheet-foot #block-remove-error')).toHaveText(
     'Zbyt wiele prób. Odczekaj chwilę.',
@@ -942,10 +946,14 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       : route.continue(),
   );
   await seriesSheet.getByRole('button', { name: 'Usuń blokadę' }).click();
+  await expect(seriesSheet.getByRole('alert')).toHaveText('Tej operacji nie można cofnąć.');
+  await seriesSheet.getByRole('button', { name: 'Usuń blokadę' }).click();
   await expect(seriesSheet).toBeHidden();
   await ownerPage.unrouteAll({ behavior: 'wait' });
   await ownerPage.getByRole('button', { name: 'Booksy' }).first().click();
   await expect(seriesSheet).toContainText('Powtarza się co tydzień');
+  await seriesSheet.getByRole('button', { name: 'Usuń całą serię' }).click();
+  await expect(seriesSheet.getByRole('alert')).toHaveText('Tej operacji nie można cofnąć.');
   await seriesSheet.getByRole('button', { name: 'Usuń całą serię' }).click();
   await expect(seriesSheet).toBeHidden();
   await expect(ownerPage.getByRole('button', { name: 'Booksy' })).toHaveCount(0);

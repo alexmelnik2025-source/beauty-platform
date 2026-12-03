@@ -201,7 +201,7 @@ export class AppointmentWriter {
   async move(
     appointment: Pick<Appointment, 'id' | 'version' | 'startAt'>,
     staffId: string,
-    times: Times & Partial<Pick<Appointment, 'bufferMinutes'>>,
+    times: Times & Partial<Pick<Appointment, 'bufferMinutes' | 'durationMinutes'>>,
     expectedVersion: number,
     after: (tx: Prisma.TransactionClient, newVersion: number) => Promise<void>,
   ): Promise<number> {

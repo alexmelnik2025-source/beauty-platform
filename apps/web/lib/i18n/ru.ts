@@ -2,6 +2,22 @@ import type { Dict } from './pl';
 
 export const ru: Dict = {
   langName: 'Русский',
+  reservation: {
+    title: 'Бронирование времени',
+    absence: 'Выходной / отсутствие',
+    start: 'Начало',
+    end: 'Конец',
+    hours: 'Часы',
+    minutes: 'Минуты',
+    period: 'Длительность',
+    hourUnit: 'ч',
+    employee: 'Сотрудник',
+    optionalReason: 'Причина (необязательно)',
+    saved: 'Сохранено',
+    irreversible: 'Это действие нельзя отменить.',
+    resize: 'Изменить окончание',
+    wholeDay: 'Весь день',
+  },
   reminders: {
     preview: 'Предпросмотр',
     confirmed: 'Подтверждено клиентом',

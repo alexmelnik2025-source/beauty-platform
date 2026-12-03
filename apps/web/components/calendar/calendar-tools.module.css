@@ -1,0 +1,127 @@
+.range {
+  position: absolute;
+  inset-inline: 2px;
+  z-index: 3;
+  pointer-events: none;
+  border: 2px dashed var(--ink);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--paper) 80%, transparent);
+  padding-inline: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  padding: 4px;
+  max-width: calc(100vw - 16px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--paper);
+  box-shadow: 0 4px 16px #0002;
+}
+.menu button {
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  padding: 0.65rem 0.85rem;
+  cursor: pointer;
+}
+.menu button:is(:hover, :focus-visible) {
+  background: var(--fog);
+}
+.handle {
+  position: absolute;
+  right: 6px;
+  z-index: 3;
+  width: 40px;
+  height: 16px;
+  transform: translateY(-80%);
+  display: grid;
+  place-items: center;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.handle::after {
+  content: '';
+  border-radius: 2px;
+  width: 22px;
+  height: 3px;
+  background: var(--graphite);
+}
+.feedback {
+  position: absolute;
+  z-index: 4;
+  inset-inline-start: 4px;
+  max-width: calc(100% - 8px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--paper);
+  padding: 2px 6px;
+  font-size: 0.8rem;
+}
+.feedback[role='alert'] {
+  color: var(--signal);
+}
+.feedback button {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.wheels {
+  display: none;
+}
+.clockList {
+  width: 100%;
+}
+@media (max-width: 640px) {
+  .clockList {
+    display: none;
+  }
+  .wheels {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    background: linear-gradient(
+      to bottom,
+      transparent 33.333%,
+      var(--fog) 33.333% 66.667%,
+      transparent 66.667%
+    );
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+  }
+  .wheel {
+    height: 6rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+    text-align: center;
+    min-width: 3.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .wheel::before,
+  .wheel::after {
+    content: '';
+    display: block;
+    height: 2rem;
+  }
+  .wheel [role='option'] {
+    line-height: 2rem;
+    height: 2rem;
+    scroll-snap-align: center;
+    cursor: pointer;
+  }
+  .wheel [aria-selected='true'] {
+    font-weight: 700;
+  }
+  .handle {
+    height: 24px;
+  }
+}
