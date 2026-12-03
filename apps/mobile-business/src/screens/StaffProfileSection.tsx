@@ -267,7 +267,7 @@ export function StaffProfileSection(props: {
   if (!staff)
     return (
       <View style={{ gap: 8 }}>
-        <Text role="heading" style={styles.section}>
+        <Text role="heading" aria-level={2} style={styles.section}>
           {p.title}
         </Text>
         {readFeedback ?? (
@@ -287,7 +287,7 @@ export function StaffProfileSection(props: {
 
   return (
     <>
-      <Text role="heading" style={styles.section}>
+      <Text role="heading" aria-level={2} style={styles.section}>
         {p.title}
       </Text>
       {readFeedback}
@@ -485,13 +485,14 @@ export function StaffProfileSection(props: {
           <View style={styles.field}>
             <Text style={styles.label}>{p.services}</Text>
             <Text style={styles.small}>{p.servicesHint}</Text>
-            {serviceChoices(services, form.serviceIds).map((service) => {
+            {serviceChoices(services, [...staff.serviceIds, ...form.serviceIds]).map((service) => {
               const on = form.serviceIds.includes(service.id);
+              const label = service.active ? service.name : `${service.name} · ${p.hidden}`;
               return (
                 <Pressable
                   key={service.id}
                   accessibilityRole="checkbox"
-                  accessibilityLabel={service.name}
+                  accessibilityLabel={label}
                   accessibilityState={{ checked: on }}
                   aria-checked={on}
                   onPress={() =>
@@ -511,9 +512,7 @@ export function StaffProfileSection(props: {
                   style={styles.check}
                 >
                   <Text style={[styles.box, on && styles.boxOn]}>{on ? '✓' : ''}</Text>
-                  <Text style={[styles.text, { flexShrink: 1 }]}>
-                    {service.active ? service.name : `${service.name} · ${p.hidden}`}
-                  </Text>
+                  <Text style={[styles.text, { flexShrink: 1 }]}>{label}</Text>
                 </Pressable>
               );
             })}
