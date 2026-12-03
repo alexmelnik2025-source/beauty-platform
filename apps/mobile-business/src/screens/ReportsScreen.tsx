@@ -1,4 +1,14 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+  createContext,
+  memo,
+  useContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react';
 import {
   BackHandler,
   Platform,
@@ -9,7 +19,7 @@ import {
   View,
 } from 'react-native';
 import type { BusinessApi, Locale, SalonReport } from '../api';
-import { dayTitle, formatPrice } from '../day';
+import { dayTitle } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
@@ -18,6 +28,7 @@ import {
   onlineShare,
   peakHours,
   REPORT_PERIODS,
+  reportMoney,
   reportRange,
   shortDay,
   starsText,
@@ -36,7 +47,6 @@ import {
   LoadingCards,
   Pressable,
 } from '../ui';
-import { useScreenLifetime } from './HistoryScreen';
 import { ClientScreen } from './ClientScreen';
 import { CommissionsSection } from './CommissionsSection';
 import { csvTools } from './csvTools';
@@ -115,32 +125,52 @@ export function ReportsScreen(props: {
   const [csvInfo, setCsvInfo] = useState('');
   const range = reportRange(period, today);
 
-  const lifetime = useScreenLifetime(salon, JSON.stringify([range.from, range.to, locale]));
-  const latestRead = useRef(0);
+  const { orgId, locationId, role } = salon;
+  const reportRead = useRef<AbortController | null>(null);
+  const csvLifetime = useRef<AbortController | null>(null);
   const csvPending = useRef<AbortSignal | null>(null);
 
-  const load = useCallback(async () => {
-    const signal = lifetime.current!.signal;
-    const read = ++latestRead.current;
-    const current = () => !signal.aborted && read === latestRead.current;
-    setError('');
-    setLoading(true);
-    try {
-      const next = await api.report(salon.orgId, salon.locationId, range.from, range.to);
-      if (current()) setReport(next);
-    } catch (e) {
-      if (current()) setError(errorText(e, t));
-    } finally {
-      if (current()) setLoading(false);
-    }
-  }, [api, salon, range.from, range.to, t, locale, lifetime]);
+  const load = useCallback(
+    async (afterSave = false) => {
+      if (reportRead.current) {
+        // A commission save invalidates even a refresh that started before the write.
+        if (!afterSave) return;
+        reportRead.current.abort();
+      }
+      const controller = new AbortController();
+      reportRead.current = controller;
+      setError('');
+      setLoading(true);
+      try {
+        const next = await api.report(orgId, locationId, range.from, range.to, controller.signal);
+        if (!controller.signal.aborted) setReport(next);
+      } catch (e) {
+        if (!controller.signal.aborted) setError(errorText(e, t));
+      } finally {
+        if (reportRead.current === controller) {
+          reportRead.current = null;
+          setLoading(false);
+        }
+      }
+    },
+    [api, orgId, locationId, range.from, range.to, t],
+  );
+
+  const reload = useCallback(() => void load(), [load]);
+  const reloadAfterSave = useCallback(() => void load(true), [load]);
 
   useEffect(() => {
+    csvLifetime.current = new AbortController();
     setReport(null);
     setCsvBusy(false);
     setCsvInfo('');
-    void load();
-  }, [load]);
+    reload();
+    return () => {
+      csvLifetime.current?.abort();
+      reportRead.current?.abort();
+      reportRead.current = null;
+    };
+  }, [reload, role, locale]);
 
   // Task 220: the accountant's CSV of the period — saved in a browser, shared on a phone.
   // Task 238: "till" — the till's cash journal (owners and managers).
@@ -149,7 +179,7 @@ export function ReportsScreen(props: {
   // Task 455: "stock-history" — every change of the stock in the period (owners and managers).
   const downloadCsv = useCallback(
     async (kind: 'visits' | 'till' | 'payout' | 'products' | 'stock-history' = 'visits') => {
-      const signal = lifetime.current!.signal;
+      const signal = csvLifetime.current!.signal;
       if (signal.aborted || csvPending.current === signal) return;
       csvPending.current = signal;
       setCsvBusy(true);
@@ -176,7 +206,7 @@ export function ReportsScreen(props: {
         if (!signal.aborted) setCsvBusy(false);
       }
     },
-    [api, salon.orgId, salon.locationId, range.from, range.to, locale, lifetime, r.csvFailed, t],
+    [api, salon.orgId, salon.locationId, range.from, range.to, locale, r.csvFailed, t],
   );
 
   // Android "back" closes the reports instead of the app (a client card handles it itself).
@@ -190,10 +220,7 @@ export function ReportsScreen(props: {
   }, [onBack, clientId]);
 
   const currency = report?.location.currency ?? salon.currency;
-  const money = useCallback(
-    (hundredths: number) => formatPrice(hundredths, currency, locale),
-    [currency, locale],
-  );
+  const money = useMemo(() => reportMoney(currency, locale), [currency, locale]);
   const shown = report && report.from === range.from && report.to === range.to ? report : null;
   const totals = shown?.totals;
 
@@ -246,7 +273,7 @@ export function ReportsScreen(props: {
         ),
       });
     }
-    if (shown.tips.totalGrosze > 0) {
+    if (shown.tips.totalGrosze !== 0 || shown.tips.staff.length > 0) {
       items.push({
         key: 'tips',
         render: () => (
@@ -267,7 +294,7 @@ export function ReportsScreen(props: {
         ),
       });
     }
-    if (shown.products.totalGrosze > 0) {
+    if (shown.products.totalGrosze !== 0) {
       items.push({
         key: 'products',
         render: () => (
@@ -322,9 +349,9 @@ export function ReportsScreen(props: {
               </Text>
             ) : null}
             <Text style={styles.muted}>{r.productsHint}</Text>
-            <Button
-              kind="secondary"
-              label={csvBusy ? t.loading : r.productsCsv}
+            <ProductCsvButton
+              label={r.productsCsv}
+              loadingLabel={t.loading}
               onPress={() => void downloadCsv('products')}
             />
             <Text style={styles.small}>{r.productsCsvHint}</Text>
@@ -793,7 +820,7 @@ export function ReportsScreen(props: {
             {days.map((d) => (
               <Pressable
                 key={d.date}
-                style={styles.weekday}
+                style={styles.dayRow}
                 role="button"
                 disabled={!onOpenDay}
                 onPress={() => onOpenDay?.(d.date)}
@@ -1121,7 +1148,7 @@ export function ReportsScreen(props: {
       });
     }
     return items;
-  }, [shown, totals, t, r, money, locale, onOpenDay, csvBusy, downloadCsv]);
+  }, [shown, totals, t, r, money, locale, onOpenDay, downloadCsv]);
 
   if (onceOpen) {
     return (
@@ -1214,7 +1241,12 @@ export function ReportsScreen(props: {
       <Text style={styles.muted}>
         {dayTitle(range.from, locale)} – {dayTitle(range.to, locale)}
       </Text>
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error ? (
+        <View style={{ gap: 6 }}>
+          <ErrorText>{error}</ErrorText>
+          <Button kind="secondary" label={t.day.refresh} onPress={reload} />
+        </View>
+      ) : null}
       {shown?.scope === 'own' ? <Text style={styles.muted}>{r.ownHint}</Text> : null}
 
       {shown && totals ? (
@@ -1321,7 +1353,7 @@ export function ReportsScreen(props: {
             salon={salon}
             report={shown}
             money={money}
-            onSaved={() => void load()}
+            onSaved={reloadAfterSave}
           />
         </>
       ) : !error ? (
@@ -1330,15 +1362,32 @@ export function ReportsScreen(props: {
     </View>
   );
   return (
-    <FlatList
-      contentContainerStyle={styles.screen}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-      ListHeaderComponent={header}
-      data={sections}
-      renderItem={renderReportSection}
-      keyExtractor={reportSectionKey}
-    />
+    <CsvBusy.Provider value={csvBusy}>
+      <FlatList
+        contentContainerStyle={styles.screen}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
+        ListHeaderComponent={header}
+        data={sections}
+        renderItem={renderReportSection}
+        keyExtractor={reportSectionKey}
+      />
+    </CsvBusy.Provider>
   );
+}
+
+const CsvBusy = createContext(false);
+
+function ProductCsvButton({
+  label,
+  loadingLabel,
+  onPress,
+}: {
+  label: string;
+  loadingLabel: string;
+  onPress: () => void;
+}) {
+  const busy = useContext(CsvBusy);
+  return <Button kind="secondary" label={busy ? loadingLabel : label} onPress={onPress} />;
 }
 
 type Breakdown = SalonReport['services'][number];
@@ -1435,7 +1484,10 @@ const BreakdownRow = memo(function BreakdownRow({
 
 type ReportSection = { key: string; render: () => ReactElement };
 const reportSectionKey = (section: ReportSection) => section.key;
-const renderReportSection = ({ item }: { item: ReportSection }) => item.render();
+const SectionContent = memo(({ section }: { section: ReportSection }) => section.render());
+const renderReportSection = ({ item }: { item: ReportSection }) => (
+  <SectionContent section={item} />
+);
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
@@ -1475,8 +1527,15 @@ const styles = StyleSheet.create({
   weekdayName: { width: 110, color: colors.ink, fontSize: 14 },
   bar: { flex: 1, height: 8, backgroundColor: colors.line, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: colors.ink },
+  dayRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   dayName: { width: 96, color: colors.ink, fontSize: 13 },
-  dayValue: { width: 84, textAlign: 'right', color: colors.ink, fontSize: 13 },
-  dayVisits: { width: 22, textAlign: 'right', color: colors.muted, fontSize: 13 },
+  dayValue: { minWidth: 84, maxWidth: '100%', textAlign: 'right', color: colors.ink, fontSize: 13 },
+  dayVisits: {
+    minWidth: 22,
+    maxWidth: '100%',
+    textAlign: 'right',
+    color: colors.muted,
+    fontSize: 13,
+  },
   bestDay: { fontWeight: '700' },
 });

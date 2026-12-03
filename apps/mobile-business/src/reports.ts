@@ -36,6 +36,25 @@ export function change(now: number, before: number): string | null {
 
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
+/** Reuse the currency formatter for every amount in a report. */
+export function reportMoney(currency: string, locale: keyof typeof INTL_LOCALE) {
+  const formatter = new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency });
+  return (grosze: number) => {
+    // At very large totals even an integer number of grosze can lose a cent when divided by 100.
+    if (Number.isSafeInteger(grosze) && Math.abs(grosze) >= 2 ** 52) {
+      const cents = grosze % 100;
+      const whole = (grosze - cents) / 100;
+      return formatter
+        .formatToParts(whole)
+        .map((part) =>
+          part.type === 'fraction' ? String(Math.abs(cents)).padStart(2, '0') : part.value,
+        )
+        .join('');
+    }
+    return formatter.format(grosze / 100);
+  };
+}
+
 /** Monday … Sunday (ISO 1–7) in the app's language; 2026-11-02 was a Monday. */
 export function weekdayLong(weekday: number, locale: keyof typeof INTL_LOCALE): string {
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'long' }).format(
@@ -72,13 +91,13 @@ export function dayBars(
   days: readonly { date: string; completed: number; revenueGrosze: number }[],
 ): DayBar[] {
   const max = Math.max(0, ...days.map((d) => d.revenueGrosze));
-  if (max === 0 && days.every((d) => d.completed === 0)) return [];
+  if (days.every((d) => d.completed === 0 && d.revenueGrosze === 0)) return [];
   const bestIndex = max > 0 ? days.findIndex((d) => d.revenueGrosze === max) : -1;
   return days.map((d, i) => ({
     date: d.date,
     completed: d.completed,
     revenueGrosze: d.revenueGrosze,
-    share: max > 0 ? d.revenueGrosze / max : 0,
+    share: max > 0 ? Math.max(0, d.revenueGrosze) / max : 0,
     best: i === bestIndex,
   }));
 }

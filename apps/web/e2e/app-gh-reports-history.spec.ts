@@ -72,6 +72,17 @@ for (const locale of ['pl', 'en'] as const) {
         await installAuditSession(page, role, { viewOwnEarnings: true });
         await page.clock.setFixedTime(new Date('2026-11-18T12:00:00Z'));
         const own = role === 'staff';
+        // Model a transport that still delivers a response after cancellation. The ID scenario
+        // separately verifies that an ordinary browser fetch is actually aborted.
+        await page.addInitScript(() => {
+          const fetch = window.fetch;
+          window.fetch = (input, init) => {
+            const url = new URL(input instanceof Request ? input.url : input, location.href);
+            if (url.pathname.endsWith('/reports') && url.searchParams.get('from') === '2026-10-01')
+              return fetch(input, { ...init, signal: null });
+            return fetch(input, init);
+          };
+        });
         let delayed: Route | undefined;
         await page.route('**' + auditBase + '/reports?*', async (route) => {
           const url = new URL(route.request().url());
