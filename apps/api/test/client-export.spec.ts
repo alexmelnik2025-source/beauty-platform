@@ -240,6 +240,42 @@ describe('GET /v1/client/export', () => {
     expect(text).not.toContain(BOB);
   });
 
+  it.each([
+    { grosze: 2500, zloty: 25 },
+    { grosze: 5, zloty: 0.05 },
+  ])('exports $grosze grosze as $zloty zł in the account and ledger', async ({ grosze, zloty }) => {
+    const owner = await signUp(ctx, 'owner.export@example.com');
+    const { orgId } = await createOrgWithLocation(ctx, owner, 'Gestalt');
+    const customer = await ctx.prisma.customer.create({
+      data: { organizationId: orgId, name: 'Anna', phone: '+48600100200', email: ANNA },
+    });
+    await ctx.prisma.loyaltyProgram.create({
+      data: {
+        organizationId: orgId,
+        accounts: {
+          create: {
+            customerId: customer.id,
+            balance: grosze,
+            lifetimeEarned: grosze,
+            transactions: {
+              create: {
+                type: 'earn',
+                points: grosze,
+                balanceAfter: grosze,
+                dedupeKey: 'export-earn',
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const data = await myData(ANNA);
+    expect(data.salons[0]?.loyalty).toMatchObject([
+      { balance: zloty, lifetimeEarned: zloty, history: [{ points: zloty, balanceAfter: zloty }] },
+    ]);
+  });
+
   it('is empty for a person no salon knows yet', async () => {
     const data = await myData('new.person@example.com');
     expect(data.salons).toEqual([]);
