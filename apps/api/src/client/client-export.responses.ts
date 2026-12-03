@@ -92,13 +92,13 @@ const exportConsentSchema = z.strictObject({
 });
 
 const exportLoyaltySchema = z.strictObject({
-  balance: z.number().int().describe('Stamps of the current cycle or points'),
-  lifetimeEarned: z.number().int(),
+  balance: z.number().describe('Bonus balance in złoty'),
+  lifetimeEarned: z.number(),
   history: z.array(
     z.strictObject({
       type: loyaltyTransactionTypeSchema,
-      points: z.number().int(),
-      balanceAfter: z.number().int(),
+      points: z.number(),
+      balanceAfter: z.number(),
       expiresAt: z.string().nullable(),
       at: z.string(),
     }),

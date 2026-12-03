@@ -28,6 +28,7 @@ let phone = 600_000_100;
 
 const POINTS = {
   enabled: true,
+  cashbackPercent: 10,
   mode: 'points',
   stampsPerVisit: 1,
   pointsPerUnit: 10,
@@ -148,7 +149,7 @@ async function paidVisit(
     .get(`${loyalty()}/accounts/${came.body.customer.id}`)
     .set(owner.auth)
     .expect(200);
-  return account.body.balance;
+  return Math.round(account.body.balance * 100);
 }
 
 describe('loyalty bonus rules', () => {
@@ -289,27 +290,27 @@ describe('loyalty bonus rules', () => {
     const friday = lastWeekday(5);
 
     // 100 zł × 10 points per 100 zł = 10 points by the general rule.
-    expect(await paidVisit(kasiaId, monday)).toBe(20); // ×2 beats +3
-    expect(await paidVisit(olaId, monday)).toBe(13); // not Kasia: only +3
-    expect(await paidVisit(kasiaId, friday)).toBe(10); // no rule on Friday
+    expect(await paidVisit(kasiaId, monday)).toBe(2000); // ×2 beats +3
+    expect(await paidVisit(olaId, monday)).toBe(1300); // not Kasia: only +3
+    expect(await paidVisit(kasiaId, friday)).toBe(1000); // no rule on Friday
     // 00:30 on Monday in Warsaw is still Sunday in UTC: the salon's day counts.
-    expect(await paidVisit(olaId, monday, 30)).toBe(13);
+    expect(await paidVisit(olaId, monday, 30)).toBe(1300);
 
     const history = await ctx.http().get(`${loyalty()}/transactions`).set(owner.auth).expect(200);
     const notes = history.body.map((t: { note: string | null }) => t.note);
-    expect(notes).toContain('Pn–śr u Kasi: 10 → 20');
-    expect(notes).toContain('+3 w poniedziałek: 10 → 13');
+    expect(notes).toContain('Pn–śr u Kasi: 1000 → 2000');
+    expect(notes).toContain('+3 w poniedziałek: 1000 → 1300');
     expect(notes).toContain(null);
   });
 
-  it('stamps are multiplied too; a visit that earns nothing stays at nothing', async () => {
-    await saveProgram({ mode: 'stamps', stampsPerVisit: 1, minSpendGrosze: 20_000 });
+  it('a multiplier applies only to a positive cashback base', async () => {
+    await saveProgram({ cashbackPercent: 0 });
     await putRules([{ name: 'Weekend', weekdays: [6, 7], multiplier: 3 }]).expect(200);
     // Below the minimum spend: no stamps, so no bonus either.
     expect(await paidVisit(kasiaId, lastWeekday(6))).toBe(0);
-    await saveProgram({ mode: 'stamps', stampsPerVisit: 1, minSpendGrosze: 0 });
-    expect(await paidVisit(kasiaId, lastWeekday(6))).toBe(3);
-    expect(await paidVisit(kasiaId, lastWeekday(2))).toBe(1);
+    await saveProgram({ cashbackPercent: 1 });
+    expect(await paidVisit(kasiaId, lastWeekday(6))).toBe(300);
+    expect(await paidVisit(kasiaId, lastWeekday(2))).toBe(100);
   });
 
   it('a client back within N days gets the rule; the previous visit must be paid', async () => {
@@ -320,10 +321,10 @@ describe('loyalty bonus rules', () => {
       phone = 600_000_999;
       return paidVisit(kasiaId, date, 10 * 60, paid);
     };
-    expect(await client(addDays(today, -60))).toBe(10); // the first visit
-    expect(await client(addDays(today, -30))).toBe(20); // 30 days later: no
+    expect(await client(addDays(today, -60))).toBe(1000); // the first visit
+    expect(await client(addDays(today, -30))).toBe(2000); // 30 days later: no
     await client(addDays(today, -20), false); // came, but not paid: does not count
-    expect(await client(addDays(today, -10))).toBe(40); // 20 days after the paid one: ×2
-    expect(await client(addDays(today, -1))).toBe(60); // 9 days later: ×2 again
+    expect(await client(addDays(today, -10))).toBe(4000); // 20 days after the paid one: ×2
+    expect(await client(addDays(today, -1))).toBe(6000); // 9 days later: ×2 again
   });
 });

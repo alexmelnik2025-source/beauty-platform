@@ -869,6 +869,8 @@ model ConsentRecord {
 /// No two held/confirmed rows of one staff member may overlap: enforced by the
 /// exclusion constraint "appointment_no_overlap" (see the migration).
 model Appointment {
+  bonusServiceGrosze  Int               @default(0) @map("bonus_service_grosze")
+  bonusProductGrosze  Int               @default(0) @map("bonus_product_grosze")
   clientConfirmedAt   DateTime?         @map("client_confirmed_at") @db.Timestamptz(3)
   id                  String            @id @default(uuid(7)) @db.Uuid
   locationId          String            @map("location_id") @db.Uuid
@@ -1152,32 +1154,40 @@ model ClientSession {
 /// One loyalty program per salon (organization), set up by the owner or a manager.
 /// The platform sets no rules: every number here is the salon's choice. See docs/LOYALTY.md.
 model LoyaltyProgram {
-  id                 String           @id @default(uuid(7)) @db.Uuid
-  organizationId     String           @unique @map("organization_id") @db.Uuid
-  enabled            Boolean          @default(false)
-  mode               LoyaltyMode      @default(stamps)
+  cashbackPercent      Int              @default(5) @map("cashback_percent")
+  validityMonths       Int?             @default(12) @map("validity_months")
+  spendPercent         Int              @default(30) @map("spend_percent")
+  minimumBalanceGrosze Int              @default(2000) @map("minimum_balance_grosze")
+  spendServices        Boolean          @default(true) @map("spend_services")
+  spendProducts        Boolean          @default(true) @map("spend_products")
+  spendServiceIds      String[]         @default([]) @map("spend_service_ids") @db.Uuid
+  spendProductIds      String[]         @default([]) @map("spend_product_ids") @db.Uuid
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  organizationId       String           @unique @map("organization_id") @db.Uuid
+  enabled              Boolean          @default(false)
+  mode                 LoyaltyMode      @default(stamps)
   /// stamps mode: stamps for one paid visit (a service rule overrides it).
-  stampsPerVisit     Int              @default(1) @map("stamps_per_visit")
+  stampsPerVisit       Int              @default(1) @map("stamps_per_visit")
   /// points mode: pointsPerUnit points for every full spendUnitGrosze spent
   /// (e.g. 10 points per 100 zł = 10 / 10000). A service rule overrides it.
-  pointsPerUnit      Int              @default(0) @map("points_per_unit")
-  spendUnitGrosze    Int              @default(10000) @map("spend_unit_grosze")
+  pointsPerUnit        Int              @default(0) @map("points_per_unit")
+  spendUnitGrosze      Int              @default(10000) @map("spend_unit_grosze")
   /// Visits cheaper than this earn nothing.
-  minSpendGrosze     Int              @default(0) @map("min_spend_grosze")
+  minSpendGrosze       Int              @default(0) @map("min_spend_grosze")
   /// points mode: points expire this many days after they were earned; null = never.
-  pointsValidityDays Int?             @map("points_validity_days")
+  pointsValidityDays   Int?             @map("points_validity_days")
   /// Rewards may never take more than this share of a visit's price (task 10d).
-  maxDiscountPercent Int              @default(100) @map("max_discount_percent")
+  maxDiscountPercent   Int              @default(100) @map("max_discount_percent")
   /// Several discounts on one visit (task 10d).
-  allowStacking      Boolean          @default(false) @map("allow_stacking")
+  allowStacking        Boolean          @default(false) @map("allow_stacking")
   /// The salon agrees to take part in the marketplace (only a flag until it exists, task 10g).
-  marketplaceEnabled Boolean          @default(false) @map("marketplace_enabled")
+  marketplaceEnabled   Boolean          @default(false) @map("marketplace_enabled")
   /// Task 10e: tiers are reached by paid visits or by spend over the last tierPeriodDays.
-  tierBasis          LoyaltyTierBasis @default(visits) @map("tier_basis")
-  tierPeriodDays     Int              @default(365) @map("tier_period_days")
-  version            Int              @default(1)
-  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  tierBasis            LoyaltyTierBasis @default(visits) @map("tier_basis")
+  tierPeriodDays       Int              @default(365) @map("tier_period_days")
+  version              Int              @default(1)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   earnRules    LoyaltyEarnRule[]

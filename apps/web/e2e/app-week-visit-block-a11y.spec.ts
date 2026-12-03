@@ -218,7 +218,7 @@ for (const lang of LOCALES) {
         await button(b.save).click();
         const end = page.getByRole('group', { name: b.to, exact: true });
         await expect(end).toHaveAccessibleDescription('! ' + b.badRange);
-        await expect(field(b.reason)).toHaveAccessibleDescription('! ' + b.reason);
+        await expect(field(b.reason)).toHaveAccessibleDescription('! ' + b.reasonRequired);
         await fits(page.getByRole('heading', { name: b.add }).locator('..'));
         await button(b.to + ': ' + b.later).click();
         await field(b.reason).fill('Przerwa');

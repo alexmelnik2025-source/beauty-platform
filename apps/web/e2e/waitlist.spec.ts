@@ -451,7 +451,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
           await app.getByRole('button', { name: 'Następny dzień' }).click();
         }
         await expect(app.getByText('Dana Lis', { exact: true })).toBeVisible();
-        await expect(app.getByText('Auto', { exact: true })).toHaveCount(1);
+        await expect(app.getByText('Zapis automatyczny', { exact: true })).toHaveCount(1);
       } finally {
         await bookingDesk.close();
       }

@@ -209,72 +209,36 @@ describe('my bonuses', () => {
     expect(await myBonuses()).toEqual([]);
   });
 
-  it('stamp card: how many visits are left, rewards, history without staff notes', async () => {
+  it('shows the salon balance in zł and the history without staff notes', async () => {
     const salon = await setupSalon('owner@example.com', 'Gestalt Barber');
     await saveProgram(salon, {});
-    const small = await addReward(salon, {
-      name: '−25%',
-      kind: 'discount_percent',
-      discountPercent: 25,
-      cost: 3,
-    });
-    const free = await addReward(salon, {
-      name: 'Darmowe strzyżenie',
-      kind: 'free_service',
-      freeServiceId: salon.haircutId,
-      serviceIds: [salon.haircutId],
-      cost: 6,
-      couponValidityDays: 30,
-    });
-    const archived = await addReward(salon, {
-      name: 'Old one',
-      kind: 'discount_percent',
-      discountPercent: 10,
-      cost: 1,
-    });
-    await ctx
-      .http()
-      .delete(`${loyaltyUrl(salon)}/rewards/${archived}`)
-      .set(salon.owner.auth);
-
     const customerId = await paidVisit(salon);
-    let [card] = await myBonuses();
+    const [card] = await myBonuses();
     expect(card).toMatchObject({
       organization: { id: salon.orgId, name: 'Gestalt Barber Centrum' },
       bookingSlug: salon.slug,
       enabled: true,
-      mode: 'stamps',
-      balance: 1,
-      lifetimeEarned: 1,
-      next: { rewardId: small, missing: 2, visits: 2 },
+      balance: 4,
+      lifetimeEarned: 4,
+      earning: { cashbackPercent: 5, validityMonths: 12 },
+      next: null,
+      rewards: [],
       coupons: [],
     });
-    expect(card!.rewards).toEqual([
-      expect.objectContaining({ id: small, missing: 2, serviceNames: [], freeServiceName: null }),
-      expect.objectContaining({
-        id: free,
-        missing: 5,
-        freeServiceName: 'Strzyżenie',
-        serviceNames: ['Strzyżenie'],
-        couponValidityDays: 30,
-      }),
-    ]);
     expect(card!.history).toEqual([
       expect.objectContaining({
         type: 'earn',
-        points: 1,
-        balanceAfter: 1,
+        points: 4,
+        balanceAfter: 4,
         serviceName: 'Strzyżenie',
       }),
     ]);
 
-    // The salon adds stamps by hand: the client sees the change, never the staff's reason.
-    await adjust(salon, customerId, 2);
-    [card] = await myBonuses();
-    expect(card).toMatchObject({ balance: 3, next: { rewardId: free, missing: 3, visits: 3 } });
-    expect(card!.rewards[0]).toMatchObject({ id: small, missing: 0 });
-    expect(card!.history[0]).toMatchObject({ type: 'adjust', points: 2, serviceName: null });
-    expect(JSON.stringify(card)).not.toContain('Secret staff note');
+    await adjust(salon, customerId, 2.5);
+    const [updated] = await myBonuses();
+    expect(updated).toMatchObject({ balance: 6.5, lifetimeEarned: 4 });
+    expect(updated!.history[0]).toMatchObject({ type: 'adjust', points: 2.5, serviceName: null });
+    expect(JSON.stringify(updated)).not.toContain('Secret staff note');
   });
 
   it('the salon’s bonus rules: names of specialists, days; none while the program is off', async () => {
@@ -323,7 +287,7 @@ describe('my bonuses', () => {
     ]);
     // The program switched off: the rules are not shown (and give nothing).
     await saveProgram(salon, { enabled: false });
-    expect(await myBonuses()).toEqual([]);
+    expect(await myBonuses()).toMatchObject([{ enabled: false, bonuses: [] }]);
   });
 
   it('coupons: active first with the code; cancelled ones are not shown; expired ones are marked', async () => {
@@ -336,8 +300,8 @@ describe('my bonuses', () => {
       cost: 20,
       couponValidityDays: 10,
     });
-    const customerId = await paidVisit(salon); // 80 zł → 8 points
-    await adjust(salon, customerId, 52);
+    const customerId = await paidVisit(salon); // 80 zł at 5% earns 400 grosze
+    await adjust(salon, customerId, 56);
 
     const first = await redeem(salon, customerId, reward);
     const second = await redeem(salon, customerId, reward);
@@ -356,13 +320,13 @@ describe('my bonuses', () => {
     const [card] = await myBonuses();
     expect(card).toMatchObject({
       mode: 'points',
-      balance: 20, // 60 − 3 × 20 + 20 given back
+      balance: 20, // 4 + 56 − 3 × 20 + 20 given back
       earning: { pointsPerUnit: 10, spendUnitGrosze: 10_000, pointsValidityDays: 365 },
       next: null,
     });
     expect(card!.history[0]).toMatchObject({ type: 'reverse', points: 20 });
     expect(card!.history.find((h) => h.type === 'earn')).toMatchObject({
-      points: 8,
+      points: 4,
       expiresAt: expect.any(String),
     });
     expect(card!.coupons.map((c) => [c.code, c.status])).toEqual([
@@ -371,7 +335,7 @@ describe('my bonuses', () => {
     ]);
   });
 
-  it('only the client’s own cards; a switched-off program shows only while a coupon is usable', async () => {
+  it('only the client’s own salons, including remaining balances and coupons after switch-off', async () => {
     const a = await setupSalon('a@example.com', 'Alfa Barber');
     const b = await setupSalon('b@example.com', 'Beta Studio', false);
     const c = await setupSalon('c@example.com', 'Cena Salon');
@@ -398,15 +362,16 @@ describe('my bonuses', () => {
     expect(items[1]).toMatchObject({ bookingSlug: null, next: null });
     expect((await myBonuses(BOB)).map((i) => i.organization.name)).toEqual(['Cena Salon Centrum']);
 
-    // B switches the program off: Anna's coupon there is still shown, A without anything is not.
+    // Both salons retain their balances and B still honours its coupon.
     await redeem(b, annaInB, rewardB);
     await saveProgram(b, { enabled: false });
     await saveProgram(a, { enabled: false });
     items = await myBonuses();
     expect(items.map((i) => [i.organization.name, i.enabled])).toEqual([
+      ['Alfa Barber Centrum', false],
       ['Beta Studio Centrum', false],
     ]);
-    expect(items[0]!.coupons).toHaveLength(1);
+    expect(items[1]!.coupons).toHaveLength(1);
   });
 
   it('shows the salon by its place name, never the company’s legal name (owner test T9)', async () => {

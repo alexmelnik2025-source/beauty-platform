@@ -135,10 +135,15 @@ function ExpectedLine({ view, currency }: { view: TillCloseView; currency: strin
 function OtherPayments({ view, currency }: { view: TillCloseView; currency: string }) {
   const { t } = useI18n();
   const money = useMoney(currency);
-  if (view.otherPayments.length === 0) return null;
+  if (view.otherPayments.length === 0 && !view.bonusesGrosze) return null;
   return (
     <span className="small muted till-close__line" data-testid="till-other">
-      {t.calendar.tillOther}{' '}
+      {view.bonusesGrosze ? (
+        <span>
+          {t.loyalty.bonusTender} {money(view.bonusesGrosze)}{' '}
+        </span>
+      ) : null}
+      {view.otherPayments.length ? t.calendar.tillOther : ''}{' '}
       {view.otherPayments
         .map((row) => {
           const parts = [

@@ -18,10 +18,16 @@ export const loyaltyTransactionTypeSchema = z.enum([
 export const loyaltyProgramSchema = responseSchema(
   'LoyaltyProgram',
   z.strictObject({
+    cashbackPercent: z.number().int().optional(),
+    validityMonths: z.number().int().nullable().optional(),
+    spendPercent: z.number().int().optional(),
+    minimumBalanceGrosze: z.number().int().optional(),
+    spendServices: z.boolean().optional(),
+    spendProducts: z.boolean().optional(),
+    spendServiceIds: z.array(z.string()).optional(),
+    spendProductIds: z.array(z.string()).optional(),
     enabled: z.boolean(),
-    mode: loyaltyModeSchema.describe(
-      'stamps = cyclic stamp card, points = points balance exchanged for rewards',
-    ),
+    mode: loyaltyModeSchema.describe('Legacy client display mode. Accrual uses cashbackPercent.'),
     stampsPerVisit: z.number().int().describe('stamps mode: stamps for one paid visit'),
     pointsPerUnit: z
       .number()
@@ -39,7 +45,10 @@ export const loyaltyProgramSchema = responseSchema(
           serviceId: z.string(),
           serviceName: z.string(),
           locationId: z.string(),
-          points: z.number().int().describe('Instead of the general rule; 0 = earns nothing'),
+          points: z
+            .number()
+            .int()
+            .describe('Cashback percentage for this service (0–50); overrides cashbackPercent'),
         }),
       )
       .describe('Only services of the locations the caller can see'),
@@ -54,8 +63,8 @@ export const loyaltyTransactionSchema = responseSchema(
     id: z.string(),
     customer: z.strictObject({ id: z.string(), name: z.string() }),
     type: loyaltyTransactionTypeSchema,
-    points: z.number().int().describe('Signed: + earned, − taken back or spent'),
-    balanceAfter: z.number().int(),
+    points: z.number().describe('Signed salon bonuses in PLN, including fractional bonuses'),
+    balanceAfter: z.number(),
     appointmentId: z.string().nullable(),
     reversesId: z.string().nullable().describe('reverse: the entry it takes back'),
     expiresAt: z.string().nullable(),
@@ -198,8 +207,8 @@ export const loyaltyAccountSchema = responseSchema(
   z.strictObject({
     customer: z.strictObject({ id: z.string(), name: z.string() }),
     mode: loyaltyModeSchema,
-    balance: z.number().int().describe('Stamps of the current cycle or points'),
-    lifetimeEarned: z.number().int(),
+    balance: z.number().describe('Salon bonus balance in PLN'),
+    lifetimeEarned: z.number(),
     transactions: z.array(loyaltyTransactionSchema).describe('Newest first, at most 100'),
     coupons: z.array(loyaltyCouponSchema).describe('Newest first, at most 100'),
     tier: loyaltyTierStatusSchema.nullable().describe('null = the salon has no tiers'),

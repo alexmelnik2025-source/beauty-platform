@@ -3,6 +3,7 @@ import type { Dictionary } from './pl';
 export const uk: Dictionary = {
   appTitle: 'Салон',
   loading: 'Завантаження…',
+  retry: 'Спробувати ще раз',
   businessMenu: {
     salon: 'Мій салон',
     shop: 'Мій магазин',
@@ -484,6 +485,7 @@ export const uk: Dictionary = {
     wholeDay: 'Увесь день',
   },
   blocks: {
+    reasonRequired: 'Укажіть причину блокування',
     title: 'Заблокований час',
     add: 'Заблокувати час',
     wholeSalon: 'Увесь салон',
@@ -703,6 +705,7 @@ export const uk: Dictionary = {
     },
   },
   waitlist: {
+    automaticBooking: 'Автоматичний запис',
     title: 'Лист очікування',
     hint: 'Хочуть візит цього дня. Коли звільниться час, отримають лист і зможуть записатися самі.',
     anyStaff: 'будь-який майстер',
@@ -1674,6 +1677,7 @@ export const uk: Dictionary = {
     replyChange: 'Змінити відповідь',
     replyRemove: 'Видалити відповідь',
     replyLabel: 'Відповідь салону',
+    replyRequired: 'Введіть відповідь на відгук',
     replyHint: 'Відповідь побачать усі на сторінці запису, а клієнт — під своїм відгуком.',
     replySave: 'Опублікувати відповідь',
     replyCancel: 'Скасувати',

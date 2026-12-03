@@ -71,7 +71,7 @@ export function TillStrip({
   // (no till) keep what their paid visits brought.
   const payments = fromTill ?? report.payments;
   const total = fromTill
-    ? fromTill.reduce((sum, p) => sum + p.revenueGrosze, 0)
+    ? fromTill.reduce((sum, p) => sum + p.revenueGrosze, view?.bonusesGrosze ?? 0)
     : totals.revenueGrosze;
   return (
     <div className="till-strip" role="status" aria-label={t.calendar.tillLabel} data-testid="till">
@@ -87,6 +87,12 @@ export function TillStrip({
           {money(p.revenueGrosze)}
         </span>
       ))}
+      {report.bonusPayment ? (
+        <span>
+          {t.loyalty.bonusTender}{' '}
+          {money(report.bonusPayment.serviceGrosze + report.bonusPayment.productsGrosze)}
+        </span>
+      ) : null}
       {report.tips.totalGrosze > 0 ? (
         <span data-testid="till-tips">
           {t.calendar.tillTips} {money(report.tips.totalGrosze)}

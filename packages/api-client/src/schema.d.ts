@@ -2210,7 +2210,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Extra stamps or points at chosen specialists and/or weekdays */
+        /** Additional cashback at chosen specialists and/or weekdays */
         get: operations["LoyaltyController_getBonusRules"];
         /**
          * Replace the bonus rules (e.g. ×2 on Monday–Wednesday at one specialist)
@@ -2232,7 +2232,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Stamps or points per service of one location (replaces that location’s list) */
+        /** Cashback percentage per service of one location (replaces that location’s list) */
         put: operations["LoyaltyController_replaceEarnRules"];
         post?: never;
         delete?: never;
@@ -4648,6 +4648,8 @@ export interface components {
             tipGrosze: number;
             version: number;
             createdAt: string;
+            /** @description Amount this visit can pay now from the client’s balance in this salon, in PLN grosze */
+            availableBonusGrosze?: number;
             history: {
                 type: string;
                 actor: string;
@@ -5451,7 +5453,7 @@ export interface components {
                 }[];
                 /** @description Loyalty cards in this salon (one per program) */
                 loyalty: {
-                    /** @description Stamps of the current cycle or points */
+                    /** @description Bonus balance in złoty */
                     balance: number;
                     lifetimeEarned: number;
                     history: {
@@ -5536,10 +5538,12 @@ export interface components {
                 enabled: boolean;
                 /** @enum {string} */
                 mode: "stamps" | "points";
-                /** @description Stamps of the current cycle or points */
+                /** @description Salon bonus balance in PLN */
                 balance: number;
                 lifetimeEarned: number;
                 earning: {
+                    cashbackPercent?: number;
+                    validityMonths?: number | null;
                     stampsPerVisit: number;
                     pointsPerUnit: number;
                     spendUnitGrosze: number;
@@ -5596,7 +5600,7 @@ export interface components {
                     id: string;
                     /** @enum {string} */
                     type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-                    /** @description Signed: + earned, − taken back or spent */
+                    /** @description Signed PLN: + earned, − taken back or spent */
                     points: number;
                     balanceAfter: number;
                     /** @description The visit it was for, if any */
@@ -6406,7 +6410,7 @@ export interface components {
             };
             /** @enum {string} */
             mode: "stamps" | "points";
-            /** @description Stamps of the current cycle or points */
+            /** @description Salon bonus balance in PLN */
             balance: number;
             lifetimeEarned: number;
             /** @description Newest first, at most 100 */
@@ -6418,7 +6422,7 @@ export interface components {
                 };
                 /** @enum {string} */
                 type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-                /** @description Signed: + earned, − taken back or spent */
+                /** @description Signed salon bonuses in PLN, including fractional bonuses */
                 points: number;
                 balanceAfter: number;
                 appointmentId: string | null;
@@ -6520,9 +6524,17 @@ export interface components {
             version: number;
         };
         LoyaltyProgram: {
+            cashbackPercent?: number;
+            validityMonths?: number | null;
+            spendPercent?: number;
+            minimumBalanceGrosze?: number;
+            spendServices?: boolean;
+            spendProducts?: boolean;
+            spendServiceIds?: string[];
+            spendProductIds?: string[];
             enabled: boolean;
             /**
-             * @description stamps = cyclic stamp card, points = points balance exchanged for rewards
+             * @description Legacy client display mode. Accrual uses cashbackPercent.
              * @enum {string}
              */
             mode: "stamps" | "points";
@@ -6546,7 +6558,7 @@ export interface components {
                 serviceId: string;
                 serviceName: string;
                 locationId: string;
-                /** @description Instead of the general rule; 0 = earns nothing */
+                /** @description Cashback percentage for this service (0–50); overrides cashbackPercent */
                 points: number;
             }[];
             /** @description 0 = never saved, these are the defaults */
@@ -6637,7 +6649,7 @@ export interface components {
             };
             /** @enum {string} */
             type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-            /** @description Signed: + earned, − taken back or spent */
+            /** @description Signed salon bonuses in PLN, including fractional bonuses */
             points: number;
             balanceAfter: number;
             appointmentId: string | null;
@@ -6656,7 +6668,7 @@ export interface components {
             };
             /** @enum {string} */
             type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-            /** @description Signed: + earned, − taken back or spent */
+            /** @description Signed salon bonuses in PLN, including fractional bonuses */
             points: number;
             balanceAfter: number;
             appointmentId: string | null;
@@ -7516,6 +7528,13 @@ export interface components {
                 /** @description Paid that day, in hundredths of the salon currency */
                 revenueGrosze: number;
             }[];
+            bonusPayment?: {
+                /** @enum {string} */
+                method: "bonusy";
+                paid: number;
+                serviceGrosze: number;
+                productsGrosze: number;
+            };
             /** @description Task 227: paid visits by payment method ("Sposoby płatności"), most money first, unknown last */
             payments: {
                 /**
@@ -8450,6 +8469,8 @@ export interface components {
             visitsProductsGrosze: number;
             /** @description Task 547: gift vouchers sold that day for cash (not cancelled), in hundredths of the salon currency */
             vouchersCashGrosze: number;
+            /** @description Services and products paid with salon bonuses, excluded from the cash drawer */
+            bonusesGrosze?: number;
             /** @description Task 552: what the day brought not in cash — card, BLIK, transfer, other — to check with the card terminal and the bank; only ways with money, in that order */
             otherPayments: {
                 /** @enum {string} */
@@ -11566,6 +11587,7 @@ export interface operations {
                 "application/json": {
                     version: number;
                     paid: boolean;
+                    bonusGrosze?: number;
                     method?: ("cash" | "card" | "blik" | "transfer" | "other") | null;
                 };
             };
@@ -12890,16 +12912,24 @@ export interface operations {
                 "application/json": {
                     version: number;
                     enabled: boolean;
+                    cashbackPercent?: number;
+                    validityMonths?: number | null;
+                    spendPercent?: number;
+                    minimumBalanceGrosze?: number;
+                    spendServices?: boolean;
+                    spendProducts?: boolean;
+                    spendServiceIds?: string[];
+                    spendProductIds?: string[];
                     /** @enum {string} */
-                    mode: "stamps" | "points";
-                    stampsPerVisit: number;
-                    pointsPerUnit: number;
-                    spendUnitGrosze: number;
-                    minSpendGrosze: number;
-                    pointsValidityDays: number | null;
-                    maxDiscountPercent: number;
-                    allowStacking: boolean;
-                    marketplaceEnabled: boolean;
+                    mode?: "stamps" | "points";
+                    stampsPerVisit?: number;
+                    pointsPerUnit?: number;
+                    spendUnitGrosze?: number;
+                    minSpendGrosze?: number;
+                    pointsValidityDays?: number | null;
+                    maxDiscountPercent?: number;
+                    allowStacking?: boolean;
+                    marketplaceEnabled?: boolean;
                 };
             };
         };

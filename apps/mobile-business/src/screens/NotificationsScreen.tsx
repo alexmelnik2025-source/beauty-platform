@@ -26,14 +26,6 @@ import {
 type Load = 'initial' | 'refresh' | 'older';
 type LoadError = { action: Load; cause: unknown };
 
-// Existing mobile retry labels, kept local while the shared business dictionaries are in use.
-const retryLabels: Record<Locale, string> = {
-  pl: 'Spróbuj ponownie',
-  en: 'Try again',
-  uk: 'Спробувати ще раз',
-  ru: 'Попробовать снова',
-};
-
 let noticeCache = new SalonReadCache<InboxPage>();
 
 /**
@@ -243,7 +235,7 @@ export function NotificationsScreen(props: {
               <ErrorText>{errorText(markErrors.get('all'), t)}</ErrorText>
               <Button
                 kind="secondary"
-                label={retryLabels[locale]}
+                label={t.retry}
                 disabled={!!loading || markingAll}
                 onPress={() => markRead()}
               />
@@ -357,8 +349,8 @@ const NoticeRow = memo(function NoticeRow({
           <ErrorText>{error}</ErrorText>
           <Button
             kind="secondary"
-            label={retryLabels[locale]}
-            a11yLabel={`${retryLabels[locale]}: ${label}`}
+            label={t.retry}
+            a11yLabel={`${t.retry}: ${label}`}
             disabled={retryDisabled}
             onPress={() => retry(notice.id)}
           />

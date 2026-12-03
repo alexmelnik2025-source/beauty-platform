@@ -3,6 +3,7 @@ import type { Dictionary } from './pl';
 export const en: Dictionary = {
   appTitle: 'Salon',
   loading: 'Loading…',
+  retry: 'Try again',
   businessMenu: {
     salon: 'My salon',
     shop: 'My shop',
@@ -487,6 +488,7 @@ export const en: Dictionary = {
     wholeDay: 'All day',
   },
   blocks: {
+    reasonRequired: 'Enter a reason',
     title: 'Blocked time',
     add: 'Block time',
     wholeSalon: 'Whole salon',
@@ -706,6 +708,7 @@ export const en: Dictionary = {
     },
   },
   waitlist: {
+    automaticBooking: 'Automatic booking',
     title: 'Waiting list',
     hint: 'They want a visit on this day. When a time becomes free they get an email and can book it themselves.',
     anyStaff: 'any specialist',
@@ -1675,6 +1678,7 @@ export const en: Dictionary = {
     replyChange: 'Change reply',
     replyRemove: 'Remove reply',
     replyLabel: 'Reply from the salon',
+    replyRequired: 'Enter a reply',
     replyHint:
       'Everyone sees the reply on the booking page, and the client sees it under their review.',
     replySave: 'Publish reply',

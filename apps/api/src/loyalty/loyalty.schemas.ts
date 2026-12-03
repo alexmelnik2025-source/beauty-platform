@@ -17,20 +17,28 @@ export const updateLoyaltyProgramSchema = z.object({
   /** 0 = the program was never saved (GET returns version 0 with the defaults). */
   version: z.number().int().min(0),
   enabled: z.boolean(),
-  mode: loyaltyModeSchema,
-  stampsPerVisit: z.number().int().min(0).max(100),
-  pointsPerUnit: amount,
-  spendUnitGrosze: z.number().int().min(1).max(10_000_000),
-  minSpendGrosze: z.number().int().min(0).max(10_000_000),
-  pointsValidityDays: z.number().int().min(1).max(3650).nullable(),
-  maxDiscountPercent: z.number().int().min(0).max(100),
-  allowStacking: z.boolean(),
-  marketplaceEnabled: z.boolean(),
+  cashbackPercent: z.number().int().min(0).max(50).optional(),
+  validityMonths: z.number().int().min(1).max(1200).nullable().optional(),
+  spendPercent: z.number().int().min(0).max(100).optional(),
+  minimumBalanceGrosze: z.number().int().min(0).max(10_000_000).optional(),
+  spendServices: z.boolean().optional(),
+  spendProducts: z.boolean().optional(),
+  spendServiceIds: z.array(z.uuid()).max(1000).optional(),
+  spendProductIds: z.array(z.uuid()).max(1000).optional(),
+  mode: loyaltyModeSchema.optional(),
+  stampsPerVisit: z.number().int().min(0).max(100).optional(),
+  pointsPerUnit: amount.optional(),
+  spendUnitGrosze: z.number().int().min(1).max(10_000_000).optional(),
+  minSpendGrosze: z.number().int().min(0).max(10_000_000).optional(),
+  pointsValidityDays: z.number().int().min(1).max(3650).nullable().optional(),
+  maxDiscountPercent: z.number().int().min(0).max(100).optional(),
+  allowStacking: z.boolean().optional(),
+  marketplaceEnabled: z.boolean().optional(),
 });
 
 export const replaceEarnRulesSchema = z.object({
   rules: z
-    .array(z.object({ serviceId: z.uuid(), points: amount }))
+    .array(z.object({ serviceId: z.uuid(), points: z.number().int().min(0).max(50) }))
     .max(500)
     .refine((rules) => new Set(rules.map((r) => r.serviceId)).size === rules.length, {
       message: 'Each service may appear only once',
@@ -110,7 +118,7 @@ export const adjustLoyaltyBalanceSchema = z.object({
   /** + adds, − takes away. The balance may not go below zero. */
   points: z
     .number()
-    .int()
+    .multipleOf(0.01)
     .min(-100_000)
     .max(100_000)
     .refine((n) => n !== 0, { message: 'Must not be 0' }),
@@ -124,11 +132,16 @@ export const setPaidSchema = z
   .object({
     version: z.number().int().min(1),
     paid: z.boolean(),
+    bonusGrosze: z.number().int().positive().max(2147483647).optional(),
     /**
      * Task 227: how the client paid (optional). On a visit that is already paid, sending
      * paid=true with another method only changes the method; null clears it.
      */
     method: paymentMethodSchema.nullable().optional(),
+  })
+  .refine((v) => v.paid || v.bonusGrosze === undefined, {
+    path: ['bonusGrosze'],
+    message: 'Only for a paid visit',
   })
   .refine((v) => v.paid || v.method === undefined || v.method === null, {
     message: 'method is only for a paid visit',

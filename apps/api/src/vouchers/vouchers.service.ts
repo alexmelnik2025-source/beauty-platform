@@ -402,6 +402,16 @@ export class VouchersService {
       throw new AppException(HttpStatus.CONFLICT, 'VOUCHER_EXPIRED', 'The voucher has expired');
     }
     const taken = await this.prisma.$transaction(async (tx) => {
+      if (input.appointmentId) {
+        const [visit] = await tx.$queryRaw<{ bonus_service_grosze: number }[]>`
+          SELECT bonus_service_grosze FROM appointment WHERE id = ${input.appointmentId}::uuid FOR UPDATE`;
+        if (visit?.bonus_service_grosze)
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'VISIT_ALREADY_PAID',
+            'Refund the bonus payment before applying a gift voucher',
+          );
+      }
       const updated = await tx.giftVoucher.updateMany({
         where: {
           id: voucherId,

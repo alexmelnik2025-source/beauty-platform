@@ -510,10 +510,20 @@ export default function ReportsPage() {
               </section>
             ) : null}
 
-            {report.payments.length > 0 ? (
+            {report.payments.length > 0 || report.bonusPayment ? (
               <section className="section" data-testid="report-payments">
                 <h2>{t.reports.payments}</h2>
                 <ol className="report-days">
+                  {report.bonusPayment ? (
+                    <li>
+                      <span>{t.loyalty.bonusTender}</span>
+                      <strong>
+                        {money(
+                          report.bonusPayment.serviceGrosze + report.bonusPayment.productsGrosze,
+                        )}
+                      </strong>
+                    </li>
+                  ) : null}
                   {report.payments.map((p) => {
                     const name =
                       p.method === 'unknown'
