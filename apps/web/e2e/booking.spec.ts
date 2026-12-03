@@ -716,7 +716,12 @@ test('a client books online; the visit is in the salon and staff calendars; emai
 
   // The booked day, as the salon's API sees it.
   const calendar = await json<{
-    appointments: { date: string; time: string; customer: { name: string } | null }[];
+    appointments: {
+      date: string;
+      time: string;
+      start: string;
+      customer: { name: string } | null;
+    }[];
   }>(
     await request.get(`${base}/calendar`, {
       headers: owner,
@@ -726,16 +731,20 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   const visit = calendar.appointments.find((a) => a.customer?.name === 'Anna Kowalska');
   expect(visit, 'appointment in the salon calendar').toBeTruthy();
 
+  await client.goto(`${manageLink}?action=confirm&start=${encodeURIComponent(visit!.start)}`);
+  await expect(client.getByText('✓ Wizyta potwierdzona', { exact: true })).toBeVisible();
+
   // ── The owner's calendar on a computer ────────────────────────────────
   const desk = await browser.newContext({ viewport: DESKTOP, locale: 'pl-PL' });
   const ownerPage = await desk.newPage();
   await signIn(ownerPage, OWNER);
   await ownerPage.goto(`/pl/app/calendar?date=${visit!.date}`);
   const booked = ownerPage.getByRole('button', { name: /Anna Kowalska/ });
-  await expect(booked).toBeVisible();
+  await expect(booked.getByRole('img', { name: 'Potwierdzone przez klienta' })).toHaveText('✓');
   await shot(ownerPage, '08-owner-calendar');
   await booked.click();
   await expect(ownerPage.getByRole('dialog')).toContainText('+48600100200');
+  await expect(ownerPage.getByRole('dialog')).toContainText('✓ Potwierdzone przez klienta');
   await shot(ownerPage, '09-owner-appointment');
   // The specialist sees the wishes on top of the visit: 🤫 and the note.
   const wishesCard = ownerPage.getByRole('region', { name: 'Życzenia klienta' });
@@ -1308,11 +1317,18 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     'Barbershop na Woli.\nKawa i parking dla klientów.',
   );
   await ownerPage.getByLabel('O salonie').fill('Barbershop na Woli. Zapraszamy!');
-  // Task 22: the reminder email — 24 h by default, the salon picks 3 h.
-  await openSettingsCard(ownerPage, 'Rezerwacje online');
-  const reminder = ownerPage.getByLabel('Przypomnienie e-mail przed wizytą');
-  await expect(reminder).toHaveValue('24');
-  await reminder.selectOption('3');
+  await openSettingsCard(ownerPage, 'Powiadomienia dla klientów');
+  const reminder = ownerPage.getByLabel('Godziny przed wizytą');
+  await expect(reminder).toHaveValue('3');
+  await ownerPage.getByRole('button', { name: 'Podgląd', exact: true }).first().click();
+  await expect(ownerPage.getByRole('dialog')).toContainText('Potwierdzam wizytę');
+  await ownerPage.getByRole('dialog').getByRole('button', { name: 'Zamknij' }).click();
+  const early = ownerPage.getByLabel('Przypomnienie przed wizytą', { exact: true });
+  await early.uncheck();
+  await expect(ownerPage.getByLabel('Dni przed wizytą')).toBeHidden();
+  await early.check();
+  await ownerPage.getByLabel('Dni przed wizytą').selectOption('4');
+  await reminder.selectOption('6');
   await shot(ownerPage, '21-owner-settings');
   // Task Q6: the changes wait for "Zapisz" in the bar "Niezapisane zmiany" while moving between cards.
   await expect(ownerPage.getByRole('region', { name: 'Niezapisane zmiany' })).toBeVisible();
@@ -1334,7 +1350,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     'Zbyt wiele prób. Odczekaj chwilę.',
   );
   await expect(ownerPage.locator('.settings-card .alert')).toHaveCount(0);
-  await expect(reminder).toHaveValue('3');
+  await expect(reminder).toHaveValue('6');
   await shot(ownerPage, '829-settings-save-error');
   await ownerPage.unroute(settingsSave);
   // Task 80: questions when booking — mood and note on by default; the salon offers coffee and tea.
@@ -1482,12 +1498,14 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     privacyPolicy: string | null;
     latitude: number | null;
     longitude: number | null;
+    reminderDaysBefore: number;
     reminderHoursBefore: number;
     askDrink: boolean;
     drinks: string[];
   }>(await request.get(base, { headers: owner }));
   expect([savedLocation.latitude, savedLocation.longitude]).toEqual([52.23251, 20.95634]);
-  expect(savedLocation.reminderHoursBefore).toBe(3);
+  expect(savedLocation.reminderHoursBefore).toBe(6);
+  expect(savedLocation.reminderDaysBefore).toBe(4);
   expect([savedLocation.askDrink, savedLocation.drinks]).toEqual([true, ['coffee', 'tea']]);
   expect(savedLocation.languages).toEqual(['pl', 'uk', 'ru', 'be']);
   expect(savedLocation.description).toBe('Barbershop na Woli. Zapraszamy!');

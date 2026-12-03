@@ -118,8 +118,8 @@ test('the owner sets up "time for the next visit"; the client unsubscribes in on
   await cabinet.getByRole('button', { name: 'Zaloguj się' }).click();
   await cabinet.waitForURL(/\/pl\/app\//);
   await cabinet.goto('/pl/app/settings');
-  await openSettingsCard(cabinet, 'Pora na kolejną wizytę');
-  const section = cabinet.getByRole('region', { name: 'Pora na kolejną wizytę' });
+  await openSettingsCard(cabinet, 'Powiadomienia dla klientów');
+  const section = cabinet.getByRole('region', { name: 'Powiadomienia dla klientów' });
   await section.getByRole('checkbox', { name: /Pora na kolejną wizytę\?/ }).check();
   await expect(section.getByLabel('Ile dni po ostatniej wizycie')).toHaveValue('28');
   await section.getByLabel('Ile dni po ostatniej wizycie').fill('35');

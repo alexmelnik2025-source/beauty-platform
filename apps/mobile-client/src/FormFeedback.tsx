@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import { View } from 'react-native';
 import type { FormFailure } from './errors';
 import { Button, colors, ErrorText } from './ui';
@@ -20,9 +20,13 @@ export const FormFeedback = memo(function FormFeedback(props: {
   );
 });
 
-export function FieldGroup(props: { error?: string; children: React.ReactNode }) {
+export function FieldGroup(props: { error?: string; errorId?: string; children: React.ReactNode }) {
+  const id = useId();
+  const errorId = props.error ? (props.errorId ?? id) : undefined;
   return (
     <View
+      role={errorId && !props.errorId ? 'group' : undefined}
+      aria-describedby={props.errorId ? undefined : errorId}
       style={
         props.error
           ? { gap: 4, borderColor: colors.danger, borderWidth: 1, borderRadius: 10, padding: 4 }
@@ -30,7 +34,7 @@ export function FieldGroup(props: { error?: string; children: React.ReactNode })
       }
     >
       {props.children}
-      {props.error ? <ErrorText>! {props.error}</ErrorText> : null}
+      {props.error ? <ErrorText nativeID={errorId}>! {props.error}</ErrorText> : null}
     </View>
   );
 }

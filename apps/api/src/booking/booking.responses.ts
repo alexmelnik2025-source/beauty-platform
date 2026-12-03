@@ -87,6 +87,7 @@ export const appointmentSchema = responseSchema(
     note: z.string().nullable(),
     wishes: visitWishesSchema,
     holdExpiresAt: z.string().nullable(),
+    clientConfirmedAt: z.string().nullable().optional(),
     awaitingApproval: z
       .boolean()
       .describe(

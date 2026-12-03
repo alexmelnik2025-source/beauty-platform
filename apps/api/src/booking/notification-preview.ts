@@ -1,0 +1,82 @@
+import { z } from 'zod';
+import { responseSchema } from '../common/openapi';
+import type { Location } from '../generated/prisma/client';
+import { renderReviewRequestEmail } from '../reviews/review-request';
+import { instantToLocal } from '../scheduling/time';
+import { renderWaitlistFreeEmail } from '../waitlist/waitlist-templates';
+import { formatPrice, formatWhen, renderAppointmentEmail } from './booking-templates';
+import { renderRebookEmail } from './rebook-reminder';
+
+export const previewInput = z.object({
+  kind: z.enum([
+    'days',
+    'hours',
+    'rebook',
+    'review',
+    'waitlist',
+    'client_confirmation',
+    'client_rescheduled',
+    'client_cancelled',
+  ]),
+  salonText: z.string().trim().max(500).optional(),
+});
+export const previewResponse = responseSchema(
+  'NotificationPreview',
+  z.strictObject({
+    subject: z.string(),
+    text: z.string(),
+  }),
+);
+
+/** Render with the delivery templates, but never mint a token or enqueue an email. */
+export function notificationPreview(
+  location: Pick<
+    Location,
+    'name' | 'defaultLocale' | 'addressLine' | 'postalCode' | 'city' | 'timezone' | 'currency'
+  >,
+  input: z.infer<typeof previewInput>,
+) {
+  const locale = location.defaultLocale;
+  const start = new Date(Date.now() + 7 * 86400_000);
+  const link = 'https://example.com';
+  const details = {
+    salonName: location.name,
+    staffName: 'Alex',
+    serviceName: {
+      pl: 'Strzyżenie',
+      en: 'Haircut',
+      uk: 'Стрижка',
+      ru: 'Стрижка',
+      tr: 'Saç kesimi',
+      sq: 'Prerje flokësh',
+    }[locale],
+    address: `${location.addressLine}, ${location.postalCode} ${location.city}`,
+    when: formatWhen(start, location.timezone, locale),
+    price: formatPrice(8000, location.currency, locale),
+    customerName: '',
+    customerPhone: '',
+  };
+  if (input.kind === 'rebook')
+    return renderRebookEmail(locale, {
+      ...details,
+      salonText: input.salonText || null,
+      timeZone: location.timezone,
+      lastVisit: new Date(Date.now() - 28 * 86400_000),
+      bookLink: link,
+      unsubscribeLink: link,
+    });
+  if (input.kind === 'review') return renderReviewRequestEmail(locale, { ...details, link });
+  if (input.kind === 'waitlist') {
+    const { date, time } = instantToLocal(start.getTime(), location.timezone);
+    return renderWaitlistFreeEmail(locale, { ...details, date }, [time], link);
+  }
+  const kind = input.kind === 'days' || input.kind === 'hours' ? 'client_reminder' : input.kind;
+  const { subject, text } = renderAppointmentEmail(kind, locale, {
+    ...details,
+    manageLink: input.kind === 'client_cancelled' ? undefined : link,
+    reminderStart: input.kind === 'days' ? start.toISOString() : undefined,
+    calendarLink: input.kind === 'client_cancelled' ? undefined : link + '/calendar.ics',
+    products: kind === 'client_reminder' ? ['Pomade × 2'] : undefined,
+  });
+  return { subject, text };
+}

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type VisitReview } from './api';
 import { formFailure, isNetworkError, validationField, type FormFailure } from './errors';
@@ -34,6 +34,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<FormFailure | null>(null);
   const [field, setField] = useState<'rating' | 'text'>();
+  const ratingErrorId = useId();
   const [loadAttempt, retryLoad] = useState(0);
   const [thanks, setThanks] = useState(false);
   const tRef = useRef(t);
@@ -64,13 +65,12 @@ export const ReviewCard = memo(function ReviewCard(props: {
         setText(res.review?.text ?? '');
       })
       .catch((error: unknown) => {
-        if (live && isNetworkError(error)) {
-          setFailure(
-            formFailure(error, tRef.current, () => {
-              setFailure(null);
-              retryLoad((attempt) => attempt + 1);
-            }),
-          );
+        if (live && (isNetworkError(error) || (error instanceof ApiError && error.status >= 500))) {
+          const retry = () => {
+            setFailure(null);
+            retryLoad((attempt) => attempt + 1);
+          };
+          setFailure({ ...formFailure(error, tRef.current, retry), retry });
         }
       });
     return () => {
@@ -90,6 +90,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
   async function send() {
     if (submitting.current) return;
     if (rating === 0) return setField('rating');
+    if (text.length > TEXT_MAX) return setField('text');
     submitting.current = true;
     setBusy(true);
     setFailure(null);
@@ -110,7 +111,11 @@ export const ReviewCard = memo(function ReviewCard(props: {
       if (invalid) setField(invalid);
       else if (e instanceof ApiError && e.code === 'REVIEW_NOT_POSSIBLE') {
         setFailure({ message: r.notPossible });
-      } else setFailure(formFailure(e, tRef.current, () => void send()));
+      } else {
+        const retry = () => void send();
+        const error = formFailure(e, tRef.current, retry);
+        setFailure(e instanceof ApiError && e.status >= 500 ? { ...error, retry } : error);
+      }
     } finally {
       writes.delete(visitId);
       submitting.current = false;
@@ -138,10 +143,10 @@ export const ReviewCard = memo(function ReviewCard(props: {
       {editing ? (
         <>
           <Text style={styles.ask}>{fill(r.ask, { staff: props.staffName })}</Text>
-          <FieldGroup error={field === 'rating' ? r.badRating : undefined}>
+          <FieldGroup errorId={ratingErrorId} error={field === 'rating' ? r.badRating : undefined}>
             <RatingPicker
               rating={rating}
-              invalid={field === 'rating'}
+              errorId={field === 'rating' ? ratingErrorId : undefined}
               busy={busy}
               r={r}
               chooseRating={chooseRating}
@@ -159,7 +164,6 @@ export const ReviewCard = memo(function ReviewCard(props: {
               setFailure(null);
               if (field === 'text') setField(undefined);
             }}
-            maxLength={TEXT_MAX}
             multiline
             style={styles.input}
           />
@@ -204,20 +208,26 @@ export const ReviewCard = memo(function ReviewCard(props: {
 // Typing a review leaves the rating controls and their current keyboard focus intact.
 const RatingPicker = memo(function RatingPicker({
   rating,
-  invalid,
+  errorId,
   busy,
   r,
   chooseRating,
 }: {
   rating: number;
-  invalid: boolean;
+  errorId?: string;
   busy: boolean;
   r: Dictionary['review'];
   chooseRating: (rating: number) => void;
 }) {
   const stars = useRef<(ComponentRef<typeof Pressable> | null)[]>([]);
   return (
-    <View style={styles.stars} role="radiogroup" aria-label={r.rating} aria-invalid={invalid}>
+    <View
+      style={styles.stars}
+      role="radiogroup"
+      aria-label={r.rating}
+      aria-invalid={!!errorId}
+      aria-describedby={errorId}
+    >
       {[1, 2, 3, 4, 5].map((n) => (
         <Pressable
           key={n}
@@ -225,6 +235,7 @@ const RatingPicker = memo(function RatingPicker({
           accessibilityState={{ checked: rating === n, disabled: busy }}
           aria-checked={rating === n}
           accessibilityLabel={fill(r.outOf, { n: String(n) })}
+          accessibilityHint={errorId ? r.badRating : undefined}
           disabled={busy}
           ref={(node) => {
             stars.current[n - 1] = node;

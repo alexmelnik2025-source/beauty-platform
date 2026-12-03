@@ -474,8 +474,10 @@ model Location {
   minLeadMinutes              Int               @default(60) @map("min_lead_minutes")
   bookingHorizonDays          Int               @default(30) @map("booking_horizon_days")
   clientCancelDeadlineMinutes Int               @default(120) @map("client_cancel_deadline_minutes")
-  /// Task 22: the reminder email goes this many hours before the visit; 0 = no reminder.
-  reminderHoursBefore         Int               @default(24) @map("reminder_hours_before")
+  /// Calendar days before the visit, in the salon time zone. Zero disables this stage.
+  reminderDaysBefore          Int               @default(3) @map("reminder_days_before")
+  /// Hours before the visit. Keep the public field used by older business clients.
+  reminderHoursBefore         Int               @default(3) @map("visit_reminder_hours")
   /// Task 164: minutes a freed time is held for the first client on the waiting list; 0 = off
   /// (everyone waiting that day gets one email with the free times, as in task 50).
   waitlistHoldMinutes         Int               @default(0) @map("waitlist_hold_minutes")
@@ -867,6 +869,7 @@ model ConsentRecord {
 /// No two held/confirmed rows of one staff member may overlap: enforced by the
 /// exclusion constraint "appointment_no_overlap" (see the migration).
 model Appointment {
+  clientConfirmedAt   DateTime?         @map("client_confirmed_at") @db.Timestamptz(3)
   id                  String            @id @default(uuid(7)) @db.Uuid
   locationId          String            @map("location_id") @db.Uuid
   staffId             String            @map("staff_id") @db.Uuid

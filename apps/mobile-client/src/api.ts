@@ -30,6 +30,7 @@ import type {
   WaitlistJoined,
 } from '@beauty/api-client';
 import type { components } from '@beauty/api-client';
+import { appLocale, pickLocale } from './i18n';
 
 /**
  * The client app's connection to the API: sign-in with an emailed code (no password, no
@@ -166,9 +167,17 @@ export function parseEmail(input: string): string | null {
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
+type JsonBody = Record<string, unknown> & { locale?: Locale };
 type PublicReadOptions = { locale: Locale; signal?: AbortSignal; refresh?: boolean };
 const PUBLIC_CACHE_TTL_MS = 30_000;
 const PUBLIC_CACHE_LIMIT = 32;
+
+// The shop, photo uploader and other cancellable reads have their own ClientApi.
+let requestLocale = pickLocale(Intl.DateTimeFormat().resolvedOptions().locale);
+
+export function setRequestLocale(locale: Locale) {
+  requestLocale = locale;
+}
 
 export class ClientApi {
   private publicLocale?: Locale;
@@ -201,6 +210,7 @@ export class ClientApi {
     if (!res.token) throw new ApiError(500, 'No session token in the answer');
     this.token = res.token;
     await this.store.set(res.token);
+    setRequestLocale(appLocale(res.person.locale));
     return res.person;
   }
 
@@ -212,7 +222,9 @@ export class ClientApi {
     this.token = await this.store.get();
     if (!this.token) return null;
     try {
-      return await this.me();
+      const person = await this.me();
+      if (person) setRequestLocale(appLocale(person.locale));
+      return person;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return null;
       throw error;
@@ -234,6 +246,7 @@ export class ClientApi {
 
   /** The language of the app is also the language of the salon's emails to this client. */
   setLocale(locale: Locale): Promise<ClientPerson> {
+    setRequestLocale(locale);
     this.usePublicLocale(locale);
     return this.authed<ClientPerson>('PATCH', '/v1/client/me', { locale });
   }
@@ -581,6 +594,7 @@ export class ClientApi {
         method: 'POST',
         headers: {
           accept: 'application/json',
+          'accept-language': requestLocale,
           'content-type': contentType,
           'x-hold-token': hold.holdToken,
         },
@@ -785,7 +799,7 @@ export class ClientApi {
   private async authed<T>(
     method: string,
     path: string,
-    body?: unknown,
+    body?: JsonBody,
     extraHeaders: Record<string, string> = {},
   ): Promise<T> {
     if (!this.token) throw new ApiError(401, 'Not signed in');
@@ -822,7 +836,14 @@ export class ClientApi {
       if (oldest !== undefined) this.publicCache.delete(oldest);
     }
     try {
-      const value = await this.call<T>('GET', path, undefined, undefined, {}, signal);
+      const value = await this.call<T>(
+        'GET',
+        path,
+        undefined,
+        undefined,
+        { 'accept-language': locale },
+        signal,
+      );
       if (signal?.aborted) throw new Error('Request aborted');
       if (value == null) throw new ApiError(502, 'Empty public response');
       entry.value = value;
@@ -837,12 +858,16 @@ export class ClientApi {
   private async call<T>(
     method: string,
     path: string,
-    body?: unknown,
+    body?: JsonBody,
     token?: string,
     extraHeaders: Record<string, string> = {},
     signal?: AbortSignal,
   ): Promise<T> {
-    const headers: Record<string, string> = { accept: 'application/json', ...extraHeaders };
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      'accept-language': body?.locale ?? requestLocale,
+      ...extraHeaders,
+    };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (token) headers.authorization = `Bearer ${token}`;
     const res = await this.fetchFn(`${this.baseUrl}${path}`, {
@@ -856,19 +881,28 @@ export class ClientApi {
 
   private async answer<T>(res: Response): Promise<T> {
     if (res.status === 204) return undefined as T;
-    const data: unknown = await res.json().catch(() => null);
-    if (!res.ok) {
-      // The API answers errors as { error: { code, message, requestId } }.
-      const error = (
-        data as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null
-      )?.error;
-      throw new ApiError(
-        res.status,
-        typeof error?.message === 'string' ? error.message : `HTTP ${res.status}`,
-        typeof error?.code === 'string' ? error.code : undefined,
-        error?.details,
-      );
+    if (res.ok) {
+      try {
+        return (await res.json()) as T;
+      } catch (error) {
+        if (error instanceof TypeError || (error instanceof Error && error.name === 'AbortError')) {
+          throw error;
+        }
+        // Some transports deliver a truncated body that fails during JSON parsing.
+        throw new TypeError('Incomplete JSON response');
+      }
     }
-    return data as T;
+
+    // Even when the error body is unreadable, keep the HTTP status (e.g. 401).
+    const data = await res.json().catch(() => null);
+    const error = (
+      data as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null
+    )?.error;
+    throw new ApiError(
+      res.status,
+      typeof error?.message === 'string' ? error.message : `HTTP ${res.status}`,
+      typeof error?.code === 'string' ? error.code : undefined,
+      error?.details,
+    );
   }
 }

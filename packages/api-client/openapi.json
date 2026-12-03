@@ -885,8 +885,14 @@
                     "minimum": 0,
                     "maximum": 10080
                   },
+                  "reminderDaysBefore": {
+                    "default": 3,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 30
+                  },
                   "reminderHoursBefore": {
-                    "default": 24,
+                    "default": 3,
                     "anyOf": [
                       {
                         "type": "number",
@@ -1301,6 +1307,11 @@
                     "minimum": 0,
                     "maximum": 10080
                   },
+                  "reminderDaysBefore": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 30
+                  },
                   "reminderHoursBefore": {
                     "anyOf": [
                       {
@@ -1480,6 +1491,74 @@
           }
         ],
         "summary": "Update a location (owner, or its manager). Send the version you read",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/notification-preview": {
+      "post": {
+        "operationId": "LocationsController_preview",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "days",
+                      "hours",
+                      "rebook",
+                      "review",
+                      "waitlist",
+                      "client_confirmation",
+                      "client_rescheduled",
+                      "client_cancelled"
+                    ]
+                  },
+                  "salonText": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview an example email in the location’s language",
         "tags": [
           "locations"
         ]
@@ -5304,6 +5383,50 @@
           }
         },
         "summary": "The appointment behind a \"manage\" link",
+        "tags": [
+          "public booking"
+        ]
+      }
+    },
+    "/v1/public/appointments/{token}/attendance": {
+      "post": {
+        "operationId": "PublicBookingController_confirmAttendance",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  }
+                },
+                "required": [
+                  "start"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "The client confirms attendance at the time shown in the reminder",
         "tags": [
           "public booking"
         ]
@@ -16843,6 +16966,10 @@
             "nullable": true,
             "type": "string"
           },
+          "clientConfirmedAt": {
+            "nullable": true,
+            "type": "string"
+          },
           "awaitingApproval": {
             "type": "boolean",
             "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
@@ -17203,6 +17330,10 @@
             "description": "The client's wishes for the visit (task 80); null = not answered"
           },
           "holdExpiresAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "clientConfirmedAt": {
             "nullable": true,
             "type": "string"
           },
@@ -17594,6 +17725,10 @@
               "description": "The client's wishes for the visit (task 80); null = not answered"
             },
             "holdExpiresAt": {
+              "nullable": true,
+              "type": "string"
+            },
+            "clientConfirmedAt": {
               "nullable": true,
               "type": "string"
             },
@@ -19017,6 +19152,10 @@
                   "description": "The client's wishes for the visit (task 80); null = not answered"
                 },
                 "holdExpiresAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "clientConfirmedAt": {
                   "nullable": true,
                   "type": "string"
                 },
@@ -23770,6 +23909,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "reminderDaysBefore": {
+            "description": "Days before the visit for the first reminder; 0 = off",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "reminderHoursBefore": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -23994,6 +24139,12 @@
               "maximum": 9007199254740991
             },
             "clientCancelDeadlineMinutes": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "reminderDaysBefore": {
+              "description": "Days before the visit for the first reminder; 0 = off",
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
@@ -25952,6 +26103,22 @@
           ],
           "additionalProperties": false
         }
+      },
+      "NotificationPreview": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "text"
+        ],
+        "additionalProperties": false
       },
       "NotificationsMarked": {
         "type": "object",

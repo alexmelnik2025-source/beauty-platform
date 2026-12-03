@@ -25,6 +25,7 @@ import type { AppRequest } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import {
+  attendanceSchema,
   clientCancelSchema,
   clientRescheduleSchema,
   confirmSchema,
@@ -155,6 +156,19 @@ export class PublicBookingController {
   get(@Req() req: AppRequest, @Param('token') token: string): Promise<PublicAppointmentResponse> {
     this.limiter.hit(`manage:ip:${req.ip}`, 60, 10 * MINUTE);
     return this.booking.getByToken(token);
+  }
+
+  @Post('appointments/:token/attendance')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'The client confirms attendance at the time shown in the reminder' })
+  @ApiZodBody(attendanceSchema)
+  confirmAttendance(
+    @Req() req: AppRequest,
+    @Param('token') token: string,
+    @Body(new ZodValidationPipe(attendanceSchema)) body: { start: number },
+  ) {
+    this.limiter.hit(`manage:ip:${req.ip}`, 60, 10 * MINUTE);
+    return this.booking.confirmAttendance(token, body.start);
   }
 
   @Put('appointments/:token/wishes')

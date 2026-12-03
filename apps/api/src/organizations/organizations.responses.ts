@@ -42,6 +42,11 @@ export const locationSchema = responseSchema(
     minLeadMinutes: z.number().int(),
     bookingHorizonDays: z.number().int(),
     clientCancelDeadlineMinutes: z.number().int(),
+    reminderDaysBefore: z
+      .number()
+      .int()
+      .optional()
+      .describe('Days before the visit for the first reminder; 0 = off'),
     reminderHoursBefore: z
       .number()
       .int()
