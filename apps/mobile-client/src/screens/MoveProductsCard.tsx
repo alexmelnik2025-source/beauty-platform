@@ -6,14 +6,9 @@ import { errorText } from '../errors';
 import { formatPrice } from '../format';
 import type { Dictionary } from '../i18n';
 import { visitProductLists } from '../shop';
+import { canMove, productIdsForBooking } from '../shopTransfer';
 import { Button, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-
-type Reservation = VisitProducts['reservations'][number];
-
-function canMove(reservation: Reservation): reservation is Reservation & { productId: string } {
-  return reservation.status === 'reserved' && reservation.productId !== null;
-}
 
 /**
  * Task Q3 in the app: "Przenieść produkty na nowy termin?" — the visit was cancelled while
@@ -129,8 +124,7 @@ function MoveProductsContent(props: MoveProps) {
           props.onBook({
             serviceId: props.serviceId,
             staffId: props.staffId,
-            // Booking reserves one piece per ID.
-            productIds: waiting.flatMap((r) => Array<string>(r.quantity).fill(r.productId)),
+            productIds: productIdsForBooking(waiting),
           })
         }
       />

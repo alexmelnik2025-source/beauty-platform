@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import type { ClientApi, Locale } from '../api';
+import { ApiError, type ClientApi, type Locale, type UsedProducts } from '../api';
 import type { BookingPreset } from '../booking';
 import { API_URL } from '../config';
 import { formatDay, formatPrice } from '../format';
@@ -34,6 +34,24 @@ function UsedProductsContent(props: Props) {
     usedProductLists,
     api.usedProducts,
   );
+  async function updateProduct(productId: string, request: Promise<UsedProducts>) {
+    try {
+      setData(await request);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === 'OUT_OF_STOCK')) throw error;
+      // The order was refused even if the connection drops before another list can load.
+      setData(
+        (current) =>
+          current && {
+            ...current,
+            products: current.products.map((p) =>
+              p.id === productId ? { ...p, available: false } : p,
+            ),
+          },
+      );
+    }
+  }
+
   if (!data)
     return (
       feedback && (
@@ -78,6 +96,8 @@ function UsedProductsContent(props: Props) {
                 kind="secondary"
                 label={s.buy}
                 a11yLabel={`${s.buy}: ${p.name}`}
+                expanded={buying === p.id}
+                disabled={lock.busy}
                 onPress={() => setBuying(buying === p.id ? null : p.id)}
               />
               {buying === p.id && (
@@ -88,7 +108,7 @@ function UsedProductsContent(props: Props) {
                   api={api}
                   label={s.orderForPickup}
                   a11yLabel={`${s.orderForPickup}: ${p.name}`}
-                  action={async () => setData(await api.orderPickup(visitId, p.id))}
+                  action={() => updateProduct(p.id, api.orderPickup(visitId, p.id))}
                 />
               )}
             </>
@@ -107,7 +127,7 @@ function UsedProductsContent(props: Props) {
               label={s.saveForNext}
               a11yLabel={`${s.saveForNext}: ${p.name}`}
               disabled={!p.available}
-              action={async () => setData(await api.reserveForNext(visitId, p.id))}
+              action={() => updateProduct(p.id, api.reserveForNext(visitId, p.id))}
             />
           )}
         </View>
@@ -169,7 +189,11 @@ const ProductDetails = memo(function ProductDetails({
           {name}
           {brand ? <Text style={styles.muted}> · {brand}</Text> : null}
         </Text>
-        <Text style={styles.muted}>
+        <Text
+          role={status ? 'status' : undefined}
+          accessibilityLiveRegion={status ? 'polite' : undefined}
+          style={styles.muted}
+        >
           {price}
           {status ? ` · ${status}` : ''}
         </Text>
