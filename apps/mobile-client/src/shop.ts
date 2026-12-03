@@ -84,7 +84,7 @@ export function nextVisitAt(
 }
 
 /** Keep recent reads across a quick return. Rejections and invalidated reads can be retried. */
-export function recentReads<T>() {
+export function recentReads<T>(keep?: (value: T) => boolean) {
   const clients = new WeakMap<ClientApi, Map<string, { result: Promise<T>; until: number }>>();
   function clear(api: ClientApi, key?: string) {
     if (key === undefined) clients.delete(api);
@@ -102,9 +102,12 @@ export function recentReads<T>() {
     entries.delete(key);
     if (entries.size >= 32) entries.delete(entries.keys().next().value!);
     entries.set(key, { result, until: Date.now() + 30_000 });
-    result.catch(() => {
+    const discard = () => {
       if (entries.get(key)?.result === result) entries.delete(key);
-    });
+    };
+    void result.then((value) => {
+      if (keep && !keep(value)) discard();
+    }, discard);
     return result;
   }
   return { read, clear };
@@ -112,7 +115,7 @@ export function recentReads<T>() {
 
 export const catalogPages = recentReads<ShopList>();
 export const visitProductLists = recentReads<VisitProducts>();
-export const usedProductLists = recentReads<UsedProducts>();
+export const usedProductLists = recentReads<UsedProducts>((list) => list.products.length > 0);
 
 /** A reservation changes availability in the catalog and in both types of visit card. */
 export function invalidateProductLists(api: ClientApi) {
