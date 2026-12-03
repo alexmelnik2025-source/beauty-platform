@@ -1,5 +1,6 @@
-import { useId, useState, type ReactNode } from 'react';
+import { Children, useEffect, useId, useState, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Platform,
   Pressable as NativePressable,
@@ -76,12 +77,20 @@ export function Button(props: {
         (props.disabled || pressed) && { opacity: 0.6 },
       ]}
     >
-      {props.busy ? (
-        <ActivityIndicator color={kind === 'primary' ? '#fff' : colors.ink} />
-      ) : (
-        <Text style={[styles.buttonText, kind !== 'primary' && { color: colors.ink }]}>
-          {props.label}
-        </Text>
+      <Text
+        style={[
+          styles.buttonText,
+          kind !== 'primary' && { color: colors.ink },
+          props.busy && { opacity: 0 },
+        ]}
+      >
+        {props.label}
+      </Text>
+      {props.busy && (
+        <ActivityIndicator
+          style={StyleSheet.absoluteFill}
+          color={kind === 'primary' ? '#fff' : colors.ink}
+        />
       )}
     </Pressable>
   );
@@ -156,8 +165,23 @@ export function Heading({ children }: { children: ReactNode }) {
 }
 
 export function ErrorText({ children, nativeID }: { children: ReactNode; nativeID?: string }) {
+  const announcement =
+    Platform.OS === 'ios'
+      ? Children.toArray(children)
+          .filter((child) => typeof child === 'string' || typeof child === 'number')
+          .join('')
+      : '';
+  useEffect(() => {
+    if (announcement) AccessibilityInfo.announceForAccessibility(announcement);
+  }, [announcement]);
+
   return (
-    <Text nativeID={nativeID} role="alert" style={styles.error}>
+    <Text
+      nativeID={nativeID}
+      role="alert"
+      accessibilityLiveRegion={Platform.OS === 'android' ? 'assertive' : undefined}
+      style={styles.error}
+    >
       {children}
     </Text>
   );
