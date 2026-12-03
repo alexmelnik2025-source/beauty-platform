@@ -35,7 +35,7 @@ type Form = { staffMemberId: string | null; name: string | null };
 /**
  * Task 92: "Zespół" — the owner gives access right from the phone (email + phone + role, the
  * person signs in with a code); sees who has access, who is invited, cancels invitations and
- * removes people. A manager invites specialists only; a specialist does not see this screen.
+ * removes people. Managers invite specialists only. Staff with team access see the roster.
  * Task 330: "Uprawnienia" — what specialists with an account may do (PermissionsScreen).
  */
 export function TeamScreen(props: {
@@ -66,6 +66,7 @@ export function TeamScreen(props: {
   /** Task 330: "Uprawnienia" is open. */
   const [rights, setRights] = useState(false);
   const roles = rolesToInvite(salon.role);
+  const canManageAccess = roles.length > 0;
 
   const load = useCallback(async () => {
     const read = ++reads.current;
@@ -73,14 +74,14 @@ export function TeamScreen(props: {
     try {
       const [staff, members, invitations] = await Promise.all([
         api.staff(salon.orgId, salon.locationId),
-        api.members(salon.orgId),
-        api.invitations(salon.orgId),
+        canManageAccess ? api.members(salon.orgId) : [],
+        canManageAccess ? api.invitations(salon.orgId) : [],
       ]);
       if (read === reads.current) setTeam(teamOf(staff, members, invitations, salon.locationId));
     } catch (e) {
       if (read === reads.current) setLoadError(errorText(e, t));
     }
-  }, [api, salon, t]);
+  }, [api, salon, t, canManageAccess]);
 
   useEffect(() => {
     void load();
@@ -90,13 +91,13 @@ export function TeamScreen(props: {
   }, [load]);
 
   useEffect(() => {
-    if (rights) return;
+    if (rights && canManageAccess) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, rights]);
+  }, [onBack, rights, canManageAccess]);
 
   function openForm(next: Form) {
     if (busy) return;
@@ -114,7 +115,7 @@ export function TeamScreen(props: {
     const checked = inviteBody(
       { email, phone },
       {
-        role: form.staffMemberId ? 'staff' : role,
+        role: form.staffMemberId || !roles.includes(role) ? 'staff' : role,
         locationId: salon.locationId,
         staffMemberId: form.staffMemberId,
         dial: dialForTimeZone(props.timeZone),
@@ -200,7 +201,7 @@ export function TeamScreen(props: {
 
   const roleName = (r: 'owner' | 'manager' | 'staff') => z.roles[r];
 
-  if (rights) {
+  if (rights && canManageAccess) {
     return (
       <PermissionsScreen
         api={api}
@@ -220,18 +221,20 @@ export function TeamScreen(props: {
         <Button kind="link" label={z.back} onPress={onBack} />
       </View>
       <Heading>{z.title}</Heading>
-      <Disclosure label={t.navigation.more}>
-        <View style={styles.row}>
-          <Button
-            kind="secondary"
-            label={t.rights.open}
-            onPress={() => {
-              setInfo('');
-              setRights(true);
-            }}
-          />
-        </View>
-      </Disclosure>
+      {canManageAccess && (
+        <Disclosure label={t.navigation.more}>
+          <View style={styles.row}>
+            <Button
+              kind="secondary"
+              label={t.rights.open}
+              onPress={() => {
+                setInfo('');
+                setRights(true);
+              }}
+            />
+          </View>
+        </Disclosure>
+      )}
       {info ? (
         <Text role="status" style={styles.info}>
           {info}
@@ -336,7 +339,7 @@ export function TeamScreen(props: {
                   style={[styles.tableRow, index > 0 && styles.tableDivider]}
                 >
                   <Text style={styles.name}>{row.staff.displayName}</Text>
-                  {row.state === 'account' ? (
+                  {!canManageAccess ? null : row.state === 'account' ? (
                     <>
                       <Text style={styles.ok}>
                         {row.member ? `${z.hasAccount} · ${row.member.user.email}` : z.hasAccount}
@@ -384,7 +387,7 @@ export function TeamScreen(props: {
             </Card>
           ) : null}
 
-          {team.managers.length > 0 ? (
+          {canManageAccess && team.managers.length > 0 ? (
             <>
               <Text role="heading" aria-level={2} style={styles.section}>
                 {z.managers}
@@ -404,7 +407,7 @@ export function TeamScreen(props: {
             </>
           ) : null}
 
-          {team.invitations.length > 0 ? (
+          {canManageAccess && team.invitations.length > 0 ? (
             <>
               <Text role="heading" aria-level={2} style={styles.section}>
                 {z.invitations}

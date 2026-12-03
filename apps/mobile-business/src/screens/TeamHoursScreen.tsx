@@ -2,7 +2,7 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, StaffList } from '../api';
+import { ApiError, type BusinessApi, type Locale, type StaffList } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { movedOrder, nextSortOrder, teamForProfiles } from '../staffProfile';
@@ -32,12 +32,16 @@ export function TeamHoursScreen(props: {
   const [team, setTeam] = useState<StaffList | null>(null);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
+  const [nameError, setNameError] = useState('');
   const [info, setInfo] = useState('');
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<{ id: string; name: string; notice?: string } | null>(null);
   /** Task 328: the name typed for a new specialist (null = the form is closed). */
-  const [newName, setNewName] = useFormDraft<string | null>('teamHours.newName', null);
+  const [newName, setNewName, resetNewName] = useFormDraft<string | null>(
+    'teamHours.newName',
+    null,
+  );
 
   /** Task 372: only the latest read is shown — an older answer arriving later is dropped. */
   const reads = useRef(0);
@@ -94,10 +98,11 @@ export function TeamHoursScreen(props: {
   async function create() {
     if (!team || newName === null || writing.current) return;
     const displayName = newName.trim();
+    setNameError('');
     setError('');
     setInfo('');
     if (!displayName) {
-      setError(p.noName);
+      setNameError(p.noName);
       return;
     }
     writing.current = true;
@@ -109,11 +114,13 @@ export function TeamHoursScreen(props: {
         sortOrder: nextSortOrder(team),
         serviceIds: services.filter((x) => x.active).map((x) => x.id),
       });
-      setNewName((current) => (current === newName ? null : current));
+      resetNewName();
       // Straight to their page: the working hours come next.
       setOpen({ id: created.id, name: created.displayName, notice: p.created });
     } catch (e) {
-      setError(errorText(e, t));
+      if (e instanceof ApiError && e.details.some(({ path }) => path === 'displayName')) {
+        setNameError(t.error.generic);
+      } else setError(errorText(e, t));
     } finally {
       writing.current = false;
       setBusy(false);
@@ -152,7 +159,7 @@ export function TeamHoursScreen(props: {
       </View>
       <Heading>{s.teamTitle}</Heading>
       <Text style={styles.muted}>{s.teamHint}</Text>
-      {error && error !== p.noName ? <ErrorText>{error}</ErrorText> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {loadError ? (
         <>
           <ErrorText>{loadError}</ErrorText>
@@ -218,6 +225,7 @@ export function TeamHoursScreen(props: {
           onPress={() => {
             setInfo('');
             setError('');
+            setNameError('');
             setNewName('');
           }}
         />
@@ -226,7 +234,7 @@ export function TeamHoursScreen(props: {
         <Card>
           <Text style={styles.label}>{p.newName}</Text>
           <FormField
-            error={error === p.noName ? error : undefined}
+            error={nameError}
             accessibilityLabel={p.newName}
             value={newName}
             maxLength={80}
@@ -234,7 +242,7 @@ export function TeamHoursScreen(props: {
             editable={!busy}
             onChangeText={(value) => {
               setNewName(value);
-              if (error === p.noName) setError('');
+              setNameError('');
             }}
             style={styles.input}
           />
