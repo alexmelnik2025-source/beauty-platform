@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Organization } from '../api';
 import {
   CURRENCIES,
@@ -18,12 +18,7 @@ import { ChoiceList } from './SalonScreen';
 type TextKey = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'postalCode';
 export type PendingOrganization = Pick<Organization, 'id' | 'name'>;
 
-/**
- * Task 350, "Załóż salon": the company and its first salon for a person who has none yet (they
- * registered on the website and skipped its first step). After saving, the app opens the new
- * salon's day like after sign-in; services, team and hours are set as usual.
- */
-export function NewSalonScreen(props: {
+interface NewSalonProps {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -31,7 +26,106 @@ export function NewSalonScreen(props: {
   onOrganizationCreated: (organization: PendingOrganization) => void;
   onCreated: () => void;
   onBack: () => void;
-}) {
+}
+
+const pendingKey = 'beauty.business.pendingSalonOrganizations';
+
+// Remember only server-issued IDs. The signed-in owner's membership supplies the name.
+async function pendingIds(): Promise<string[]> {
+  try {
+    if (Platform.OS === 'web') {
+      const prefix = pendingKey + '.';
+      return Object.keys(globalThis.localStorage)
+        .filter((key) => key.startsWith(prefix))
+        .map((key) => key.slice(prefix.length));
+    }
+    const storage = await import('expo-secure-store');
+    const raw = await storage.getItemAsync(pendingKey);
+    if (!raw) return [];
+    const ids: unknown = JSON.parse(raw);
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function rememberPending(id: string, pending: boolean) {
+  try {
+    if (Platform.OS === 'web') {
+      // Separate keys let tabs finish different organizations independently.
+      const key = pendingKey + '.' + id;
+      if (pending) globalThis.localStorage.setItem(key, '1');
+      else globalThis.localStorage.removeItem(key);
+      return;
+    }
+    const storage = await import('expo-secure-store');
+    const ids = new Set(await pendingIds());
+    if (pending) ids.add(id);
+    else ids.delete(id);
+    if (ids.size) await storage.setItemAsync(pendingKey, JSON.stringify([...ids]));
+    else await storage.deleteItemAsync(pendingKey);
+  } catch {
+    // If device storage is unavailable the current session still keeps the organization.
+  }
+}
+
+/**
+ * Task 350, "Załóż salon": the company and its first salon for a person who has none yet (they
+ * registered on the website and skipped its first step). After saving, the app opens the new
+ * salon's day like after sign-in; services, team and hours are set as usual.
+ */
+export function NewSalonScreen(props: NewSalonProps) {
+  const { api, t, organization, onOrganizationCreated } = props;
+  const [restoring, setRestoring] = useState(api.signedIn && !organization);
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!restoring || organization) return;
+    let active = true;
+    async function restore() {
+      const ids = await pendingIds();
+      if (ids.length && active) {
+        const { organizations } = await api.me();
+        if (!active) return;
+        const owned = organizations.find((org) => org.role === 'owner' && ids.includes(org.id));
+        if (owned) onOrganizationCreated({ id: owned.id, name: owned.name });
+      }
+      if (active) setRestoring(false);
+    }
+    void restore().catch((cause: unknown) => {
+      if (active) setFailure({ cause });
+    });
+    return () => {
+      active = false;
+    };
+  }, [api, organization, onOrganizationCreated, restoring, attempt]);
+
+  if (restoring && !organization) {
+    return (
+      <View style={styles.screen}>
+        <Button kind="link" label={t.salon.back} onPress={props.onBack} />
+        {failure ? (
+          <>
+            <ErrorText>{errorText(failure.cause, t)}</ErrorText>
+            <Button
+              label={t.day.refresh}
+              onPress={() => {
+                setFailure(null);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          </>
+        ) : (
+          <Text accessibilityRole="progressbar">{t.loading}</Text>
+        )}
+      </View>
+    );
+  }
+  return <NewSalonFormScreen {...props} />;
+}
+
+function NewSalonFormScreen(props: NewSalonProps) {
   const { t, locale, onBack } = props;
   const n = t.newSalon;
   const [initial] = useState(() => ({
@@ -130,8 +224,10 @@ export function NewSalonScreen(props: {
         const org = await props.api.createOrganization(bodies.organization);
         orgId = org.id;
         props.onOrganizationCreated({ id: orgId, name: org.name ?? bodies.organization.name });
+        await rememberPending(orgId, true);
       }
       await props.api.createLocation(orgId, bodies.location);
+      await rememberPending(orgId, false);
       clearDraft();
       props.onCreated();
     } catch (e) {
