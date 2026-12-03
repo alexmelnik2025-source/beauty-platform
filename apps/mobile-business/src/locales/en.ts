@@ -488,7 +488,7 @@ export const en: Dictionary = {
     wholeDay: 'All day',
   },
   blocks: {
-    reasonRequired: 'Enter a reason for blocking this time',
+    reasonRequired: 'Enter a reason',
     title: 'Blocked time',
     add: 'Block time',
     wholeSalon: 'Whole salon',
