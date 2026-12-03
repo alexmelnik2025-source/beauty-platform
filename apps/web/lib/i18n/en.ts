@@ -2,6 +2,22 @@ import type { Dict } from './pl';
 
 export const en: Dict = {
   langName: 'English',
+  reservation: {
+    title: 'Time reservation',
+    absence: 'Day off / absence',
+    start: 'Start',
+    end: 'End',
+    hours: 'Hours',
+    minutes: 'Minutes',
+    period: 'Duration',
+    hourUnit: 'h',
+    employee: 'Staff member',
+    optionalReason: 'Reason (optional)',
+    saved: 'Saved',
+    irreversible: 'This action cannot be undone.',
+    resize: 'Change end time',
+    wholeDay: 'All day',
+  },
   reminders: {
     preview: 'Preview',
     confirmed: 'Confirmed by the client',

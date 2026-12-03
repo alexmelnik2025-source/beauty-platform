@@ -141,11 +141,14 @@ const customerInput = z.object({
   locale: z.enum(LOCALES).default('pl'),
 });
 
+const visitDuration = z.number().int().min(5).max(1440).multipleOf(5).optional();
+
 export const createAppointmentSchema = z
   .object({
     serviceId: z.uuid(),
     staffId: z.uuid(),
     start: instant.refine(multipleOfFiveMinutes, 'start must be on a 5-minute mark'),
+    durationMinutes: visitDuration,
     /** An existing client of the organization, or a new one. */
     customerId: z.uuid().optional(),
     customer: customerInput.optional(),
@@ -176,6 +179,7 @@ export const createAppointmentSchema = z
   });
 
 export const rescheduleSchema = z.object({
+  durationMinutes: visitDuration,
   version: z.number().int().min(1),
   start: instant.refine(multipleOfFiveMinutes, 'start must be on a 5-minute mark'),
   staffId: z.uuid().optional(),

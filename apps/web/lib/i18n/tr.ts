@@ -8,6 +8,22 @@ import type { Dict } from './pl';
 export const tr: Dict = {
   ...en,
   langName: 'Türkçe',
+  reservation: {
+    title: 'Zaman ayırma',
+    absence: 'İzin günü / devamsızlık',
+    start: 'Başlangıç',
+    end: 'Bitiş',
+    hours: 'Saat',
+    minutes: 'Dakika',
+    period: 'Süre',
+    hourUnit: 'sa',
+    employee: 'Çalışan',
+    optionalReason: 'Neden (isteğe bağlı)',
+    saved: 'Kaydedildi',
+    irreversible: 'Bu işlem geri alınamaz.',
+    resize: 'Bitiş saatini değiştir',
+    wholeDay: 'Tüm gün',
+  },
   reminders: {
     preview: 'Önizleme',
     confirmed: 'Müşteri onayladı',

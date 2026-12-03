@@ -1,6 +1,22 @@
 /** Polish — the reference dictionary. Other languages must have exactly the same keys. */
 export const pl = {
   langName: 'Polski',
+  reservation: {
+    title: 'Rezerwacja czasu',
+    absence: 'Dzień wolny / nieobecność',
+    start: 'Początek',
+    end: 'Koniec',
+    hours: 'Godziny',
+    minutes: 'Minuty',
+    period: 'Okres',
+    hourUnit: 'h',
+    employee: 'Pracownik',
+    optionalReason: 'Powód (opcjonalnie)',
+    saved: 'Zapisano',
+    irreversible: 'Tej operacji nie można cofnąć.',
+    resize: 'Zmień koniec',
+    wholeDay: 'Cały dzień',
+  },
   reminders: {
     preview: 'Podgląd',
     confirmed: 'Potwierdzone przez klienta',

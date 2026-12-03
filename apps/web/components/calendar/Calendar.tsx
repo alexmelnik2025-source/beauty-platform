@@ -34,7 +34,9 @@ import type {
 import { useSession } from '../Session';
 import { ErrorBox, initials, Spinner } from '../ui';
 import { AppointmentSheet } from './AppointmentSheet';
-import { BlockSheet } from './BlockSheet';
+import { ReservationSheet } from './BlockSheet';
+import { FreeTime, type FreeAction } from './FreeTime';
+import { ResizableItem } from './ResizableItem';
 import { ClientsNow } from './ClientsNow';
 import { MoveSheet, type MoveTarget } from './MoveSheet';
 import { NewItemSheet, type NewItemDraft } from './NewItemSheet';
@@ -68,6 +70,14 @@ function weekStart(date: string): string {
   return addDays(date, 1 - weekday);
 }
 
+/** Minutes of an ISO instant within the column's day (clipped to the day). */
+function dayMinute(iso: string, day: string, tz: string) {
+  const local = toLocal(iso, tz);
+  if (local.date < day) return 0;
+  if (local.date > day) return 24 * 60;
+  return local.minute;
+}
+
 export function Calendar() {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
@@ -95,6 +105,7 @@ export function Calendar() {
   const [openAppointment, setOpenAppointment] = useState<string | null>(null);
   const [openBlock, setOpenBlock] = useState<TimeBlock | null>(null);
   const [draft, setDraft] = useState<NewItemDraft | null>(null);
+  const [absence, setAbsence] = useState<Omit<NewItemDraft, 'kind'> | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [moveTarget, setMoveTarget] = useState<MoveTarget | null>(null);
   /**
@@ -104,11 +115,6 @@ export function Calendar() {
    */
   const [dropped, setDropped] = useState<Drag | null>(null);
   const [moved, setMoved] = useState<{ text: string; undo?: MoveTarget } | null>(null);
-  /**
-   * Owner 01.12.2026: hovering the free time marks the one slot the click books (with its time),
-   * not the specialist's whole column.
-   */
-  const [hoverSlot, setHoverSlot] = useState<{ key: string; minute: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
   /** The click that ends a drag must not also open the visit card. */
   const justDragged = useRef(false);
@@ -209,6 +215,17 @@ export function Calendar() {
         last = Math.max(last, clockToMinutes(i.end));
       }
     }
+    for (const c of columns) {
+      for (const b of blocks) {
+        if (b.staffId && b.staffId !== c.staff.id) continue;
+        const start = dayMinute(b.start, c.date, tz),
+          end = dayMinute(b.end, c.date, tz);
+        if (end > start) {
+          first = Math.min(first, start);
+          last = Math.max(last, end);
+        }
+      }
+    }
     for (const a of appointments) {
       const start = clockToMinutes(a.time);
       first = Math.min(first, start);
@@ -221,7 +238,7 @@ export function Calendar() {
     const startMin = Math.max(0, Math.floor(first / 60) * 60 - 60);
     const endMin = Math.min(24 * 60, Math.ceil(last / 60) * 60 + 60);
     return { columns, appointments, blocks, startMin, endMin };
-  }, [data, date, showCancelled, mode, week, weekStaff]);
+  }, [data, date, showCancelled, mode, week, weekStaff, tz]);
 
   const px = (minutes: number) => ((minutes - (view?.startMin ?? 0)) / 60) * HOUR_PX;
 
@@ -237,22 +254,41 @@ export function Calendar() {
     scroller.current.scrollTop = Math.max(0, ((target - view.startMin) / 60) * HOUR_PX - HOUR_PX);
   }, [view, date, monday, mode, location.id, tz]);
 
-  /** Minutes of an ISO instant within the column's day (clipped to the day). */
-  const dayMinute = (iso: string, day: string) => {
-    const local = toLocal(iso, tz);
-    if (local.date < day) return 0;
-    if (local.date > day) return 24 * 60;
-    return local.minute;
-  };
-
-  function openNew(staffId: string, day: string, minute: number) {
-    setDraft({ kind: 'appointment', staffId, date: day, minute });
+  const step = data?.location.slotStepMinutes || 15;
+  const isOwn = (id: string | null) =>
+    staffList.some((s) => s.id === id && s.userId === session.me.user.id);
+  const mayBlock = (id: string | null) =>
+    manager ||
+    (id !== null &&
+      (session.permissions.frontDesk || (isOwn(id) && session.permissions.blockOwnTime)));
+  const mayVisit = (id: string, permission: 'changeOwnAppointments' | 'createOwnAppointments') =>
+    manager ||
+    (isOwn(id) ? session.permissions[permission] : session.permissions.manageAllAppointments);
+  const preferred = weekStaff ?? data?.staff[0];
+  const blockStaff =
+    preferred && mayBlock(preferred.id) ? preferred : data?.staff.find((s) => mayBlock(s.id));
+  const visitStaff =
+    preferred && mayVisit(preferred.id, 'createOwnAppointments')
+      ? preferred
+      : data?.staff.find((s) => mayVisit(s.id, 'createOwnAppointments'));
+  function saved(day: string, reserved = false) {
+    setDraft(null);
+    setOpenBlock(null);
+    setAbsence(null);
+    if (reserved) setMoved({ text: t.reservation.saved });
+    if (day !== date) setDate(day);
+    else void load(true);
   }
 
   // Task 221: drag a visit with the mouse to another time or specialist. Touch screens keep
   // scrolling the calendar; there the visit card's "Przenieś" does the same.
   function startDrag(e: ReactPointerEvent<HTMLButtonElement>, a: Appointment) {
-    if (!canDrag || a.status !== 'confirmed' || e.pointerType === 'touch' || e.button !== 0) {
+    if (
+      !mayVisit(a.staff.id, 'changeOwnAppointments') ||
+      a.status !== 'confirmed' ||
+      e.pointerType === 'touch' ||
+      e.button !== 0
+    ) {
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
@@ -449,35 +485,39 @@ export function Calendar() {
         >
           🖨
         </a>
-        <button
-          type="button"
-          className="btn btn--quiet btn--small hide-mobile"
-          onClick={() =>
-            setDraft({
-              kind: 'block',
-              staffId: (weekStaff ?? data?.staff[0])?.id ?? null,
-              date,
-              minute: 12 * 60,
-            })
-          }
-        >
-          {t.calendar.blockTime}
-        </button>
-        <button
-          type="button"
-          className="btn btn--small"
-          aria-label={t.calendar.newAppointment}
-          onClick={() =>
-            setDraft({
-              kind: 'appointment',
-              staffId: (weekStaff ?? data?.staff[0])?.id ?? null,
-              date,
-              minute: 12 * 60,
-            })
-          }
-        >
-          +<span className="hide-mobile">&nbsp;{t.calendar.newAppointment}</span>
-        </button>
+        {(manager || blockStaff) && (
+          <button
+            type="button"
+            className="btn btn--quiet btn--small hide-mobile"
+            onClick={() =>
+              setDraft({
+                kind: 'block',
+                staffId: blockStaff?.id ?? null,
+                date,
+                minute: 12 * 60,
+              })
+            }
+          >
+            {t.calendar.blockTime}
+          </button>
+        )}
+        {(manager || visitStaff) && (
+          <button
+            type="button"
+            className="btn btn--small"
+            aria-label={t.calendar.newAppointment}
+            onClick={() =>
+              setDraft({
+                kind: 'appointment',
+                staffId: visitStaff?.id ?? null,
+                date,
+                minute: 12 * 60,
+              })
+            }
+          >
+            +<span className="hide-mobile">&nbsp;{t.calendar.newAppointment}</span>
+          </button>
+        )}
       </div>
 
       <div className="week-strip" role="group" aria-label={formatDay(monday, tag)}>
@@ -596,6 +636,10 @@ export function Calendar() {
             {view.columns.map(({ key, staff: s, date: day }) => {
               const hours = s.days.find((d) => d.date === day)?.intervals ?? [];
               const height = ((view.endMin - view.startMin) / 60) * HOUR_PX;
+              const actions: FreeAction[] = [];
+              if (mayVisit(s.id, 'createOwnAppointments')) actions.push('appointment');
+              if (mayBlock(s.id)) actions.push('block');
+              if (manager || session.permissions.manageTeam) actions.push('absence');
               const nowLocal = toLocal(now, tz);
               return (
                 <div
@@ -616,50 +660,49 @@ export function Calendar() {
                       }}
                     />
                   ))}
-                  <button
-                    type="button"
-                    className="slot-btn"
-                    style={{ top: 0, height }}
-                    aria-label={`${t.calendar.newAppointment}: ${
-                      mode === 'week' ? formatDay(day, tag) : s.displayName
-                    }`}
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const step = data.location.slotStepMinutes || 15;
-                      const raw = view.startMin + ((e.clientY - rect.top) / HOUR_PX) * 60;
-                      openNew(s.id, day, Math.max(0, Math.floor(raw / step) * step));
+                  <FreeTime
+                    key={day + '|' + s.id}
+                    start={view.startMin}
+                    end={view.endMin}
+                    step={step}
+                    hourPx={HOUR_PX}
+                    label={
+                      t.calendar.newAppointment +
+                      ' · ' +
+                      (mode === 'week' ? formatDay(day, tag) : s.displayName)
+                    }
+                    busy={[
+                      ...data.appointments
+                        .filter(
+                          (a) =>
+                            a.staff.id === s.id &&
+                            a.status !== 'cancelled' &&
+                            a.status !== 'expired',
+                        )
+                        .map((a) => ({
+                          start: dayMinute(a.start, day, tz),
+                          end: dayMinute(a.blockedUntil, day, tz),
+                        })),
+                      ...[
+                        ...view.blocks.filter((b) => !b.staffId || b.staffId === s.id),
+                        ...data.timeOff.filter((o) => o.staffId === s.id),
+                      ].map((b) => ({
+                        start: dayMinute(b.start, day, tz),
+                        end: dayMinute(b.end, day, tz),
+                      })),
+                    ].filter((r) => r.end > r.start)}
+                    actions={actions}
+                    choose={(action, minute, durationMinutes) => {
+                      const selected = { staffId: s.id, date: day, minute, durationMinutes };
+                      if (action === 'absence') setAbsence(selected);
+                      else setDraft({ ...selected, kind: action });
                     }}
-                    onMouseMove={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const step = data.location.slotStepMinutes || 15;
-                      const raw = view.startMin + ((e.clientY - rect.top) / HOUR_PX) * 60;
-                      const minute = Math.max(0, Math.floor(raw / step) * step);
-                      const key = `${s.id}|${day}`;
-                      if (hoverSlot?.key !== key || hoverSlot.minute !== minute) {
-                        setHoverSlot({ key, minute });
-                      }
-                    }}
-                    onMouseLeave={() => setHoverSlot(null)}
                   />
-                  {hoverSlot?.key === `${s.id}|${day}` ? (
-                    <div
-                      className="slot-hover"
-                      aria-hidden="true"
-                      style={{
-                        top: px(hoverSlot.minute),
-                        height: ((data.location.slotStepMinutes || 15) / 60) * HOUR_PX,
-                      }}
-                    >
-                      {`${String(Math.floor(hoverSlot.minute / 60)).padStart(2, '0')}:${String(
-                        hoverSlot.minute % 60,
-                      ).padStart(2, '0')}`}
-                    </div>
-                  ) : null}
                   {data.timeOff
                     .filter((o) => o.staffId === s.id)
                     .map((o) => {
-                      const top = px(Math.max(view.startMin, dayMinute(o.start, day)));
-                      const bottom = px(Math.min(view.endMin, dayMinute(o.end, day)));
+                      const top = px(Math.max(view.startMin, dayMinute(o.start, day, tz)));
+                      const bottom = px(Math.min(view.endMin, dayMinute(o.end, day, tz)));
                       if (bottom <= top) return null;
                       return (
                         <div key={o.id} className="block" style={{ top, height: bottom - top }}>
@@ -670,44 +713,109 @@ export function Calendar() {
                   {view.blocks
                     .filter((b) => b.staffId === s.id || b.staffId === null)
                     .map((b) => {
-                      const top = px(Math.max(view.startMin, dayMinute(b.start, day)));
-                      const bottom = px(Math.min(view.endMin, dayMinute(b.end, day)));
+                      const top = px(Math.max(view.startMin, dayMinute(b.start, day, tz)));
+                      const bottom = px(Math.min(view.endMin, dayMinute(b.end, day, tz)));
                       if (bottom <= top) return null;
                       return (
-                        <button
+                        <ResizableItem
                           key={b.id}
-                          type="button"
-                          className="block"
-                          style={{ top, height: bottom - top }}
-                          onClick={() => setOpenBlock(b)}
+                          top={top}
+                          start={Math.max(view.startMin, dayMinute(b.start, day, tz))}
+                          end={Math.min(view.endMin, dayMinute(b.end, day, tz))}
+                          hourPx={HOUR_PX}
+                          step={step}
+                          minEnd={Math.max(
+                            step,
+                            (Math.floor(dayMinute(b.start, day, tz) / step) + 1) * step,
+                          )}
+                          maxEnd={view.endMin}
+                          enabled={
+                            !!mayBlock(b.staffId) &&
+                            toLocal(Date.parse(b.end) - 1, tz).date === day &&
+                            dayMinute(b.end, day, tz) <= view.endMin
+                          }
+                          name={b.reason || t.calendar.blocked}
+                          save={async (minute) => {
+                            await api(`${base}/time-blocks/${b.id}`, {
+                              method: 'PATCH',
+                              body: {
+                                version: b.version,
+                                end: new Date(zonedToInstant(day, minute, tz)).toISOString(),
+                              },
+                            });
+                          }}
+                          refresh={() => load(true)}
                         >
-                          {b.reason ?? t.calendar.blocked}
-                          {b.staffId === null ? ` · ${t.calendar.wholeSalon}` : ''}
-                        </button>
+                          {(_, height) => (
+                            <button
+                              type="button"
+                              className="block"
+                              style={{ top, height }}
+                              onClick={() => setOpenBlock(b)}
+                            >
+                              {b.reason ?? t.calendar.blocked}
+                              {b.staffId === null ? ' · ' + t.calendar.wholeSalon : ''}
+                            </button>
+                          )}
+                        </ResizableItem>
                       );
                     })}
                   {view.appointments
                     .filter((a) => a.staff.id === s.id && a.date === day)
-                    .map((a) => (
-                      <AppointmentBlock
-                        key={a.id}
-                        appointment={a}
-                        top={px(clockToMinutes(a.time))}
-                        height={Math.max(26, (a.durationMinutes / 60) * HOUR_PX - 2)}
-                        color={colors.get(a.service.id)}
-                        dragging={
-                          (drag?.moved === true && drag.appointment.id === a.id) ||
-                          dropped?.appointment.id === a.id
-                        }
-                        onOpen={() => {
-                          if (!justDragged.current) setOpenAppointment(a.id);
-                        }}
-                        onPointerDown={(e) => startDrag(e, a)}
-                        onPointerMove={moveDrag}
-                        onPointerUp={() => endDrag(false)}
-                        onPointerCancel={() => endDrag(true)}
-                      />
-                    ))}
+                    .map((a) => {
+                      const start = clockToMinutes(a.time);
+                      return (
+                        <ResizableItem
+                          key={a.id}
+                          start={start}
+                          end={start + a.durationMinutes}
+                          minEnd={(Math.floor(start / step) + 1) * step}
+                          maxEnd={view.endMin}
+                          top={px(start)}
+                          hourPx={HOUR_PX}
+                          step={step}
+                          enabled={
+                            !!mayVisit(a.staff.id, 'changeOwnAppointments') &&
+                            a.status === 'confirmed' &&
+                            !ghost
+                          }
+                          name={a.customer?.name || a.service.name}
+                          save={async (minute) => {
+                            await api(`${base}/appointments/${a.id}/reschedule`, {
+                              method: 'POST',
+                              idempotencyKey: newIdempotencyKey(),
+                              body: {
+                                version: a.version,
+                                start: a.start,
+                                durationMinutes: minute - start,
+                              },
+                            });
+                          }}
+                          refresh={() => load(true)}
+                        >
+                          {(end, height) => (
+                            <AppointmentBlock
+                              appointment={a}
+                              endMinute={end}
+                              top={px(clockToMinutes(a.time))}
+                              height={Math.max(12, height - 2)}
+                              color={colors.get(a.service.id)}
+                              dragging={
+                                (drag?.moved === true && drag.appointment.id === a.id) ||
+                                dropped?.appointment.id === a.id
+                              }
+                              onOpen={() => {
+                                if (!justDragged.current) setOpenAppointment(a.id);
+                              }}
+                              onPointerDown={(e) => startDrag(e, a)}
+                              onPointerMove={moveDrag}
+                              onPointerUp={() => endDrag(false)}
+                              onPointerCancel={() => endDrag(true)}
+                            />
+                          )}
+                        </ResizableItem>
+                      );
+                    })}
                   {ghost && ghost.staffId === s.id && ghost.date === day ? (
                     <div
                       className="event is-ghost"
@@ -815,15 +923,25 @@ export function Calendar() {
           }}
         />
       ) : null}
-      {openBlock ? (
-        <BlockSheet
+      {openBlock && (
+        <ReservationSheet
           block={openBlock}
+          draft={{ ...toLocal(openBlock.start, tz), staffId: openBlock.staffId, kind: 'block' }}
           base={base}
           staffList={staffList}
           onClose={() => setOpenBlock(null)}
-          onChanged={() => void load(true)}
+          onSaved={(day) => saved(day, true)}
         />
-      ) : null}
+      )}
+      {absence && (
+        <ReservationSheet
+          draft={{ ...absence, kind: 'absence' }}
+          base={base}
+          staffList={staffList}
+          onClose={() => setAbsence(null)}
+          onSaved={(day) => saved(day, true)}
+        />
+      )}
       {moveTarget ? (
         <MoveSheet
           target={moveTarget}
@@ -845,11 +963,7 @@ export function Calendar() {
           services={services}
           staffList={staffList}
           onClose={() => setDraft(null)}
-          onCreated={(createdDate) => {
-            setDraft(null);
-            if (createdDate !== date) setDate(createdDate);
-            else void load(true);
-          }}
+          onCreated={saved}
         />
       ) : null}
     </>
@@ -858,6 +972,7 @@ export function Calendar() {
 
 function AppointmentBlock({
   appointment: a,
+  endMinute,
   top,
   height,
   color,
@@ -869,6 +984,7 @@ function AppointmentBlock({
   onPointerCancel,
 }: {
   appointment: Appointment;
+  endMinute: number;
   top: number;
   height: number;
   color: string | undefined;
@@ -880,7 +996,7 @@ function AppointmentBlock({
   onPointerCancel: () => void;
 }) {
   const { t } = useI18n();
-  const end = minutesToClock(clockToMinutes(a.time) + a.durationMinutes);
+  const end = minutesToClock(endMinute);
   const classes = ['event'];
   if (a.status === 'held' || a.awaitingApproval) classes.push('is-held');
   if (a.status === 'completed') classes.push('is-done');
