@@ -1,4 +1,4 @@
-import { createDraftStore, FormDrafts } from './formDrafts';
+import { restoreSalonDrafts, FormDrafts } from './formDrafts';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
@@ -14,7 +14,10 @@ import { SignInScreen } from './screens/SignInScreen';
 import { tokenStore } from './storage';
 import { Button, colors, ErrorText } from './ui';
 
-type Salon = SalonChoice & { timeZone: string; drafts: ReturnType<typeof createDraftStore> };
+type Salon = SalonChoice & {
+  timeZone: string;
+  drafts: Awaited<ReturnType<typeof restoreSalonDrafts>>;
+};
 
 type Stage =
   | { kind: 'loading' }
@@ -33,6 +36,7 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>(deviceLocale);
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [pendingOrganization, setPendingOrganization] = useState<PendingOrganization | null>(null);
+  const salonDrafts = useRef(new Map<string, Salon['drafts']>());
   const starting = useRef<Promise<void> | null>(null);
   const t = DICTIONARIES[locale];
 
@@ -55,6 +59,12 @@ export default function App() {
         const choices: Salon[] = [];
         for (const org of me.organizations) {
           for (const location of await api.locations(org.id)) {
+            const scope = JSON.stringify([me.user.id, org.id, location.id]);
+            let drafts = salonDrafts.current.get(scope);
+            if (!drafts) {
+              drafts = await restoreSalonDrafts(me.user.id, org.id, location.id);
+              salonDrafts.current.set(scope, drafts);
+            }
             choices.push({
               orgId: org.id,
               orgName: org.name,
@@ -64,7 +74,7 @@ export default function App() {
               city: location.city,
               currency: location.currency,
               timeZone: location.timezone ?? 'Europe/Warsaw',
-              drafts: createDraftStore(),
+              drafts,
             });
           }
         }
@@ -86,7 +96,11 @@ export default function App() {
   }, [start]);
 
   const signOut = useCallback(async () => {
-    await api.signOut();
+    await Promise.all([
+      api.signOut(),
+      ...Array.from(salonDrafts.current.values(), (drafts) => drafts.discard()),
+    ]);
+    salonDrafts.current.clear();
     setPendingOrganization(null);
     setStage({ kind: 'signIn' });
   }, [api]);
