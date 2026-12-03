@@ -112,12 +112,10 @@ test('large salon books a late catalogue entry once with the latest customer sea
   const lastService = button(/^Usługa 150 ·/);
   await scrollToLast(page, lastService);
   const team = await measureChoices(lastService, 'Mistrz');
-  await test
-    .info()
-    .attach('new-visit-metrics', {
-      body: JSON.stringify({ opening, team }),
-      contentType: 'application/json',
-    });
+  await test.info().attach('new-visit-metrics', {
+    body: JSON.stringify({ opening, team }),
+    contentType: 'application/json',
+  });
   expect(opening.rows).toBeLessThan(services.length);
   expect(team.rows).toBeLessThan(staff.length);
   await scrollToLast(page, button('Mistrz 20'));
