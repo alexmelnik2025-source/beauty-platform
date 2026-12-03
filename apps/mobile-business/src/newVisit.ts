@@ -9,7 +9,7 @@ import {
   type StaffList,
 } from './api';
 import { localToIso } from './blocks';
-import { addDays } from './day';
+import { addDays, isScheduleDate, salonFormatter } from './day';
 import { normalizePhone } from './phone';
 import type { PaymentMethod } from './payment';
 import type { NewVisitPreset } from './waitlist';
@@ -68,9 +68,9 @@ export function freeTimes(
   availability: Availability,
   staffId: string,
   date: string,
-): { time: string; start: string }[] {
+): { time: string; start: string; label?: string }[] {
   if (!Array.isArray(availability?.slots) || availability.durationMinutes <= 0) return [];
-  return availability.slots
+  const slots = availability.slots
     .filter(
       (s) =>
         s?.date === date &&
@@ -82,7 +82,29 @@ export function freeTimes(
         Number.isFinite(Date.parse(s.start)),
     )
     .map((s) => ({ time: s.time, start: s.start }))
-    .sort((a, b) => a.time.localeCompare(b.time));
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  if (!slots.length || !availability.timezone || !isScheduleDate(date)) return slots;
+  const zone = availability.timezone;
+  const clock = salonFormatter(zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (!clock) return slots;
+  // The API can offer just one occurrence of a repeated hour. Its offset still matters.
+  const midnight = Date.parse(localToIso(date, '00:00', zone));
+  const nextMidnight = Date.parse(localToIso(date, '24:00', zone));
+  const rollback = nextMidnight - midnight - 86_400_000;
+  if (rollback <= 0) return slots;
+  const offset = new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'shortOffset' });
+  return slots.map((slot) => {
+    const instant = Date.parse(slot.start);
+    if (
+      clock.format(instant - rollback) !== slot.time &&
+      clock.format(instant + rollback) !== slot.time
+    )
+      return slot;
+    const suffix = offset
+      .formatToParts(instant)
+      .find((part) => part.type === 'timeZoneName')!.value;
+    return { ...slot, label: `${slot.time} (${suffix})` };
+  });
 }
 
 /**
