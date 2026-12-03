@@ -77,6 +77,23 @@ export function rolesToInvite(myRole: 'owner' | 'manager' | 'staff'): ('staff' |
   return [];
 }
 
+export function mayCancelInvitation(
+  myRole: Member['role'],
+  invitedRole: Invitation['role'],
+): boolean {
+  return myRole === 'owner' || (myRole === 'manager' && invitedRole === 'staff');
+}
+
+/** Specialists can be reordered only within their active or inactive group. */
+export function canMoveSpecialist(
+  team: readonly Pick<Specialist, 'active'>[],
+  index: number,
+  delta: -1 | 1,
+): boolean {
+  const member = team[index];
+  return !!member && team[index + delta]?.active === member.active;
+}
+
 /** Only the owner removes managers and specialists. */
 export function mayRemove(myRole: 'owner' | 'manager' | 'staff', member: Member): boolean {
   return myRole === 'owner' && (member.role === 'manager' || member.role === 'staff');

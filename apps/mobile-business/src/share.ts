@@ -56,6 +56,23 @@ export function embedCode(
   return `<script src="${base}/embed.js" data-salon="${location.slug}" data-lang="${location.defaultLocale}" async></script>`;
 }
 
+/** A location without a public slug has no booking page or QR destination yet. */
+export function bookingLinks(
+  webUrl: string,
+  location: Pick<Location, 'defaultLocale'> & { slug?: string | null },
+) {
+  const slug = location.slug?.trim();
+  if (!slug) return null;
+  const salon = { defaultLocale: location.defaultLocale, slug };
+  return {
+    booking: bookingLink(webUrl, salon),
+    short: shortLink(webUrl, salon),
+    qr: qrLink(webUrl, salon),
+    staffQr: (staffId: string) => staffQrLink(webUrl, salon, staffId),
+    embed: embedCode(webUrl, salon),
+  };
+}
+
 export interface ShareMessage {
   message: string;
   url: string;

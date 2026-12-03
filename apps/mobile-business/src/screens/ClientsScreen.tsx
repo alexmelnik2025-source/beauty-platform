@@ -12,6 +12,7 @@ import type {
 } from '../api';
 import { appendClients, birthdayText, clientSearchText } from '../clients';
 import {
+  contactFieldProblem,
   emptyContacts,
   existingClient,
   newCustomerBody,
@@ -289,7 +290,9 @@ export function ClientsScreen(props: {
       setOpenId(created.id);
     } catch (e) {
       const there = existingClient(e);
+      const problem = contactFieldProblem(e);
       if (there) setExists(there);
+      else if (problem) setAddProblem(problem);
       else setAddError(errorText(e, t));
     } finally {
       saving.current = false;
@@ -416,7 +419,7 @@ export function ClientsScreen(props: {
         <Button label={c.find} onPress={() => void search(query)} />
       </View>
       <Text style={styles.muted}>{c.inactive}</Text>
-      <View style={styles.row} accessibilityRole="radiogroup">
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={c.inactive}>
         {INACTIVE.map((days) => (
           <Pressable
             accessibilityLabel={
@@ -568,7 +571,7 @@ export function ClientsScreen(props: {
       {tags.length > 0 ? (
         <>
           <Text style={styles.muted}>{c.tagFilter}</Text>
-          <View style={styles.row} accessibilityRole="radiogroup">
+          <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={c.tagFilter}>
             {[{ tag: '', clients: 0 }, ...tags].map((item) => (
               <Pressable
                 accessibilityLabel={item.tag ? `${item.tag} · ${item.clients}` : c.allTags}

@@ -180,9 +180,13 @@ export function salonChanges(
   if (!addressLine || addressLine.length > 200) return { problem: 'address' };
   if (!city || city.length > 100) return { problem: 'city' };
   if (postalCode === null) return { problem: 'postalCode' };
+  const changes: SalonChanges = {};
   const typed = form.phone.trim();
-  const phone = typed ? normalizePhone(typed, dialForTimeZone(form.timezone)) : null;
-  if (phone !== null && !/^\+[1-9]\d{6,14}$/.test(phone)) return { problem: 'phone' };
+  if (typed !== (location.phone ?? '').trim()) {
+    const phone = typed ? normalizePhone(typed, dialForTimeZone(form.timezone)) : null;
+    if (phone !== null && !/^\+[1-9]\d{6,14}$/.test(phone)) return { problem: 'phone' };
+    if (phone !== location.phone) changes.phone = phone;
+  }
   const description = form.description
     .trim()
     .slice(0, 1000)
@@ -199,12 +203,10 @@ export function salonChanges(
     return { problem: 'legalTooLong' };
   }
 
-  const changes: SalonChanges = {};
   if (name !== location.name) changes.name = name;
   if (addressLine !== location.addressLine) changes.addressLine = addressLine;
   if (city !== location.city) changes.city = city;
   if (postalCode !== location.postalCode) changes.postalCode = postalCode;
-  if (phone !== location.phone) changes.phone = phone;
   if (description !== (location.description ?? '')) changes.description = description;
   if (form.onlineBookingEnabled !== location.onlineBookingEnabled) {
     changes.onlineBookingEnabled = form.onlineBookingEnabled;

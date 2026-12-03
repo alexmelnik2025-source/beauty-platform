@@ -278,7 +278,6 @@ test('delivery quantity editing updates the total for the selected products', as
     await mockSalon(page, 'completed');
     await page.goto(app.url);
     await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await page.getByRole('button', { name: 'Magazyn ▸', exact: true }).click();
     await page.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
     const box = page.getByTestId('delivery');
     const quantity = box.getByLabel('Przyszło — Krem');

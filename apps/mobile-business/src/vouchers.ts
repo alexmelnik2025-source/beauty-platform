@@ -2,7 +2,7 @@ import { ApiError, type GiftVoucher, type VisitVoucherPayments } from './api';
 import { addDays, dayTitle, formatPrice, type DayLocale } from './day';
 import { errorText } from './errors';
 import { fill, type Dictionary } from './i18n';
-import { tipInput } from './tip';
+import { parseTip, tipInput } from './tip';
 
 /** Task 492: the errors of "Bony podarunkowe" in the person's language; the rest as usual. */
 export function voucherErrorText(error: unknown, t: Dictionary): string {
@@ -25,6 +25,12 @@ export function voucherErrorText(error: unknown, t: Dictionary): string {
     }
   }
   return errorText(error, t);
+}
+
+/** Selling starts at one currency unit. A payment can use the last grosz. */
+export function voucherAmount(text: string, operation: 'sale' | 'payment'): number | null {
+  const amount = parseTip(text);
+  return amount !== null && amount >= (operation === 'sale' ? 100 : 1) ? amount : null;
 }
 
 /** "Ważny", "Wykorzystany"… */

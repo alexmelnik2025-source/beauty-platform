@@ -786,11 +786,11 @@ export function ServicesScreen(props: {
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : groups.length === 0 ? (
-        <Text role="status" style={styles.muted}>
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
           {u.none}
         </Text>
       ) : filtering && !groups.some((group) => group.services.some(visible)) ? (
-        <Text style={styles.muted} role="status">
+        <Text style={styles.muted} role="status" accessibilityLiveRegion="polite">
           {t.navigation.noServices}
         </Text>
       ) : (
@@ -843,7 +843,10 @@ export function ServicesScreen(props: {
                       error={problemAt('category')}
                       accessibilityLabel={u.categoryNameLabel}
                       value={categoryEdit.name ?? group.name ?? ''}
-                      onChangeText={(name) => setCategoryEdit({ id, name })}
+                      onChangeText={(name) => {
+                        if (problemAt('category')) setFieldError(null);
+                        setCategoryEdit({ id, name });
+                      }}
                       maxLength={60}
                       style={styles.input}
                     />
@@ -868,6 +871,15 @@ export function ServicesScreen(props: {
               {group.services.map((service, index) => {
                 if (!visible(service)) return null;
                 const problem = bookingProblem(service);
+                const availability =
+                  problem === 'hidden'
+                    ? u.hidden
+                    : problem === 'nobody'
+                      ? u.nobody
+                      : t.navigation.active;
+                const duration = durationText(service.durationMinutes, u.units);
+                const amount = price(service.priceGrosze);
+                const detailsId = `service-details-${service.id}`;
                 const form =
                   editDraft?.id === service.id
                     ? {
@@ -891,6 +903,8 @@ export function ServicesScreen(props: {
                   <Card key={service.id}>
                     <Pressable
                       accessibilityLabel={service.name}
+                      accessibilityHint={`${duration}, ${amount}. ${availability}`}
+                      aria-describedby={`${detailsId}-duration ${detailsId}-price ${detailsId}-availability`}
                       accessibilityRole="button"
                       accessibilityState={{ expanded: rowOptions === service.id }}
                       aria-expanded={rowOptions === service.id}
@@ -901,20 +915,27 @@ export function ServicesScreen(props: {
                         <Text style={[styles.name, !service.active && { color: colors.muted }]}>
                           {service.name}
                         </Text>
-                        <Text style={styles.muted}>
+                        <Text
+                          nativeID={problem ? undefined : `${detailsId}-availability`}
+                          style={styles.muted}
+                        >
                           {service.active ? t.navigation.active : u.hidden}
                         </Text>
                       </View>
-                      <Text style={styles.text}>
-                        {durationText(service.durationMinutes, u.units)}
+                      <Text nativeID={`${detailsId}-duration`} style={styles.text}>
+                        {duration}
                       </Text>
-                      <Text style={styles.name}>{price(service.priceGrosze)}</Text>
+                      <Text nativeID={`${detailsId}-price`} style={styles.name}>
+                        {amount}
+                      </Text>
                       <Text aria-hidden style={styles.muted}>
                         {rowOptions === service.id ? '▾' : '›'}
                       </Text>
                     </Pressable>
                     {problem ? (
-                      <Text style={styles.warn}>{problem === 'hidden' ? u.hidden : u.nobody}</Text>
+                      <Text nativeID={`${detailsId}-availability`} style={styles.warn}>
+                        {availability}
+                      </Text>
                     ) : null}
                     {form ? (
                       <View style={{ gap: 10, marginTop: 6 }}>
@@ -1110,7 +1131,10 @@ export function ServicesScreen(props: {
                 error={problemAt('newCategory')}
                 accessibilityLabel={u.newCategory}
                 value={newCategory}
-                onChangeText={setNewCategory}
+                onChangeText={(name) => {
+                  if (problemAt('newCategory')) setFieldError(null);
+                  setNewCategory(name);
+                }}
                 maxLength={60}
                 placeholder={u.newCategoryPlaceholder}
                 style={styles.input}

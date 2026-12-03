@@ -1988,11 +1988,19 @@ export class BusinessApi {
    * The salon report for a period (salon-local dates): the whole salon for an owner or manager,
    * a specialist's own visits with the "prices and own results" permission (403 otherwise).
    */
-  report(orgId: string, locationId: string, from: string, to: string): Promise<SalonReport> {
+  report(
+    orgId: string,
+    locationId: string,
+    from: string,
+    to: string,
+    signal?: AbortSignal,
+  ): Promise<SalonReport> {
     const query = new URLSearchParams({ from, to }).toString();
     return this.authed<SalonReport>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports?${query}`,
+      undefined,
+      signal,
     );
   }
 

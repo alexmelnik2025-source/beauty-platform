@@ -1,7 +1,18 @@
 import type { Product, ProductList } from './api';
 import { fill, type Dictionary } from './i18n';
 
+export function needsReorder(
+  product: Pick<Product, 'active' | 'lowStock' | 'stockQuantity'>,
+): boolean {
+  return product.active && (product.lowStock || product.stockQuantity === 0);
+}
+
 export type VisitSaleProduct = Product & { reserved: number };
+
+/** Both the button and the scanner sell one piece. Null means stock is not counted. */
+export function hasSaleStock(stockQuantity: number | null): boolean {
+  return stockQuantity === null || stockQuantity >= 1;
+}
 
 export function visitSaleProducts(list: ProductList): VisitSaleProduct[] {
   const reserved = new Map((list.reserved ?? []).map((row) => [row.productId, row.quantity]));

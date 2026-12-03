@@ -19,12 +19,13 @@ import type {
   ProductList,
   StockHistory,
 } from '../api';
-import { formatPrice } from '../day';
+import { formatPrice, todayIn } from '../day';
+import { reportRange } from '../reports';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { shareCsv, shareText } from '../share';
 import { isBarcodeTaken, matchesProductSearch, parseBarcode } from '../barcode';
-import { orderText, parseStock, toOrderNames } from '../stock';
+import { needsReorder, orderText, parseStock, toOrderNames } from '../stock';
 import { parseTip as parseAmount, tipInput as amountInput } from '../tip';
 
 /** Task 448: "" → null (not written), "20,50" → 2050; anything else → undefined (wrong). */
@@ -32,19 +33,11 @@ function parseCost(text: string): number | null | undefined {
   if (text.trim() === '') return null;
   return parseAmount(text) ?? undefined;
 }
-import {
-  Button,
-  Card,
-  Disclosure,
-  colors,
-  ErrorText,
-  Heading,
-  Pressable,
-  switchTouchTarget,
-} from '../ui';
+import { Button, Card, Disclosure, colors, ErrorText, Pressable, switchTouchTarget } from '../ui';
 import { csvTools, orderShareTools } from './csvTools';
 import { canSeeBase } from '../baseStatus';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
+import { invalidateSaleStock } from './ProductSalesSection';
 import { ProductVisibility } from './ProductVisibility';
 import { productVisibilityLabel } from './productVisibilityLabel';
 import { DeliveryCard } from './DeliveryCard';
@@ -76,8 +69,6 @@ export function ProductListSection(props: {
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
-  initialSection?: 'products' | 'inventory';
-  catalogCards?: Record<string, CatalogProduct>;
   inventory: ProductList | null;
   loadFailed: boolean;
   onProductsChanged: (products: Product[]) => void;
@@ -88,18 +79,16 @@ export function ProductListSection(props: {
   const p = t.products;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'low'>('all');
-  const initialSection = props.initialSection ?? 'inventory';
-  const [section, setSection] = useState(initialSection);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const warehouse = section === 'inventory';
-  const [cards, setCards] = useState<Record<string, CatalogProduct>>(props.catalogCards ?? {});
+  const [cards, setCards] = useState<Record<string, CatalogProduct>>({});
   const [adding, setAdding] = useFormDraft('products.adding', false);
   const [addOptions, setAddOptions] = useFormDraft('products.addOptions', false);
   const [showOnline, setShowOnline] = useFormDraft('products.showOnline', false);
   const { inventory, onProductsChanged, onReload } = props;
   const products = inventory?.products;
   useEffect(() => {
-    if (warehouse || !products) return;
+    if (!products) return;
     let current = true;
     const ids = [
       ...new Set(products.flatMap((x) => (x.catalogProductId ? [x.catalogProductId] : []))),
@@ -115,7 +104,7 @@ export function ProductListSection(props: {
     return () => {
       current = false;
     };
-  }, [warehouse, products, api, salon.orgId, salon.locationId]);
+  }, [products, api, salon.orgId, salon.locationId]);
 
   /** Task 461: pieces sold at the visits of the last 30 days, by product. */
   const sold30 = useMemo(
@@ -127,7 +116,7 @@ export function ProductListSection(props: {
     name: '',
     price: '',
     cost: '',
-    stock: '',
+    stock: null as string | null,
     low: '',
     supplier: '',
     barcode: '',
@@ -156,6 +145,22 @@ export function ProductListSection(props: {
   const [error, setError] = useState('');
   const [nameMissing, setNameMissing] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const [staffCanExportHistory, setStaffCanExportHistory] = useState(false);
+  useEffect(() => {
+    if (!moreOpen || salon.role !== 'staff') return;
+    let current = true;
+    api.permissions(salon.orgId).then(
+      ({ me }) => {
+        if (current) setStaffCanExportHistory(me.permissions.viewReports);
+      },
+      () => {
+        if (current) setStaffCanExportHistory(false);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, moreOpen, salon.orgId, salon.role]);
   const [csvInfo, setCsvInfo] = useState('');
   /** Task 464: "" = the stock CSV of all suppliers. */
   const [csvSupplier, setCsvSupplier] = useState('');
@@ -192,6 +197,7 @@ export function ProductListSection(props: {
     setError('');
     try {
       await action();
+      invalidateSaleStock(salon, false);
       await onReload().catch((e: unknown) => setError(errorText(e, t)));
       if (history) {
         // The open history shows the change too (gone with a removed product).
@@ -209,18 +215,25 @@ export function ProductListSection(props: {
     }
   };
 
-  const downloadCsv = async () => {
+  const downloadCsv = async (kind: 'stock' | 'history') => {
     if (csvBusy) return;
     setCsvBusy(true);
     setCsvInfo('');
     try {
-      const file = await api.stockCsv(
-        salon.orgId,
-        salon.locationId,
-        props.locale,
-        csvFor || null,
-        csvToOrder,
-      );
+      let file;
+      if (kind === 'history') {
+        const { timezone } = await api.location(salon.orgId, salon.locationId);
+        const { from, to } = reportRange('last30', todayIn(timezone));
+        file = await api.stockHistoryCsv(salon.orgId, salon.locationId, from, to, props.locale);
+      } else {
+        file = await api.stockCsv(
+          salon.orgId,
+          salon.locationId,
+          props.locale,
+          csvFor || null,
+          csvToOrder,
+        );
+      }
       const result = await shareCsv(file, csvTools());
       setCsvInfo(result === 'failed' ? p.stockCsvFailed : '');
     } catch (e) {
@@ -234,7 +247,7 @@ export function ProductListSection(props: {
   const freshPrice = parseAmount(fresh.price);
   const draftCost = parseCost(draft.cost);
   const freshCost = parseCost(fresh.cost);
-  const draftStock = parseStock(draft.stock);
+  const draftStock = parseStock(draft.stock ?? '');
   const freshStock = parseStock(fresh.stock);
   const draftLow = parseStock(draft.low);
   const freshLow = parseStock(fresh.low);
@@ -244,14 +257,14 @@ export function ProductListSection(props: {
     () =>
       (products ?? []).filter(
         (x) =>
-          (warehouse
-            ? x.id === writeOffId || x.id === deliveryId
-            : x.id === editId || x.id === askRemove) ||
+          x.id === writeOffId ||
+          x.id === deliveryId ||
+          x.id === editId ||
+          x.id === askRemove ||
           (matchesProductSearch(x, search) &&
-            (filter === 'all' ||
-              (x.active && (filter === 'active' || x.lowStock || x.stockQuantity === 0)))),
+            (filter === 'all' || (filter === 'active' ? x.active : needsReorder(x)))),
       ),
-    [products, warehouse, editId, askRemove, writeOffId, deliveryId, search, filter],
+    [products, editId, askRemove, writeOffId, deliveryId, search, filter],
   );
   const toggleHistory = async (id: string) => {
     if (history?.id === id) {
@@ -285,29 +298,19 @@ export function ProductListSection(props: {
           .map((x) => [x.supplier!.toLocaleLowerCase(), x.supplier!]),
       ).values(),
     ].sort((a, b) => a.localeCompare(b));
-    const toOrder = (products ?? []).filter(
-      (x) => x.active && (x.lowStock || x.stockQuantity === 0),
-    );
+    const toOrder = (products ?? []).filter(needsReorder);
     return { countedSize: counted.length, stockPieces, stockValue, stockCost, suppliers, toOrder };
   }, [products]);
   const csvFor = suppliers.includes(csvSupplier) ? csvSupplier : '';
 
-  function openSection(next: typeof section, product?: Product) {
-    setSection(next);
-    setExpandedId(product?.id ?? null);
-    setSearch(product?.name ?? '');
-    setFilter('all');
-    setError('');
-  }
   useEffect(() => {
-    if (!settingsOpen && section === initialSection) return;
+    if (!settingsOpen) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (settingsOpen) setSettingsOpen(false);
-      else openSection(initialSection);
+      setSettingsOpen(false);
       return true;
     });
     return () => listener.remove();
-  }, [initialSection, section, settingsOpen]);
+  }, [settingsOpen]);
   const activeProducts = useMemo(() => products?.filter((x) => x.active), [products]);
   if (settingsOpen)
     return (
@@ -322,312 +325,310 @@ export function ProductListSection(props: {
     );
   const header = (
     <View style={styles.header}>
-      {section === initialSection ? (
-        props.header
-      ) : (
-        <>
-          <Button kind="link" label={t.shop.back} onPress={() => openSection(initialSection)} />
-          <Heading>{t.navigation[section]}</Heading>
-        </>
-      )}
+      {props.header}
       <View style={styles.controls}>
         {error && error !== p.barcodeTaken ? <ErrorText>{error}</ErrorText> : null}
-        {!warehouse &&
-          (!adding ? (
-            <Button
-              label={p.add}
-              onPress={() => {
-                setNameMissing(false);
-                setAdding(true);
-              }}
+        {!adding ? (
+          <Button
+            label={p.add}
+            onPress={() => {
+              setNameMissing(false);
+              setAdding(true);
+            }}
+          />
+        ) : (
+          <Card>
+            <FormField
+              error={nameMissing && !fresh.name.trim() ? p.nameRequired : undefined}
+              accessibilityLabel={p.newName}
+              placeholder={p.newName}
+              placeholderTextColor={colors.placeholder}
+              value={fresh.name}
+              maxLength={80}
+              onChangeText={(name) => setFresh({ ...fresh, name })}
+              style={styles.input}
             />
-          ) : (
-            <Card>
-              <FormField
-                error={nameMissing && !fresh.name.trim() ? p.nameRequired : undefined}
-                accessibilityLabel={p.newName}
-                placeholder={p.newName}
-                placeholderTextColor={colors.placeholder}
-                value={fresh.name}
-                maxLength={80}
-                onChangeText={(name) => setFresh({ ...fresh, name })}
-                style={styles.input}
-              />
-              <FormField
-                error={freshPrice === null ? p.priceInvalid : undefined}
-                accessibilityLabel={fill(p.priceIn, { currency: salon.currency })}
-                placeholder={fill(p.priceIn, { currency: salon.currency })}
-                placeholderTextColor={colors.placeholder}
-                keyboardType="decimal-pad"
-                value={fresh.price}
-                onChangeText={(price) => setFresh({ ...fresh, price })}
-                style={[styles.input, freshPrice === null && styles.invalid]}
-              />
-              <FormField
-                error={freshStock === undefined ? p.stockInvalid : undefined}
-                accessibilityLabel={p.stockIn}
-                placeholder={p.stockIn}
-                placeholderTextColor={colors.placeholder}
-                keyboardType="number-pad"
-                value={fresh.stock}
-                onChangeText={(stock) => setFresh({ ...fresh, stock })}
-                style={[styles.input, freshStock === undefined && styles.invalid]}
-              />
-              <Button
-                kind="link"
-                label={`${t.navigation.more} ${addOptions ? '▾' : '▸'}`}
-                expanded={addOptions}
-                onPress={() => setAddOptions(!addOptions)}
-              />
-              {addOptions ? (
-                <View style={{ gap: 8 }}>
-                  <FormField
-                    error={freshCost === undefined ? p.priceInvalid : undefined}
-                    accessibilityLabel={`${p.costNew} (${salon.currency})`}
-                    placeholder={`${p.costNew} (${salon.currency})`}
-                    placeholderTextColor={colors.placeholder}
-                    keyboardType="decimal-pad"
-                    value={fresh.cost}
-                    onChangeText={(cost) => setFresh({ ...fresh, cost })}
-                    style={styles.input}
-                  />
-                  <TextInput
-                    accessibilityLabel={p.supplierNew}
-                    placeholder={p.supplierNew}
-                    placeholderTextColor={colors.placeholder}
-                    value={fresh.supplier}
-                    maxLength={80}
-                    onChangeText={(supplier) => setFresh({ ...fresh, supplier })}
-                    style={styles.input}
-                  />
-                  <FormField
-                    error={
-                      freshBarcode === undefined
-                        ? p.barcodeInvalid
-                        : error === p.barcodeTaken
-                          ? error
-                          : undefined
-                    }
-                    accessibilityLabel={p.barcodeNew}
-                    placeholder={p.barcodeNew}
-                    placeholderTextColor={colors.placeholder}
-                    value={fresh.barcode}
-                    maxLength={40}
-                    autoCapitalize="characters"
-                    autoCorrect={false}
-                    onChangeText={(barcode) => setFresh({ ...fresh, barcode })}
-                    style={styles.input}
-                  />
-                  <FormField
-                    error={freshLow === undefined ? p.stockInvalid : undefined}
-                    accessibilityLabel={p.lowIn}
-                    placeholder={p.lowIn}
-                    placeholderTextColor={colors.placeholder}
-                    keyboardType="number-pad"
-                    value={fresh.low}
-                    onChangeText={(low) => setFresh({ ...fresh, low })}
-                    style={styles.input}
-                  />
-                  <View style={styles.top}>
-                    <Text style={styles.name}>{t.shop.showInSalon}</Text>
-                    <Switch
-                      style={switchTouchTarget}
-                      accessibilityLabel={t.shop.showInSalon}
-                      value={showOnline}
-                      onValueChange={setShowOnline}
-                    />
-                  </View>
-                </View>
-              ) : null}
-              <View style={styles.row}>
-                <Button
-                  label={p.save}
-                  busy={busy}
-                  disabled={
-                    fresh.price.trim() === '' ||
-                    freshPrice === null ||
-                    freshCost === undefined ||
-                    freshStock === undefined ||
-                    freshLow === undefined ||
-                    freshBarcode === undefined
-                  }
-                  onPress={() => {
-                    if (!fresh.name.trim()) {
-                      setNameMissing(true);
-                      return;
-                    }
-                    setNameMissing(false);
-                    void run(() =>
-                      api.addProduct(
-                        salon.orgId,
-                        salon.locationId,
-                        fresh.name.trim(),
-                        freshPrice ?? 0,
-                        freshStock ?? null,
-                        freshLow ?? null,
-                        freshCost ?? null,
-                        fresh.supplier.trim() || null,
-                        freshBarcode ?? null,
-                        showOnline,
-                      ),
-                    ).then((ok) => {
-                      if (ok) {
-                        setFresh({
-                          name: '',
-                          price: '',
-                          cost: '',
-                          stock: '',
-                          low: '',
-                          supplier: '',
-                          barcode: '',
-                        });
-                        setShowOnline(false);
-                        setAddOptions(false);
-                        setAdding(false);
-                      }
-                    });
-                  }}
-                />
-                <Button
-                  kind="secondary"
-                  label={p.cancel}
-                  disabled={busy}
-                  onPress={() => setAdding(false)}
-                />
-              </View>
-            </Card>
-          ))}
-        {!warehouse && (
-          <>
+            <FormField
+              error={freshPrice === null ? p.priceInvalid : undefined}
+              accessibilityLabel={fill(p.priceIn, { currency: salon.currency })}
+              placeholder={fill(p.priceIn, { currency: salon.currency })}
+              placeholderTextColor={colors.placeholder}
+              keyboardType="decimal-pad"
+              value={fresh.price}
+              onChangeText={(price) => setFresh({ ...fresh, price })}
+              style={[styles.input, freshPrice === null && styles.invalid]}
+            />
+            <FormField
+              error={freshStock === undefined ? p.stockInvalid : undefined}
+              accessibilityLabel={p.stockIn}
+              placeholder={p.stockIn}
+              placeholderTextColor={colors.placeholder}
+              keyboardType="number-pad"
+              value={fresh.stock}
+              onChangeText={(stock) => setFresh({ ...fresh, stock })}
+              style={[styles.input, freshStock === undefined && styles.invalid]}
+            />
             <Button
               kind="link"
-              label={`${t.navigation.inventory} ▸`}
-              onPress={() => openSection('inventory')}
+              label={`${t.navigation.more} ${addOptions ? '▾' : '▸'}`}
+              expanded={addOptions}
+              onPress={() => setAddOptions(!addOptions)}
             />
-            {activeProducts && (
-              <Text style={styles.muted}>
-                {fill(t.shop.summary, {
-                  shown: String(activeProducts.filter((x) => x.inSalonShop).length),
-                  all: String(activeProducts.length),
-                })}
-              </Text>
-            )}
-          </>
+            {addOptions ? (
+              <View style={{ gap: 8 }}>
+                <FormField
+                  error={freshCost === undefined ? p.priceInvalid : undefined}
+                  accessibilityLabel={`${p.costNew} (${salon.currency})`}
+                  placeholder={`${p.costNew} (${salon.currency})`}
+                  placeholderTextColor={colors.placeholder}
+                  keyboardType="decimal-pad"
+                  value={fresh.cost}
+                  onChangeText={(cost) => setFresh({ ...fresh, cost })}
+                  style={styles.input}
+                />
+                <TextInput
+                  accessibilityLabel={p.supplierNew}
+                  placeholder={p.supplierNew}
+                  placeholderTextColor={colors.placeholder}
+                  value={fresh.supplier}
+                  maxLength={80}
+                  onChangeText={(supplier) => setFresh({ ...fresh, supplier })}
+                  style={styles.input}
+                />
+                <FormField
+                  error={
+                    freshBarcode === undefined
+                      ? p.barcodeInvalid
+                      : error === p.barcodeTaken
+                        ? error
+                        : undefined
+                  }
+                  accessibilityLabel={p.barcodeNew}
+                  placeholder={p.barcodeNew}
+                  placeholderTextColor={colors.placeholder}
+                  value={fresh.barcode}
+                  maxLength={40}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  onChangeText={(barcode) => setFresh({ ...fresh, barcode })}
+                  style={styles.input}
+                />
+                <FormField
+                  error={freshLow === undefined ? p.stockInvalid : undefined}
+                  accessibilityLabel={p.lowIn}
+                  placeholder={p.lowIn}
+                  placeholderTextColor={colors.placeholder}
+                  keyboardType="number-pad"
+                  value={fresh.low}
+                  onChangeText={(low) => setFresh({ ...fresh, low })}
+                  style={styles.input}
+                />
+                <View style={styles.top}>
+                  <Text style={styles.name}>{t.shop.showInSalon}</Text>
+                  <Switch
+                    style={switchTouchTarget}
+                    accessibilityLabel={t.shop.showInSalon}
+                    value={showOnline}
+                    onValueChange={setShowOnline}
+                  />
+                </View>
+              </View>
+            ) : null}
+            <View style={styles.row}>
+              <Button
+                label={p.save}
+                busy={busy}
+                disabled={
+                  fresh.price.trim() === '' ||
+                  freshPrice === null ||
+                  freshCost === undefined ||
+                  freshStock === undefined ||
+                  freshLow === undefined ||
+                  freshBarcode === undefined
+                }
+                onPress={() => {
+                  if (!fresh.name.trim()) {
+                    setNameMissing(true);
+                    return;
+                  }
+                  setNameMissing(false);
+                  void run(() =>
+                    api.addProduct(
+                      salon.orgId,
+                      salon.locationId,
+                      fresh.name.trim(),
+                      freshPrice ?? 0,
+                      freshStock ?? null,
+                      freshLow ?? null,
+                      freshCost ?? null,
+                      fresh.supplier.trim() || null,
+                      freshBarcode ?? null,
+                      showOnline,
+                    ),
+                  ).then((ok) => {
+                    if (ok) {
+                      setFresh({
+                        name: '',
+                        price: '',
+                        cost: '',
+                        stock: '',
+                        low: '',
+                        supplier: '',
+                        barcode: '',
+                      });
+                      setShowOnline(false);
+                      setAddOptions(false);
+                      setAdding(false);
+                    }
+                  });
+                }}
+              />
+              <Button
+                kind="secondary"
+                label={p.cancel}
+                disabled={busy}
+                onPress={() => setAdding(false)}
+              />
+            </View>
+          </Card>
         )}
-        {warehouse ? (
-          <>
-            {products && products.length > 0 && (
-              <View style={styles.controls}>
-                <Button
-                  kind="primary"
-                  label={p.delivery}
-                  onPress={() => {
-                    setDeliveryOpen(!deliveryOpen);
-                    setDeliveryDone('');
-                  }}
-                />
-                <Button
-                  kind="secondary"
-                  label={p.stocktake}
-                  onPress={() => {
-                    setStocktake(!stocktake);
-                    setStocktakeDone('');
-                  }}
-                />
-              </View>
-            )}
-            {stocktakeDone ? (
-              <Text style={styles.text} role="status" testID="stocktake-done">
-                {stocktakeDone}
+        {activeProducts && (
+          <Text style={styles.muted}>
+            {fill(t.shop.summary, {
+              shown: String(activeProducts.filter((x) => x.inSalonShop).length),
+              all: String(activeProducts.length),
+            })}
+          </Text>
+        )}
+        {products && products.length > 0 && (
+          <View style={styles.row}>
+            <Button
+              expanded={deliveryOpen}
+              kind="secondary"
+              label={p.delivery}
+              onPress={() => {
+                setDeliveryOpen(!deliveryOpen);
+                setDeliveryDone('');
+              }}
+            />
+            <Button
+              kind="secondary"
+              label={p.stocktake}
+              expanded={stocktake}
+              onPress={() => {
+                setStocktake(!stocktake);
+                setStocktakeDone('');
+              }}
+            />
+            <Button
+              kind="secondary"
+              label={p.toOrderFilter}
+              selected={filter === 'low'}
+              onPress={() => setFilter(filter === 'low' ? 'all' : 'low')}
+            />
+          </View>
+        )}
+        {stocktakeDone ? (
+          <Text style={styles.text} role="status" testID="stocktake-done">
+            {stocktakeDone}
+          </Text>
+        ) : null}
+        {deliveryDone ? (
+          <Text style={styles.text} role="status" testID="delivery-done">
+            {deliveryDone}
+          </Text>
+        ) : null}
+        {deliveryOpen && products && products.length > 0 ? (
+          <DeliveryCard
+            api={api}
+            t={t}
+            salon={salon}
+            products={products}
+            sold30={sold30}
+            onSaved={(result) => {
+              onProductsChanged(result.list);
+              setDeliveryOpen(false);
+              setHistory(null);
+              setDeliveryDone(
+                fill(p.deliveryDone, {
+                  pieces: String(result.pieces),
+                  products: String(result.products),
+                }),
+              );
+            }}
+          />
+        ) : null}
+        {stocktake && products && products.length > 0 ? (
+          <StocktakeCard
+            api={api}
+            t={t}
+            salon={salon}
+            products={products}
+            onSaved={(result) => {
+              onProductsChanged(result.products);
+              setStocktake(false);
+              setHistory(null);
+              setStocktakeDone(
+                fill(p.stocktakeDone, {
+                  changed: String(result.changed),
+                  missing: String(result.missingPieces),
+                  extra: String(result.extraPieces),
+                }),
+              );
+            }}
+          />
+        ) : null}
+        {filter === 'low' && toOrder.length > 0 ? (
+          <Text style={styles.warn} role="status" testID="products-to-order">
+            {fill(p.toOrder, {
+              names: toOrderNames(
+                toOrder,
+                (x) =>
+                  x.stockQuantity === 0
+                    ? p.stockNone
+                    : fill(p.stockLeft, { n: String(x.stockQuantity) }),
+                p.toOrderNoSupplier,
+              ),
+            })}
+          </Text>
+        ) : null}
+        {filter === 'low' && toOrder.length > 0 ? (
+          <View style={{ gap: 4 }} testID="products-order">
+            <Button
+              kind="secondary"
+              label={p.orderSend}
+              onPress={() => {
+                setOrderInfo('');
+                const message = orderText(toOrder, sold30, {
+                  title: p.orderTitle,
+                  noSupplier: p.toOrderNoSupplier,
+                  pieces: p.orderPieces,
+                });
+                void shareText({ title: p.orderTitle, message }, orderShareTools()).then(
+                  (result) => {
+                    if (result === 'copied') setOrderInfo(p.orderCopied);
+                    if (result === 'failed') setOrderInfo(p.orderFailed);
+                  },
+                );
+              }}
+            />
+            <Text style={styles.muted}>{p.orderHint}</Text>
+            {orderInfo ? (
+              <Text style={styles.text} role="status">
+                {orderInfo}
               </Text>
             ) : null}
-            {deliveryDone ? (
-              <Text style={styles.text} role="status" testID="delivery-done">
-                {deliveryDone}
-              </Text>
-            ) : null}
-            {deliveryOpen && products && products.length > 0 ? (
-              <DeliveryCard
-                api={api}
-                t={t}
-                salon={salon}
-                products={products}
-                sold30={sold30}
-                onSaved={(result) => {
-                  onProductsChanged(result.list);
-                  setDeliveryOpen(false);
-                  setHistory(null);
-                  setDeliveryDone(
-                    fill(p.deliveryDone, {
-                      pieces: String(result.pieces),
-                      products: String(result.products),
-                    }),
-                  );
-                }}
-              />
-            ) : null}
-            {stocktake && products && products.length > 0 ? (
-              <StocktakeCard
-                api={api}
-                t={t}
-                salon={salon}
-                products={products}
-                onSaved={(result) => {
-                  onProductsChanged(result.products);
-                  setStocktake(false);
-                  setHistory(null);
-                  setStocktakeDone(
-                    fill(p.stocktakeDone, {
-                      changed: String(result.changed),
-                      missing: String(result.missingPieces),
-                      extra: String(result.extraPieces),
-                    }),
-                  );
-                }}
-              />
-            ) : null}
-            {toOrder.length > 0 ? (
-              <Text style={styles.warn} role="status" testID="products-to-order">
-                {fill(p.toOrder, {
-                  names: toOrderNames(
-                    toOrder,
-                    (x) =>
-                      x.stockQuantity === 0
-                        ? p.stockNone
-                        : fill(p.stockLeft, { n: String(x.stockQuantity) }),
-                    p.toOrderNoSupplier,
-                  ),
-                })}
-              </Text>
-            ) : null}
-            {toOrder.length > 0 ? (
-              <View style={{ gap: 4 }} testID="products-order">
-                <Button
-                  kind="secondary"
-                  label={p.orderSend}
-                  onPress={() => {
-                    setOrderInfo('');
-                    const message = orderText(toOrder, sold30, {
-                      title: p.orderTitle,
-                      noSupplier: p.toOrderNoSupplier,
-                      pieces: p.orderPieces,
-                    });
-                    void shareText({ title: p.orderTitle, message }, orderShareTools()).then(
-                      (result) => {
-                        if (result === 'copied') setOrderInfo(p.orderCopied);
-                        if (result === 'failed') setOrderInfo(p.orderFailed);
-                      },
-                    );
-                  }}
-                />
-                <Text style={styles.muted}>{p.orderHint}</Text>
-                {orderInfo ? (
-                  <Text style={styles.text} role="status">
-                    {orderInfo}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
+          </View>
+        ) : null}
+        <Button
+          kind="link"
+          label={`${t.navigation.more} ${moreOpen ? '▾' : '▸'}`}
+          a11yLabel={p.moreStockActions}
+          expanded={moreOpen}
+          onPress={() => setMoreOpen(!moreOpen)}
+        />
+        {moreOpen && (
+          <View style={styles.controls}>
             {countedSize > 0 ? (
               <Text style={styles.text} testID="products-stock-value">
                 {fill(p.stockValue, { amount: money(stockValue), n: String(stockPieces) })}
@@ -641,8 +642,9 @@ export function ProductListSection(props: {
               <View style={{ gap: 4 }}>
                 <Button
                   kind="secondary"
-                  label={csvBusy ? t.loading : p.stockCsv}
-                  onPress={() => void downloadCsv()}
+                  label={p.stockCsv}
+                  disabled={csvBusy}
+                  onPress={() => downloadCsv('stock')}
                 />
                 <Text style={styles.muted}>{p.stockCsvHint}</Text>
                 <View style={styles.row} testID="stock-csv-to-order">
@@ -669,14 +671,22 @@ export function ProductListSection(props: {
                     ))}
                   </View>
                 ) : null}
-                {csvInfo ? <Text style={styles.warn}>{csvInfo}</Text> : null}
               </View>
             ) : null}
+            {(salon.role !== 'staff' || staffCanExportHistory) && (
+              <Button
+                kind="secondary"
+                label={`${t.reports.stockHistoryCsv} · ${t.reports.last30}`}
+                disabled={csvBusy}
+                onPress={() => downloadCsv('history')}
+              />
+            )}
+            {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
             {canSeeBase(salon.role) && (
               <Button kind="link" label={p.importSettings} onPress={() => setSettingsOpen(true)} />
             )}
-          </>
-        ) : null}
+          </View>
+        )}
         {products && products.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
         {!products && !error && !props.loadFailed ? (
           <Text style={styles.muted}>{t.loading}</Text>
@@ -696,13 +706,13 @@ export function ProductListSection(props: {
         ) : null}
         {products && products.length > 0 ? (
           <View style={styles.row}>
-            {(['all', 'active', 'low'] as const).map((value) => (
+            {(['all', 'active'] as const).map((value) => (
               <Button
                 key={value}
                 kind="secondary"
                 compact
                 selected={filter === value}
-                label={value === 'low' ? p.lowBadge : t.navigation[value]}
+                label={t.navigation[value]}
                 onPress={() => setFilter(value)}
               />
             ))}
@@ -710,7 +720,7 @@ export function ProductListSection(props: {
         ) : null}
         {products && products.length > 0 && shown.length === 0 ? (
           <Text style={styles.muted} role="status" testID="products-search-none">
-            {p.searchNone}
+            {filter === 'low' && !toOrder.length ? p.nothingToOrder : p.searchNone}
           </Text>
         ) : null}
       </View>
@@ -726,7 +736,7 @@ export function ProductListSection(props: {
       data={shown}
       keyExtractor={productKey}
       renderItem={({ item: x }) =>
-        !warehouse && editId === x.id ? (
+        editId === x.id ? (
           <Card>
             <FormField
               error={nameMissing && !draft.name.trim() ? p.nameRequired : undefined}
@@ -787,7 +797,7 @@ export function ProductListSection(props: {
               placeholder={p.stockIn}
               placeholderTextColor={colors.placeholder}
               keyboardType="number-pad"
-              value={draft.stock}
+              value={draft.stock ?? String(x.stockQuantity ?? '')}
               onChangeText={(stock) => setDraft({ ...draft, stock })}
               style={[styles.input, { marginTop: 8 }]}
             />
@@ -823,7 +833,7 @@ export function ProductListSection(props: {
                       name: draft.name.trim(),
                       priceGrosze: draftPrice ?? x.priceGrosze,
                       purchasePriceGrosze: draftCost ?? null,
-                      stockQuantity: draftStock ?? null,
+                      ...(draft.stock === null ? {} : { stockQuantity: draftStock ?? null }),
                       lowStockAt: draftLow ?? null,
                       supplier: draft.supplier.trim() || null,
                       barcode: draftBarcode ?? null,
@@ -836,7 +846,6 @@ export function ProductListSection(props: {
           </Card>
         ) : (
           <ProductRow
-            warehouse={warehouse}
             product={x}
             t={t}
             api={api}
@@ -869,7 +878,7 @@ export function ProductListSection(props: {
                     {x.lowStock ? ` · ${p.lowBadge}` : ''}
                   </Text>
                 ) : null}
-                {!warehouse && x.lowStockAt !== null && (
+                {x.lowStockAt !== null && (
                   <Text style={styles.muted}>
                     {p.lowBadge}: {x.lowStockAt}
                   </Text>
@@ -879,7 +888,7 @@ export function ProductListSection(props: {
                     {pace(x)}
                   </Text>
                 ) : null}
-                {warehouse && deliveryId === x.id ? (
+                {deliveryId === x.id ? (
                   <View style={{ gap: 6, marginTop: 6 }}>
                     <TextInput
                       accessibilityLabel={fill(p.restockFor, { name: x.name })}
@@ -913,7 +922,7 @@ export function ProductListSection(props: {
                       />
                     </View>
                   </View>
-                ) : warehouse && writeOffId === x.id ? (
+                ) : writeOffId === x.id ? (
                   // Task 445: "Odpis" — used in the salon, damaged or lost.
                   <View style={{ gap: 6, marginTop: 6 }}>
                     <TextInput
@@ -958,7 +967,7 @@ export function ProductListSection(props: {
                       />
                     </View>
                   </View>
-                ) : !warehouse && askRemove === x.id ? (
+                ) : askRemove === x.id ? (
                   <View style={{ gap: 6, marginTop: 6 }}>
                     <Text style={styles.text}>{fill(p.removeAsk, { name: x.name })}</Text>
                     <View style={styles.row}>
@@ -980,102 +989,88 @@ export function ProductListSection(props: {
                   </View>
                 ) : (
                   <View style={styles.row}>
-                    {warehouse ? (
-                      <>
-                        <Button
-                          kind="secondary"
-                          label={p.history}
-                          a11yLabel={fill(p.historyFor, { name: x.name })}
-                          onPress={() => void toggleHistory(x.id)}
-                        />
-                        <Button
-                          kind="secondary"
-                          label={p.restock}
-                          a11yLabel={fill(p.restockFor, { name: x.name })}
-                          disabled={busy}
-                          onPress={() => {
-                            setDelivery('');
-                            setAskRemove(null);
-                            setWriteOffId(null);
-                            setDeliveryId(x.id);
-                          }}
-                        />
-                        {x.stockQuantity !== null && x.stockQuantity > 0 ? (
-                          <Button
-                            kind="secondary"
-                            label={p.writeOff}
-                            a11yLabel={fill(p.writeOffFor, { name: x.name })}
-                            disabled={busy}
-                            onPress={() => {
-                              setWriteOff({ quantity: '', note: '' });
-                              setAskRemove(null);
-                              setDeliveryId(null);
-                              setWriteOffId(x.id);
-                            }}
-                          />
-                        ) : null}
-                        <Button
-                          kind="link"
-                          label={p.editInProducts}
-                          onPress={() => openSection('products', x)}
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <Button
-                          kind="secondary"
-                          label={p.change}
-                          a11yLabel={fill(p.changeFor, { name: x.name })}
-                          onPress={() => {
-                            setDraft({
-                              name: x.name,
-                              price: amountInput(x.priceGrosze) || '0',
-                              cost:
-                                x.purchasePriceGrosze === null
-                                  ? ''
-                                  : amountInput(x.purchasePriceGrosze) || '0',
-                              stock: x.stockQuantity === null ? '' : String(x.stockQuantity),
-                              low: x.lowStockAt === null ? '' : String(x.lowStockAt),
-                              supplier: x.supplier ?? '',
-                              barcode: x.barcode ?? '',
-                            });
-                            setEditId(x.id);
-                          }}
-                        />
-                        <Button
-                          kind="secondary"
-                          label={x.active ? p.stopSelling : p.startSelling}
-                          disabled={busy}
-                          onPress={() =>
-                            void run(() =>
-                              api.updateProduct(salon.orgId, salon.locationId, x.id, {
-                                active: !x.active,
-                              }),
-                            )
-                          }
-                        />
-                        <Button
-                          kind="link"
-                          label={p.remove}
-                          a11yLabel={fill(p.removeFor, { name: x.name })}
-                          onPress={() => setAskRemove(x.id)}
-                        />
-                      </>
-                    )}
+                    <Button
+                      kind="secondary"
+                      label={p.history}
+                      a11yLabel={fill(p.historyFor, { name: x.name })}
+                      onPress={() => void toggleHistory(x.id)}
+                    />
+                    <Button
+                      kind="secondary"
+                      label={p.restock}
+                      a11yLabel={fill(p.restockFor, { name: x.name })}
+                      disabled={busy}
+                      onPress={() => {
+                        setDelivery('');
+                        setAskRemove(null);
+                        setWriteOffId(null);
+                        setDeliveryId(x.id);
+                      }}
+                    />
+                    {x.stockQuantity !== null && x.stockQuantity > 0 ? (
+                      <Button
+                        kind="secondary"
+                        label={p.writeOff}
+                        a11yLabel={fill(p.writeOffFor, { name: x.name })}
+                        disabled={busy}
+                        onPress={() => {
+                          setWriteOff({ quantity: '', note: '' });
+                          setAskRemove(null);
+                          setDeliveryId(null);
+                          setWriteOffId(x.id);
+                        }}
+                      />
+                    ) : null}
+                    <Button
+                      kind="secondary"
+                      label={p.change}
+                      a11yLabel={fill(p.changeFor, { name: x.name })}
+                      onPress={() => {
+                        setDraft({
+                          name: x.name,
+                          price: amountInput(x.priceGrosze) || '0',
+                          cost:
+                            x.purchasePriceGrosze === null
+                              ? ''
+                              : amountInput(x.purchasePriceGrosze) || '0',
+                          stock: null,
+                          low: x.lowStockAt === null ? '' : String(x.lowStockAt),
+                          supplier: x.supplier ?? '',
+                          barcode: x.barcode ?? '',
+                        });
+                        setEditId(x.id);
+                      }}
+                    />
+                    <Button
+                      kind="secondary"
+                      label={x.active ? p.stopSelling : p.startSelling}
+                      disabled={busy}
+                      onPress={() =>
+                        void run(() =>
+                          api.updateProduct(salon.orgId, salon.locationId, x.id, {
+                            active: !x.active,
+                          }),
+                        )
+                      }
+                    />
+                    <Button
+                      kind="link"
+                      label={p.remove}
+                      a11yLabel={fill(p.removeFor, { name: x.name })}
+                      onPress={() => setAskRemove(x.id)}
+                    />
                   </View>
                 )}
-                {!warehouse && (
-                  <Disclosure label={t.navigation.more}>
-                    {[p.listHint, p.costHint, p.supplierHint, p.barcodeHint, t.shop.pickupOnly].map(
-                      (hint) => (
-                        <Text key={hint} style={styles.muted}>
-                          {hint}
-                        </Text>
-                      ),
-                    )}
-                  </Disclosure>
-                )}
-                {!warehouse && x.active && (
+                <Disclosure label={t.navigation.more}>
+                  {[p.listHint, p.costHint, p.supplierHint, p.barcodeHint, t.shop.pickupOnly].map(
+                    (hint) => (
+                      <Text key={hint} style={styles.muted}>
+                        {hint}
+                      </Text>
+                    ),
+                  )}
+                </Disclosure>
+                {x.active && (
                   <ProductVisibility
                     product={x}
                     api={api}
@@ -1085,7 +1080,7 @@ export function ProductListSection(props: {
                     onReload={onReload}
                   />
                 )}
-                {warehouse && history?.id === x.id ? (
+                {history?.id === x.id ? (
                   <View style={{ gap: 4, marginTop: 8 }} testID="stock-history">
                     <Text style={styles.text}>{fill(p.historyFor, { name: x.name })}</Text>
                     {history.rows.length === 0 ? (
@@ -1117,7 +1112,6 @@ export function ProductListSection(props: {
 const productKey = (product: Product) => product.id;
 
 const ProductRow = memo(function ProductRow({
-  warehouse,
   product,
   t,
   api,
@@ -1128,7 +1122,6 @@ const ProductRow = memo(function ProductRow({
   onToggle,
   children,
 }: {
-  warehouse: boolean;
   product: Product;
   t: Dictionary;
   api: BusinessApi;
@@ -1150,11 +1143,11 @@ const ProductRow = memo(function ProductRow({
         onPress={() => onToggle(expanded ? null : product.id)}
         style={styles.productRow}
       >
-        {!warehouse && <ProductPhoto photoId={photoId} api={api} />}
+        <ProductPhoto photoId={photoId} api={api} />
         <View style={styles.productName}>
           <Text style={styles.name}>{product.name}</Text>
           <Text style={styles.muted}>{product.active ? t.navigation.active : p.notSold}</Text>
-          {!warehouse && <Text style={styles.muted}>{productVisibilityLabel(product, p)}</Text>}
+          <Text style={styles.muted}>{productVisibilityLabel(product, p)}</Text>
         </View>
         <View style={styles.productAmounts}>
           <Text style={styles.name}>{formatPrice(product.priceGrosze, currency, locale)}</Text>

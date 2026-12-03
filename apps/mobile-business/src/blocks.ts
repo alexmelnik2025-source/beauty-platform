@@ -30,7 +30,7 @@ export function blocksOfDay(
       (b) =>
         !b.deleted && b.date <= date && todayIn(timeZone, new Date(Date.parse(b.end) - 1)) >= date,
     )
-    .sort((a, b) => a.start.localeCompare(b.start))
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
     .map((b) => ({
       id: b.id,
       start: b.date === date ? timeIn(b.start, timeZone) : '00:00',

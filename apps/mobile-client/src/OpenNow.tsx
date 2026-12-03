@@ -1,7 +1,8 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, type TextProps } from 'react-native';
 import type { DirectorySalon, Locale } from './api';
-import type { Dictionary } from './i18n';
+import { fill, type Dictionary } from './i18n';
+import { oneDecimal } from './salonReviews';
 import { openStatus, openStatusText, salonNow } from './salon';
 import { colors } from './ui';
 
@@ -81,6 +82,29 @@ export function OpenNow(props: {
       </Text>
     );
   }, [minute, timezone, hours, t.salon, locale]);
+}
+
+/** The visible stars and the spoken score share the same localized number. */
+export function SalonRating(props: {
+  salon: Pick<DirectorySalon, 'rating' | 'reviewCount'>;
+  t: Dictionary;
+  locale: Locale;
+  style: TextProps['style'];
+}) {
+  const { rating, reviewCount } = props.salon;
+  if (rating === null || !reviewCount) return null;
+  const score = oneDecimal(rating, props.locale);
+  const outOfFive = fill(props.t.review.outOf, { n: score });
+  return (
+    <Text
+      accessible
+      role="img"
+      accessibilityLabel={`${props.t.review.rating}: ${outOfFive}, ${props.t.salonReviews.title}: ${reviewCount}`}
+      style={props.style}
+    >
+      {fill(props.t.catalog.rating, { rating: score, n: String(reviewCount) })}
+    </Text>
+  );
 }
 
 const styles = StyleSheet.create({

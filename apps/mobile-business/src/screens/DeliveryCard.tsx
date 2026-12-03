@@ -4,7 +4,7 @@ import type { BusinessApi, Product, StockDelivery } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { orderQuantity, parseDelivery } from '../stock';
+import { needsReorder, orderQuantity, parseDelivery } from '../stock';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -84,7 +84,7 @@ export function DeliveryCard(props: {
   const parsed = shown.map((product) => {
     const value =
       draft.pieces[product.id] ??
-      (product.lowStock || product.stockQuantity === 0
+      (needsReorder(product)
         ? String(orderQuantity(product, props.sold30.get(product.id) ?? 0))
         : '');
     return { product, value, n: parseDelivery(value) };
@@ -104,7 +104,13 @@ export function DeliveryCard(props: {
       done: api
         .delivery(salon.orgId, salon.locationId, items)
         .then((result) => {
-          setDraft(EMPTY_DELIVERY);
+          const received = new Set(shown.map((product) => product.id));
+          setDraft((current) => {
+            const pieces = Object.fromEntries(
+              Object.entries(current.pieces).filter(([id]) => !received.has(id)),
+            );
+            return Object.keys(pieces).length ? { supplier: '', pieces } : EMPTY_DELIVERY;
+          });
           invalidateSaleStock(salon, false);
           delivery.onSaved(result);
           return '';
@@ -222,6 +228,7 @@ const DeliveryRow = memo(function DeliveryRow({
       <View style={styles.quantity}>
         <TextInput
           accessibilityLabel={fill(p.deliveryCame, { name: x.name })}
+          accessibilityHint={fieldError || undefined}
           editable={!busy}
           aria-invalid={Boolean(fieldError)}
           aria-describedby={

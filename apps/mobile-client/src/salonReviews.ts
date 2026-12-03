@@ -74,21 +74,28 @@ export function appendSalonReviews(shown: SalonReview[], page: SalonReview[]): S
     result.push(review);
     seen.add(review.id);
   }
-  const timestamp = (review: SalonReview) => {
-    const time = parseInstant(review.createdAt);
-    return Number.isNaN(time) ? -Infinity : time;
-  };
-  return result.sort((a, b) => timestamp(b) - timestamp(a));
+  // Parsing also validates the calendar day. Do it once per item, outside the comparator.
+  return result
+    .map((review) => {
+      const time = parseInstant(review.createdAt);
+      return { review, time: Number.isNaN(time) ? -Infinity : time };
+    })
+    .sort((a, b) => b.time - a.time)
+    .map(({ review }) => review);
 }
 
 export function applyReviewPage(
   shown: SalonReview[],
   page: Pick<PublicReviews, 'items' | 'nextBefore'>,
   before?: string,
+  previousCursors: readonly string[] = [],
 ) {
+  const next = page.nextBefore;
+  const repeated =
+    before !== undefined && next !== null && (next === before || previousCursors.includes(next));
   return {
     items: appendSalonReviews(before ? shown : [], page.items),
-    next: page.nextBefore === before ? null : page.nextBefore,
+    next: repeated ? null : next,
   };
 }
 

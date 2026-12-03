@@ -32,6 +32,19 @@ export function appendReviews(shown: Review[], page: Review[]): Review[] {
   });
 }
 
+export function withReviewReply(page: SalonReviews, saved: Review, unansweredOnly: boolean) {
+  const previous = page.items.find((item) => item.id === saved.id);
+  if (!previous) return;
+  return {
+    ...page,
+    unanswered: Math.max(0, page.unanswered + Number(!saved.reply) - Number(!previous.reply)),
+    items:
+      unansweredOnly && saved.reply
+        ? page.items.filter((item) => item.id !== saved.id)
+        : page.items.map((item) => (item.id === saved.id ? saved : item)),
+  };
+}
+
 /** "★★★★☆" for 4 of 5. */
 export function stars(rating: number): string {
   const full = Number.isNaN(rating) ? 0 : Math.max(0, Math.min(5, Math.round(rating)));

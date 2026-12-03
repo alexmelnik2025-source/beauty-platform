@@ -3,12 +3,15 @@ import { useFormDraft } from '../formDrafts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale, TimeOffList, WorkingHours } from '../api';
-import { addDays, dayTitle, daysOff, timeOffText, weekRows } from '../day';
+import { addDays, dayTitle, timeOffText, weekRows } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
   hasLocalEndpoints,
-  scheduledBreak,
+  hoursInput,
+  matchesTimeOff,
+  timeOffRange,
+  type TimeOffDraft,
   specialBody,
   specialInput,
   weeklyBody,
@@ -55,12 +58,10 @@ export function ScheduleScreen(props: {
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   /** Time off being added; task 338: `part` = the hours of one day ("12:00–15:00"), null = whole days. */
-  const [form, setForm, resetForm] = useFormDraft<{
-    from: string;
-    to: string;
-    note: string;
-    part: string | null;
-  } | null>(`schedule.${staffId}.form`, null);
+  const [form, setForm, resetForm] = useFormDraft<TimeOffDraft | null>(
+    `schedule.${staffId}.form`,
+    null,
+  );
   const [offProblem, setOffProblem] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
   const [weekEdits, setWeekEdits, resetWeek] = useFormDraft<Record<number, string> | null>(
@@ -129,39 +130,27 @@ export function ScheduleScreen(props: {
 
   async function save() {
     if (!form || !hours) return;
-    let range;
-    if (form.part !== null) {
-      const result = scheduledBreak(hours, form.from, form.part);
-      if (!result.ok) {
-        setOffProblem(
-          result.problem === 'outside' ? t.newVisit.problem.outsideHours : s.badOffHours,
-        );
-        return;
-      }
-      range = result.range;
-    } else {
-      range = daysOff(form.from, form.to);
-      if (!range) return setOffProblem(s.badRange);
+    const result = timeOffRange(hours, form);
+    if (!result.ok) {
+      const messages = {
+        outside: t.newVisit.problem.outsideHours,
+        invalid: s.badOffHours,
+        badRange: s.badRange,
+      };
+      return setOffProblem(messages[result.problem]);
     }
     setOffProblem('');
     const note = form.note.trim();
+    const body = { ...result.range, ...(note ? { note } : {}) };
     await run(
       async () => {
         // A previous POST may have succeeded even if its response never reached the phone.
         const existing = await api.timeOff(salon.orgId, salon.locationId, staffId);
-        if (
-          existing.some(
-            (off) =>
-              off.start === range.start && off.end === range.end && (off.note ?? '') === note,
-          )
-        ) {
+        if (existing.some((off) => matchesTimeOff(off, body))) {
           setOffs(existing);
           return;
         }
-        const added = await api.addTimeOff(salon.orgId, salon.locationId, staffId, {
-          ...range,
-          ...(note ? { note } : {}),
-        });
+        const added = await api.addTimeOff(salon.orgId, salon.locationId, staffId, body);
         setOffs([...existing, added].sort((a, b) => a.start.localeCompare(b.start)));
       },
       s.added,
@@ -328,9 +317,7 @@ export function ScheduleScreen(props: {
                   <View style={styles.dayRow}>
                     <Text style={styles.dayName}>{dayTitle(o.date, props.locale)}</Text>
                     <Text style={o.intervals.length ? styles.value : styles.muted}>
-                      {o.intervals.length
-                        ? o.intervals.map((i) => `${i.start}–${i.end}`).join(', ')
-                        : s.dayOff}
+                      {o.intervals.length ? hoursInput(o.intervals) : s.dayOff}
                     </Text>
                   </View>
                   {/* Task 335: the date gets the usual weekly hours back. */}

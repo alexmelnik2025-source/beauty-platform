@@ -84,7 +84,6 @@ test('business app saves counted stock and shows the differences', async ({ brow
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
 
     await phone.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await phone.getByRole('button', { name: 'Magazyn ▸', exact: true }).click();
     const openStocktake = phone.getByRole('button', { name: 'Inwentaryzacja', exact: true });
     await openStocktake.click();
     const stocktake = phone.getByTestId('stocktake');

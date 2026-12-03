@@ -78,8 +78,9 @@ export function PermissionsScreen(props: Props) {
 function SalonPermissions(props: Props) {
   const { api, t, salon, onBack } = props;
   const r = t.rights;
-  const isOwner = salon.role === 'owner';
-  const [catalog, setCatalog] = useState<PermissionCatalog['permissions'] | null>(null);
+  const [access, setAccess] = useState<PermissionCatalog | null>(null);
+  const catalog = access?.permissions;
+  const isOwner = salon.role === 'owner' && access?.me.role === 'owner';
   const [{ categories, people }, setDirectory] = useState<Directory>({
     categories: [],
     people: [],
@@ -157,7 +158,7 @@ function SalonPermissions(props: Props) {
           }),
         ]);
         if (signal.aborted) return false;
-        if (perms) setCatalog(perms.permissions);
+        if (perms) setAccess(perms);
         setDirectory(directory);
         setLoadFailure(null);
         return true;
@@ -522,7 +523,7 @@ function SalonPermissions(props: Props) {
       </View>
       <Heading>{r.title}</Heading>
       <Text style={styles.muted}>{r.hint}</Text>
-      {!isOwner ? <Text style={styles.small}>{r.ownerOnly}</Text> : null}
+      {access && !isOwner ? <Text style={styles.small}>{r.ownerOnly}</Text> : null}
       {info ? (
         <Text role="status" style={styles.info}>
           {info}

@@ -188,8 +188,9 @@ describe('failed emails: monitoring and manual retry', () => {
 
   it('a due email waiting too long counts as stuck', async () => {
     await book(10);
+    // Start on a whole second so millisecond rounding cannot shorten the measured age.
     await ctx.prisma
-      .$executeRaw`UPDATE notification_outbox SET next_attempt_at = now() - interval '20 minutes'`;
+      .$executeRaw`UPDATE notification_outbox SET next_attempt_at = date_trunc('second', now()) - interval '20 minutes'`;
     const stats = await outbox.stats();
     expect(stats.problems).toEqual(['stuck']);
     expect(stats.oldestDueSeconds).toBeGreaterThanOrEqual(20 * 60);

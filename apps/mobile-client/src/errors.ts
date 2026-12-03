@@ -67,7 +67,8 @@ export function formFailure(
 
 export function isNetworkError(error: unknown): boolean {
   return (
-    error instanceof TypeError ||
+    (error instanceof Error && error.name === 'TimeoutError') ||
+    (error instanceof TypeError && error.name !== 'AbortError') ||
     (error instanceof ApiError && [408, 502, 503, 504].includes(error.status))
   );
 }

@@ -23,6 +23,26 @@ export function toggleLanguage(list: SpokenLanguage[], code: SpokenLanguage): Sp
   return SPOKEN.map((l) => l.code).filter((c) => next.includes(c));
 }
 
+/** Only edited checkboxes override a fresh profile when the specialist returns. */
+export type LanguageEdits = Partial<Record<SpokenLanguage, boolean>>;
+
+export function selectedLanguages(saved: SpokenLanguage[], edits: LanguageEdits): SpokenLanguage[] {
+  return SPOKEN.map(({ code }) => code).filter((code) => edits[code] ?? saved.includes(code));
+}
+
+export function toggleLanguageEdit(
+  saved: SpokenLanguage[],
+  edits: LanguageEdits,
+  code: SpokenLanguage,
+): LanguageEdits {
+  const savedValue = saved.includes(code);
+  const nextValue = !(edits[code] ?? savedValue);
+  const next = { ...edits };
+  if (nextValue === savedValue) delete next[code];
+  else next[code] = nextValue;
+  return next;
+}
+
 /** Selections of checkboxes represent distinct values, regardless of order. */
 export function sameSelection(a: readonly string[], b: readonly string[]): boolean {
   const left = new Set(a);

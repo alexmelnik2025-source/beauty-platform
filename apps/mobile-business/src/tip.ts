@@ -13,10 +13,12 @@ export function tipInput(hundredths: number): string {
 
 /** Hundredths (an empty field = 0, no tip); null when it is not an amount the server takes. */
 export function parseTip(text: string): number | null {
-  const compact = text.replace(/\s/g, '').replace(',', '.');
-  if (compact === '') return 0;
-  if (!/^\d{1,6}(\.\d{1,2})?$/.test(compact)) return null;
-  const [whole, fraction = ''] = compact.split('.');
-  const value = Number(whole + fraction.padEnd(2, '0'));
+  const typed = text.trim();
+  if (typed === '') return 0;
+  // Accept a pasted thousands group (including nonbreaking spaces), but never join stray digits.
+  const parts = /^(\d{1,6}|\d{1,3}[ \u00a0\u202f]\d{3})(?:[.,](\d{1,2}))?$/.exec(typed);
+  if (!parts) return null;
+  const whole = parts[1]!.replace(/\s/, '');
+  const value = Number(whole) * 100 + Number((parts[2] ?? '').padEnd(2, '0'));
   return value <= 10_000_000 ? value : null;
 }

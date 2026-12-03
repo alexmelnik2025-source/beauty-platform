@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, VisitReservations } from '../api';
+import { ApiError, type BusinessApi, type Locale, type VisitReservations } from '../api';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -123,7 +123,9 @@ export function ToHandSection(props: {
       reservationCache.clear(salon);
       invalidateSaleStock(salon, action === 'hand-over');
       if (signal.aborted) return;
-      setError({ id: reservationId, action, message: errorText(e, t) });
+      const message =
+        e instanceof ApiError && e.code === 'OUT_OF_STOCK' ? p.outOfStock : errorText(e, t);
+      setError({ id: reservationId, action, message });
       // The mutation may have reached the server. Keep the row available if the refresh also fails.
       await load().then(
         (next) => {

@@ -2,6 +2,7 @@ import { memo, useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Product, Stocktake } from '../api';
 import { errorText } from '../errors';
+import { invalidateSaleStock } from './ProductSalesSection';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { stocktakeCount } from '../stock';
@@ -16,6 +17,7 @@ const StocktakeRow = memo(function StocktakeRow({
   draft,
   busy,
   count,
+  saveError,
   p,
   onChange,
 }: {
@@ -23,13 +25,14 @@ const StocktakeRow = memo(function StocktakeRow({
   draft: string | undefined;
   busy: boolean;
   count: number | null | undefined;
+  saveError: string | undefined;
   p: Dictionary['products'];
   onChange: (id: string, value: string) => void;
 }) {
   const { id, name, stockQuantity } = product;
   const diff = typeof count === 'number' && stockQuantity !== null ? count - stockQuantity : 0;
   const invalid = count === undefined;
-  const rangeError = invalid ? `! ${fill(p.orderPieces, { n: '0–100 000' })}` : undefined;
+  const fieldError = invalid ? fill(p.orderPieces, { n: '0–100 000' }) : saveError;
   const errorId = `stocktake-error-${id}`;
   return (
     <View style={styles.product} testID="stocktake-row">
@@ -48,25 +51,25 @@ const StocktakeRow = memo(function StocktakeRow({
         <View style={styles.field}>
           <TextInput
             accessibilityLabel={fill(p.stocktakeCount, { name })}
-            accessibilityHint={rangeError}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? errorId : undefined}
+            accessibilityHint={fieldError}
+            aria-invalid={Boolean(fieldError)}
+            aria-describedby={fieldError ? errorId : undefined}
             placeholder="—"
             placeholderTextColor={colors.placeholder}
             keyboardType="number-pad"
             editable={!busy}
             value={draft ?? String(stockQuantity ?? '')}
             onChangeText={(value) => onChange(id, value)}
-            style={[styles.input, invalid && styles.invalidInput]}
+            style={[styles.input, Boolean(fieldError) && styles.invalidInput]}
           />
-          {rangeError ? (
+          {fieldError ? (
             <Text
               role="alert"
               accessibilityLiveRegion="polite"
               nativeID={errorId}
               style={styles.warn}
             >
-              {rangeError}
+              ! {fieldError}
             </Text>
           ) : null}
         </View>
@@ -91,11 +94,12 @@ export function StocktakeCard(props: {
   const lifetime = useScreenLifetime(salon);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; productId?: string } | null>(null);
 
   const changeCount = useCallback(
     (id: string, value: string) => {
       setDrafts((previous) => ({ ...previous, [id]: value }));
+      setError(null);
     },
     [setDrafts],
   );
@@ -116,6 +120,7 @@ export function StocktakeCard(props: {
         draft={draft}
         busy={busy}
         count={count}
+        saveError={error?.productId === product.id ? error.message : undefined}
         p={p}
         onChange={changeCount}
       />
@@ -128,16 +133,21 @@ export function StocktakeCard(props: {
     const signal = lifetime.current!.signal;
     saving.current = true;
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       const result = await api.stocktake(salon.orgId, salon.locationId, changes);
+      invalidateSaleStock(salon, false);
       // A reopened card may already contain edits made while this request was in flight.
       setDrafts((current) =>
         Object.fromEntries(Object.entries(current).filter(([id, value]) => drafts[id] !== value)),
       );
       if (!signal.aborted) props.onSaved(result);
     } catch (e) {
-      if (!signal.aborted) setError(errorText(e, t));
+      if (!signal.aborted)
+        setError({
+          message: errorText(e, t),
+          productId: changes.length === 1 ? changes[0]?.productId : undefined,
+        });
     } finally {
       saving.current = false;
       if (!signal.aborted) setBusy(false);
@@ -152,7 +162,7 @@ export function StocktakeCard(props: {
         </Text>
         {rows.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
         {rows}
-        {error ? <ErrorText>{error}</ErrorText> : null}
+        {error && !error.productId ? <ErrorText>{error.message}</ErrorText> : null}
         <View style={{ marginTop: 8, gap: 8 }}>
           <Button
             label={p.stocktakeSave}
@@ -167,7 +177,7 @@ export function StocktakeCard(props: {
               disabled={busy}
               onPress={() => {
                 setDrafts(EMPTY_COUNTS);
-                setError('');
+                setError(null);
               }}
             />
           ) : null}

@@ -1,5 +1,5 @@
 import { FormField } from '../formFields';
-import { useFormDraft } from '../formDrafts';
+import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -27,7 +27,13 @@ import {
 import { formatPrice } from '../day';
 import { starsText } from '../reports';
 import { errorText } from '../errors';
-import { contactsChange, contactsForm, existingClient, type ContactsForm } from '../clientContacts';
+import {
+  contactFieldProblem,
+  contactsChange,
+  contactsForm,
+  existingClient,
+  type ContactsForm,
+} from '../clientContacts';
 import type { ClientProblem } from '../newVisit';
 import { dialForTimeZone } from '../phone';
 import { fill, type Dictionary } from '../i18n';
@@ -81,6 +87,8 @@ export function ClientScreen(props: {
   const [busy, setBusy] = useState(false);
   /** Task 333: the name, phone, email and language being changed, and what to fix. */
   const [contacts, setContacts] = useFormDraft<ContactsForm | null>(`client.${id}.contacts`, null);
+  const clearClientDrafts = useClearFormDraft(`client.${id}.`);
+  const [contactsError, setContactsError] = useState('');
   const [contactsProblem, setContactsProblem] = useState<ClientProblem | null>(null);
   const [duplicate, setDuplicate] = useState<ReturnType<typeof existingClient>>(null);
   const [account, setAccount] = useState<LoyaltyAccount | null>(null);
@@ -217,6 +225,7 @@ export function ClientScreen(props: {
 
   async function saveContacts() {
     if (!client || !contacts || busy || savingContacts.current) return;
+    setContactsError('');
     const checked = contactsChange(client, contacts, dialForTimeZone(props.timeZone));
     if (!checked.ok) return setContactsProblem(checked.problem);
     setContactsProblem(null);
@@ -238,14 +247,17 @@ export function ClientScreen(props: {
       setInfo(t.clientCard.saved);
     } catch (e) {
       const conflict = existingClient(e);
+      const problem = contactFieldProblem(e);
       if (conflict) {
         setDuplicate(conflict);
+      } else if (problem) {
+        setContactsProblem(problem);
       } else if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         setError(c.conflict);
         setContacts(null);
         await load();
       } else {
-        setError(errorText(e, t));
+        setContactsError(errorText(e, t));
       }
     } finally {
       savingContacts.current = false;
@@ -279,14 +291,11 @@ export function ClientScreen(props: {
     try {
       const result = await api.anonymizeCustomer(salon.orgId, client.id, client.version);
       setErasing(false);
-      setEditing(false);
-      setContacts(null);
-      setBirthdayEdit(null);
+      clearClientDrafts();
+      setClient(null);
+      setError('');
+      setInfo(fill(t.clientPrivacy.erased, { n: String(result.visitsKept) }));
       await load();
-      setPrivacyNote({
-        text: fill(t.clientPrivacy.erased, { n: String(result.visitsKept) }),
-        bad: false,
-      });
     } catch (e) {
       setErasing(false);
       setPrivacyNote({ text: eraseErrorText(e, t) ?? errorText(e, t), bad: true });
@@ -335,6 +344,11 @@ export function ClientScreen(props: {
     return (
       <View style={styles.screen}>
         <View style={styles.row}>{back}</View>
+        {info ? (
+          <Text accessibilityLiveRegion="polite" style={styles.info}>
+            {info}
+          </Text>
+        ) : null}
         {error ? (
           <>
             <ErrorText>{error}</ErrorText>
@@ -477,7 +491,18 @@ export function ClientScreen(props: {
       </View>
 
       {error && error !== c.birthdayInvalid ? <ErrorText>{error}</ErrorText> : null}
-      {info ? <Text style={styles.info}>{info}</Text> : null}
+      {info ? (
+        <Text accessibilityLiveRegion="polite" style={styles.info}>
+          {info}
+        </Text>
+      ) : null}
+      {salon.role === 'owner' && client.anonymizedAt ? (
+        <Text style={styles.muted}>
+          {fill(t.clientPrivacy.anonymized, {
+            date: dateIn(client.anonymizedAt, props.timeZone, props.locale),
+          })}
+        </Text>
+      ) : null}
 
       <Card>
         <Text style={styles.label}>{c.contacts}</Text>
@@ -568,11 +593,11 @@ export function ClientScreen(props: {
             </View>
           )
         ) : null}
-        {!client.phone && !client.email ? (
+        {client.phone === null && !client.email && salon.role === 'staff' ? (
           <Text style={styles.muted}>{c.contactsHidden}</Text>
         ) : null}
         {/* Task 333: owners and managers change the name, phone, email and language. */}
-        {salon.role !== 'staff' && client.phone !== null && !client.anonymizedAt ? (
+        {salon.role !== 'staff' && !client.anonymizedAt ? (
           contacts ? (
             <View style={styles.form}>
               <ClientContactsFields
@@ -590,6 +615,7 @@ export function ClientScreen(props: {
                 problem={contactsProblem}
                 timeZone={props.timeZone}
               />
+              {contactsError ? <ErrorText>{contactsError}</ErrorText> : null}
               <View style={styles.row}>
                 <Button label={t.clientCard.saveEdit} busy={busy} onPress={() => saveContacts()} />
                 <Button
@@ -611,6 +637,7 @@ export function ClientScreen(props: {
                 onPress={() => {
                   setInfo('');
                   setDuplicate(null);
+                  setContactsError('');
                   setContacts(contactsForm(client));
                 }}
               />
@@ -674,7 +701,7 @@ export function ClientScreen(props: {
         ) : (
           <>
             <Text style={client.note ? styles.value : styles.muted}>{client.note ?? c.noNote}</Text>
-            {mayEdit ? (
+            {mayEdit && !client.anonymizedAt ? (
               <View style={styles.row}>
                 <Button label={c.edit} onPress={() => startEditing(client)} />
               </View>
@@ -683,7 +710,7 @@ export function ClientScreen(props: {
         )}
       </Card>
 
-      {account || guard || salon.role === 'owner' ? (
+      {account || guard || (salon.role === 'owner' && !client.anonymizedAt) ? (
         <Disclosure label={t.navigation.more}>
           {account ? (
             <ClientBonusSection
@@ -817,57 +844,43 @@ export function ClientScreen(props: {
           ) : null}
 
           {/* Task 334: the client's GDPR requests — the salon owner only (the server checks too). */}
-          {salon.role === 'owner' ? (
+          {salon.role === 'owner' && !client.anonymizedAt ? (
             <Card>
               <Text style={styles.label}>{t.clientPrivacy.title}</Text>
-              {client.anonymizedAt ? (
-                <Text style={styles.muted}>
-                  {fill(t.clientPrivacy.anonymized, {
-                    date: dateIn(client.anonymizedAt, props.timeZone, props.locale),
-                  })}
-                </Text>
-              ) : (
-                <>
-                  <Text style={styles.small}>{t.clientPrivacy.hint}</Text>
+              <Text style={styles.small}>{t.clientPrivacy.hint}</Text>
+              <View style={styles.row}>
+                <Button
+                  kind="secondary"
+                  label={t.clientPrivacy.download}
+                  disabled={busy}
+                  onPress={() => downloadData()}
+                />
+              </View>
+              {erasing ? (
+                <View style={styles.form}>
+                  <Text style={styles.value}>{t.clientPrivacy.confirm}</Text>
                   <View style={styles.row}>
+                    <Button label={t.clientPrivacy.yes} busy={busy} onPress={() => eraseData()} />
                     <Button
                       kind="secondary"
-                      label={t.clientPrivacy.download}
+                      label={t.clientPrivacy.no}
                       disabled={busy}
-                      onPress={() => downloadData()}
+                      onPress={() => setErasing(false)}
                     />
                   </View>
-                  {erasing ? (
-                    <View style={styles.form}>
-                      <Text style={styles.value}>{t.clientPrivacy.confirm}</Text>
-                      <View style={styles.row}>
-                        <Button
-                          label={t.clientPrivacy.yes}
-                          busy={busy}
-                          onPress={() => eraseData()}
-                        />
-                        <Button
-                          kind="secondary"
-                          label={t.clientPrivacy.no}
-                          disabled={busy}
-                          onPress={() => setErasing(false)}
-                        />
-                      </View>
-                    </View>
-                  ) : (
-                    <View style={styles.row}>
-                      <Button
-                        kind="link"
-                        label={t.clientPrivacy.erase}
-                        disabled={busy}
-                        onPress={() => {
-                          setPrivacyNote(null);
-                          setErasing(true);
-                        }}
-                      />
-                    </View>
-                  )}
-                </>
+                </View>
+              ) : (
+                <View style={styles.row}>
+                  <Button
+                    kind="link"
+                    label={t.clientPrivacy.erase}
+                    disabled={busy}
+                    onPress={() => {
+                      setPrivacyNote(null);
+                      setErasing(true);
+                    }}
+                  />
+                </View>
               )}
               {privacyNote ? (
                 privacyNote.bad ? (
