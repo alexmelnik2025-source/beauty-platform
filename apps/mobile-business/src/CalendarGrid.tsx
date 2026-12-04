@@ -101,16 +101,20 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
     () => gridItems(calendar, date, person.id, t.blocks.title, t.touch.absence),
     [calendar, date, person.id, t],
   );
-  const shifts = (person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
-    start: minutes(i.start),
-    end: minutes(i.end),
-  }));
   const timezone = calendar.location.timezone;
   const skipped = useMemo(() => skippedMinutes(date, timezone), [date, timezone]);
-  const gaps = freeRanges(shifts, skipped ? [...items, skipped] : items, step);
-  const extents = [...shifts, ...items];
-  const begin = Math.floor(Math.min(...extents.map((s) => s.start)) / 60) * 60;
-  const finish = Math.ceil(Math.max(...extents.map((s) => s.end)) / 60) * 60;
+  const { gaps, begin, finish } = useMemo(() => {
+    const shifts = (person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
+      start: minutes(i.start),
+      end: minutes(i.end),
+    }));
+    const extents = [...shifts, ...items];
+    return {
+      gaps: freeRanges(shifts, skipped ? [...items, skipped] : items, step),
+      begin: Math.floor(Math.min(...extents.map((s) => s.start)) / 60) * 60,
+      finish: Math.ceil(Math.max(...extents.map((s) => s.end)) / 60) * 60,
+    };
+  }, [person.days, date, items, skipped, step]);
   const [preview, setPreview] = useState<(Span & { menuAt?: number; id?: string }) | null>(null);
   const track = useRef<ComponentRef<typeof View>>(null);
   const [menuHeight, setMenuHeight] = useState(0);
@@ -224,6 +228,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
     writing.current = true;
     setPending(true);
     setPreview({ ...next, id: item.id });
+    let saved = false;
     try {
       if (item.block)
         await updateCalendarBlock(
@@ -241,6 +246,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
           item.visit.version,
           range.start,
         );
+      saved = true;
       await props.refresh();
     } catch (e) {
       const problem = createProblem(e);
@@ -251,14 +257,14 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
             ? errorText(e, t)
             : t.newVisit.problem[problem],
       );
-      await props.refresh().catch(() => undefined);
+      if (!saved) await props.refresh().catch(() => undefined);
     } finally {
       setPreview(null);
       writing.current = false;
       setPending(false);
     }
   }
-  if (!extents.length) return <Text>{t.day.nobodyWorks}</Text>;
+  if (finish < begin) return <Text>{t.day.nobodyWorks}</Text>;
   return (
     <View
       ref={track}

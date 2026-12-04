@@ -172,6 +172,7 @@ export function gridItems(
 /** Gaps are exclusive at the end. Merge overlapping busy ranges before offering a start. */
 export function freeRanges(shifts: Span[], items: Span[], step: number): Span[] {
   const gaps: Span[] = [];
+  const sorted = [...items].sort((a, b) => a.start - b.start);
   for (const shift of shifts) {
     let cursor = shift.start;
     const gap = (end: number) => {
@@ -179,7 +180,7 @@ export function freeRanges(shifts: Span[], items: Span[], step: number): Span[] 
         until = Math.floor(end / step) * step;
       if (until > start) gaps.push({ start, end: until });
     };
-    for (const item of [...items].sort((a, b) => a.start - b.start)) {
+    for (const item of sorted) {
       if (!overlaps(shift, item)) continue;
       gap(item.start);
       cursor = Math.max(cursor, item.end);
