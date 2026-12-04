@@ -36,6 +36,8 @@ export function ScheduleScreen(props: {
   staffId: string;
   /** Task 95: someone else's schedule, opened from "Grafik zespołu" (owner or manager). */
   staffName?: string;
+  /** Opened through the permission-checked team management menu. */
+  manageTeam?: boolean;
   /** Task 326: the specialist's name was changed in their profile. */
   onRenamed?: (name: string) => void;
   /** Task 372: the specialist's profile or photo was saved. */
@@ -47,7 +49,7 @@ export function ScheduleScreen(props: {
 }) {
   const { api, t, salon, staffId, onBack } = props;
   const s = t.schedule;
-  const canEdit = salon.role !== 'staff';
+  const canEdit = salon.role !== 'staff' || props.manageTeam === true;
   const [hours, setHours] = useState<WorkingHours | null>(null);
   const [offs, setOffs] = useState<TimeOffList>([]);
   const [loadError, setLoadError] = useState('');
