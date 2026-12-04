@@ -1,3 +1,10 @@
+import {
+  BIRTHDAY,
+  WINBACK,
+  type BirthdayPayload,
+  birthdayMail,
+  winbackMail,
+} from './rebook-reminder-campaigns';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { generateToken, hashToken } from '../common/crypto';
 import type { FailedEmail, OutboxStats } from '../common/system.responses';
@@ -291,12 +298,17 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
   // ── Housekeeping, monitoring and manual retry ─────────
 
-  /** Deletes old rows: sent/skipped after 30 days, failed after 90 days. */
+  /** Keep campaign keys permanently and delivered first reminders through the longest follow-up window. */
   async cleanup(): Promise<number> {
     return this.prisma.$executeRaw`
       DELETE FROM notification_outbox
-      WHERE (status IN ('sent', 'skipped') AND created_at < now() - make_interval(days => ${KEEP_SENT_DAYS}::int))
-         OR (status = 'failed' AND created_at < now() - make_interval(days => ${KEEP_FAILED_DAYS}::int))`;
+      WHERE type NOT IN (${BIRTHDAY}, ${WINBACK}) AND (
+        (type = ${REBOOK_REMINDER} AND status = 'sent'
+          AND sent_at < now() - interval '373 days')
+        OR (type <> ${REBOOK_REMINDER} AND status = 'sent'
+          AND created_at < now() - make_interval(days => ${KEEP_SENT_DAYS}::int))
+        OR (status = 'skipped' AND created_at < now() - make_interval(days => ${KEEP_SENT_DAYS}::int))
+         OR (status = 'failed' AND created_at < now() - make_interval(days => ${KEEP_FAILED_DAYS}::int)))`;
   }
 
   /** Queue health for the administrator page and alerts. */
@@ -538,6 +550,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         );
       return review;
     }
+    if (row.type === BIRTHDAY)
+      return birthdayMail(this.prisma, this.config, row.payload as unknown as BirthdayPayload);
+    if (row.type === WINBACK) return winbackMail(this.prisma, this.config, row.payload);
     if (row.type === REBOOK_REMINDER) {
       return rebookMail(
         this.prisma,

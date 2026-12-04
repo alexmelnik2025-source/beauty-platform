@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
 import { customerFromToken, unsubscribeToken } from '../src/booking/rebook-reminder';
 import { RebookReminderService } from '../src/booking/rebook-reminder.service';
@@ -257,4 +257,147 @@ describe('"time for your next visit"', () => {
     expect(customerFromToken('secret-a', `${other}.${token.split('.')[1]}`)).toBeNull();
     expect(customerFromToken('secret-a', 'nonsense')).toBeNull();
   });
+});
+
+describe('birthday and follow-up campaigns', () => {
+  it('issues one visit coupon on the consented client’s local leap-day morning', async () => {
+    const off = (await ctx.http().get(base).set(owner.auth)).body;
+    expect(off).toMatchObject({ birthdayEnabled: false, winbackEnabled: false, winbackDays: 60 });
+    let year = new Date().getUTCFullYear() + 1;
+    while (new Date(Date.UTC(year, 1, 29)).getUTCMonth() !== 1) year++;
+    const date = `${year}-02-29`;
+    const local = (day: string, hour: number) =>
+      new Date(zonedToInstant(day, hour * 60, 'Pacific/Auckland'));
+    const morning = local(date, 9);
+    const visitId = await book(10);
+    const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id: visitId },
+    });
+    await ctx.prisma.customer.update({ where: { id: customerId! }, data: { birthday: '02-29' } });
+    const other = await createOrgWithLocation(ctx, owner, 'Other');
+    await ctx.prisma.customer.create({
+      data: {
+        organizationId: other.orgId,
+        name: 'Anna',
+        phone: ANNA.phone,
+        email: ANNA.email,
+        birthday: '02-29',
+        consents: { create: { type: 'marketing', granted: true, version: 'v1' } },
+      },
+    });
+    expect(await reminders.run(morning)).toBe(0);
+    await settings({
+      birthdayEnabled: true,
+      birthdayDiscountPercent: 22,
+      birthdayValidityDays: 3,
+      timezone: 'Pacific/Auckland',
+    });
+    const preview = await ctx
+      .http()
+      .post(`${base}/notification-preview`)
+      .set(owner.auth)
+      .send({ kind: 'birthday' })
+      .expect(200);
+    expect(preview.body.text).toContain('22%');
+    expect(await ctx.prisma.loyaltyCoupon.count()).toBe(0);
+    expect(await reminders.run(local(`${year - 1}-02-28`, 9))).toBe(0);
+    expect(await reminders.run(local(date, 8))).toBe(0);
+    expect(await reminders.run(morning)).toBe(1);
+    expect(await reminders.run(morning)).toBe(0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(morning);
+      await ctx.app.get(OutboxService).drain();
+      const coupon = await ctx.prisma.loyaltyCoupon.findFirstOrThrow({
+        include: { account: true },
+      });
+      expect(coupon).toMatchObject({
+        kind: 'discount_percent',
+        discountPercent: 22,
+        cost: 0,
+        account: { customerId },
+        expiresAt: local(`${year}-03-03`, 0),
+      });
+      expect(ctx.mail.lastTo(ANNA.email)?.text).toContain(coupon.code);
+      expect(ctx.mail.lastTo(ANNA.email)?.text).toContain('22%');
+      await ctx.prisma.notificationOutbox.updateMany({
+        where: { type: 'customer_birthday' },
+        data: { createdAt: new Date(0) },
+      });
+      await ctx.app.get(OutboxService).cleanup();
+      expect(await reminders.run(morning)).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visitId } });
+    const coupon = await ctx.prisma.loyaltyCoupon.findFirstOrThrow();
+    const redeemed = await ctx
+      .http()
+      .post(`${base}/appointments/${visit.id}/coupons`)
+      .set(owner.auth)
+      .send({ version: visit.version, code: coupon.code })
+      .expect(200);
+    expect(redeemed.body.discountGrosze).toBe(1760);
+  });
+
+  it('requires current marketing consent to queue and deliver the birthday gift', async () => {
+    await settings({ birthdayEnabled: true });
+    const visitId = await book(10, { ...ANNA, marketingConsent: false });
+    const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id: visitId },
+    });
+    await ctx.prisma.customer.update({ where: { id: customerId! }, data: { birthday: '07-10' } });
+    const morning = new Date(zonedToInstant('2028-07-10', 10 * 60, TZ));
+    expect(await reminders.run(morning)).toBe(0);
+    const record = (granted: boolean) =>
+      ctx.prisma.consentRecord.create({
+        data: { customerId: customerId!, granted, type: 'marketing', version: 'v1' },
+      });
+    await record(true);
+    expect(await reminders.run(morning)).toBe(1);
+    await record(false);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(morning);
+      await ctx.app.get(OutboxService).drain();
+      expect(await ctx.prisma.loyaltyCoupon.count()).toBe(0);
+      expect(
+        await ctx.prisma.notificationOutbox.findFirst({ where: { type: 'customer_birthday' } }),
+      ).toMatchObject({ status: 'skipped' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([false, true])(
+    'counts from the delivered first email and rechecks bookings (book again: %s)',
+    async (bookAgain) => {
+      await settings({ rebookReminderDays: 28 });
+      const id = await book(10);
+      await tookPlace(id, 29, 'completed');
+      expect(await reminders.run()).toBe(1);
+      await ctx.app.get(OutboxService).drain();
+      const first = { dedupeKey: `rebook_reminder:${id}` };
+      const ago = (days: number) => new Date(Date.now() - days * DAY_MS);
+      await ctx.prisma.notificationOutbox.update({
+        where: first,
+        data: { sentAt: ago(60), createdAt: ago(61) },
+      });
+      expect(await reminders.run()).toBe(0);
+      await settings({ winbackEnabled: true, winbackText: 'Czekamy na Ciebie!' });
+      await ctx.app.get(OutboxService).cleanup();
+      await ctx.prisma.notificationOutbox.update({ where: first, data: { sentAt: ago(59) } });
+      expect(await reminders.run()).toBe(0);
+      await ctx.prisma.notificationOutbox.update({ where: first, data: { sentAt: ago(60) } });
+      expect(await reminders.run()).toBe(1);
+      expect(await reminders.run()).toBe(0);
+      if (bookAgain) await book(12);
+      await ctx.app.get(OutboxService).drain();
+      const mails = ctx.mail
+        .allTo(ANNA.email)
+        .filter((m) => m.subject.includes('Dawno Cię nie było'));
+      expect(mails).toHaveLength(bookAgain ? 0 : 1);
+      if (!bookAgain) expect(mails[0]?.text).toContain('Czekamy na Ciebie!');
+    },
+  );
 });

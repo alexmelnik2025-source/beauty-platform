@@ -6617,6 +6617,12 @@ export interface components {
             rebookReminderDays: number;
             /** @description Task 165c: the salon’s own words for that email; null = the platform’s text */
             rebookReminderText: string | null;
+            birthdayEnabled?: boolean;
+            birthdayDiscountPercent?: number;
+            birthdayValidityDays?: number;
+            winbackEnabled?: boolean;
+            winbackDays?: number;
+            winbackText?: string | null;
             onlineBookingEnabled: boolean;
             /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
@@ -6682,6 +6688,12 @@ export interface components {
             rebookReminderDays: number;
             /** @description Task 165c: the salon’s own words for that email; null = the platform’s text */
             rebookReminderText: string | null;
+            birthdayEnabled?: boolean;
+            birthdayDiscountPercent?: number;
+            birthdayValidityDays?: number;
+            winbackEnabled?: boolean;
+            winbackDays?: number;
+            winbackText?: string | null;
             onlineBookingEnabled: boolean;
             /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
@@ -6759,7 +6771,8 @@ export interface components {
                 id: string;
                 /** @description Shown by the client at the salon, e.g. "K7QM-4XTB" */
                 code: string;
-                rewardId: string;
+                /** @description Null for a birthday gift */
+                rewardId: string | null;
                 name: string;
                 /** @enum {string} */
                 kind: "discount_percent" | "free_service";
@@ -6823,7 +6836,8 @@ export interface components {
             id: string;
             /** @description Shown by the client at the salon, e.g. "K7QM-4XTB" */
             code: string;
-            rewardId: string;
+            /** @description Null for a birthday gift */
+            rewardId: string | null;
             name: string;
             /** @enum {string} */
             kind: "discount_percent" | "free_service";
@@ -9858,6 +9872,12 @@ export interface operations {
                     /** @default 0 */
                     rebookReminderDays?: number;
                     rebookReminderText?: string | null;
+                    birthdayEnabled?: boolean;
+                    birthdayDiscountPercent?: number;
+                    birthdayValidityDays?: number;
+                    winbackEnabled?: boolean;
+                    winbackDays?: number;
+                    winbackText?: string | null;
                     /** @default false */
                     onlineBookingEnabled?: boolean;
                     shopFulfillment?: ("pickup_at_salon" | "shipping")[];
@@ -9947,6 +9967,12 @@ export interface operations {
                     waitlistHoldMinutes?: 0 | 10 | 15 | 30 | 60;
                     rebookReminderDays?: number;
                     rebookReminderText?: string | null;
+                    birthdayEnabled?: boolean;
+                    birthdayDiscountPercent?: number;
+                    birthdayValidityDays?: number;
+                    winbackEnabled?: boolean;
+                    winbackDays?: number;
+                    winbackText?: string | null;
                     onlineBookingEnabled?: boolean;
                     shopFulfillment?: ("pickup_at_salon" | "shipping")[];
                     shippingPriceGrosze?: number;
@@ -9994,7 +10020,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "days" | "hours" | "rebook" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
+                    kind: "days" | "hours" | "rebook" | "birthday" | "winback" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
                     salonText?: string;
                 };
             };

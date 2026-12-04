@@ -1,3 +1,4 @@
+import { queueCampaigns } from './rebook-reminder-campaigns';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { notFound } from '../common/app-exception';
 import { APP_CONFIG, type AppConfig } from '../config/config';
@@ -47,7 +48,7 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       const queued = await this.run();
-      if (queued > 0) this.logger.log(`Queued ${queued} "time for your next visit" emails`);
+      if (queued > 0) this.logger.log(`Queued ${queued} salon marketing emails`);
     } catch (error) {
       this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
     } finally {
@@ -89,7 +90,7 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
         queued += created.count;
       }
     }
-    return queued;
+    return queued + (await queueCampaigns(this.prisma, now));
   }
 
   /**

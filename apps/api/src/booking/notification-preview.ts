@@ -1,8 +1,9 @@
+import { marketingEmail } from './marketing-templates';
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
 import type { Location } from '../generated/prisma/client';
 import { renderReviewRequestEmail } from '../reviews/review-request';
-import { instantToLocal } from '../scheduling/time';
+import { addDays, instantToLocal } from '../scheduling/time';
 import { renderWaitlistFreeEmail } from '../waitlist/waitlist-templates';
 import { formatPrice, formatWhen, renderAppointmentEmail } from './booking-templates';
 import { renderVisitChange } from '../mail/visit-change';
@@ -13,6 +14,8 @@ export const previewInput = z.object({
     'days',
     'hours',
     'rebook',
+    'birthday',
+    'winback',
     'review',
     'waitlist',
     'client_confirmation',
@@ -34,7 +37,8 @@ export function notificationPreview(
   location: Pick<
     Location,
     'name' | 'defaultLocale' | 'addressLine' | 'postalCode' | 'city' | 'timezone' | 'currency'
-  >,
+  > &
+    Partial<Pick<Location, 'birthdayDiscountPercent' | 'birthdayValidityDays' | 'winbackText'>>,
   input: z.infer<typeof previewInput>,
 ) {
   const locale = location.defaultLocale;
@@ -57,6 +61,20 @@ export function notificationPreview(
     customerName: '',
     customerPhone: '',
   };
+  if (input.kind === 'birthday' || input.kind === 'winback') {
+    const offer =
+      input.kind === 'birthday'
+        ? {
+            percent: location.birthdayDiscountPercent ?? 10,
+            code: 'DEMO-2026',
+            validThrough: addDays(
+              instantToLocal(Date.now(), location.timezone).date,
+              (location.birthdayValidityDays ?? 30) - 1,
+            ),
+          }
+        : (input.salonText ?? location.winbackText) || null;
+    return marketingEmail(locale, location.name, link, link, offer);
+  }
   if (input.kind === 'rebook')
     return renderRebookEmail(locale, {
       ...details,

@@ -966,6 +966,38 @@
                       }
                     ]
                   },
+                  "birthdayEnabled": {
+                    "type": "boolean"
+                  },
+                  "birthdayDiscountPercent": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "birthdayValidityDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "winbackEnabled": {
+                    "type": "boolean"
+                  },
+                  "winbackDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "winbackText": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "onlineBookingEnabled": {
                     "default": false,
                     "type": "boolean"
@@ -1424,6 +1456,38 @@
                       }
                     ]
                   },
+                  "birthdayEnabled": {
+                    "type": "boolean"
+                  },
+                  "birthdayDiscountPercent": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "birthdayValidityDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "winbackEnabled": {
+                    "type": "boolean"
+                  },
+                  "winbackDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 365
+                  },
+                  "winbackText": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "onlineBookingEnabled": {
                     "type": "boolean"
                   },
@@ -1624,6 +1688,8 @@
                       "days",
                       "hours",
                       "rebook",
+                      "birthday",
+                      "winback",
                       "review",
                       "waitlist",
                       "client_confirmation",
@@ -25461,6 +25527,31 @@
             "description": "Task 165c: the salon’s own words for that email; null = the platform’s text",
             "type": "string"
           },
+          "birthdayEnabled": {
+            "type": "boolean"
+          },
+          "birthdayDiscountPercent": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "birthdayValidityDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "winbackEnabled": {
+            "type": "boolean"
+          },
+          "winbackDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "winbackText": {
+            "nullable": true,
+            "type": "string"
+          },
           "onlineBookingEnabled": {
             "type": "boolean"
           },
@@ -25734,6 +25825,31 @@
             "rebookReminderText": {
               "nullable": true,
               "description": "Task 165c: the salon’s own words for that email; null = the platform’s text",
+              "type": "string"
+            },
+            "birthdayEnabled": {
+              "type": "boolean"
+            },
+            "birthdayDiscountPercent": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "birthdayValidityDays": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "winbackEnabled": {
+              "type": "boolean"
+            },
+            "winbackDays": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "winbackText": {
+              "nullable": true,
               "type": "string"
             },
             "onlineBookingEnabled": {
@@ -26053,6 +26169,8 @@
                   "description": "Shown by the client at the salon, e.g. \"K7QM-4XTB\""
                 },
                 "rewardId": {
+                  "nullable": true,
+                  "description": "Null for a birthday gift",
                   "type": "string"
                 },
                 "name": {
@@ -26327,6 +26445,8 @@
             "description": "Shown by the client at the salon, e.g. \"K7QM-4XTB\""
           },
           "rewardId": {
+            "nullable": true,
+            "description": "Null for a birthday gift",
             "type": "string"
           },
           "name": {
