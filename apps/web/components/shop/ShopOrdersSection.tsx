@@ -24,6 +24,7 @@ type Order = ShopOrders['orders'][number];
 export function ShopOrdersSection({ base }: { base: string }) {
   const { t, locale } = useI18n();
   const o = t.shopOrders;
+  const [tab, setTab] = useState<Tab>('open');
   const showShipping = can(useSession(), 'manageShop');
   const [shipping, setShipping] = useState<ShippingOrder[] | null>(null);
   const [shippingError, setShippingError] = useState('');
@@ -49,7 +50,6 @@ export function ShopOrdersSection({ base }: { base: string }) {
     ? (shipping?.filter((r) => active(r) === (tab === 'open')) ?? [])
     : [];
   const tag = LOCALE_TAGS[locale];
-  const [tab, setTab] = useState<Tab>('open');
   const [data, setData] = useState<ShopOrders | null>(null);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);

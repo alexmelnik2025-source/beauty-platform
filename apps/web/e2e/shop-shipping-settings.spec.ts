@@ -115,8 +115,27 @@ for (const width of [320, 1280]) {
     const row = (name: string) => page.getByTestId('shipping-order').filter({ hasText: name });
     const anna = row('Anna');
     await expect(anna).toContainText('Testowa 1 00-001 Warszawa');
+    let attempts = 0;
+    await page.route('**/shop/orders/*/status', async (route) => {
+      attempts += 1;
+      if (attempts === 1) {
+        await route.fulfill({
+          status: 429,
+          json: { error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
+        });
+      } else {
+        await route.continue();
+      }
+    });
     await anna.getByRole('button', { name: 'Przyjmij' }).click();
+    await expect(anna.locator('.field-error')).toContainText('Zbyt wiele prób');
+    const accept = anna.getByRole('button', { name: 'Przyjmij' });
+    await accept.evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
     await anna.getByRole('button', { name: 'Wyślij' }).click();
+    expect(attempts).toBe(2);
     await anna.getByLabel('Przewoźnik').selectOption('dpd');
     await anna.getByLabel('Numer przesyłki').fill('123456789');
     await anna.getByRole('button', { name: 'Wyślij' }).click();

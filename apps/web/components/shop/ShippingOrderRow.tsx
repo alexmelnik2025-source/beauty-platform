@@ -79,7 +79,7 @@ export function ShippingOrderRow({
       </span>
       <span className="status-pill">{s[status]}</span>
       {status !== 'cancelled' && status !== 'delivered' && (
-        <div className="stack">
+        <div className="stack" style={{ gridColumn: '1 / -1' }}>
           {!form && (
             <div className="row order-row__actions">
               {status === 'new' && (
