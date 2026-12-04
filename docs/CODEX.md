@@ -845,6 +845,8 @@
 
 ## В работе у Codex
 
+- **LC · В работе у Codex** — товары на странице салона и к визиту, пункт 82. Ветка `codex/lc-web-salon-products`.
+
 - **KF · В работе у Codex** — исправление красного `e2e` PR #295 (JE), ветка `codex/je-business-roles-check`, пункт 74.
 - **KG · В работе у Codex** — исправление письма «Termin wizyty zmieniony» в PR #316 (JY), ветка `codex/jy-notif-b-change-mail`, пункт 74.
 

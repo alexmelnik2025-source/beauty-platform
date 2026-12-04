@@ -5,6 +5,9 @@ import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { VisitProducts } from '@/lib/types';
+import { hasStoreApp, type StoreLinks } from '@/lib/install-banner';
+import { ProductAppChoice } from './ProductAppChoice';
+import styles from './VisitProducts.module.css';
 import { FieldError } from '../ui';
 
 /**
@@ -19,10 +22,14 @@ import { FieldError } from '../ui';
 const OFFER_LIMIT = 3;
 
 export function VisitProductsByLink({
+  stores,
+  slug,
   endpoint,
   offer = false,
   bring = [],
 }: {
+  stores: StoreLinks;
+  slug: string;
   endpoint: string;
   offer?: boolean;
   /**
@@ -136,7 +143,7 @@ export function VisitProductsByLink({
       {reserved.length > 0 ? (
         <ul className="list" aria-label={s.title}>
           {reserved.map((r) => (
-            <li key={r.id} className="row" style={{ alignItems: 'center', gap: 12 }}>
+            <li key={r.id} className={styles.product}>
               {r.photoId ? (
                 <img
                   src={`/v1/public/photos/${r.photoId}`}
@@ -147,18 +154,19 @@ export function VisitProductsByLink({
                   style={{ objectFit: 'cover', borderRadius: 8, flex: 'none' }}
                 />
               ) : null}
-              <span className="stack" style={{ gap: 2, flex: 1 }}>
+              <span className={styles.details}>
                 <span>
                   <strong>{r.name}</strong>
                   {r.quantity > 1 ? ` × ${r.quantity}` : ''}
                 </span>
-                <span className="small muted">
-                  {r.status === 'reserved' ? s.statusReserved : null}
-                  {r.status === 'handed' ? s.statusHanded : null}
-                  {r.status === 'expired' ? s.statusExpired : null}
-                </span>
+                <span>{money(r.totalGrosze)}</span>
               </span>
-              <span>{money(r.totalGrosze)}</span>
+              <span className={styles.status}>
+                {r.status === 'reserved' ? s.statusReserved : null}
+                {r.status === 'handed' ? s.statusHanded : null}
+                {r.status === 'expired' ? s.statusExpired : null}
+              </span>
+
               {data.canChange && r.status === 'reserved' ? (
                 <button
                   type="button"
@@ -196,10 +204,11 @@ export function VisitProductsByLink({
           >
             {s.add}
           </button>
+          {open && hasStoreApp(stores) && <ProductAppChoice stores={stores} slug={slug} />}
           {open ? (
             <ul className="list" aria-label={s.addTitle}>
               {shown.map((p) => (
-                <li key={p.id} className="row" style={{ alignItems: 'center', gap: 12 }}>
+                <li key={p.id} className={styles.product}>
                   {p.photoId ? (
                     <img
                       src={`/v1/public/photos/${p.photoId}`}
@@ -210,7 +219,7 @@ export function VisitProductsByLink({
                       style={{ objectFit: 'cover', borderRadius: 8, flex: 'none' }}
                     />
                   ) : null}
-                  <span className="stack" style={{ gap: 2, flex: 1 }}>
+                  <span className={styles.details}>
                     <span>
                       <strong>{p.name}</strong>
                       {p.brand ? <span className="muted"> · {p.brand}</span> : null}
@@ -227,7 +236,7 @@ export function VisitProductsByLink({
                   </span>
                   <button
                     type="button"
-                    className="btn btn--small"
+                    className={hasStoreApp(stores) ? 'btn btn--small btn--quiet' : 'btn btn--small'}
                     disabled={busy || !p.available}
                     aria-label={`${s.reserve}: ${p.name}`}
                     aria-describedby={errorFor(`p:${p.id}`) ? errorId(`p:${p.id}`) : undefined}

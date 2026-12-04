@@ -356,6 +356,12 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
     await expect(products.getByText('59,00 zł')).toBeVisible();
     await expect(products.getByText('Wosk matowy')).toBeVisible();
     await expect(products.locator('img')).toHaveCount(1);
+    await products.getByRole('button', { name: /Pomada Reuzel różowa/ }).click();
+    const details = products.getByRole('article', { name: 'Pomada Reuzel różowa' });
+    await expect(details.getByText(/Odbiór i płatność w salonie/)).toBeVisible();
+    await expect(details.getByRole('button', { name: 'Kup z dostawą' })).toHaveCount(0);
+    await details.getByRole('button', { name: 'Odbiorę przy wizycie' }).click();
+    await expect(client.locator('#booking-services')).toBeFocused();
     await shot(client, 'Q3-salon-products');
     // The other salon shows one product; the row counts only what is shown to clients.
     await client.goto(`/pl/b/${other.slug}`);
@@ -423,7 +429,23 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
     await expect(
       section.getByText('Razem za produkty: 59,00 zł (płatność w salonie)'),
     ).toBeVisible();
-    await shot(client, 'Q3-visit-products');
+    for (const width of [320, 1280]) {
+      await client.setViewportSize({ width, height: 844 });
+      const status = section.getByText('Czeka w salonie — zapłacisz przy wizycie');
+      const giveBack = section.getByRole('button', { name: 'Zrezygnuj: Pomada Reuzel różowa' });
+      const name = giveBack.locator('..').getByText('Pomada Reuzel różowa', { exact: true });
+      const boxes = await Promise.all([
+        name.boundingBox(),
+        status.boundingBox(),
+        giveBack.boundingBox(),
+      ]);
+      const [title, note, action] = boxes;
+      expect(note!.width).toBeGreaterThan(180);
+      expect(note!.y).toBeGreaterThan(title!.y);
+      expect(action!.x).toBeGreaterThanOrEqual(title!.x + title!.width - 1);
+      expect(action!.x + action!.width).toBeLessThanOrEqual(width);
+      await shot(client, 'Q3-visit-products-' + width);
+    }
     // QA 30.11 (B9): the list says the pomade already waits — not offered as if never taken.
     await expect(
       section

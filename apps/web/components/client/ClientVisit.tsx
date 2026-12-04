@@ -1,5 +1,6 @@
 'use client';
 
+import type { StoreLinks } from '@/lib/install-banner';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -11,10 +12,11 @@ import { FieldError } from '../ui';
 import { bookAgainHref } from './ClientVisits';
 
 /** One visit in the "My visits" app: move, cancel, coupons, book again. */
-export function ClientVisit({ id }: { id: string }) {
+export function ClientVisit({ id, stores }: { id: string; stores: StoreLinks }) {
   const { t, locale } = useI18n();
   return (
     <AppointmentManager<ClientAppointment>
+      stores={stores}
       endpoint={`/v1/client/appointments/${id}`}
       title={t.visits.title}
       top={

@@ -831,6 +831,12 @@ export const pl = {
   /** Task 537: "Sprawdź bon" on the salon page. */
   /** Task Q3 (part 3): "Produkty salonu" on the booking page. */
   salonProducts: {
+    available: 'Dostępny',
+    ship: 'Kup z dostawą',
+    chooseApp: 'Wybierz w aplikacji',
+    appLead:
+      'Wybierz produkty w aplikacji. Zobacz zdjęcia, opisy i odłóż produkt do wizyty — odbierzesz i zapłacisz w salonie.',
+    openApp: 'Otwórz aplikację',
     open: 'Produkty salonu ({n})',
     title: 'Produkty salonu',
     pickup: 'Odbiór i płatność w salonie, przy wizycie.',

@@ -461,6 +461,12 @@ export const tr: Dict = {
   /** Task 537: "Sprawdź bon" on the salon page. */
   /** Task Q3 (part 3): "Produkty salonu" on the booking page. */
   salonProducts: {
+    available: 'Stokta var',
+    ship: 'Teslimatla satın al',
+    chooseApp: 'Uygulamada seç',
+    appLead:
+      'Ürünleri uygulamada seçin. Fotoğraf ve açıklamaları inceleyip ziyaretiniz için ürün ayırtın. Ürünü salonda teslim alıp ödeyin.',
+    openApp: 'Uygulamayı aç',
     open: 'Salon ürünleri ({n})',
     title: 'Salon ürünleri',
     pickup: 'Ziyaretinizde salonda teslim alın ve ödeyin.',

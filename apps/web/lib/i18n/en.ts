@@ -830,6 +830,12 @@ export const en: Dict = {
   /** Task 537: "Sprawdź bon" on the salon page. */
   /** Task Q3 (part 3): "Produkty salonu" on the booking page. */
   salonProducts: {
+    available: 'In stock',
+    ship: 'Buy with delivery',
+    chooseApp: 'Choose in the app',
+    appLead:
+      'Choose products in the app. View photos and descriptions and reserve a product for your visit. Pick it up and pay at the salon.',
+    openApp: 'Open the app',
     open: 'Salon products ({n})',
     title: 'Salon products',
     pickup: 'Pick up and pay at the salon, at your visit.',
