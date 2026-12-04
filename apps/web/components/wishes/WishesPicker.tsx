@@ -13,11 +13,12 @@ import {
 export interface WishQuestions {
   mood: boolean;
   drinks: OfferedDrink[];
+  drinkMenu?: { id: string; name: string; photoUrl: string | null }[];
   note: boolean;
 }
 
 export function asksWishes(q: WishQuestions | null | undefined): q is WishQuestions {
-  return Boolean(q && (q.mood || q.drinks.length > 0 || q.note));
+  return Boolean(q && (q.mood || q.drinkMenu?.length || q.drinks.length > 0 || q.note));
 }
 
 /**
@@ -34,7 +35,12 @@ export function WishesPicker({
   onChange: (value: VisitWishes) => void;
 }) {
   const { t } = useI18n();
-  const drinks: VisitDrink[] = questions.drinks.length > 0 ? [...questions.drinks, 'none'] : [];
+  const menu = questions.drinkMenu ?? [];
+  const drinks: VisitDrink[] = menu.length
+    ? ['none']
+    : questions.drinks.length
+      ? [...questions.drinks, 'none']
+      : [];
   return (
     <div className="wishes stack">
       {questions.mood ? (
@@ -62,13 +68,33 @@ export function WishesPicker({
         <div className="field" role="group" aria-labelledby="wish-drink">
           <span id="wish-drink">{t.wishStep.drinkQ}</span>
           <div className="wish-options">
+            {menu.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                className="wish-option"
+                aria-pressed={value.drinkId === d.id}
+                onClick={() =>
+                  onChange({ ...value, drink: null, drinkId: value.drinkId === d.id ? null : d.id })
+                }
+              >
+                {d.photoUrl ? (
+                  <img src={d.photoUrl} width={32} height={32} alt="" />
+                ) : (
+                  <span aria-hidden="true">☕</span>
+                )}
+                <span>{d.name}</span>
+              </button>
+            ))}
             {drinks.map((d) => (
               <button
                 key={d}
                 type="button"
                 className="wish-option"
                 aria-pressed={value.drink === d}
-                onClick={() => onChange({ ...value, drink: value.drink === d ? null : d })}
+                onClick={() =>
+                  onChange({ ...value, drinkId: undefined, drink: value.drink === d ? null : d })
+                }
               >
                 <span className="wish-option__icon" aria-hidden="true">
                   {DRINK_ICON[d]}

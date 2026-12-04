@@ -227,7 +227,7 @@ export class PublicDirectoryController {
           currency: true,
           timezone: true,
           photos: {
-            where: { staffId: null, catalogProductId: null },
+            where: { staffId: null, catalogProductId: null, drinkId: null },
             select: { id: true },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: 1,

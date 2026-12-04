@@ -7,6 +7,7 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  wishes: { ...en.wishes, drinkPhotoLimit: 'JPEG ose WebP, deri në 2 MB.' },
   langName: 'Shqip',
   reservation: {
     title: 'Rezervimi i kohës',

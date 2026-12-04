@@ -218,6 +218,23 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   const kasia = await verifiedUser(request, KASIA, 'Kasia Nowak');
   await json(await request.post(`/v1/invitations/${inviteToken}/accept`, { headers: kasia }));
 
+  const desk = await browser.newContext({ viewport: DESKTOP, locale: 'pl-PL' });
+  const ownerPage = await desk.newPage();
+  await signIn(ownerPage, OWNER);
+  await ownerPage.setViewportSize({ width: 320, height: 844 });
+  await ownerPage.goto('/pl/app/online-booking?s=wishes');
+  const menuEditor = ownerPage.getByRole('region', { name: 'Pytania przy rezerwacji' });
+  await menuEditor.getByLabel(/Coś do picia/).check();
+  await menuEditor.getByRole('button', { name: 'Dodaj', exact: true }).click();
+  await menuEditor.getByRole('textbox', { name: 'Nazwa', exact: true }).fill('Cola');
+  await menuEditor
+    .getByLabel('Dodaj zdjęcie', { exact: true })
+    .setInputFiles(await testPhoto(ownerPage, 'cola.jpg', 480, 320));
+  await ownerPage.getByRole('button', { name: 'Zapisz', exact: true }).click();
+  await expect(ownerPage.getByText('Zapisano', { exact: true })).toBeVisible();
+  expect(await naturalSize(menuEditor.locator('img'))).toEqual([256, 256]);
+  await ownerPage.setViewportSize(DESKTOP);
+
   // ── The catalogue: found by spoken language, opened from the list ──────
   const finder = await browser.newContext({ viewport: PHONE, locale: 'pl-PL', isMobile: true });
   const visitor = await finder.newPage();
@@ -443,6 +460,13 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await expect(client.getByRole('region', { name: 'Twoje życzenia' })).toBeHidden();
   await client.getByText('+ Dodaj życzenie').click();
   const wishStep = client.getByRole('region', { name: 'Twoje życzenia' });
+  await client.setViewportSize({ width: 320, height: 844 });
+  await wishStep.getByRole('button', { name: 'Cola' }).click();
+  await expect(wishStep.getByRole('button', { name: 'Cola' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await client.setViewportSize(PHONE);
   await wishStep.getByRole('button', { name: /Wolę ciszę/ }).click();
   await expect(wishStep.getByRole('button', { name: /Wolę ciszę/ })).toHaveAttribute(
     'aria-pressed',
@@ -735,9 +759,6 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await expect(client.getByText('✓ Wizyta potwierdzona', { exact: true })).toBeVisible();
 
   // ── The owner's calendar on a computer ────────────────────────────────
-  const desk = await browser.newContext({ viewport: DESKTOP, locale: 'pl-PL' });
-  const ownerPage = await desk.newPage();
-  await signIn(ownerPage, OWNER);
   await ownerPage.goto(`/pl/app/calendar?date=${visit!.date}`);
   const booked = ownerPage.getByRole('button', { name: /Anna Kowalska/ });
   await expect(booked.getByRole('img', { name: 'Potwierdzone przez klienta' })).toHaveText('✓');
@@ -748,6 +769,8 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await shot(ownerPage, '09-owner-appointment');
   // The specialist sees the wishes on top of the visit: 🤫 and the note.
   const wishesCard = ownerPage.getByRole('region', { name: 'Życzenia klienta' });
+  await expect(wishesCard).toContainText('Cola');
+  expect(await naturalSize(wishesCard.locator('img'))).toEqual([256, 256]);
   await expect(wishesCard).toContainText('🤫 Woli ciszę');
   await expect(wishesCard).toContainText('Wrażliwa skóra głowy');
   await shot(ownerPage, '09w-owner-visit-wishes');
@@ -1367,8 +1390,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await expect(wishSettings.getByLabel(/Jak klient chce spędzić wizytę/)).toBeChecked();
   await expect(wishSettings.getByLabel(/Informacja dla specjalisty/)).toBeChecked();
   await wishSettings.getByLabel(/Coś do picia/).check();
-  await wishSettings.getByLabel(/Kawa/).check();
-  await wishSettings.getByLabel(/Herbata/).check();
+  for (const drink of ['Kawa', 'Herbata']) {
+    await wishSettings.getByRole('button', { name: 'Dodaj', exact: true }).click();
+    await wishSettings.getByRole('textbox', { name: 'Nazwa', exact: true }).last().fill(drink);
+  }
   await wishSettings.scrollIntoViewIfNeeded();
   await shot(ownerPage, '21w-owner-wishes-settings');
   // Short link for Instagram and the booking button for the salon's own site.
