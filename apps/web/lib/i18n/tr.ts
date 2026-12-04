@@ -7,6 +7,7 @@ import type { Dict } from './pl';
  */
 export const tr: Dict = {
   ...en,
+  wishes: { ...en.wishes, drinkPhotoLimit: 'JPEG veya WebP, en fazla 2 MB.' },
   langName: 'Türkçe',
   reservation: {
     title: 'Zaman ayırma',

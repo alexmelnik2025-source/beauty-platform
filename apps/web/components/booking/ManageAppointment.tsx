@@ -580,7 +580,14 @@ function WishesEditor<T extends PublicAppointment>({
         api<T>(`${endpoint}/wishes`, {
           method: 'PUT',
           auth: false,
-          body: { mood: value.mood, drink: value.drink, note: value.note ?? '' },
+          body: {
+            mood: value.mood,
+            ...(value.drink === appointment.wishes.drink &&
+            value.drinkId === appointment.wishes.drinkId
+              ? {}
+              : { drink: value.drink, drinkId: value.drinkId }),
+            note: value.note ?? '',
+          },
         })
           .then(onSaved)
           .catch((err) => setError(errorText(t, err)))
