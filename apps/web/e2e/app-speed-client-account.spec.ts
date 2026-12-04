@@ -43,7 +43,7 @@ async function expectTarget(locator: Locator) {
   expect(box.x + box.width).toBeLessThanOrEqual(320);
 }
 
-test('rewards render on expansion and reuse the loaded card', async ({ page }) => {
+test('bonus rules render on expansion and reuse the loaded card', async ({ page }) => {
   const card: ClientLoyaltyCard = {
     organization: { id: salon.slug, name: salon.name },
     bookingSlug: salon.slug,
@@ -60,21 +60,18 @@ test('rewards render on expansion and reuse the loaded card', async ({ page }) =
       pointsValidityDays: null,
     },
     next: null,
-    rewards: Array.from({ length: 24 }, (_, index) => ({
-      id: String(index),
-      name: 'Nagroda EB ' + index,
-      kind: 'discount_percent',
-      discountPercent: 10,
-      freeServiceName: null,
-      serviceNames: [],
-      cost: index + 1,
-      missing: index + 1,
-      couponValidityDays: null,
-    })),
+    rewards: [],
     coupons: [],
     history: [],
     tier: null,
-    bonuses: [],
+    bonuses: Array.from({ length: 24 }, (_, index) => ({
+      name: 'Bonus EB ' + index,
+      weekdays: [1],
+      multiplier: 2,
+      extraPoints: 0,
+      staffNames: [],
+      withinDays: null,
+    })),
   };
   let reads = 0;
   await restoreSession(page);
@@ -86,19 +83,19 @@ test('rewards render on expansion and reuse the loaded card', async ({ page }) =
   await page.getByRole('tab', { name: t.bonuses.tab }).click();
   const region = page.getByRole('region', { name: salon.name });
   const more = region.getByRole('button', { name: t.catalog.more, exact: true });
-  const rewards = region.getByText(/^Nagroda EB \d+$/);
+  const rules = region.getByText(/^Bonus EB \d+$/);
   await expectTarget(
     region.getByRole('button', { name: t.bonuses.book + ': ' + salon.name, exact: true }),
   );
   await expectTarget(more);
   await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await expect(rewards).toHaveCount(0);
+  await expect(rules).toHaveCount(0);
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
-  await expect(rewards).toHaveCount(card.rewards.length);
-  await expect(rewards.last()).toBeVisible();
+  await expect(rules).toHaveCount(card.bonuses.length);
+  await expect(rules.last()).toBeVisible();
   await more.click();
-  await expect(rewards).toHaveCount(0);
+  await expect(rules).toHaveCount(0);
   expect(reads).toBe(1);
 });
 

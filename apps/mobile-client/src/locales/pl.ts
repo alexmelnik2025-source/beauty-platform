@@ -126,7 +126,8 @@ export const pl = {
     salonReply: 'Odpowiedź salonu',
   },
   bonuses: {
-    appOnly: 'Pieczątki i punkty dostajesz za wizyty zarezerwowane w aplikacji.',
+    appOnly:
+      'Bonusy zbierasz za wizyty zarezerwowane w aplikacji. Możesz je wydać tylko w salonie, w którym je zdobywasz.',
     extraTitle: 'Więcej za wizytę',
     extraAt: 'u: {names}',
     extraWithin: dayCount('pl', 'gdy wracasz w ciągu {days}', { one: 'dnia', other: 'dni' }),
@@ -170,7 +171,7 @@ export const pl = {
     type: {
       earn: 'Naliczenie za wizytę',
       reverse: 'Cofnięcie',
-      redeem: 'Wymiana na nagrodę',
+      redeem: 'Płatność bonusami',
       adjust: 'Ręczna zmiana',
       expire: 'Wygaśnięcie',
     },
