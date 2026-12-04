@@ -97,6 +97,10 @@ export const en: Dictionary = {
     closedNow: 'Closed',
   },
   day: {
+    summary: 'Day summary',
+    summaryTotal: 'Total',
+    voucher: 'Voucher',
+    bonusTender: 'Bonuses',
     today: 'Today',
     previous: 'Previous day',
     next: 'Next day',
@@ -1195,6 +1199,12 @@ export const en: Dictionary = {
     },
   },
   salon: {
+    addDrink: 'Add drink',
+    drinkName: 'Name',
+    drinkNameError: 'Enter a name (1–30 characters).',
+    removeDrinkAsk: 'Remove drink?',
+    drinkPhotoFormat: 'Choose a JPEG or WebP photo up to 2 MB.',
+    changeDrinkPhoto: 'Change photo',
     open: 'Salon',
     title: 'Salon',
     back: '‹ Back',
@@ -1660,6 +1670,7 @@ export const en: Dictionary = {
     released: 'Block lifted.',
   },
   reviews: {
+    privateMessage: '🔒 Private message',
     open: 'Reviews',
     back: '‹ Back',
     title: 'Reviews',

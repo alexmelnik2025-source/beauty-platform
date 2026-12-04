@@ -20,7 +20,11 @@ export function wishLines(wishes: Wishes | null | undefined, v: Dictionary['visi
   if (typeof mood === 'string' && Object.prototype.hasOwnProperty.call(MOOD_ICON, mood)) {
     lines.push(`${MOOD_ICON[mood]} ${v.mood[mood]}`);
   }
-  if (typeof drink === 'string' && Object.prototype.hasOwnProperty.call(DRINK_ICON, drink)) {
+  if (
+    !wishes.drinkName &&
+    typeof drink === 'string' &&
+    Object.prototype.hasOwnProperty.call(DRINK_ICON, drink)
+  ) {
     lines.push(`${DRINK_ICON[drink]} ${v.drink[drink]}`);
   }
   // Pasted formatting marks alone should not create an empty note in the visit card.

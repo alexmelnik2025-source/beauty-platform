@@ -94,6 +94,10 @@ export const pl = {
     closedNow: 'Zamknięte',
   },
   day: {
+    summary: 'Podsumowanie dnia',
+    summaryTotal: 'Razem',
+    voucher: 'Bon',
+    bonusTender: 'Bonusy',
     today: 'Dziś',
     previous: 'Poprzedni dzień',
     next: 'Następny dzień',
@@ -1193,6 +1197,12 @@ export const pl = {
     },
   },
   salon: {
+    addDrink: 'Dodaj napój',
+    drinkName: 'Nazwa',
+    drinkNameError: 'Wpisz nazwę (1–30 znaków).',
+    removeDrinkAsk: 'Usunąć napój?',
+    drinkPhotoFormat: 'Wybierz zdjęcie JPEG lub WebP do 2 MB.',
+    changeDrinkPhoto: 'Zmień zdjęcie',
     open: 'Salon',
     title: 'Salon',
     back: '‹ Wróć',
@@ -1659,6 +1669,7 @@ export const pl = {
     released: 'Zdjęto blokadę.',
   },
   reviews: {
+    privateMessage: '🔒 Prywatna wiadomość',
     open: 'Opinie',
     back: '‹ Wróć',
     title: 'Opinie',

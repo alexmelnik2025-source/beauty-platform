@@ -16,6 +16,14 @@ import { OFFERED_DRINKS, type OfferedDrink } from './wishes';
  * salon's manager) and refuses online booking without terms and a privacy policy.
  */
 
+export interface DrinkDraft {
+  key: string;
+  id?: string;
+  name: string;
+  photoUrl: string | null;
+  photo?: { uri: string; mimeType?: string | null } | null;
+}
+
 export interface SalonForm {
   name: string;
   addressLine: string;
@@ -33,6 +41,7 @@ export interface SalonForm {
   askMood: boolean;
   askDrink: boolean;
   drinks: OfferedDrink[];
+  drinkMenu: DrinkDraft[];
   askNote: boolean;
   /** Task 321, "Miejsce na mapie katalogu": "52.23251, 20.95634" as Google Maps gives it. */
   coordinates: string;
@@ -78,6 +87,7 @@ export function salonForm(location: Location): SalonForm {
     slotStepMinutes: location.slotStepMinutes,
     askMood: location.askMood,
     askDrink: location.askDrink,
+    drinkMenu: (location.drinkMenu ?? []).map((row) => ({ ...row, key: row.id })),
     drinks: Array.isArray(location.drinks) ? [...location.drinks] : [],
     askNote: location.askNote,
     coordinates: formatCoordinates(location.latitude, location.longitude),
@@ -116,6 +126,7 @@ export interface SalonChanges {
   askMood?: boolean;
   askDrink?: boolean;
   drinks?: OfferedDrink[];
+  drinkMenu?: { id?: string; name: string }[];
   askNote?: boolean;
   latitude?: number | null;
   longitude?: number | null;
@@ -224,6 +235,9 @@ export function salonChanges(
   if (form.askMood !== location.askMood) changes.askMood = form.askMood;
   if (form.askDrink !== location.askDrink) changes.askDrink = form.askDrink;
   if (form.askNote !== location.askNote) changes.askNote = form.askNote;
+  const menu = form.drinkMenu.map(({ id, name }) => ({ id, name: name.trim() }));
+  const savedMenu = (location.drinkMenu ?? []).map(({ id, name }) => ({ id, name }));
+  if (JSON.stringify(menu) !== JSON.stringify(savedMenu)) changes.drinkMenu = menu;
   const savedDrinks = Array.isArray(location.drinks) ? location.drinks : [];
   if (!sameSelection(form.drinks, savedDrinks)) changes.drinks = [...new Set(form.drinks)];
   const latitude = point?.latitude ?? null;
