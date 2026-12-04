@@ -1,3 +1,4 @@
+import { menuInput } from './location-drinks';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
@@ -154,6 +155,7 @@ export const updateLocationSchema = z
   .partial()
   .extend({
     /** The version you read; a mismatch means someone else changed the location meanwhile. */
+    drinkMenu: menuInput.optional(),
     version: z.number().int().min(1),
   });
 

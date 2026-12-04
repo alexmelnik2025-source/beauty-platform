@@ -225,6 +225,8 @@ export class CustomerPrivacyService {
           birthday: null,
           wishMood: null,
           wishDrink: null,
+          wishDrinkId: null,
+          wishDrinkName: null,
           wishNote: null,
           anonymizedAt: now,
           version: { increment: 1 },
@@ -251,6 +253,8 @@ export class CustomerPrivacyService {
             holdContact: Prisma.DbNull,
             wishMood: null,
             wishDrink: null,
+            wishDrinkId: null,
+            wishDrinkName: null,
             wishNote: null,
           },
         });

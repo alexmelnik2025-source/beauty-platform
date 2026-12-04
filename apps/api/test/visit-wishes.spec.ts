@@ -1,3 +1,6 @@
+import sharp from 'sharp';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -133,6 +136,11 @@ describe('visit wishes', () => {
     expect(after.body.wishQuestions).toEqual({
       mood: false,
       drinks: ['tea', 'coffee'],
+      drinkMenu: ['Herbata', 'Kawa'].map((name) => ({
+        id: expect.any(String),
+        name,
+        photoUrl: null,
+      })),
       note: true,
     });
 
@@ -155,6 +163,7 @@ describe('visit wishes', () => {
     expect(first.appointment.wishQuestions).toEqual({
       mood: true,
       drinks: ['coffee', 'water'],
+      drinkMenu: ['Kawa', 'Woda'].map((name) => ({ id: expect.any(String), name, photoUrl: null })),
       note: true,
     });
 
@@ -214,6 +223,9 @@ describe('visit wishes', () => {
     expect(changed.body.wishes).toEqual({
       mood: 'relax',
       drink: 'coffee',
+      drinkId: expect.any(String),
+      drinkName: 'Kawa',
+      drinkPhotoUrl: null,
       note: 'Bez golenia karku',
     });
     const read = await ctx.http().get(url).expect(200);
@@ -251,5 +263,140 @@ describe('visit wishes', () => {
     expect(late.body.error.code).toBe('TOO_LATE_TO_CHANGE');
     expect((await ctx.http().get(url).expect(200)).body.canChangeWishes).toBe(false);
     await ctx.http().put(`/v1/public/appointments/not-a-token/wishes`).send({}).expect(404);
+  });
+});
+
+describe('location drink menu', () => {
+  it('keeps drink choices, photos and the name booked by the client isolated', async () => {
+    const saved = await settings({ askDrink: true, drinkMenu: [{ name: 'Cola' }] });
+    expect(saved.status).toBe(200);
+    const drink = saved.body.drinkMenu[0];
+    const path = base + '/photos/drinks/' + drink.id;
+    const jpeg = await sharp({
+      create: { width: 480, height: 240, channels: 3, background: 'red' },
+    })
+      .jpeg()
+      .toBuffer();
+    const upload = (url: string, bytes: Buffer, auth = owner.auth) =>
+      ctx.http().put(url).set(auth).set('Content-Type', 'image/jpeg').send(bytes);
+    const member = await signUp(ctx, 'specialist@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: member.userId,
+        role: 'staff',
+        locations: { create: { locationId: saved.body.id } },
+      },
+    });
+    await upload(path, jpeg, member.auth).expect(403);
+    await ctx
+      .http()
+      .patch(base)
+      .set(member.auth)
+      .send({ version: saved.body.version, drinkMenu: [] })
+      .expect(403);
+    const other = await createOrgWithLocation(ctx, owner, 'Other');
+    const otherBase = '/v1/organizations/' + other.orgId + '/locations/' + other.locationId;
+    await upload(otherBase + '/photos/drinks/' + drink.id, jpeg).expect(404);
+    await ctx
+      .http()
+      .patch(otherBase)
+      .set(owner.auth)
+      .send({ version: 1, drinkMenu: [drink] })
+      .expect(400);
+    await upload(path, Buffer.alloc(2 * 1024 * 1024 + 1)).expect(413);
+    await upload(path, Buffer.from([255, 216, 255])).expect(415);
+    const photo = (await upload(path, jpeg).expect(200)).body;
+    const picture = await ctx.http().get(photo.url).expect(200);
+    expect(await sharp(picture.body).metadata()).toMatchObject({
+      width: 256,
+      height: 256,
+      format: 'webp',
+    });
+    expect(
+      (
+        await ctx
+          .http()
+          .get(base + '/photos')
+          .set(owner.auth)
+      ).body,
+    ).toEqual([]);
+    const visit = await book(10, { drinkId: drink.id });
+    expect(visit.appointment.wishes).toMatchObject({ drinkId: drink.id, drinkPhotoUrl: photo.url });
+    const card = async () =>
+      (
+        await ctx
+          .http()
+          .get(base + '/appointments/' + visit.appointment.id)
+          .set(owner.auth)
+          .expect(200)
+      ).body.wishes;
+    expect(await card()).toMatchObject({
+      drinkId: drink.id,
+      drink: null,
+      drinkName: 'Cola',
+      drinkPhotoUrl: photo.url,
+    });
+    await settings({ drinkMenu: [{ id: drink.id, name: 'Cola Zero' }] });
+    expect((await card()).drinkName).toBe('Cola');
+    const url = '/v1/public/appointments/' + visit.manageToken + '/wishes';
+    await ctx.http().put(url).send({ drink: 'none' }).expect(200);
+    const edited = await ctx.http().put(url).send({ drinkId: drink.id }).expect(200);
+    expect(edited.body.wishes.drinkName).toBe('Cola Zero');
+    await settings({ drinkMenu: [] });
+    expect(await card()).toMatchObject({
+      drinkName: 'Cola Zero',
+      drinkId: null,
+      drinkPhotoUrl: null,
+    });
+    await ctx.http().get(photo.url).expect(404);
+  });
+
+  it('limits names and menu size and keeps custom drinks when an old app changes settings', async () => {
+    expect((await settings({ drinkMenu: [{ name: 'x'.repeat(31) }] })).status).toBe(400);
+    const full = Array.from({ length: 12 }, (_, i) => ({ name: 'Cola ' + i }));
+    expect((await settings({ drinkMenu: [...full, { name: 'one more' }] })).status).toBe(400);
+    expect((await settings({ drinkMenu: full })).status).toBe(200);
+    expect((await settings({ drinks: ['tea'] })).status).toBe(400);
+    const saved = await settings({ drinkMenu: [{ name: 'Cola' }, { name: 'Kawa' }] });
+    expect(saved.body.drinks).toEqual(['coffee']);
+    const legacy = await settings({ drinks: ['tea'] });
+    expect(legacy.body.drinkMenu.map((d: { name: string }) => d.name)).toEqual(['Herbata', 'Cola']);
+    const [tea, cola] = legacy.body.drinkMenu;
+    const reordered = await settings({ drinkMenu: [cola, tea] });
+    expect(reordered.body.drinkMenu.map((d: { id: string }) => d.id)).toEqual([cola.id, tea.id]);
+  });
+
+  it('migrates only the legacy drinks offered by each salon, preserving their order', async () => {
+    const sql = readFileSync(
+      resolve(__dirname, '../prisma/migrations/20261205040000_location_drinks/migration.sql'),
+      'utf8',
+    );
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('CREATE SCHEMA drink_migration_test');
+      await tx.$executeRawUnsafe('SET LOCAL search_path TO drink_migration_test, public');
+      for (const ddl of [
+        'CREATE TABLE location (id uuid PRIMARY KEY, drinks visit_drink[])',
+        'CREATE TABLE photo (id uuid PRIMARY KEY)',
+        'CREATE TABLE appointment (location_id uuid, wish_drink visit_drink)',
+        'CREATE TABLE customer (wish_drink visit_drink)',
+        "INSERT INTO location VALUES (gen_random_uuid(), ARRAY['water','coffee','tea']::visit_drink[]), (gen_random_uuid(), ARRAY[]::visit_drink[])",
+        "INSERT INTO appointment SELECT id, 'tea' FROM location WHERE cardinality(drinks)>0",
+        ...sql
+          .split(';')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ])
+        await tx.$executeRawUnsafe(ddl);
+      expect(await tx.$queryRawUnsafe('SELECT name FROM location_drink ORDER BY position')).toEqual(
+        [{ name: 'Woda' }, { name: 'Kawa' }, { name: 'Herbata' }],
+      );
+      expect(
+        await tx.$queryRawUnsafe(
+          'SELECT wish_drink_name FROM appointment JOIN location_drink ON location_drink.id=wish_drink_id',
+        ),
+      ).toEqual([{ wish_drink_name: 'Herbata' }]);
+      await tx.$executeRawUnsafe('DROP SCHEMA drink_migration_test CASCADE');
+    });
   });
 });

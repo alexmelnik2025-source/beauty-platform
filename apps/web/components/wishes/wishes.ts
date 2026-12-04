@@ -6,6 +6,9 @@ export type OfferedDrink = Exclude<VisitDrink, 'none'>;
 
 export interface VisitWishes {
   mood: VisitMood | null;
+  drinkId?: string | null;
+  drinkName?: string;
+  drinkPhotoUrl?: string | null;
   drink: VisitDrink | null;
   note: string | null;
 }
@@ -22,5 +25,5 @@ export const DRINK_ICON: Record<VisitDrink, string> = {
 };
 
 export function hasWishes(w: VisitWishes | null | undefined): w is VisitWishes {
-  return Boolean(w && (w.mood || w.drink || w.note));
+  return Boolean(w && (w.mood || w.drinkName || w.drink || w.note));
 }
