@@ -2523,7 +2523,15 @@ test('a client books online; the visit is in the salon and staff calendars; emai
         new RegExp(`^Moja wizyta: Strzyżenie męskie u Kasia — .+, godz\\. ${bookedTime}\\. `),
       );
     // Not signed in: one more code shows the new visit in "Moje wizyty"; the email is filled in.
+    // The remounted sign-in screen can insert "Open now" above the next button.
+    const directory = phone.waitForResponse('**/v1/public/locations?page=1&pageSize=1');
     await phone.getByRole('button', { name: 'Zaloguj się do „Moich wizyt”' }).click();
+    const { openNowCount } = await (await directory).json();
+    if (openNowCount > 0) {
+      await expect(
+        phone.getByRole('button', { name: `Otwarte teraz (${openNowCount})`, exact: true }),
+      ).toBeVisible();
+    }
     await expect(phone.getByLabel('E-mail', { exact: true })).toHaveValue(CLIENT4);
     await phone.getByRole('button', { name: 'Znajdź salon' }).click();
     await expect(phone.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
