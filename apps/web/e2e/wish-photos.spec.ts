@@ -411,11 +411,21 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     expect(ewaPhotos.items).toHaveLength(1);
 
     // Task 80j: signed in, the visit card in "Moje wizyty" shows the photo; removable before the visit.
+    // The remounted sign-in screen can insert "Open now" above the next button.
+    const directory = app.waitForResponse('**/v1/public/locations?page=1&pageSize=1');
     await app.getByRole('button', { name: 'Zaloguj się do „Moich wizyt”' }).click();
+    const { openNowCount } = await (await directory).json();
+    if (openNowCount > 0) {
+      await expect(
+        app.getByRole('button', { name: `Otwarte teraz (${openNowCount})`, exact: true }),
+      ).toBeVisible();
+    }
     await expect(app.getByLabel('E-mail', { exact: true })).toHaveValue(CLIENT3);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
+    const signInCode = app.getByLabel('Kod z e-maila', { exact: true });
+    await expect(signInCode).toBeEditable();
     const signInMail = await waitForEmail(CLIENT3, /Kod logowania do Twoich wizyt/);
-    await app.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(signInMail.text)![1]!);
+    await signInCode.fill(/\b(\d{6})\b/.exec(signInMail.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByText(`Zalogowano jako ${CLIENT3}`)).toBeVisible();
     await app
