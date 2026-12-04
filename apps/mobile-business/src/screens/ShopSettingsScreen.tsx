@@ -7,6 +7,7 @@ import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
+import { ShippingSettingsCard } from './ShippingSettingsCard';
 import { BaseStatusCard } from './BaseStatusCard';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -142,6 +143,17 @@ export function ShopSettingsScreen({
           </>
         )}
       </Card>
+      {location && (
+        <ShippingSettingsCard
+          api={api}
+          salon={salon}
+          t={t}
+          location={location}
+          canEdit={canEdit && !loading}
+          onSaved={setLocation}
+          onRefresh={() => retry((n) => n + 1)}
+        />
+      )}
       {canSeeBase(salon.role) && (
         <BaseStatusCard api={api} t={t} salon={salon} onSynced={onSynced ?? (() => {})} />
       )}

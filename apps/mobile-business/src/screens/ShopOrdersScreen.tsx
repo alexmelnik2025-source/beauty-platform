@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale, type ShopOrders } from '../api';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type ShopOrders,
+  type ShippingOrder,
+} from '../api';
+import { shippingDone } from '../shipping';
+import { ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
 import { formatPrice } from '../day';
 import type { Dictionary } from '../i18n';
@@ -47,6 +55,35 @@ export function ShopOrdersScreen({
       current = false;
     };
   }, [api, salon, status, revision, t]);
+
+  const [shipping, setShipping] = useState<ShippingOrder[] | null>(null);
+  const [shippingError, setShippingError] = useState('');
+  useEffect(() => {
+    let current = true;
+    setShipping(null);
+    setShippingError('');
+    async function load() {
+      if (salon.role === 'staff' && !(await api.permissions(salon.orgId)).me.permissions.manageShop)
+        return [];
+      return (await api.shippingOrders(salon.orgId, salon.locationId)).orders;
+    }
+    load().then(
+      (rows) => {
+        if (current) setShipping(rows);
+      },
+      (cause) => {
+        if (current) {
+          setShipping([]);
+          setShippingError(errorText(cause, t));
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, salon, t, revision]);
+  const visibleShipping =
+    shipping?.filter((order) => shippingDone(order) === (status === 'done')) ?? [];
 
   async function act(order: ShopOrders['orders'][number], action: 'hand-over' | 'cancel') {
     if (submitting.current) return;
@@ -107,16 +144,39 @@ export function ShopOrdersScreen({
       {actionError && data && !data.orders.some((order) => order.id === actionError.id) && (
         <ErrorText>{actionError.message}</ErrorText>
       )}
+      {shippingError && (
+        <Button
+          kind="link"
+          label={t.shipping.title + ' · ' + shippingError + ' · ' + t.retry}
+          onPress={() => refresh((n) => n + 1)}
+        />
+      )}
+      {visibleShipping.map((order) => (
+        <ShippingOrderRow
+          key={order.id}
+          api={api}
+          salon={salon}
+          t={t}
+          locale={locale}
+          order={order}
+          onChanged={(updated) => {
+            setShipping(
+              (rows) => rows?.map((row) => (row.id === updated.id ? updated : row)) ?? null,
+            );
+            if (updated.status === 'delivered') invalidateSaleStock(salon, true);
+          }}
+        />
+      ))}
       {error ? (
         <>
           <ErrorText>{error}</ErrorText>
           <Button label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
         </>
-      ) : !data ? (
+      ) : !data || (!data.orders.length && !shipping) ? (
         <Text role="status" accessibilityLiveRegion="polite">
           {t.loading}
         </Text>
-      ) : data.orders.length === 0 ? (
+      ) : data.orders.length === 0 && !visibleShipping.length ? (
         <>
           <Text role="status" accessibilityLiveRegion="polite">
             {status === 'open' ? o.emptyOpen : o.emptyDone}

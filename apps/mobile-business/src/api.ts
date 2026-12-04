@@ -24,6 +24,7 @@ import type {
   VisitProductSales,
   VisitReservations,
   components,
+  paths,
 } from '@beauty/api-client';
 import { pickLocale } from './i18n';
 import type { MessagesChanges } from './messages';
@@ -41,6 +42,11 @@ import { paymentBody, type PaymentMethod } from './payment';
  * so the same code is tested with Vitest (test/api.test.ts).
  */
 
+export type ShippingOrder = components['schemas']['ShippingOrder'];
+export type ShippingAction =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/status']['post']['requestBody']['content']['application/json'];
+export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
+  Partial<Pick<Location, 'shippingPriceGrosze' | 'freeShippingFromGrosze' | 'shippingNote'>>;
 export type ShopOrders = components['schemas']['ShopOrders'];
 export type Locale = 'pl' | 'uk' | 'ru' | 'en';
 export type LocationList = components['schemas']['LocationList'];
@@ -533,7 +539,7 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     version: number,
-    changes: SalonChanges | MessagesChanges | { shopReservationDays: number },
+    changes: SalonChanges | MessagesChanges | ShippingSettings | { shopReservationDays: number },
   ): Promise<Location> {
     return this.authed<Location>(
       'PATCH',
@@ -1009,6 +1015,21 @@ export class BusinessApi {
       'POST',
       `${appointmentPath(orgId, locationId, id)}/products`,
       { productId, quantity },
+    );
+  }
+
+  shippingOrders(orgId: string, locationId: string) {
+    return this.authed<components['schemas']['ShippingOrders']>(
+      'GET',
+      shippingOrdersPath(orgId, locationId),
+    );
+  }
+
+  updateShippingOrder(orgId: string, locationId: string, orderId: string, action: ShippingAction) {
+    return this.authed<ShippingOrder>(
+      'POST',
+      shippingOrdersPath(orgId, locationId) + '/' + enc(orderId) + '/status',
+      action,
     );
   }
 
@@ -2489,6 +2510,8 @@ function apiError(status: number, data: unknown): ApiError {
 }
 
 const enc = encodeURIComponent;
+const shippingOrdersPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/shop/orders`;
 const photosPath = (org: string, loc: string) =>
   `/v1/organizations/${enc(org)}/locations/${enc(loc)}/photos`;
 const staffPath = (orgId: string, locationId: string, staffId: string) =>
