@@ -5,6 +5,7 @@ import { renderReviewRequestEmail } from '../reviews/review-request';
 import { instantToLocal } from '../scheduling/time';
 import { renderWaitlistFreeEmail } from '../waitlist/waitlist-templates';
 import { formatPrice, formatWhen, renderAppointmentEmail } from './booking-templates';
+import { renderVisitChange } from '../mail/visit-change';
 import { renderRebookEmail } from './rebook-reminder';
 
 export const previewInput = z.object({
@@ -66,6 +67,25 @@ export function notificationPreview(
       unsubscribeLink: link,
     });
   if (input.kind === 'review') return renderReviewRequestEmail(locale, { ...details, link });
+  if (input.kind === 'client_rescheduled') {
+    const example = (startMs: number) => ({
+      start: new Date(startMs).toISOString(),
+      end: new Date(startMs + 30 * 60_000).toISOString(),
+      staff: details.staffName,
+      service: details.serviceName,
+      staffId: 'staff',
+      serviceId: 'service',
+    });
+    const { subject, text } = renderVisitChange(
+      locale,
+      example(start.getTime() - 3600_000),
+      example(start.getTime()),
+      location.timezone,
+      link,
+      { ...details, calendarLink: link + '/calendar.ics' },
+    );
+    return { subject, text };
+  }
   if (input.kind === 'waitlist') {
     const { date, time } = instantToLocal(start.getTime(), location.timezone);
     return renderWaitlistFreeEmail(locale, { ...details, date }, [time], link);

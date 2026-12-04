@@ -199,7 +199,7 @@ export class AppointmentWriter {
    * and what was offered is what gets written (task 602).
    */
   async move(
-    appointment: Pick<Appointment, 'id' | 'version' | 'startAt'>,
+    appointment: Pick<Appointment, 'id' | 'version' | 'startAt' | 'endAt' | 'staffId'>,
     staffId: string,
     times: Times & Partial<Pick<Appointment, 'bufferMinutes' | 'durationMinutes'>>,
     expectedVersion: number,
@@ -211,7 +211,9 @@ export class AppointmentWriter {
         data: {
           ...times,
           staffId,
-          ...(times.startAt.getTime() !== appointment.startAt.getTime()
+          ...(times.startAt.getTime() !== appointment.startAt.getTime() ||
+          times.endAt.getTime() !== appointment.endAt.getTime() ||
+          staffId !== appointment.staffId
             ? { clientConfirmedAt: null }
             : {}),
           version: { increment: 1 },
