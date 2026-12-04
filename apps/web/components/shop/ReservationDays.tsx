@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import type { Location } from '@/lib/types';
 import { can } from '@/lib/access';
 import { useSession } from '../Session';
-import { ErrorBox, FieldError } from '../ui';
+import { FieldError } from '../ui';
 
 /** The server said the number of days is wrong. */
 function daysPathOf(err: unknown): boolean {
@@ -23,14 +23,20 @@ function daysPathOf(err: unknown): boolean {
  * 14 by default); only the owner and the manager may change the salon's settings, so the
  * specialist sees the number without the field. One small card at the bottom of "Mój sklep".
  */
-export function ReservationDays({ base }: { base: string }) {
+export function ReservationDays({
+  base,
+  loc,
+  onSaved,
+}: {
+  base: string;
+  loc: Location;
+  onSaved: (loc: Location) => void;
+}) {
   const { t } = useI18n();
   const canEdit = can(useSession(), 'manageSettings');
   const s = t.shop;
-  const [loc, setLoc] = useState<Location | null>(null);
-  const [days, setDays] = useState('');
+  const [days, setDays] = useState(String(loc.shopReservationDays));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   /**
    * Task 683 (owner's rule: errors at the field): "Podaj liczbę dni od 1 do 90." used to be a line
@@ -44,17 +50,6 @@ export function ReservationDays({ base }: { base: string }) {
    * line above the field. The top line stays only for a card that failed to load.
    */
   const [saveError, setSaveError] = useState('');
-
-  useEffect(() => {
-    api<Location>(base)
-      .then((l) => {
-        setLoc(l);
-        setDays(String(l.shopReservationDays));
-      })
-      .catch((e: unknown) => setError(errorText(t, e)));
-  }, [base, t]);
-
-  if (!loc) return error ? <ErrorBox>{error}</ErrorBox> : null;
 
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -74,7 +69,7 @@ export function ReservationDays({ base }: { base: string }) {
         method: 'PATCH',
         body: { version: loc.version, shopReservationDays: n },
       });
-      setLoc(next);
+      onSaved(next);
       setDays(String(next.shopReservationDays));
       setSaved(true);
     } catch (err) {
