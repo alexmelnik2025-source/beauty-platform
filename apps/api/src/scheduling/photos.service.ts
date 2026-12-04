@@ -102,12 +102,16 @@ export async function readImageBody(
 async function resizePhoto(req: Request, side: number, square = false) {
   const { bytes } = await readImageBody(req);
   try {
-    const image = sharp(bytes, { limitInputPixels: 40_000_000 }).autoOrient();
-    const data = await image
-      .resize(side, side, { fit: square ? 'cover' : 'inside', withoutEnlargement: !square })
-      .webp({ quality: 82 })
-      .toBuffer();
-    return { data: new Uint8Array(data), sizeBytes: data.length, contentType: 'image/webp' };
+    const image = sharp(bytes, { limitInputPixels: 40_000_000 })
+      .autoOrient()
+      .resize(side, side, { fit: square ? 'cover' : 'inside', withoutEnlargement: !square });
+    if (square) image.webp({ quality: 82 });
+    const { data, info } = await image.toBuffer({ resolveWithObject: true });
+    return {
+      data: new Uint8Array(data),
+      sizeBytes: data.length,
+      contentType: `image/${info.format}`,
+    };
   } catch {
     throw unsupported();
   }

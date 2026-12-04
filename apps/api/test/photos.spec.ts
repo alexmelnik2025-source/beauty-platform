@@ -105,20 +105,20 @@ describe('salon photos', () => {
     expect(added.body).toEqual({
       id: expect.any(String),
       url: `/v1/public/photos/${added.body.id}`,
-      contentType: 'image/webp',
+      contentType: 'image/png',
       sizeBytes: expect.any(Number),
       createdAt: expect.any(String),
     });
     // The type comes from the bytes, not from what the browser claimed.
     const jpeg = await upload(`${base}/photos`, JPEG, owner.auth, 'image/png').expect(201);
-    expect(jpeg.body.contentType).toBe('image/webp');
+    expect(jpeg.body.contentType).toBe('image/jpeg');
 
     const list = await ctx.http().get(`${base}/photos`).set(owner.auth).expect(200);
     expect(list.body.map((p: { id: string }) => p.id)).toEqual([added.body.id, jpeg.body.id]);
     expect(list.body[0]).not.toHaveProperty('data');
 
     const file = await ctx.http().get(added.body.url).buffer(true).expect(200);
-    expect(file.headers['content-type']).toBe('image/webp');
+    expect(file.headers['content-type']).toBe('image/png');
     expect(file.headers['cache-control']).toContain('immutable');
     expect(file.headers['x-content-type-options']).toBe('nosniff');
     expect(file.body.length).toBe(added.body.sizeBytes);
