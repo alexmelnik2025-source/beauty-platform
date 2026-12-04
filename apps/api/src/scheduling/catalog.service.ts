@@ -57,9 +57,10 @@ const versionConflict = (what: string): AppException =>
   );
 
 function toService(service: ServiceWithStaff): ServiceResponse {
-  const { staff, ...rest } = service;
+  const { staff, image, ...rest } = service;
   return {
     ...rest,
+    photoUrl: image ? photoUrl(image.id) : null,
     staffIds: staff.map((s) => s.staffId).sort(),
     createdAt: service.createdAt.toISOString(),
     updatedAt: service.updatedAt.toISOString(),
@@ -78,9 +79,12 @@ function toStaff(staff: StaffWithServices): StaffResponse {
   };
 }
 
-const withStaff = { staff: { select: { staffId: true } } } as const;
+const withStaff = {
+  image: { select: { id: true } },
+  staff: { select: { staffId: true } },
+} as const;
 
-type ServiceWithStaff = Service & { staff: { staffId: string }[] };
+type ServiceWithStaff = Service & { image: { id: string } | null; staff: { staffId: string }[] };
 
 const withServices = {
   services: { select: { serviceId: true } },

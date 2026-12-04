@@ -35,6 +35,7 @@ export const serviceSchema = responseSchema(
     sortOrder: z.number().int(),
     categoryId: z.string().nullable(),
     color: z.string().nullable().describe('Calendar colour, #RRGGBB'),
+    photoUrl: z.string().nullable().optional(),
     wishPhotos: z
       .boolean()
       .describe('Task 80b: clients may add up to 3 example photos when booking it'),

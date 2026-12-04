@@ -29,7 +29,7 @@ export function SalonPhotos({ base }: { base: string }) {
   }, [url, t]);
 
   async function add(files: FileList | null) {
-    if (!files?.length || !photos) return;
+    if (!files?.length || !photos || busy || removing) return;
     setBusy(true);
     setAddError('');
     setRemoveError(null);
@@ -40,6 +40,7 @@ export function SalonPhotos({ base }: { base: string }) {
         const saved = await api<Photo>(url, { method: 'POST', file: blob });
         list = [...list, saved];
         setPhotos(list);
+        window.dispatchEvent(new Event('salon-photos-changed'));
       }
       if (files.length > MAX_SALON_PHOTOS - photos.length) setAddError(t.errors.TOO_MANY_PHOTOS);
     } catch (err) {
@@ -57,6 +58,7 @@ export function SalonPhotos({ base }: { base: string }) {
     try {
       await api(`${url}/${id}`, { method: 'DELETE' });
       setPhotos((list) => list && list.filter((p) => p.id !== id));
+      window.dispatchEvent(new Event('salon-photos-changed'));
     } catch (err) {
       // A photo already removed on another device just leaves the list.
       if (err instanceof ApiError && err.status === 404)
@@ -67,11 +69,36 @@ export function SalonPhotos({ base }: { base: string }) {
     }
   }
 
+  async function move(from: number, to: number) {
+    if (!photos || busy || removing) return;
+    const next = [...photos];
+    const [photo] = next.splice(from, 1);
+    next.splice(to, 0, photo!);
+    setBusy(true);
+    setRemoveError(null);
+    try {
+      await api(url + '/order', { method: 'PUT', body: { ids: next.map((p) => p.id) } });
+      setPhotos(next);
+    } catch (err) {
+      setRemoveError({ id: photo!.id, text: errorText(t, err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const removeIndex = removeError ? (photos ?? []).findIndex((p) => p.id === removeError.id) : -1;
 
   const full = (photos?.length ?? 0) >= MAX_SALON_PHOTOS;
   return (
-    <section className="section">
+    <section
+      id="salon-photos"
+      className="section"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        void add(e.dataTransfer.files);
+      }}
+    >
       <h2>{t.photos.title}</h2>
       <p className="small muted">{t.photos.hint}</p>
       <ErrorBox>{error}</ErrorBox>
@@ -79,17 +106,54 @@ export function SalonPhotos({ base }: { base: string }) {
         <ul className="photo-grid">
           {photos.map((p, i) => (
             <li key={p.id} className={removeError?.id === p.id ? 'photo--error' : undefined}>
-              <img src={p.url} alt={`${t.photos.alt} ${i + 1}`} />
-              <button
-                type="button"
-                className="icon-btn photo-remove"
-                aria-label={`${t.photos.remove} ${i + 1}`}
-                disabled={removing === p.id}
-                aria-describedby={removeError?.id === p.id ? 'salon-photo-remove-error' : undefined}
-                onClick={() => void remove(p.id)}
-              >
-                ✕
-              </button>
+              <div className="salon-photo-frame">
+                <img src={p.url} alt={`${t.photos.alt} ${i + 1}`} />
+                <button
+                  type="button"
+                  className="icon-btn photo-remove"
+                  aria-label={`${t.photos.remove} ${i + 1}`}
+                  disabled={busy || !!removing}
+                  aria-describedby={
+                    removeError?.id === p.id ? 'salon-photo-remove-error' : undefined
+                  }
+                  onClick={() => void remove(p.id)}
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="salon-photo-actions">
+                {i === 0 ? (
+                  <strong>{t.salonProfile.cover}</strong>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy || !!removing}
+                    onClick={() => void move(i, 0)}
+                  >
+                    {t.salonProfile.setCover}
+                  </button>
+                )}
+                {i > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy || !!removing}
+                    aria-label={t.salonProfile.earlier + ' ' + (i + 1)}
+                    onClick={() => void move(i, i - 1)}
+                  >
+                    ←
+                  </button>
+                )}
+                {i < photos.length - 1 && (
+                  <button
+                    type="button"
+                    disabled={busy || !!removing}
+                    aria-label={t.salonProfile.later + ' ' + (i + 1)}
+                    onClick={() => void move(i, i + 1)}
+                  >
+                    →
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -109,7 +173,7 @@ export function SalonPhotos({ base }: { base: string }) {
             accept={PHOTO_ACCEPT}
             multiple
             className="visually-hidden"
-            disabled={busy || full || !photos}
+            disabled={busy || !!removing || full || !photos}
             aria-label={t.photos.add}
             aria-describedby={addError ? 'salon-photos-add-error' : undefined}
             onChange={(e) => void add(e.target.files)}

@@ -1,4 +1,6 @@
 import {
+  Body,
+  Query,
   applyDecorators,
   Controller,
   Delete,
@@ -13,11 +15,25 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentAuth, Public } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
-import { ApiZodResponse } from '../common/openapi';
+import {
+  portfolioSchema,
+  profileSchema,
+  portfolioQuery,
+  photoOrder,
+} from './profile-photos.schemas';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AppRequest, AuthContext, MembershipContext } from '../common/request-context';
 import { photoListSchema, photoSchema } from '../common/system.responses';
@@ -47,8 +63,88 @@ const ImageBody = () =>
 export class LocationPhotosController {
   constructor(private readonly photos: PhotosService) {}
 
+  @Get('profile')
+  @ApiZodResponse(profileSchema)
+  profile(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) loc: string,
+  ) {
+    return this.photos.profile(m, loc);
+  }
+
+  @Put('order')
+  @HttpCode(204)
+  @ApiZodBody(photoOrder)
+  order(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) loc: string,
+    @Body(new ZodValidationPipe(photoOrder)) body: { ids: string[] },
+  ) {
+    return this.photos.order(m, loc, body.ids);
+  }
+
+  @Put('services/:serviceId')
+  @HttpCode(204)
+  @ImageBody()
+  service(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) loc: string,
+    @Param('serviceId', uuid('Service')) id: string,
+    @Req() req: AppRequest,
+  ) {
+    return this.photos.serviceImage(m, loc, id, req);
+  }
+
+  @Delete('services/:serviceId')
+  @HttpCode(204)
+  removeService(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) loc: string,
+    @Param('serviceId', uuid('Service')) id: string,
+  ) {
+    return this.photos.serviceImage(m, loc, id);
+  }
+
+  @Get('portfolio/:staffId')
+  @ApiZodResponse(portfolioSchema)
+  portfolio(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) loc: string,
+    @Param('staffId', uuid('Staff')) id: string,
+  ) {
+    return this.photos.portfolio(m, loc, id);
+  }
+
+  @Post('portfolio/:staffId')
+  @ImageBody()
+  @HttpCode(204)
+  @ApiQuery({ name: 'serviceId', type: String })
+  @ApiQuery({ name: 'caption', type: String })
+  addWork(
+    @CurrentMembership() m: MembershipContext,
+    @CurrentAuth() auth: AuthContext,
+    @Param('locationId', uuid('Location')) loc: string,
+    @Param('staffId', uuid('Staff')) id: string,
+    @Query(new ZodValidationPipe(portfolioQuery)) fields: { caption: string; serviceId: string },
+    @Req() req: AppRequest,
+  ) {
+    return this.photos.editPortfolio(m, auth.userId, loc, id, { ...fields, req });
+  }
+
+  @Delete('portfolio/:staffId/:photoId')
+  @HttpCode(204)
+  removeWork(
+    @CurrentMembership() m: MembershipContext,
+    @CurrentAuth() auth: AuthContext,
+    @Param('locationId', uuid('Location')) loc: string,
+    @Param('staffId', uuid('Staff')) id: string,
+    @Param('photoId', uuid('Photo')) photoId: string,
+  ) {
+    return this.photos.editPortfolio(m, auth.userId, loc, id, { remove: photoId });
+  }
+
   @Get()
-  @ApiOperation({ summary: 'Salon photos for the booking page, oldest first' })
+  @ApiOperation({ summary: 'Salon photos for the booking page, cover first' })
   @ApiZodResponse(photoListSchema)
   list(
     @CurrentMembership() m: MembershipContext,

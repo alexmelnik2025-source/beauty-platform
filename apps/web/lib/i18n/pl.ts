@@ -51,6 +51,7 @@ export const pl = {
     howItWorks: 'Jak to działa?',
   },
   errors: {
+    PORTFOLIO_FULL: 'Możesz dodać do 20 prac.',
     BASE_TOKEN_INVALID:
       'Base nie przyjął tego tokenu. Skopiuj go jeszcze raz z Base → Moje konto → API.',
     BASE_ERROR: 'Base zwrócił błąd. Spróbuj za chwilę.',
@@ -1002,9 +1003,27 @@ export const pl = {
     hoursHint:
       'Godziny otwarcia na stronie rezerwacji liczymy z grafików specjalistów (zakładka „Zespół”).',
   },
+  salonProfile: {
+    addWork: 'Dodaj pracę',
+    title: 'Uzupełnij profil',
+    cover: 'Okładka salonu',
+    salon: 'Zdjęcia salonu (co najmniej 3)',
+    description: 'Opis salonu',
+    address: 'Adres i mapa',
+    hours: 'Godziny pracy',
+    services: 'Usługi z cenami',
+    portraits: 'Zdjęcia specjalistów',
+    images: 'Zdjęcia usług',
+    portfolio: 'Przykłady prac',
+    service: 'Usługa',
+    caption: 'Podpis',
+    setCover: 'Ustaw jako okładkę',
+    earlier: 'Przesuń wcześniej',
+    later: 'Przesuń później',
+  },
   photos: {
     title: 'Zdjęcia salonu',
-    hint: 'Do 10 zdjęć wnętrza i pracy — pokażemy je na stronie rezerwacji. Zapisują się od razu; zmniejszamy je przed wysłaniem.',
+    hint: 'Przeciągnij tu do 10 zdjęć salonu lub wybierz pliki. Pierwsze zdjęcie będzie okładką.',
     add: 'Dodaj zdjęcia',
     uploading: 'Wysyłanie…',
     remove: 'Usuń zdjęcie',

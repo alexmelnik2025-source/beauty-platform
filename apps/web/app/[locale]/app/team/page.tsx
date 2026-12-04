@@ -61,6 +61,19 @@ export default function TeamPage() {
         api<{ permissions: PermissionDefault[] }>(`${org}/permissions`),
         manages ? api<Invitation[]>(`${org}/invitations`) : [],
       ]);
+      const url = new URL(window.location.href);
+      const step = url.searchParams.get('profile');
+      if (step === 'portraits' || step === 'portfolio' || step === 'hours') {
+        const active = s.filter((row) => row.active);
+        const first =
+          step === 'portraits'
+            ? active.find((row) => !row.photoUrl)
+            : active.find((row) => row.serviceIds.length);
+        setOpenStaff(first ?? active[0] ?? 'new');
+        url.searchParams.delete('profile');
+        url.hash = 'profile-' + step;
+        window.history.replaceState(window.history.state, '', url);
+      }
       setStaff(s);
       setServices(sv);
       setMembers(m);

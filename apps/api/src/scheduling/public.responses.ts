@@ -1,4 +1,5 @@
 import { wishQuestionsSchema } from '../booking/visit-wishes';
+import { portfolioSchema } from './profile-photos.schemas';
 import { z } from 'zod';
 import { languageSchema, specialtySchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
@@ -50,7 +51,7 @@ export const publicLocationSchema = responseSchema(
         ),
       photos: z
         .array(z.strictObject({ id: z.string(), url: z.string() }))
-        .describe('Salon photos, oldest first: links to /v1/public/photos/<id>'),
+        .describe('Salon photos, cover first: links to /v1/public/photos/<id>'),
       wishQuestions: wishQuestionsSchema,
       codeChannels: z
         .array(z.enum(['email', 'sms']))
@@ -87,6 +88,7 @@ export const publicLocationSchema = responseSchema(
               'Shortest duration among its specialists (task 70: each may have an own one)',
             ),
           durationToMinutes: z.number().int().describe('Longest duration among its specialists'),
+          photoUrl: z.string().nullable().optional(),
           wishPhotos: z
             .boolean()
             .describe('Task 80b: "Pokaż, co chcesz" — up to 3 example photos when booking'),
@@ -95,6 +97,7 @@ export const publicLocationSchema = responseSchema(
       staff: z.array(
         z.strictObject({
           id: z.string(),
+          portfolio: portfolioSchema.optional(),
           displayName: z.string(),
           bio: z.string().nullable(),
           languages: z.array(languageSchema),
