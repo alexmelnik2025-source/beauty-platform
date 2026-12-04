@@ -29,6 +29,7 @@ export function Thumbnail({
         loading="lazy"
         src={url}
         alt={label}
+        aria-label={label}
         width={width}
         height={height}
         style={{ objectFit: 'cover', borderRadius: 8 }}

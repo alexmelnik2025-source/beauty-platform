@@ -695,9 +695,9 @@ export function SalonScreen(props: {
                   disabled={!open}
                   label={(steps[key] ? '✓ ' : '○ ') + t.salonProfile[key]}
                   a11yLabel={
-                    t.salonProfile[key] +
+                    (steps[key] ? t.setup.doneLabel : t.setup.todoLabel) +
                     ' · ' +
-                    (steps[key] ? t.setup.doneLabel : t.setup.todoLabel)
+                    t.salonProfile[key]
                   }
                   onPress={() => open?.()}
                 />

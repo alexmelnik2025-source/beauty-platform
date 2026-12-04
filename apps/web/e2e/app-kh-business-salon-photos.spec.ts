@@ -57,7 +57,11 @@ for (const width of [320, 1280]) {
       const heading = page.getByRole('heading', { name: p.title + ' · 89%' });
       await expect(heading).toBeVisible();
       if (width === 320) await scaleAuditText(page, heading);
-      await button(page, p.salon + ' · ' + pl.setup.todoLabel).click();
+      await expect(page.getByRole('button', { name: /^Zdjęcia salonu/ })).toHaveCount(1);
+      await button(page, pl.setup.todoLabel + ' · ' + p.salon).click();
+      await expect(
+        page.getByLabel(pl.salon.photo.replace('{n}', '1'), { exact: true }),
+      ).toBeVisible();
       const add = button(page, pl.salon.photoAdd);
       const bounds = await add.boundingBox();
       expect(bounds!.height).toBeGreaterThanOrEqual(44);
