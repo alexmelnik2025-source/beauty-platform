@@ -588,6 +588,9 @@ export const sq: Dict = {
     closedNow: 'Mbyllur',
   },
   salonProfile: {
+    profileLabel: 'Profili i sallonit',
+    addStep: 'Shto',
+    completed: 'Përfunduar',
     addWork: 'Shto një punë',
     title: 'Plotëso profilin',
     cover: 'Kopertina e sallonit',

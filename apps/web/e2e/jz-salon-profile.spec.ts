@@ -135,9 +135,28 @@ test('profile reaches 100% and the client sees the cover, service photo and port
   await page.getByLabel('Hasło').fill(PASSWORD);
   await page.getByRole('button', { name: 'Zaloguj się' }).click();
   await page.waitForURL(/\/app\/calendar/);
-  await expect(page.getByText('Uzupełnij profil')).toBeVisible();
-  await page.getByText('Uzupełnij profil').click();
-  await page.getByRole('link', { name: /Zdjęcia usług/ }).click();
+  const card = page.getByRole('region', { name: 'Uzupełnij profil' });
+  await expect(card.getByRole('progressbar')).toHaveAttribute('value', '44');
+  await page.goto('/pl/app/settings?s=salon');
+  await expect(card.getByRole('heading', { name: 'Profil salonu: 44 %' })).toBeVisible();
+  await expect(card.getByRole('link')).toHaveCount(5);
+  const done = card.locator('details');
+  await expect(done.getByText('Opis salonu')).toBeHidden();
+  await expect(done.locator('summary')).toContainText('Gotowe: 4');
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await card.scrollIntoViewIfNeeded();
+    const bounds = await card.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: `e2e/screenshots/lb-profile-${width}.png` });
+  }
+  await done.locator('summary').click();
+  await expect(done.getByText('Opis salonu')).toBeVisible();
+  await expect(done.getByRole('listitem')).toHaveCount(4);
+  await expect(done.getByRole('link')).toHaveCount(0);
+  await page.goto('/pl/app/calendar');
+  await card.getByRole('link', { name: 'Zdjęcia usług Dodaj' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Dodaj zdjęcie', { exact: true }).setInputFiles(photo);
   await expect(dialog.getByAltText('Strzyżenie fade')).toBeVisible();
@@ -170,11 +189,17 @@ test('profile reaches 100% and the client sees the cover, service photo and port
   const cover = await gallery.locator('li img').nth(1).getAttribute('src');
   await gallery.getByRole('button', { name: 'Ustaw jako okładkę' }).first().click();
   await expect(gallery.locator('li img').first()).toHaveAttribute('src', cover!);
-  await expect(page.locator('summary').filter({ hasText: 'Uzupełnij profil' })).toContainText(
-    '100%',
+  const profile = await json<Record<string, boolean>>(
+    await request.get(base + '/photos/profile', { headers: owner }),
+  );
+  expect(Object.values(profile)).toEqual(Array(9).fill(true));
+  await expect(card).toHaveCount(0);
+  const refreshed = page.waitForResponse(
+    (response) => response.url().endsWith(base + '/photos/profile') && response.ok(),
   );
   await page.goto('/pl/app/calendar');
-  await expect(page.getByText('Uzupełnij profil')).toHaveCount(0);
+  await refreshed;
+  await expect(card).toHaveCount(0);
   await page.goto('/pl/b/' + location.slug);
   await expect(page.locator('.service-card img').first()).toBeVisible();
   await page.getByTestId('salon-more').locator('summary').first().click();
