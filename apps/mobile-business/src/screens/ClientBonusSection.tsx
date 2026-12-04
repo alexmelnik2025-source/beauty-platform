@@ -2,27 +2,17 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, LoyaltyAccount, LoyaltyReward } from '../api';
-import {
-  bonusErrorText,
-  cancellableCoupons,
-  parseAdjustment,
-  rewardChoices,
-  showBonusCard,
-} from '../clientBonus';
+import type { BusinessApi, Locale, LoyaltyAccount } from '../api';
+import { bonusErrorText, cancellableCoupons, parseAdjustment, showBonusCard } from '../clientBonus';
+import { formatPrice } from '../day';
 import { dateIn } from '../clients';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { costText, operationLine } from '../loyalty';
+import { operationLine } from '../loyalty';
 import { Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
-/**
- * Task 340: "Program lojalnościowy" in the client card (owners and managers only — the parent
- * shows it only then and the server checks again). Balance, tier and coupons as before (task
- * 18b), plus: exchange for a reward with a question first, cancelling an unused coupon, a manual
- * change with a reason, and the client's latest operations. As "Bonusy" in the cabinet.
- */
+/** The salon balance, existing coupons, manual adjustments and operation history. */
 export function ClientBonusSection(props: {
   api: BusinessApi;
   t: Dictionary;
@@ -39,8 +29,7 @@ export function ClientBonusSection(props: {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState<{ text: string; attempt: number } | null>(null);
-  const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
-  const [ask, setAsk] = useState<{ kind: 'redeem' | 'cancel'; id: string } | null>(null);
+  const [ask, setAsk] = useState<string | null>(null);
   const [adjust, setAdjust] = useFormDraft<{ points: string; reason: string } | null>(
     `clientBonus.${customerId}.adjust`,
     null,
@@ -52,12 +41,11 @@ export function ClientBonusSection(props: {
 
   useEffect(() => {
     let alive = true;
-    void Promise.all([api.loyaltyProgram(salon.orgId), api.loyaltyRewards(salon.orgId)]).then(
-      ([program, list]) => {
+    void api.loyaltyProgram(salon.orgId).then(
+      (program) => {
         if (!alive) return;
         setLoadError(null);
         setEnabled(program.enabled);
-        setRewards(list);
       },
       (cause: unknown) => alive && setLoadError({ text: errorText(cause, t), attempt }),
     );
@@ -103,24 +91,19 @@ export function ClientBonusSection(props: {
 
   if (!loadError && (enabled === null || !showBonusCard(account, enabled))) return null;
 
-  const stamps = account.mode === 'stamps';
+  const money = (amount: number) => formatPrice(Math.round(amount * 100), 'PLN', props.locale);
   const tier = account.tier?.current
     ? `${account.tier.current.name}${account.tier.current.discountPercent > 0 ? ` · −${account.tier.current.discountPercent}%` : ''}`
     : null;
   const coupons = cancellableCoupons(account);
-  const choices = rewardChoices(account, rewards);
 
   return (
     <Card>
       <Text style={styles.label} role="heading">
         {c.bonuses}
       </Text>
-      <Text style={styles.value}>
-        {fill(stamps ? c.stamps : c.points, { count: String(account.balance) })}
-      </Text>
-      <Text style={styles.muted}>
-        {fill(b.lifetime, { count: String(account.lifetimeEarned) })}
-      </Text>
+      <Text style={styles.value}>{money(account.balance)}</Text>
+      <Text style={styles.muted}>{fill(b.lifetime, { count: money(account.lifetimeEarned) })}</Text>
       {tier ? <Text style={styles.value}>{fill(c.tier, { tier })}</Text> : null}
       {loadError ? (
         <>
@@ -161,7 +144,7 @@ export function ClientBonusSection(props: {
                   </Text>
                 ) : null}
               </Text>
-              {ask?.kind === 'cancel' && ask.id === coupon.id ? (
+              {ask === coupon.id ? (
                 <View style={{ gap: 8 }}>
                   <Text style={styles.value}>{fill(b.cancelAsk, { code: coupon.code })}</Text>
                   <View style={styles.row}>
@@ -188,64 +171,7 @@ export function ClientBonusSection(props: {
                     disabled={busy}
                     onPress={() => {
                       setNote(null);
-                      setAsk({ kind: 'cancel', id: coupon.id });
-                    }}
-                  />
-                </View>
-              )}
-            </View>
-          ))}
-        </>
-      ) : null}
-
-      {enabled ? (
-        <>
-          <Text style={styles.label}>{b.redeemTitle}</Text>
-          {stamps ? <Text style={styles.muted}>{b.redeemStampsHint}</Text> : null}
-          {choices.length === 0 ? <Text style={styles.muted}>{b.noRewards}</Text> : null}
-          {choices.map(({ reward, enough }) => (
-            <View key={reward.id} style={styles.item}>
-              <Text style={styles.value}>
-                {reward.name}
-                <Text style={styles.muted}> · {costText(reward.cost, account.mode, t)}</Text>
-              </Text>
-              {ask?.kind === 'redeem' && ask.id === reward.id ? (
-                <View style={{ gap: 8 }}>
-                  <Text style={styles.value}>
-                    {fill(b.redeemAsk, {
-                      cost: costText(reward.cost, account.mode, t),
-                      name: reward.name,
-                    })}
-                  </Text>
-                  <View style={styles.row}>
-                    <Button
-                      label={b.redeemYes}
-                      busy={busy}
-                      onPress={() =>
-                        void run(async () => {
-                          const coupon = await api.redeemLoyaltyReward(
-                            salon.orgId,
-                            customerId,
-                            reward.id,
-                          );
-                          await reload();
-                          return fill(b.redeemed, { code: coupon.code });
-                        })
-                      }
-                    />
-                    <Button kind="secondary" label={b.no} onPress={() => setAsk(null)} />
-                  </View>
-                </View>
-              ) : (
-                <View style={styles.row}>
-                  <Button
-                    kind="secondary"
-                    label={b.redeem}
-                    a11yLabel={fill(b.redeemOne, { name: reward.name })}
-                    disabled={busy || !enough}
-                    onPress={() => {
-                      setNote(null);
-                      setAsk({ kind: 'redeem', id: reward.id });
+                      setAsk(coupon.id);
                     }}
                   />
                 </View>

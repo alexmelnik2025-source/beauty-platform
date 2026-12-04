@@ -93,21 +93,17 @@ test('business app: the owner changes the loyalty program’s rules', async ({
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
-    await expect(phone.getByText('Zasady programu')).toBeVisible();
-    await phone.getByRole('button', { name: 'Zmień zasady', exact: true }).click();
-    await phone.getByRole('button', { name: 'Punkty za kwotę' }).click();
-    await phone.getByLabel('Ile punktów').fill('5');
-    await phone.getByLabel(/^Za każde/).fill('0');
-    await phone.getByLabel(/^Punkty ważne/).fill('180');
-    await phone.getByLabel('Maksymalna zniżka na wizytę (%)').fill('30');
+    const rate = phone.getByLabel('Bonus (% od zapłaconej kwoty)');
+    await rate.fill('51');
+    await phone.getByLabel('Od salda (zł)').fill('10,25');
+    await phone.getByLabel('Ważność (mies.)').fill('18');
+    await phone.getByLabel('Maksymalnie % wizyty bonusami').fill('40');
     await phone.getByRole('button', { name: 'Zapisz zasady' }).click();
-    await expect(phone.getByText('Wpisz kwotę, np. 50 lub 50,50.')).toBeVisible();
-    await phone.getByLabel(/^Za każde/).fill('10');
-    await shot(phone, '344-business-app-loyalty-rules');
+    await expect(rate).toHaveAttribute('aria-invalid', 'true');
+    await rate.fill('7');
+    await shot(phone, 'jl-business-app-loyalty-rules');
     await phone.getByRole('button', { name: 'Zapisz zasady' }).click();
-    await expect(phone.getByText('Zasady programu zapisane.')).toBeVisible();
-    await expect(phone.getByText(/punkty ważne 180 dni · maks\. zniżka 30%/)).toBeVisible();
-    await shot(phone, '344a-business-app-loyalty-rules-saved');
+    await expect(phone.getByRole('status')).toHaveText('Zasady programu zapisane.');
     await context.close();
   } finally {
     businessApp.server.close();
@@ -118,10 +114,9 @@ test('business app: the owner changes the loyalty program’s rules', async ({
   );
   expect(saved).toMatchObject({
     enabled: false,
-    mode: 'points',
-    pointsPerUnit: 5,
-    spendUnitGrosze: 1000,
-    pointsValidityDays: 180,
-    maxDiscountPercent: 30,
+    cashbackPercent: 7,
+    minimumBalanceGrosze: 1025,
+    validityMonths: 18,
+    spendPercent: 40,
   });
 });

@@ -159,13 +159,13 @@ describe('commissions, tier discounts and loyalty points', () => {
       { id: 'wash', name: 'Wash' },
       { id: 'colour', name: 'Colour' },
     ];
-    const amounts = { cut: ' ', wash: '000000', colour: '100000' };
+    const amounts = { cut: ' ', wash: '000000', colour: '50' };
     expect(earnToSave(amounts, services)).toEqual({
       ok: true,
       save: {
         rules: [
           { serviceId: 'wash', points: 0 },
-          { serviceId: 'colour', points: 100_000 },
+          { serviceId: 'colour', points: 50 },
         ],
       },
     });

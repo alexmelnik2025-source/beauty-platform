@@ -3,6 +3,7 @@ import { ProductSalesSection } from './ProductSalesSection';
 import { ToHandSection } from './ToHandSection';
 import { VisitVoucherSection } from './VisitVoucherSection';
 import {
+  AppState,
   BackHandler,
   Image,
   Linking,
@@ -38,6 +39,7 @@ import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { PendingVisitWrites, VisitCouponsSection } from './VisitCouponsSection';
 import { mayUseCoupons } from '../visitCoupons';
 import type { PaymentMethod } from '../payment';
+import { bonusErrorText } from '../clientBonus';
 import { parseTip, tipInput } from '../tip';
 import type { NewVisitPreset } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
@@ -149,6 +151,43 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     return () => controller.abort();
   }, [loadDetail]);
 
+  // The account balance and eligible products may change while this visit is open.
+  const quoteOpen =
+    props.canChange && visit?.status === 'completed' && !visit.paidAt && !!visit.customer;
+  useEffect(() => {
+    if (!quoteOpen) return;
+    let active = true;
+    let reading = false;
+    async function refresh() {
+      if (reading || locked.current || AppState.currentState === 'background') return;
+      reading = true;
+      try {
+        const detail = await api.appointment(orgId, locationId, id);
+        if (active)
+          setVisit((current) =>
+            current?.version === detail.version &&
+            current.id === detail.id &&
+            current.availableBonusGrosze !== detail.availableBonusGrosze
+              ? { ...current, availableBonusGrosze: detail.availableBonusGrosze }
+              : current,
+          );
+      } catch {
+        // The server checks availability again before taking payment.
+      } finally {
+        reading = false;
+      }
+    }
+    const timer = setInterval(refresh, 15000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+    return () => {
+      active = false;
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [quoteOpen, api, orgId, locationId, id]);
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -196,6 +235,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       if (signal.aborted) return false;
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         await loadDetail(signal, true);
+      } else if (name === 'payment' && e instanceof ApiError && e.code === 'LOYALTY_NOT_ENOUGH') {
+        setActionError({ action: name, message: bonusErrorText(e, t) ?? errorText(e, t) });
+        await loadDetail(signal);
       } else {
         const kind = createProblem(e);
         setActionError({
@@ -303,9 +345,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     : actionError?.action === 'cancel'
       ? actionError.message
       : undefined;
-  const setPaid = (paid: boolean, method?: PaymentMethod | null) =>
+  const setPaid = (paid: boolean, method?: PaymentMethod | null, bonusGrosze?: number) =>
     run('payment', (a) =>
-      api.setPaid(salon.orgId, salon.locationId, a.id, a.version, paid, method),
+      api.setPaid(salon.orgId, salon.locationId, a.id, a.version, paid, method, bonusGrosze),
     );
 
   return (
@@ -472,8 +514,17 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       ) : null}
       {actions.pay ? (
         <>
-          <Text style={styles.muted}>{v.paidHint}</Text>
           <PaymentMethodPicker t={t} value={method} onChange={setMethod} disabled={busy} />
+          {(visit.availableBonusGrosze ?? 0) > 0 && (
+            <Button
+              kind="secondary"
+              label={fill(t.loyalty.payBonus, {
+                amount: formatPrice(visit.availableBonusGrosze!, 'PLN', props.locale),
+              })}
+              busy={busy}
+              onPress={() => void setPaid(true, method, visit.availableBonusGrosze)}
+            />
+          )}
           <Button
             label={v.markPaid}
             busy={busy}

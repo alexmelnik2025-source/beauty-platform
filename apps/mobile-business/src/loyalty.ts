@@ -148,10 +148,12 @@ export function operationLine(
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(entry.createdAt));
-  const points = entry.points > 0 ? `+${entry.points}` : String(entry.points);
-  return [points, fill(t.loyalty.balanceAfter, { count: String(entry.balanceAfter) }), when].join(
-    ' · ',
-  );
+  const money = (amount: number) => formatPrice(Math.round(amount * 100), 'PLN', locale);
+  return [
+    `${entry.points > 0 ? '+' : ''}${money(entry.points)}`,
+    fill(t.loyalty.balanceAfter, { count: money(entry.balanceAfter) }),
+    when,
+  ].join(' · ');
 }
 
 /**
@@ -246,4 +248,45 @@ export function rulesToSave(
   save.maxDiscountPercent = max;
   save.allowStacking = form.allowStacking;
   return { ok: true, save };
+}
+
+export function cashbackForm(program: LoyaltyProgram) {
+  return {
+    enabled: program.enabled,
+    cashback: String(program.cashbackPercent ?? 5),
+    months: program.validityMonths === null ? '' : String(program.validityMonths ?? 12),
+    minBalance: String((program.minimumBalanceGrosze ?? 2000) / 100),
+    spendCap: String(program.spendPercent ?? 30),
+    spendServices: program.spendServices ?? true,
+    spendProducts: program.spendProducts ?? true,
+    spendServiceIds: program.spendServiceIds ?? [],
+    spendProductIds: program.spendProductIds ?? [],
+  };
+}
+
+export type CashbackForm = ReturnType<typeof cashbackForm>;
+
+export function cashbackToSave(form: CashbackForm, version: number) {
+  const cashbackPercent = whole(form.cashback, 0, 50);
+  const spendPercent = whole(form.spendCap, 0, 100);
+  const minimumBalanceGrosze = grosze(form.minBalance, 0);
+  const validityMonths = whole(form.months, 1, 1200);
+  if (cashbackPercent === null) return { field: 'cashback' } as const;
+  if (spendPercent === null) return { field: 'spendCap' } as const;
+  if (minimumBalanceGrosze === null) return { field: 'minBalance' } as const;
+  if (validityMonths === null && form.months.trim()) return { field: 'months' } as const;
+  return {
+    body: {
+      version,
+      enabled: form.enabled,
+      cashbackPercent,
+      validityMonths,
+      minimumBalanceGrosze,
+      spendPercent,
+      spendServices: form.spendServices,
+      spendProducts: form.spendProducts,
+      spendServiceIds: form.spendServiceIds,
+      spendProductIds: form.spendProductIds,
+    },
+  };
 }

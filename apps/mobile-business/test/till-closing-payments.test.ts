@@ -53,6 +53,20 @@ describe('salon day takings', () => {
     });
   });
 
+  it('includes bonus-paid services and products in day takings without adding them to cash', () => {
+    const bonusPayment = {
+      method: 'bonusy',
+      paid: 1,
+      serviceGrosze: 2000,
+      productsGrosze: 350,
+    } as const;
+    const day = { ...report, bonusPayment };
+    expect(tillOf(day, date, { ...close, bonusesGrosze: 2350 })).toMatchObject({
+      revenueGrosze: 25850,
+    });
+    expect(tillOf(day, date)?.methods).toContainEqual({ method: 'bonusy', revenueGrosze: 2350 });
+  });
+
   it('sorts known methods by amount and adds payments without a method last', () => {
     const unknown = { method: 'unknown', paid: 1, revenueGrosze: 8000 } as const;
     const till = tillOf({ ...report, payments: [...report.payments, unknown] }, date, {

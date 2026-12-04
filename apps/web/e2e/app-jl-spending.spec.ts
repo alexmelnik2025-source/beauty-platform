@@ -8,11 +8,7 @@ import {
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
 
-/**
- * Task 348: "Zmień nagrodę" in "Program lojalnościowy" of the business app (web preview of
- * apps/mobile-business). The owner changes a reward's price, gives its coupon 30 days and limits it
- * to "Strzyżenie"; a wrong validity is pointed out. Screenshot 348.
- */
+/** Service selection and validity of salon bonuses in the business app. */
 
 const PASSWORD = 'e2e-password-123';
 const run = Date.now().toString(36);
@@ -54,7 +50,10 @@ async function verifiedUser(api: APIRequestContext, email: string, name: string)
   return { Authorization: `Bearer ${login.accessToken}` };
 }
 
-test('business app: the owner changes a reward', async ({ browser, request }) => {
+test('business app: the owner restricts where bonuses can be spent', async ({
+  browser,
+  request,
+}) => {
   const owner = await verifiedUser(request, OWNER, 'Aleksander Owner');
   const org = await json<{ id: string }>(
     await request.post('/v1/organizations', { headers: owner, data: { name: 'GESTALT' } }),
@@ -81,13 +80,6 @@ test('business app: the owner changes a reward', async ({ browser, request }) =>
     );
     services[name] = service.id;
   }
-  const reward = await json<{ id: string }>(
-    await request.post(`/v1/organizations/${org.id}/loyalty/rewards`, {
-      headers: owner,
-      data: { name: '−25% na strzyżenie', kind: 'discount_percent', discountPercent: 25, cost: 5 },
-    }),
-  );
-
   const businessApp = await serveApp('mobile-business');
   try {
     const context = await browser.newContext({
@@ -107,32 +99,29 @@ test('business app: the owner changes a reward', async ({ browser, request }) =>
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
-    await phone.getByRole('button', { name: 'Zmień nagrodę: −25% na strzyżenie' }).click();
-    await expect(phone.getByLabel('Nazwa nagrody (np. −25% na strzyżenie)')).toHaveValue(
-      '−25% na strzyżenie',
-    );
-    await phone.getByLabel('Ile pieczątek').fill('6');
-    await phone.getByLabel('Kupon ważny (dni), puste — bez terminu').fill('0');
-    await phone.getByRole('button', { name: 'Zapisz', exact: true }).click();
-    await expect(phone.getByText('Ważność kuponu: od 1 do 3650 dni albo puste.')).toBeVisible();
-    await phone.getByLabel('Kupon ważny (dni), puste — bez terminu').fill('30');
-    await phone.getByRole('button', { name: 'Kupon tylko na: Strzyżenie' }).click();
-    await shot(phone, '348-business-app-reward-edit');
-    await phone.getByRole('button', { name: 'Zapisz', exact: true }).click();
-    await expect(phone.getByText('Nagroda zmieniona.')).toBeVisible();
-    await expect(phone.getByText('kupon ważny 30 dni · tylko: Strzyżenie')).toBeVisible();
-    await expect(phone.getByText('Zniżka 25% · pieczątki: 6')).toBeVisible();
+    await expect(phone.getByRole('button', { name: '+ Dodaj nagrodę' })).toHaveCount(0);
+    await phone.getByRole('button', { name: 'Strzyżenie', exact: true }).click();
+    await phone.getByRole('button', { name: 'Produkty', exact: true }).click();
+    const validity = phone.getByLabel('Ważność (mies.)');
+    await validity.fill('0');
+    await phone.getByRole('button', { name: 'Zapisz zasady' }).click();
+    await expect(validity).toHaveAttribute('aria-invalid', 'true');
+    await validity.fill('');
+    await shot(phone, 'jl-business-app-spending');
+    await phone.getByRole('button', { name: 'Zapisz zasady' }).click();
+    await expect(phone.getByText('Zasady programu zapisane.')).toBeVisible();
     await context.close();
   } finally {
     businessApp.server.close();
   }
 
-  const saved = await json<
-    { id: string; cost: number; couponValidityDays: number | null; serviceIds: string[] }[]
-  >(await request.get(`/v1/organizations/${org.id}/loyalty/rewards`, { headers: owner }));
-  expect(saved.find((r) => r.id === reward.id)).toMatchObject({
-    cost: 6,
-    couponValidityDays: 30,
-    serviceIds: [services['Strzyżenie']],
+  const saved = await json(
+    await request.get(`/v1/organizations/${org.id}/loyalty/program`, { headers: owner }),
+  );
+  expect(saved).toMatchObject({
+    spendServices: true,
+    spendProducts: false,
+    spendServiceIds: [services.Strzyżenie],
+    validityMonths: null,
   });
 });

@@ -1,3 +1,4 @@
+import { PAYMENT_METHODS } from '../../mobile-business/src/payment';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { DICTIONARIES, fill, LANGUAGE_NAMES, LOCALES } from '../../mobile-business/src/i18n';
@@ -209,8 +210,13 @@ for (const locale of LOCALES) {
       await fits(sales.getByText(product, { exact: true }), false);
 
       const methods = page.getByRole('radiogroup', { name: t.visit.paymentMethod, exact: true });
-      for (const method of Object.values(t.visit.paymentMethods)) {
-        await fits(methods.getByRole('radio', { name: method, exact: true }));
+      await expect(
+        methods.getByRole('radio', { name: t.visit.paymentMethods.bonusy, exact: true }),
+      ).toHaveCount(0);
+      for (const method of PAYMENT_METHODS) {
+        await fits(
+          methods.getByRole('radio', { name: t.visit.paymentMethods[method], exact: true }),
+        );
       }
       const card = methods.getByRole('radio', { name: t.visit.paymentMethods.card, exact: true });
       await card.click();

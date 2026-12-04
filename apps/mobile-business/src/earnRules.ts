@@ -20,7 +20,7 @@ export interface EarnRulesSave {
 }
 
 /** The server's limit for one service. */
-export const MAX_EARN = 100_000;
+export const MAX_EARN = 50;
 
 /** The rules of this salon as typed numbers. */
 export function earnRows(program: Pick<LoyaltyProgram, 'earnRules'>, locationId: string): EarnRows {

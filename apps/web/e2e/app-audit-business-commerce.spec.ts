@@ -130,7 +130,7 @@ for (const locale of LOCALES) {
           expiringSoon: { count: 0 },
         });
         await reply(loyalty + '/program', program);
-        await reply(loyalty + '/rewards', []);
+        await reply(atSalon + '/products', { products: [] });
         await reply(loyalty + '/transactions?*', []);
         await reply(loyalty + '/tiers', { tiers: [], basis: 'visits', periodDays: 90 });
         await reply(loyalty + '/bonus-rules', { rules: [] });
@@ -207,8 +207,9 @@ for (const locale of LOCALES) {
 
         await button(t.loyalty.open).click();
         await expectAuditTextFits(heading(t.loyalty.title));
+        await button(t.loyalty.moreSettings + ' ▸').click();
         for (const message of [
-          t.loyalty.noRewards,
+          t.loyalty.spendOn,
           t.loyalty.noHistory,
           t.loyalty.noServices,
           t.loyalty.bonusNone,
@@ -216,7 +217,7 @@ for (const locale of LOCALES) {
         ]) {
           await expectAuditTextFits(text(message));
         }
-        await doubleTapOffline(page, button(t.loyalty.turnOn), loyalty + '/program');
+        await doubleTapOffline(page, button(t.loyalty.rulesSave), loyalty + '/program');
         await expect(page.getByRole('alert')).toContainText(t.error.network);
         for (const [edit, add] of [
           [t.loyalty.tiersChange, t.loyalty.tierAdd],
@@ -227,19 +228,17 @@ for (const locale of LOCALES) {
           await button(add).click();
           await button(t.loyalty.cancel).click();
         }
-        await button(t.loyalty.add).click();
-        await page.getByLabel(t.loyalty.name, { exact: true }).fill('Welcome');
-        const percent = page.getByLabel(t.loyalty.percent, { exact: true });
+        const percent = page.getByLabel(t.loyalty.cashback, { exact: true });
         await percent.fill('1e2');
-        await page.getByLabel(t.loyalty.costStamps, { exact: true }).fill('5');
-        await button(t.loyalty.save).click();
+        await button(t.loyalty.rulesSave).click();
         await expect(percent).toHaveAttribute('aria-invalid', 'true');
-        await expect(page.getByRole('alert')).toContainText(t.loyalty.problem.percent);
+        await expect(page.getByRole('alert')).toContainText(
+          t.loyalty.numberRange.replace('{min}', '0').replace('{max}', '50'),
+        );
         await percent.fill('25');
-        await page.route(loyalty + '/rewards', (route) => route.abort('internetdisconnected'));
-        await button(t.loyalty.save).click();
+        await button(t.loyalty.rulesSave).click();
         await expect(page.getByRole('alert')).toContainText(t.error.network);
-        await expect(page.getByLabel(t.loyalty.name, { exact: true })).toHaveValue('Welcome');
+        await expect(percent).toHaveValue('25');
       });
     }
   });
