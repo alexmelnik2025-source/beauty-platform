@@ -1,5 +1,13 @@
 /** Polish — the reference dictionary. Other languages must have exactly the same keys. */
 export const pl = {
+  daySummary: {
+    checkout: 'Rozlicz wizytę',
+    paid: 'Zapłacono',
+    title: 'Podsumowanie dnia',
+    receipts: 'Wpływy z wizyt',
+    voucher: 'Bon',
+    none: 'Brak opłaconych wizyt.',
+  },
   langName: 'Polski',
   reservation: {
     title: 'Rezerwacja czasu',

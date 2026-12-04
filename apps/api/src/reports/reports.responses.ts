@@ -796,3 +796,37 @@ export const staffCommissionsSchema = responseSchema(
   }),
 );
 export type StaffCommissionsResponse = z.infer<typeof staffCommissionsSchema>;
+
+export const daySummarySchema = responseSchema(
+  'DaySummary',
+  z.strictObject({
+    date: z.string(),
+    scope: z.enum(['location', 'own']),
+    staff: z.array(
+      z.strictObject({
+        id: z.string(),
+        name: z.string(),
+        services: z.array(
+          z.strictObject({
+            id: z.string(),
+            name: z.string(),
+            quantity: z.number().int(),
+            amountGrosze: money('Service after discounts'),
+          }),
+        ),
+        productsQuantity: z.number().int(),
+        productsGrosze: money('Products sold'),
+        tipsGrosze: money('Tips'),
+        totalGrosze: money('Visit receipts excluding tips, vouchers and bonuses'),
+      }),
+    ),
+    totalGrosze: money('Visit receipts across specialists'),
+    payments: z.array(
+      z.strictObject({
+        method: z.union([paymentMethodSchema, z.enum(['unknown', 'voucher', 'bonus'])]),
+        amountGrosze: money('Amount by tender'),
+      }),
+    ),
+  }),
+);
+export type DaySummary = z.infer<typeof daySummarySchema>;

@@ -8,6 +8,14 @@ import type { Dict } from './pl';
 export const tr: Dict = {
   ...en,
   wishes: { ...en.wishes, drinkPhotoLimit: 'JPEG veya WebP, en fazla 2 MB.' },
+  daySummary: {
+    checkout: 'Ziyaret ödemesini al',
+    paid: 'Ödendi',
+    title: 'Gün özeti',
+    receipts: 'Ziyaret tahsilatları',
+    voucher: 'Hediye çeki',
+    none: 'Ödenmiş ziyaret yok.',
+  },
   langName: 'Türkçe',
   reservation: {
     title: 'Zaman ayırma',

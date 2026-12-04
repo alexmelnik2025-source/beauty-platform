@@ -1,6 +1,14 @@
 import type { Dict } from './pl';
 
 export const en: Dict = {
+  daySummary: {
+    checkout: 'Settle visit',
+    paid: 'Paid',
+    title: 'Day summary',
+    receipts: 'Visit receipts',
+    voucher: 'Voucher',
+    none: 'No paid visits.',
+  },
   langName: 'English',
   reservation: {
     title: 'Time reservation',

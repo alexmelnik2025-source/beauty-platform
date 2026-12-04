@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { SalonReport, TillClose as TillCloseView } from '@/lib/types';
+import { DaySummary } from './DaySummary';
 import { TillClose } from './TillClose';
 
 /**
@@ -30,6 +31,7 @@ export function TillStrip({
   /** Changes whenever the calendar has new data, so a payment shows at once. */
   refresh: unknown;
 }) {
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
   const [report, setReport] = useState<SalonReport | null>(null);
@@ -64,7 +66,24 @@ export function TillStrip({
   const unpaid = totals.completed - totals.paid;
   const view = till && till.date === date ? till : null;
   const fromTill = view ? tillPayments(view, report) : null;
-  if (totals.paid === 0 && unpaid === 0 && !fromTill?.length) return null;
+  const summary = (
+    <>
+      <button type="button" className="btn btn--quiet" onClick={() => setSummaryOpen(true)}>
+        {t.daySummary.title}
+      </button>
+      {summaryOpen && (
+        <DaySummary
+          key={base + date}
+          base={base}
+          date={date}
+          currency={currency}
+          refresh={refresh}
+          onClose={() => setSummaryOpen(false)}
+        />
+      )}
+    </>
+  );
+  if (totals.paid === 0 && unpaid === 0 && !fromTill?.length) return summary;
   const money = (hundredths: number) => formatPrice(hundredths, currency, tag);
   // QA 30.11 (B6): one rule with "Zamknij kasę" — the visits' services and products and the gift
   // vouchers sold that day, without what was paid with vouchers. A specialist's own visits
@@ -103,6 +122,7 @@ export function TillStrip({
           {fill(t.calendar.tillUnpaid, { n: String(unpaid) })}
         </span>
       ) : null}
+      {summary}
       {view ? <TillClose base={base} view={view} currency={currency} onChange={setTill} /> : null}
     </div>
   );

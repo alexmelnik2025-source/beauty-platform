@@ -32,7 +32,9 @@ export function AppointmentSheet({
   onClose,
   onChanged,
   onBookAgain,
+  initialCheckout = false,
 }: {
+  initialCheckout?: boolean;
   id: string;
   base: string;
   staffList: Staff[];
@@ -51,6 +53,8 @@ export function AppointmentSheet({
   const [a, setA] = useState<AppointmentDetail | null>(null);
   /** Task 80b: the client's example photos ("Pokaż, co chcesz"). */
   const [photos, setPhotos] = useState<VisitPhotoList | null>(null);
+  const [useBonus, setUseBonus] = useState(false);
+  const [checkout, setCheckout] = useState(initialCheckout);
   const [mode, setMode] = useState<Mode>('view');
   const [error, setError] = useState('');
   /**
@@ -133,6 +137,10 @@ export function AppointmentSheet({
     setProblem((p) => (p?.field === 'moveOutside' || p?.field === 'moveTime' ? null : p));
     try {
       await action();
+      if (at === 'payment') {
+        setCheckout(false);
+        setUseBonus(false);
+      }
       onChanged();
       setMode(after);
       setAskOutside(false);
@@ -192,6 +200,23 @@ export function AppointmentSheet({
   const live = a.status === 'confirmed';
   const started = Date.parse(a.start) <= Date.now();
 
+  const coupons =
+    canChange &&
+    a.customer &&
+    !a.paidAt &&
+    (a.status === 'confirmed' || a.status === 'completed') ? (
+      <>
+        <CouponsBox
+          key={a.version}
+          url={`${base}/appointments/${a.id}/coupons`}
+          version={a.version}
+          busy={busy}
+          money={money}
+          onAction={(action) => void run(action, 'coupons')}
+        />
+        <FieldError id="visit-coupons-error" text={errorAt('coupons')} />
+      </>
+    ) : null;
   const footer =
     mode === 'view' && canChange && live ? (
       <>
@@ -274,15 +299,26 @@ export function AppointmentSheet({
                   method: 'POST',
                   body: a.paidAt
                     ? { version: a.version, paid: false }
-                    : { version: a.version, paid: true, ...(method ? { method } : {}) },
+                    : {
+                        version: a.version,
+                        paid: true,
+                        ...(method ? { method } : {}),
+                        ...(checkout && useBonus && a.availableBonusGrosze
+                          ? { bonusGrosze: a.availableBonusGrosze }
+                          : {}),
+                      },
                 }),
-              'footer',
+              'payment',
             )
           }
         >
-          {a.paidAt ? t.appointment.unmarkPaid : t.appointment.markPaid}
+          {a.paidAt
+            ? t.appointment.unmarkPaid
+            : checkout
+              ? t.daySummary.paid
+              : t.appointment.markPaid}
         </button>
-        {!a.paidAt && (a.availableBonusGrosze ?? 0) > 0 ? (
+        {!checkout && !a.paidAt && (a.availableBonusGrosze ?? 0) > 0 ? (
           <button
             type="button"
             className="btn btn--quiet"
@@ -299,19 +335,53 @@ export function AppointmentSheet({
                       bonusGrosze: a.availableBonusGrosze,
                     },
                   }),
-                'footer',
+                'payment',
               )
             }
           >
             {fill(t.loyalty.payBonus, { amount: formatPrice(a.availableBonusGrosze!, 'PLN', tag) })}
           </button>
         ) : null}
-        <FieldError id="visit-footer-error" text={errorAt('footer')} />
+        <FieldError id="visit-footer-error" text={errorAt('payment')} />
       </>
     ) : undefined;
 
   return (
-    <Sheet title={t.appointment.title} onClose={onClose} footer={footer}>
+    <Sheet
+      title={checkout ? t.daySummary.checkout : t.appointment.title}
+      onClose={onClose}
+      footer={footer}
+    >
+      {mode === 'view' &&
+        canChange &&
+        !checkout &&
+        !a.paidAt &&
+        (a.status === 'completed' || (started && live && !a.awaitingApproval)) && (
+          <button type="button" className="btn" onClick={() => setCheckout(true)}>
+            {t.daySummary.checkout}
+          </button>
+        )}
+      {checkout && (
+        <>
+          <strong>{a.service.name}</strong>
+          {a.priceGrosze !== null && <span>{money(a.priceGrosze - (a.discountGrosze ?? 0))}</span>}
+          {coupons}
+          {(a.availableBonusGrosze ?? 0) > 0 && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={useBonus}
+                disabled={busy}
+                onChange={(event) => setUseBonus(event.target.checked)}
+              />
+              {fill(t.loyalty.payBonus, {
+                amount: formatPrice(a.availableBonusGrosze!, 'PLN', tag),
+              })}
+            </label>
+          )}
+        </>
+      )}
+
       <div className="chips">
         <span className="chip">{t.appointment.status[a.status]}</span>
         {a.clientConfirmedAt && a.status === 'confirmed' ? (
@@ -403,7 +473,7 @@ export function AppointmentSheet({
           {t.appointment.tip}: {money(a.tipGrosze)}
         </p>
       ) : null}
-      {mode === 'view' && (a.status === 'confirmed' || a.status === 'completed') ? (
+      {mode === 'view' && !checkout && (a.status === 'confirmed' || a.status === 'completed') ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <VisitToHand
           base={base}
@@ -439,7 +509,7 @@ export function AppointmentSheet({
         />
       ) : null}
 
-      {mode === 'view' ? (
+      {mode === 'view' && !checkout ? (
         <>
           {hasWishes(a.wishes) ? (
             <section className="wishes-card" aria-label={t.wishes.title}>
@@ -577,22 +647,7 @@ export function AppointmentSheet({
               </>
             ) : null}
           </dl>
-          {canChange &&
-          a.customer &&
-          !a.paidAt &&
-          (a.status === 'confirmed' || a.status === 'completed') ? (
-            <>
-              <CouponsBox
-                key={a.version}
-                url={`${base}/appointments/${a.id}/coupons`}
-                version={a.version}
-                busy={busy}
-                money={money}
-                onAction={(action) => void run(action, 'coupons')}
-              />
-              <FieldError id="visit-coupons-error" text={errorAt('coupons')} />
-            </>
-          ) : null}
+          {coupons}
           {a.history.length ? (
             <div className="stack" style={{ gap: 8 }}>
               <h3>{t.appointment.history}</h3>
@@ -804,7 +859,7 @@ export function AppointmentSheet({
 }
 
 /** Where a refused action of the visit card is said (task 831). */
-type ActionAt = 'footer' | 'method' | 'tip' | 'coupons' | 'move' | 'cancel';
+type ActionAt = 'payment' | 'footer' | 'method' | 'tip' | 'coupons' | 'move' | 'cancel';
 
 /**
  * The client's loyalty coupons on an unpaid visit (task 10d): what is used, and the client's

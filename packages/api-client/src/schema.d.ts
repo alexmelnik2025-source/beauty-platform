@@ -3966,6 +3966,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/day-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paid visits by specialist and tender on a salon-local day */
+        get: operations["ReportsController_daySummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/visits-csv": {
         parameters: {
             query?: never;
@@ -6027,6 +6044,36 @@ export interface components {
                 tag: string;
                 /** @description Clients with this label the caller can see */
                 clients: number;
+            }[];
+        };
+        DaySummary: {
+            date: string;
+            /** @enum {string} */
+            scope: "location" | "own";
+            staff: {
+                id: string;
+                name: string;
+                services: {
+                    id: string;
+                    name: string;
+                    quantity: number;
+                    /** @description Service after discounts, in hundredths of the salon currency */
+                    amountGrosze: number;
+                }[];
+                productsQuantity: number;
+                /** @description Products sold, in hundredths of the salon currency */
+                productsGrosze: number;
+                /** @description Tips, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description Visit receipts excluding tips, vouchers and bonuses, in hundredths of the salon currency */
+                totalGrosze: number;
+            }[];
+            /** @description Visit receipts across specialists, in hundredths of the salon currency */
+            totalGrosze: number;
+            payments: {
+                method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
+                /** @description Amount by tender, in hundredths of the salon currency */
+                amountGrosze: number;
             }[];
         };
         EmailsRequeued: {
@@ -15880,6 +15927,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalonReport"];
+                };
+            };
+        };
+    };
+    ReportsController_daySummary: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySummary"];
                 };
             };
         };

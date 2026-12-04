@@ -17,7 +17,8 @@ import type { Location, PaymentMethod } from '../generated/prisma/client';
 import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
 import { occupancy, occupancyPercent } from './occupancy';
-import type { SalonReport } from './reports.responses';
+import { visitTender } from './visit-tender';
+import type { DaySummary, SalonReport } from './reports.responses';
 import type { ReportQuery } from './reports.schemas';
 import { payoutCsv } from './payout-csv';
 import { productsCsv } from './products-csv';
@@ -1903,6 +1904,83 @@ export class ReportsService {
         (a, b) =>
           b.valueGrosze - a.valueGrosze || b.stock - a.stock || a.name.localeCompare(b.name),
       ),
+    };
+  }
+
+  async daySummary(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    date: string,
+  ): Promise<DaySummary> {
+    const location = await this.access.readable(m, locationId);
+    const own = m.role === 'staff';
+    if (own && !m.permissions.viewOwnEarnings) throw forbidden();
+    const visits = await this.prisma.appointment.findMany({
+      where: {
+        locationId,
+        status: 'completed',
+        paidAt: { not: null },
+        ...(own ? { staff: { userId } } : {}),
+        startAt: {
+          gte: new Date(zonedToInstant(date, 0, location.timezone)),
+          lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
+        },
+      },
+      select: {
+        staff: { select: { id: true, displayName: true } },
+        service: { select: { id: true, name: true } },
+        priceGrosze: true,
+        discountGrosze: true,
+        paymentMethod: true,
+        bonusServiceGrosze: true,
+        bonusProductGrosze: true,
+        tipGrosze: true,
+        productSales: { select: { quantity: true, unitPriceGrosze: true } },
+        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+      },
+      orderBy: [{ staff: { displayName: 'asc' } }, { startAt: 'asc' }, { id: 'asc' }],
+    });
+    const staff = new Map<string, DaySummary['staff'][number]>();
+    const payments = new Map<DaySummary['payments'][number]['method'], number>();
+    for (const visit of visits) {
+      const tender = visitTender(visit);
+      const row: DaySummary['staff'][number] = staff.get(visit.staff.id) ?? {
+        id: visit.staff.id,
+        name: visit.staff.displayName,
+        services: [],
+        productsQuantity: 0,
+        productsGrosze: 0,
+        tipsGrosze: 0,
+        totalGrosze: 0,
+      };
+      let service = row.services.find((item) => item.id === visit.service.id);
+      if (!service) {
+        service = { ...visit.service, quantity: 0, amountGrosze: 0 };
+        row.services.push(service);
+      }
+      service.quantity++;
+      service.amountGrosze += tender.service;
+      row.productsQuantity += visit.productSales.reduce((sum, sale) => sum + sale.quantity, 0);
+      row.productsGrosze += tender.products;
+      row.tipsGrosze += visit.tipGrosze;
+      row.totalGrosze += tender.received;
+      staff.set(row.id, row);
+      for (const [method, amount] of [
+        [visit.paymentMethod ?? 'unknown', tender.received],
+        ['voucher', tender.voucher],
+        ['bonus', tender.bonus],
+      ] as const) {
+        if (amount) payments.set(method, (payments.get(method) ?? 0) + amount);
+      }
+    }
+    const rows = [...staff.values()];
+    return {
+      date,
+      scope: own ? 'own' : 'location',
+      staff: rows,
+      totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, 0),
+      payments: [...payments].map(([method, amountGrosze]) => ({ method, amountGrosze })),
     };
   }
 

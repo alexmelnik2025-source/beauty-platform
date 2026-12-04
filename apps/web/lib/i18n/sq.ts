@@ -8,6 +8,14 @@ import type { Dict } from './pl';
 export const sq: Dict = {
   ...en,
   wishes: { ...en.wishes, drinkPhotoLimit: 'JPEG ose WebP, deri në 2 MB.' },
+  daySummary: {
+    checkout: 'Përfundo pagesën',
+    paid: 'U pagua',
+    title: 'Përmbledhja e ditës',
+    receipts: 'Arkëtimet nga vizitat',
+    voucher: 'Kupon dhuratë',
+    none: 'Nuk ka vizita të paguara.',
+  },
   langName: 'Shqip',
   reservation: {
     title: 'Rezervimi i kohës',
