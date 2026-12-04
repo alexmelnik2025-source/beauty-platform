@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
+  Modal,
   ScrollView,
   StyleSheet,
   Switch,
@@ -17,6 +18,8 @@ import {
   HOLD_MINUTES,
   messagesChanges,
   messagesForm,
+  problemForPath,
+  type NotificationKind,
   REMINDER_HOURS,
   type MessagesForm,
   type MessagesProblem,
@@ -139,6 +142,128 @@ export function MessagesScreen(props: {
   const textError =
     fieldError === 'emptyText' ? fill(t.salon.missing, { list: m.rebook }) : m.badText;
 
+  const previewLock = useRef(false);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [preview, setPreview] = useState<{ subject: string; text: string } | null>(null);
+  const [previewError, setPreviewError] = useState<{ kind: NotificationKind; text: string } | null>(
+    null,
+  );
+
+  function previewButton(kind: NotificationKind, title: string) {
+    async function openPreview() {
+      if (!form || previewLock.current) return;
+      const signal = lifetime.current!.signal;
+      previewLock.current = true;
+      setPreviewBusy(true);
+      setPreviewError(null);
+      const text =
+        kind === 'winback'
+          ? form.winbackText.trim()
+          : kind === 'rebook'
+            ? customTextEnabled
+              ? form.rebookText.trim()
+              : ''
+            : undefined;
+      try {
+        const letter = await withNetworkTimeout(
+          api.notificationPreview(salon.orgId, salon.locationId, kind, text),
+        );
+        if (!signal.aborted) setPreview(letter);
+      } catch (e) {
+        if (signal.aborted) return;
+        if (e instanceof ApiError && e.details.some((d) => d.path === 'salonText')) {
+          if (kind === 'winback' && form.winbackEnabled) setFieldError('winbackText');
+          else if (kind === 'rebook' && form.rebookOn && customTextEnabled)
+            setFieldError('rebookText');
+          else setPreviewError({ kind, text: m.badText });
+        } else setPreviewError({ kind, text: errorText(e, t) });
+      } finally {
+        previewLock.current = false;
+        if (!signal.aborted) setPreviewBusy(false);
+      }
+    }
+    return (
+      <>
+        <Button
+          kind="link"
+          compact
+          label={m.preview}
+          a11yLabel={m.preview + ' — ' + title}
+          disabled={previewBusy}
+          onPress={openPreview}
+        />
+        {previewError?.kind === kind && <ErrorText>{previewError.text}</ErrorText>}
+      </>
+    );
+  }
+
+  function toggle(label: string, value: boolean, update: (on: boolean) => MessageEdits) {
+    return (
+      <View style={styles.switchRow}>
+        <Text aria-hidden style={styles.switchLabel}>
+          {label}
+        </Text>
+        <Switch
+          accessibilityLabel={label}
+          style={switchTouchTarget}
+          value={value}
+          trackColor={{ true: colors.accent, false: colors.line }}
+          onValueChange={(on) => {
+            setFieldError(null);
+            edit(update(on));
+          }}
+        />
+      </View>
+    );
+  }
+
+  function detail(
+    field:
+      | 'reminderDaysBefore'
+      | 'birthdayDiscountPercent'
+      | 'birthdayValidityDays'
+      | 'winbackDays'
+      | 'winbackText',
+  ) {
+    const invalid = fieldError === field;
+    const message =
+      field === 'winbackText'
+        ? m.badText
+        : fill(m.range, {
+            min: field === 'reminderDaysBefore' ? '0' : '1',
+            max:
+              field === 'reminderDaysBefore'
+                ? '30'
+                : field === 'birthdayDiscountPercent'
+                  ? '100'
+                  : '365',
+          });
+    return (
+      <>
+        <Text style={styles.label}>{m[field]}</Text>
+        <TextInput
+          accessibilityLabel={m[field]}
+          value={form?.[field]}
+          multiline={field === 'winbackText'}
+          keyboardType={field === 'winbackText' ? 'default' : 'number-pad'}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? field + '-error' : undefined}
+          accessibilityHint={invalid ? message : undefined}
+          style={[styles.input, invalid && styles.invalid]}
+          onChangeText={(value) => {
+            if (invalid) setFieldError(null);
+            edit({ [field]: value });
+          }}
+        />
+        {invalid && (
+          <View nativeID={field + '-error'}>
+            <ErrorText>! {message}</ErrorText>
+          </View>
+        )}
+      </>
+    );
+  }
+
   async function save() {
     if (!location || !form || saving.current) return;
     setError('');
@@ -196,19 +321,10 @@ export function MessagesScreen(props: {
         setError(m.changedMeanwhile);
         const current = await load();
         if (current) clearSubmittedEdits(current);
-      } else if (
-        e instanceof ApiError &&
-        form.rebookOn &&
-        e.details.some(({ path }) => path === 'rebookReminderDays')
-      ) {
-        setFieldError('rebookDays');
-      } else if (
-        e instanceof ApiError &&
-        form.rebookOn &&
-        customTextEnabled &&
-        e.details.some(({ path }) => path === 'rebookReminderText')
-      ) {
-        setFieldError('rebookText');
+      } else if (e instanceof ApiError && e.status === 400) {
+        const problem = e.details.map(({ path }) => problemForPath(path)).find(Boolean);
+        if (problem) setFieldError(problem);
+        else setError(errorText(e, t));
       } else setError(errorText(e, t));
     } finally {
       saving.current = false;
@@ -246,12 +362,66 @@ export function MessagesScreen(props: {
 
       {form ? (
         <>
+          <Card>
+            {toggle(m.daysReminder, form.reminderDaysOn, (reminderDaysOn) => ({ reminderDaysOn }))}
+            {form.reminderDaysOn && detail('reminderDaysBefore')}
+            {!form.reminderDaysOn && fieldError === 'reminderDaysBefore' && (
+              <ErrorText>! {m.reminderDaysBefore}</ErrorText>
+            )}
+            {previewButton('days', m.daysReminder)}
+          </Card>
+          <Card>
+            {toggle(m.reminder, form.reminderHoursBefore > 0, (on) => ({
+              reminderHoursBefore: on ? location?.reminderHoursBefore || 3 : 0,
+            }))}
+            <View role="group" accessibilityLabel={m.reminder} style={styles.row}>
+              {REMINDER_HOURS.filter((hours) => hours === 0 || form.reminderHoursBefore > 0).map(
+                (hours) => (
+                  <Chip
+                    key={hours}
+                    label={
+                      hours === 0 ? m.reminderNone : fill(m.reminderHours, { n: String(hours) })
+                    }
+                    on={form.reminderHoursBefore === hours}
+                    onPress={() => {
+                      setFieldError(null);
+                      edit({ reminderHoursBefore: hours });
+                    }}
+                  />
+                ),
+              )}
+            </View>
+            {fieldError === 'reminderHoursBefore' && <ErrorText>! {m.reminder}</ErrorText>}
+            {previewButton('hours', m.reminder)}
+          </Card>
           <TimingSettings
             m={m}
-            reminderHoursBefore={form.reminderHoursBefore}
             waitlistHoldMinutes={form.waitlistHoldMinutes}
             edit={edit}
+            invalid={fieldError === 'waitlistHoldMinutes'}
           />
+          <Card>
+            {toggle(m.birthday, form.birthdayEnabled, (birthdayEnabled) => ({ birthdayEnabled }))}
+            {fieldError === 'birthdayEnabled' && <ErrorText>! {m.birthday}</ErrorText>}
+            {form.birthdayEnabled && (
+              <>
+                {detail('birthdayDiscountPercent')}
+                {detail('birthdayValidityDays')}
+              </>
+            )}
+            {previewButton('birthday', m.birthday)}
+          </Card>
+          <Card>
+            {toggle(m.winback, form.winbackEnabled, (winbackEnabled) => ({ winbackEnabled }))}
+            {fieldError === 'winbackEnabled' && <ErrorText>! {m.winback}</ErrorText>}
+            {form.winbackEnabled && (
+              <>
+                {detail('winbackDays')}
+                {detail('winbackText')}
+              </>
+            )}
+            {previewButton('winback', m.winback)}
+          </Card>
           <Card>
             <Text style={styles.label}>{m.rebook}</Text>
             <View style={styles.switchRow}>
@@ -330,43 +500,40 @@ export function MessagesScreen(props: {
                 )}
               </>
             ) : null}
-            <Text style={styles.small}>{m.rebookHint}</Text>
+            {form.rebookOn && <Text style={styles.small}>{m.rebookHint}</Text>}
+            {previewButton('rebook', m.rebook)}
           </Card>
           <Button label={m.save} busy={busy} onPress={() => void save()} />
         </>
       ) : !error ? (
         <LoadingSkeleton label={t.loading} />
       ) : null}
+      {preview && (
+        <Modal visible accessibilityLabel={m.preview} onRequestClose={() => setPreview(null)}>
+          <ScrollView contentContainerStyle={styles.screen}>
+            <Heading>{preview.subject}</Heading>
+            <Text selectable>{preview.text}</Text>
+            <Button label={t.visit.close} onPress={() => setPreview(null)} />
+          </ScrollView>
+        </Modal>
+      )}
     </ScrollView>
   );
 }
 
 const TimingSettings = memo(function TimingSettings({
   m,
-  reminderHoursBefore,
+  invalid,
   waitlistHoldMinutes,
   edit,
 }: {
   m: Dictionary['messages'];
-  reminderHoursBefore: number;
+  invalid: boolean;
   waitlistHoldMinutes: number;
   edit: (fields: MessageEdits) => void;
 }) {
   return (
     <>
-      <Card>
-        <Text style={styles.label}>{m.reminder}</Text>
-        <View role="group" accessibilityLabel={m.reminder} style={styles.row}>
-          {REMINDER_HOURS.map((hours) => (
-            <Chip
-              key={hours}
-              label={hours === 0 ? m.reminderNone : fill(m.reminderHours, { n: String(hours) })}
-              on={reminderHoursBefore === hours}
-              onPress={() => edit({ reminderHoursBefore: hours })}
-            />
-          ))}
-        </View>
-      </Card>
       <Card>
         <Text style={styles.label}>{m.hold}</Text>
         <View role="group" accessibilityLabel={m.hold} style={styles.row}>
@@ -379,6 +546,7 @@ const TimingSettings = memo(function TimingSettings({
             />
           ))}
         </View>
+        {invalid && <ErrorText>! {m.hold}</ErrorText>}
         <Text style={styles.small}>{m.holdHint}</Text>
       </Card>
     </>

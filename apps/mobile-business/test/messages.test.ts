@@ -18,6 +18,14 @@ const salon = (over: Partial<Location> = {}) =>
 describe('messagesForm', () => {
   it('starts with the salon as saved; "next visit" off has no days', () => {
     expect(messagesForm(salon())).toEqual({
+      reminderDaysOn: true,
+      reminderDaysBefore: '3',
+      birthdayEnabled: false,
+      birthdayDiscountPercent: '10',
+      birthdayValidityDays: '30',
+      winbackEnabled: false,
+      winbackDays: '60',
+      winbackText: '',
       reminderHoursBefore: 24,
       waitlistHoldMinutes: 0,
       rebookOn: false,
@@ -102,5 +110,56 @@ describe('messagesChanges', () => {
     expect(
       messagesChanges(salon(), { ...form, rebookDays: '7', rebookText: 'x'.repeat(501) }),
     ).toEqual({ problem: 'rebookText' });
+  });
+});
+
+describe('notification settings', () => {
+  const saved = salon({
+    reminderDaysBefore: 0,
+    birthdayEnabled: true,
+    winbackEnabled: true,
+    winbackText: 'Hello',
+  });
+  const form = messagesForm(saved);
+
+  it('saves only enabled fields and preserves hidden templates', () => {
+    expect(
+      messagesChanges(saved, {
+        ...form,
+        reminderDaysOn: true,
+        birthdayDiscountPercent: '100',
+        birthdayValidityDays: '365',
+        winbackEnabled: false,
+        winbackDays: '',
+        winbackText: '',
+      }),
+    ).toEqual({
+      changes: {
+        reminderDaysBefore: 3,
+        birthdayDiscountPercent: 100,
+        birthdayValidityDays: 365,
+        winbackEnabled: false,
+      },
+    });
+    expect(messagesChanges(saved, { ...form, winbackText: '  ' })).toEqual({
+      changes: { winbackText: null },
+    });
+    expect(messagesChanges(salon(), { ...messagesForm(salon()), reminderDaysOn: false })).toEqual({
+      changes: { reminderDaysBefore: 0 },
+    });
+  });
+
+  it.each([
+    ['reminderDaysBefore', '31'],
+    ['reminderDaysBefore', '-1'],
+    ['birthdayDiscountPercent', '0'],
+    ['birthdayDiscountPercent', '101'],
+    ['birthdayValidityDays', '366'],
+    ['winbackDays', '1.5'],
+    ['winbackText', 'ą'.repeat(501)],
+  ])('rejects invalid %s at the field', (field, value) => {
+    expect(messagesChanges(saved, { ...form, reminderDaysOn: true, [field]: value })).toEqual({
+      problem: field,
+    });
   });
 });
