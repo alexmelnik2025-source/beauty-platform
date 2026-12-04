@@ -1,0 +1,185 @@
+import { useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type ShippingAction,
+  type ShippingOrder,
+} from '../api';
+import { formatPrice } from '../day';
+import { errorText } from '../errors';
+import { FormField, FieldError } from '../formFields';
+import type { Dictionary } from '../i18n';
+import { shippingDone, shippingErrorPath } from '../shipping';
+import { Button, Card, colors } from '../ui';
+import type { SalonChoice } from './SalonsScreen';
+
+export function ShippingOrderRow({
+  api,
+  salon,
+  t,
+  locale,
+  order,
+  onChanged,
+}: {
+  api: BusinessApi;
+  salon: SalonChoice;
+  t: Dictionary;
+  locale: Locale;
+  order: ShippingOrder;
+  onChanged: (updated: ShippingOrder) => void;
+}) {
+  const s = t.shipping;
+  const carriers = { inpost: 'InPost', dpd: 'DPD', poczta_polska: 'Poczta Polska', other: s.other };
+  type Carrier = keyof typeof carriers;
+  const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
+  const [carrier, setCarrier] = useState<Carrier>('inpost');
+  const [tracking, setTracking] = useState('');
+  const [error, setError] = useState<{ field?: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  async function change(action: ShippingAction) {
+    if (lock.current) return;
+    if (action.status === 'shipped' && !action.trackingNumber) {
+      setError({ field: 'trackingNumber', text: s.missingTracking });
+      return;
+    }
+    lock.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.updateShippingOrder(
+        salon.orgId,
+        salon.locationId,
+        order.id,
+        action,
+      );
+      setForm(null);
+      onChanged(updated);
+    } catch (cause) {
+      // A lost response or a concurrent update can leave the row on its old status.
+      const field = shippingErrorPath(cause);
+      if (!(cause instanceof ApiError) || cause.status === 409 || cause.status >= 500) {
+        const list = await api.shippingOrders(salon.orgId, salon.locationId).catch(() => null);
+        const current = list?.orders.find((row) => row.id === order.id);
+        if (current && current.status !== order.status) {
+          setForm(null);
+          onChanged(current);
+          return;
+        }
+      }
+      setError({
+        field:
+          form === 'ship' && (field === 'carrier' || field === 'trackingNumber')
+            ? field
+            : undefined,
+        text:
+          cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
+            ? t.products.outOfStock
+            : errorText(cause, t),
+      });
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  function show(next: typeof form) {
+    setForm(next);
+    setError(null);
+  }
+  return (
+    <View role="group" accessibilityLabel={order.name + ' · ' + s.title}>
+      <Card>
+        <Text>
+          {order.name} · {s.title}
+        </Text>
+        {order.items.map((item, i) => (
+          <Text key={item.productId ?? i}>
+            {item.name} × {item.quantity}
+          </Text>
+        ))}
+        <Text>
+          {[order.street, order.postalCode, order.city, order.country].filter(Boolean).join(' ')}
+        </Text>
+        <Text>
+          {formatPrice(order.totalGrosze, order.currency, locale)} · {s[order.status]}
+        </Text>
+        {order.trackingNumber && (
+          <Text>
+            {carriers[order.carrier as Carrier] ?? order.carrier} · {order.trackingNumber}
+          </Text>
+        )}
+        {!form && !shippingDone(order) && (
+          <>
+            {order.status === 'new' && (
+              <Button
+                disabled={busy}
+                label={s.accept}
+                onPress={() => change({ status: 'accepted' })}
+              />
+            )}
+            {order.status === 'accepted' && (
+              <Button disabled={busy} label={s.ship} onPress={() => show('ship')} />
+            )}
+            {order.status === 'shipped' && (
+              <Button
+                disabled={busy}
+                label={s.deliver}
+                onPress={() => change({ status: 'delivered' })}
+              />
+            )}
+            <Button disabled={busy} kind="link" label={s.cancel} onPress={() => show('cancel')} />
+          </>
+        )}
+        {form === 'ship' && (
+          <>
+            <Text>{s.carrier}</Text>
+            {(Object.keys(carriers) as Carrier[]).map((key) => (
+              <Button
+                key={key}
+                disabled={busy}
+                kind="secondary"
+                selected={key === carrier}
+                label={carriers[key]}
+                onPress={() => {
+                  setCarrier(key);
+                  setError(null);
+                }}
+              />
+            ))}
+            <FieldError message={error?.field === 'carrier' ? error.text : undefined} />
+            <Text>{s.tracking}</Text>
+            <FormField
+              accessibilityLabel={s.tracking}
+              value={tracking}
+              editable={!busy}
+              maxLength={100}
+              onChangeText={(value) => {
+                setTracking(value);
+                setError(null);
+              }}
+              error={error?.field === 'trackingNumber' ? error.text : undefined}
+              style={{ padding: 8, borderWidth: 1, borderColor: colors.line }}
+            />
+            <Button
+              busy={busy}
+              label={s.ship}
+              onPress={() =>
+                change({ status: 'shipped', carrier, trackingNumber: tracking.trim() })
+              }
+            />
+          </>
+        )}
+        {form === 'cancel' && (
+          <>
+            <Text>{s.confirm}</Text>
+            <Button busy={busy} label={s.cancel} onPress={() => change({ status: 'cancelled' })} />
+          </>
+        )}
+        {form && <Button kind="link" disabled={busy} label={s.back} onPress={() => show(null)} />}
+        {error && !error.field && <FieldError message={error.text} />}
+      </Card>
+    </View>
+  );
+}
