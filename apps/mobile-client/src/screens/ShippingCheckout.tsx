@@ -30,6 +30,7 @@ export function ShippingCheckout({
   productName,
   onBack,
   onDone,
+  doneLabel,
 }: {
   api: ClientApi;
   signedIn: boolean;
@@ -39,6 +40,7 @@ export function ShippingCheckout({
   productName: string;
   onBack: () => void;
   onDone: () => void;
+  doneLabel?: string;
 }) {
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -160,7 +162,7 @@ export function ShippingCheckout({
           {productName} · {formatPrice(order.totalGrosze, order.currency, locale)}
         </Text>
         {!signedIn && <Text>{t.shipping.emailStatus}</Text>}
-        <Button label={t.shop.backToShop} onPress={onDone} />
+        <Button label={doneLabel ?? t.shop.backToShop} onPress={onDone} />
       </ScrollView>
     );
   return (

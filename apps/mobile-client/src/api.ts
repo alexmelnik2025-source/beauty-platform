@@ -697,6 +697,17 @@ export class ClientApi {
     return this.call<ShopList>('GET', `/v1/public/shop/products?${params.toString()}`);
   }
 
+  salonProducts(slug: string, signal?: AbortSignal) {
+    return this.call<components['schemas']['PublicSalonProducts']>(
+      'GET',
+      `/v1/public/locations/${encodeURIComponent(slug)}/products`,
+      undefined,
+      undefined,
+      {},
+      signal,
+    );
+  }
+
   clientContact() {
     return this.authed<components['schemas']['ClientContact']>('GET', '/v1/client/me/contact');
   }
