@@ -1,3 +1,4 @@
+import type { Dictionary } from './i18n';
 import { ApiError, type MemberList, type PermissionCatalog, type StaffCategoryList } from './api';
 
 /**
@@ -92,11 +93,27 @@ export function effective(
   return result;
 }
 
+export function overrideLabel(key: string, t: Dictionary): string | undefined {
+  const labels: Record<string, string> = {
+    ...t.rights.names,
+    manageSettings: t.navigation.settings,
+    manageShop: t.businessMenu.shop,
+    manageTeam: t.team.open,
+    manageServices: t.services.open,
+    viewReports: t.reports.open,
+  };
+  return labels[key];
+}
+
 /** Specialists with an account in this salon, by name (owners and managers may do everything). */
 export function specialistsWithAccess(members: MemberList, locationId: string): MemberList {
   return members
     .filter(
-      (m) => m.role === 'staff' && m.status === 'active' && m.locationIds.includes(locationId),
+      (m) =>
+        m.role === 'staff' &&
+        m.access !== 'reception' &&
+        m.status === 'active' &&
+        m.locationIds.includes(locationId),
     )
     .sort((a, b) => a.user.name.localeCompare(b.user.name));
 }
