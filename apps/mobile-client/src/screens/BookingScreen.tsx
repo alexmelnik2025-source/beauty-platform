@@ -1,3 +1,4 @@
+import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
@@ -805,6 +806,7 @@ export function BookingScreen(props: {
                     <Choice
                       title={s.name}
                       titleID={titleID}
+                      photoUrl={s.photoUrl}
                       meta={durationText(s.durationMinutes, t.units)}
                       right={servicePriceText(s, salon.currency, locale, b.priceFrom)}
                       onPress={() => pickService(s.id)}
@@ -911,31 +913,33 @@ export function BookingScreen(props: {
             />
           )}
           {shownStaff.map((s) => (
-            <Choice
-              key={s.id}
-              title={s.displayName}
-              // Task 163: the specialist's languages at the choice, as on the site.
-              meta={
-                [
-                  specialtyText(s, t.specialty),
-                  // Task 384: the specialist's stars, as on the salon cards of the catalogue.
-                  ratingText(s, t.catalog.rating, locale) ?? '',
-                  (s.languages ?? []).length > 0
-                    ? `${b.speaksFilter}: ${(s.languages ?? []).map((l) => t.spoken[l]).join(', ')}`
-                    : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || undefined
-              }
-              free={nearestFree(s.id)}
-              right={
-                pricesDiffer ? formatPrice(staffPrice(s.id), salon.currency, locale) : undefined
-              }
-              onPress={() => {
-                setStaffId(s.id);
-                setStep('time');
-              }}
-            />
+            <View key={s.id} style={{ gap: 6 }}>
+              <Choice
+                title={s.displayName}
+                // Task 163: the specialist's languages at the choice, as on the site.
+                meta={
+                  [
+                    specialtyText(s, t.specialty),
+                    // Task 384: the specialist's stars, as on the salon cards of the catalogue.
+                    ratingText(s, t.catalog.rating, locale) ?? '',
+                    (s.languages ?? []).length > 0
+                      ? `${b.speaksFilter}: ${(s.languages ?? []).map((l) => t.spoken[l]).join(', ')}`
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined
+                }
+                free={nearestFree(s.id)}
+                right={
+                  pricesDiffer ? formatPrice(staffPrice(s.id), salon.currency, locale) : undefined
+                }
+                onPress={() => {
+                  setStaffId(s.id);
+                  setStep('time');
+                }}
+              />
+              <StaffPortfolio staff={s} t={t.salon} />
+            </View>
           ))}
         </View>
       ) : null}
@@ -1468,6 +1472,7 @@ function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string 
 function Choice(props: {
   title: string;
   titleID?: string;
+  photoUrl?: string | null;
   meta?: string;
   /** The specialist's nearest free time (task 12). */
   free?: string;
@@ -1483,6 +1488,7 @@ function Choice(props: {
       onPress={props.onPress}
       style={({ pressed }) => [styles.choice, pressed && { opacity: 0.7 }]}
     >
+      {props.photoUrl ? <PhotoThumbnail url={props.photoUrl} size="service" /> : null}
       <View style={styles.choiceDetails}>
         <Text nativeID={props.titleID} style={styles.strong}>
           {props.title}

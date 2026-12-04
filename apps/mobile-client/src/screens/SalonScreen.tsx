@@ -38,6 +38,7 @@ import type { BookingPreset } from '../booking';
 import { shareMessage, shareSalon } from '../share';
 import { shareTools } from './shareTools';
 import { NearbySalons } from './NearbySalons';
+import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import { SalonReviews } from './SalonReviews';
 import { VoucherCheck } from './VoucherCheck';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
@@ -215,6 +216,7 @@ export function SalonScreen(props: {
                     onPress={() => props.onBook(salon, { serviceId: s.id })}
                     style={[styles.row, { minHeight: 44, gap: 8 }]}
                   >
+                    {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
                     <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 120 }}>
                       <Text style={styles.body}>{s.name}</Text>
                       <Text nativeID={detailId + '-duration'} style={styles.small}>
@@ -311,38 +313,43 @@ export function SalonScreen(props: {
       {salon.staff.length > 0 ? (
         <Section title={t.salon.team}>
           {salon.staff.map((m) => (
-            <View key={m.id} style={styles.person}>
-              {m.photoUrl ? (
-                <Image
-                  source={{ uri: `${API_URL}${m.photoUrl}` }}
-                  accessibilityLabel={m.displayName}
-                  style={styles.avatar}
-                />
-              ) : (
-                <View style={[styles.avatar, styles.initial]}>
-                  <Text style={styles.initialText}>{m.displayName.slice(0, 1).toUpperCase()}</Text>
+            <View key={m.id} style={{ gap: 6 }}>
+              <View style={styles.person}>
+                {m.photoUrl ? (
+                  <Image
+                    source={{ uri: `${API_URL}${m.photoUrl}` }}
+                    accessibilityLabel={m.displayName}
+                    style={styles.avatar}
+                  />
+                ) : (
+                  <View style={[styles.avatar, styles.initial]}>
+                    <Text style={styles.initialText}>
+                      {m.displayName.slice(0, 1).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.body}>{m.displayName}</Text>
+                  {freeToday.has(m.id) ? (
+                    <Text role="note" style={styles.freeToday}>
+                      ● {t.salon.freeToday}
+                    </Text>
+                  ) : null}
+                  {specialtyText(m, t.specialty) ? (
+                    <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
+                  ) : null}
+                  {/* Task 384: the specialist's stars. */}
+                  {ratingText(m, t.catalog.rating, locale) ? (
+                    <Text style={styles.small}>{ratingText(m, t.catalog.rating, locale)}</Text>
+                  ) : null}
+                  {m.languages.length > 0 ? (
+                    <Text style={styles.small}>
+                      {t.salon.speaks}: {m.languages.map((l) => t.spoken[l]).join(', ')}
+                    </Text>
+                  ) : null}
                 </View>
-              )}
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.body}>{m.displayName}</Text>
-                {freeToday.has(m.id) ? (
-                  <Text role="note" style={styles.freeToday}>
-                    ● {t.salon.freeToday}
-                  </Text>
-                ) : null}
-                {specialtyText(m, t.specialty) ? (
-                  <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
-                ) : null}
-                {/* Task 384: the specialist's stars. */}
-                {ratingText(m, t.catalog.rating, locale) ? (
-                  <Text style={styles.small}>{ratingText(m, t.catalog.rating, locale)}</Text>
-                ) : null}
-                {m.languages.length > 0 ? (
-                  <Text style={styles.small}>
-                    {t.salon.speaks}: {m.languages.map((l) => t.spoken[l]).join(', ')}
-                  </Text>
-                ) : null}
               </View>
+              <StaffPortfolio staff={m} t={t.salon} />
             </View>
           ))}
         </Section>
@@ -401,12 +408,7 @@ export function SalonGallery({ salon }: { salon: Pick<PublicLocation, 'name' | '
   return (
     <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
       {salon.photos.map((p) => (
-        <Image
-          key={p.id}
-          source={{ uri: `${API_URL}${p.url}` }}
-          accessibilityLabel={salon.name}
-          style={styles.photo}
-        />
+        <PhotoThumbnail key={p.id} url={p.url} label={salon.name} size="salon" />
       ))}
     </ScrollView>
   );
@@ -437,7 +439,6 @@ const styles = StyleSheet.create({
   group: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
   price: { maxWidth: '100%', flexShrink: 1, color: colors.ink, fontSize: 15, fontWeight: '600' },
-  photo: { width: 220, height: 150, borderRadius: 12, backgroundColor: colors.line },
   person: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.line },
   initial: { alignItems: 'center', justifyContent: 'center' },
