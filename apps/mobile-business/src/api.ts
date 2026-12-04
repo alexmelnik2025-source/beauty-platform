@@ -165,6 +165,7 @@ export interface NewInvitation {
 /** Task 150: who changed what in the salon (owner only). */
 export type AuditLog = components['schemas']['AuditLog'];
 /** Task 201: the salon's reviews (task 165b) in the app. */
+export type DaySummary = components['schemas']['DaySummary'];
 export type SalonReviews = components['schemas']['SalonReviews'];
 export type ReviewSettings = components['schemas']['ReviewSettings'];
 export type Availability = components['schemas']['Availability'];
@@ -409,6 +410,26 @@ export class BusinessApi {
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/legal-templates`,
     );
+  }
+
+  daySummary(orgId: string, locationId: string, date: string) {
+    return this.authed<DaySummary>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/day-summary?date=${enc(date)}`,
+    );
+  }
+
+  async saveDrinkPhoto(
+    orgId: string,
+    locationId: string,
+    id: string,
+    file: { blob: Blob; contentType: string } | null,
+  ) {
+    const path = `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/photos/drinks/${enc(id)}`;
+    if (file)
+      return (await this.authedUpload<SalonPhoto>('PUT', path, file.blob, file.contentType)).url;
+    await this.remove(path);
+    return null;
   }
 
   /** Task 325: the salon's photos on the booking page, oldest first. */

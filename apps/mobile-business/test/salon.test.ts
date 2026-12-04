@@ -59,6 +59,7 @@ describe('salonForm', () => {
       askMood: true,
       askDrink: true,
       drinks: ['coffee', 'water'],
+      drinkMenu: [],
       askNote: false,
       coordinates: '',
       languages: ['pl'],

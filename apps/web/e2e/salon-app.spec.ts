@@ -292,12 +292,12 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await openSettingsSection('Pytania przy rezerwacji');
     await app.getByLabel('Jak klient chce spędzić wizytę (rozmowa, cisza, odpoczynek)').click();
     await app.getByLabel('Coś do picia').click();
-    await app.getByRole('button', { name: '☕ Kawa' }).click();
-    await app.getByRole('button', { name: '🍵 Herbata' }).click();
-    await expect(app.getByRole('button', { name: '☕ Kawa' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    for (const [index, name] of ['Kawa', 'Herbata'].entries()) {
+      await app.getByRole('button', { name: 'Dodaj napój' }).click();
+      const field = app.getByRole('textbox', { name: 'Nazwa ' + (index + 1) });
+      await field.fill(name);
+      await expect(field).toHaveValue(name);
+    }
     await app
       .getByRole('heading', { name: 'Pytania przy rezerwacji', exact: true })
       .scrollIntoViewIfNeeded();

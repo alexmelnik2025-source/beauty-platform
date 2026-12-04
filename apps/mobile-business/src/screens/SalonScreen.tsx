@@ -31,13 +31,13 @@ import {
   SLOT_STEPS,
   salonChanges,
   saveProblem,
-  toggleDrink,
   type LegalKey,
   type SalonProblem,
 } from '../salon';
 import { Button, Card, colors, ErrorText, Heading, Pressable, switchTouchTarget } from '../ui';
 import { SPOKEN, toggleLanguage } from '../profile';
-import { DRINK_ICON, MOOD_ICON, OFFERED_DRINKS } from '../wishes';
+import { DrinkMenuEditor } from './DrinkMenuEditor';
+import { DRINK_ICON, MOOD_ICON } from '../wishes';
 import type { SalonChoice } from './SalonsScreen';
 import {
   SalonDraft,
@@ -121,6 +121,8 @@ export function SalonScreen(props: {
   const invalidInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [validateMenu, setValidateMenu] = useState(false);
+  const [drinkErrors, setDrinkErrors] = useState<Record<string, string>>({});
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   /** Task 324: the text whose template waits for "replace?"; a template was put in (not saved). */
@@ -346,6 +348,12 @@ export function SalonScreen(props: {
     setError('');
     setInfo('');
     setFieldProblem(null);
+    setValidateMenu(true);
+    setDrinkErrors({});
+    if (form.drinkMenu.some((row) => !row.name.trim())) {
+      setSection('questions');
+      return;
+    }
     const checked = salonChanges(location, form);
     if ('problem' in checked) {
       if (checked.problem === 'legalTooLong') setSection('legal');
@@ -366,7 +374,8 @@ export function SalonScreen(props: {
       return;
     }
     const changes = email === location.email ? checked.changes : { ...checked.changes, email };
-    if (Object.keys(changes).length === 0) {
+    const hasPhotoEdits = form.drinkMenu.some((row) => row.photo !== undefined);
+    if (!hasPhotoEdits && Object.keys(changes).length === 0) {
       setDraft(new SalonDraft(settingsForm(location)));
       setTemplated(false);
       setInfo(s.nothing);
@@ -376,18 +385,63 @@ export function SalonScreen(props: {
     saving.current = true;
     setBusy(true);
     try {
-      const saved = await api.updateLocation(
-        salon.orgId,
-        salon.locationId,
-        location.version,
-        changes,
-      );
+      let saved = Object.keys(changes).length
+        ? await api.updateLocation(salon.orgId, salon.locationId, location.version, changes)
+        : location;
+      const failed: Record<string, string> = {};
+      if (hasPhotoEdits && saved.drinkMenu) {
+        const updated = await Promise.all(
+          saved.drinkMenu.map(async (row, index) => {
+            const pending = form.drinkMenu[index]?.photo;
+            if (pending === undefined) return row;
+            try {
+              const blob = pending ? await (await fetch(pending.uri)).blob() : null;
+              const file = blob
+                ? { blob, contentType: photoType(pending?.mimeType, blob.type) }
+                : null;
+              if (
+                file &&
+                (file.blob.size > 2 * 1024 * 1024 ||
+                  !['image/jpeg', 'image/webp'].includes(file.contentType))
+              ) {
+                failed[row.id] = s.drinkPhotoFormat;
+                return row;
+              }
+              const photoUrl = await api.saveDrinkPhoto(
+                salon.orgId,
+                salon.locationId,
+                row.id,
+                file,
+              );
+              return { ...row, photoUrl };
+            } catch (e) {
+              failed[row.id] =
+                e instanceof ApiError && [413, 415].includes(e.status)
+                  ? s.drinkPhotoFormat
+                  : errorText(e, t);
+              return row;
+            }
+          }),
+        );
+        saved = { ...saved, drinkMenu: updated };
+      }
       locationCache.set(salon, saved);
       if (signal.aborted) return;
       setLocation(saved);
-      setDraft(draft.afterSave(form, saved));
+      const next = draft.afterSave(form, saved);
+      if (Object.keys(failed).length) {
+        next.change(
+          'drinkMenu',
+          next.values.drinkMenu.map((row, i) =>
+            failed[row.key] ? { ...row, photo: form.drinkMenu[i]?.photo } : row,
+          ),
+        );
+        setDrinkErrors(failed);
+        setSection('questions');
+      }
+      setDraft(next);
       setTemplated(false);
-      setInfo(s.saved);
+      if (!Object.keys(failed).length) setInfo(s.saved);
       if (saved.name !== location.name) onRenamed(saved.name);
     } catch (e) {
       locationCache.clear(salon);
@@ -414,6 +468,13 @@ export function SalonScreen(props: {
         if (field) {
           setSection(['lead', 'horizon', 'deadline'].includes(field) ? 'rules' : 'details');
           setFieldProblem(field);
+        } else if (changes.drinkMenu?.length) {
+          const index =
+            Number(e instanceof ApiError && e.details[0]?.path.match(/drinkMenu\.(\d+)/)?.[1]) || 0;
+          setDrinkErrors({
+            [form.drinkMenu[index]?.key ?? form.drinkMenu[0]!.key]: errorText(e, t),
+          });
+          setSection('questions');
         } else setError(errorText(e, t));
       }
     } finally {
@@ -708,20 +769,16 @@ export function SalonScreen(props: {
                     s.askMood,
                   )}
                   {question('askDrink', `${DRINK_ICON.coffee} ${s.askDrink}`, s.askDrink)}
-                  {form.askDrink ? (
-                    <View style={[styles.field, { paddingLeft: 12 }]}>
-                      <Text style={styles.label}>{s.drinksOffered}</Text>
-                      <View role="group" accessibilityLabel={s.drinksOffered} style={styles.row}>
-                        {OFFERED_DRINKS.map((drink) => (
-                          <Chip
-                            key={drink}
-                            label={`${DRINK_ICON[drink]} ${t.visit.drink[drink]}`}
-                            on={form.drinks.includes(drink)}
-                            onPress={() => draft.change('drinks', toggleDrink(form.drinks, drink))}
-                          />
-                        ))}
-                      </View>
-                    </View>
+                  {form.askDrink ||
+                  (validateMenu && form.drinkMenu.some((row) => !row.name.trim())) ? (
+                    <DrinkMenuEditor
+                      draft={draft}
+                      api={api}
+                      t={t}
+                      busy={busy}
+                      validate={validateMenu}
+                      errors={drinkErrors}
+                    />
                   ) : null}
                   {question('askNote', `✍️ ${s.askNote}`, s.askNote)}
                 </Card>

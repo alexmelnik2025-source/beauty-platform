@@ -36,6 +36,7 @@ import {
   todayIn,
   visitsOfDay,
 } from '../day';
+import { DaySummaryPanel } from './DaySummaryPanel';
 import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
@@ -1075,6 +1076,18 @@ export function DayScreen(props: {
                 />
               )}
             </View>
+          ) : null}
+          {canReport && date <= today ? (
+            <DaySummaryPanel
+              key={salon.locationId + date}
+              api={api}
+              salon={salon}
+              date={date}
+              locale={props.locale}
+              currency={salon.currency}
+              t={t}
+              refresh={reloads}
+            />
           ) : null}
           {visits.length === 0 ? <Text style={styles.muted}>{t.day.empty}</Text> : null}
           {visits.map((v) => (

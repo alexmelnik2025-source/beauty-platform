@@ -1,0 +1,171 @@
+import { useState } from 'react';
+import { Image, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import type { BusinessApi } from '../api';
+import { fill, type Dictionary } from '../i18n';
+import type { DrinkDraft } from '../salon';
+import { Button, colors, ErrorText } from '../ui';
+import type { SalonDraft } from './SalonDraft';
+
+let nextKey = 0;
+export function DrinkMenuEditor({
+  draft,
+  t,
+  api,
+  busy,
+  validate,
+  errors,
+}: {
+  draft: SalonDraft;
+  t: Dictionary;
+  api: BusinessApi;
+  busy: boolean;
+  validate: boolean;
+  errors: Record<string, string>;
+}) {
+  const menu = draft.values.drinkMenu;
+  const [confirm, setConfirm] = useState('');
+  const [pickerError, setPickerError] = useState('');
+  const s = t.salon;
+  function update(key: string, change: Partial<DrinkDraft>) {
+    draft.change(
+      'drinkMenu',
+      draft.values.drinkMenu.map((row) => (row.key === key ? { ...row, ...change } : row)),
+    );
+  }
+  function move(index: number, delta: number) {
+    const next = [...menu];
+    next.splice(index + delta, 0, ...next.splice(index, 1));
+    draft.change('drinkMenu', next);
+  }
+  async function pick(key: string) {
+    setPickerError('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+      });
+      const asset = result.assets?.[0];
+      if (asset) update(key, { photo: { uri: asset.uri, mimeType: asset.mimeType } });
+    } catch {
+      setPickerError(key);
+    }
+  }
+  return (
+    <View style={{ gap: 12 }}>
+      <Text>{s.drinksOffered}</Text>
+      {menu.map((row, i) => {
+        const photo =
+          row.photo === undefined ? row.photoUrl && api.absoluteUrl(row.photoUrl) : row.photo?.uri;
+        const name = row.name.trim() || String(i + 1);
+        const issue =
+          validate && !row.name.trim()
+            ? s.drinkNameError
+            : errors[row.key] || (pickerError === row.key && s.photoNoAccess);
+        return (
+          <View key={row.key} style={{ gap: 4 }}>
+            {photo ? (
+              <Image
+                source={{ uri: photo }}
+                accessibilityLabel={name}
+                style={{ width: 48, height: 48, borderRadius: 6 }}
+              />
+            ) : null}
+            <Text>{s.drinkName}</Text>
+            <TextInput
+              accessibilityLabel={s.drinkName + ' ' + (i + 1)}
+              editable={!busy}
+              maxLength={30}
+              aria-invalid={Boolean(issue)}
+              accessibilityHint={issue || undefined}
+              value={row.name}
+              onChangeText={(name) => update(row.key, { name })}
+              style={{
+                minHeight: 44,
+                borderWidth: 1,
+                borderRadius: 6,
+                paddingHorizontal: 8,
+                borderColor: issue ? colors.danger : colors.line,
+              }}
+            />
+            {issue ? <ErrorText>! {issue}</ErrorText> : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+              <Button
+                kind="secondary"
+                disabled={busy}
+                label={photo ? s.changeDrinkPhoto : s.photoAdd}
+                a11yLabel={(photo ? s.changeDrinkPhoto : s.photoAdd) + ' · ' + name}
+                onPress={() => pick(row.key)}
+              />
+              {photo ? (
+                <Button
+                  kind="link"
+                  disabled={busy}
+                  label={t.staffProfile.photoRemove}
+                  a11yLabel={t.staffProfile.photoRemove + ' · ' + name}
+                  onPress={() => update(row.key, { photo: null })}
+                />
+              ) : null}
+              <Button
+                kind="secondary"
+                disabled={busy || i === 0}
+                label="↑"
+                a11yLabel={fill(t.services.up, { name })}
+                onPress={() => move(i, -1)}
+              />
+              <Button
+                kind="secondary"
+                disabled={busy || i === menu.length - 1}
+                label="↓"
+                a11yLabel={fill(t.services.down, { name })}
+                onPress={() => move(i, 1)}
+              />
+              <Button
+                kind="link"
+                disabled={busy}
+                label={s.photoRemove}
+                a11yLabel={s.photoRemove + ' · ' + name}
+                onPress={() => setConfirm(row.key)}
+              />
+            </View>
+            {confirm === row.key ? (
+              <>
+                <Text>
+                  {s.removeDrinkAsk} {name}
+                </Text>
+                <Button
+                  disabled={busy}
+                  label={s.photoRemoveYes}
+                  onPress={() => {
+                    draft.change(
+                      'drinkMenu',
+                      menu.filter((r) => r.key !== row.key),
+                    );
+                    setConfirm('');
+                  }}
+                />
+                <Button
+                  kind="link"
+                  disabled={busy}
+                  label={t.services.cancel}
+                  onPress={() => setConfirm('')}
+                />
+              </>
+            ) : null}
+          </View>
+        );
+      })}
+      <Button
+        kind="secondary"
+        label={s.addDrink}
+        disabled={busy || menu.length >= 12}
+        onPress={() =>
+          draft.change('drinkMenu', [
+            ...menu,
+            { key: 'new-' + ++nextKey, name: '', photoUrl: null },
+          ])
+        }
+      />
+    </View>
+  );
+}

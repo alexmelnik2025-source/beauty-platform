@@ -95,6 +95,10 @@ export const ru: Dictionary = {
     closedNow: 'Закрыто',
   },
   day: {
+    summary: 'Итоги дня',
+    summaryTotal: 'Итого',
+    voucher: 'Сертификат',
+    bonusTender: 'Бонусы',
     today: 'Сегодня',
     previous: 'Предыдущий день',
     next: 'Следующий день',
@@ -1195,6 +1199,12 @@ export const ru: Dictionary = {
     },
   },
   salon: {
+    addDrink: 'Добавить напиток',
+    drinkName: 'Название',
+    drinkNameError: 'Введите название (1–30 символов).',
+    removeDrinkAsk: 'Удалить напиток?',
+    drinkPhotoFormat: 'Выберите фото JPEG или WebP до 2 МБ.',
+    changeDrinkPhoto: 'Заменить фото',
     open: 'Салон',
     title: 'Салон',
     back: '‹ Назад',
@@ -1660,6 +1670,7 @@ export const ru: Dictionary = {
     released: 'Блокировка снята.',
   },
   reviews: {
+    privateMessage: '🔒 Личное сообщение',
     open: 'Отзывы',
     back: '‹ Назад',
     title: 'Отзывы',

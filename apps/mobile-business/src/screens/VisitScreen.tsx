@@ -429,9 +429,24 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         ) : null}
 
         {/* Task 80: what the client asked for when booking (the server shows them by permission). */}
-        {wishes.length > 0 ? (
+        {wishes.length > 0 || visit.wishes?.drinkName ? (
           <>
             <Text style={styles.label}>{v.wishes}</Text>
+            {visit.wishes?.drinkName ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {visit.wishes.drinkPhotoUrl ? (
+                  <Image
+                    accessible={false}
+                    source={{ uri: api.absoluteUrl(visit.wishes.drinkPhotoUrl) }}
+                    style={{ width: 32, height: 32, borderRadius: 4 }}
+                  />
+                ) : null}
+                <Text style={[styles.value, { flexShrink: 1 }]}>
+                  {visit.wishes.drinkPhotoUrl ? '' : '☕ '}
+                  {visit.wishes.drinkName}
+                </Text>
+              </View>
+            ) : null}
             {wishes.map((line) => (
               <Text key={line} style={styles.value}>
                 {line}

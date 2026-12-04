@@ -254,7 +254,7 @@ export function ReviewsScreen(props: {
   const reply = useCallback(
     async (review: Review, value: string | null, editor: ReplyEditor, onSaved: () => void) => {
       let pending = pendingReplies.get(salon);
-      if (pending?.has(review.id)) return;
+      if (review.private || pending?.has(review.id)) return;
       if (!pending) {
         pending = new Map();
         pendingReplies.set(salon, pending);
@@ -310,7 +310,7 @@ export function ReviewsScreen(props: {
     ({ item }: { item: Review }) => (
       <ReviewRow
         review={item}
-        manager={manager}
+        manager={manager && !item.private}
         t={t}
         locale={locale}
         timeZone={timeZone}
@@ -528,7 +528,8 @@ const ReviewRow = memo(function ReviewRow(props: {
     null,
   );
   const editor = props.editor ?? { editing: props.manager && draft !== null };
-  const { editing, busy, error } = editor;
+  const { busy, error } = editor;
+  const editing = props.manager && editor.editing;
   const text = draft ?? review.reply ?? '';
   const r = t.reviews;
   const line = useMemo(
@@ -575,6 +576,7 @@ const ReviewRow = memo(function ReviewRow(props: {
         >
           {stars(review.rating)}
         </Text>
+        {review.private ? <Text style={styles.replyTitle}>{r.privateMessage}</Text> : null}
         {review.text ? <Text style={styles.text}>{review.text}</Text> : null}
         <Text style={styles.muted}>{line}</Text>
       </View>

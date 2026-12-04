@@ -95,6 +95,10 @@ export const uk: Dictionary = {
     closedNow: 'Зачинено',
   },
   day: {
+    summary: 'Підсумок дня',
+    summaryTotal: 'Разом',
+    voucher: 'Сертифікат',
+    bonusTender: 'Бонуси',
     today: 'Сьогодні',
     previous: 'Попередній день',
     next: 'Наступний день',
@@ -1194,6 +1198,12 @@ export const uk: Dictionary = {
     },
   },
   salon: {
+    addDrink: 'Додати напій',
+    drinkName: 'Назва',
+    drinkNameError: 'Введіть назву (1–30 символів).',
+    removeDrinkAsk: 'Видалити напій?',
+    drinkPhotoFormat: 'Виберіть фото JPEG або WebP до 2 МБ.',
+    changeDrinkPhoto: 'Замінити фото',
     open: 'Салон',
     title: 'Салон',
     back: '‹ Назад',
@@ -1659,6 +1669,7 @@ export const uk: Dictionary = {
     released: 'Блокування знято.',
   },
   reviews: {
+    privateMessage: '🔒 Приватне повідомлення',
     open: 'Відгуки',
     back: '‹ Назад',
     title: 'Відгуки',
