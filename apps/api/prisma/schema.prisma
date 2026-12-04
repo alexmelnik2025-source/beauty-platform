@@ -452,8 +452,26 @@ model MembershipLocation {
   @@map("membership_location")
 }
 
+/// Ordered drinks offered during booking, with an optional public photo.
+model LocationDrink {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  locationId   String        @map("location_id") @db.Uuid
+  location     Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  name         String        @db.VarChar(30)
+  position     Int
+  legacy       VisitDrink?
+  photo        Photo?
+  appointments Appointment[]
+  customers    Customer[]
+
+  @@unique([locationId, legacy])
+  @@index([locationId, position])
+  @@map("location_drink")
+}
+
 /// A salon / branch. Booking settings live here.
 model Location {
+  drinkMenu                   LocationDrink[]
   id                          String            @id @default(uuid(7)) @db.Uuid
   organizationId              String            @map("organization_id") @db.Uuid
   name                        String
@@ -650,18 +668,20 @@ model StaffMember {
 /// Kept in the database (no paid file storage). Ids are random (UUIDv4): a photo is public to
 /// anyone who has its link, like a picture on the salon's own website.
 model Photo {
-  id               String   @id @default(uuid()) @db.Uuid
-  locationId       String   @map("location_id") @db.Uuid
+  drinkId          String?        @unique @map("drink_id") @db.Uuid
+  drink            LocationDrink? @relation(fields: [drinkId], references: [id], onDelete: Cascade)
+  id               String         @id @default(uuid()) @db.Uuid
+  locationId       String         @map("location_id") @db.Uuid
   /// Set for a staff member's portrait (at most one each); null for the salon's photos.
-  staffId          String?  @unique @map("staff_id") @db.Uuid
+  staffId          String?        @unique @map("staff_id") @db.Uuid
   /// Task Q3: set for the picture of a product card in the platform catalogue (at most one each);
   /// the salon that uploaded it is `locationId`.
-  catalogProductId String?  @unique @map("catalog_product_id") @db.Uuid
+  catalogProductId String?        @unique @map("catalog_product_id") @db.Uuid
   /// image/jpeg, image/png or image/webp — taken from the file's first bytes, not from the upload.
-  contentType      String   @map("content_type")
-  sizeBytes        Int      @map("size_bytes")
+  contentType      String         @map("content_type")
+  sizeBytes        Int            @map("size_bytes")
   data             Bytes
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
   location       Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
   staff          StaffMember?    @relation(fields: [staffId], references: [id], onDelete: Cascade)
@@ -811,6 +831,9 @@ model HappyHour {
 
 /// A salon's client. Belongs to the organization; no login in the MVP (client accounts come in 2.0).
 model Customer {
+  wishDrinkId    String?           @map("wish_drink_id") @db.Uuid
+  wishDrinkName  String?           @map("wish_drink_name") @db.VarChar(30)
+  selectedDrink  LocationDrink?    @relation(fields: [wishDrinkId], references: [id], onDelete: SetNull)
   id             String            @id @default(uuid(7)) @db.Uuid
   organizationId String            @map("organization_id") @db.Uuid
   name           String
@@ -869,6 +892,9 @@ model ConsentRecord {
 /// No two held/confirmed rows of one staff member may overlap: enforced by the
 /// exclusion constraint "appointment_no_overlap" (see the migration).
 model Appointment {
+  wishDrinkId         String?           @map("wish_drink_id") @db.Uuid
+  wishDrinkName       String?           @map("wish_drink_name") @db.VarChar(30)
+  selectedDrink       LocationDrink?    @relation(fields: [wishDrinkId], references: [id], onDelete: SetNull)
   bonusServiceGrosze  Int               @default(0) @map("bonus_service_grosze")
   bonusProductGrosze  Int               @default(0) @map("bonus_product_grosze")
   clientConfirmedAt   DateTime?         @map("client_confirmed_at") @db.Timestamptz(3)

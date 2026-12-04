@@ -1,3 +1,4 @@
+import { menuItemSchema } from './location-drinks';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
 import { languageSchema, localeSchema, membershipRoleSchema } from '../common/enums.schemas';
@@ -81,6 +82,7 @@ export const locationSchema = responseSchema(
         'Task Q3: a product put aside for a visit waits this many days after it, then the reservation expires',
       ),
     askMood: z.boolean().describe('Task 80: ask how the client wants to spend the visit'),
+    drinkMenu: z.array(menuItemSchema).optional(),
     askDrink: z.boolean().describe('Task 80: offer a drink (only the drinks listed)'),
     drinks: z.array(offeredDrinkSchema),
     askNote: z.boolean().describe('Task 80: ask for a short note for the specialist'),

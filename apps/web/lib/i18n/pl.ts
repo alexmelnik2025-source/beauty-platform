@@ -1647,6 +1647,7 @@ export const pl = {
       'Na lustro lub wizytówkę specjalisty: klient po zeskanowaniu umawia się właśnie do tej osoby, a w raporcie „Skąd przyszli” widać wizyty z każdego kodu.',
   },
   wishes: {
+    drinkPhotoLimit: 'JPEG lub WebP, maks. 2 MB.',
     title: 'Życzenia klienta',
     settingsTitle: 'Pytania przy rezerwacji',
     settingsHint:

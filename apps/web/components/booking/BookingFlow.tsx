@@ -107,6 +107,7 @@ function loadWishes(): VisitWishes | null {
         v.drink === 'coffee' || v.drink === 'tea' || v.drink === 'water' || v.drink === 'none'
           ? v.drink
           : null,
+      drinkId: typeof v.drinkId === 'string' ? v.drinkId : undefined,
       note: typeof v.note === 'string' ? v.note.slice(0, 200) : null,
     };
   } catch {

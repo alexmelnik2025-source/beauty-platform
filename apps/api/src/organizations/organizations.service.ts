@@ -1,3 +1,4 @@
+import { menuItem, menuQuery, saveDrinkMenu, type MenuRow } from './location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
@@ -99,9 +100,10 @@ function toOrganization(org: Organization, role: MembershipRole): OrganizationRe
   };
 }
 
-function toLocation(location: Location): LocationResponse {
+function toLocation(location: Location & { drinkMenu?: MenuRow[] }): LocationResponse {
   return {
     ...location,
+    drinkMenu: location.drinkMenu?.map(menuItem),
     drinks: wishQuestions({ ...location, askDrink: true }).drinks,
     createdAt: location.createdAt.toISOString(),
     updatedAt: location.updatedAt.toISOString(),
@@ -209,6 +211,7 @@ export class OrganizationsService {
           const created = await tx.location.create({
             data: { ...fields, slug, organizationId: membership.organizationId },
           });
+          await saveDrinkMenu(tx, created.id, undefined, fields.drinks);
           assertLegalTexts(null, created, fields);
           await this.audit.record(
             {
@@ -246,7 +249,12 @@ export class OrganizationsService {
   }
 
   async getLocation(membership: MembershipContext, locationId: string): Promise<LocationResponse> {
-    return toLocation(await this.access.readable(membership, locationId));
+    const location = await this.access.readable(membership, locationId);
+    const drinkMenu = await this.prisma.locationDrink.findMany({
+      where: { locationId },
+      ...menuQuery,
+    });
+    return toLocation({ ...location, drinkMenu });
   }
 
   /** Owners, and managers of this location. Rejects stale versions instead of overwriting. */
@@ -258,7 +266,7 @@ export class OrganizationsService {
   ): Promise<LocationResponse> {
     await this.access.writable(membership, locationId, 'manageSettings');
 
-    const { version, ...fields } = input;
+    const { version, drinkMenu, ...fields } = input;
     assertCoordinatePair(fields);
     try {
       const location = await this.prisma.$transaction(async (tx) => {
@@ -304,7 +312,11 @@ export class OrganizationsService {
           },
           tx,
         );
-        const after = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
+        await saveDrinkMenu(tx, locationId, drinkMenu, fields.drinks);
+        const after = await tx.location.findUniqueOrThrow({
+          where: { id: locationId },
+          include: { drinkMenu: menuQuery },
+        });
         assertLegalTexts(before, after, fields);
         for (const [field, stage] of [
           ['reminderDaysBefore', 'client_reminder_days'],

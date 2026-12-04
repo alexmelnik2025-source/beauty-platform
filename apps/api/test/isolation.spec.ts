@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { RequestMethod } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -40,6 +41,7 @@ type Ids = Record<
   | 'serviceCategoryId'
   | 'invitationId'
   | 'photoId'
+  | 'drinkId'
   | 'rewardId'
   | 'couponId'
   | 'entryId'
@@ -101,6 +103,7 @@ function discoverRoutes(ctx: TestContext): Route[] {
  */
 function validBody(route: Route): object {
   const p = route.path;
+  if (p.endsWith('/photos/drinks/:drinkId')) return drinkPhoto;
   if (p.endsWith('/photos') || p.endsWith('/staff/:staffId/photo')) return PNG;
   if (p.endsWith('/shop/catalog/:cardId/photo')) return PNG;
   if (p.endsWith('/invitations')) {
@@ -291,6 +294,7 @@ function urlFor(route: Route, ids: Ids): string {
 
 /** Body for creating an appointment; ids filled in per request by `send`. */
 let currentIds: Ids | undefined;
+let drinkPhoto: Buffer;
 function appointmentBody(): object {
   return {
     serviceId: currentIds?.serviceId,
@@ -302,7 +306,9 @@ function appointmentBody(): object {
 
 /** Pictures are sent as they are (image/png), everything else as JSON. */
 function withType(req: ReturnType<ReturnType<TestContext['http']>['post']>, body: object) {
-  return Buffer.isBuffer(body) ? req.set('Content-Type', 'image/png').send(body) : req.send(body);
+  return Buffer.isBuffer(body)
+    ? req.set('Content-Type', body === drinkPhoto ? 'image/jpeg' : 'image/png').send(body)
+    : req.send(body);
 }
 
 function send(route: Route, url: string, user: SignedInUser) {
@@ -329,6 +335,9 @@ async function seedLocation(
   org: { orgId: string; locationId: string },
 ): Promise<Ids> {
   const base = `/v1/organizations/${org.orgId}/locations/${org.locationId}`;
+  const drink = await ctx.prisma.locationDrink.create({
+    data: { locationId: org.locationId, name: 'Cola', position: 0 },
+  });
   const serviceCategory = await ctx
     .http()
     .post(`${base}/service-categories`)
@@ -592,6 +601,7 @@ async function seedLocation(
     serviceCategoryId: serviceCategory.body.id,
     invitationId: invitation.body.id,
     photoId: photo.body.id,
+    drinkId: drink.id,
     rewardId: reward.body.id,
     couponId: coupon.body.id,
     entryId: entry.id,
@@ -640,6 +650,7 @@ async function snapshotOf(ids: Ids) {
         accounts: { include: { transactions: true, coupons: true } },
       },
     }),
+    drinkMenu: await ctx.prisma.locationDrink.findMany({ where: { locationId: ids.locationId } }),
     photos: await ctx.prisma.photo.findMany({
       where: { locationId: ids.locationId },
       select: { id: true, staffId: true, sizeBytes: true },
@@ -676,6 +687,9 @@ let bobIds: Ids;
 beforeAll(async () => {
   ctx = await createTestApp();
   await resetState(ctx);
+  drinkPhoto = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'red' } })
+    .jpeg()
+    .toBuffer();
   alice = await signUp(ctx, 'alice@example.com');
   aliceIds = await seedLocation(alice, await createOrgWithLocation(ctx, alice, 'Alice Salon'));
   const bob = await signUp(ctx, 'bob@example.com');
@@ -708,7 +722,7 @@ describe('tenant isolation', () => {
       name: "B's services and staff under A's own location",
       ids: () => ({ ...bobIds, orgId: aliceIds.orgId, locationId: aliceIds.locationId }),
       applies: (r) =>
-        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|rewardId|couponId|entryId|movementId|productId|saleId)/.test(
+        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|entryId|movementId|productId|saleId)/.test(
           r.path,
         ) || r.path.endsWith('/availability'),
     },
