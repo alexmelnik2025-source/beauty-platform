@@ -496,6 +496,8 @@ export const sq: Dictionary = {
     waiting: 'Në pritje të një orari të lirë',
     notified: 'U lirua një orar — ju dërguam email',
     leave: 'Dil nga lista',
+    leaveAsk: 'Të largohesh nga lista e pritjes?',
+    leaveYes: 'Po, largohu',
   },
   visitProducts: {
     reserving: 'Po lëmë mënjanë produktet për vizitën tuaj…',
