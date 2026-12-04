@@ -126,7 +126,9 @@ for (const width of [390, 1280]) {
       ).toBeOK();
     };
     const available = async () => {
-      const response = await request.get('/v1/public/locations/' + slug + '/products');
+      const response = await request.get('/v1/public/locations/' + slug + '/products', {
+        headers: freshAddress(),
+      });
       await expect(response).toBeOK();
       return (await response.json()).products.find((p: { id: string }) => p.id === id).available;
     };
@@ -177,6 +179,7 @@ for (const width of [390, 1280]) {
 }
 
 test('After-visit purchase keeps pickup and opens the prefilled courier form', async ({ page }) => {
+  await page.setExtraHTTPHeaders(freshAddress());
   const endpoint = '**/v1/public/appointments/kr-visit';
   const salon = {
     slug: 'kr-visit-salon',
