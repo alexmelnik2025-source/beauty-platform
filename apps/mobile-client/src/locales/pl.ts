@@ -111,6 +111,12 @@ export const pl = {
     loadingSlots: 'Szukamy wolnych terminów…',
   },
   review: {
+    shareWho: 'Kto zobaczy opinię?',
+    shareAll: 'Udostępnij wszystkim',
+    shareSalon: 'Napisz tylko do salonu',
+    shareSalonHint:
+      'Tę wiadomość zobaczy tylko właściciel i menedżer salonu. Pomoże nam poprawić obsługę.',
+    privateMark: 'Prywatna wiadomość',
     badRating: 'Wybierz ocenę od 1 do 5.',
     badText: 'Skróć opinię do 1000 znaków.',
     title: 'Twoja opinia',
@@ -186,7 +192,7 @@ export const pl = {
     moodQ: 'Jak chcesz spędzić wizytę?',
     mood: { chat: 'Chętnie pogadam', quiet: 'Wolę ciszę', relax: 'Chcę odpocząć, zobaczymy' },
     drinkQ: 'Coś do picia?',
-    drink: { coffee: 'Kawa', tea: 'Herbata', water: 'Woda', none: 'Nic' },
+    drink: { coffee: 'Kawa', tea: 'Herbata', water: 'Woda', none: 'Nic do picia' },
     noteQ: 'Coś, o czym specjalista powinien wiedzieć?',
     notePlaceholder: 'Np. wrażliwa skóra głowy',
     remembered: 'Zaznaczyliśmy wybory z Twojej poprzedniej wizyty — możesz je zmienić.',

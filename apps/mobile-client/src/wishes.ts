@@ -24,11 +24,12 @@ export const NOTE_MAX = 200;
 
 /** Does the salon ask anything at all? */
 export function asksWishes(q: WishQuestions | null | undefined): q is WishQuestions {
-  return Boolean(q && (q.mood || q.drinks.length > 0 || q.note));
+  return Boolean(q && (q.mood || q.drinkMenu?.length || q.drinks.length > 0 || q.note));
 }
 
 /** The drinks to offer, plus "nothing" — or none when the salon does not ask. */
 export function drinkChoices(q: WishQuestions): VisitDrink[] {
+  if (q.drinkMenu?.length) return ['none'];
   return q.drinks.length > 0 ? [...new Set(q.drinks), 'none'] : [];
 }
 
@@ -41,7 +42,8 @@ export function wishesToSend(w: VisitWishes, q: WishQuestions): VisitWishes {
     .replace(/[\uD800-\uDBFF]$/, '');
   return {
     mood: q.mood ? w.mood : null,
-    drink: q.drinks.length > 0 && w.drink && drinkChoices(q).includes(w.drink) ? w.drink : null,
+    ...(w.drinkId && q.drinkMenu?.some((d) => d.id === w.drinkId) ? { drinkId: w.drinkId } : {}),
+    drink: !w.drinkId && w.drink && drinkChoices(q).includes(w.drink) ? w.drink : null,
     note: q.note && note ? note : null,
   };
 }

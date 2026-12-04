@@ -31,6 +31,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
   const [editing, setEditing] = useState(false);
   const [rating, setRating] = useState(0);
   const [text, setText] = useState('');
+  const [onlySalon, setOnlySalon] = useState<boolean>();
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<FormFailure | null>(null);
@@ -64,6 +65,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
         setEditing(res.canReview && !res.review);
         setRating(res.review?.rating ?? 0);
         setText(res.review?.text ?? '');
+        setOnlySalon(res.review?.private);
       })
       .catch((error: unknown) => {
         if (live && (isNetworkError(error) || (error instanceof ApiError && error.status >= 500))) {
@@ -100,7 +102,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
     const writes = saving.get(api) ?? new Map<string, Promise<VisitReview>>();
     saving.set(api, writes);
     visitReviews.clear(api, visitId);
-    const write = api.writeReview(visitId, rating, text.trim());
+    const write = api.writeReview(visitId, rating, text.trim(), onlySalon);
     writes.set(visitId, write);
     try {
       const res = await write;
@@ -166,6 +168,30 @@ export const ReviewCard = memo(function ReviewCard(props: {
             multiline
             style={styles.input}
           />
+          <View role="group" accessibilityLabel={r.shareWho} style={styles.audience}>
+            {[false, true].map((privateChoice) => {
+              const selected = privateChoice === Boolean(onlySalon);
+              const label = privateChoice ? r.shareSalon : r.shareAll;
+              return (
+                <Pressable
+                  key={label}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  accessibilityState={{ selected, disabled: busy }}
+                  aria-pressed={selected}
+                  disabled={busy}
+                  style={[styles.option, selected && styles.selected]}
+                  onPress={() => {
+                    setOnlySalon(privateChoice);
+                    setFailure(null);
+                  }}
+                >
+                  <Text style={[styles.text, selected && styles.selectedText]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {onlySalon ? <Text style={styles.muted}>{r.shareSalonHint}</Text> : null}
           <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
           <Button label={r.send} busy={busy} onPress={() => void send()} />
         </>
@@ -180,6 +206,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
             <Text style={styles.off}>{'☆'.repeat(5 - state.review.rating)}</Text>
           </Text>
           {state.review.text ? <Text style={styles.text}>{state.review.text}</Text> : null}
+          {state.review.private ? <Text style={styles.muted}>🔒 {r.privateMark}</Text> : null}
           {state.review.reply ? (
             <View
               style={styles.reply}
@@ -276,6 +303,19 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '700', color: colors.ink },
   ask: { fontSize: 15, color: colors.ink },
   thanks: { color: '#1e6b3a', fontSize: 15, fontWeight: '600' },
+  audience: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  option: {
+    maxWidth: '100%',
+    minWidth: 44,
+    minHeight: 44,
+    padding: 10,
+    justifyContent: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
+  selectedText: { color: colors.card },
   stars: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   starButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   star: { fontSize: 32, color: colors.muted },

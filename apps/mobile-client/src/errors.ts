@@ -73,5 +73,5 @@ export function isNetworkError(error: unknown): boolean {
   );
 }
 
-export const wishFields = ['mood', 'drink', 'note'] as const;
+export const wishFields = ['mood', 'drink', 'drinkId', 'note'] as const;
 export type WishField = (typeof wishFields)[number];
