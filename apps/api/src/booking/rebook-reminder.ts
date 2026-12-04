@@ -101,8 +101,18 @@ export function renderRebookEmail(
   const body = input.salonText ?? w.body(input.salonName, date, input.serviceName, input.staffName);
   return {
     subject: w.subject(input.salonName),
-    text: `${body}\n\n${w.book}: ${input.bookLink}\n\n—\n${w.unsubscribe}: ${input.unsubscribeLink}`,
+    text: marketingText(locale, body, input.bookLink, input.unsubscribeLink),
   };
+}
+
+export function marketingText(
+  locale: Locale,
+  body: string,
+  bookLink: string,
+  unsubscribeLink: string,
+) {
+  const w = WORDS[locale];
+  return `${body}\n\n${w.book}: ${bookLink}\n\n—\n${w.unsubscribe}: ${unsubscribeLink}`;
 }
 
 // ── The one-click unsubscribe link ─────────────────────
@@ -133,14 +143,14 @@ export function customerFromToken(secret: string, token: string): string | null 
  * visit took place, the client has an email and the salon's marketing consent, and no later
  * visit or booking exists in that salon. null otherwise.
  */
-export async function rebookCandidate(db: Db, appointmentId: string, now: Date) {
+export async function rebookCandidate(db: Db, appointmentId: string, now: Date, followUp = false) {
   const visit = await db.appointment.findUnique({
     where: { id: appointmentId },
     include: { location: true, service: true, staff: true, customer: true },
   });
   if (!visit?.customer || !visit.customerId) return null;
   const { location, customer } = visit;
-  if (location.rebookReminderDays <= 0) return null;
+  if (followUp ? !location.winbackEnabled : location.rebookReminderDays <= 0) return null;
   if (!visitTookPlace(visit, now)) return null;
   if (!customer.email || customer.anonymizedAt) return null;
   const consent = await db.consentRecord.findFirst({

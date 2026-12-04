@@ -504,6 +504,12 @@ model Location {
   /// Task 164: minutes a freed time is held for the first client on the waiting list; 0 = off
   /// (everyone waiting that day gets one email with the free times, as in task 50).
   waitlistHoldMinutes         Int               @default(0) @map("waitlist_hold_minutes")
+  birthdayEnabled             Boolean           @default(false) @map("birthday_enabled")
+  birthdayDiscountPercent     Int               @default(10) @map("birthday_discount_percent")
+  birthdayValidityDays        Int               @default(30) @map("birthday_validity_days")
+  winbackEnabled              Boolean           @default(false) @map("winback_enabled")
+  winbackDays                 Int               @default(60) @map("winback_days")
+  winbackText                 String?           @map("winback_text")
   /// Task 165c: "time for your next visit" email this many days after the client's last visit; 0 = off.
   rebookReminderDays          Int               @default(0) @map("rebook_reminder_days")
   /// Task 165c: the salon's own words for that email; null = the platform's text.
@@ -1387,7 +1393,7 @@ model LoyaltyReward {
 model LoyaltyCoupon {
   id                  String              @id @default(uuid(7)) @db.Uuid
   accountId           String              @map("account_id") @db.Uuid
-  rewardId            String              @map("reward_id") @db.Uuid
+  rewardId            String?             @map("reward_id") @db.Uuid
   /// Short code the client shows at the salon.
   code                String              @unique
   status              LoyaltyCouponStatus @default(active)
@@ -1399,7 +1405,7 @@ model LoyaltyCoupon {
   /// What the client paid for it (stamps or points).
   cost                Int
   /// The "redeem" ledger entry; cancelling adds a "reverse" of it.
-  redeemTransactionId String              @unique @map("redeem_transaction_id") @db.Uuid
+  redeemTransactionId String?             @unique @map("redeem_transaction_id") @db.Uuid
   expiresAt           DateTime?           @map("expires_at") @db.Timestamptz(3)
   /// Task 10d: the visit it was used on.
   usedAppointmentId   String?             @map("used_appointment_id") @db.Uuid
@@ -1412,9 +1418,9 @@ model LoyaltyCoupon {
   createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  account           LoyaltyAccount     @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  reward            LoyaltyReward      @relation(fields: [rewardId], references: [id], onDelete: NoAction)
-  redeemTransaction LoyaltyTransaction @relation(fields: [redeemTransactionId], references: [id], onDelete: NoAction)
+  account           LoyaltyAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  reward            LoyaltyReward?      @relation(fields: [rewardId], references: [id], onDelete: NoAction)
+  redeemTransaction LoyaltyTransaction? @relation(fields: [redeemTransactionId], references: [id], onDelete: NoAction)
 
   @@index([accountId, status])
   @@index([rewardId])

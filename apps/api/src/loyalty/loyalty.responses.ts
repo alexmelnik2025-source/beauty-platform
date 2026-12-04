@@ -108,7 +108,7 @@ export const loyaltyCouponSchema = responseSchema(
   z.strictObject({
     id: z.string(),
     code: z.string().describe('Shown by the client at the salon, e.g. "K7QM-4XTB"'),
-    rewardId: z.string(),
+    rewardId: z.string().nullable().describe('Null for a birthday gift'),
     name: z.string(),
     kind: loyaltyRewardKindSchema,
     discountPercent: z.number().int().nullable(),

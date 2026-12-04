@@ -69,6 +69,12 @@ export const locationSchema = responseSchema(
       .string()
       .nullable()
       .describe('Task 165c: the salon’s own words for that email; null = the platform’s text'),
+    birthdayEnabled: z.boolean().optional(),
+    birthdayDiscountPercent: z.number().int().optional(),
+    birthdayValidityDays: z.number().int().optional(),
+    winbackEnabled: z.boolean().optional(),
+    winbackDays: z.number().int().optional(),
+    winbackText: z.string().nullable().optional(),
     onlineBookingEnabled: z.boolean(),
     shopFulfillment: z
       .array(z.enum(['pickup_at_salon', 'shipping']))

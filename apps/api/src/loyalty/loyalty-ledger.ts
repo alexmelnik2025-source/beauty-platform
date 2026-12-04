@@ -372,6 +372,8 @@ export class LoyaltyLedger {
       },
     });
     if (changed.count !== 1) return null;
+    if (!coupon.redeemTransactionId)
+      return tx.loyaltyCoupon.findUniqueOrThrow({ where: { id: coupon.id } });
     const redeem = await tx.loyaltyTransaction.findUniqueOrThrow({
       where: { id: coupon.redeemTransactionId },
     });

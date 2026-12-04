@@ -94,6 +94,17 @@ const locationFields = {
     .max(500)
     .transform((value) => (value === '' ? null : value))
     .nullable(),
+  birthdayEnabled: z.boolean(),
+  birthdayDiscountPercent: z.number().int().min(1).max(100),
+  birthdayValidityDays: z.number().int().min(1).max(365),
+  winbackEnabled: z.boolean(),
+  winbackDays: z.number().int().min(1).max(365),
+  winbackText: z
+    .string()
+    .trim()
+    .max(500)
+    .transform((value) => value || null)
+    .nullable(),
   onlineBookingEnabled: z.boolean(),
   shopFulfillment: z
     .array(z.enum(['pickup_at_salon', 'shipping']))
@@ -146,6 +157,12 @@ export const createLocationSchema = z.object({
   waitlistHoldMinutes: locationFields.waitlistHoldMinutes.default(0),
   rebookReminderDays: locationFields.rebookReminderDays.default(0),
   rebookReminderText: locationFields.rebookReminderText.optional(),
+  birthdayEnabled: locationFields.birthdayEnabled.optional(),
+  birthdayDiscountPercent: locationFields.birthdayDiscountPercent.optional(),
+  birthdayValidityDays: locationFields.birthdayValidityDays.optional(),
+  winbackEnabled: locationFields.winbackEnabled.optional(),
+  winbackDays: locationFields.winbackDays.optional(),
+  winbackText: locationFields.winbackText.optional(),
   onlineBookingEnabled: locationFields.onlineBookingEnabled.default(false),
   shopFulfillment: locationFields.shopFulfillment.optional(),
   shippingPriceGrosze: locationFields.shippingPriceGrosze.optional(),
