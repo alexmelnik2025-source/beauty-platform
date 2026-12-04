@@ -10,8 +10,8 @@ export function needsReorder(
 export type VisitSaleProduct = Product & { reserved: number };
 
 /** Both the button and the scanner sell one piece. Null means stock is not counted. */
-export function hasSaleStock(stockQuantity: number | null): boolean {
-  return stockQuantity === null || stockQuantity >= 1;
+export function hasSaleStock(stockQuantity: number | null, reserved = 0): boolean {
+  return stockQuantity === null || stockQuantity - reserved >= 1;
 }
 
 export function visitSaleProducts(list: ProductList): VisitSaleProduct[] {

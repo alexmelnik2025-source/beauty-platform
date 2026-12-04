@@ -1,12 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import {
-  ApiError,
-  type BusinessApi,
-  type Locale,
-  type ProductList,
-  type VisitProductSales,
-} from '../api';
+import { ApiError, type BusinessApi, type Locale, type VisitProductSales } from '../api';
 import { parseBarcode } from '../barcode';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
@@ -64,6 +58,14 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const money = (hundredths: number) => formatPrice(hundredths, salon.currency, props.locale);
 
   const lifetime = useScreenLifetime(salon, appointmentId);
+
+  useEffect(() => {
+    // Clients can reserve shop products between visits without a write from this app.
+    const cached = catalogueCache.peek(salon);
+    if (!cached || cached.some((product) => product.inSalonShop || product.reserved > 0)) {
+      catalogueCache.clear(salon);
+    }
+  }, [salon, appointmentId]);
 
   useEffect(() => {
     let active = true;
@@ -247,7 +249,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                     a11yLabel={
                       fill(p.addSaleFor, { name: x.name }) + (x.reserved > 0 ? suffix : '')
                     }
-                    disabled={busy || !hasSaleStock(x.stockQuantity)}
+                    disabled={busy || !hasSaleStock(x.stockQuantity, x.reserved)}
                     onPress={() =>
                       void run(() =>
                         api.addProductSale(salon.orgId, salon.locationId, appointmentId, x.id),
@@ -277,7 +279,7 @@ function BarcodeForm({
   onSell,
 }: {
   appointmentId: string;
-  products: ProductList['products'];
+  products: VisitSaleProduct[];
   p: Dictionary['products'];
   busy: boolean;
   codeError: string;
@@ -292,7 +294,7 @@ function BarcodeForm({
   const sellByCode = () => {
     if (busy || !wanted) return;
     const found = products.find((x) => x.barcode === wanted);
-    if (!found || !hasSaleStock(found.stockQuantity)) {
+    if (!found || !hasSaleStock(found.stockQuantity, found.reserved)) {
       clearError();
       setCodeError(found ? p.outOfStock : fill(p.codeUnknown, { code: wanted }));
       return;
