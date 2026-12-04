@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { ProductDelivery } from './ProductDelivery';
 import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
-import type { UsedProducts } from '@/lib/types';
+import type { PublicSalonProducts, UsedProducts } from '@/lib/types';
 import { FieldError } from '../ui';
 
 /**
@@ -24,6 +25,22 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
   const s = t.visitProducts;
   const [data, setData] = useState<UsedProducts | null>(null);
   const [buying, setBuying] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<PublicSalonProducts | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<PublicSalonProducts>('/v1/public/locations/' + encodeURIComponent(slug) + '/products', {
+      auth: false,
+    })
+      .then((result) => {
+        if (live) setCatalog(result);
+      })
+      .catch(() => {
+        if (live) setCatalog(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [slug]);
   const [readError, setReadError] = useState('');
   const [busy, setBusy] = useState(false);
   /**
@@ -112,6 +129,12 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
       }),
     );
 
+  const pickupButton = (id: string) => (
+    <button type="button" className="btn" disabled={busy} onClick={() => void save(id, 'pickup')}>
+      {s.orderForPickup}
+    </button>
+  );
+
   return (
     <section
       className="section stack"
@@ -166,16 +189,14 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
                 >
                   {s.buy}
                 </button>
-                {buying === p.id && (
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={busy}
-                    onClick={() => void save(p.id, 'pickup')}
-                  >
-                    {s.orderForPickup}
-                  </button>
-                )}
+                {buying === p.id &&
+                  (catalog?.fulfillment.includes('shipping') ? (
+                    <ProductDelivery slug={slug} catalog={catalog} product={p}>
+                      {pickupButton(p.id)}
+                    </ProductDelivery>
+                  ) : (
+                    pickupButton(p.id)
+                  ))}
               </>
             ) : null}
             {next && p.reservedForNext ? (

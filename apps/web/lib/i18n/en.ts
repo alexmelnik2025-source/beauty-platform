@@ -1,6 +1,29 @@
 import type { Dict } from './pl';
 
 export const en: Dict = {
+  delivery: {
+    method: 'Delivery method',
+    pickup: 'Salon pickup',
+    courier: 'Courier delivery — {price}, cash on delivery',
+    free: 'Free delivery from {price}',
+    street: 'Street and house or apartment number',
+    postalCode: 'Postal code (NN-NNN)',
+    city: 'City',
+    country: 'Poland',
+    total: 'Product {product} + delivery {fee} = {total}',
+    submit: 'Order and pay on delivery',
+    done: 'Order received',
+    orders: 'Delivery orders',
+    new: 'New',
+    accepted: 'Accepted',
+    shipped: 'Shipped',
+    delivered: 'Delivered',
+    cancelled: 'Cancelled',
+    tracking: 'Track parcel',
+    invalid: 'Check this field.',
+    emailStatus: 'Your order status link will arrive by email.',
+    other: 'Other carrier',
+  },
   daySummary: {
     checkout: 'Settle visit',
     paid: 'Paid',

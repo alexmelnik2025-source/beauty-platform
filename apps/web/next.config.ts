@@ -16,6 +16,13 @@ const config: NextConfig = {
   async redirects() {
     return [
       { source: '/', destination: '/pl', permanent: false },
+      // The order email uses the public API URL. Browser navigation opens the receipt.
+      {
+        source: '/v1/public/shop/orders/:token',
+        has: [{ type: 'header', key: 'accept', value: '.*text/html.*' }],
+        destination: '/s/order/:token',
+        permanent: false,
+      },
       // Links in account emails have no language prefix.
       { source: '/verify-email', destination: '/pl/verify-email', permanent: false },
       { source: '/reset-password', destination: '/pl/reset-password', permanent: false },

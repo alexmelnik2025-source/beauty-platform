@@ -1,6 +1,29 @@
 import type { Dict } from './pl';
 
 export const ru: Dict = {
+  delivery: {
+    method: 'Способ получения',
+    pickup: 'Самовывоз из салона',
+    courier: 'Доставка курьером — {price}, оплата при получении',
+    free: 'Бесплатная доставка от {price}',
+    street: 'Улица, дом и квартира',
+    postalCode: 'Почтовый индекс (NN-NNN)',
+    city: 'Город',
+    country: 'Польша',
+    total: 'Товар {product} + доставка {fee} = {total}',
+    submit: 'Заказать с оплатой при получении',
+    done: 'Заказ принят',
+    orders: 'Заказы с доставкой',
+    new: 'Новый',
+    accepted: 'Принят',
+    shipped: 'Отправлен',
+    delivered: 'Доставлен',
+    cancelled: 'Отменён',
+    tracking: 'Отследить посылку',
+    invalid: 'Проверьте это поле.',
+    emailStatus: 'Ссылка на статус заказа придёт по электронной почте.',
+    other: 'Другой перевозчик',
+  },
   daySummary: {
     checkout: 'Рассчитать визит',
     paid: 'Оплачено',

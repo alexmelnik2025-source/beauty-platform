@@ -1,5 +1,28 @@
 /** Polish — the reference dictionary. Other languages must have exactly the same keys. */
 export const pl = {
+  delivery: {
+    method: 'Sposób odbioru',
+    pickup: 'Odbiór w salonie',
+    courier: 'Dostawa kurierem — {price}, płatność przy odbiorze',
+    free: 'Darmowa dostawa od {price}',
+    street: 'Ulica i numer domu lub mieszkania',
+    postalCode: 'Kod pocztowy (NN-NNN)',
+    city: 'Miejscowość',
+    country: 'Polska',
+    total: 'Produkt {product} + dostawa {fee} = {total}',
+    submit: 'Zamawiam i płacę przy odbiorze',
+    done: 'Zamówienie przyjęte',
+    orders: 'Zamówienia z dostawą',
+    new: 'Nowe',
+    accepted: 'Przyjęte',
+    shipped: 'Wysłane',
+    delivered: 'Dostarczone',
+    cancelled: 'Anulowane',
+    tracking: 'Śledź przesyłkę',
+    invalid: 'Sprawdź to pole.',
+    emailStatus: 'Link do statusu zamówienia otrzymasz e-mailem.',
+    other: 'Inny przewoźnik',
+  },
   daySummary: {
     checkout: 'Rozlicz wizytę',
     paid: 'Zapłacono',
