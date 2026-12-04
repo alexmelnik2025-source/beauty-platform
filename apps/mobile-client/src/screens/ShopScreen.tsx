@@ -26,6 +26,7 @@ import { fill, type Dictionary } from '../i18n';
 import { tokenStore } from '../storage';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import {
+  deliveryFee,
   catalogPages,
   markOfferSoldOut,
   recentReads,
@@ -38,14 +39,14 @@ import {
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
 
+import { ShippingCheckout } from './ShippingCheckout';
 import { useCatalogQuery } from './CatalogScreen';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
 /**
  * Task Q3 (screen 2): "Sklep" — products the salons sell online, with a search and categories.
- * A product shows the salons that have it; at the launch each one is picked up and paid at the
- * salon (no online payment, no shipping). "Umów wizytę" opens that salon to book a visit.
+ * The salon's offer determines whether a client can also order courier delivery.
  * Kept minimal: one list, one search field, the categories as quiet chips.
  */
 export function ShopScreen(props: {
@@ -149,6 +150,10 @@ export function ShopScreen(props: {
         t={t}
         locale={locale}
         onBack={() => setOpenId(null)}
+        onOrdered={() => {
+          setOpenId(null);
+          void load(1);
+        }}
         onSoldOut={markSoldOut}
         onOpenSalon={props.onOpenSalon}
         onBookWith={props.onBookWith}
@@ -324,6 +329,7 @@ const ProductRow = memo(function ProductRow({
  * aside right after the visit is booked.
  */
 function ProductView(props: {
+  onOrdered: () => void;
   onSoldOut: (productId: string, offerId: string) => void;
   visitReads: ReturnType<typeof recentReads<ClientAppointmentList>>;
   product: ShopProduct;
@@ -339,6 +345,7 @@ function ProductView(props: {
   const [visits, setVisits] = useState<ClientAppointment[] | null>(null);
   const [visitsError, setVisitsError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [delivery, setDelivery] = useState<ShopOffer | null>(null);
   const needsVisits = props.signedIn && p.offers.some((offer) => offer.available);
 
   useEffect(() => {
@@ -355,6 +362,19 @@ function ProductView(props: {
     };
   }, [api, needsVisits, props.visitReads, attempt, t]);
 
+  if (delivery)
+    return (
+      <ShippingCheckout
+        api={api}
+        signedIn={props.signedIn}
+        t={t}
+        locale={locale}
+        offer={delivery}
+        productName={p.name}
+        onBack={() => setDelivery(null)}
+        onDone={props.onOrdered}
+      />
+    );
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.top}>
@@ -372,9 +392,13 @@ function ProductView(props: {
       {p.brand ? <Text style={styles.text}>{p.brand}</Text> : null}
       {p.description ? <Text style={styles.body}>{p.description}</Text> : null}
       <Text role="heading" aria-level={2} style={styles.subheading}>
-        {t.shop.where}
+        {p.offers.some((o) => o.fulfillment?.includes('shipping'))
+          ? t.shipping.method
+          : t.shop.where}
       </Text>
-      <Text style={styles.small}>{t.shop.pickup}</Text>
+      {!p.offers.some((o) => o.fulfillment?.includes('shipping')) && (
+        <Text style={styles.small}>{t.shop.pickup}</Text>
+      )}
       {needsVisits && visits === null && !visitsError ? (
         <ActivityIndicator accessibilityLabel={t.visits.upcoming} color={colors.ink} />
       ) : null}
@@ -392,6 +416,7 @@ function ProductView(props: {
       {p.offers.map((o) => (
         <OfferRow
           key={o.productId}
+          onDelivery={setDelivery}
           offer={o}
           productId={p.id}
           onSoldOut={props.onSoldOut}
@@ -411,6 +436,7 @@ function ProductView(props: {
 
 const OfferRow = memo(function OfferRow({
   offer: o,
+  onDelivery,
   productId,
   onSoldOut,
   productName,
@@ -423,6 +449,7 @@ const OfferRow = memo(function OfferRow({
   onBookWith,
 }: {
   offer: ShopOffer;
+  onDelivery: (offer: ShopOffer) => void;
   productId: string;
   onSoldOut: (productId: string, offerId: string) => void;
   productName: string;
@@ -451,6 +478,25 @@ const OfferRow = memo(function OfferRow({
         <Text role="status" style={styles.small}>
           {t.shop.soldOut}
         </Text>
+      )}
+      {o.available && o.fulfillment?.includes('shipping') && (
+        <View style={styles.group}>
+          <Chip label={t.shipping.pickup} pressed onPress={() => {}} />
+          <Chip
+            label={fill(t.shipping.courier, {
+              price: formatPrice(deliveryFee(o), o.currency, locale),
+            })}
+            pressed={false}
+            onPress={() => onDelivery(o)}
+          />
+          {o.freeShippingFromGrosze != null && (
+            <Text>
+              {fill(t.shipping.free, {
+                price: formatPrice(o.freeShippingFromGrosze, o.currency, locale),
+              })}
+            </Text>
+          )}
+        </View>
       )}
       {reservedFor ? (
         <Text accessibilityRole="alert" style={styles.done}>

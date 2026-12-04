@@ -134,3 +134,22 @@ export function searchShop(
   const publicApi = new ClientApi(baseUrl, store, (url, init) => fetch(url, { ...init, signal }));
   return withNetworkTimeout(publicApi.shop(query));
 }
+
+export function deliveryFee(
+  offer: Pick<ShopOffer, 'priceGrosze' | 'shippingPriceGrosze' | 'freeShippingFromGrosze'>,
+) {
+  return offer.freeShippingFromGrosze != null && offer.priceGrosze >= offer.freeShippingFromGrosze
+    ? 0
+    : (offer.shippingPriceGrosze ?? 0);
+}
+
+export function trackingLink(carrier: string | null, number: string | null) {
+  const bases: Record<string, string> = {
+    inpost: 'https://inpost.pl/sledzenie-przesylek?number=',
+    dpd: 'https://tracktrace.dpd.com.pl/parcelDetails?p1=',
+    poczta_polska: 'https://emonitoring.poczta-polska.pl/?numer=',
+  };
+  return carrier && Object.hasOwn(bases, carrier) && number
+    ? bases[carrier] + encodeURIComponent(number)
+    : null;
+}
