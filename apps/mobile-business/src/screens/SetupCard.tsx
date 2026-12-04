@@ -6,7 +6,7 @@ import { fill, type Dictionary } from '../i18n';
 import { bookableStaff, hasWeeklyHours, setupFinished, setupState, type SetupStep } from '../setup';
 import { Button, Card, colors, ErrorText } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
 // Each card has one reader for the selected salon. Keep completed reads for a return
 // visit, but detach an unfinished read as soon as its screen is left or refreshed.
@@ -15,8 +15,9 @@ export function readSalonCard<T>(
   salon: SalonChoice,
   signal: AbortSignal,
   load: () => Promise<T>,
+  key = '',
 ): Promise<T> {
-  return cache.read(salon, load, '', signal);
+  return cache.read(salon, load, key, signal);
 }
 
 const setupCache = new SalonReadCache<ReturnType<typeof setupState>>();
@@ -42,23 +43,29 @@ export function SetupCard(props: {
     setSteps(null);
     setFailure(null);
     setExpanded(false);
-    readSalonCard(setupCache, salon, signal, async () => {
-      const [location, services, staff] = await Promise.all([
-        api.location(salon.orgId, salon.locationId),
-        api.services(salon.orgId, salon.locationId),
-        api.staff(salon.orgId, salon.locationId),
-      ]);
-      let hoursSet = false;
-      for (const person of bookableStaff(services, staff)) {
-        if (signal.aborted) break;
-        const hours = await api.workingHours(salon.orgId, salon.locationId, person.id);
-        if (hasWeeklyHours(hours)) {
-          hoursSet = true;
-          break;
+    readSalonCard(
+      setupCache,
+      salon,
+      signal,
+      async () => {
+        const [location, services, staff] = await Promise.all([
+          api.location(salon.orgId, salon.locationId),
+          api.services(salon.orgId, salon.locationId),
+          api.staff(salon.orgId, salon.locationId),
+        ]);
+        let hoursSet = false;
+        for (const person of bookableStaff(services, staff)) {
+          if (signal.aborted) break;
+          const hours = await api.workingHours(salon.orgId, salon.locationId, person.id);
+          if (hasWeeklyHours(hours)) {
+            hoursSet = true;
+            break;
+          }
         }
-      }
-      return setupState({ location, services, staff, hoursSet });
-    }).then(
+        return setupState({ location, services, staff, hoursSet });
+      },
+      salonSelectionKey(salon),
+    ).then(
       (next) => {
         if (!signal.aborted) setSteps(next);
       },

@@ -17,6 +17,12 @@ export type BaseCardState =
   /** Working: products, the last renewal and the button. */
   | { kind: 'on' };
 
+/** Reject an empty response before it enters the salon cache. */
+export function checkedBaseStatus(status: BaseIntegration): BaseIntegration {
+  if (typeof status?.connected !== 'boolean') throw new Error('Missing Base connection status');
+  return status;
+}
+
 export function baseCardState(status: BaseIntegration): BaseCardState {
   if (!status.connected) return { kind: 'off' };
   if (!status.tokenReadable || status.lastErrorCode === 'BASE_RECONNECT') {

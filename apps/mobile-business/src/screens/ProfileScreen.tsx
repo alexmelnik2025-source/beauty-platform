@@ -14,7 +14,7 @@ import {
 } from '../profile';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
 const profiles = new SalonReadCache<StaffList[number]>();
 const noEdits: LanguageEdits = {};
@@ -43,6 +43,7 @@ export function ProfileScreen(props: ProfileProps) {
 function StaffProfile(props: ProfileProps) {
   const { api, t, salon, staffId, onBack } = props;
   const p = t.profile;
+  const cacheKey = JSON.stringify([salonSelectionKey(salon), staffId]);
   const [me, setMe] = useState<StaffList[number] | null>(null);
   const [edits, setEdits, clearSubmittedEdits] = useFormDraft<LanguageEdits>(
     `profile.${salon.orgId}.${salon.locationId}.${staffId}.languages`,
@@ -69,7 +70,7 @@ function StaffProfile(props: ProfileProps) {
           if (!mine) throw new ApiError(404, 'Profile not found');
           return mine;
         },
-        staffId,
+        cacheKey,
         signal,
       )
       .then((mine) => {
@@ -78,7 +79,7 @@ function StaffProfile(props: ProfileProps) {
       })
       .catch((cause: unknown) => !signal.aborted && setLoadError({ cause }));
     return () => controller.abort();
-  }, [api, salon, staffId, loadAttempt]);
+  }, [api, salon, staffId, loadAttempt, cacheKey]);
 
   // Android "back" goes to the day.
   useEffect(() => {
@@ -101,7 +102,7 @@ function StaffProfile(props: ProfileProps) {
       const saved = await profiles.read(
         salon,
         () => api.setStaffLanguages(salon.orgId, salon.locationId, staffId, chosen),
-        staffId,
+        cacheKey,
       );
       setMe(saved);
       clearSubmittedEdits();
