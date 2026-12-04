@@ -744,6 +744,8 @@ export function ProductListSection(props: {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.screen}
       ListHeaderComponent={header}
+      ListHeaderComponentStyle={shown.length ? styles.headerSpacing : undefined}
+      ItemSeparatorComponent={ProductSeparator}
       initialNumToRender={8}
       maxToRenderPerBatch={8}
       windowSize={5}
@@ -1116,6 +1118,11 @@ export function ProductListSection(props: {
   );
 }
 
+// FlatList measures separators as part of each cell, including their height in virtual spacers.
+function ProductSeparator() {
+  return <View style={styles.separator} />;
+}
+
 const productKey = (product: Product) => product.id;
 
 /** Share both pending and completed reads. A failed card can be requested again. */
@@ -1286,7 +1293,9 @@ function ProductPhoto({
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 16, gap: 8 },
+  screen: { padding: 16 },
+  headerSpacing: { paddingBottom: 8 },
+  separator: { height: 8 },
   header: { gap: 12 },
   controls: { gap: 8 },
   invalid: { borderColor: colors.danger },
