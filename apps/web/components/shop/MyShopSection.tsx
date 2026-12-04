@@ -236,10 +236,6 @@ export function MyShopSection({ base }: { base: string }) {
       {error && <ErrorBox>{error}</ErrorBox>}
       {inventory.addForm}
       {inventory.tools}
-      <p className="small">
-        {fill(s.summary, { shown: String(inShop), all: String(shown.length) })}
-      </p>
-
       {shown.length === 0 ? (
         <p className="muted">{s.empty}</p>
       ) : (
@@ -280,6 +276,9 @@ export function MyShopSection({ base }: { base: string }) {
                 </button>
               ))}
             </div>
+            <p className="small">
+              {fill(s.summary, { shown: String(inShop), all: String(shown.length) })}
+            </p>
           </div>
           {visible.length === 0 ? (
             <p className="small muted" role="status" data-testid="products-search-none">

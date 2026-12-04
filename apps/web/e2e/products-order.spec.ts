@@ -263,6 +263,14 @@ test('the owner receives and counts a product from the single Products page', as
   page,
   request,
 }) => {
+  for (const [source, destination] of [
+    ['/app/shop/stock', '/pl/app/shop'],
+    ['/en/app/shop/stock', '/en/app/shop'],
+  ] as const) {
+    const response = await request.get(source, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(new URL(response.headers().location!, response.url()).pathname).toBe(destination);
+  }
   const email = `inventory-${OWNER}`;
   const { owner, base } = await createShop(request, email);
   await json(
