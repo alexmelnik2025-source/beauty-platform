@@ -112,6 +112,12 @@ export const tr: Dictionary = {
     loadingSlots: 'Boş saatler aranıyor…',
   },
   review: {
+    shareWho: 'Kim görecek?',
+    shareAll: 'Herkesle paylaş',
+    shareSalon: 'Sadece salona yaz',
+    shareSalonHint:
+      'Bu mesajı yalnızca salon sahibi ve yöneticisi görecek. Hizmetimizi iyileştirmemize yardımcı olacak.',
+    privateMark: 'Özel mesaj',
     badRating: '1 ile 5 arasında bir puan seçin.',
     badText: 'Yorumunuzu 1000 karakterle sınırlayın.',
     title: 'Yorumunuz',
@@ -192,7 +198,7 @@ export const tr: Dictionary = {
       relax: 'Dinlenmek istiyorum, bakarız',
     },
     drinkQ: 'Bir şey içer misiniz?',
-    drink: { coffee: 'Kahve', tea: 'Çay', water: 'Su', none: 'Hiçbir şey' },
+    drink: { coffee: 'Kahve', tea: 'Çay', water: 'Su', none: 'İçecek istemiyorum' },
     noteQ: 'Uzmanın bilmesi gereken bir şey var mı?',
     notePlaceholder: 'Örn. hassas saç derisi',
     remembered: 'Önceki ziyaretinizdeki seçimlerinizi işaretledik — değiştirebilirsiniz.',

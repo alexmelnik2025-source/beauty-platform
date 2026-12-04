@@ -1,5 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { API_URL } from './config';
 import type { WishField } from './errors';
 import { FieldGroup } from './FormFeedback';
 import type { Dictionary } from './i18n';
@@ -32,14 +33,17 @@ export function WishesPicker(props: {
   useLayoutEffect(() => {
     latest.current = { value, onChange };
   }, [value, onChange]);
-  const update = useCallback(<K extends keyof VisitWishes>(field: K, next: VisitWishes[K]) => {
-    const draft = { ...latest.current.value, [field]: next };
+  const update = useCallback((changes: Partial<VisitWishes>) => {
+    const draft = { ...latest.current.value, ...changes };
     latest.current.value = draft;
     latest.current.onChange(draft);
   }, []);
   const toggle = useCallback(
     <K extends 'mood' | 'drink'>(field: K, choice: NonNullable<VisitWishes[K]>) => {
-      update(field, latest.current.value[field] === choice ? null : choice);
+      update({
+        [field]: latest.current.value[field] === choice ? null : choice,
+        ...(field === 'drink' && latest.current.value.drinkId ? { drinkId: null } : {}),
+      });
     },
     [update],
   );
@@ -72,8 +76,42 @@ export function WishesPicker(props: {
       {drinks.length > 0 ? (
         <View role="group" style={styles.group} accessibilityLabel={w.drinkQ}>
           <Text style={styles.question}>{w.drinkQ}</Text>
-          <FieldGroup error={invalid === 'drink' ? w.badChoice : undefined}>
+          <FieldGroup
+            error={invalid === 'drink' || invalid === 'drinkId' ? w.badChoice : undefined}
+          >
             <View style={styles.chips}>
+              {questions.drinkMenu?.map((item) => {
+                const selected = value.drinkId === item.id;
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.photoUrl ? item.name : `☕ ${item.name}`}
+                    accessibilityState={{ selected }}
+                    aria-pressed={selected}
+                    style={[styles.choice, styles.tile, selected && styles.choiceOn]}
+                    onPress={() =>
+                      update({
+                        drink: null,
+                        drinkId: latest.current.value.drinkId === item.id ? null : item.id,
+                      })
+                    }
+                  >
+                    {item.photoUrl ? (
+                      <Image
+                        accessible={false}
+                        source={{ uri: API_URL + item.photoUrl }}
+                        style={styles.photo}
+                      />
+                    ) : (
+                      <Text>☕</Text>
+                    )}
+                    <Text style={[styles.choiceText, selected && styles.choiceTextOn]}>
+                      {item.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
               {drinks.map((d) => (
                 <WishChoice
                   field="drink"
@@ -97,7 +135,7 @@ export function WishesPicker(props: {
             placeholder={w.notePlaceholder}
             placeholderTextColor={colors.muted}
             value={value.note ?? ''}
-            onChangeText={(text) => update('note', text || null)}
+            onChangeText={(text) => update({ note: text || null })}
             maxLength={NOTE_MAX}
             multiline
             style={styles.input}
@@ -155,8 +193,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 14,
   },
+  tile: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  photo: { width: 32, height: 32, borderRadius: 4 },
   choiceOn: { borderColor: colors.ink, backgroundColor: colors.ink },
-  choiceText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  choiceText: { flexShrink: 1, color: colors.ink, fontSize: 14, fontWeight: '600' },
   choiceTextOn: { color: colors.card },
   input: {
     minHeight: 56,

@@ -395,11 +395,11 @@ export class ClientApi {
   }
 
   /** Task 165b: 1–5 stars and optional words (REVIEW_NOT_POSSIBLE when it is no longer possible). */
-  writeReview(id: string, rating: number, text: string): Promise<VisitReview> {
+  writeReview(id: string, rating: number, text: string, onlySalon?: boolean): Promise<VisitReview> {
     return this.authed<VisitReview>(
       'PUT',
       `/v1/client/appointments/${encodeURIComponent(id)}/review`,
-      { rating, text },
+      { rating, text, private: onlySalon },
     );
   }
 

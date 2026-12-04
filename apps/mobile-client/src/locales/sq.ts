@@ -112,6 +112,12 @@ export const sq: Dictionary = {
     loadingSlots: 'Po kërkojmë orë të lira…',
   },
   review: {
+    shareWho: 'Kush do ta shohë?',
+    shareAll: 'Ndaje me të gjithë',
+    shareSalon: 'Shkruaj vetëm sallonit',
+    shareSalonHint:
+      'Këtë mesazh do ta shohin vetëm pronari dhe menaxheri i sallonit. Do të na ndihmojë të përmirësojmë shërbimin.',
+    privateMark: 'Mesazh privat',
     badRating: 'Zgjidhni një vlerësim nga 1 deri në 5.',
     badText: 'Shkurtojeni komentin në 1000 karaktere.',
     title: 'Vlerësimi juaj',
@@ -192,7 +198,7 @@ export const sq: Dictionary = {
       relax: 'Dua të pushoj, do të shohim',
     },
     drinkQ: 'Diçka për të pirë?',
-    drink: { coffee: 'Kafe', tea: 'Çaj', water: 'Ujë', none: 'Asgjë' },
+    drink: { coffee: 'Kafe', tea: 'Çaj', water: 'Ujë', none: 'Asgjë për të pirë' },
     noteQ: 'Diçka që specialisti duhet ta dijë?',
     notePlaceholder: 'P.sh. lëkurë e ndjeshme e kokës',
     remembered: 'Shënuam zgjedhjet nga vizita juaj e kaluar — mund t’i ndryshoni.',

@@ -111,6 +111,12 @@ export const en: Dictionary = {
     loadingSlots: 'Looking for free times…',
   },
   review: {
+    shareWho: 'Who will see it?',
+    shareAll: 'Share with everyone',
+    shareSalon: 'Write only to the salon',
+    shareSalonHint:
+      "Only the salon's owner and manager will see this message. It will help us improve our service.",
+    privateMark: 'Private message',
     badRating: 'Choose a rating from 1 to 5.',
     badText: 'Keep your review to 1,000 characters.',
     title: 'Your review',
@@ -186,7 +192,7 @@ export const en: Dictionary = {
     moodQ: 'How would you like to spend the visit?',
     mood: { chat: 'Happy to chat', quiet: 'I prefer quiet', relax: 'I want to relax, we will see' },
     drinkQ: 'Something to drink?',
-    drink: { coffee: 'Coffee', tea: 'Tea', water: 'Water', none: 'Nothing' },
+    drink: { coffee: 'Coffee', tea: 'Tea', water: 'Water', none: 'Nothing to drink' },
     noteQ: 'Anything the specialist should know?',
     notePlaceholder: 'E.g. sensitive scalp',
     remembered: 'We picked your choices from your last visit — you can change them.',
