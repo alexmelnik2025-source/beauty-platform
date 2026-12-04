@@ -437,6 +437,9 @@ describe('client app: my visits in all salons', () => {
       .send({ start: at(day, 14) })
       .expect(200);
     expect(res.body).toMatchObject({ id, time: '14:00', status: 'confirmed' });
+    expect(await ctx.prisma.notificationOutbox.count({ where: { type: 'client_changed' } })).toBe(
+      0,
+    );
     const events = await ctx.prisma.appointmentEvent.findMany({ where: { appointmentId: id } });
     expect(events.map((e) => e.type)).toContain('rescheduled');
   });

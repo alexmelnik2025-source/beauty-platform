@@ -368,7 +368,8 @@ export class AppointmentsService {
           ? { fromEnd: appointment.endAt.toISOString(), toEnd: times.endAt.toISOString() }
           : {}),
       });
-      await this.notifyClient(tx, { ...appointment, ...times, version }, 'client_rescheduled');
+      await this.outbox.enqueueSalonChange(tx, appointment, version);
+      await this.outbox.enqueueReminder(tx, appointment);
     });
     return this.get(m, userId, locationId, appointmentId);
   }

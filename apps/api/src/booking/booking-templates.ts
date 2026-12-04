@@ -396,12 +396,23 @@ export function renderAppointmentEmail(
     );
     for (const action of actions) lines.push('', `${action.label}:`, action.url);
   } else if (d.manageLink) lines.push('', `${w.manage}:`, d.manageLink);
+  lines.push(...visitLinks(locale, d, !forSalon && kind !== 'client_cancelled'));
+  return { subject: `${w.subjects[kind]} — ${d.salonName}`, text: lines.join('\n'), actions };
+}
+
+export function visitLinks(
+  locale: Locale,
+  d: Pick<AppointmentDetails, 'calendarLink' | 'salonName' | 'address'>,
+  includeDirections: boolean,
+): string[] {
+  const w = WORDS[locale];
+  const lines: string[] = [];
   if (d.calendarLink) lines.push('', `${w.addToCalendar}:`, d.calendarLink);
   // Task 361: the way to the salon — in the client's emails about a visit that is still on.
-  if (!forSalon && kind !== 'client_cancelled') {
+  if (includeDirections) {
     lines.push('', `${w.directions}:`, directionsLink(d.salonName, d.address));
   }
-  return { subject: `${w.subjects[kind]} — ${d.salonName}`, text: lines.join('\n'), actions };
+  return lines;
 }
 
 /** Task 20: title and notes of the visit in the client's calendar, in the client's language. */

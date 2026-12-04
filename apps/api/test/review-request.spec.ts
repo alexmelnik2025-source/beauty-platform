@@ -171,12 +171,35 @@ describe('"How was it?" email', () => {
     const mail = ctx.mail.lastTo(ANNA.email)!;
     expect(mail.subject).toMatch(/: jak było\?$/);
     expect(mail.text).toContain('(Strzyżenie, Kasia)');
+    expect(mail.text).not.toContain('używał');
     const token = /\/pl\/m\/(\S+)#review/.exec(mail.text)![1]!;
 
     // The link opens the review form.
     const form = await ctx.http().get(`/v1/public/appointments/${token}/review`).expect(200);
     expect(form.body).toMatchObject({ canReview: true, review: null });
     await review(token, { rating: 5 });
+  });
+
+  it('lists only the products used at this visit and links to the visit page', async () => {
+    await switchOn(2);
+    const visit = await book(10);
+    await endedHoursAgo(visit.id, 4);
+    await ctx.prisma.visitUsedProduct.create({
+      data: {
+        appointment: { connect: { id: visit.id } },
+        product: { create: { locationId, name: 'Pomada', priceGrosze: 2500 } },
+      },
+    });
+    expect(await requests.run()).toBe(1);
+    await drain();
+    const mail = ctx.mail.lastTo(ANNA.email)!;
+    expect(mail.text).toContain('Kasia używał: Pomada');
+    expect(mail.actions?.map((a) => a.label)).toEqual(['Kup', 'Odłóż na następną wizytę']);
+    for (const action of mail.actions!) {
+      const token = new URL(action.url).pathname.split('/').pop();
+      const page = await ctx.http().get(`/v1/public/appointments/${token}`).expect(200);
+      expect(page.body.id).toBe(visit.id);
+    }
   });
 
   it('includes the earned amount and the salon balance in the existing post-visit email', async () => {

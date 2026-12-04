@@ -328,6 +328,112 @@ describe('no double booking under concurrency', { timeout: 20_000 }, () => {
   });
 });
 
+describe('salon change email', () => {
+  it.each(['start', 'end', 'staff', 'two edits'] as const)(
+    'reports %s in one email',
+    async (edit) => {
+      const { holdId } = await book(at(day, 10));
+      const visit = await ctx.prisma.appointment.update({
+        where: { id: holdId },
+        data: { clientConfirmedAt: new Date() },
+      });
+      const move = (version: number, start: string, extra: object = {}) =>
+        ctx
+          .http()
+          .post(`${base}/appointments/${holdId}/reschedule`)
+          .set(owner.auth)
+          .send({ version, start, ...extra })
+          .expect(200);
+      const start = at(day, edit === 'start' || edit === 'two edits' ? 12 : 10);
+      const res = await move(
+        visit.version,
+        start,
+        edit === 'staff' ? { staffId: staffIds[1] } : edit === 'end' ? { durationMinutes: 60 } : {},
+      );
+      if (edit === 'two edits') await move(res.body.version, at(day, 14), { staffId: staffIds[1] });
+      expect(await ctx.prisma.notificationOutbox.count({ where: { type: 'client_changed' } })).toBe(
+        1,
+      );
+      await makeQueueDue();
+      await outbox.drain();
+      const mail = ctx.mail
+        .allTo(CLIENT.email)
+        .filter((m) => m.subject.includes('Twoja wizyta się zmieniła'));
+      expect(mail).toHaveLength(1);
+      const [before, after] = mail[0]!.text.split('→');
+      expect(before).toMatch(/10:00.*10:45.*Kasia, Strzyżenie/);
+      const expected = {
+        start: /12:00.*12:45.*Kasia/,
+        end: /10:00.*11:00.*Kasia/,
+        staff: /10:00.*10:45.*Ola/,
+        'two edits': /14:00.*14:45.*Ola/,
+      };
+      expect(after).toMatch(expected[edit]);
+      expect(mail[0]!.actions?.map((a) => a.label)).toEqual(['Pasuje', 'Nie pasuje mi']);
+      const confirmUrl = new URL(mail[0]!.actions![0]!.url);
+      expect(confirmUrl.searchParams.get('start')).toBe(edit === 'two edits' ? at(day, 14) : start);
+      expect(confirmUrl.pathname).toBe(new URL(mail[0]!.actions![1]!.url).pathname);
+      expect(
+        (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: holdId } }))
+          .clientConfirmedAt,
+      ).toBeNull();
+      const token = confirmUrl.pathname.split('/').pop();
+      await ctx
+        .http()
+        .post(`/v1/public/appointments/${token}/attendance`)
+        .send({ start: confirmUrl.searchParams.get('start') })
+        .expect(204);
+      expect(
+        (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: holdId } }))
+          .clientConfirmedAt,
+      ).toBeInstanceOf(Date);
+    },
+  );
+  it.each(['cancelled', 'past', 'client move', 'undone'])(
+    'skips a pending change after %s',
+    async (reason) => {
+      const { holdId, manageToken } = await book(at(day, 10));
+      const { version } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: holdId } });
+      const move = (version: number, hour: number) =>
+        ctx
+          .http()
+          .post(`${base}/appointments/${holdId}/reschedule`)
+          .set(owner.auth)
+          .send({ version, start: at(day, hour) })
+          .expect(200);
+      const res = await move(version, 12);
+      if (reason === 'cancelled')
+        await ctx
+          .http()
+          .post(`${base}/appointments/${holdId}/cancel`)
+          .set(owner.auth)
+          .send({ version: res.body.version, reason: 'Odwołanie' })
+          .expect(200);
+      if (reason === 'undone') await move(res.body.version, 10);
+      if (reason === 'client move')
+        await ctx
+          .http()
+          .post(`/v1/public/appointments/${manageToken}/reschedule`)
+          .send({ start: at(day, 14) })
+          .expect(200);
+      if (reason === 'past')
+        await ctx.prisma.appointment.update({
+          where: { id: holdId },
+          data: timesFor(Date.now() - 86400_000, { durationMinutes: 45, bufferMinutes: 15 }),
+        });
+      await makeQueueDue();
+      await outbox.drain();
+      expect(
+        (
+          await ctx.prisma.notificationOutbox.findFirstOrThrow({
+            where: { type: 'client_changed' },
+          })
+        ).status,
+      ).toBe('skipped');
+    },
+  );
+});
+
 // ── Expiry ────────────────────────────────────────────
 
 describe('expiry of holds and codes', () => {
@@ -495,6 +601,9 @@ describe('client manages the appointment via the link', () => {
       .send({ start: at(day, 14) })
       .expect(200);
     expect(res.body).toMatchObject({ id: holdId, time: '14:00', staff: { displayName: 'Kasia' } });
+    expect(await ctx.prisma.notificationOutbox.count({ where: { type: 'client_changed' } })).toBe(
+      0,
+    );
     expect(await publicTimes()).toContain('10:00');
     expect(await publicTimes()).not.toContain('14:00');
 
