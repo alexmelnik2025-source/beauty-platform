@@ -177,6 +177,16 @@ const SignInForm = memo(function SignInForm(
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
+  const [elapsedExpiry, setElapsedExpiry] = useState<string | null>(null);
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timeout = setTimeout(
+      () => setElapsedExpiry(expiresAt),
+      Math.max(0, Date.parse(expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [expiresAt]);
+  const waitingToResend = expiresAt !== null && expiresAt !== elapsedExpiry;
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const [fieldIssue, setFieldIssue] = useState<{
     reason: 'badEmail' | 'badCode' | ApiError;
@@ -205,7 +215,7 @@ const SignInForm = memo(function SignInForm(
   }, [fieldIssue, sentTo, busy]);
 
   async function send(email = parseEmail(input)) {
-    if (submitting.current) return;
+    if (submitting.current || (sentTo && waitingToResend)) return;
     setRequestIssue(null);
     if (!email || email.length > 254) return setFieldIssue({ reason: 'badEmail' });
     submitting.current = true;
@@ -325,7 +335,7 @@ const SignInForm = memo(function SignInForm(
               kind="link"
               label={t.signIn.resend}
               busy={activeRequest === 'send'}
-              disabled={busy}
+              disabled={busy || waitingToResend}
               onPress={() => void send(sentTo)}
             />
             <Button
