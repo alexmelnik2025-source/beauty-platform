@@ -1,24 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { PHOTO_ACCEPT, shrinkPhoto, STAFF_PHOTO_SIDE } from '@/lib/photos';
 import { formatPrice } from '@/lib/time';
-import type { CatalogProduct, CatalogSearch, Product, ProductList, ShopOrders } from '@/lib/types';
-import { parseTip as parseAmount } from '../calendar/TipField';
+import type { CatalogProduct, CatalogSearch, Product, ShopOrders } from '@/lib/types';
+import { useShopInventory } from '../products/ProductsSection';
+import { matchesProductSearch } from '@/lib/barcode';
 import { useSession } from '../Session';
 import { ErrorBox, FieldError, Spinner } from '../ui';
-
-/** Task 696: the fields of the quick "Dodaj produkt" form, in their order on screen. */
-type AddField = 'name' | 'price' | 'stock';
-const ADD_FIELDS: AddField[] = ['name', 'price', 'stock'];
-/**
- * Task 820 (owner's rule: errors where the action is): a refused quick add is said under the add
- * form's "Zapisz" (this id in place of a product's), not at the top of the list.
- */
-const ADD_ROW = 'shop-add';
 
 const SHOP_CATEGORIES = [
   'hair_care',
@@ -35,6 +27,7 @@ type ShopFilter = 'all' | 'salon' | 'market' | 'hidden';
 
 /** Which filter a product belongs to: in the "Sklep", on the salon page only, or hidden. */
 function statusOf(p: Product): Exclude<ShopFilter, 'all'> {
+  if (!p.active) return 'hidden';
   if (p.inSalonShop && p.inMarketplace) return 'market';
   return p.inSalonShop ? 'salon' : 'hidden';
 }
@@ -45,8 +38,7 @@ function statusOf(p: Product): Exclude<ShopFilter, 'all'> {
  * pick it up at a visit) and "Sprzedawaj też w Sklepie" (every client of the platform sees it in
  * the "Sklep" tab). The second one needs a card in the platform catalogue: "Wybierz z katalogu"
  * finds one by words or the code on the package (the same card for every salon that sells the
- * product), "Nowa karta" makes one from the product's name. Prices and stock are in «Mój sklep» →
- * «Magazyn»; a quick "Dodaj produkt" here adds a product already shown to clients.
+ * product), "Nowa karta" makes one from the product's name. Prices and stock are edited in the same row; a quick "Dodaj produkt" here adds a product already shown to clients.
  * Part 2b: the card's picture — "Dodaj zdjęcie" (shrunk in the browser like a staff portrait) when
  * the salon may set it: it made the card and is alone on it, or the shared card has none yet.
  * At the launch clients only pick up and pay at the salon — nothing about shipping is shown.
@@ -55,9 +47,10 @@ function statusOf(p: Product): Exclude<ShopFilter, 'all'> {
 export function MyShopSection({ base }: { base: string }) {
   const { t, locale } = useI18n();
   const s = t.shop;
-  const { location, role } = useSession();
+  const { location } = useSession();
   const tag = LOCALE_TAGS[locale];
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const inventory = useShopInventory(base);
+  const { products, setProducts, load, adding, setAdding } = inventory;
   /** The cards of the products that have one, by card id. */
   const [cards, setCards] = useState<Record<string, CatalogProduct>>({});
   /** The product whose "Wybierz z katalogu" is open, the words typed and what was found. */
@@ -69,40 +62,33 @@ export function MyShopSection({ base }: { base: string }) {
     ean: '',
     category: 'other',
   });
-  const [name, setName] = useState('');
-  const [price, setPrice] = useState('');
-  const [stock, setStock] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   /** Task 792: a refusal of an open product row, said at its bottom. */
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
-  /**
-   * Task 696 (owner's rule: errors at the field): an empty name or price, a wrong price or stock
-   * of the quick "Dodaj produkt" form are said under each field, not as one line above the list.
-   */
-  const [addProblems, setAddProblems] = useState<Partial<Record<AddField, string>>>({});
   /** Task Q6: the list as in a shop admin — search, filters, one row per product, opened in place. */
   const [filterText, setFilterText] = useState('');
   const [filter, setFilter] = useState<ShopFilter>('all');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [helpOpen, setHelpOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
-
-  const load = useCallback(async () => {
-    const list = await api<ProductList>(`${base}/products`);
-    setProducts(list.products);
-    const ids = [...new Set(list.products.map((p) => p.catalogProductId).filter(Boolean))];
-    const got = await Promise.all(
-      ids.map((id) => api<CatalogProduct>(`${base}/shop/catalog/${id}`).catch(() => null)),
-    );
-    setCards(
-      Object.fromEntries(got.filter((c): c is CatalogProduct => c !== null).map((c) => [c.id, c])),
-    );
-  }, [base]);
-
   useEffect(() => {
-    load().catch((e: unknown) => setError(errorText(t, e)));
-  }, [load, t]);
+    if (!products) return;
+    let cancelled = false;
+    const ids = [...new Set(products.map((p) => p.catalogProductId).filter(Boolean))];
+    void Promise.all(
+      ids.map((id) => api<CatalogProduct>(`${base}/shop/catalog/${id}`).catch(() => null)),
+    ).then((got) => {
+      if (!cancelled)
+        setCards(
+          Object.fromEntries(
+            got.filter((c): c is CatalogProduct => c !== null).map((c) => [c.id, c]),
+          ),
+        );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [base, products]);
 
   /** Fix 3: how many products wait to be handed over — the way into "Zamówienia". */
   const [toHand, setToHand] = useState<number | null>(null);
@@ -187,53 +173,10 @@ export function MyShopSection({ base }: { base: string }) {
       setPicking(null);
     }, product.id);
 
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    const priceGrosze = price.trim() === '' ? null : parseAmount(price);
-    const stockQuantity = stock.trim() === '' ? null : Number(stock);
-    const found: Partial<Record<AddField, string>> = {};
-    if (!name.trim()) found.name = t.onboarding.fieldRequired;
-    if (!price.trim()) found.price = t.onboarding.fieldRequired;
-    else if (priceGrosze === null) found.price = t.calendar.tillInvalid;
-    if (stockQuantity !== null && !/^\d{1,6}$/.test(stock.trim())) {
-      found.stock = fill(t.guard.numberRange, { min: '0', max: '999 999' });
-    }
-    setAddProblems(found);
-    const first = ADD_FIELDS.find((field) => found[field]);
-    if (first || priceGrosze === null) {
-      setError('');
-      document.getElementById(`shop-add-${first ?? 'price'}`)?.focus();
-      return;
-    }
-    await run(async () => {
-      await api(`${base}/products`, {
-        method: 'POST',
-        body: { name: name.trim(), priceGrosze, stockQuantity, inSalonShop: true },
-      });
-      setName('');
-      setPrice('');
-      setStock('');
-      setAddProblems({});
-      setAdding(false);
-    }, ADD_ROW);
-  };
+  if (!products) return inventory.error ? <ErrorBox>{inventory.error}</ErrorBox> : <Spinner />;
 
-  if (!products) return error ? <ErrorBox>{error}</ErrorBox> : <Spinner />;
-
-  /** Task 696: the props that tie a field of the quick add to its error; editing clears it. */
-  const addInvalid = (field: AddField) => ({
-    id: `shop-add-${field}`,
-    'aria-invalid': addProblems[field] ? true : undefined,
-    'aria-describedby': addProblems[field] ? `shop-add-${field}-error` : undefined,
-  });
-  const clearAdd = (field: AddField) => {
-    if (addProblems[field]) setAddProblems({ ...addProblems, [field]: undefined });
-    if (rowError?.id === ADD_ROW) setRowError(null);
-  };
-  const addError = rowError?.id === ADD_ROW ? rowError.text : '';
-
-  const shown = products.filter((p) => p.active);
-  const inShop = shown.filter((p) => p.inSalonShop).length;
+  const shown = products;
+  const inShop = shown.filter((p) => p.active && p.inSalonShop).length;
 
   const counts: Record<ShopFilter, number> = {
     all: shown.length,
@@ -243,15 +186,13 @@ export function MyShopSection({ base }: { base: string }) {
   };
   const words = filterText.trim().toLowerCase();
   const visible = shown.filter(
-    (p) =>
-      (filter === 'all' || statusOf(p) === filter) &&
-      (!words || p.name.toLowerCase().includes(words) || (p.barcode ?? '').includes(words)),
+    (p) => (filter === 'all' || statusOf(p) === filter) && matchesProductSearch(p, words),
   );
   const statusText = (p: Product) =>
     ({ market: s.filterMarket, salon: s.filterSalon, hidden: s.statusHidden })[statusOf(p)];
 
   return (
-    <section className="stack" aria-labelledby="my-shop-title">
+    <section className="stack" aria-labelledby="my-shop-title" data-testid="products">
       {/* Task Q6: a title, "?" for the explanations and one main button — as in a shop admin. */}
       <div className="row shop-head">
         <div className="title-help">
@@ -279,9 +220,10 @@ export function MyShopSection({ base }: { base: string }) {
         </button>
       </div>
       {helpOpen ? (
-        <div id="my-shop-help" className="help-box">
+        <div data-testid="products-help" id="my-shop-help" className="help-box">
           <p className="small muted">{s.hint}</p>
           <p className="small muted">{s.pickupOnly}</p>
+          {inventory.help}
         </div>
       ) : null}
       <p className="small">
@@ -291,82 +233,9 @@ export function MyShopSection({ base }: { base: string }) {
             : t.shopOrders.headerLinkNone}
         </Link>
       </p>
-      {role !== 'staff' ? (
-        <p className="small">
-          <Link href={`/${locale}/app/shop/settings`} data-testid="my-shop-integrations">
-            {t.products.integrationsLink}
-          </Link>
-        </p>
-      ) : null}
-      {error ? <ErrorBox>{error}</ErrorBox> : null}
-
-      {adding ? (
-        <form
-          noValidate
-          className="card stack"
-          id="shop-add"
-          onSubmit={(e) => void add(e)}
-          aria-labelledby="shop-add-title"
-        >
-          <h2 id="shop-add-title" className="h3">
-            {s.add}
-          </h2>
-          <p className="small muted">{s.addHint}</p>
-          <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <label className="field">
-              <span>{t.products.name}</span>
-              <input
-                value={name}
-                maxLength={80}
-                required
-                {...addInvalid('name')}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  clearAdd('name');
-                }}
-              />
-              <FieldError id="shop-add-name-error" text={addProblems.name} />
-            </label>
-            <label className="field">
-              <span>{t.products.price}</span>
-              <input
-                value={price}
-                inputMode="decimal"
-                required
-                {...addInvalid('price')}
-                onChange={(e) => {
-                  setPrice(e.target.value);
-                  clearAdd('price');
-                }}
-              />
-              <FieldError id="shop-add-price-error" text={addProblems.price} />
-            </label>
-            <label className="field">
-              <span>{s.stock}</span>
-              <input
-                value={stock}
-                inputMode="numeric"
-                {...addInvalid('stock')}
-                onChange={(e) => {
-                  setStock(e.target.value);
-                  clearAdd('stock');
-                }}
-              />
-              <FieldError id="shop-add-stock-error" text={addProblems.stock} />
-            </label>
-            <button
-              type="submit"
-              className="btn"
-              disabled={busy}
-              aria-describedby={addError ? 'shop-add-save-error' : undefined}
-            >
-              {t.common.save}
-            </button>
-          </div>
-          <FieldError id="shop-add-save-error" text={addError} />
-        </form>
-      ) : null}
-
+      {error && <ErrorBox>{error}</ErrorBox>}
+      {inventory.addForm}
+      {inventory.tools}
       <p className="small">
         {fill(s.summary, { shown: String(inShop), all: String(shown.length) })}
       </p>
@@ -377,6 +246,7 @@ export function MyShopSection({ base }: { base: string }) {
         <div className="card shop-list">
           <div className="shop-tools">
             <input
+              data-testid="products-search"
               type="search"
               className="input"
               value={filterText}
@@ -384,6 +254,11 @@ export function MyShopSection({ base }: { base: string }) {
               placeholder={s.listSearch}
               onChange={(e) => setFilterText(e.target.value)}
             />
+            {filterText.trim() && (
+              <button type="button" className="link-btn small" onClick={() => setFilterText('')}>
+                {t.products.searchClear}
+              </button>
+            )}
             <div className="shop-filters" role="group" aria-label={s.filters}>
               {(['all', 'salon', 'market', 'hidden'] as const).map((f) => (
                 <button
@@ -406,7 +281,11 @@ export function MyShopSection({ base }: { base: string }) {
               ))}
             </div>
           </div>
-          {visible.length === 0 ? <p className="small muted">{s.noMatch}</p> : null}
+          {visible.length === 0 ? (
+            <p className="small muted" role="status" data-testid="products-search-none">
+              {words ? t.products.searchNone : s.noMatch}
+            </p>
+          ) : null}
           <ul className="shop-rows" aria-label={s.title}>
             {visible.map((x) => {
               const card = x.catalogProductId ? cards[x.catalogProductId] : undefined;
@@ -417,9 +296,16 @@ export function MyShopSection({ base }: { base: string }) {
                   <button
                     type="button"
                     className="shop-row"
-                    aria-expanded={open === x.id}
+                    aria-expanded={open.has(x.id)}
                     aria-label={fill(s.details, { name: x.name })}
-                    onClick={() => setOpen(open === x.id ? null : x.id)}
+                    onClick={() =>
+                      setOpen((ids) => {
+                        const next = new Set(ids);
+                        if (next.has(x.id)) next.delete(x.id);
+                        else next.add(x.id);
+                        return next;
+                      })
+                    }
                   >
                     {card?.photoId ? (
                       <img
@@ -447,13 +333,14 @@ export function MyShopSection({ base }: { base: string }) {
                       {formatPrice(x.priceGrosze, location.currency, tag)}
                     </span>
                   </button>
-                  {open === x.id ? (
+                  {open.has(x.id) ? (
                     <div className="stack shop-row__more">
+                      {inventory.renderRow(x)}
                       <label className="check">
                         <input
                           type="checkbox"
                           checked={x.inSalonShop}
-                          disabled={busy}
+                          disabled={busy || inventory.busy}
                           aria-describedby={
                             rowError?.id === x.id ? `shop-product-${x.id}-error` : undefined
                           }
@@ -470,7 +357,7 @@ export function MyShopSection({ base }: { base: string }) {
                         <input
                           type="checkbox"
                           checked={x.inMarketplace}
-                          disabled={busy || !canMarket}
+                          disabled={busy || inventory.busy || !canMarket}
                           aria-describedby={
                             rowError?.id === x.id ? `shop-product-${x.id}-error` : undefined
                           }
@@ -506,7 +393,7 @@ export function MyShopSection({ base }: { base: string }) {
                                 type="file"
                                 accept={PHOTO_ACCEPT}
                                 className="visually-hidden"
-                                disabled={busy}
+                                disabled={busy || inventory.busy}
                                 aria-label={fill(s.photoFor, { name: card.name })}
                                 onChange={(e) => void setPhoto(x.id, card.id, e.target.files?.[0])}
                               />
@@ -516,7 +403,7 @@ export function MyShopSection({ base }: { base: string }) {
                             <button
                               type="button"
                               className="link-btn small"
-                              disabled={busy}
+                              disabled={busy || inventory.busy}
                               onClick={() =>
                                 void run(
                                   () =>
@@ -544,7 +431,7 @@ export function MyShopSection({ base }: { base: string }) {
                             <button
                               type="button"
                               className="link-btn small"
-                              disabled={busy}
+                              disabled={busy || inventory.busy}
                               onClick={() =>
                                 void patch(x.id, { catalogProductId: null, inMarketplace: false })
                               }
@@ -559,7 +446,7 @@ export function MyShopSection({ base }: { base: string }) {
                               type="button"
                               className="link-btn small"
                               aria-expanded={picking === x.id}
-                              disabled={busy}
+                              disabled={busy || inventory.busy}
                               onClick={() => (picking === x.id ? setPicking(null) : openPicker(x))}
                             >
                               {s.pick}
@@ -572,6 +459,7 @@ export function MyShopSection({ base }: { base: string }) {
                           <label className="field">
                             <span>{s.search}</span>
                             <input
+                              data-testid="products-search"
                               type="search"
                               value={query}
                               autoFocus
@@ -597,7 +485,7 @@ export function MyShopSection({ base }: { base: string }) {
                                   <button
                                     type="button"
                                     className="btn btn--small"
-                                    disabled={busy}
+                                    disabled={busy || inventory.busy}
                                     onClick={() =>
                                       void run(async () => {
                                         await api(`${base}/products/${x.id}`, {
@@ -655,7 +543,7 @@ export function MyShopSection({ base }: { base: string }) {
                             <button
                               type="button"
                               className="btn btn--quiet"
-                              disabled={busy}
+                              disabled={busy || inventory.busy}
                               onClick={() => void makeCard(x)}
                             >
                               {fill(s.newCard, { name: x.name })}

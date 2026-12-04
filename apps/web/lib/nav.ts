@@ -101,20 +101,18 @@ export function navItems(t: Dict, locale: string, session: AccessSession): NavIt
 /** «Mój sklep»: what clients see, the stock, the orders to hand over, the shop's settings. */
 const shopPages = (t: Dict): [string, string][] => [
   ['shop', t.nav.products],
-  ['shop/stock', t.nav.stock],
   // Fix 3 (owner 28.11.2026): the orders to hand over, from every visit.
   ['shop/orders', t.shopOrders.title],
   ['shop/settings', t.nav.shopSettings],
 ];
 
-/** The menu item whose page is open (the longest matching page wins: "shop/stock" over "shop"). */
+/** The menu item whose page is open (the longest matching page wins: "shop/orders" over "shop"). */
 export function currentItem(items: NavItem[], pathname: string): NavItem | undefined {
   let best: { item: NavItem; length: number } | undefined;
   for (const item of items) {
     for (const tab of item.tabs) {
       const hit = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-      // The shop's items share their tabs: the item whose own page is open wins («Magazyn» on
-      // /shop/stock, not the first shop item «Produkty»).
+      // The shop's items share their tabs: the item whose own page is open wins.
       const length = tab.href.length + (tab.href === item.href ? 0.5 : 0);
       if (hit && (!best || length > best.length)) best = { item, length };
     }

@@ -135,25 +135,31 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await page.getByRole('button', { name: 'Zaloguj się' }).click();
   await page.waitForURL(/\/pl\/app\/calendar/);
 
-  // «Mój sklep» → «Magazyn»: two products, then a new price for one.
-  await page.goto('/pl/app/shop/stock');
+  // «Mój sklep» → «Produkty»: two products, then a new price for one.
+  await page.goto('/pl/app/shop');
   const products = page.getByTestId('products');
   await products.scrollIntoViewIfNeeded();
-  await expect(products.getByText('Na liście nie ma jeszcze produktów.')).toBeVisible();
+  await expect(products.getByText(/Nie ma jeszcze produktów/)).toBeVisible();
+  const addButton = products.getByRole('button', { name: '+ Dodaj produkt', exact: true });
+  const openRow = (name: string) =>
+    products.getByRole('button', { name: `Szczegóły: ${name}`, exact: true }).click();
   for (const [name, price] of [
     ['Pomada matowa', '45'],
     ['Szampon', '30,50'],
   ] as const) {
+    await addButton.click();
     await products.getByLabel('Nowy produkt').fill(name);
     await products.getByLabel(/^Cena \(/).fill(price);
-    await products.getByRole('button', { name: '+ Dodaj produkt' }).click();
+    await products.locator('#shop-add').getByRole('button', { name: 'Zapisz' }).click();
+    await openRow(name);
     await expect(products.getByLabel(`Nazwa — ${name}`)).toBeVisible();
   }
   await expect(products.getByTestId('product-row')).toHaveCount(2);
   // Task 652 (Q6): the new-product form is short — name, price, stock; the rest under "Więcej ▸".
+  await addButton.click();
   const costNew = products.getByLabel(/^Cena zakupu \(puste/);
   await expect(costNew).toBeHidden();
-  await products.getByText('Więcej ▸', { exact: true }).click();
+  await products.locator('#shop-add').getByText('Więcej ▸', { exact: true }).click();
   await expect(costNew).toBeVisible();
   await expect(products.getByLabel(/^Kod kreskowy \(puste/)).toBeVisible();
   await products.locator('.product-new').scrollIntoViewIfNeeded();
@@ -172,7 +178,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await expect(newForm.getByText('Wpisz kwotę, np. 45 lub 45,50.')).toBeHidden();
   const newBarcode = newForm.getByLabel(/^Kod kreskowy \(puste/);
   await newBarcode.fill('a');
-  await newForm.getByRole('button', { name: '+ Dodaj produkt' }).click();
+  await newForm.getByRole('button', { name: 'Zapisz' }).click();
   await expect(newForm.getByText('Od 3 do 32 znaków: cyfry, litery i „-”.')).toBeVisible();
   await expect(newBarcode).toBeFocused();
   await expect(products.getByTestId('product-row')).toHaveCount(2);
@@ -182,12 +188,12 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await newForm.getByLabel('Nowy produkt').fill('');
   await newPrice.fill('');
   // Task 708: "+ Dodaj produkt" is not silently off — an empty name and price say so under them.
-  await newForm.getByRole('button', { name: '+ Dodaj produkt' }).click();
+  await newForm.getByRole('button', { name: 'Zapisz' }).click();
   await expect(newForm.getByText('Uzupełnij to pole.')).toHaveCount(2);
   await expect(newForm.getByLabel('Nowy produkt')).toBeFocused();
   await expect(products.getByTestId('product-row')).toHaveCount(2);
   await shot(page, '708-product-new-required');
-  await products.getByText('Więcej ▸', { exact: true }).click();
+  await products.locator('#shop-add').getByText('Więcej ▸', { exact: true }).click();
   // Task 722: a wrong price in a product row is said under the row; "Zapisz" sends the cursor there.
   const pomadeEditRow = products
     .getByTestId('product-row')
@@ -322,9 +328,13 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await shot(page, '395-a-visit-products');
   await page.keyboard.press('Escape');
 
-  // Task 430: "Brak w magazynie" next to the pomade in «Mój sklep» → «Magazyn» (screenshot 430).
-  await page.goto('/pl/app/shop/stock');
+  // Task 430: "Brak w magazynie" next to the pomade in «Mój sklep» → «Produkty» (screenshot 430).
+  await page.goto('/pl/app/shop');
   await products.scrollIntoViewIfNeeded();
+  await openRow('Pomada matowa');
+  await openRow('Szampon');
+  await products.getByTestId('products-order-panel').locator('summary').click();
+  await products.getByTestId('products-more').locator('summary').click();
   await expect(products.getByLabel('W magazynie — Pomada matowa')).toHaveValue('0');
   await expect(products.getByTestId('product-out')).toHaveText('Brak w magazynie');
   await shot(page, '430-owner-stock');
@@ -467,18 +477,21 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await shot(page, '524-owner-sale-by-code');
   await shot(page, '673-visit-product-code-error');
   await page.keyboard.press('Escape');
-  await page.goto('/pl/app/shop/stock');
+  await page.goto('/pl/app/shop');
+  await openRow('Pomada matowa');
+  await products.getByTestId('products-more').locator('summary').click();
+  await addButton.click();
   await expect(products.getByLabel('Kod kreskowy — Pomada matowa')).toHaveValue('5901234123457');
   // Task 438: "Dostawa" — a new set without a count gets four pieces delivered.
   await products.getByLabel('Nowy produkt').fill('Zestaw');
   await products.getByLabel(/^Cena \(/).fill('80');
   // Task 663: the pomade's barcode again — the server's answer is said under "Kod kreskowy"
   // ("Więcej ▸" opens by itself); a new code lets the set in.
-  await products.getByText('Więcej ▸', { exact: true }).click();
+  await products.locator('#shop-add').getByText('Więcej ▸', { exact: true }).click();
   const zestawCode = products.getByLabel(/^Kod kreskowy \(puste/);
   await zestawCode.fill('5901234123457');
-  await products.getByText('Więcej ▸', { exact: true }).click();
-  await products.getByRole('button', { name: '+ Dodaj produkt' }).click();
+  await products.locator('#shop-add').getByText('Więcej ▸', { exact: true }).click();
+  await products.locator('#shop-add').getByRole('button', { name: 'Zapisz' }).click();
   await expect(zestawCode).toBeVisible();
   await expect(zestawCode).toHaveAttribute('aria-invalid', 'true');
   await expect(products.locator('#product-new-barcode-error')).toHaveText(
@@ -486,8 +499,9 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   );
   await zestawCode.fill('');
   await expect(products.locator('#product-new-barcode-error')).toHaveCount(0);
-  await products.getByText('Więcej ▸', { exact: true }).click();
-  await products.getByRole('button', { name: '+ Dodaj produkt' }).click();
+  await products.locator('#shop-add').getByText('Więcej ▸', { exact: true }).click();
+  await products.locator('#shop-add').getByRole('button', { name: 'Zapisz' }).click();
+  await openRow('Zestaw');
   await expect(products.getByLabel('W magazynie — Zestaw')).toHaveValue('');
   // Task 709: "Przyjmij" with no pieces is not silently off — it says so under the field.
   const zestawDelivery = products.getByLabel('Dostawa — Zestaw');
@@ -515,7 +529,12 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     /^Wartość magazynu: 411,50\s*zł \(7 szt\.\) — w cenach sprzedaży\.$/,
   );
   // Task 444: "Odpis" — a damaged set leaves the stock, with the reason in the history.
-  const zestawWriteOff = zestawHistory.getByTestId('stock-write-off');
+  await products
+    .getByTestId('product-row')
+    .filter({ has: page.getByLabel('Nazwa — Zestaw') })
+    .getByRole('button', { name: 'Odpis', exact: true })
+    .click();
+  const zestawWriteOff = products.getByTestId('stock-write-off');
   // Task 709: more pieces than in stock — the salon's answer is said under the field, not at the top.
   const zestawPieces = zestawWriteOff.getByLabel('Ile sztuk — Zestaw');
   await zestawPieces.fill('9');

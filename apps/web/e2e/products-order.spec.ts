@@ -10,7 +10,7 @@ import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 
 /**
- * Task 473: "Tekst zamówienia" in «Mój sklep» → «Magazyn» of the cabinet — the products to order as
+ * Task 473: "Tekst zamówienia" in «Mój sklep» → «Produkty» of the cabinet — the products to order as
  * a message for each supplier, with suggested numbers of pieces; the owner changes one and
  * copies it (screenshot 473). Task 474: "Tekst zamówienia" in the business app — the same text
  * goes to the share sheet, in the web preview to the clipboard (screenshot 474).
@@ -52,16 +52,8 @@ async function verifiedUser(api: APIRequestContext, email: string, name: string)
   return { Authorization: `Bearer ${login.accessToken}` };
 }
 
-const EXPECTED =
-  'Zamówienie — Barber Hurt:\n- Wosk — 4 szt.\n\n' +
-  'Zamówienie — Hairgum:\n- Pomada matowa — 5 szt.\n\n' +
-  'Zamówienie — bez dostawcy:\n- Szampon — 1 szt.';
-
-test('the owner sends the order for the products to order to each supplier', async ({
-  browser,
-  request,
-}) => {
-  const owner = await verifiedUser(request, OWNER, 'Aleksander Owner');
+async function createShop(request: APIRequestContext, email: string) {
+  const owner = await verifiedUser(request, email, 'Aleksander Owner');
   const org = await json<{ id: string }>(
     await request.post('/v1/organizations', { headers: owner, data: { name: 'GESTALT' } }),
   );
@@ -77,6 +69,27 @@ test('the owner sends the order for the products to order to each supplier', asy
     }),
   );
   const base = `/v1/organizations/${org.id}/locations/${location.id}`;
+  return { owner, base };
+}
+
+async function signIn(page: Page, email: string) {
+  await page.goto('/pl/login');
+  await page.getByLabel('E-mail').fill(email);
+  await page.getByLabel('Hasło').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Zaloguj się' }).click();
+  await page.waitForURL(/\/pl\/app\/calendar/);
+}
+
+const EXPECTED =
+  'Zamówienie — Barber Hurt:\n- Wosk — 4 szt.\n\n' +
+  'Zamówienie — Hairgum:\n- Pomada matowa — 5 szt.\n\n' +
+  'Zamówienie — bez dostawcy:\n- Szampon — 1 szt.';
+
+test('the owner sends the order for the products to order to each supplier', async ({
+  browser,
+  request,
+}) => {
+  const { owner, base } = await createShop(request, OWNER);
   for (const product of [
     // None left, few at 4 → 5 to get above the warning.
     {
@@ -105,13 +118,10 @@ test('the owner sends the order for the products to order to each supplier', asy
     permissions: ['clipboard-read', 'clipboard-write'],
   });
   const page = await context.newPage();
-  await page.goto('/pl/login');
-  await page.getByLabel('E-mail').fill(OWNER);
-  await page.getByLabel('Hasło').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Zaloguj się' }).click();
-  await page.waitForURL(/\/pl\/app\/calendar/);
-  await page.goto('/pl/app/shop/stock');
+  await signIn(page, OWNER);
+  await page.goto('/pl/app/shop');
   const products = page.getByTestId('products');
+  await products.getByTestId('products-order-panel').locator('summary').click();
   await expect(products.getByTestId('products-to-order')).toContainText('Barber Hurt — Wosk');
   await products.getByRole('button', { name: 'Tekst zamówienia' }).click();
   const text = products.getByRole('textbox', { name: 'Tekst zamówienia' });
@@ -185,6 +195,8 @@ test('the owner sends the order for the products to order to each supplier', asy
   await expect(products.getByTestId('delivery-done')).toHaveText(
     'Dostawa przyjęta: 5 szt., produktów: 1.',
   );
+  await products.getByRole('button', { name: 'Szczegóły: Pomada matowa' }).click();
+  await products.getByRole('button', { name: 'Szczegóły: Wosk' }).click();
   await expect(products.getByLabel('W magazynie — Pomada matowa')).toHaveValue('5');
   await expect(products.getByLabel('W magazynie — Wosk')).toHaveValue('2');
   await expect(products.getByTestId('products-to-order')).not.toContainText('Pomada');
@@ -245,4 +257,41 @@ test('the owner sends the order for the products to order to each supplier', asy
   } finally {
     businessApp.server.close();
   }
+});
+
+test('the owner receives and counts a product from the single Products page', async ({
+  page,
+  request,
+}) => {
+  const email = `inventory-${OWNER}`;
+  const { owner, base } = await createShop(request, email);
+  await json(
+    await request.post(`${base}/products`, {
+      headers: owner,
+      data: { name: 'Wosk', priceGrosze: 2500, stockQuantity: 2 },
+    }),
+  );
+  await signIn(page, email);
+  await page.locator('.sidebar').getByRole('link', { name: 'Produkty', exact: true }).click();
+  await expect(page).toHaveURL(/\/pl\/app\/shop$/);
+  await expect(page.getByRole('link', { name: 'Magazyn', exact: true })).toHaveCount(0);
+  const products = page.getByTestId('products');
+  const row = products.getByRole('button', { name: 'Szczegóły: Wosk' });
+  await expect(row).toContainText('2 szt.');
+  await products.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
+  const delivery = products.getByTestId('delivery');
+  await delivery.getByLabel('Przyszło — Wosk').fill('3');
+  await delivery.getByRole('button', { name: 'Przyjmij dostawę (3 szt.)' }).click();
+  await expect(row).toContainText('5 szt.');
+  await products.getByRole('button', { name: 'Inwentaryzacja', exact: true }).click();
+  const count = products.getByTestId('stocktake');
+  await expect(count.getByLabel('Na półce — Wosk')).toHaveValue('5');
+  await count.getByLabel('Na półce — Wosk').fill('4');
+  await count.getByRole('button', { name: 'Zapisz inwentaryzację' }).click();
+  await expect(row).toContainText('4 szt.');
+  await page.reload();
+  await expect(row).toContainText('4 szt.');
+  await expect(products.getByRole('list', { name: 'Mój sklep' }).getByRole('listitem')).toHaveCount(
+    1,
+  );
 });
