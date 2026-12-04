@@ -1,4 +1,4 @@
-import { type ReactNode, memo, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CalendarViewport } from '../CalendarGrid';
 import type { BusinessApi, Calendar, Locale } from '../api';
@@ -116,6 +116,11 @@ export function WeekScreen(props: {
     };
   }, [api, orgId, locationId, cache, selection, from, action, cached]);
 
+  const toggle = useCallback((day: string) => {
+    setExpanded((previous) => (previous === day ? null : day));
+    setLocked(false);
+  }, []);
+
   // Android "back" closes the week instead of the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -186,12 +191,10 @@ export function WeekScreen(props: {
         <WeekGrid
           gridLabel={t.touch.grid}
           expanded={expanded}
-          toggle={(day) => {
-            setExpanded(day === expanded ? null : day);
-            setLocked(false);
-          }}
+          toggle={toggle}
           grid={
             expanded &&
+            shown.some((day) => day.date === expanded) &&
             cache.calendars.has(shownFrom) &&
             props.renderGrid(
               cache.calendars.get(shownFrom)!,
@@ -249,36 +252,71 @@ const WeekGrid = memo(function WeekGrid({
   return (
     <>
       <Text style={styles.section}>{fill(w.total, { n: String(total) })}</Text>
-      {days.map((d) => {
-        const description = weekDayDescription(d, w);
-        const title = `${dayTitle(d.date, locale)}${d.date === today ? ` · ${w.today}` : ''}`;
-        return (
-          <View key={d.date}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${title}: ${description}`}
-              onPress={() => onOpenDay(d.date)}
-              style={({ pressed }) => pressed && { opacity: 0.7 }}
-            >
-              <Card>
-                <Text style={[styles.day, d.date === today && styles.today]}>{title}</Text>
-                <Text style={d.visits > 0 ? styles.visits : styles.muted}>{description}</Text>
-              </Card>
-            </Pressable>
-            <Button
-              kind="link"
-              compact
-              label={gridLabel}
-              a11yLabel={gridLabel + ' · ' + calendarDate(d.date, locale)}
-              expanded={expanded === d.date}
-              onPress={() => toggle(d.date)}
-            />
-            {expanded === d.date && grid}
-          </View>
-        );
-      })}
+      {days.map((d) => (
+        <WeekRow
+          key={d.date}
+          d={d}
+          w={w}
+          today={today}
+          locale={locale}
+          gridLabel={gridLabel}
+          expanded={expanded === d.date}
+          grid={expanded === d.date ? grid : null}
+          toggle={toggle}
+          onOpenDay={onOpenDay}
+        />
+      ))}
       <Text style={styles.small}>{w.hint}</Text>
     </>
+  );
+});
+
+const WeekRow = memo(function WeekRow({
+  d,
+  w,
+  today,
+  locale,
+  gridLabel,
+  expanded,
+  grid,
+  toggle,
+  onOpenDay,
+}: {
+  d: WeekDay;
+  w: Dictionary['week'];
+  today: string;
+  locale: Locale;
+  gridLabel: string;
+  expanded: boolean;
+  grid: ReactNode;
+  toggle: (day: string) => void;
+  onOpenDay: (date: string) => void;
+}) {
+  const description = weekDayDescription(d, w);
+  const title = `${dayTitle(d.date, locale)}${d.date === today ? ` · ${w.today}` : ''}`;
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}: ${description}`}
+        onPress={() => onOpenDay(d.date)}
+        style={({ pressed }) => pressed && { opacity: 0.7 }}
+      >
+        <Card>
+          <Text style={[styles.day, d.date === today && styles.today]}>{title}</Text>
+          <Text style={d.visits > 0 ? styles.visits : styles.muted}>{description}</Text>
+        </Card>
+      </Pressable>
+      <Button
+        kind="link"
+        compact
+        label={gridLabel}
+        a11yLabel={gridLabel + ' · ' + calendarDate(d.date, locale)}
+        expanded={expanded}
+        onPress={() => toggle(d.date)}
+      />
+      {expanded && grid}
+    </View>
   );
 });
 
