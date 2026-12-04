@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -48,9 +48,9 @@ export function SalonMap(props: {
   const [tilesFailed, setTilesFailed] = useState(false);
   const [tileAttempt, setTileAttempt] = useState(0);
   const { fontScale } = useWindowDimensions();
-  const points = props.salons.filter(hasCoordinates);
+  const points = useMemo(() => props.salons.filter(hasCoordinates), [props.salons]);
   const height = width > 0 ? mapHeight(width, points.length) : 300;
-  const layout = mapLayout(points, width, height);
+  const layout = useMemo(() => mapLayout(points, width, height), [points, width, height]);
   const hasMarkers = Boolean(layout?.markers.length);
   const salon = points.find((s) => s.slug === selected) ?? null;
 
@@ -251,6 +251,8 @@ const styles = StyleSheet.create({
     maxWidth: '85%',
   },
   credit: {
+    minHeight: 44,
+    minWidth: 44,
     alignSelf: 'flex-end',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.8)',
