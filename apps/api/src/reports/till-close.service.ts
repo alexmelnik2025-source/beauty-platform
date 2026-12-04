@@ -1,3 +1,4 @@
+import { visitTender } from './visit-tender';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
@@ -64,17 +65,9 @@ export async function otherPaymentsOfDay(
   ]);
   return OTHER_METHODS.map((method) => {
     const own = visits.filter((a) => a.paymentMethod === method);
-    const servicesGrosze = own.reduce((sum, a) => {
-      const price = Math.max(0, a.priceGrosze - a.discountGrosze);
-      const byVoucher = a.voucherUses.reduce((s, u) => s + u.amountGrosze, 0);
-      return sum + Math.max(0, price - byVoucher - a.bonusServiceGrosze);
-    }, 0);
-    // Task 615: products sold at those visits are paid with the visit, the same way.
-    const productsGrosze = own.reduce(
-      (sum, a) => sum + salesGrosze(a.productSales) - a.bonusProductGrosze,
-      0,
-    );
-    const visitsGrosze = servicesGrosze + productsGrosze;
+    const tenders = own.map(visitTender);
+    const productsGrosze = tenders.reduce((sum, t) => sum + t.productTender, 0);
+    const visitsGrosze = tenders.reduce((sum, t) => sum + t.received, 0);
     const sold = vouchers.find((v) => v.paymentMethod === method);
     const vouchersGrosze = sold?._sum.amountGrosze ?? 0;
     return {
@@ -88,10 +81,6 @@ export async function otherPaymentsOfDay(
     };
   }).filter((row) => row.visits > 0 || row.vouchers > 0);
 }
-
-/** Task 615: what the products sold at a visit cost the client (pieces × price of the sale). */
-const salesGrosze = (sales: { quantity: number; unitPriceGrosze: number }[]): number =>
-  sales.reduce((sum, s) => sum + s.quantity * s.unitPriceGrosze, 0);
 
 const dayNotStarted = (): AppException =>
   new AppException(
@@ -448,15 +437,10 @@ export class TillCloseService {
     let vouchers = 0;
     let products = 0;
     for (const a of rows) {
-      const price = Math.max(0, a.priceGrosze - a.discountGrosze);
-      const byVoucher = Math.min(
-        price,
-        a.voucherUses.reduce((sum, u) => sum + u.amountGrosze, 0),
-      );
-      const sold = salesGrosze(a.productSales) - a.bonusProductGrosze;
-      cash += price - byVoucher - a.bonusServiceGrosze + sold;
-      vouchers += byVoucher;
-      products += sold;
+      const tender = visitTender(a);
+      cash += tender.received;
+      vouchers += tender.voucher;
+      products += tender.productTender;
     }
     return { cash, vouchers, products };
   }

@@ -15322,6 +15322,50 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/day-summary": {
+      "get": {
+        "operationId": "ReportsController_daySummary",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-04"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaySummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Paid visits by specialist and tender on a salon-local day",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/visits-csv": {
       "get": {
         "description": "Same access as the report. UTF-8 with a byte order mark, \";\" between columns, decimal comma (point for en); no client contacts.",
@@ -23061,6 +23105,155 @@
         },
         "required": [
           "tags"
+        ],
+        "additionalProperties": false
+      },
+      "DaySummary": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "location",
+              "own"
+            ]
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "services": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "amountGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Service after discounts, in hundredths of the salon currency"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "quantity",
+                      "amountGrosze"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "productsQuantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "productsGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Products sold, in hundredths of the salon currency"
+                },
+                "tipsGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Tips, in hundredths of the salon currency"
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Visit receipts excluding tips, vouchers and bonuses, in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "services",
+                "productsQuantity",
+                "productsGrosze",
+                "tipsGrosze",
+                "totalGrosze"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Visit receipts across specialists, in hundredths of the salon currency"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "method": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "cash",
+                        "card",
+                        "blik",
+                        "transfer",
+                        "other"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "unknown",
+                        "voucher",
+                        "bonus"
+                      ]
+                    }
+                  ]
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Amount by tender, in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "method",
+                "amountGrosze"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "date",
+          "scope",
+          "staff",
+          "totalGrosze",
+          "payments"
         ],
         "additionalProperties": false
       },

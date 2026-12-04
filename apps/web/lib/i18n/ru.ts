@@ -1,6 +1,14 @@
 import type { Dict } from './pl';
 
 export const ru: Dict = {
+  daySummary: {
+    checkout: 'Рассчитать визит',
+    paid: 'Оплачено',
+    title: 'Итоги дня',
+    receipts: 'Поступления за визиты',
+    voucher: 'Сертификат',
+    none: 'Нет оплаченных визитов.',
+  },
   langName: 'Русский',
   reservation: {
     title: 'Бронирование времени',

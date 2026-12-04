@@ -273,7 +273,8 @@ function urlFor(route: Route, ids: Ids): string {
   if (path.endsWith('/availability')) {
     return `${path}?serviceId=${ids.serviceId}&from=${DATE}&to=${DATE}`;
   }
-  if (path.endsWith('/till-close')) return `${path}?date=${DATE}`;
+  if (path.endsWith('/till-close') || path.endsWith('/reports/day-summary'))
+    return `${path}?date=${DATE}`;
   if (
     [
       '/appointments',

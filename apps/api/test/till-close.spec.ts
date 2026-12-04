@@ -803,3 +803,100 @@ describe('products sold at the visits are in the till of their way of paying (ta
     });
   });
 });
+
+describe('day summary', () => {
+  const summary = (auth = owner.auth) =>
+    ctx
+      .http()
+      .get(base + '/reports/day-summary')
+      .query({ date: DAY })
+      .set(auth);
+
+  it('reconciles paid visit receipts, cashless tender and tips to the grosz within the salon day', async () => {
+    const second = (
+      await ctx
+        .http()
+        .post(base + '/staff')
+        .set(owner.auth)
+        .send({ displayName: 'Ola', serviceIds: [haircutId] })
+        .expect(201)
+    ).body;
+    const visit = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
+    await walkIn(at(11), { staffId: second.id, paid: true, paymentMethod: 'blik' }).expect(201);
+    await ctx.prisma.appointment.update({
+      where: { id: visit.id },
+      data: {
+        priceGrosze: 8057,
+        discountGrosze: 56,
+        tipGrosze: 109,
+        bonusServiceGrosze: 123,
+        bonusProductGrosze: 23,
+        productSales: { create: { locationId, name: 'Wax', quantity: 2, unitPriceGrosze: 501 } },
+        startAt: new Date(at(0)),
+        endAt: new Date(at(1)),
+        blockedUntil: new Date(at(1)),
+      },
+    });
+    const voucher = await ctx.prisma.giftVoucher.create({
+      data: { locationId, code: 'JX123456', amountGrosze: 1000, balanceGrosze: 667 },
+    });
+    await ctx.prisma.giftVoucherUse.createMany({
+      data: [
+        { voucherId: voucher.id, appointmentId: visit.id, amountGrosze: 333 },
+        { voucherId: voucher.id, appointmentId: visit.id, amountGrosze: 222, undoneAt: new Date() },
+      ],
+    });
+    for (const [index, status] of (['cancelled', 'no_show', 'completed'] as const).entries()) {
+      const row = (await walkIn(at(13 + index), { paid: true, paymentMethod: 'cash' }).expect(201))
+        .body;
+      await ctx.prisma.appointment.update({
+        where: { id: row.id },
+        data: status === 'completed' ? { paidAt: null } : { status },
+      });
+    }
+    const before = (await walkIn(at(17), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
+    const midnight = new Date(at(0)).getTime();
+    await ctx.prisma.appointment.update({
+      where: { id: before.id },
+      data: {
+        startAt: new Date(midnight - 3600000),
+        endAt: new Date(midnight - 1800000),
+        blockedUntil: new Date(midnight - 1800000),
+      },
+    });
+    const report = (await summary().expect(200)).body;
+    expect(registeredResponseSchema('DaySummary').safeParse(report).success).toBe(true);
+    expect(report.staff).toMatchObject([
+      {
+        name: 'Kasia',
+        services: [{ name: 'Strzyżenie', quantity: 1, amountGrosze: 8001 }],
+        productsQuantity: 2,
+        productsGrosze: 1002,
+        tipsGrosze: 109,
+        totalGrosze: 8524,
+      },
+      { name: 'Ola', totalGrosze: 8000 },
+    ]);
+    expect(report.payments).toEqual(
+      expect.arrayContaining([
+        { method: 'cash', amountGrosze: 8524 },
+        { method: 'blik', amountGrosze: 8000 },
+        { method: 'voucher', amountGrosze: 333 },
+        { method: 'bonus', amountGrosze: 146 },
+      ]),
+    );
+    const drawer = (await till().expect(200)).body;
+    expect(report.totalGrosze).toBe(
+      drawer.expectedCashGrosze + drawer.otherPayments[0].visitsGrosze,
+    );
+    const mine = (await summary(kasia.auth).expect(200)).body;
+    expect(mine.staff).toEqual([report.staff[0]]);
+    expect(mine.totalGrosze).toBe(8524);
+    expect(mine.payments).not.toContainEqual({ method: 'blik', amountGrosze: 8000 });
+    await ctx.prisma.membership.updateMany({
+      where: { userId: kasia.userId },
+      data: { permissionOverrides: { viewOwnEarnings: false } },
+    });
+    await summary(kasia.auth).expect(403);
+  });
+});

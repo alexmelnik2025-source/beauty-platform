@@ -30,6 +30,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CurrentMembership, MembershipGuard } from '../organizations/membership.guard';
 import { CommissionsService } from './commissions.service';
 import {
+  daySummarySchema,
   salonReportSchema,
   staffCommissionsSchema,
   tillCloseSchema,
@@ -86,6 +87,19 @@ export class ReportsController {
     @Query(new ZodValidationPipe(reportQuerySchema)) query: ReportQuery,
   ): Promise<SalonReport> {
     return this.reports.get(m, auth.userId, locationId, query);
+  }
+
+  @Get('day-summary')
+  @ApiOperation({ summary: 'Paid visits by specialist and tender on a salon-local day' })
+  @ApiQuery({ name: 'date', example: '2026-12-04' })
+  @ApiZodResponse(daySummarySchema)
+  daySummary(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+  ) {
+    return this.reports.daySummary(m, auth.userId, locationId, query.date);
   }
 
   @Get('visits-csv')

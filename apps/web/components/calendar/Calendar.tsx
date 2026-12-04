@@ -32,7 +32,7 @@ import type {
   TimeBlock,
 } from '@/lib/types';
 import { useSession } from '../Session';
-import { ErrorBox, initials, Spinner } from '../ui';
+import { ErrorBox, initials, Sheet, Spinner } from '../ui';
 import { AppointmentSheet } from './AppointmentSheet';
 import { ReservationSheet } from './BlockSheet';
 import { FreeTime, type FreeAction } from './FreeTime';
@@ -102,6 +102,8 @@ export function Calendar() {
   // Task 222: "Tydzień" — one specialist's week, a column per day.
   const [mode, setMode] = useState<'day' | 'week'>('day');
   const [weekStaffId, setWeekStaffId] = useState<string | null>(null);
+  const [blockMenu, setBlockMenu] = useState<Appointment | null>(null);
+  const [initialCheckout, setInitialCheckout] = useState(false);
   const [openAppointment, setOpenAppointment] = useState<string | null>(null);
   const [openBlock, setOpenBlock] = useState<TimeBlock | null>(null);
   const [draft, setDraft] = useState<NewItemDraft | null>(null);
@@ -794,7 +796,9 @@ export function Calendar() {
                                 (drag?.moved === true && drag.appointment.id === a.id) ||
                                 dropped?.appointment.id === a.id
                               }
+                              onMenu={() => setBlockMenu(a)}
                               onOpen={() => {
+                                setInitialCheckout(false);
                                 if (!justDragged.current) setOpenAppointment(a.id);
                               }}
                               onPointerDown={(e) => startDrag(e, a)}
@@ -889,8 +893,42 @@ export function Calendar() {
         </div>
       ) : null}
 
+      {blockMenu && (
+        <Sheet title={blockMenu.service.name} onClose={() => setBlockMenu(null)}>
+          <button
+            type="button"
+            className="btn btn--quiet"
+            onClick={() => {
+              setInitialCheckout(false);
+              setOpenAppointment(blockMenu.id);
+              setBlockMenu(null);
+            }}
+          >
+            {t.appointment.title}
+          </button>
+          {!blockMenu.paidAt &&
+            (blockMenu.status === 'completed' ||
+              (blockMenu.status === 'confirmed' &&
+                !blockMenu.awaitingApproval &&
+                Date.parse(blockMenu.start) <= now)) &&
+            mayVisit(blockMenu.staff.id, 'changeOwnAppointments') && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setInitialCheckout(true);
+                  setOpenAppointment(blockMenu.id);
+                  setBlockMenu(null);
+                }}
+              >
+                {t.daySummary.checkout}
+              </button>
+            )}
+        </Sheet>
+      )}
       {openAppointment ? (
         <AppointmentSheet
+          initialCheckout={initialCheckout}
           id={openAppointment}
           base={base}
           staffList={staffList}
@@ -968,6 +1006,7 @@ function AppointmentBlock({
   color,
   dragging,
   onOpen,
+  onMenu,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -980,6 +1019,7 @@ function AppointmentBlock({
   color: string | undefined;
   dragging: boolean;
   onOpen: () => void;
+  onMenu: () => void;
   onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerMove: (e: ReactPointerEvent<HTMLButtonElement>) => void;
   onPointerUp: () => void;
@@ -998,6 +1038,16 @@ function AppointmentBlock({
       type="button"
       className={classes.join(' ')}
       style={{ top, height, '--svc': color } as CSSProperties}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+          e.preventDefault();
+          onMenu();
+        }
+      }}
       onClick={onOpen}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

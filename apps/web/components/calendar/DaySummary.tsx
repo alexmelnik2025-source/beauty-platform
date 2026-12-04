@@ -1,0 +1,104 @@
+'use client';
+
+import { Fragment, useEffect, useState } from 'react';
+import type { components } from '@beauty/api-client';
+import { api } from '@/lib/api';
+import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { formatDay, formatPrice } from '@/lib/time';
+import { ErrorBox, Sheet, Spinner } from '../ui';
+
+export function DaySummary({
+  base,
+  date,
+  currency,
+  refresh,
+  onClose,
+}: {
+  base: string;
+  date: string;
+  currency: string;
+  refresh: unknown;
+  onClose: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const [report, setReport] = useState<components['schemas']['DaySummary'] | null>(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError('');
+    api<components['schemas']['DaySummary']>(base + '/reports/day-summary', { query: { date } })
+      .then((data) => {
+        if (active) setReport(data);
+      })
+      .catch((err) => {
+        if (active) setError(errorText(t, err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [base, date, refresh, t, attempt]);
+  const money = (value: number) => formatPrice(value, currency, LOCALE_TAGS[locale]);
+  return (
+    <Sheet title={t.daySummary.title} onClose={onClose}>
+      <p>{formatDay(date, LOCALE_TAGS[locale])}</p>
+      {error ? (
+        <>
+          <ErrorBox>{error}</ErrorBox>
+          <button className="btn" onClick={() => setAttempt((n) => n + 1)}>
+            {t.common.retry}
+          </button>
+        </>
+      ) : !report ? (
+        <Spinner />
+      ) : (
+        <>
+          {!report.staff.length && <p>{t.daySummary.none}</p>}
+          {report.staff.map((person) => (
+            <section key={person.id}>
+              <h3>{person.name}</h3>
+              <dl className="kv">
+                {person.services.map((service) => (
+                  <Fragment key={service.id}>
+                    <dt>
+                      {service.name} × {service.quantity}
+                    </dt>
+                    <dd>{money(service.amountGrosze)}</dd>
+                  </Fragment>
+                ))}
+                <dt>
+                  {t.products.title} × {person.productsQuantity}
+                </dt>
+                <dd>{money(person.productsGrosze)}</dd>
+                <dt>{t.calendar.tillTips}</dt>
+                <dd>{money(person.tipsGrosze)}</dd>
+                <dt>{t.daySummary.receipts}</dt>
+                <dd>{money(person.totalGrosze)}</dd>
+              </dl>
+            </section>
+          ))}
+          <strong>
+            {report.scope === 'own' ? t.calendar.tillOwn : t.daySummary.receipts} ·{' '}
+            {money(report.totalGrosze)}
+          </strong>
+          <dl className="kv">
+            {report.payments.map((row) => (
+              <Fragment key={row.method}>
+                <dt>
+                  {row.method === 'unknown'
+                    ? t.reports.paymentsUnknown
+                    : row.method === 'bonus'
+                      ? t.loyalty.bonusTender
+                      : row.method === 'voucher'
+                        ? t.daySummary.voucher
+                        : t.appointment.paymentMethods[row.method]}
+                </dt>
+                <dd>{money(row.amountGrosze)}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </>
+      )}
+    </Sheet>
+  );
+}
