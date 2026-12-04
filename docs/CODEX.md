@@ -764,6 +764,8 @@
 
 - **Поток KK — пункт 0, SHIP-B: доставка товаров, кабинет (Codex: веб разрешён).** Ветка `codex/kk-ship-b-web`. Строго по тексту SHIP-B в пункте 0, на API из SHIP-A (#322, `apps/api/src/shop/shipping.service.ts`, `packages/api-client`): «Mój sklep → Ustawienia sklepu» (`apps/web/app/[locale]/app/shop/settings/page.tsx`) — карточка «Wysyłka»: переключатель «Wysyłaj produkty kurierem (płatność przy odbiorze)», цена, порог «Darmowa dostawa od N zł», заметка, тихая подсказка о 14 днях возврата; «Mój sklep → Zamówienia» (`apps/web/components/shop/ShopOrdersSection.tsx`, `…/shop/orders/`) — заказы с доставкой с пометкой «Wysyłka» и адресом, кнопки «Przyjmij», «Wyślij» (перевозчик InPost / DPD / Poczta Polska / inny + номер), «Dostarczone», «Anuluj» (с подтверждением); ошибки у строки, двойное нажатие не шлёт два запроса, права как у заказов магазина. Словари `apps/web/lib/i18n/*` (pl/en/uk/ru; sq/tr — те же ключи). Файлы: только `apps/web/**`; сервер, `packages/api-client` и мобильные приложения не менять (если API чего-то не отдаёт — «Запросы к API» в описании PR). Проверка: `pnpm --filter web test`, `pnpm typecheck`, prettier, новый e2e `apps/web/e2e/shop-shipping-settings.spec.ts`: салон включает доставку и порог → заказ (через API) → принять → отправить с номером → доставлено; отмена с подтверждением; 320 и 1280 px; CI зелёный.
 
+**Запуск 04.12 ~13:50 (Codex: загрузка): пакет 76 запущен** — KH, KI, KJ (тексты пункта 75) и KK, GPT-6.2 Astra «Среднее». Неотправленный текст KG в поле ввода Codex стёрт, KG не запускался (ждёт решения владельца по #316).
+
 ## В работе у Codex
 
 - **KF · В работе у Codex** — исправление красного `e2e` PR #295 (JE), ветка `codex/je-business-roles-check`, пункт 74.
