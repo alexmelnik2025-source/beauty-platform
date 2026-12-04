@@ -32,7 +32,7 @@ export async function otherPaymentsOfDay(
   const methods: PaymentMethod[] = [...OTHER_METHODS];
   const from = new Date(zonedToInstant(date, 0, location.timezone));
   const to = new Date(zonedToInstant(addDays(date, 1), 0, location.timezone));
-  const [visits, vouchers] = await Promise.all([
+  const [visits, vouchers, deliveries] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         locationId: location.id,
@@ -62,8 +62,13 @@ export async function otherPaymentsOfDay(
       _count: { _all: true },
       _sum: { amountGrosze: true },
     }),
+    prisma.shopOrder.aggregate({
+      where: { locationId: location.id, status: 'delivered', deliveredAt: { gte: from, lt: to } },
+      _sum: { totalGrosze: true },
+    }),
   ]);
   return OTHER_METHODS.map((method) => {
+    const cod = method === 'other' ? (deliveries._sum.totalGrosze ?? 0) : 0;
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
     const productsGrosze = tenders.reduce((sum, t) => sum + t.productTender, 0);
@@ -77,9 +82,10 @@ export async function otherPaymentsOfDay(
       productsGrosze,
       vouchers: sold?._count._all ?? 0,
       vouchersGrosze,
-      totalGrosze: visitsGrosze + vouchersGrosze,
+      ...(cod ? { cashOnDeliveryGrosze: cod } : {}),
+      totalGrosze: visitsGrosze + vouchersGrosze + cod,
     };
-  }).filter((row) => row.visits > 0 || row.vouchers > 0);
+  }).filter((row) => row.visits > 0 || row.vouchers > 0 || row.totalGrosze > 0);
 }
 
 const dayNotStarted = (): AppException =>

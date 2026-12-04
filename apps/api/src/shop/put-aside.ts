@@ -12,6 +12,32 @@ export const holdingWhere = (productId: string): Prisma.ProductReservationWhereI
   appointment: LIVE_VISIT,
 });
 
+/** Both kinds of hold are counted while their goods are waiting to be handed over. */
+export async function heldQuantities(tx: Prisma.TransactionClient, productIds: string[]) {
+  const result = new Map<string, number>();
+  if (!productIds.length) return result;
+  const [visits, orders] = await Promise.all([
+    tx.productReservation.groupBy({
+      by: ['productId'],
+      where: { productId: { in: productIds }, status: 'reserved', appointment: LIVE_VISIT },
+      _sum: { quantity: true },
+    }),
+    tx.shopOrderItem.groupBy({
+      by: ['productId'],
+      where: {
+        productId: { in: productIds },
+        order: { status: { in: ['new', 'accepted', 'shipped'] } },
+      },
+      _sum: { quantity: true },
+    }),
+  ]);
+  for (const row of [...visits, ...orders]) {
+    if (row.productId)
+      result.set(row.productId, (result.get(row.productId) ?? 0) + (row._sum.quantity ?? 0));
+  }
+  return result;
+}
+
 interface Visit {
   id: string;
   locationId: string;
@@ -38,11 +64,8 @@ export async function putAside(
     select: { stockQuantity: true, priceGrosze: true, name: true },
   });
   if (fresh.stockQuantity !== null) {
-    const held = await tx.productReservation.aggregate({
-      where: holdingWhere(productId),
-      _sum: { quantity: true },
-    });
-    const left = fresh.stockQuantity - (held._sum.quantity ?? 0);
+    const held = await heldQuantities(tx, [productId]);
+    const left = fresh.stockQuantity - (held.get(productId) ?? 0);
     if (left < quantity) return { left: Math.max(0, left) };
   }
   const reservation = await tx.productReservation.create({

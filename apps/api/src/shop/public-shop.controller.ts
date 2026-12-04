@@ -75,7 +75,7 @@ export class PublicShopController {
     summary:
       'The "Sklep" tab: every product some salon sells online, with all the salons offering it',
     description:
-      'Task Q3. A card is listed while at least one salon open for online booking sells it in the "Sklep" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. At the launch every offer is picked up and paid at the salon.',
+      'Task Q3. A card is listed while at least one salon open for online booking sells it in the "Sklep" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.',
   })
   @ApiQuery({ name: 'q', required: false, type: String, example: 'pomada' })
   @ApiQuery({ name: 'category', required: false, enum: SHOP_CATEGORIES })

@@ -91,6 +91,9 @@ export const salonReportSchema = responseSchema(
         productsGrosze: z.number().int(),
       })
       .optional(),
+    cashOnDeliveryGrosze: money(
+      'Courier collections for delivered orders, including shipping',
+    ).optional(),
     payments: z
       .array(
         z.strictObject({
@@ -724,6 +727,7 @@ export const tillCloseSchema = responseSchema(
           productsGrosze: money(
             'Task 615: the part of visitsGrosze that is products sold at those visits',
           ),
+          cashOnDeliveryGrosze: money('Collected by couriers, including shipping').optional(),
           vouchers: z.number().int().describe('Gift vouchers sold that day paid this way'),
           vouchersGrosze: money('What those vouchers brought (not cancelled)'),
           totalGrosze: money('Visits plus vouchers'),

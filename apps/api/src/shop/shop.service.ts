@@ -75,6 +75,9 @@ type OfferRow = Prisma.ProductGetPayload<{
         addressLine: true;
         currency: true;
         shopFulfillment: true;
+        shippingPriceGrosze: true;
+        freeShippingFromGrosze: true;
+        shippingNote: true;
       };
     };
   };
@@ -88,8 +91,10 @@ const toOffer = (
   priceGrosze: p.priceGrosze,
   currency: p.location.currency,
   available: available(p.stockQuantity, held.get(p.id)),
-  // The launch allows pickup only, whatever a row says (shipping is a model, not a service yet).
-  fulfillment: p.location.shopFulfillment.filter((f) => f === 'pickup_at_salon'),
+  fulfillment: p.location.shopFulfillment,
+  shippingPriceGrosze: p.location.shippingPriceGrosze,
+  freeShippingFromGrosze: p.location.freeShippingFromGrosze,
+  shippingNote: p.location.shippingNote,
   salon: {
     slug: p.location.slug,
     name: p.location.name,
@@ -115,8 +120,7 @@ const byOffer =
  * offers on its booking page ("Produkty salonu") and, when the salon also switched "Sprzedawaj też
  * online w Sklepie" on, in the "Sklep" tab with every other salon offering the same card.
  *
- * At the launch a client only puts a product aside and pays at the salon: no online payments, no
- * shipping (a model only). Stock numbers never leave the salon — clients see "available" or not.
+ * Offers expose availability after visit and courier reservations, plus salon fulfillment options.
  */
 @Injectable()
 export class ShopService {
@@ -346,7 +350,15 @@ export class ShopService {
   async salonProducts(slug: string): Promise<PublicSalonProductsResponse> {
     const location = await this.prisma.location.findUnique({
       where: { slug: slug.toLowerCase() },
-      select: { id: true, onlineBookingEnabled: true, currency: true, shopFulfillment: true },
+      select: {
+        id: true,
+        onlineBookingEnabled: true,
+        currency: true,
+        shopFulfillment: true,
+        shippingPriceGrosze: true,
+        freeShippingFromGrosze: true,
+        shippingNote: true,
+      },
     });
     if (!location || !location.onlineBookingEnabled) throw notFound('Salon');
     const products = await this.prisma.product.findMany({
@@ -359,7 +371,10 @@ export class ShopService {
       available(p.stockQuantity, held.get(p.id));
     return {
       currency: location.currency,
-      fulfillment: location.shopFulfillment.filter((f) => f === 'pickup_at_salon'),
+      fulfillment: location.shopFulfillment,
+      shippingPriceGrosze: location.shippingPriceGrosze,
+      freeShippingFromGrosze: location.freeShippingFromGrosze,
+      shippingNote: location.shippingNote,
       products: products
         .sort(
           (a, b) =>
@@ -458,6 +473,9 @@ export class ShopService {
               addressLine: true,
               currency: true,
               shopFulfillment: true,
+              shippingPriceGrosze: true,
+              freeShippingFromGrosze: true,
+              shippingNote: true,
             },
           },
         },

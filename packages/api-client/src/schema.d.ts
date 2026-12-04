@@ -2567,6 +2567,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/shop/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientShippingController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/locations/{slug}/shop/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientShippingController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/auth/code": {
         parameters: {
             query?: never;
@@ -3439,6 +3471,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/locations/{slug}/shop/orders/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PublicShippingController_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/locations/{slug}/shop/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PublicShippingController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/shop/orders/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicShippingController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalonShippingController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalonShippingController_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog": {
         parameters: {
             query?: never;
@@ -3537,7 +3649,7 @@ export interface paths {
         };
         /**
          * The "Sklep" tab: every product some salon sells online, with all the salons offering it
-         * @description Task Q3. A card is listed while at least one salon open for online booking sells it in the "Sklep" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. At the launch every offer is picked up and paid at the salon.
+         * @description Task Q3. A card is listed while at least one salon open for online booking sells it in the "Sklep" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.
          */
         get: operations["PublicShopController_list"];
         put?: never;
@@ -6506,8 +6618,11 @@ export interface components {
             /** @description Task 165c: the salon’s own words for that email; null = the platform’s text */
             rebookReminderText: string | null;
             onlineBookingEnabled: boolean;
-            /** @description Task Q3: how a client gets a product bought from the salon; at the launch always ["pickup_at_salon"] (not changeable yet) */
+            /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
+            shippingPriceGrosze?: number;
+            freeShippingFromGrosze?: number | null;
+            shippingNote?: string | null;
             /** @description Task Q3: a product put aside for a visit waits this many days after it, then the reservation expires */
             shopReservationDays: number;
             /** @description Task 80: ask how the client wants to spend the visit */
@@ -6568,8 +6683,11 @@ export interface components {
             /** @description Task 165c: the salon’s own words for that email; null = the platform’s text */
             rebookReminderText: string | null;
             onlineBookingEnabled: boolean;
-            /** @description Task Q3: how a client gets a product bought from the salon; at the launch always ["pickup_at_salon"] (not changeable yet) */
+            /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
+            shippingPriceGrosze?: number;
+            freeShippingFromGrosze?: number | null;
+            shippingNote?: string | null;
             /** @description Task Q3: a product put aside for a visit waits this many days after it, then the reservation expires */
             shopReservationDays: number;
             /** @description Task 80: ask how the client wants to spend the visit */
@@ -7536,7 +7654,10 @@ export interface components {
         PublicSalonProducts: {
             /** @description ISO 4217 code of the salon’s currency */
             currency: string;
-            /** @description How a client gets a product here; at the launch always ["pickup_at_salon"] */
+            shippingPriceGrosze?: number;
+            freeShippingFromGrosze?: number | null;
+            shippingNote?: string | null;
+            /** @description How a client gets a product here */
             fulfillment: ("pickup_at_salon" | "shipping")[];
             /** @description Available ones first, then by name */
             products: {
@@ -7581,7 +7702,10 @@ export interface components {
                     currency: string;
                     /** @description false = the salon counts its pieces and has none left right now */
                     available: boolean;
-                    /** @description How the client gets it; at the launch always ["pickup_at_salon"] */
+                    shippingPriceGrosze?: number;
+                    freeShippingFromGrosze?: number | null;
+                    shippingNote?: string | null;
+                    /** @description How the client gets it */
                     fulfillment: ("pickup_at_salon" | "shipping")[];
                     salon: {
                         slug: string;
@@ -7619,7 +7743,10 @@ export interface components {
                 currency: string;
                 /** @description false = the salon counts its pieces and has none left right now */
                 available: boolean;
-                /** @description How the client gets it; at the launch always ["pickup_at_salon"] */
+                shippingPriceGrosze?: number;
+                freeShippingFromGrosze?: number | null;
+                shippingNote?: string | null;
+                /** @description How the client gets it */
                 fulfillment: ("pickup_at_salon" | "shipping")[];
                 salon: {
                     slug: string;
@@ -7778,6 +7905,8 @@ export interface components {
                 serviceGrosze: number;
                 productsGrosze: number;
             };
+            /** @description Courier collections for delivered orders, including shipping, in hundredths of the salon currency */
+            cashOnDeliveryGrosze?: number;
             /** @description Task 227: paid visits by payment method ("Sposoby płatności"), most money first, unknown last */
             payments: {
                 /**
@@ -8404,6 +8533,73 @@ export interface components {
             /** @description The session making this request */
             current: boolean;
         }[];
+        ShippingCodeSent: {
+            expiresAt: string;
+        };
+        ShippingOrder: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            locationId: string;
+            /** @enum {string} */
+            status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+            createdAt: string;
+            name: string;
+            email: string | null;
+            phone: string | null;
+            street: string | null;
+            postalCode: string | null;
+            city: string | null;
+            /** @enum {string} */
+            country: "PL";
+            currency: string;
+            /** @enum {string} */
+            paymentMethod: "cod";
+            shippingGrosze: number;
+            totalGrosze: number;
+            carrier: string | null;
+            trackingNumber: string | null;
+            items: {
+                /** Format: uuid */
+                productId: string | null;
+                name: string;
+                unitPriceGrosze: number;
+                quantity: number;
+            }[];
+        };
+        ShippingOrders: {
+            orders: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                locationId: string;
+                /** @enum {string} */
+                status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                createdAt: string;
+                name: string;
+                email: string | null;
+                phone: string | null;
+                street: string | null;
+                postalCode: string | null;
+                city: string | null;
+                /** @enum {string} */
+                country: "PL";
+                currency: string;
+                /** @enum {string} */
+                paymentMethod: "cod";
+                shippingGrosze: number;
+                totalGrosze: number;
+                carrier: string | null;
+                trackingNumber: string | null;
+                items: {
+                    /** Format: uuid */
+                    productId: string | null;
+                    name: string;
+                    unitPriceGrosze: number;
+                    quantity: number;
+                }[];
+            }[];
+        };
         ShopFeedImportResult: {
             created: number;
             updated: number;
@@ -8726,6 +8922,8 @@ export interface components {
                 visitsGrosze: number;
                 /** @description Task 615: the part of visitsGrosze that is products sold at those visits, in hundredths of the salon currency */
                 productsGrosze: number;
+                /** @description Collected by couriers, including shipping, in hundredths of the salon currency */
+                cashOnDeliveryGrosze?: number;
                 /** @description Gift vouchers sold that day paid this way */
                 vouchers: number;
                 /** @description What those vouchers brought (not cancelled), in hundredths of the salon currency */
@@ -9662,6 +9860,10 @@ export interface operations {
                     rebookReminderText?: string | null;
                     /** @default false */
                     onlineBookingEnabled?: boolean;
+                    shopFulfillment?: ("pickup_at_salon" | "shipping")[];
+                    shippingPriceGrosze?: number;
+                    freeShippingFromGrosze?: number | null;
+                    shippingNote?: string | null;
                     /** @default 14 */
                     shopReservationDays?: number;
                     /** @default true */
@@ -9746,6 +9948,10 @@ export interface operations {
                     rebookReminderDays?: number;
                     rebookReminderText?: string | null;
                     onlineBookingEnabled?: boolean;
+                    shopFulfillment?: ("pickup_at_salon" | "shipping")[];
+                    shippingPriceGrosze?: number;
+                    freeShippingFromGrosze?: number | null;
+                    shippingNote?: string | null;
                     shopReservationDays?: number;
                     askMood?: boolean;
                     askDrink?: boolean;
@@ -13953,6 +14159,68 @@ export interface operations {
             };
         };
     };
+    ClientShippingController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShippingOrders"];
+                };
+            };
+        };
+    };
+    ClientShippingController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    phone: string;
+                    /**
+                     * @default pl
+                     * @enum {string}
+                     */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    street: string;
+                    postalCode: string;
+                    city: string;
+                    /** @constant */
+                    country: "PL";
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShippingOrder"];
+                };
+            };
+        };
+    };
     ClientController_requestCode: {
         parameters: {
             query?: never;
@@ -15273,6 +15541,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitReview"];
+                };
+            };
+        };
+    };
+    PublicShippingController_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    /**
+                     * @default pl
+                     * @enum {string}
+                     */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                };
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShippingCodeSent"];
+                };
+            };
+        };
+    };
+    PublicShippingController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    phone: string;
+                    /**
+                     * @default pl
+                     * @enum {string}
+                     */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    street: string;
+                    postalCode: string;
+                    city: string;
+                    /** @constant */
+                    country: "PL";
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                    }[];
+                    email: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShippingOrder"];
+                };
+            };
+        };
+    };
+    PublicShippingController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShippingOrder"];
+                };
+            };
+        };
+    };
+    SalonShippingController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShippingOrders"];
+                };
+            };
+        };
+    };
+    SalonShippingController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    status: "accepted";
+                } | {
+                    /** @constant */
+                    status: "shipped";
+                    /** @enum {string} */
+                    carrier: "inpost" | "dpd" | "poczta_polska" | "other";
+                    trackingNumber: string;
+                } | {
+                    /** @constant */
+                    status: "delivered";
+                } | {
+                    /** @constant */
+                    status: "cancelled";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShippingOrder"];
                 };
             };
         };

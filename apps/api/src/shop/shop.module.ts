@@ -1,3 +1,6 @@
+import { PublicShippingController, SalonShippingController } from './shipping.controller';
+import { ShippingService } from './shipping.service';
+import { ShippingMail } from './shipping-mail';
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking/booking.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
@@ -19,6 +22,8 @@ import { ShopService } from './shop.service';
 @Module({
   imports: [OrganizationsModule, BookingModule],
   controllers: [
+    PublicShippingController,
+    SalonShippingController,
     ShopCatalogController,
     PublicShopController,
     ShopIntegrationsController,
@@ -27,6 +32,8 @@ import { ShopService } from './shop.service';
     ShopOrdersController,
   ],
   providers: [
+    ShippingService,
+    ShippingMail,
     ShopService,
     ShopIntegrationsService,
     BaseApi,
@@ -36,6 +43,6 @@ import { ShopService } from './shop.service';
     ShopFeedService,
     ReservationsService,
   ],
-  exports: [ShopService, ReservationsService],
+  exports: [ShippingService, ShopService, ReservationsService],
 })
 export class ShopModule {}

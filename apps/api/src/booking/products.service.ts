@@ -4,7 +4,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { Prisma, Product, StockMovementKind } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { LIVE_VISIT } from '../shop/put-aside';
+import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
 import { stockCsv, toOrder } from './stock-csv';
@@ -165,25 +165,18 @@ export class ProductsService {
     });
     const [sold, held] = await Promise.all([
       this.sold30Days(locationId),
-      this.prisma.productReservation.groupBy({
-        by: ['productId'],
-        where: {
-          locationId,
-          productId: { not: null },
-          status: 'reserved',
-          appointment: LIVE_VISIT,
-        },
-        _sum: { quantity: true },
-      }),
+      heldQuantities(
+        this.prisma,
+        products.map((p) => p.id),
+      ),
     ]);
     return {
       products: products.map((p) => toProduct(p, seesPurchasePrice(m))),
       sold30Days: [...sold]
         .map(([productId, quantity]) => ({ productId, quantity }))
         .sort((a, b) => a.productId.localeCompare(b.productId)),
-      reserved: held
-        .filter((h) => h.productId !== null && (h._sum.quantity ?? 0) > 0)
-        .map((h) => ({ productId: h.productId as string, quantity: h._sum.quantity ?? 0 }))
+      reserved: [...held]
+        .map(([productId, quantity]) => ({ productId, quantity }))
         .sort((a, b) => a.productId.localeCompare(b.productId)),
     };
   }
@@ -196,7 +189,13 @@ export class ProductsService {
       where: {
         locationId,
         productId: { not: null },
-        appointment: { startAt: { gte: new Date(now.getTime() - 30 * DAY_MS), lte: now } },
+        OR: [
+          { appointment: { startAt: { gte: new Date(now.getTime() - 30 * DAY_MS), lte: now } } },
+          {
+            appointmentId: null,
+            createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS), lte: now },
+          },
+        ],
       },
       _sum: { quantity: true },
     });
@@ -645,6 +644,13 @@ export class ProductsService {
         SELECT stock_quantity FROM product WHERE id = ${product.id}::uuid FOR UPDATE`;
       const stockTaken = counted !== undefined && counted.stock_quantity !== null;
       if (stockTaken) {
+        const held = await heldQuantities(tx, [product.id]);
+        if (counted.stock_quantity! - (held.get(product.id) ?? 0) < input.quantity)
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'OUT_OF_STOCK',
+            'Not enough available pieces',
+          );
         // Only if there are enough pieces at this moment.
         const taken = await tx.product.updateMany({
           where: { id: product.id, stockQuantity: { gte: input.quantity } },

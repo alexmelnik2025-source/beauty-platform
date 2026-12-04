@@ -334,7 +334,7 @@ export class CustomersExportService {
     );
     const productsBy = byCurrency(
       sold.map((row) => ({
-        customerId: row.appointment.customerId,
+        customerId: row.appointment?.customerId ?? null,
         locationId: row.locationId,
         grosze: row.quantity * row.unitPriceGrosze,
       })),

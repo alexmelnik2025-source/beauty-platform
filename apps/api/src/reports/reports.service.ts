@@ -493,6 +493,21 @@ export class ReportsService {
         : [],
       days: [...days.values()],
       // Task 227: how the paid visits were paid, most money first; "unknown" (not said) last.
+      ...(!staffIds
+        ? {
+            cashOnDeliveryGrosze:
+              (
+                await this.prisma.shopOrder.aggregate({
+                  where: {
+                    locationId,
+                    status: 'delivered',
+                    deliveredAt: { gte: rangeStart, lt: rangeEnd },
+                  },
+                  _sum: { totalGrosze: true },
+                })
+              )._sum.totalGrosze ?? 0,
+          }
+        : {}),
       ...(bonusPayment.paid ? { bonusPayment } : {}),
       payments: [...payments.values()].sort(
         (x, y) =>
@@ -1277,12 +1292,20 @@ export class ReportsService {
     const sales = await this.prisma.productSale.findMany({
       where: {
         locationId,
-        appointment: {
-          startAt: { gte: rangeStart, lt: rangeEnd },
-          ...(staffIds ? { staffId: { in: staffIds } } : {}),
-        },
+        OR: [
+          {
+            appointment: {
+              startAt: { gte: rangeStart, lt: rangeEnd },
+              ...(staffIds ? { staffId: { in: staffIds } } : {}),
+            },
+          },
+          ...(staffIds
+            ? []
+            : [{ appointmentId: null, createdAt: { gte: rangeStart, lt: rangeEnd } }]),
+        ],
       },
       select: {
+        createdAt: true,
         name: true,
         quantity: true,
         unitPriceGrosze: true,
@@ -1293,11 +1316,14 @@ export class ReportsService {
     });
     const csv = productsCsv(
       sales.map((s) => {
-        const local = instantToLocal(s.appointment.startAt.getTime(), location.timezone);
+        const local = instantToLocal(
+          (s.appointment?.startAt ?? s.createdAt).getTime(),
+          location.timezone,
+        );
         return {
           date: local.date,
           time: local.time,
-          staff: s.appointment.staff.displayName,
+          staff: s.appointment?.staff.displayName ?? '',
           product: s.name,
           quantity: s.quantity,
           unitPriceGrosze: s.unitPriceGrosze,
@@ -1509,12 +1535,20 @@ export class ReportsService {
     const sales = await this.prisma.productSale.findMany({
       where: {
         locationId,
-        appointment: {
-          startAt: { gte: rangeStart, lt: rangeEnd },
-          ...(staffIds ? { staffId: { in: staffIds } } : {}),
-        },
+        OR: [
+          {
+            appointment: {
+              startAt: { gte: rangeStart, lt: rangeEnd },
+              ...(staffIds ? { staffId: { in: staffIds } } : {}),
+            },
+          },
+          ...(staffIds
+            ? []
+            : [{ appointmentId: null, createdAt: { gte: rangeStart, lt: rangeEnd } }]),
+        ],
       },
       select: {
+        createdAt: true,
         name: true,
         quantity: true,
         unitPriceGrosze: true,
@@ -1578,6 +1612,7 @@ export class ReportsService {
           group.marginGrosze = (group.marginGrosze ?? 0) + sum - s.quantity * s.unitCostGrosze;
         }
       }
+      if (!s.appointment) continue;
       const who = s.appointment.staff;
       const row =
         staff.get(who.id) ??
@@ -1871,20 +1906,30 @@ export class ReportsService {
         locationId,
         active: true,
         stockQuantity: { gt: 0 },
-        sales: { none: { appointment: { startAt: { gte: rangeStart, lt: rangeEnd } } } },
+        sales: {
+          none: {
+            OR: [
+              { appointment: { startAt: { gte: rangeStart, lt: rangeEnd } } },
+              { appointmentId: null, createdAt: { gte: rangeStart, lt: rangeEnd } },
+            ],
+          },
+        },
       },
       select: { id: true, name: true, priceGrosze: true, stockQuantity: true },
     });
     const earlier = await this.prisma.productSale.findMany({
       where: {
         productId: { in: products.map((p) => p.id) },
-        appointment: { startAt: { lt: rangeStart } },
+        OR: [
+          { appointment: { startAt: { lt: rangeStart } } },
+          { appointmentId: null, createdAt: { lt: rangeStart } },
+        ],
       },
-      select: { productId: true, appointment: { select: { startAt: true } } },
+      select: { productId: true, createdAt: true, appointment: { select: { startAt: true } } },
     });
     const last = new Map<string, number>();
     for (const s of earlier) {
-      const at = s.appointment.startAt.getTime();
+      const at = (s.appointment?.startAt ?? s.createdAt).getTime();
       if (s.productId && at > (last.get(s.productId) ?? -Infinity)) last.set(s.productId, at);
     }
     const items = products.map((p) => {

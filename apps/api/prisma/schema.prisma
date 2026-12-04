@@ -471,6 +471,11 @@ model LocationDrink {
 
 /// A salon / branch. Booking settings live here.
 model Location {
+  shopOrders                  ShopOrder[]
+  orderCodes                  ShopOrderCode[]
+  shippingPriceGrosze         Int               @default(0) @map("shipping_price_grosze")
+  freeShippingFromGrosze      Int?              @map("free_shipping_from_grosze")
+  shippingNote                String?           @map("shipping_note")
   drinkMenu                   LocationDrink[]
   id                          String            @id @default(uuid(7)) @db.Uuid
   organizationId              String            @map("organization_id") @db.Uuid
@@ -504,8 +509,7 @@ model Location {
   /// Task 165c: the salon's own words for that email; null = the platform's text.
   rebookReminderText          String?           @map("rebook_reminder_text")
   onlineBookingEnabled        Boolean           @default(false) @map("online_booking_enabled")
-  /// Task Q3: how a client may get a product bought from this salon. At the launch only
-  /// pickup_at_salon is allowed (no online payments, no shipping); shipping is a model only.
+  /// Pickup is always available; the salon can also offer cash-on-delivery shipping.
   shopFulfillment             ShopFulfillment[] @default([pickup_at_salon]) @map("shop_fulfillment")
   /// Task Q3: a product put aside for a visit waits this many days after the visit; then the
   /// reservation expires and the pieces are free again.
@@ -1121,8 +1125,9 @@ model Person {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
 
-  sessions  ClientSession[]
-  favorites ClientFavorite[]
+  shopOrders ShopOrder[]
+  sessions   ClientSession[]
+  favorites  ClientFavorite[]
 
   @@map("person")
 }
@@ -1658,6 +1663,7 @@ model Product {
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  shopOrderItems ShopOrderItem[]
   location       Location             @relation(fields: [locationId], references: [id], onDelete: Cascade)
   catalogProduct CatalogProduct?      @relation(fields: [catalogProductId], references: [id], onDelete: SetNull)
   visitUses      VisitUsedProduct[]
@@ -1698,7 +1704,7 @@ enum ShopCategory {
 enum ShopFulfillment {
   /// "Odbiór na miejscu": the client takes it at the salon (at a visit) and pays there.
   pickup_at_salon
-  /// Parcel delivery (InPost, DPD…) — a model only; no salon may switch it on at the launch.
+  /// Courier delivery arranged by the salon, paid on receipt.
   shipping
 
   @@map("shop_fulfillment")
@@ -1772,7 +1778,7 @@ model StockMovement {
 model ProductSale {
   id              String   @id @default(uuid(7)) @db.Uuid
   locationId      String   @map("location_id") @db.Uuid
-  appointmentId   String   @map("appointment_id") @db.Uuid
+  appointmentId   String?  @map("appointment_id") @db.Uuid
   /// null when the product was removed from the list later.
   productId       String?  @map("product_id") @db.Uuid
   name            String
@@ -1786,8 +1792,9 @@ model ProductSale {
   createdByUserId String?  @map("created_by_user_id") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  orderItem   ShopOrderItem?
   location    Location            @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  appointment Appointment         @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  appointment Appointment?        @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   product     Product?            @relation(fields: [productId], references: [id], onDelete: SetNull)
   reservation ProductReservation?
 
@@ -2044,4 +2051,87 @@ model VisitUsedProduct {
   @@id([appointmentId, productId])
   @@index([productId])
   @@map("visit_used_product")
+}
+
+enum ShopOrderStatus {
+  new
+  accepted
+  shipped
+  delivered
+  cancelled
+
+  @@map("shop_order_status")
+}
+
+model ShopOrderCode {
+  locationId String   @map("location_id") @db.Uuid
+  email      String
+  digest     String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, email])
+  @@map("shop_order_code")
+}
+
+model ShopOrder {
+  messages       ShopOrderMail[]
+  id             String          @id @default(uuid(7)) @db.Uuid
+  locationId     String          @map("location_id") @db.Uuid
+  personId       String?         @map("person_id") @db.Uuid
+  tokenHash      String          @unique @map("token_hash")
+  status         ShopOrderStatus @default(new)
+  name           String
+  email          String
+  phone          String
+  street         String
+  postalCode     String          @map("postal_code")
+  city           String
+  country        String          @default("PL")
+  locale         Locale
+  currency       String
+  shippingGrosze Int             @map("shipping_grosze")
+  totalGrosze    Int             @map("total_grosze")
+  carrier        String?
+  trackingNumber String?         @map("tracking_number")
+  deliveredAt    DateTime?       @map("delivered_at") @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  location       Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  person         Person?         @relation(fields: [personId], references: [id], onDelete: SetNull)
+  items          ShopOrderItem[]
+
+  @@index([locationId, createdAt])
+  @@index([personId, createdAt])
+  @@map("shop_order")
+}
+
+model ShopOrderItem {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  orderId         String       @map("order_id") @db.Uuid
+  productId       String?      @map("product_id") @db.Uuid
+  name            String
+  unitPriceGrosze Int          @map("unit_price_grosze")
+  quantity        Int
+  saleId          String?      @unique @map("sale_id") @db.Uuid
+  order           ShopOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product         Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  sale            ProductSale? @relation(fields: [saleId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, productId])
+  @@index([productId])
+  @@map("shop_order_item")
+}
+
+model ShopOrderMail {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  orderId       String    @map("order_id") @db.Uuid
+  order         ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  recipient     String
+  subject       String
+  text          String
+  locale        Locale
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+
+  @@index([nextAttemptAt])
+  @@map("shop_order_mail")
 }
