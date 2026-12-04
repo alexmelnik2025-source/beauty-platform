@@ -786,7 +786,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
   expect(tiered.tierDiscount?.name).toBe('Silver');
   await page.keyboard.press('Escape');
 
-  // ── The owner's business app: the client card shows stamps and the tier (18b) ──
+  // ── The owner's business app: the client card shows the bonus balance and tier (18b) ──
   const businessApp = await serveApp('mobile-business');
   const businessContext = await browser.newContext({
     viewport: PHONE,
@@ -811,7 +811,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await expect(
       app.getByRole('heading', { name: 'Program lojalnościowy', exact: true }),
     ).toBeVisible();
-    await expect(app.getByText(/^Pieczątki: \d+(?:\.\d+)?$/)).toBeVisible();
+    await expect(app.getByText(/^17,17\s*zł$/)).toBeVisible();
     await expect(app.getByText('Poziom: Silver · −5%')).toBeVisible();
     await shot(app, '78-business-app-client-bonuses');
   } finally {
