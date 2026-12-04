@@ -83,13 +83,11 @@ test('C7: the owner changes the drink menu and sees the booked drink photo in th
       ctx.fillText('🍋', 96, 126);
       return canvas.toDataURL('image/jpeg').split(',')[1]!;
     });
-    await row
-      .getByLabel('Dodaj zdjęcie')
-      .setInputFiles({
-        name: 'lemoniada.jpg',
-        mimeType: 'image/jpeg',
-        buffer: Buffer.from(jpeg, 'base64'),
-      });
+    await row.getByLabel('Dodaj zdjęcie').setInputFiles({
+      name: 'lemoniada.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.from(jpeg, 'base64'),
+    });
     await loadedPhoto(row.locator('img'));
     await shot(owner, '03-custom-photo');
     await menu
