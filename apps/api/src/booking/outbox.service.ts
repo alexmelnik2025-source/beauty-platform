@@ -3,6 +3,8 @@ import { generateToken, hashToken } from '../common/crypto';
 import type { FailedEmail, OutboxStats } from '../common/system.responses';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Locale, Prisma } from '../generated/prisma/client';
+import { renderVisitChange, sameVisit, visitState, type VisitState } from '../mail/visit-change';
+import { addUsedProducts } from '../mail/used-products';
 import { MailService, maskEmails, type MailMessage } from '../mail/mail.service';
 import {
   renderWaitlistFreeEmail,
@@ -36,6 +38,7 @@ export interface AppointmentNotification {
   /** The appointment version the message is about; stale messages are skipped. */
   version: number;
   reason?: string | null;
+  change?: { before: VisitState; after: VisitState };
   /**
    * Task 623: reminders only — the visit start (ms) the reminder is for. The reminder stays
    * valid while the visit is at that time, whatever else changed (a discount, a note).
@@ -123,6 +126,39 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  async enqueueSalonChange(
+    tx: Prisma.TransactionClient,
+    previous: Parameters<typeof visitState>[0] & {
+      id: string;
+      customerId: string | null;
+    },
+    version: number,
+  ): Promise<void> {
+    if (!previous.customerId || previous.startAt.getTime() <= Date.now()) return;
+    const current = await tx.appointment.findUniqueOrThrow({
+      where: { id: previous.id },
+      include: { staff: true, service: true },
+    });
+    const before = visitState(previous);
+    const after = visitState(current);
+    if (sameVisit(before, after)) return;
+    const payload = JSON.stringify({
+      appointmentId: previous.id,
+      version,
+      change: { before, after },
+    });
+    // The visit write serializes salon edits. Keep the first state until the worker
+    // claims the email. A later edit then gets a fresh row and provider delivery key.
+    await tx.$executeRaw`
+      INSERT INTO notification_outbox AS q (id, type, payload, next_attempt_at, dedupe_key)
+      VALUES (gen_random_uuid(), 'client_changed', ${payload}::jsonb, now() + interval '2 seconds', ${'client_changed:' + previous.id})
+      ON CONFLICT (dedupe_key) DO UPDATE SET
+        payload = CASE WHEN q.payload #> '{change,after}' = EXCLUDED.payload #> '{change,before}'
+          THEN jsonb_set(EXCLUDED.payload, '{change,before}', q.payload #> '{change,before}')
+          ELSE EXCLUDED.payload END,
+        next_attempt_at = EXCLUDED.next_attempt_at`;
+  }
+
   async enqueueReminder(tx: Prisma.TransactionClient, appointment: { id: string }): Promise<void> {
     // Serialize a concurrent change of reminder settings with this booking or move.
     await tx.$executeRaw`SELECT l.id FROM location l JOIN appointment a ON a.location_id = l.id
@@ -190,7 +226,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       // One email per claim: the lock covers exactly the email being sent.
       const rows = await this.prisma.$queryRaw<ClaimedRow[]>`
         UPDATE notification_outbox
-        SET locked_until = now() + make_interval(secs => ${LOCK_SECONDS}::int), attempts = attempts + 1
+        SET locked_until = now() + make_interval(secs => ${LOCK_SECONDS}::int), attempts = attempts + 1,
+            dedupe_key = CASE WHEN type = 'client_changed' THEN id::text ELSE dedupe_key END
         WHERE id = (
           SELECT id FROM notification_outbox
           WHERE status = 'pending' AND next_attempt_at <= now()
@@ -487,11 +524,19 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       return this.renderWaitlist(row);
     }
     if (row.type === REVIEW_REQUEST) {
-      return reviewRequestMail(
+      const review = await reviewRequestMail(
         this.prisma,
         this.config,
         row.payload as unknown as ReviewRequestNotification,
       );
+      if (review?.[0])
+        await addUsedProducts(
+          this.prisma,
+          this.config.APP_WEB_URL,
+          row.payload.appointmentId,
+          review[0],
+        );
+      return review;
     }
     if (row.type === REBOOK_REMINDER) {
       return rebookMail(
@@ -520,6 +565,17 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!appointment) return null;
+
+    const change = row.payload.change;
+    if (
+      row.type === 'client_changed' &&
+      (!change ||
+        appointment.status !== 'confirmed' ||
+        appointment.startAt.getTime() <= Date.now() ||
+        !sameVisit(change.after, visitState(appointment)) ||
+        sameVisit(change.before, change.after))
+    )
+      return null;
 
     if (kind === 'client_reminder') {
       const stillValid =
@@ -593,11 +649,17 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         // Task 20: the same link as a calendar file (the web server passes /v1 to the API).
         calendarLink = `${this.config.APP_WEB_URL}/v1/public/appointments/${token}/calendar.ics`;
       }
-      const { subject, text, actions } = renderAppointmentEmail(
-        kind,
-        locale,
-        details(locale, manageLink, calendarLink),
-      );
+      const { subject, text, actions } =
+        change && manageLink
+          ? renderVisitChange(
+              locale,
+              change.before,
+              change.after,
+              appointment.location.timezone,
+              manageLink,
+              details(locale, manageLink, calendarLink),
+            )
+          : renderAppointmentEmail(kind, locale, details(locale, manageLink, calendarLink));
       // From the salon's name; a reply reaches the salon, not the platform (launch task L2).
       return [
         {

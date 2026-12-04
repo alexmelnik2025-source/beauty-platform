@@ -1,0 +1,76 @@
+import type { Locale } from '../generated/prisma/client';
+import { LOCALE_TAGS, visitLinks, type AppointmentDetails } from '../booking/booking-templates';
+
+export interface VisitState {
+  start: string;
+  end: string;
+  staff: string;
+  service: string;
+  staffId: string;
+  serviceId: string;
+}
+
+export function visitState(visit: {
+  startAt: Date;
+  endAt: Date;
+  staff: { id: string; displayName: string };
+  service: { id: string; name: string };
+}): VisitState {
+  return {
+    start: visit.startAt.toISOString(),
+    end: visit.endAt.toISOString(),
+    staff: visit.staff.displayName,
+    service: visit.service.name,
+    staffId: visit.staff.id,
+    serviceId: visit.service.id,
+  };
+}
+
+export function sameVisit(a: VisitState, b: VisitState) {
+  return (
+    a.start === b.start && a.end === b.end && a.staffId === b.staffId && a.serviceId === b.serviceId
+  );
+}
+
+const words = {
+  pl: ['Twoja wizyta się zmieniła', 'Pasuje', 'Nie pasuje mi'],
+  en: ['Your appointment has changed', 'Works for me', 'Doesn’t work for me'],
+  uk: ['Ваш візит змінено', 'Мені підходить', 'Мені не підходить'],
+  ru: ['Ваша запись изменилась', 'Мне подходит', 'Мне не подходит'],
+  tr: ['Randevunuz değişti', 'Bana uygun', 'Bana uygun değil'],
+  sq: ['Takimi juaj ka ndryshuar', 'Më përshtatet', 'Nuk më përshtatet'],
+} as const satisfies Record<Locale, readonly [string, string, string]>;
+
+export function renderVisitChange(
+  locale: Locale,
+  before: VisitState,
+  after: VisitState,
+  timezone: string,
+  manageLink: string,
+  details: Pick<AppointmentDetails, 'salonName' | 'address' | 'calendarLink'>,
+) {
+  const [subject, yes, no] = words[locale];
+  const range = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: timezone,
+    dateStyle: 'long',
+    timeStyle: 'short',
+  });
+  const describe = (state: VisitState) => {
+    return `${range.formatRange(new Date(state.start), new Date(state.end))}, ${state.staff}, ${state.service}`;
+  };
+  const actions = [
+    { label: yes, url: `${manageLink}?action=confirm&start=${encodeURIComponent(after.start)}` },
+    { label: no, url: manageLink },
+  ];
+  return {
+    subject: `${subject} — ${details.salonName}`,
+    actions,
+    text:
+      [
+        `${describe(before)}\n→ ${describe(after)}`,
+        ...actions.map((a) => `${a.label}:\n${a.url}`),
+      ].join('\n\n') +
+      '\n' +
+      visitLinks(locale, details, true).join('\n'),
+  };
+}

@@ -185,7 +185,7 @@ for (const width of [1280, 390]) {
         await page.request.get(base + '/appointments/' + visit.id, { headers }),
       );
       expect(persisted.durationMinutes).toBe(60);
-      await waitForEmail(clientEmail, /Termin wizyty zmieniony/);
+      await waitForEmail(clientEmail, /Twoja wizyta się zmieniła/);
       await savedBlock.click();
       await dialog.getByRole('button', { name: 'Usuń blokadę' }).click();
       await expect(dialog.getByRole('alert')).toHaveText('Tej operacji nie można cofnąć.');
