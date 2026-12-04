@@ -2335,6 +2335,26 @@ label.btn:focus-within {
   background: var(--line);
 }
 
+.photo-grid:has(.salon-photo-frame) li {
+  aspect-ratio: auto;
+  background: var(--paper);
+}
+.salon-photo-frame {
+  position: relative;
+  aspect-ratio: 4/3;
+}
+.salon-photo-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  flex-wrap: wrap;
+}
+.salon-photo-actions button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 .photo-grid img {
   display: block;
   width: 100%;
@@ -4250,4 +4270,21 @@ ul.wish-photos {
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--ink);
+}
+
+@media (max-width: 380px) {
+  .client-nav,
+  .client-nav-links {
+    flex-wrap: wrap;
+  }
+  .install-banner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .install-banner-row {
+    flex-wrap: wrap;
+  }
+  .install-banner-text {
+    flex-basis: 50%;
+    overflow-wrap: anywhere;
+  }
 }

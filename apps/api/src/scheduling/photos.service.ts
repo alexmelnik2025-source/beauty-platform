@@ -1,7 +1,8 @@
 import sharp from 'sharp';
+import { workFields, workPhoto } from './profile-photos.schemas';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
-import { AppException, notFound } from '../common/app-exception';
+import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import type { PhotoResponse } from '../common/system.responses';
@@ -17,6 +18,14 @@ export const MAX_SALON_PHOTOS = 10;
 export type { PhotoResponse } from '../common/system.responses';
 
 export const photoUrl = (id: string): string => `/v1/public/photos/${id}`;
+
+export const salonGallery = {
+  staffId: null,
+  catalogProductId: null,
+  drinkId: null,
+  serviceId: null,
+  artistId: null,
+} as const;
 
 const photoFields = { id: true, contentType: true, sizeBytes: true, createdAt: true } as const;
 
@@ -90,6 +99,20 @@ export async function readImageBody(
   return { bytes, type };
 }
 
+async function resizePhoto(req: Request, side: number, square = false) {
+  const { bytes } = await readImageBody(req);
+  try {
+    const image = sharp(bytes, { limitInputPixels: 40_000_000 }).autoOrient();
+    const data = await image
+      .resize(side, side, { fit: square ? 'cover' : 'inside', withoutEnlargement: !square })
+      .webp({ quality: 82 })
+      .toBuffer();
+    return { data: new Uint8Array(data), sizeBytes: data.length, contentType: 'image/webp' };
+  } catch {
+    throw unsupported();
+  }
+}
+
 /**
  * Salon gallery and staff portraits. Reads: any member with access; writes: owner or manager.
  * Task Q3: a product card's picture (`catalogProductId`) is stored here too but never counts as
@@ -102,6 +125,132 @@ export class PhotosService {
     private readonly access: LocationAccessService,
     private readonly audit: AuditService,
   ) {}
+
+  async profile(m: MembershipContext, locationId: string) {
+    const loc = await this.access.readable(m, locationId);
+    const [salon, services, staff] = await Promise.all([
+      this.prisma.photo.count({ where: { locationId, ...salonGallery } }),
+      this.prisma.service.findMany({
+        where: { locationId, active: true },
+        select: { priceGrosze: true, image: { select: { id: true } } },
+      }),
+      this.prisma.staffMember.findMany({
+        where: { locationId, active: true },
+        select: {
+          photo: { select: { id: true } },
+          _count: { select: { workingHours: true, portfolio: true } },
+        },
+      }),
+    ]);
+    return {
+      cover: salon > 0,
+      salon: salon >= 3,
+      description: !!loc.description?.trim(),
+      address:
+        !!loc.addressLine.trim() &&
+        !!loc.city.trim() &&
+        loc.latitude !== null &&
+        loc.longitude !== null,
+      hours: staff.some((s) => s._count.workingHours > 0),
+      services: services.some((s) => s.priceGrosze > 0),
+      portraits: staff.length > 0 && staff.every((s) => !!s.photo),
+      images: services.length > 0 && services.every((s) => !!s.image),
+      portfolio: staff.some((s) => s._count.portfolio > 0),
+    };
+  }
+
+  async order(m: MembershipContext, locationId: string, ids: string[]) {
+    await this.access.writable(m, locationId, 'manageSettings');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM location WHERE id=${locationId}::uuid FOR UPDATE`;
+      const rows = await tx.photo.findMany({
+        where: { locationId, ...salonGallery },
+        select: { id: true },
+      });
+      const unique = new Set(ids);
+      if (
+        ids.length !== rows.length ||
+        unique.size !== rows.length ||
+        rows.some((p) => !unique.has(p.id))
+      )
+        throw new AppException(409, 'VERSION_CONFLICT', 'Gallery changed');
+      for (const [position, id] of ids.entries())
+        await tx.photo.update({ where: { id }, data: { position } });
+    });
+  }
+
+  async serviceImage(m: MembershipContext, locationId: string, serviceId: string, req?: Request) {
+    await this.access.writable(m, locationId, 'manageServices');
+    const data = req ? await resizePhoto(req, 640, true) : null;
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM service WHERE id=${serviceId}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
+      if (!locked.length) throw notFound('Service');
+      await tx.photo.deleteMany({ where: { locationId, serviceId } });
+      if (data) await tx.photo.create({ data: { locationId, serviceId, ...data } });
+    });
+  }
+
+  async portfolio(m: MembershipContext, locationId: string, artistId: string) {
+    await this.access.readable(m, locationId);
+    await this.findStaff(locationId, artistId);
+    const rows = await this.prisma.photo.findMany({
+      where: { locationId, artistId },
+      select: workFields,
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map(workPhoto);
+  }
+
+  async editPortfolio(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    artistId: string,
+    change: { remove: string } | { req: Request; caption: string; serviceId: string },
+  ) {
+    await this.access.readable(m, locationId);
+    const staff = await this.prisma.staffMember.findFirst({
+      where: { locationId, id: artistId },
+      select: { userId: true },
+    });
+    if (!staff) throw notFound('Staff');
+    if (m.role === 'staff' && staff.userId !== userId) throw forbidden();
+    const data = 'req' in change ? await resizePhoto(change.req, 1600) : null;
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<
+        { user_id: string | null }[]
+      >`SELECT user_id FROM staff_member WHERE id=${artistId}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
+      if (!locked[0]) throw notFound('Staff');
+      if (m.role === 'staff' && locked[0].user_id !== userId) throw forbidden();
+      if ('remove' in change) {
+        if (
+          !(await tx.photo.deleteMany({ where: { locationId, artistId, id: change.remove } })).count
+        )
+          throw notFound('Photo');
+        return;
+      }
+      if (
+        !(await tx.service.findFirst({
+          where: { id: change.serviceId, locationId, staff: { some: { staffId: artistId } } },
+          select: { id: true },
+        }))
+      )
+        throw notFound('Service');
+      if ((await tx.photo.count({ where: { locationId, artistId } })) >= 20)
+        throw new AppException(409, 'PORTFOLIO_FULL', 'Up to 20 work examples per specialist');
+      await tx.photo.create({
+        data: {
+          locationId,
+          artistId,
+          caption: change.caption,
+          exampleServiceId: change.serviceId,
+          ...data!,
+        },
+      });
+    });
+  }
 
   async drinkPhoto(m: MembershipContext, locationId: string, drinkId: string, req?: Request) {
     await this.access.writable(m, locationId, 'manageSettings');
@@ -146,9 +295,9 @@ export class PhotosService {
   async listSalonPhotos(m: MembershipContext, locationId: string): Promise<PhotoResponse[]> {
     await this.access.readable(m, locationId);
     const photos = await this.prisma.photo.findMany({
-      where: { locationId, staffId: null, catalogProductId: null, drinkId: null },
+      where: { locationId, ...salonGallery },
       select: photoFields,
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
     return photos.map(toPhoto);
   }
@@ -161,22 +310,20 @@ export class PhotosService {
   ): Promise<PhotoResponse> {
     await this.access.writable(m, locationId, 'manageSettings');
     const count = await this.prisma.photo.count({
-      where: { locationId, staffId: null, catalogProductId: null, drinkId: null },
+      where: { locationId, ...salonGallery },
     });
     if (count >= MAX_SALON_PHOTOS) throw tooMany();
-    const { bytes, type } = await readImageBody(req);
+    const image = await resizePhoto(req, 1600);
     const photo = await this.prisma.$transaction(async (tx) => {
-      const again = await tx.photo.count({
-        where: { locationId, staffId: null, catalogProductId: null, drinkId: null },
+      await tx.$queryRaw`SELECT id FROM location WHERE id=${locationId}::uuid FOR UPDATE`;
+      const gallery = await tx.photo.aggregate({
+        where: { locationId, ...salonGallery },
+        _count: true,
+        _max: { position: true },
       });
-      if (again >= MAX_SALON_PHOTOS) throw tooMany();
+      if (gallery._count >= MAX_SALON_PHOTOS) throw tooMany();
       const created = await tx.photo.create({
-        data: {
-          locationId,
-          contentType: type,
-          sizeBytes: bytes.length,
-          data: new Uint8Array(bytes),
-        },
+        data: { locationId, ...image, position: (gallery._max.position ?? -1) + 1 },
         select: photoFields,
       });
       await this.record(tx, m, actorUserId, 'photo.added', 'photo', created.id);
@@ -193,8 +340,9 @@ export class PhotosService {
   ): Promise<void> {
     await this.access.writable(m, locationId, 'manageSettings');
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM location WHERE id=${locationId}::uuid FOR UPDATE`;
       const result = await tx.photo.deleteMany({
-        where: { id: photoId, locationId, staffId: null, catalogProductId: null, drinkId: null },
+        where: { id: photoId, locationId, ...salonGallery },
       });
       if (result.count !== 1) throw notFound('Photo');
       await this.record(tx, m, actorUserId, 'photo.removed', 'photo', photoId);

@@ -1,4 +1,5 @@
 'use client';
+import { ProfileSteps } from '@/components/ProfileSteps';
 
 import { DrinkMenuEditor, type DraftDrink } from '../wishes/DrinkMenuEditor';
 import { DRINK_ICON, MOOD_ICON } from '@/components/wishes/wishes';
@@ -579,6 +580,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           ) : null}
           {shown === 'salon' ? (
             <>
+              <ProfileSteps base={url} version={loc.version} />
               <section className="section">
                 <h2>{t.settings.salon}</h2>
                 <label className="field">
@@ -590,6 +592,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   <span>{t.settings.address}</span>
                   <input
                     required
+                    id="salon-address"
                     value={form.addressLine}
                     {...invalid('addressLine')}
                     onChange={text('addressLine')}
@@ -661,6 +664,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   <textarea
                     rows={4}
                     maxLength={1000}
+                    id="salon-description"
                     value={form.description ?? ''}
                     onChange={text('description')}
                   />

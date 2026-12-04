@@ -13,7 +13,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { durationRange, priceRange } from './staff-prices';
 import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from './availability.service';
-import { photoUrl } from './photos.service';
+import { workFields, workPhoto } from './profile-photos.schemas';
+import { photoUrl, salonGallery } from './photos.service';
 import {
   availabilitySchema,
   publicFreeTodaySchema,
@@ -91,6 +92,10 @@ export class PublicLocationsController {
             where: { service: { active: true } },
             select: { serviceId: true, priceGrosze: true, durationMinutes: true },
           },
+          portfolio: {
+            select: workFields,
+            orderBy: { createdAt: 'asc' },
+          },
           workingHours: { select: { weekday: true, startMinute: true, endMinute: true } },
           photo: { select: { id: true } },
         },
@@ -101,9 +106,9 @@ export class PublicLocationsController {
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       }),
       this.prisma.photo.findMany({
-        where: { locationId: location.id, staffId: null, catalogProductId: null, drinkId: null },
+        where: { locationId: location.id, ...salonGallery },
         select: { id: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       }),
       // Task 384: the stars of each specialist, only while the salon collects reviews (165b).
       this.prisma.reviewSettings.findUnique({
@@ -121,6 +126,7 @@ export class PublicLocationsController {
     const [services, todayHoursByLocation, stars] = await Promise.all([
       this.prisma.service.findMany({
         where: { locationId: location.id, active: true, id: { in: [...offered] } },
+        include: { image: { select: { id: true } } },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       }),
       todayHoursOf(this.prisma, [{ ...location, staff: listed }]),
@@ -186,12 +192,14 @@ export class PublicLocationsController {
           priceToGrosze: range.toGrosze,
           durationFromMinutes: minutes.fromMinutes,
           durationToMinutes: minutes.toMinutes,
+          photoUrl: s.image ? photoUrl(s.image.id) : null,
           wishPhotos: s.wishPhotos,
         };
       }),
       staff: listed.map((s) => ({
         id: s.id,
         displayName: s.displayName,
+        portfolio: s.portfolio.length ? s.portfolio.map(workPhoto) : undefined,
         bio: s.bio,
         languages: s.languages,
         specialties: s.specialties,

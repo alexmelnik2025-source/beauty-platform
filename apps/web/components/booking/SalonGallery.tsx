@@ -2,13 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fill, useI18n } from '@/lib/i18n';
-import type { PublicLocation } from '@/lib/types';
 
 /**
  * Salon photos on the booking page: a strip that scrolls sideways; a tap opens the photo
  * full screen. Arrows (and ← →) go through the photos, Escape or a tap beside the photo closes.
  */
-export function SalonGallery({ photos }: { photos: PublicLocation['photos'] }) {
+export function SalonGallery({
+  photos,
+  title,
+}: {
+  photos: { id: string; url: string; caption?: string; serviceName?: string }[];
+  title?: string;
+}) {
   const { t } = useI18n();
   const [open, setOpen] = useState<number | null>(null);
   const thumbs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -56,7 +61,7 @@ export function SalonGallery({ photos }: { photos: PublicLocation['photos'] }) {
     <>
       <ul
         className={count === 1 ? 'salon-photos salon-photos--single' : 'salon-photos'}
-        aria-label={t.photos.title}
+        aria-label={title ?? t.photos.title}
       >
         {photos.map((p, i) => (
           <li key={p.id}>
@@ -69,7 +74,7 @@ export function SalonGallery({ photos }: { photos: PublicLocation['photos'] }) {
             >
               <img
                 src={p.url}
-                alt={`${t.photos.alt} ${i + 1}`}
+                alt={p.caption || `${t.photos.alt} ${i + 1}`}
                 loading={i < 2 ? 'eager' : 'lazy'}
                 decoding="async"
               />
@@ -83,7 +88,7 @@ export function SalonGallery({ photos }: { photos: PublicLocation['photos'] }) {
           className="lightbox"
           role="dialog"
           aria-modal="true"
-          aria-label={t.photos.title}
+          aria-label={title ?? t.photos.title}
           onClick={(e) => {
             if (e.target === e.currentTarget) close();
           }}
@@ -122,7 +127,13 @@ export function SalonGallery({ photos }: { photos: PublicLocation['photos'] }) {
               </button>
             </>
           ) : null}
-          <p className="lightbox-count small" aria-hidden="true">
+          <p className="lightbox-count small">
+            {shown.caption && (
+              <>
+                {shown.caption} · {shown.serviceName}
+                <br />
+              </>
+            )}
             {index + 1} / {count}
           </p>
         </div>

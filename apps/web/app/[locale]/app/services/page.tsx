@@ -1,4 +1,5 @@
 'use client';
+import { ServiceImage } from '@/components/ProfileImages';
 
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { useSession } from '@/components/Session';
@@ -72,6 +73,20 @@ export default function ServicesPage() {
         api<Category[]>(`${base}/service-categories`),
         api<Staff[]>(`${base}/staff`),
       ]);
+      const url = new URL(window.location.href);
+      const step = url.searchParams.get('profile');
+      if (step === 'images' || step === 'services') {
+        const active = s.filter((row) => row.active);
+        setEditing(
+          (step === 'images'
+            ? active.find((row) => !row.photoUrl)
+            : active.find((row) => !row.priceGrosze)) ??
+            active[0] ??
+            'new',
+        );
+        url.searchParams.delete('profile');
+        window.history.replaceState(window.history.state, '', url);
+      }
       setServices(s);
       setCategories(c);
       setStaff(st);
@@ -514,6 +529,7 @@ export default function ServicesPage() {
           categories={categories}
           staff={staff}
           onClose={() => {
+            void load();
             setEditing(null);
             setCopyOf(null);
           }}
@@ -779,6 +795,7 @@ function ServiceSheet({
       title={service ? t.services.edit : copyOf ? t.services.copyTitle : t.services.add}
       onClose={onClose}
     >
+      {service && <ServiceImage base={base} service={service} />}
       <form noValidate className="form" onSubmit={(e) => void save(e)}>
         {copyOf ? (
           <p className="small muted" data-testid="service-copy-hint">

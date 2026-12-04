@@ -951,6 +951,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LocationPhotosController_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LocationPhotosController_order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/services/{serviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["LocationPhotosController_service"];
+        post?: never;
+        delete: operations["LocationPhotosController_removeService"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio/{staffId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LocationPhotosController_portfolio"];
+        put?: never;
+        post: operations["LocationPhotosController_addWork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio/{staffId}/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["LocationPhotosController_removeWork"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/photos": {
         parameters: {
             query?: never;
@@ -958,7 +1038,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Salon photos for the booking page, oldest first */
+        /** Salon photos for the booking page, cover first */
         get: operations["LocationPhotosController_list"];
         put?: never;
         /** Add a salon photo (JPEG, PNG or WebP; at most 10) */
@@ -7099,6 +7179,12 @@ export interface components {
             sizeBytes: number;
             createdAt: string;
         }[];
+        PortfolioPhotos: {
+            id: string;
+            url: string;
+            caption: string;
+            serviceName: string;
+        }[];
         Product: {
             id: string;
             name: string;
@@ -7303,7 +7389,7 @@ export interface components {
                     end: string;
                 }[];
             };
-            /** @description Salon photos, oldest first: links to /v1/public/photos/<id> */
+            /** @description Salon photos, cover first: links to /v1/public/photos/<id> */
             photos: {
                 id: string;
                 url: string;
@@ -7347,11 +7433,18 @@ export interface components {
                 durationFromMinutes: number;
                 /** @description Longest duration among its specialists */
                 durationToMinutes: number;
+                photoUrl?: string | null;
                 /** @description Task 80b: "Pokaż, co chcesz" — up to 3 example photos when booking */
                 wishPhotos: boolean;
             }[];
             staff: {
                 id: string;
+                portfolio?: {
+                    id: string;
+                    url: string;
+                    caption: string;
+                    serviceName: string;
+                }[];
                 displayName: string;
                 bio: string | null;
                 languages: ("pl" | "uk" | "ru" | "be" | "en")[];
@@ -7562,6 +7655,17 @@ export interface components {
             requestHours: number;
             /** @description 0 = never saved (defaults: off) */
             version: number;
+        };
+        SalonProfileSteps: {
+            cover: boolean;
+            salon: boolean;
+            description: boolean;
+            address: boolean;
+            hours: boolean;
+            services: boolean;
+            portraits: boolean;
+            images: boolean;
+            portfolio: boolean;
         };
         SalonReport: {
             location: {
@@ -8243,6 +8347,7 @@ export interface components {
             categoryId: string | null;
             /** @description Calendar colour, #RRGGBB */
             color: string | null;
+            photoUrl?: string | null;
             /** @description Task 80b: clients may add up to 3 example photos when booking it */
             wishPhotos: boolean;
             version: number;
@@ -8278,6 +8383,7 @@ export interface components {
             categoryId: string | null;
             /** @description Calendar colour, #RRGGBB */
             color: string | null;
+            photoUrl?: string | null;
             /** @description Task 80b: clients may add up to 3 example photos when booking it */
             wishPhotos: boolean;
             version: number;
@@ -10918,6 +11024,172 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicSalonDirectory"];
                 };
+            };
+        };
+    };
+    LocationPhotosController_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonProfileSteps"];
+                };
+            };
+        };
+    };
+    LocationPhotosController_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LocationPhotosController_service: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture itself (not a form), at most 3 MB */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LocationPhotosController_removeService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LocationPhotosController_portfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioPhotos"];
+                };
+            };
+        };
+    };
+    LocationPhotosController_addWork: {
+        parameters: {
+            query: {
+                caption: string;
+                serviceId: string;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture itself (not a form), at most 3 MB */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LocationPhotosController_removeWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -4395,6 +4395,348 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/profile": {
+      "get": {
+        "operationId": "LocationPhotosController_profile",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonProfileSteps"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/order": {
+      "put": {
+        "operationId": "LocationPhotosController_order",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/services/{serviceId}": {
+      "put": {
+        "operationId": "LocationPhotosController_service",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The picture itself (not a form), at most 3 MB",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "photos"
+        ]
+      },
+      "delete": {
+        "operationId": "LocationPhotosController_removeService",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio/{staffId}": {
+      "get": {
+        "operationId": "LocationPhotosController_portfolio",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioPhotos"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "photos"
+        ]
+      },
+      "post": {
+        "operationId": "LocationPhotosController_addWork",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "caption",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The picture itself (not a form), at most 3 MB",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio/{staffId}/{photoId}": {
+      "delete": {
+        "operationId": "LocationPhotosController_removeWork",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/photos": {
       "get": {
         "operationId": "LocationPhotosController_list",
@@ -4425,7 +4767,7 @@
             "bearer": []
           }
         ],
-        "summary": "Salon photos for the booking page, oldest first",
+        "summary": "Salon photos for the booking page, cover first",
         "tags": [
           "photos"
         ]
@@ -27162,6 +27504,33 @@
           "additionalProperties": false
         }
       },
+      "PortfolioPhotos": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "caption": {
+              "type": "string"
+            },
+            "serviceName": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "url",
+            "caption",
+            "serviceName"
+          ],
+          "additionalProperties": false
+        }
+      },
       "Product": {
         "type": "object",
         "properties": {
@@ -27897,7 +28266,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "Salon photos, oldest first: links to /v1/public/photos/<id>"
+            "description": "Salon photos, cover first: links to /v1/public/photos/<id>"
           },
           "wishQuestions": {
             "type": "object",
@@ -28045,6 +28414,10 @@
                   "maximum": 9007199254740991,
                   "description": "Longest duration among its specialists"
                 },
+                "photoUrl": {
+                  "nullable": true,
+                  "type": "string"
+                },
                 "wishPhotos": {
                   "type": "boolean",
                   "description": "Task 80b: \"Pokaż, co chcesz\" — up to 3 example photos when booking"
@@ -28073,6 +28446,33 @@
               "properties": {
                 "id": {
                   "type": "string"
+                },
+                "portfolio": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "caption": {
+                        "type": "string"
+                      },
+                      "serviceName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "url",
+                      "caption",
+                      "serviceName"
+                    ],
+                    "additionalProperties": false
+                  }
                 },
                 "displayName": {
                   "type": "string"
@@ -29028,6 +29428,50 @@
           "enabled",
           "requestHours",
           "version"
+        ],
+        "additionalProperties": false
+      },
+      "SalonProfileSteps": {
+        "type": "object",
+        "properties": {
+          "cover": {
+            "type": "boolean"
+          },
+          "salon": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "boolean"
+          },
+          "address": {
+            "type": "boolean"
+          },
+          "hours": {
+            "type": "boolean"
+          },
+          "services": {
+            "type": "boolean"
+          },
+          "portraits": {
+            "type": "boolean"
+          },
+          "images": {
+            "type": "boolean"
+          },
+          "portfolio": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cover",
+          "salon",
+          "description",
+          "address",
+          "hours",
+          "services",
+          "portraits",
+          "images",
+          "portfolio"
         ],
         "additionalProperties": false
       },
@@ -31606,6 +32050,10 @@
             "description": "Calendar colour, #RRGGBB",
             "type": "string"
           },
+          "photoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
           "wishPhotos": {
             "type": "boolean",
             "description": "Task 80b: clients may add up to 3 example photos when booking it"
@@ -31758,6 +32206,10 @@
             "color": {
               "nullable": true,
               "description": "Calendar colour, #RRGGBB",
+              "type": "string"
+            },
+            "photoUrl": {
+              "nullable": true,
               "type": "string"
             },
             "wishPhotos": {

@@ -1,3 +1,4 @@
+import { sampleImage } from './profile-image';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -735,10 +736,7 @@ describe('notifications, push, photos, email queue and health match the document
         .body,
     );
 
-    const png = Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      Buffer.from('png-body'),
-    ]);
+    const png = await sampleImage('png');
     const photo = await ctx
       .http()
       .post(`${base}/photos`)

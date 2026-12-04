@@ -805,6 +805,19 @@ export function BookingFlow({
               {/* Task 406: not in a window on the salon's own site. */}
               {embed ? null : <ShareSalon name={salon.name} slug={salon.slug} />}
               <SalonGallery photos={salon.photos ?? []} />
+              {salon.staff.some((s) => s.portfolio?.length) && (
+                <section>
+                  <h3>{t.salonProfile.portfolio}</h3>
+                  {salon.staff
+                    .filter((s) => s.portfolio?.length)
+                    .map((s) => (
+                      <div key={s.id}>
+                        <h4>{s.displayName}</h4>
+                        <SalonGallery title={s.displayName} photos={s.portfolio ?? []} />
+                      </div>
+                    ))}
+                </section>
+              )}
             </div>
           </details>
           <SalonReviews slug={salon.slug} />
@@ -981,6 +994,12 @@ export function BookingFlow({
                     </span>
                     {staffPrice(s)}
                   </button>
+                  {!!s.portfolio?.length && (
+                    <details>
+                      <summary>{t.salonProfile.portfolio}</summary>
+                      <SalonGallery title={s.displayName} photos={s.portfolio} />
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>
@@ -1563,6 +1582,9 @@ function ServiceList({
                   <ul className="choice-list">
                     <li>
                       <button type="button" onClick={() => onPick(s.id)}>
+                        {s.photoUrl && (
+                          <img width="56" height="56" loading="lazy" src={s.photoUrl} alt="" />
+                        )}
                         <span className="c-name">{s.name}</span>
                         <span className="c-meta">
                           {s.durationMinutes} {t.common.minutes}

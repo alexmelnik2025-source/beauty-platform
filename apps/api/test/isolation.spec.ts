@@ -1,3 +1,4 @@
+import { sampleImage } from './profile-image';
 import sharp from 'sharp';
 import { RequestMethod } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
@@ -103,7 +104,13 @@ function discoverRoutes(ctx: TestContext): Route[] {
  */
 function validBody(route: Route): object {
   const p = route.path;
-  if (p.endsWith('/photos/drinks/:drinkId')) return drinkPhoto;
+  if (p.endsWith('/photos/order')) return { ids: [currentIds?.photoId] };
+  if (
+    p.endsWith('/photos/services/:serviceId') ||
+    p.endsWith('/photos/portfolio/:staffId') ||
+    p.endsWith('/photos/drinks/:drinkId')
+  )
+    return drinkPhoto;
   if (p.endsWith('/photos') || p.endsWith('/staff/:staffId/photo')) return PNG;
   if (p.endsWith('/shop/catalog/:cardId/photo')) return PNG;
   if (p.endsWith('/invitations')) {
@@ -270,6 +277,8 @@ function urlFor(route: Route, ids: Ids): string {
     if (param in ids) return ids[param as keyof Ids];
     throw new Error(`isolation.spec.ts: add an id for ":${param}" (${route.path})`);
   });
+  if (route.method === 'post' && route.path.endsWith('/photos/portfolio/:staffId'))
+    return `${path}?serviceId=${ids.serviceId}&caption=Fade`;
   if (path.endsWith('/availability')) {
     return `${path}?serviceId=${ids.serviceId}&from=${DATE}&to=${DATE}`;
   }
@@ -448,7 +457,7 @@ async function seedLocation(
     .post(`${base}/photos`)
     .set(user.auth)
     .set('Content-Type', 'image/png')
-    .send(PNG)
+    .send(await sampleImage('png'))
     .expect(201);
   await ctx
     .http()

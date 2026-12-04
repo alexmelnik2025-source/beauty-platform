@@ -52,6 +52,7 @@ export const en: Dict = {
     howItWorks: 'How does it work?',
   },
   errors: {
+    PORTFOLIO_FULL: 'You can add up to 20 examples.',
     BASE_TOKEN_INVALID:
       'Base did not accept this token. Copy it again from Base → My account → API.',
     BASE_ERROR: 'Base returned an error. Try again in a moment.',
@@ -1003,9 +1004,26 @@ export const en: Dict = {
     hoursHint:
       'Opening hours on the booking page come from the specialists’ schedules (the “Team” tab).',
   },
+  salonProfile: {
+    title: 'Complete your profile',
+    cover: 'Salon cover',
+    salon: 'Salon photos (at least 3)',
+    description: 'Salon description',
+    address: 'Address and map',
+    hours: 'Opening hours',
+    services: 'Services with prices',
+    portraits: 'Staff portraits',
+    images: 'Service photos',
+    portfolio: 'Examples of work',
+    service: 'Service',
+    caption: 'Caption',
+    setCover: 'Set as cover',
+    earlier: 'Move earlier',
+    later: 'Move later',
+  },
   photos: {
     title: 'Salon photos',
-    hint: 'Up to 10 photos of the place and your work — shown on the booking page. They are saved at once; we make them smaller before sending.',
+    hint: 'Drop up to 10 salon photos here or choose files. The first photo is the cover.',
     add: 'Add photos',
     uploading: 'Uploading…',
     remove: 'Remove photo',

@@ -1,3 +1,5 @@
+import { sampleImage } from './profile-image';
+import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { detectImageType, MAX_PHOTO_BYTES } from '../src/scheduling/photos.service';
 import {
@@ -18,11 +20,8 @@ let locationId: string;
 let base: string;
 
 /** Smallest valid-looking files: the right first bytes plus some content. */
-const PNG = Buffer.concat([
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  Buffer.from('png-body'),
-]);
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('jpeg-body')]);
+let PNG: Buffer;
+let JPEG: Buffer;
 const WEBP = Buffer.concat([
   Buffer.from('RIFF'),
   Buffer.from([0x10, 0, 0, 0]),
@@ -30,6 +29,8 @@ const WEBP = Buffer.concat([
 ]);
 
 beforeAll(async () => {
+  PNG = await sampleImage('png', 2000);
+  JPEG = await sampleImage('jpeg');
   ctx = await createTestApp();
 });
 
@@ -104,23 +105,24 @@ describe('salon photos', () => {
     expect(added.body).toEqual({
       id: expect.any(String),
       url: `/v1/public/photos/${added.body.id}`,
-      contentType: 'image/png',
-      sizeBytes: PNG.length,
+      contentType: 'image/webp',
+      sizeBytes: expect.any(Number),
       createdAt: expect.any(String),
     });
     // The type comes from the bytes, not from what the browser claimed.
     const jpeg = await upload(`${base}/photos`, JPEG, owner.auth, 'image/png').expect(201);
-    expect(jpeg.body.contentType).toBe('image/jpeg');
+    expect(jpeg.body.contentType).toBe('image/webp');
 
     const list = await ctx.http().get(`${base}/photos`).set(owner.auth).expect(200);
     expect(list.body.map((p: { id: string }) => p.id)).toEqual([added.body.id, jpeg.body.id]);
     expect(list.body[0]).not.toHaveProperty('data');
 
     const file = await ctx.http().get(added.body.url).buffer(true).expect(200);
-    expect(file.headers['content-type']).toBe('image/png');
+    expect(file.headers['content-type']).toBe('image/webp');
     expect(file.headers['cache-control']).toContain('immutable');
     expect(file.headers['x-content-type-options']).toBe('nosniff');
-    expect(Buffer.compare(file.body as Buffer, PNG)).toBe(0);
+    expect(file.body.length).toBe(added.body.sizeBytes);
+    expect((await sharp(file.body).metadata()).width).toBe(1600);
 
     const page = await ctx.http().get(`/v1/public/locations/${slug}`).expect(200);
     expect(page.body.photos).toEqual([
@@ -294,5 +296,92 @@ describe('staff photos', () => {
       .send(PNG)
       .expect(404);
     expect(await ctx.prisma.photo.count()).toBe(1);
+  });
+});
+
+describe('salon profile photos', () => {
+  it('keeps the selected cover first, including after another upload', async () => {
+    const { slug } = await bookableStaff();
+    const a = await upload(base + '/photos', PNG).expect(201);
+    const b = await upload(base + '/photos', JPEG).expect(201);
+    const order = (ids: string[]) =>
+      ctx
+        .http()
+        .put(base + '/photos/order')
+        .set(owner.auth)
+        .send({ ids });
+    await order([a.body.id, a.body.id]).expect(409);
+    await order([b.body.id, a.body.id]).expect(204);
+    const c = await upload(base + '/photos', PNG).expect(201);
+    const profile = await ctx
+      .http()
+      .get(base + '/photos/profile')
+      .set(owner.auth)
+      .expect(200);
+    expect(profile.body).toMatchObject({ cover: true, salon: true, portfolio: false });
+    expect(
+      (await ctx.http().get('/v1/public/locations/' + slug)).body.photos.map(
+        (p: { id: string }) => p.id,
+      ),
+    ).toEqual([b.body.id, a.body.id, c.body.id]);
+  });
+  it('scopes square service photos and work examples to their salon and artist', async () => {
+    const { slug, staffId } = await bookableStaff();
+    const service = await ctx.prisma.service.findFirstOrThrow({ where: { locationId } });
+    const path = base + '/photos/portfolio/' + staffId;
+    const artist = await addMember('artist@example.com', 'staff');
+    const manager = await addMember('manager@example.com', 'manager');
+    const other = await addMember('other@example.com', 'staff');
+    await ctx.prisma.staffMember.update({
+      where: { id: staffId },
+      data: { userId: artist.userId },
+    });
+    const work = (auth = artist.auth, bytes = PNG, id = service.id) =>
+      upload(path + '?caption=Fade&serviceId=' + id, bytes, auth);
+    await work(other.auth).expect(403);
+    const outsider = await signUp(ctx, 'outside@example.com');
+    const foreign = await createOrgWithLocation(ctx, outsider, 'Elsewhere');
+    const foreignService = await ctx.prisma.service.create({
+      data: { locationId: foreign.locationId, name: 'X', durationMinutes: 20, priceGrosze: 100 },
+    });
+    await work(outsider.auth).expect(404);
+    await work(artist.auth, PNG, foreignService.id).expect(404);
+    await work(artist.auth, Buffer.from('invalid')).expect(415);
+    await work(artist.auth, Buffer.alloc(MAX_PHOTO_BYTES + 1)).expect(413);
+    const setService = (auth = manager.auth) =>
+      ctx
+        .http()
+        .put(base + '/photos/services/' + service.id)
+        .set(auth)
+        .set('Content-Type', 'image/png')
+        .send(PNG);
+    await setService(artist.auth).expect(403);
+    await setService().expect(204);
+    await work(manager.auth).expect(204);
+    await work(owner.auth).expect(204);
+    for (let i = 2; i < 19; i++) await work().expect(204);
+    const last = await Promise.all([work(), work()]);
+    expect(last.map((r) => r.status).sort()).toEqual([204, 409]);
+    const publicPage = (
+      await ctx
+        .http()
+        .get('/v1/public/locations/' + slug)
+        .expect(200)
+    ).body;
+    expect(publicPage.photos).toEqual([]);
+    expect(publicPage.staff[0].portfolio).toHaveLength(20);
+    expect(publicPage.staff[0].portfolio[0]).toMatchObject({
+      caption: 'Fade',
+      serviceName: service.name,
+    });
+    const image = await ctx.http().get(publicPage.services[0].photoUrl).buffer(true).expect(200);
+    expect(await sharp(image.body).metadata()).toMatchObject({
+      width: 640,
+      height: 640,
+      format: 'webp',
+    });
+    const item = path + '/' + publicPage.staff[0].portfolio[0].id;
+    await ctx.http().delete(item).set(other.auth).expect(403);
+    await ctx.http().delete(item).set(artist.auth).expect(204);
   });
 });

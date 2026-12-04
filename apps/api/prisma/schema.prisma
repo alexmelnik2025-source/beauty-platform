@@ -599,6 +599,8 @@ model Service {
   category     ServiceCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   staff        StaffService[]
   appointments Appointment[]
+  image        Photo?            @relation("ServiceImage")
+  examples     Photo[]           @relation("ExampleService")
   loyaltyRules LoyaltyEarnRule[]
   waitlist     WaitlistEntry[]
 
@@ -656,8 +658,9 @@ model StaffMember {
   appointments Appointment[]
   timeBlocks   TimeBlock[]
   waitlist     WaitlistEntry[]
-  photo        Photo?
+  portfolio    Photo[]                @relation("Portfolio")
   reviews      VisitReview[]
+  photo        Photo?
 
   @@unique([locationId, userId])
   @@index([locationId])
@@ -668,6 +671,14 @@ model StaffMember {
 /// Kept in the database (no paid file storage). Ids are random (UUIDv4): a photo is public to
 /// anyone who has its link, like a picture on the salon's own website.
 model Photo {
+  position         Int            @default(0)
+  serviceId        String?        @unique @map("service_id") @db.Uuid
+  service          Service?       @relation("ServiceImage", fields: [serviceId], references: [id], onDelete: Cascade)
+  artistId         String?        @map("artist_id") @db.Uuid
+  artist           StaffMember?   @relation("Portfolio", fields: [artistId], references: [id], onDelete: Cascade)
+  exampleServiceId String?        @map("example_service_id") @db.Uuid
+  exampleService   Service?       @relation("ExampleService", fields: [exampleServiceId], references: [id], onDelete: SetNull)
+  caption          String?
   drinkId          String?        @unique @map("drink_id") @db.Uuid
   drink            LocationDrink? @relation(fields: [drinkId], references: [id], onDelete: Cascade)
   id               String         @id @default(uuid()) @db.Uuid
@@ -687,6 +698,7 @@ model Photo {
   staff          StaffMember?    @relation(fields: [staffId], references: [id], onDelete: Cascade)
   catalogProduct CatalogProduct? @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
 
+  @@index([artistId])
   @@index([locationId])
   @@map("photo")
 }

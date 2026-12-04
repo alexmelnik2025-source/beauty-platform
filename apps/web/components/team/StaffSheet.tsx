@@ -1,4 +1,5 @@
 'use client';
+import { PortfolioEditor } from '@/components/ProfileImages';
 
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, newIdempotencyKey } from '@/lib/api';
@@ -56,7 +57,18 @@ export function StaffSheet({
 }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
-  const { location } = useSession();
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (['profile-hours', 'profile-portfolio', 'profile-portraits'].includes(target)) {
+      document.getElementById(target)?.scrollIntoView({ block: 'center' });
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search,
+      );
+    }
+  }, []);
+  const { location, role, me } = useSession();
   const [profile, setProfile] = useState({
     displayName: staff?.displayName ?? '',
     bio: staff?.bio ?? '',
@@ -382,7 +394,7 @@ export function StaffSheet({
         <ErrorBox>{error}</ErrorBox>
         {message ? <p className="note">{message}</p> : null}
         {staff ? (
-          <div className="staff-photo">
+          <div className="staff-photo" id="profile-portraits">
             <span className="avatar avatar--large">
               {photoUrl ? (
                 <img src={photoUrl} alt={t.photos.staffAlt.replace('{name}', staff.displayName)} />
@@ -486,7 +498,7 @@ export function StaffSheet({
         </fieldset>
 
         <section className="section">
-          <h3>{t.team.hours}</h3>
+          <h3 id="profile-hours">{t.team.hours}</h3>
           {week === null ? (
             <Spinner />
           ) : (
@@ -787,6 +799,13 @@ export function StaffSheet({
         </section>
       ) : null}
 
+      {staff && (role !== 'staff' || me.user.id === staff.userId) && (
+        <PortfolioEditor
+          staffId={staff.id}
+          base={base}
+          services={services.filter((s) => staff.serviceIds.includes(s.id))}
+        />
+      )}
       {staff && onInvite ? (
         <section className="section">
           <h3>{t.team.account}</h3>

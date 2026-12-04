@@ -1,4 +1,6 @@
 'use client';
+import { PortfolioEditor } from '@/components/ProfileImages';
+import { ProfileSteps } from '@/components/ProfileSteps';
 
 import {
   useCallback,
@@ -269,6 +271,7 @@ export function Calendar() {
   const preferred = weekStaff ?? data?.staff[0];
   const blockStaff =
     preferred && mayBlock(preferred.id) ? preferred : data?.staff.find((s) => mayBlock(s.id));
+  const ownProfile = staffList.find((s) => s.userId === session.me.user.id);
   const visitStaff =
     preferred && mayVisit(preferred.id, 'createOwnAppointments')
       ? preferred
@@ -547,6 +550,18 @@ export function Calendar() {
       </div>
 
       {/* Task 353: on an empty calendar only — a day with visits keeps its space for the work. */}
+      {manager && <ProfileSteps key={base} base={base} home />}
+      {!manager && ownProfile && (
+        <details>
+          <summary>{t.salonProfile.portfolio}</summary>
+          <PortfolioEditor
+            key={ownProfile.id}
+            base={base}
+            staffId={ownProfile.id}
+            services={services.filter((s) => ownProfile.serviceIds.includes(s.id))}
+          />
+        </details>
+      )}
       {manager && data && data.appointments.length === 0 ? <SetupSteps base={base} /> : null}
 
       {/* Task 368: the salon as clients see it now — today's day view only. */}
