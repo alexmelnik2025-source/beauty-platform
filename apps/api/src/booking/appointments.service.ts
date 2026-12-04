@@ -62,6 +62,7 @@ type Loaded = Appointment & {
 };
 
 const include = {
+  selectedDrink: { select: { photo: { select: { id: true } } } },
   location: true,
   staff: { select: { id: true, displayName: true, userId: true } },
   service: { select: { id: true, name: true } },

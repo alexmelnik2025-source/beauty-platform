@@ -57,6 +57,36 @@ export class LocationPhotosController {
     return this.photos.listSalonPhotos(m, locationId);
   }
 
+  @Put('drinks/:drinkId')
+  @RequireSection('manageSettings')
+  @ApiConsumes('image/jpeg', 'image/webp')
+  @ApiBody({
+    schema: { type: 'string', format: 'binary' },
+    description: 'JPEG or WebP, up to 2 MiB. Center cropped to 256 × 256.',
+  })
+  @ApiOperation({ summary: 'Set the drink photo' })
+  @ApiZodResponse(photoSchema)
+  setDrink(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('drinkId', uuid('Drink')) drinkId: string,
+    @Req() req: AppRequest,
+  ) {
+    return this.photos.drinkPhoto(m, locationId, drinkId, req);
+  }
+
+  @Delete('drinks/:drinkId')
+  @RequireSection('manageSettings')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove the drink photo' })
+  removeDrink(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('drinkId', uuid('Drink')) drinkId: string,
+  ) {
+    return this.photos.drinkPhoto(m, locationId, drinkId);
+  }
+
   @Post()
   @RequireSection('manageSettings')
   @ApiOperation({ summary: `Add a salon photo (JPEG, PNG or WebP; at most ${MAX_SALON_PHOTOS})` })

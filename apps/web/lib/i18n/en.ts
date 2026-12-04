@@ -1650,6 +1650,7 @@ export const en: Dict = {
       'For the specialist’s mirror or business card: after scanning, the client books with this very person, and the report’s “Where they came from” shows the visits from each code.',
   },
   wishes: {
+    drinkPhotoLimit: 'JPEG or WebP, up to 2 MB.',
     title: "Client's wishes",
     settingsTitle: 'Questions when booking',
     settingsHint:

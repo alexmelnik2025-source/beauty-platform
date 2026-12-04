@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../common/app-exception';
@@ -32,11 +33,11 @@ const toPhoto = (p: {
   createdAt: p.createdAt.toISOString(),
 });
 
-const tooLarge = (): AppException =>
+const tooLarge = (limit: number): AppException =>
   new AppException(
     HttpStatus.PAYLOAD_TOO_LARGE,
     'PHOTO_TOO_LARGE',
-    `A photo may be at most ${MAX_PHOTO_BYTES / 1024 / 1024} MB`,
+    `A photo may be at most ${limit / 1024 / 1024} MB`,
   );
 
 const unsupported = (): AppException =>
@@ -69,15 +70,18 @@ export function detectImageType(
  * Reads the uploaded picture from the request body (sent as is, Content-Type image/*),
  * stopping as soon as it is larger than the limit.
  */
-export async function readImageBody(req: Request): Promise<{ bytes: Buffer; type: string }> {
+export async function readImageBody(
+  req: Request,
+  limit = MAX_PHOTO_BYTES,
+): Promise<{ bytes: Buffer; type: string }> {
   if (!/^image\//i.test(req.headers['content-type'] ?? '')) throw unsupported();
   const declared = Number(req.headers['content-length']);
-  if (Number.isFinite(declared) && declared > MAX_PHOTO_BYTES) throw tooLarge();
+  if (Number.isFinite(declared) && declared > limit) throw tooLarge(limit);
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_PHOTO_BYTES) throw tooLarge();
+    if (size > limit) throw tooLarge(limit);
     chunks.push(chunk);
   }
   const bytes = Buffer.concat(chunks);
@@ -99,10 +103,50 @@ export class PhotosService {
     private readonly audit: AuditService,
   ) {}
 
+  async drinkPhoto(m: MembershipContext, locationId: string, drinkId: string, req?: Request) {
+    await this.access.writable(m, locationId, 'manageSettings');
+    const drink = await this.prisma.locationDrink.findFirst({ where: { id: drinkId, locationId } });
+    if (!drink) throw notFound('Drink');
+    let data: Buffer | undefined;
+    if (req) {
+      const { bytes, type } = await readImageBody(req, 2 * 1024 * 1024);
+      if (type !== 'image/jpeg' && type !== 'image/webp') throw unsupported();
+      try {
+        data = await sharp(bytes, { limitInputPixels: 40_000_000 })
+          .autoOrient()
+          .resize(256, 256, { fit: 'cover', position: 'centre' })
+          .webp()
+          .toBuffer();
+      } catch {
+        throw unsupported();
+      }
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM location_drink WHERE id = ${drinkId}::uuid AND location_id = ${locationId}::uuid FOR UPDATE`;
+      if (!locked.length) throw notFound('Drink');
+      await tx.photo.deleteMany({ where: { locationId, drinkId } });
+      if (!data) return;
+      return toPhoto(
+        await tx.photo.create({
+          data: {
+            locationId,
+            drinkId,
+            contentType: 'image/webp',
+            sizeBytes: data.length,
+            data: new Uint8Array(data),
+          },
+          select: photoFields,
+        }),
+      );
+    });
+  }
+
   async listSalonPhotos(m: MembershipContext, locationId: string): Promise<PhotoResponse[]> {
     await this.access.readable(m, locationId);
     const photos = await this.prisma.photo.findMany({
-      where: { locationId, staffId: null, catalogProductId: null },
+      where: { locationId, staffId: null, catalogProductId: null, drinkId: null },
       select: photoFields,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -117,13 +161,13 @@ export class PhotosService {
   ): Promise<PhotoResponse> {
     await this.access.writable(m, locationId, 'manageSettings');
     const count = await this.prisma.photo.count({
-      where: { locationId, staffId: null, catalogProductId: null },
+      where: { locationId, staffId: null, catalogProductId: null, drinkId: null },
     });
     if (count >= MAX_SALON_PHOTOS) throw tooMany();
     const { bytes, type } = await readImageBody(req);
     const photo = await this.prisma.$transaction(async (tx) => {
       const again = await tx.photo.count({
-        where: { locationId, staffId: null, catalogProductId: null },
+        where: { locationId, staffId: null, catalogProductId: null, drinkId: null },
       });
       if (again >= MAX_SALON_PHOTOS) throw tooMany();
       const created = await tx.photo.create({
@@ -150,7 +194,7 @@ export class PhotosService {
     await this.access.writable(m, locationId, 'manageSettings');
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.photo.deleteMany({
-        where: { id: photoId, locationId, staffId: null, catalogProductId: null },
+        where: { id: photoId, locationId, staffId: null, catalogProductId: null, drinkId: null },
       });
       if (result.count !== 1) throw notFound('Photo');
       await this.record(tx, m, actorUserId, 'photo.removed', 'photo', photoId);
