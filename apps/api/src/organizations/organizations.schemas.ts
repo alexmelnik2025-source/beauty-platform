@@ -95,6 +95,14 @@ const locationFields = {
     .transform((value) => (value === '' ? null : value))
     .nullable(),
   onlineBookingEnabled: z.boolean(),
+  shopFulfillment: z
+    .array(z.enum(['pickup_at_salon', 'shipping']))
+    .min(1)
+    .max(2)
+    .refine((v) => v.includes('pickup_at_salon') && new Set(v).size === v.length),
+  shippingPriceGrosze: z.number().int().min(0).max(10000000),
+  freeShippingFromGrosze: z.number().int().min(0).max(10000000).nullable(),
+  shippingNote: z.string().trim().max(250).nullable(),
   /** Task Q3: a product put aside for a visit waits this many days after it, then is free again. */
   shopReservationDays: z.number().int().min(1).max(90),
   /** Task 80: questions on the last booking step. */
@@ -139,6 +147,10 @@ export const createLocationSchema = z.object({
   rebookReminderDays: locationFields.rebookReminderDays.default(0),
   rebookReminderText: locationFields.rebookReminderText.optional(),
   onlineBookingEnabled: locationFields.onlineBookingEnabled.default(false),
+  shopFulfillment: locationFields.shopFulfillment.optional(),
+  shippingPriceGrosze: locationFields.shippingPriceGrosze.optional(),
+  freeShippingFromGrosze: locationFields.freeShippingFromGrosze.optional(),
+  shippingNote: locationFields.shippingNote.optional(),
   shopReservationDays: locationFields.shopReservationDays.default(14),
   askMood: locationFields.askMood.default(true),
   askDrink: locationFields.askDrink.default(false),

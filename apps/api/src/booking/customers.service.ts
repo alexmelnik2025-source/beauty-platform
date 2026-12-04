@@ -508,8 +508,8 @@ export class CustomersService {
     }
     return {
       purchases: sales.slice(0, 50).map((s) => ({
-        appointmentId: s.appointmentId,
-        start: s.appointment.startAt.toISOString(),
+        appointmentId: s.appointmentId!,
+        start: s.appointment!.startAt.toISOString(),
         name: s.name,
         quantity: s.quantity,
         totalGrosze: s.quantity * s.unitPriceGrosze,

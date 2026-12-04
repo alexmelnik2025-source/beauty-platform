@@ -16,7 +16,7 @@ import { AppointmentsService } from '../booking/appointments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BaseOrdersService } from './integrations/base-orders.service';
 import { instantToLocal } from '../scheduling/time';
-import { LIVE_VISIT, putAside } from './put-aside';
+import { heldQuantities, LIVE_VISIT, putAside } from './put-aside';
 import type {
   ReserveProductInput,
   ShopOrdersQuery,
@@ -123,17 +123,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
 
   /** Pieces waiting on live visits, by product — one query for many products at once. */
   async heldByProduct(productIds: string[]): Promise<Map<string, number>> {
-    if (productIds.length === 0) return new Map();
-    const held = await this.prisma.productReservation.groupBy({
-      by: ['productId'],
-      where: { productId: { in: productIds }, status: 'reserved', appointment: LIVE_VISIT },
-      _sum: { quantity: true },
-    });
-    return new Map(
-      held
-        .filter((h) => h.productId !== null)
-        .map((h) => [h.productId as string, h._sum.quantity ?? 0]),
-    );
+    return heldQuantities(this.prisma, productIds);
   }
 
   // ── The client, by the visit link ───────────────────────

@@ -55,6 +55,7 @@ type Ids = Record<
   | 'code'
   | 'cardId'
   | 'feedId'
+  | 'orderId'
   | 'reservationId',
   string
 >;
@@ -104,6 +105,7 @@ function discoverRoutes(ctx: TestContext): Route[] {
  */
 function validBody(route: Route): object {
   const p = route.path;
+  if (p.endsWith('/shop/orders/:orderId/status')) return { status: 'accepted' };
   if (p.endsWith('/photos/order')) return { ids: [currentIds?.photoId] };
   if (
     p.endsWith('/photos/services/:serviceId') ||
@@ -580,6 +582,25 @@ async function seedLocation(
       unitPriceGrosze: 4500,
     },
   });
+  const order = await ctx.prisma.shopOrder.create({
+    data: {
+      locationId: org.locationId,
+      tokenHash: org.locationId,
+      name: 'Jan',
+      email: 'jan@example.com',
+      phone: '+48600100200',
+      street: 'Polna 2',
+      postalCode: '00-001',
+      city: 'Warszawa',
+      locale: 'pl',
+      currency: 'PLN',
+      shippingGrosze: 1000,
+      totalGrosze: 5500,
+      items: {
+        create: { productId: product.id, name: product.name, unitPriceGrosze: 4500, quantity: 1 },
+      },
+    },
+  });
   // A card this salon made in the platform catalogue (task Q3); the product is its offer.
   const card = await ctx.prisma.catalogProduct.create({
     data: { name: 'Pomada', createdByLocationId: org.locationId },
@@ -624,6 +645,7 @@ async function seedLocation(
     code: voucher.code,
     cardId: card.id,
     feedId: feed.id,
+    orderId: order.id,
     reservationId: reservation.id,
   };
 }
@@ -674,6 +696,10 @@ async function snapshotOf(ids: Ids) {
     products: await ctx.prisma.product.findMany({ where: { locationId: ids.locationId } }),
     usedProducts: await ctx.prisma.visitUsedProduct.findMany({
       where: { appointment: { locationId: ids.locationId } },
+    }),
+    orders: await ctx.prisma.shopOrder.findMany({
+      where: { locationId: ids.locationId },
+      include: { items: true },
     }),
     productReservations: await ctx.prisma.productReservation.findMany({
       where: { locationId: ids.locationId },
@@ -732,7 +758,7 @@ describe('tenant isolation', () => {
       name: "B's services and staff under A's own location",
       ids: () => ({ ...bobIds, orgId: aliceIds.orgId, locationId: aliceIds.locationId }),
       applies: (r) =>
-        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|entryId|movementId|productId|saleId)/.test(
+        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|entryId|movementId|productId|saleId|orderId)/.test(
           r.path,
         ) || r.path.endsWith('/availability'),
     },

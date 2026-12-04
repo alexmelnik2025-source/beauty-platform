@@ -111,9 +111,10 @@ const publicOffer = z.strictObject({
   available: z
     .boolean()
     .describe('false = the salon counts its pieces and has none left right now'),
-  fulfillment: z
-    .array(z.enum(SHOP_FULFILLMENTS))
-    .describe('How the client gets it; at the launch always ["pickup_at_salon"]'),
+  shippingPriceGrosze: z.number().int().optional(),
+  freeShippingFromGrosze: z.number().int().nullable().optional(),
+  shippingNote: z.string().nullable().optional(),
+  fulfillment: z.array(z.enum(SHOP_FULFILLMENTS)).describe('How the client gets it'),
   salon: z.strictObject({
     slug: z.string(),
     name: z.string(),
@@ -127,9 +128,10 @@ export const publicSalonProductsSchema = responseSchema(
   'PublicSalonProducts',
   z.strictObject({
     currency: z.string().describe('ISO 4217 code of the salon’s currency'),
-    fulfillment: z
-      .array(z.enum(SHOP_FULFILLMENTS))
-      .describe('How a client gets a product here; at the launch always ["pickup_at_salon"]'),
+    shippingPriceGrosze: z.number().int().optional(),
+    freeShippingFromGrosze: z.number().int().nullable().optional(),
+    shippingNote: z.string().nullable().optional(),
+    fulfillment: z.array(z.enum(SHOP_FULFILLMENTS)).describe('How a client gets a product here'),
     products: z
       .array(
         z.strictObject({

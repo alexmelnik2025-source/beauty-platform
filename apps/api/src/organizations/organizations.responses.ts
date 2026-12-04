@@ -73,8 +73,11 @@ export const locationSchema = responseSchema(
     shopFulfillment: z
       .array(z.enum(['pickup_at_salon', 'shipping']))
       .describe(
-        'Task Q3: how a client gets a product bought from the salon; at the launch always ["pickup_at_salon"] (not changeable yet)',
+        'Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery',
       ),
+    shippingPriceGrosze: z.number().int().optional(),
+    freeShippingFromGrosze: z.number().int().nullable().optional(),
+    shippingNote: z.string().nullable().optional(),
     shopReservationDays: z
       .number()
       .int()

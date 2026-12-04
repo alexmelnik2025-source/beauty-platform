@@ -1,0 +1,161 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../config/config';
+import type { Locale, Prisma, ShopOrderStatus } from '../generated/prisma/client';
+import { MailService } from '../mail/mail.service';
+import { PrismaService } from '../prisma/prisma.service';
+
+const subjects = {
+  pl: {
+    new: 'Nowe zamówienie',
+    accepted: 'Zamówienie przyjęte',
+    shipped: 'Zamówienie wysłane',
+    cancelled: 'Zamówienie anulowane',
+    code: 'Kod potwierdzenia zamówienia',
+  },
+  en: {
+    new: 'New order',
+    accepted: 'Order accepted',
+    shipped: 'Order shipped',
+    cancelled: 'Order cancelled',
+    code: 'Order confirmation code',
+  },
+  ru: {
+    new: 'Новый заказ',
+    accepted: 'Заказ принят',
+    shipped: 'Заказ отправлен',
+    cancelled: 'Заказ отменён',
+    code: 'Код подтверждения заказа',
+  },
+  uk: {
+    new: 'Нове замовлення',
+    accepted: 'Замовлення прийнято',
+    shipped: 'Замовлення відправлено',
+    cancelled: 'Замовлення скасовано',
+    code: 'Код підтвердження замовлення',
+  },
+  sq: {
+    new: 'Porosi e re',
+    accepted: 'Porosia u pranua',
+    shipped: 'Porosia u dërgua',
+    cancelled: 'Porosia u anulua',
+    code: 'Kodi i konfirmimit të porosisë',
+  },
+  tr: {
+    new: 'Yeni sipariş',
+    accepted: 'Sipariş kabul edildi',
+    shipped: 'Sipariş gönderildi',
+    cancelled: 'Sipariş iptal edildi',
+    code: 'Sipariş onay kodu',
+  },
+} as const;
+export const codeSubject = (locale: Locale) => subjects[locale].code;
+
+export async function queueOrderMail(
+  tx: Prisma.TransactionClient,
+  order: {
+    id: string;
+    email: string;
+    locale: Locale;
+    status: ShopOrderStatus;
+    carrier: string | null;
+    trackingNumber: string | null;
+  },
+  salon: { email: string | null; defaultLocale: Locale; name: string; organizationId: string },
+  statusUrl: string,
+) {
+  if (order.status === 'delivered') return;
+  const subject = subjects[order.locale][order.status];
+  const number = order.status === 'shipped' ? order.trackingNumber : null;
+  const tracking =
+    order.carrier === 'inpost'
+      ? 'https://inpost.pl/sledzenie-przesylek?number='
+      : order.carrier === 'dpd'
+        ? 'https://tracktrace.dpd.com.pl/parcelDetails?p1='
+        : null;
+  const text = [
+    salon.name,
+    subject,
+    statusUrl,
+    number && order.carrier + ' ' + number,
+    number && tracking && tracking + encodeURIComponent(number),
+  ]
+    .filter(Boolean)
+    .join('\n');
+  await tx.shopOrderMail.create({
+    data: { orderId: order.id, recipient: order.email, locale: order.locale, subject, text },
+  });
+  if (order.status === 'new') {
+    const recipient =
+      salon.email ??
+      (
+        await tx.membership.findFirst({
+          where: { organizationId: salon.organizationId, role: 'owner', status: 'active' },
+          select: { user: { select: { email: true } } },
+          orderBy: { createdAt: 'asc' },
+        })
+      )?.user.email;
+    if (!recipient) return;
+    const salonSubject = subjects[salon.defaultLocale].new;
+    await tx.shopOrderMail.create({
+      data: {
+        orderId: order.id,
+        recipient,
+        locale: salon.defaultLocale,
+        subject: salonSubject,
+        text: salonSubject + ' ' + order.id,
+      },
+    });
+  }
+}
+
+@Injectable()
+export class ShippingMail implements OnModuleInit, OnModuleDestroy {
+  private timer?: NodeJS.Timeout;
+  private running = false;
+  private readonly logger = new Logger(ShippingMail.name);
+  constructor(
+    private readonly db: PrismaService,
+    private readonly mail: MailService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+  onModuleInit() {
+    if (this.config.OUTBOX_POLL_MS > 0) {
+      this.timer = setInterval(() => void this.flush(), this.config.OUTBOX_POLL_MS);
+      this.timer.unref();
+    }
+  }
+  onModuleDestroy() {
+    clearInterval(this.timer);
+  }
+  async flush() {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (let i = 0; i < 30; i++) {
+        const [claim] = await this.db.$queryRaw<
+          { id: string }[]
+        >`UPDATE shop_order_mail SET next_attempt_at = now() + interval '5 minutes'
+          WHERE id = (SELECT id FROM shop_order_mail WHERE next_attempt_at <= now()
+                      ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+          RETURNING id`;
+        if (!claim) break;
+        const row = await this.db.shopOrderMail.findUniqueOrThrow({ where: { id: claim.id } });
+        await this.mail.send(
+          { to: row.recipient, subject: row.subject, text: row.text, lang: row.locale },
+          { idempotencyKey: row.id },
+        );
+        await this.db.shopOrderMail.delete({ where: { id: row.id } });
+      }
+    } catch {
+      this.logger.warn('Shipping email delivery will retry');
+    } finally {
+      this.running = false;
+    }
+  }
+}
