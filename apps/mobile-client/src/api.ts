@@ -73,6 +73,19 @@ export type {
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
+export type ShippingOrder = components['schemas']['ShippingOrder'];
+export type ShippingAddress = {
+  name: string;
+  phone: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  country: 'PL';
+};
+export type ShippingBody = ShippingAddress & {
+  locale: Locale;
+  items: { productId: string; quantity: number }[];
+};
 export type ShopCategory = ShopProduct['category'];
 
 /** Contact details the booking asks for (the same form as the web booking page). */
@@ -682,6 +695,40 @@ export class ClientApi {
     if (query.q?.trim()) params.set('q', query.q.trim());
     if (query.category) params.set('category', query.category);
     return this.call<ShopList>('GET', `/v1/public/shop/products?${params.toString()}`);
+  }
+
+  clientContact() {
+    return this.authed<components['schemas']['ClientContact']>('GET', '/v1/client/me/contact');
+  }
+
+  shippingCode(slug: string, email: string, locale: Locale) {
+    return this.call('POST', `/v1/public/locations/${encodeURIComponent(slug)}/shop/orders/code`, {
+      email,
+      locale,
+    });
+  }
+
+  orderDelivery(
+    slug: string,
+    body: ShippingBody,
+    key: string,
+    guest?: { email: string; code: string },
+  ) {
+    const path = `/locations/${encodeURIComponent(slug)}/shop/orders`;
+    const headers = { 'idempotency-key': key };
+    return guest
+      ? this.call<ShippingOrder>(
+          'POST',
+          '/v1/public' + path,
+          { ...body, ...guest },
+          undefined,
+          headers,
+        )
+      : this.authed<ShippingOrder>('POST', '/v1/client' + path, body, headers);
+  }
+
+  shippingOrders() {
+    return this.authed<components['schemas']['ShippingOrders']>('GET', '/v1/client/shop/orders');
   }
 
   /** Task Q3: one product of the "Sklep" tab with every salon offering it. No sign-in. */

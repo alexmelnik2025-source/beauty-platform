@@ -1,3 +1,4 @@
+import { ShippingOrders } from './ShippingOrders';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
@@ -428,6 +429,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         <Text style={styles.muted}>{fill(t.visits.signedInAs, { email: props.person.email })}</Text>
       </View>
 
+      {tab === 'upcoming' && (
+        <ShippingOrders key={props.person.id} api={api} t={t} locale={locale} />
+      )}
       <View style={styles.tabs} accessibilityRole="tablist">
         {(['upcoming', 'past', 'bonuses', 'favorites'] as const).map((s) => (
           <Pressable
