@@ -58,7 +58,7 @@ async function layout(page: Page, menu: boolean) {
   }, menu);
 }
 
-function observeScreen(page: Page, pro: boolean, t: typeof DICTIONARIES.pl) {
+function observeScreen(page: Page) {
   const errors: string[] = [];
   const pending = new Set<Request>();
   page.on('request', (request) => {
@@ -95,17 +95,8 @@ function observeScreen(page: Page, pro: boolean, t: typeof DICTIONARIES.pl) {
       .toEqual([]);
     const observed = errors.splice(0).sort();
     const alerts = await page.getByRole('alert').allTextContents();
-    // JE-1: the team screen also reads two owner/manager-only endpoints.
-    if (pro && screen === t.team.open && observed.length) {
-      expect
-        .soft(observed)
-        .toEqual(['403 /v1/organizations/:id/invitations', '403 /v1/organizations/:id/members']);
-      expect.soft(alerts).toEqual([t.error.generic]);
-      test.info().annotations.push({ type: 'JE-1', description: screen });
-    } else {
-      expect.soft(observed, screen + ' errors').toEqual([]);
-      expect.soft(alerts, screen + ' alerts').toEqual([]);
-    }
+    expect.soft(observed, screen + ' errors').toEqual([]);
+    expect.soft(alerts, screen + ' alerts').toEqual([]);
   };
 }
 
@@ -181,7 +172,7 @@ for (const level of levels) {
               (token) => localStorage.setItem('beauty.business.refreshToken', token),
               session.refreshToken,
             );
-            const inspect = observeScreen(page, pro, t);
+            const inspect = observeScreen(page);
             const button = (name: string) => page.getByRole('button', { name, exact: true });
             const tab = (name: string) => page.getByRole('tab', { name, exact: true });
             const heading = (name: string) => page.getByRole('heading', { name, exact: true });
@@ -260,6 +251,9 @@ for (const level of levels) {
                 await (fromTab ? tab(name) : button(name)).click();
                 if (destination) await expect(heading(destination).first()).toBeVisible();
                 else await expect(button(t.day.next)).toBeVisible();
+                if (name === t.team.open && pro) {
+                  await expect(page.getByText('EJ Colleague', { exact: true })).toBeVisible();
+                }
                 await inspect(name);
                 if (name === t.changeSalon) await salonChoice.click();
                 if (!(await tab(t.navigation.more).isVisible())) {
