@@ -411,6 +411,7 @@ export function DayScreen(props: {
   if (teamHoursOpen) {
     return (
       <TeamHoursScreen
+        mineId={mineId}
         api={api}
         t={t}
         locale={props.locale}
@@ -529,6 +530,22 @@ export function DayScreen(props: {
   if (salonOpen) {
     return (
       <SalonScreen
+        openServices={
+          access.services
+            ? () => {
+                setSalonOpen(false);
+                setServicesOpen(true);
+              }
+            : undefined
+        }
+        openTeam={
+          access.team
+            ? () => {
+                setSalonOpen(false);
+                setTeamHoursOpen(true);
+              }
+            : undefined
+        }
         api={api}
         t={t}
         locale={props.locale}

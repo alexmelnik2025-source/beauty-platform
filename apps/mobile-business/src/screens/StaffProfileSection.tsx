@@ -1,3 +1,4 @@
+import { Portfolio } from './ProfilePhotos';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import * as ImagePicker from 'expo-image-picker';
@@ -61,6 +62,7 @@ export function StaffProfileSection(props: {
   t: Dictionary;
   salon: SalonChoice;
   staffId: string;
+  ownProfile?: boolean;
   /** The name changed: the page title and the team list show the new one. */
   onRenamed: (name: string) => void;
   /** Task 372: after the server saved the profile or the photo — the team list reloads. */
@@ -291,6 +293,13 @@ export function StaffProfileSection(props: {
         {p.title}
       </Text>
       {readFeedback}
+      <Portfolio
+        api={api}
+        salon={salon}
+        t={t}
+        staffId={staffId}
+        editable={salon.role !== 'staff' || !!props.ownProfile}
+      />
       {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? (
         <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>

@@ -1,3 +1,4 @@
+import { ServiceImage } from './ProfilePhotos';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -916,6 +917,21 @@ export function ServicesScreen(props: {
                     expanded={rowOptions === service.id}
                     onToggle={toggleRow}
                   >
+                    {rowOptions === service.id && (
+                      <ServiceImage
+                        api={api}
+                        salon={salon}
+                        t={t}
+                        service={service}
+                        onChange={(photoUrl) =>
+                          setServices(
+                            (list) =>
+                              list?.map((s) => (s.id === service.id ? { ...s, photoUrl } : s)) ??
+                              null,
+                          )
+                        }
+                      />
+                    )}
                     {form ? (
                       <View style={{ gap: 10, marginTop: 6 }}>
                         {nameFields(form, changeEdit)}

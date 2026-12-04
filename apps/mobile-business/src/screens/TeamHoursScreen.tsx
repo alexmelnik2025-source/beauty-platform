@@ -24,6 +24,7 @@ export function TeamHoursScreen(props: {
   locale: Locale;
   salon: SalonChoice;
   today: string;
+  mineId?: string | null;
   onBack: () => void;
 }) {
   const { api, t, salon, onBack } = props;
@@ -136,6 +137,7 @@ export function TeamHoursScreen(props: {
         salon={salon}
         manageTeam
         staffId={open.id}
+        ownProfile={open.id === props.mineId}
         staffName={open.name}
         notice={open.notice}
         onRenamed={(name) =>

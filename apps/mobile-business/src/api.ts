@@ -100,6 +100,8 @@ export type NotificationList = components['schemas']['NotificationList'];
 export type VisitPhotoList = components['schemas']['VisitPhotoList'];
 /** Task 325: the salon's photos on the booking page. */
 export type SalonPhoto = components['schemas']['Photo'];
+export type SalonProfileSteps = components['schemas']['SalonProfileSteps'];
+export type PortfolioPhotos = components['schemas']['PortfolioPhotos'];
 export type ServiceList = components['schemas']['ServiceList'];
 /** Task 99: cheaper hours of the salon (happy hours). */
 export type HappyHours = components['schemas']['HappyHours'];
@@ -432,7 +434,47 @@ export class BusinessApi {
     return null;
   }
 
-  /** Task 325: the salon's photos on the booking page, oldest first. */
+  salonProfileSteps(org: string, loc: string) {
+    return this.authed<SalonProfileSteps>('GET', photosPath(org, loc) + '/profile');
+  }
+
+  orderSalonPhotos(org: string, loc: string, ids: string[]) {
+    return this.withSession(() =>
+      this.request('PUT', photosPath(org, loc) + '/order', { ids }, true),
+    );
+  }
+
+  saveServiceImage(org: string, loc: string, id: string, file: Upload | null) {
+    const path = photosPath(org, loc) + '/services/' + enc(id);
+    return file ? this.withSession(() => this.request('PUT', path, file, true)) : this.remove(path);
+  }
+
+  service(org: string, loc: string, id: string) {
+    return this.authed<ServiceList[number]>(
+      'GET',
+      `/v1/organizations/${enc(org)}/locations/${enc(loc)}/services/${enc(id)}`,
+    );
+  }
+
+  portfolio(org: string, loc: string, id: string) {
+    return this.authed<PortfolioPhotos>('GET', photosPath(org, loc) + '/portfolio/' + enc(id));
+  }
+
+  addWork(org: string, loc: string, id: string, caption: string, serviceId: string, file: Upload) {
+    const path =
+      photosPath(org, loc) +
+      '/portfolio/' +
+      enc(id) +
+      '?' +
+      new URLSearchParams({ caption, serviceId });
+    return this.withSession(() => this.request('POST', path, file, true));
+  }
+
+  removeWork(org: string, loc: string, id: string, photoId: string) {
+    return this.remove(photosPath(org, loc) + '/portfolio/' + enc(id) + '/' + enc(photoId));
+  }
+
+  /** Task 325: the salon's photos on the booking page, cover first. */
   salonPhotos(orgId: string, locationId: string): Promise<SalonPhoto[]> {
     return this.authed<SalonPhoto[]>(
       'GET',
@@ -2447,6 +2489,8 @@ function apiError(status: number, data: unknown): ApiError {
 }
 
 const enc = encodeURIComponent;
+const photosPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/photos`;
 const staffPath = (orgId: string, locationId: string, staffId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff/${enc(staffId)}`;
 const voucherPath = (orgId: string, locationId: string) =>
@@ -2459,7 +2503,7 @@ const guardPath = (orgId: string, locationId: string) =>
 const guardClientPath = (orgId: string, locationId: string, customerId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/cancellation-guard/clients/${enc(customerId)}`;
 /** Task 337: a file sent as it is (the body of `authedUpload`), not as JSON. */
-class Upload {
+export class Upload {
   constructor(
     readonly file: Blob,
     readonly contentType: string,
