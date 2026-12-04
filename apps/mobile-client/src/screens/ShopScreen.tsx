@@ -328,17 +328,18 @@ const ProductRow = memo(function ProductRow({
  * Without a visit there, "Zapisz się i odbierz" opens the salon's booking and the product is put
  * aside right after the visit is booked.
  */
-function ProductView(props: {
+export function ProductView(props: {
   onOrdered: () => void;
   onSoldOut: (productId: string, offerId: string) => void;
   visitReads: ReturnType<typeof recentReads<ClientAppointmentList>>;
-  product: ShopProduct;
+  product: Pick<ShopProduct, 'id' | 'name' | 'offers' | 'description' | 'photoId' | 'brand'>;
+  backLabel?: string;
   api: ClientApi;
   signedIn: boolean;
   t: Dictionary;
   locale: Locale;
   onBack: () => void;
-  onOpenSalon: (salon: { slug: string; name: string }) => void;
+  onOpenSalon?: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
   const { product: p, api, t, locale } = props;
@@ -373,12 +374,13 @@ function ProductView(props: {
         productName={p.name}
         onBack={() => setDelivery(null)}
         onDone={props.onOrdered}
+        doneLabel={props.backLabel}
       />
     );
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.top}>
-        <Button kind="link" label={t.shop.backToShop} onPress={props.onBack} />
+        <Button kind="link" label={props.backLabel ?? t.shop.backToShop} onPress={props.onBack} />
       </View>
       {p.photoId ? (
         <Image
@@ -458,7 +460,7 @@ const OfferRow = memo(function OfferRow({
   api: ClientApi;
   locale: Locale;
   t: Dictionary;
-  onOpenSalon: (salon: { slug: string; name: string }) => void;
+  onOpenSalon?: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
   const [reservedFor, setReservedFor] = useState('');
@@ -534,14 +536,16 @@ const OfferRow = memo(function OfferRow({
           />
         </View>
       ) : null}
-      <View style={{ marginTop: 8 }}>
-        <Button
-          kind={o.available ? 'link' : 'secondary'}
-          label={t.shop.book}
-          a11yLabel={`${t.shop.book}: ${o.salon.name}`}
-          onPress={() => onOpenSalon({ slug: o.salon.slug, name: o.salon.name })}
-        />
-      </View>
+      {onOpenSalon && (
+        <View style={{ marginTop: 8 }}>
+          <Button
+            kind={o.available ? 'link' : 'secondary'}
+            label={t.shop.book}
+            a11yLabel={`${t.shop.book}: ${o.salon.name}`}
+            onPress={() => onOpenSalon({ slug: o.salon.slug, name: o.salon.name })}
+          />
+        </View>
+      )}
     </Card>
   );
 });

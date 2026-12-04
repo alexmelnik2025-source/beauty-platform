@@ -153,3 +153,22 @@ export function trackingLink(carrier: string | null, number: string | null) {
     ? bases[carrier] + encodeURIComponent(number)
     : null;
 }
+
+export function salonShopProduct(
+  salon: ShopOffer['salon'],
+  { products, ...terms }: Awaited<ReturnType<ClientApi['salonProducts']>>,
+  product: (typeof products)[number],
+) {
+  return {
+    ...product,
+    offers: [
+      {
+        ...terms,
+        salon,
+        productId: product.id,
+        available: product.available,
+        priceGrosze: product.priceGrosze,
+      },
+    ],
+  };
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -17,6 +17,10 @@ import {
   type PublicLocation,
 } from '../api';
 import { catalogLanguagesStore } from '../storage';
+import { ProductView } from './ShopScreen';
+import { recentReads, salonShopProduct } from '../shop';
+import { withNetworkTimeout } from '../withNetworkTimeout';
+import type { ClientAppointmentList } from '../api';
 import { API_URL, WEB_URL } from '../config';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -72,6 +76,14 @@ export function SalonScreen(props: {
   const [freeToday, setFreeToday] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [products, setProducts] = useState<Awaited<ReturnType<ClientApi['salonProducts']>> | null>(
+    null,
+  );
+  const [productId, setProductId] = useState<string | null>(null);
+  const [shopError, setShopError] = useState('');
+  const [shopAttempt, setShopAttempt] = useState(0);
+  const visitReads = useMemo(() => recentReads<ClientAppointmentList>(), [api, signedIn]);
   const serviceListId = useId();
   // null = not known yet (or not signed in): no button.
   const [saved, setSaved] = useState<boolean | null>(null);
@@ -117,6 +129,21 @@ export function SalonScreen(props: {
       });
     return () => controller.abort();
   }, [api, props.slug, locale, attempt]);
+
+  useEffect(() => {
+    if (!shopOpen) return;
+    const controller = new AbortController();
+    setShopError('');
+    setProducts(null);
+    void withNetworkTimeout(api.salonProducts(props.slug, controller.signal))
+      .then((list) => {
+        if (!controller.signal.aborted) setProducts(list);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setShopError(errorText(e, tRef.current));
+      });
+    return () => controller.abort();
+  }, [api, props.slug, shopOpen, shopAttempt]);
 
   useEffect(() => {
     if (!signedIn) {
@@ -183,6 +210,38 @@ export function SalonScreen(props: {
           />
         )}
       </View>
+    );
+  }
+
+  const product = products?.products.find((item) => item.id === productId);
+  if (products && product) {
+    return (
+      <ProductView
+        api={api}
+        signedIn={signedIn}
+        t={t}
+        locale={locale}
+        product={salonShopProduct(salon, products, product)}
+        visitReads={visitReads}
+        backLabel={t.salon.back}
+        onBack={() => setProductId(null)}
+        onOrdered={() => {
+          setProductId(null);
+          setShopAttempt((n) => n + 1);
+        }}
+        onBookWith={(_, id) => props.onBook(salon, { productIds: [id] })}
+        onSoldOut={(_, id) =>
+          setProducts(
+            (current) =>
+              current && {
+                ...current,
+                products: current.products.map((item) =>
+                  item.id === id ? { ...item, available: false } : item,
+                ),
+              },
+          )
+        }
+      />
     );
   }
 
@@ -355,6 +414,38 @@ export function SalonScreen(props: {
         </Section>
       ) : null}
 
+      <Button
+        kind="secondary"
+        label={t.shop.title}
+        expanded={shopOpen}
+        onPress={() => setShopOpen(!shopOpen)}
+      />
+      {shopOpen &&
+        (shopError ? (
+          <View>
+            <ErrorText>{shopError}</ErrorText>
+            <Button label={t.retry} onPress={() => setShopAttempt((n) => n + 1)} />
+          </View>
+        ) : !products ? (
+          <ActivityIndicator accessibilityLabel={t.shop.title} />
+        ) : products.products.length === 0 ? (
+          <Text role="status">{t.shop.empty}</Text>
+        ) : (
+          products.products.map((item) => (
+            <Button
+              key={item.id}
+              kind="secondary"
+              label={[
+                item.name,
+                formatPrice(item.priceGrosze, products.currency, locale),
+                !item.available && t.shop.soldOut,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              onPress={() => setProductId(item.id)}
+            />
+          ))
+        ))}
       {/* Task 538: "Sprawdź bon". */}
       <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
       <SalonReviews api={api} t={t} locale={locale} slug={salon.slug} />
