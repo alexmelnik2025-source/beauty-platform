@@ -12,6 +12,7 @@ import {
   visitVoucherAmount,
   visitVoucherLeft,
   voucherAmount,
+  voucherLookupCode,
   voucherErrorText,
 } from '../vouchers';
 import type { SalonChoice } from './SalonsScreen';
@@ -118,9 +119,8 @@ function VoucherPayments(props: Props) {
     setLoadFailure(null);
     setError(null);
     setInfo('');
-    const wanted = code.replace(/[\s‐‑-]/g, '');
-    if (!/^[a-zA-Z0-9]{4,20}$/.test(wanted))
-      return setError({ field: 'code', text: code.trim() ? v.notFound : v.code });
+    const wanted = voucherLookupCode(code);
+    if (!wanted) return setError({ field: 'code', text: code.trim() ? v.notFound : v.code });
     const grosze = voucherAmount(amount, 'payment');
     if (grosze === null) return setError({ field: 'amount', text: v.wrongAmount });
     if (props.toPayGrosze !== null && payments) {
@@ -133,11 +133,7 @@ function VoucherPayments(props: Props) {
     submitting.current = true;
     setBusy(true);
     try {
-      const found = await api.giftVoucherByCode(
-        salon.orgId,
-        salon.locationId,
-        wanted.toUpperCase(),
-      );
+      const found = await api.giftVoucherByCode(salon.orgId, salon.locationId, wanted);
       if (signal.aborted) return;
       if (found.voucher.status === 'used') {
         setError({ field: 'code', text: v.statusUsed });
