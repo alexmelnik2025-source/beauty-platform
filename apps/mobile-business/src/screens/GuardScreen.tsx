@@ -53,6 +53,7 @@ export function GuardScreen(props: {
   const [settings, setSettings] = useState<CancellationGuard | null>(null);
   const [marked, setMarked] = useState<GuardedClients | null>(null);
   const [error, setError] = useState('');
+  const [accessDenied, setAccessDenied] = useState(false);
   const [info, setInfo] = useState('');
   const [askOff, setAskOff] = useState(false);
   const draftKey = `guard.${salon.orgId}.${salon.locationId}`;
@@ -92,10 +93,12 @@ export function GuardScreen(props: {
         ),
       ]);
       if (signal.aborted || revision !== latestRead.current) return;
+      setAccessDenied(false);
       setSettings(s);
       setMarked(list);
     } catch (e) {
       if (!signal.aborted && revision === latestRead.current) {
+        setAccessDenied(e instanceof ApiError && e.status === 403);
         setSettings(null);
         setMarked(null);
         setError(errorText(e, t));
@@ -152,6 +155,7 @@ export function GuardScreen(props: {
         latestRead.current++;
         settingsCache.clear(salon);
         clientsCache.clear(salon);
+        setAccessDenied(e instanceof ApiError && e.status === 403);
         setSettings(null);
         setMarked(null);
         setError(errorText(e, t));
@@ -247,7 +251,11 @@ export function GuardScreen(props: {
             <Button kind="link" label={g.back} disabled={phase === 'saving'} onPress={back} />
           </View>
           <Heading>{g.title}</Heading>
-          <Text style={styles.muted}>{g.hint}</Text>
+          <Text style={styles.muted}>
+            {accessDenied
+              ? `${t.rights.title} · ${g.title}: ${t.rights.deny}. ${t.rights.ownerOnly}`
+              : g.hint}
+          </Text>
           {info ? (
             <Text role="status" style={styles.info}>
               {info}

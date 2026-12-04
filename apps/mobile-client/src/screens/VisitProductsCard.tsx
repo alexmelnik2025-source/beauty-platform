@@ -124,11 +124,7 @@ export function reserveOne(
     else if (retry) {
       const previousIds = new Set(before.reservations.map((r) => r.id));
       const current = await withNetworkTimeout(api.visitProducts(visitId));
-      if (
-        current.reservations.some(
-          (r) => r.productId === productId && r.status === 'reserved' && !previousIds.has(r.id),
-        )
-      )
+      if (current.reservations.some((r) => r.productId === productId && !previousIds.has(r.id)))
         return current;
     }
     return api.reserveProduct(visitId, productId);

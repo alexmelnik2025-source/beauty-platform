@@ -1,3 +1,5 @@
+import { nearbyOnly } from './salon';
+
 /**
  * Task 180b: "W pobliżu" — where the client is, asked only when they tap it. Uses the standard
  * geolocation of the web build and of phones that provide it; null when there is none, the
@@ -66,4 +68,14 @@ export function locate(geolocation?: Geolocation, timeoutMs = 10_000): Promise<P
   requests.set(timeoutMs, request);
   pending.set(provider, requests);
   return request;
+}
+
+/** The nearest eligible neighbours first, retaining directory order for equal distances. */
+export function nearestSalons<T extends { distanceKm: number | null }>(
+  salons: T[],
+  limit: number,
+): T[] {
+  return nearbyOnly(salons)
+    .sort((a, b) => a.distanceKm! - b.distanceKm!)
+    .slice(0, limit);
 }

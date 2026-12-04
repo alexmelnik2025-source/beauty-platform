@@ -11,9 +11,12 @@ import { fill, type Dictionary } from './i18n';
 
 export type MarkedClient = GuardedClients['items'][number];
 
-/** Owners and managers only (the API says the same). */
-export function mayManageGuard(role: 'owner' | 'manager' | 'staff'): boolean {
-  return role !== 'staff';
+/** Managers and owners always have settings access. Staff need the section grant. */
+export function mayManageGuard(
+  role: 'owner' | 'manager' | 'staff',
+  manageSettings = false,
+): boolean {
+  return role !== 'staff' || manageSettings;
 }
 
 /** Switching on needs at least one rule (the server refuses it otherwise). */

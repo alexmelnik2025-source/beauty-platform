@@ -1,6 +1,7 @@
 'use client';
 
-import { DRINK_ICON, MOOD_ICON, OFFERED_DRINKS } from '@/components/wishes/wishes';
+import { DrinkMenuEditor, type DraftDrink } from '../wishes/DrinkMenuEditor';
+import { DRINK_ICON, MOOD_ICON } from '@/components/wishes/wishes';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '@/components/Session';
 import { LanguagePicker } from '@/components/Languages';
@@ -98,6 +99,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const hubTitle = kind === 'booking' ? t.nav.onlineBooking : t.nav.salonData;
   const session = useSession();
   const url = `/v1/organizations/${session.orgId}/locations/${session.location.id}`;
+  const [menu, setMenu] = useState<DraftDrink[]>([]);
   const [loc, setLoc] = useState<LocationSettings | null>(null);
   const [form, setForm] = useState<LocationSettings | null>(null);
   const [error, setError] = useState('');
@@ -152,6 +154,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     api<Location>(url)
       .then((l) => {
         const settings = { ...l, reminderDaysBefore: l.reminderDaysBefore ?? 3 };
+        setMenu((settings.drinkMenu ?? []).map((d) => ({ ...d, key: d.id })));
         setLoc(settings);
         setForm(settings);
         setCoordinates(formatCoordinates(l.latitude, l.longitude));
@@ -216,6 +219,11 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     if ((section ?? first) !== FIELD_SECTION[field]) openSection(FIELD_SECTION[field]);
   }
 
+  const drinkMenuInput = menu.map(({ id, name }) => ({ id, name }));
+  const menuChanged =
+    JSON.stringify(drinkMenuInput) !==
+    JSON.stringify((loc?.drinkMenu ?? []).map(({ id, name }) => ({ id, name })));
+
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!form || !loc) return;
@@ -230,6 +238,13 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     const wrong = firstProblem(form);
     if (wrong) {
       showProblem(wrong);
+      return;
+    }
+    if (menu.some((row) => !row.name.trim())) {
+      setMenu(
+        menu.map((row) => (row.name.trim() ? row : { ...row, error: t.onboarding.fieldRequired })),
+      );
+      setSection('wishes');
       return;
     }
     setProblem(null);
@@ -253,7 +268,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           onlineBookingEnabled: form.onlineBookingEnabled,
           askMood: form.askMood,
           askDrink: form.askDrink,
-          drinks: form.drinks,
+          ...(menuChanged ? { drinkMenu: drinkMenuInput } : {}),
           askNote: form.askNote,
           minLeadMinutes: form.minLeadMinutes,
           bookingHorizonDays: form.bookingHorizonDays,
@@ -276,11 +291,33 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           ),
         },
       });
-      setLoc(saved);
-      setForm(saved);
+      const updatedMenu = await Promise.all(
+        (saved.drinkMenu ?? []).map(async (item, index): Promise<DraftDrink> => {
+          const row = menu[index];
+          const draft = { ...item, key: item.id };
+          if (!row || row.file === undefined) return draft;
+          try {
+            const endpoint = url + '/photos/drinks/' + item.id;
+            const photo = row.file
+              ? await api<{ url: string }>(endpoint, { method: 'PUT', file: row.file })
+              : await api<void>(endpoint, { method: 'DELETE' });
+            return { ...draft, photoUrl: photo?.url ?? null };
+          } catch (err) {
+            return { ...draft, file: row.file, error: errorText(t, err) };
+          }
+        }),
+      );
+      setMenu(updatedMenu);
+      const withPhotos = {
+        ...saved,
+        drinkMenu: updatedMenu.map(({ id, name, photoUrl }) => ({ id: id!, name, photoUrl })),
+      };
+      setLoc(withPhotos);
+      setForm(withPhotos);
       setCoordinates(formatCoordinates(saved.latitude, saved.longitude));
       setTemplateNote(false);
-      setMessage(t.actions.saved);
+      if (updatedMenu.some((row) => row.error)) setSection('wishes');
+      else setMessage(t.actions.saved);
       void session.reload();
     } catch (err) {
       const field = settingsFieldOf(err);
@@ -307,6 +344,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const missing = placeholders(form.bookingTerms, form.privacyPolicy);
   // Task Q6: changes wait in the form until "Zapisz" in the bar; "Odrzuć" brings back what is saved.
   const dirty =
+    menuChanged ||
+    menu.some((row) => row.file !== undefined) ||
     JSON.stringify(form) !== JSON.stringify(loc) ||
     coordinates !== formatCoordinates(loc.latitude, loc.longitude);
   const shown: SectionKey = section ?? first;
@@ -354,6 +393,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   }
   function discard() {
     if (!loc) return;
+    setMenu((loc.drinkMenu ?? []).map((d) => ({ ...d, key: d.id })));
     setForm(loc);
     setCoordinates(formatCoordinates(loc.latitude, loc.longitude));
     setCoordinatesError('');
@@ -662,30 +702,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 </span>
               </label>
               {form.askDrink ? (
-                <fieldset className="field" style={{ marginLeft: 28 }}>
-                  <legend className="small">{t.wishes.drinksOffered}</legend>
-                  <div className="row">
-                    {OFFERED_DRINKS.map((d) => (
-                      <label className="check" key={d}>
-                        <input
-                          type="checkbox"
-                          checked={form.drinks.includes(d)}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              drinks: e.target.checked
-                                ? OFFERED_DRINKS.filter((x) => x === d || form.drinks.includes(x))
-                                : form.drinks.filter((x) => x !== d),
-                            })
-                          }
-                        />
-                        <span>
-                          {DRINK_ICON[d]} {t.wishes.drink[d]}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+                <DrinkMenuEditor disabled={busy} rows={menu} onChange={setMenu} />
               ) : null}
               <label className="check">
                 <input

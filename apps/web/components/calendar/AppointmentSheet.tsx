@@ -449,7 +449,16 @@ export function AppointmentSheet({
                     {MOOD_ICON[a.wishes.mood]} {t.wishes.mood[a.wishes.mood]}
                   </span>
                 ) : null}
-                {a.wishes.drink ? (
+                {a.wishes.drinkName ? (
+                  <span>
+                    {a.wishes.drinkPhotoUrl ? (
+                      <img src={a.wishes.drinkPhotoUrl} width={32} height={32} alt="" />
+                    ) : (
+                      '☕'
+                    )}{' '}
+                    {a.wishes.drinkName}
+                  </span>
+                ) : a.wishes.drink ? (
                   <span title={t.wishes.drink[a.wishes.drink]}>
                     {DRINK_ICON[a.wishes.drink]} {t.wishes.drink[a.wishes.drink]}
                   </span>

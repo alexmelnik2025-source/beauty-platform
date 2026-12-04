@@ -6,7 +6,7 @@ import { errorText } from '../errors';
 import { formatPrice } from '../format';
 import type { Dictionary } from '../i18n';
 import { visitProductLists } from '../shop';
-import { canMove, productIdsForBooking } from '../shopTransfer';
+import { canMove, moveRows, productIdsForBooking } from '../shopTransfer';
 import { Button, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
@@ -68,7 +68,7 @@ function MoveProductsContent(props: MoveProps) {
     };
   }, [api, visitId, attempt]);
 
-  const waiting = data?.reservations.filter(canMove) ?? [];
+  const waiting = moveRows(data?.reservations ?? []);
   const feedback = failure ? (
     <View>
       <ErrorText>{errorText(failure.cause, t)}</ErrorText>

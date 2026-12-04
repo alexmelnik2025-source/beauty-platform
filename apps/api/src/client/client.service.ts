@@ -1,3 +1,4 @@
+import { locationWithMenu } from '../organizations/location-drinks';
 import type { VisitWishesInput } from '../booking/visit-wishes';
 import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -66,7 +67,7 @@ export interface ClientAuth {
 }
 
 const include = {
-  location: true,
+  location: locationWithMenu,
   service: true,
   staff: true,
 } satisfies Prisma.AppointmentInclude;

@@ -17,6 +17,7 @@ import {
   effective,
   exceptionOf,
   memberUnchanged,
+  overrideLabel,
   specialistsWithAccess,
   applyExceptionDraft,
   type Exception,
@@ -368,7 +369,7 @@ function SalonPermissions(props: Props) {
           key={member.membershipId}
           member={member}
           category={categoryName(member.staffCategoryId)}
-          r={r}
+          t={t}
           onEdit={isOwner ? editMember : undefined}
           disabled={busy}
         />
@@ -752,27 +753,28 @@ const CategoryPermission = memo(function CategoryPermission({
 const MemberSummary = memo(function MemberSummary({
   member,
   category,
-  r,
+  t,
   onEdit,
   disabled,
 }: {
   member: Member;
   category: string;
-  r: Dictionary['rights'];
+  t: Dictionary;
   disabled: boolean;
   onEdit?: (member: Member) => void;
 }) {
-  const label = (key: string) => (r.names as Record<string, string>)[key] ?? key;
+  const r = t.rights;
+  const exceptions = Object.entries(member.overrides).flatMap(([key, value]) => {
+    const label = overrideLabel(key, t);
+    return label ? [`${label} — ${value ? r.allow : r.deny}`] : [];
+  });
   return (
     <Card>
       <Text style={styles.name}>{member.user.name}</Text>
       <Text style={styles.muted}>{category}</Text>
-      {Object.keys(member.overrides).length > 0 ? (
+      {exceptions.length > 0 ? (
         <Text style={styles.small}>
-          {r.exceptions}:{' '}
-          {Object.entries(member.overrides)
-            .map(([k, v]) => `${label(k)} — ${v ? r.allow : r.deny}`)
-            .join('; ')}
+          {r.exceptions}: {exceptions.join('; ')}
         </Text>
       ) : null}
       {onEdit ? (
