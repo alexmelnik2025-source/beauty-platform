@@ -407,8 +407,13 @@ export function SalonGallery({ salon }: { salon: Pick<PublicLocation, 'name' | '
   if (salon.photos.length === 0) return null;
   return (
     <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
-      {salon.photos.map((p) => (
-        <PhotoThumbnail key={p.id} url={p.url} label={salon.name} size="salon" />
+      {salon.photos.map((p, index) => (
+        <PhotoThumbnail
+          key={p.id}
+          url={p.url}
+          label={index === 0 ? salon.name : `${salon.name}, ${index + 1}/${salon.photos.length}`}
+          size="salon"
+        />
       ))}
     </ScrollView>
   );

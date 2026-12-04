@@ -81,6 +81,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
   if (!works?.length) return null;
   const photo = active === null ? undefined : works[active];
   const move = (delta: number) => {
+    setFailed('');
     setActive((index) =>
       index === null ? null : Math.max(0, Math.min(works.length - 1, index + delta)),
     );
@@ -103,7 +104,10 @@ export const StaffPortfolio = memo(function StaffPortfolio({
             ]
               .filter(Boolean)
               .join(', ')}
-            onPress={() => setActive(index)}
+            onPress={() => {
+              setFailed('');
+              setActive(index);
+            }}
             style={{ width: 108, gap: 2 }}
           >
             <PhotoThumbnail size="work" url={work.url} />
