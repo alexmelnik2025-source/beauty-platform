@@ -561,6 +561,7 @@ export const tr: Dict = {
     closedNow: 'Kapalı',
   },
   salonProfile: {
+    addWork: 'Çalışma ekle',
     title: 'Profili tamamla',
     cover: 'Salon kapak fotoğrafı',
     salon: 'Salon fotoğrafları (en az 3)',

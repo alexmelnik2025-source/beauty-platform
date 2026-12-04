@@ -112,6 +112,8 @@ describe('salon photos', () => {
     // The type comes from the bytes, not from what the browser claimed.
     const jpeg = await upload(`${base}/photos`, JPEG, owner.auth, 'image/png').expect(201);
     expect(jpeg.body.contentType).toBe('image/jpeg');
+    const original = await ctx.http().get(jpeg.body.url).buffer(true).expect(200);
+    expect(original.body).toEqual(JPEG);
 
     const list = await ctx.http().get(`${base}/photos`).set(owner.auth).expect(200);
     expect(list.body.map((p: { id: string }) => p.id)).toEqual([added.body.id, jpeg.body.id]);

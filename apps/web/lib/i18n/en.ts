@@ -1005,6 +1005,7 @@ export const en: Dict = {
       'Opening hours on the booking page come from the specialists’ schedules (the “Team” tab).',
   },
   salonProfile: {
+    addWork: 'Add work example',
     title: 'Complete your profile',
     cover: 'Salon cover',
     salon: 'Salon photos (at least 3)',

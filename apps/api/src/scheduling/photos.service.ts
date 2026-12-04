@@ -100,9 +100,16 @@ export async function readImageBody(
 }
 
 async function resizePhoto(req: Request, side: number, square = false) {
-  const { bytes } = await readImageBody(req);
+  const { bytes, type } = await readImageBody(req);
   try {
-    const image = sharp(bytes, { limitInputPixels: 40_000_000 })
+    const source = sharp(bytes, { limitInputPixels: 40_000_000 });
+    const { width, height, orientation } = await source.metadata();
+    if (!square && width <= side && height <= side && (!orientation || orientation === 1)) {
+      // Validate the full image and avoid a second lossy encode of a phone's thumbnail.
+      await source.clone().raw().toBuffer();
+      return { data: new Uint8Array(bytes), sizeBytes: bytes.length, contentType: type };
+    }
+    const image = source
       .autoOrient()
       .resize(side, side, { fit: square ? 'cover' : 'inside', withoutEnlargement: !square });
     if (square) image.webp({ quality: 82 });

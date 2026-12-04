@@ -155,7 +155,7 @@ export function PortfolioEditor({
             />
           </label>
           <label className="btn btn--quiet">
-            {t.photos.staffAdd}
+            {t.salonProfile.addWork}
             <input
               className="visually-hidden"
               type="file"

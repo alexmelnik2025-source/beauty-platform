@@ -143,13 +143,13 @@ test('profile reaches 100% and the client sees the cover, service photo and port
   await expect(dialog.getByAltText('Strzyżenie fade')).toBeVisible();
   await page.goto('/pl/app/team');
   await page.getByRole('button', { name: /Kasia/ }).first().click();
-  await dialog.locator('.staff-photo input[type=file]').setInputFiles(photo);
+  await dialog.getByLabel('Dodaj zdjęcie').setInputFiles(photo);
   await expect(dialog.locator('.staff-photo img')).toBeVisible();
   const portfolio = dialog
     .locator('section')
     .filter({ has: page.getByRole('heading', { name: 'Przykłady prac' }) });
   await portfolio.getByLabel('Podpis').fill('Fade JZ');
-  await portfolio.getByLabel('Dodaj zdjęcie').setInputFiles(photo);
+  await portfolio.getByLabel('Dodaj pracę').setInputFiles(photo);
   await expect(portfolio.getByText('Fade JZ · Strzyżenie fade')).toBeVisible();
   await page.goto('/pl/app/settings?s=salon');
   const gallery = page.locator('#salon-photos');

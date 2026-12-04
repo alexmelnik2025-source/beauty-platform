@@ -1004,6 +1004,7 @@ export const pl = {
       'Godziny otwarcia na stronie rezerwacji liczymy z grafików specjalistów (zakładka „Zespół”).',
   },
   salonProfile: {
+    addWork: 'Dodaj pracę',
     title: 'Uzupełnij profil',
     cover: 'Okładka salonu',
     salon: 'Zdjęcia salonu (co najmniej 3)',

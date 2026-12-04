@@ -1264,12 +1264,15 @@ fieldset.field > legend {
 
 .salon-head {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 28px 16px 22px;
   border-bottom: 1px solid var(--ink);
 }
 
 .salon-head-inner {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   width: 100%;
   max-width: 520px;
   margin: 0 auto;
@@ -1279,6 +1282,7 @@ fieldset.field > legend {
 
 .salon-head .top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
 }
@@ -1347,6 +1351,7 @@ fieldset.field > legend {
 
 .salon-more-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 6px;
 }
