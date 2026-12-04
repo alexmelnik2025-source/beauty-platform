@@ -134,7 +134,11 @@ export function ShopSettingsScreen({
             <Text>{location.shopReservationDays}</Text>
           )
         ) : (
-          !error && <Text>{t.loading}</Text>
+          !error && (
+            <Text role="status" accessibilityLiveRegion="polite">
+              {t.loading}
+            </Text>
+          )
         )}
         {error && (
           <>
@@ -149,7 +153,7 @@ export function ShopSettingsScreen({
           salon={salon}
           t={t}
           location={location}
-          canEdit={canEdit && !loading}
+          canEdit={canEdit && !loading && !error}
           onSaved={setLocation}
           onRefresh={() => retry((n) => n + 1)}
         />

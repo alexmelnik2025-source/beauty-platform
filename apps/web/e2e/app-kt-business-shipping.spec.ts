@@ -1,4 +1,10 @@
-import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type APIResponse,
+  type Locator,
+} from '@playwright/test';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 
@@ -13,6 +19,20 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 test.use({ isMobile: true, locale: 'pl-PL' });
+
+async function doublePress(button: Locator) {
+  await button.evaluate((element) => {
+    (element as HTMLElement).click();
+    (element as HTMLElement).click();
+  });
+}
+
+async function fitsViewport(control: Locator, width: number) {
+  const box = await control.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+}
 
 async function json<T>(res: APIResponse): Promise<T> {
   expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBeTruthy();
@@ -89,7 +109,19 @@ for (const width of [320, 1280]) {
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     expect(await fontSize()).toBeCloseTo(original * 1.3, 1);
     await page.getByRole('switch', { name: pl.shipping.enable }).check();
-    await page.getByLabel(/Cena dostawy/).fill('12,50');
+    const price = page.getByLabel(/Cena dostawy/);
+    const threshold = page.getByLabel(/Darmowa dostawa od/);
+    const save = page.getByRole('button', { name: pl.shipping.save });
+    await fitsViewport(save, width);
+    await price.fill('-1');
+    await threshold.fill('100000,01');
+    await save.click();
+    for (const field of [price, threshold]) {
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(field).toHaveAccessibleDescription('! ' + pl.shipping.invalidAmount);
+    }
+    await price.fill('12,50');
+    await expect(threshold).toHaveAttribute('aria-invalid', 'true');
     await page.getByLabel(/Darmowa dostawa od/).fill('50');
     await page.getByLabel(pl.shipping.note).fill('Pobranie');
     await page.route(
@@ -109,8 +141,21 @@ for (const width of [320, 1280]) {
     await page.getByRole('button', { name: pl.shipping.save }).click();
     await expect(page.getByLabel(pl.shipping.note)).toHaveAttribute('aria-invalid', 'true');
     await page.getByLabel(pl.shipping.note).fill('Pobranie u kuriera');
-    await page.getByRole('button', { name: pl.shipping.save }).click();
+    let saves = 0;
+    await page.route('**' + salon.base, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      saves += 1;
+      if (saves === 1) return route.abort('failed');
+      return route.continue();
+    });
+    await save.click();
+    await expect(page.getByRole('alert').filter({ hasText: pl.error.network })).toBeVisible();
+    await expect(price).toHaveValue('12,50');
+    await expect(threshold).toHaveValue('50');
+    await expect(page.getByLabel(pl.shipping.note)).toHaveValue('Pobranie u kuriera');
+    await doublePress(save);
     await expect(page.getByRole('status').filter({ hasText: pl.salon.saved })).toBeVisible();
+    expect(saves).toBe(2);
     const endpoint = `/v1/public/locations/${salon.slug}/shop/orders`;
     for (const name of ['Anna', 'Ewa']) {
       const email = `${name}-${run}@example.com`.toLowerCase();
@@ -142,7 +187,13 @@ for (const width of [320, 1280]) {
       expect(order.shippingGrosze).toBe(0);
     }
     await page.getByRole('button', { name: pl.shop.back, exact: true }).click();
+    await page.route('**' + salon.base + '/shop/orders', (route) => route.abort('failed'), {
+      times: 1,
+    });
     await openBusinessMenu(page, pl.businessMenu.orders.title);
+    await expect(page.getByRole('alert').filter({ hasText: pl.error.network })).toBeVisible();
+    await expect(page.getByText(pl.businessMenu.orders.emptyOpen)).toHaveCount(0);
+    await page.getByRole('button', { name: pl.retry, exact: true }).click();
     const row = (name: string) =>
       page.getByRole('group', { name: name + ' · ' + pl.shipping.title, exact: true });
     const anna = row('Anna');
@@ -169,7 +220,20 @@ for (const width of [320, 1280]) {
     await anna.getByRole('button', { name: 'Wyślij' }).click();
     expect(attempts).toBe(2);
     await anna.getByRole('button', { name: 'DPD', exact: true }).click();
-    await anna.getByLabel('Numer przesyłki').fill('123456789');
+    const tracking = anna.getByRole('textbox', { name: pl.shipping.tracking });
+    const ship = anna.getByRole('button', { name: pl.shipping.ship });
+    await fitsViewport(tracking, width);
+    await ship.click();
+    await expect(tracking).toHaveAccessibleDescription('! ' + pl.shipping.missingTracking);
+    await tracking.fill('123456789');
+    await page.route('**/shop/orders/*/status', (route) => route.abort('failed'), { times: 1 });
+    await ship.click();
+    await expect(anna.getByRole('alert')).toContainText(pl.error.network);
+    await expect(tracking).toHaveValue('123456789');
+    await expect(anna.getByRole('button', { name: 'DPD', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await anna.getByRole('button', { name: 'Wyślij' }).click();
     await expect(anna).toContainText('DPD · 123456789');
     await anna.getByRole('button', { name: 'Dostarczone' }).click();
@@ -180,8 +244,13 @@ for (const width of [320, 1280]) {
     await ewa.getByRole('button', { name: 'Wróć' }).click();
     await expect(ewa.getByRole('button', { name: 'Przyjmij' })).toBeVisible();
     await ewa.getByRole('button', { name: 'Anuluj' }).click();
-    await ewa.getByRole('button', { name: 'Anuluj' }).click();
+    expect(attempts).toBe(4);
+    await doublePress(
+      ewa.getByRole('button', { name: pl.shipping.cancel + ' · Ewa', exact: true }),
+    );
     await expect(ewa).toHaveCount(0);
+    expect(attempts).toBe(5);
+    await expect(page.getByText(pl.businessMenu.orders.emptyOpen)).toBeVisible();
     await page.getByRole('button', { name: pl.shop.back, exact: true }).click();
     await openBusinessMenu(page, pl.businessMenu.orders.title);
     await page.getByRole('button', { name: /Wydane i anulowane/ }).click();

@@ -173,8 +173,15 @@ export function ShippingOrderRow({
         )}
         {form === 'cancel' && (
           <>
-            <Text>{s.confirm}</Text>
-            <Button busy={busy} label={s.cancel} onPress={() => change({ status: 'cancelled' })} />
+            <Text role="alert" accessibilityLiveRegion="polite">
+              {s.confirm}
+            </Text>
+            <Button
+              busy={busy}
+              label={s.cancel}
+              a11yLabel={s.cancel + ' · ' + order.name}
+              onPress={() => change({ status: 'cancelled' })}
+            />
           </>
         )}
         {form && <Button kind="link" disabled={busy} label={s.back} onPress={() => show(null)} />}
