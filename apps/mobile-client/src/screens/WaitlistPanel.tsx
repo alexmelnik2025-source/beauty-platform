@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { ApiError, todayIn, type ClientApi, type Locale, type PublicLocation } from '../api';
 import { BOOKING_DAYS } from '../booking';
 import { errorText, formFailure, validationField, type FormFailure } from '../errors';
@@ -44,6 +44,9 @@ export function WaitlistPanel(props: {
   const [autoBook, setAutoBook] = useState(false);
   const [phone, setPhone] = useState('');
   const [invalidPhone, setInvalidPhone] = useState(false);
+  const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const phoneInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const focusIssue = useRef<'phone' | 'name' | null>(null);
   const submitting = useRef(false);
   const awaitingPreferences = useRef(new Set<string>());
   useEffect(
@@ -53,6 +56,12 @@ export function WaitlistPanel(props: {
     [],
   );
   const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    if (busy === null && focusIssue.current) {
+      (focusIssue.current === 'phone' ? phoneInput : nameInput).current?.focus();
+      focusIssue.current = null;
+    }
+  }, [busy]);
   const [nameError, setNameError] = useState('');
   const [joinedDates, setJoinedDates] = useState<Record<string, boolean>>({});
   const [lastDate, setLastDate] = useState<string | null>(null);
@@ -96,10 +105,12 @@ export function WaitlistPanel(props: {
     setLastDate(null);
     if (choice.kind === 'name') {
       setNameError(w.nameNeeded);
+      nameInput.current?.focus();
       return;
     }
     if (choice.kind === 'phone') {
       setInvalidPhone(true);
+      phoneInput.current?.focus();
       return;
     }
     submitting.current = true;
@@ -140,6 +151,7 @@ export function WaitlistPanel(props: {
     } catch (e) {
       if (!submitting.current) return;
       const field = validationField(e, ['name', 'phone', 'date']);
+      if (field === 'phone' || field === 'name') focusIssue.current = field;
       if (field === 'name') setNameError(w.nameNeeded);
       else if (field === 'phone') setInvalidPhone(true);
       else if (
@@ -169,6 +181,7 @@ export function WaitlistPanel(props: {
       ) : (
         <>
           <FieldInput
+            {...{ ref: nameInput }}
             autoFocus
             placeholderTextColor={colors.muted}
             error={nameError}
@@ -205,6 +218,7 @@ export function WaitlistPanel(props: {
           {autoBook ? (
             <FieldInput
               placeholderTextColor={colors.muted}
+              {...{ ref: phoneInput }}
               accessibilityLabel={t.book.phone}
               error={invalidPhone ? w.phoneForAuto : undefined}
               placeholder={t.book.phone}
@@ -287,6 +301,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   ok: { color: '#1e6b3a', fontSize: 14, lineHeight: 20 },
   input: {
+    minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,
@@ -299,6 +314,7 @@ const styles = StyleSheet.create({
   days: { gap: 8, paddingVertical: 2 },
   day: {
     minWidth: 52,
+    minHeight: 44,
     paddingHorizontal: 4,
     paddingVertical: 8,
     borderRadius: 12,
