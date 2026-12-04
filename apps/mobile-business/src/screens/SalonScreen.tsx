@@ -1,8 +1,8 @@
+import { Thumbnail } from './ProfilePhotos';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   BackHandler,
-  Image,
   FlatList,
   Modal,
   ScrollView,
@@ -19,6 +19,7 @@ import {
   type Locale,
   type Location,
   type SalonPhoto,
+  type SalonProfileSteps,
 } from '../api';
 import { photosLeft, photoType, uploadErrorText } from '../salonPhotos';
 import { CURRENCIES, currencyName, matching, salonTimeZones } from '../country';
@@ -113,6 +114,8 @@ export function SalonScreen(props: {
   onBack: () => void;
   /** The salon's name changed: the calendar's header shows the new one. */
   onRenamed: (name: string) => void;
+  openServices?: () => void;
+  openTeam?: () => void;
 }) {
   const { api, t, locale, salon, onBack, onRenamed } = props;
   const s = t.salon;
@@ -131,6 +134,23 @@ export function SalonScreen(props: {
   /** Task 325: the salon's photos (null while loading) and the one waiting for "remove?". */
   const [photos, setPhotos] = useState<SalonPhoto[] | null>(null);
   const [photoAttempt, setPhotoAttempt] = useState(0);
+  const pendingPhotos = useRef<ImagePicker.ImagePickerAsset[]>([]);
+  const [steps, setSteps] = useState<SalonProfileSteps | null>(null);
+  useEffect(() => {
+    if (section !== null) return;
+    let active = true;
+    api
+      .salonProfileSteps(salon.orgId, salon.locationId)
+      .then((next) => {
+        if (active) setSteps(next);
+      })
+      .catch(() => {
+        if (active) setSteps(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, salon, section]);
   const photoWrite = useRef(false);
   const [deletingPhoto, setDeletingPhoto] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -224,8 +244,38 @@ export function SalonScreen(props: {
     }
   }
 
+  async function movePhoto(from: number, to: number) {
+    if (!photos || photoWrite.current || to < 0 || to >= photos.length) return;
+    const signal = lifetime.current!.signal;
+    const ordered = photos.slice();
+    ordered.splice(to, 0, ordered.splice(from, 1)[0]!);
+    photoWrite.current = true;
+    setDeletingPhoto(true);
+    setError('');
+    setInfo('');
+    try {
+      await api.orderSalonPhotos(
+        salon.orgId,
+        salon.locationId,
+        ordered.map((p) => p.id),
+      );
+      photoCache.clear(salon);
+      if (!signal.aborted) setPhotos(ordered);
+    } catch (e) {
+      if (signal.aborted) return;
+      setError(errorText(e, t));
+      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        photoCache.clear(salon);
+        setPhotoAttempt((n) => n + 1);
+      }
+    } finally {
+      photoWrite.current = false;
+      if (!signal.aborted) setDeletingPhoto(false);
+    }
+  }
+
   /** Task 337: photos from the gallery, one after another, as many as still fit. */
-  async function addPhotos() {
+  async function addPhotos(retry = false) {
     const signal = lifetime.current!.signal;
     const left = photosLeft(photos?.length ?? 0);
     setError('');
@@ -235,17 +285,21 @@ export function SalonScreen(props: {
     photoWrite.current = true;
     setUploading(true);
     try {
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsMultipleSelection: left > 1,
-        selectionLimit: left,
-        // Smaller files: the API takes at most 3 MB per photo.
-        quality: 0.7,
-      }).catch(() => null);
-      if (signal.aborted) return;
-      if (!picked) return setError(s.photoNoAccess);
-      if (picked.canceled || picked.assets.length === 0) return;
-      for (const asset of picked.assets.slice(0, left)) {
+      if (!retry) {
+        const picked = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsMultipleSelection: left > 1,
+          selectionLimit: left,
+          // Smaller files: the API takes at most 3 MB per photo.
+          quality: 0.7,
+        }).catch(() => null);
+        if (signal.aborted) return;
+        if (!picked) return setError(s.photoNoAccess);
+        if (picked.canceled || picked.assets.length === 0) return;
+        pendingPhotos.current = picked.assets.slice(0, left);
+      }
+      while (pendingPhotos.current.length) {
+        const asset = pendingPhotos.current[0]!;
         const blob = await (await fetch(asset.uri, { signal })).blob();
         if (signal.aborted) return;
         const saved = await api.addSalonPhoto(
@@ -256,11 +310,13 @@ export function SalonScreen(props: {
         );
         photoCache.clear(salon);
         if (signal.aborted) return;
+        pendingPhotos.current.shift();
         setPhotos((list) => [...(list ?? []), saved]);
       }
       setInfo(s.photoAdded);
     } catch (e) {
       if (signal.aborted) return;
+      if (uploadErrorText(e, t)) pendingPhotos.current.shift();
       setError(uploadErrorText(e, t) ?? errorText(e, t));
     } finally {
       photoWrite.current = false;
@@ -606,7 +662,50 @@ export function SalonScreen(props: {
           />
         </View>
         <Heading>{selected?.title ?? t.navigation.settings}</Heading>
-        {error && !showErrorBySave ? <ErrorText>{error}</ErrorText> : null}
+        {!section && draft && (
+          <Button
+            label={t.salonProfile.addPhotos}
+            onPress={() => {
+              setError('');
+              setInfo('');
+              setSection('photos');
+            }}
+          />
+        )}
+        {!section && steps && Object.values(steps).some((done) => !done) && (
+          <Card>
+            <Text role="heading" style={styles.value}>
+              {t.salonProfile.title} ·{' '}
+              {Math.round(
+                (100 * Object.values(steps).filter(Boolean).length) / Object.keys(steps).length,
+              )}
+              %
+            </Text>
+            {(Object.keys(steps) as (keyof SalonProfileSteps)[]).map((key) => {
+              const open =
+                key === 'images' || key === 'services'
+                  ? props.openServices
+                  : key === 'hours' || key === 'portraits' || key === 'portfolio'
+                    ? props.openTeam
+                    : () => setSection(key === 'cover' || key === 'salon' ? 'photos' : 'details');
+              return (
+                <Button
+                  key={key}
+                  kind="link"
+                  disabled={!open}
+                  label={(steps[key] ? '✓ ' : '○ ') + t.salonProfile[key]}
+                  a11yLabel={
+                    (steps[key] ? t.setup.doneLabel : t.setup.todoLabel) +
+                    ' · ' +
+                    t.salonProfile[key]
+                  }
+                  onPress={() => open?.()}
+                />
+              );
+            })}
+          </Card>
+        )}
+        {error && section !== 'photos' && !showErrorBySave ? <ErrorText>{error}</ErrorText> : null}
         {info ? (
           <Text style={styles.info} role="status">
             {info}
@@ -866,14 +965,43 @@ export function SalonScreen(props: {
                       const name = fill(s.photo, { n: String(i + 1) });
                       return (
                         <View key={photo.id} style={styles.photoBox}>
-                          <Image
-                            source={{ uri: api.absoluteUrl(photo.url) }}
-                            accessible
-                            accessibilityRole="image"
-                            accessibilityLabel={name}
-                            accessibilityIgnoresInvertColors
-                            style={styles.photo}
+                          <Thumbnail
+                            url={api.absoluteUrl(photo.url)}
+                            label={name}
+                            width={140}
+                            height={105}
                           />
+                          {i === 0 ? (
+                            <Text>{t.salonProfile.cover}</Text>
+                          ) : (
+                            <Button
+                              kind="secondary"
+                              disabled={uploading || deletingPhoto}
+                              label={t.salonProfile.setCover}
+                              a11yLabel={t.salonProfile.setCover + ' · ' + name}
+                              onPress={() => movePhoto(i, 0)}
+                            />
+                          )}
+                          {(
+                            [
+                              [-1, t.salonProfile.earlier],
+                              [1, t.salonProfile.later],
+                            ] as const
+                          ).map(([offset, label]) => (
+                            <Button
+                              key={offset}
+                              kind="link"
+                              label={label}
+                              a11yLabel={label + ' · ' + name}
+                              disabled={
+                                uploading ||
+                                deletingPhoto ||
+                                i + offset < 0 ||
+                                i + offset >= (photos?.length ?? 0)
+                              }
+                              onPress={() => movePhoto(i, i + offset)}
+                            />
+                          ))}
                           {removing === photo.id ? (
                             <View style={{ gap: 4 }}>
                               <Text style={styles.small}>{s.photoRemoveAsk}</Text>
@@ -902,8 +1030,12 @@ export function SalonScreen(props: {
                       );
                     })}
                   </View>
+                  {error ? <ErrorText>{error}</ErrorText> : null}
                   {photos ? (
                     <View style={[styles.row, { marginTop: 10 }]}>
+                      {pendingPhotos.current.length > 0 && !uploading && (
+                        <Button label={t.day.refresh} onPress={() => addPhotos(true)} />
+                      )}
                       <Button
                         kind="secondary"
                         label={uploading ? s.photoUploading : s.photoAdd}
@@ -1156,7 +1288,6 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 96, textAlignVertical: 'top' },
   photoBox: { width: 140, gap: 4 },
-  photo: { width: 140, height: 105, borderRadius: 10, backgroundColor: colors.soft },
   legal: { minHeight: 180, maxHeight: 360, textAlignVertical: 'top', fontSize: 14 },
   note: {
     color: colors.ink,

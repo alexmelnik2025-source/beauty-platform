@@ -1,3 +1,4 @@
+import { ServiceImage } from './ProfilePhotos';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -1049,6 +1050,20 @@ export function ServicesScreen(props: {
                       </View>
                     ) : rowOptions === service.id ? (
                       <View style={styles.row}>
+                        <ServiceImage
+                          api={api}
+                          salon={salon}
+                          t={t}
+                          service={service}
+                          onChange={(photoUrl) =>
+                            setServices(
+                              (list) =>
+                                list?.map((s) => (s.id === service.id ? { ...s, photoUrl } : s)) ??
+                                null,
+                            )
+                          }
+                        />
+
                         <Button
                           kind="link"
                           label={u.edit}

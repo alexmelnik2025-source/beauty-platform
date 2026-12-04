@@ -1,3 +1,4 @@
+import { Portfolio } from './ProfilePhotos';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type StaffList } from '../api';
@@ -121,6 +122,7 @@ function StaffProfile(props: ProfileProps) {
         <Button kind="link" label={p.back} onPress={onBack} />
       </View>
       <Heading>{p.title}</Heading>
+      {me && <Portfolio api={api} salon={salon} t={t} staffId={staffId} editable />}
       {loadError ? (
         <>
           <ErrorText>{errorText(loadError.cause, t)}</ErrorText>

@@ -38,6 +38,7 @@ export function ScheduleScreen(props: {
   staffName?: string;
   /** Opened through the permission-checked team management menu. */
   manageTeam?: boolean;
+  ownProfile?: boolean;
   /** Task 326: the specialist's name was changed in their profile. */
   onRenamed?: (name: string) => void;
   /** Task 372: the specialist's profile or photo was saved. */
@@ -234,6 +235,7 @@ export function ScheduleScreen(props: {
           t={t}
           salon={salon}
           staffId={staffId}
+          ownProfile={props.ownProfile}
           onRenamed={(name) => props.onRenamed?.(name)}
           onSaved={props.onSaved}
         />
