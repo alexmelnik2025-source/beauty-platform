@@ -173,6 +173,8 @@ for (const level of levels) {
         test.describe(locale + ' ' + width, () => {
           test.use({ locale, viewport: { width, height: 800 }, isMobile: true });
           test('walks every menu entry at 130% text', async ({ page }) => {
+            // Session refreshes use the browser IP as their rate-limit key.
+            await page.setExtraHTTPHeaders(freshAddress());
             const t = DICTIONARIES[locale];
             const session = await salon.login(manages ? level : 'staff');
             await page.addInitScript(
