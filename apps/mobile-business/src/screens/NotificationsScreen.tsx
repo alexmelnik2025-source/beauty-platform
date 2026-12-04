@@ -48,6 +48,7 @@ export function NotificationsScreen(props: {
   const [loadError, setLoadError] = useState<LoadError | null>(null);
   const [markErrors, setMarkErrors] = useState(new Map<string, unknown>());
   const [loading, setLoading] = useState<Load | null>(null);
+  const [pendingReads, setPendingReads] = useState(0);
   const [markingAll, setMarkingAll] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -117,10 +118,15 @@ export function NotificationsScreen(props: {
   const markRead = useCallback(
     async (id?: string) => {
       const key = id ?? 'all';
-      if (marking.current.has(key) || marking.current.has('all') || (!id && reading.current))
+      if (
+        marking.current.has(key) ||
+        marking.current.has('all') ||
+        (!id && (reading.current || marking.current.size))
+      )
         return;
       marking.current.add(key);
       if (!id) setMarkingAll(true);
+      else setPendingReads((count) => count + 1);
       const signal = lifetime.current!.signal;
       try {
         await withNetworkTimeout(api.markNotificationsRead(id ? { ids: [id] } : { all: true }));
@@ -148,7 +154,10 @@ export function NotificationsScreen(props: {
         if (!signal.aborted) setMarkErrors((failed) => new Map(failed).set(key, cause));
       } finally {
         marking.current.delete(key);
-        if (!id && !signal.aborted) setMarkingAll(false);
+        if (!signal.aborted) {
+          if (!id) setMarkingAll(false);
+          else setPendingReads((count) => count - 1);
+        }
       }
     },
     [api, lifetime, salon, publish],
@@ -225,7 +234,7 @@ export function NotificationsScreen(props: {
                 kind="secondary"
                 label={n.readAll}
                 busy={markingAll}
-                disabled={!!loading}
+                disabled={!!loading || pendingReads > 0}
                 onPress={() => void markRead()}
               />
             </View>
@@ -236,7 +245,7 @@ export function NotificationsScreen(props: {
               <Button
                 kind="secondary"
                 label={t.retry}
-                disabled={!!loading || markingAll}
+                disabled={!!loading || markingAll || pendingReads > 0}
                 onPress={() => markRead()}
               />
             </>
