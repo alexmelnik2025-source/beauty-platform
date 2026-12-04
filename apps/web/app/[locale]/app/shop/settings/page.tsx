@@ -1,9 +1,14 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import type { Location } from '@/lib/types';
+import { ShippingSettings } from '@/components/shop/ShippingSettings';
+import { ErrorBox } from '@/components/ui';
 import { useSession } from '@/components/Session';
 import { ReservationDays } from '@/components/shop/ReservationDays';
 import { ShopIntegrationsSection } from '@/components/shop/ShopIntegrationsSection';
-import { useI18n } from '@/lib/i18n';
+import { errorText, useI18n } from '@/lib/i18n';
 
 /**
  * «Mój sklep» → «Ustawienia sklepu» (owner 28.11.2026): how many days a product put aside for a
@@ -13,10 +18,33 @@ export default function ShopSettingsPage() {
   const { t } = useI18n();
   const { orgId, location, role } = useSession();
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;
+  const [settings, setSettings] = useState<Location | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    setError('');
+    setSettings(null);
+    api<Location>(base)
+      .then((value) => {
+        if (current) setSettings(value);
+      })
+      .catch((err) => {
+        if (current) setError(errorText(t, err));
+      });
+    return () => {
+      current = false;
+    };
+  }, [base, t]);
   return (
     <div className="page stack">
       <h1>{t.nav.shopSettings}</h1>
-      <ReservationDays base={base} />
+      {error && <ErrorBox>{error}</ErrorBox>}
+      {settings?.id === location.id && (
+        <>
+          <ShippingSettings key={base} base={base} loc={settings} onSaved={setSettings} />
+          <ReservationDays base={base} loc={settings} onSaved={setSettings} />
+        </>
+      )}
       {role !== 'staff' ? <ShopIntegrationsSection base={base} /> : null}
     </div>
   );

@@ -1,5 +1,8 @@
 'use client';
 
+import { can } from '@/lib/access';
+import { useSession } from '../Session';
+import { ShippingOrderRow, type ShippingOrder } from './ShippingOrderRow';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -21,6 +24,30 @@ type Order = ShopOrders['orders'][number];
 export function ShopOrdersSection({ base }: { base: string }) {
   const { t, locale } = useI18n();
   const o = t.shopOrders;
+  const showShipping = can(useSession(), 'manageShop');
+  const [shipping, setShipping] = useState<ShippingOrder[] | null>(null);
+  const [shippingError, setShippingError] = useState('');
+  useEffect(() => {
+    let current = true;
+    setShipping(null);
+    setShippingError('');
+    if (showShipping) {
+      api<{ orders: ShippingOrder[] }>(`${base}/shop/orders`)
+        .then(({ orders }) => {
+          if (current) setShipping(orders);
+        })
+        .catch((err) => {
+          if (current) setShippingError(errorText(t, err));
+        });
+    }
+    return () => {
+      current = false;
+    };
+  }, [base, showShipping, t]);
+  const active = (r: ShippingOrder) => r.status !== 'delivered' && r.status !== 'cancelled';
+  const visibleShipping = showShipping
+    ? (shipping?.filter((r) => active(r) === (tab === 'open')) ?? [])
+    : [];
   const tag = LOCALE_TAGS[locale];
   const [tab, setTab] = useState<Tab>('open');
   const [data, setData] = useState<ShopOrders | null>(null);
@@ -92,7 +119,9 @@ export function ShopOrdersSection({ base }: { base: string }) {
                 {which === 'open' && data ? (
                   <>
                     {' '}
-                    <span className="muted">{data.openCount}</span>
+                    <span className="muted">
+                      {data.openCount + (showShipping ? (shipping?.filter(active).length ?? 0) : 0)}
+                    </span>
                   </>
                 ) : null}
               </button>
@@ -101,11 +130,28 @@ export function ShopOrdersSection({ base }: { base: string }) {
         </div>
         {loadError ? <ErrorBox>{loadError}</ErrorBox> : null}
         {!data && !loadError ? <Spinner /> : null}
-        {data && orders.length === 0 ? (
+        {shippingError && <ErrorBox>{shippingError}</ErrorBox>}
+        {data && showShipping && !shipping && !shippingError && <Spinner />}
+        {data &&
+        (!showShipping || shipping) &&
+        orders.length === 0 &&
+        visibleShipping.length === 0 ? (
           <p className="small muted order-empty">{tab === 'open' ? o.emptyOpen : o.emptyDone}</p>
         ) : null}
-        {orders.length > 0 ? (
+        {orders.length > 0 || visibleShipping.length > 0 ? (
           <ul className="shop-rows" aria-label={tab === 'open' ? o.tabOpen : o.tabDone}>
+            {visibleShipping.map((order) => (
+              <ShippingOrderRow
+                key={order.id}
+                base={base}
+                order={order}
+                onChanged={(updated) =>
+                  setShipping(
+                    (rows) => rows?.map((row) => (row.id === updated.id ? updated : row)) ?? null,
+                  )
+                }
+              />
+            ))}
             {orders.map((r) => {
               const money = (n: number) => formatPrice(n, data!.currency, tag);
               const errorId = `order-${r.id}-error`;
