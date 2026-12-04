@@ -49,6 +49,12 @@ export const pl = {
     wholeDay: 'Cały dzień',
   },
   reminders: {
+    birthday: 'Urodziny klienta',
+    birthdayDiscountPercent: 'Rabat urodzinowy (%)',
+    birthdayValidityDays: 'Ważność rabatu (dni)',
+    winback: 'Dawno Cię nie było',
+    winbackDays: 'Dni po pierwszym przypomnieniu o kolejnej wizycie',
+    winbackText: 'Własny tekst salonu (nieobowiązkowo)',
     preview: 'Podgląd',
     confirmed: 'Potwierdzone przez klienta',
     title: 'Powiadomienia dla klientów',

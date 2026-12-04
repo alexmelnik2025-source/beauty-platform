@@ -57,6 +57,12 @@ export const sq: Dict = {
     wholeDay: 'Gjithë ditën',
   },
   reminders: {
+    birthday: 'Ditëlindja e klientit',
+    birthdayDiscountPercent: 'Zbritja e ditëlindjes (%)',
+    birthdayValidityDays: 'Vlefshmëria e zbritjes (ditë)',
+    winback: 'Ka kohë që nuk jemi parë',
+    winbackDays: 'Ditë pas kujtesës së parë për vizitën tjetër',
+    winbackText: 'Mesazh nga salloni (opsional)',
     preview: 'Pamje paraprake',
     confirmed: 'Konfirmuar nga klienti',
     title: 'Njoftimet për klientët',

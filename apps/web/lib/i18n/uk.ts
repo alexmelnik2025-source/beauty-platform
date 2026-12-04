@@ -50,6 +50,12 @@ export const uk: Dict = {
     wholeDay: 'Увесь день',
   },
   reminders: {
+    birthday: 'День народження клієнта',
+    birthdayDiscountPercent: 'Знижка до дня народження (%)',
+    birthdayValidityDays: 'Строк дії знижки (дні)',
+    winback: 'Давно не бачились',
+    winbackDays: 'Днів після першого нагадування про наступний візит',
+    winbackText: 'Власний текст салону (необов’язково)',
     preview: 'Перегляд',
     confirmed: 'Підтверджено клієнтом',
     title: 'Сповіщення для клієнтів',

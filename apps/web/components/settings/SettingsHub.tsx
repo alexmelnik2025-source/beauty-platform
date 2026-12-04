@@ -67,6 +67,12 @@ const FIELD_SECTION = {
   reminderDaysBefore: 'rebook',
   reminderHoursBefore: 'rebook',
   rebookReminderDays: 'rebook',
+  birthdayEnabled: 'rebook',
+  birthdayDiscountPercent: 'rebook',
+  birthdayValidityDays: 'rebook',
+  winbackEnabled: 'rebook',
+  winbackDays: 'rebook',
+  winbackText: 'rebook',
 } as const satisfies Record<string, SectionKey>;
 type SettingsField = keyof typeof FIELD_SECTION;
 const FIELDS = Object.keys(FIELD_SECTION) as SettingsField[];
@@ -78,6 +84,9 @@ const NUMBER_RANGE: Partial<Record<SettingsField, [number, number]>> = {
   reminderDaysBefore: [1, 30],
   reminderHoursBefore: [1, 48],
   rebookReminderDays: [7, 365],
+  birthdayDiscountPercent: [1, 100],
+  birthdayValidityDays: [1, 365],
+  winbackDays: [1, 365],
 };
 
 /** Which field the server's answer is about; null when it is about something else. */
@@ -154,7 +163,13 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   useEffect(() => {
     api<Location>(url)
       .then((l) => {
-        const settings = { ...l, reminderDaysBefore: l.reminderDaysBefore ?? 3 };
+        const settings = {
+          birthdayDiscountPercent: 10,
+          birthdayValidityDays: 30,
+          winbackDays: 60,
+          ...l,
+          reminderDaysBefore: l.reminderDaysBefore ?? 3,
+        };
         setMenu((settings.drinkMenu ?? []).map((d) => ({ ...d, key: d.id })));
         setLoc(settings);
         setForm(settings);
@@ -194,6 +209,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   function fieldText(field: SettingsField): string {
     const range = NUMBER_RANGE[field];
     if (range) return fill(t.guard.numberRange, { min: String(range[0]), max: String(range[1]) });
+    if (field === 'winbackText' || field === 'birthdayEnabled' || field === 'winbackEnabled')
+      return t.delivery.invalid;
     if (field === 'phone') return t.booking.phoneInvalid;
     if (field === 'postalCode' && form?.postalCode.trim()) return t.settings.postalCodeInvalid;
     return t.onboarding.fieldRequired;
@@ -201,7 +218,19 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   /** The first field the server would refuse, checked here so the error is at the field at once. */
   function firstProblem(f: LocationSettings): SettingsField | null {
     for (const field of FIELDS) {
-      if (FIELD_SECTION[field] === 'rebook' && f[field] === 0) continue;
+      if (
+        ['reminderDaysBefore', 'reminderHoursBefore', 'rebookReminderDays'].includes(field) &&
+        f[field] === 0
+      )
+        continue;
+      if (field === 'birthdayEnabled' || field === 'winbackEnabled' || field === 'winbackText')
+        continue;
+      if (
+        !f.birthdayEnabled &&
+        (field === 'birthdayDiscountPercent' || field === 'birthdayValidityDays')
+      )
+        continue;
+      if (!f.winbackEnabled && field === 'winbackDays') continue;
       const range = NUMBER_RANGE[field];
       if (range) {
         const value = f[field] as number;
@@ -279,6 +308,16 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           waitlistHoldMinutes: form.waitlistHoldMinutes,
           rebookReminderDays: form.rebookReminderDays,
           rebookReminderText: form.rebookReminderText ?? '',
+          birthdayEnabled: !!form.birthdayEnabled,
+          ...(form.birthdayEnabled && {
+            birthdayDiscountPercent: form.birthdayDiscountPercent,
+            birthdayValidityDays: form.birthdayValidityDays,
+          }),
+          winbackEnabled: !!form.winbackEnabled,
+          ...(form.winbackEnabled && {
+            winbackDays: form.winbackDays,
+            winbackText: form.winbackText ?? '',
+          }),
           slotStepMinutes: form.slotStepMinutes,
           languages: form.languages,
           description: form.description ?? '',
@@ -359,6 +398,26 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     legal: t.legal.title,
   };
 
+  function campaignNumber(
+    field: 'birthdayDiscountPercent' | 'birthdayValidityDays' | 'winbackDays',
+  ) {
+    const value = form?.[field];
+    return (
+      <label className="field">
+        <span>{t.reminders[field]}</span>
+        <input
+          type="number"
+          min={NUMBER_RANGE[field]?.[0]}
+          max={NUMBER_RANGE[field]?.[1]}
+          value={Number.isNaN(value) ? '' : (value ?? '')}
+          {...invalid(field)}
+          onChange={num(field)}
+        />
+        {fieldError(field)}
+      </label>
+    );
+  }
+
   function previewButton(kind: string) {
     return (
       <>
@@ -375,6 +434,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   method: 'POST',
                   body: {
                     kind,
+                    ...(kind === 'winback' ? { salonText: form?.winbackText ?? '' } : {}),
                     ...(kind === 'rebook' ? { salonText: form?.rebookReminderText ?? '' } : {}),
                   },
                 }),
@@ -797,6 +857,54 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
               ) : null}
               <p className="small muted">{t.settings.rebookHint}</p>
               {previewButton('rebook')}
+              {(['birthday', 'winback'] as const).map((campaign) => {
+                const toggle = campaign === 'birthday' ? 'birthdayEnabled' : 'winbackEnabled';
+                return (
+                  <div
+                    key={campaign}
+                    role="group"
+                    aria-label={t.reminders[campaign]}
+                    className="stack"
+                  >
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!!form[toggle]}
+                        {...invalid(toggle)}
+                        onChange={(e) => {
+                          setForm({ ...form, [toggle]: e.target.checked });
+                          if (problem?.field.startsWith(campaign)) setProblem(null);
+                        }}
+                      />
+                      <span>{t.reminders[campaign]}</span>
+                    </label>
+                    {fieldError(toggle)}
+                    {form[toggle] &&
+                      (campaign === 'birthday' ? (
+                        <>
+                          {campaignNumber('birthdayDiscountPercent')}
+                          {campaignNumber('birthdayValidityDays')}
+                        </>
+                      ) : (
+                        <>
+                          {campaignNumber('winbackDays')}
+                          <label className="field">
+                            <span>{t.reminders.winbackText}</span>
+                            <textarea
+                              rows={3}
+                              maxLength={500}
+                              value={form.winbackText ?? ''}
+                              {...invalid('winbackText')}
+                              onChange={text('winbackText')}
+                            />
+                            {fieldError('winbackText')}
+                          </label>
+                        </>
+                      ))}
+                    {previewButton(campaign)}
+                  </div>
+                );
+              })}
               <label className="field">
                 <span>{t.settings.waitlistHold}</span>
                 <select value={form.waitlistHoldMinutes} onChange={num('waitlistHoldMinutes')}>

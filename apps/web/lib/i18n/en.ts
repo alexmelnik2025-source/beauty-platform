@@ -50,6 +50,12 @@ export const en: Dict = {
     wholeDay: 'All day',
   },
   reminders: {
+    birthday: 'Client birthday',
+    birthdayDiscountPercent: 'Birthday discount (%)',
+    birthdayValidityDays: 'Discount validity (days)',
+    winback: 'We miss you',
+    winbackDays: 'Days after the first rebooking reminder',
+    winbackText: 'Custom salon message (optional)',
     preview: 'Preview',
     confirmed: 'Confirmed by the client',
     title: 'Client notifications',
