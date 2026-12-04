@@ -86,7 +86,7 @@ export function WishesPicker(props: {
                   <Pressable
                     key={item.id}
                     accessibilityRole="button"
-                    accessibilityLabel={item.name}
+                    accessibilityLabel={item.photoUrl ? item.name : `☕ ${item.name}`}
                     accessibilityState={{ selected }}
                     aria-pressed={selected}
                     style={[styles.choice, styles.tile, selected && styles.choiceOn]}

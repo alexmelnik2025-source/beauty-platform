@@ -107,7 +107,7 @@ for (const width of [320, 1280]) {
           }
       });
       await expect(juice.locator('img')).toHaveAttribute('src', /\/photos\/juice$/);
-      await expect(page.getByRole('button', { name: 'Cola' })).toContainText('☕');
+      await expect(page.getByRole('button', { name: '☕ Cola', exact: true })).toContainText('☕');
       await expect(page.getByRole('button', { name: /Nic do picia/ })).toBeVisible();
       await juice.click();
       await page.getByRole('button', { name: pl.wishStep.save }).click();
