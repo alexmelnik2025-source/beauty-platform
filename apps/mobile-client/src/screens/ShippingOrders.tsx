@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import type { ClientApi, ShippingOrder, Locale } from '../api';
 import { errorText } from '../errors';
@@ -7,6 +7,30 @@ import type { Dictionary } from '../i18n';
 import { trackingLink } from '../shop';
 import { Button, Card, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+
+export function TrackingAction({ url, number, t }: { url: string; number: string; t: Dictionary }) {
+  const opening = useRef(false);
+  const [failure, setFailure] = useState('');
+  async function open() {
+    if (opening.current) return;
+    opening.current = true;
+    try {
+      await Linking.openURL(url);
+      setFailure('');
+    } catch (error) {
+      setFailure(errorText(error, t));
+    } finally {
+      opening.current = false;
+    }
+  }
+  const label = failure ? t.retry : t.shipping.tracking;
+  return (
+    <View>
+      {failure ? <ErrorText>{failure}</ErrorText> : null}
+      <Button kind="link" label={label} a11yLabel={label + ': ' + number} onPress={open} />
+    </View>
+  );
+}
 
 export function ShippingOrders({
   api,
@@ -49,7 +73,7 @@ export function ShippingOrders({
         <>
           {failure && <ErrorText>{failure}</ErrorText>}
           {!failure && !orders && <Text>{t.loading}</Text>}
-          {orders?.length === 0 && <Text>{t.shipping.empty}</Text>}
+          {orders?.length === 0 && <Text role="status">{t.shipping.empty}</Text>}
           {orders?.map((order) => {
             const tracking = trackingLink(order.carrier, order.trackingNumber);
             const carrier =
@@ -74,13 +98,12 @@ export function ShippingOrders({
                     <Text>
                       {carrier} {order.trackingNumber}
                     </Text>
-                    {tracking && (
-                      <Button
-                        kind="link"
-                        label={t.shipping.tracking}
-                        onPress={() =>
-                          void Linking.openURL(tracking).catch((e) => setFailure(errorText(e, t)))
-                        }
+                    {tracking && order.trackingNumber && (
+                      <TrackingAction
+                        key={tracking}
+                        url={tracking}
+                        number={order.trackingNumber}
+                        t={t}
                       />
                     )}
                   </>
