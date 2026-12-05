@@ -45,8 +45,7 @@ export function SalonMap(props: {
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [freeToday, setFreeToday] = useState<boolean | null>(null);
-  const [tilesFailed, setTilesFailed] = useState(false);
-  const [tileAttempt, setTileAttempt] = useState(0);
+  const [tiles, setTiles] = useState({ attempt: 0, failed: false });
   const { fontScale } = useWindowDimensions();
   const points = useMemo(() => props.salons.filter(hasCoordinates), [props.salons]);
   const height = width > 0 ? mapHeight(width, points.length) : 300;
@@ -85,11 +84,17 @@ export function SalonMap(props: {
       >
         {layout?.tiles.map((tile) => (
           <Image
-            key={`${tileAttempt}/${tile.key}`}
+            key={`${tiles.attempt}/${tile.key}`}
             accessible={false}
             source={{ uri: tile.url }}
             style={[styles.tile, { left: tile.x, top: tile.y }]}
-            onError={() => setTilesFailed(true)}
+            onError={() =>
+              setTiles((current) =>
+                current.attempt === tiles.attempt && !current.failed
+                  ? { ...current, failed: true }
+                  : current,
+              )
+            }
           />
         ))}
         {layout?.markers.map(({ item, x, y }) => {
@@ -114,10 +119,10 @@ export function SalonMap(props: {
             </Pressable>
           );
         })}
-        {width > 0 && (!hasMarkers || tilesFailed) ? (
+        {width > 0 && (!hasMarkers || tiles.failed) ? (
           <View style={styles.empty} pointerEvents="none">
-            <Text role={tilesFailed ? 'alert' : 'status'} style={styles.emptyText}>
-              {tilesFailed ? t.catalog.mapOffline : t.catalog.mapEmpty}
+            <Text role={tiles.failed ? 'alert' : 'status'} style={styles.emptyText}>
+              {tiles.failed ? t.catalog.mapOffline : t.catalog.mapEmpty}
             </Text>
           </View>
         ) : null}
@@ -182,13 +187,12 @@ export function SalonMap(props: {
       ) : hasMarkers ? (
         <Text style={styles.small}>{t.catalog.mapHint}</Text>
       ) : null}
-      {tilesFailed ? (
+      {tiles.failed ? (
         <Button
           kind="secondary"
           label={t.retry}
           onPress={() => {
-            setTilesFailed(false);
-            setTileAttempt((attempt) => attempt + 1);
+            setTiles((current) => ({ attempt: current.attempt + 1, failed: false }));
           }}
         />
       ) : null}
