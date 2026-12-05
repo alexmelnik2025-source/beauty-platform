@@ -62,6 +62,18 @@ function usePhotoAction() {
   return { busy, run };
 }
 
+// A browser File contains the original bytes. Native pickers may convert the asset.
+export function wishUploadType(asset: ImagePicker.ImagePickerAsset, blob: Blob) {
+  if (asset.file && blob.type) {
+    const type = blob.type.toLowerCase();
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) {
+      throw new ApiError(415, 'Unsupported photo type', 'UNSUPPORTED_PHOTO');
+    }
+    return type;
+  }
+  return photoType(asset.mimeType, blob.type);
+}
+
 /**
  * Task 80f: "Pokaż, co chcesz" in the app — up to 3 example photos from the phone's gallery
  * (a haircut from Instagram…), added to the held time on the code step; they stay with the
@@ -174,11 +186,9 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
         }
         const blob = await photoRequest(readWishPhoto(asset, transport.signal), abort);
         if (signal.aborted) return;
+        const type = wishUploadType(asset, blob);
         postStarted = true;
-        const saved = await photoRequest(
-          uploader.addHoldPhoto(hold, blob, photoType(asset.mimeType, blob.type)),
-          abort,
-        );
+        const saved = await photoRequest(uploader.addHoldPhoto(hold, blob, type), abort);
         if (signal.aborted) return;
         pending = pending.slice(1);
         knownIds.push(saved.id);
@@ -204,13 +214,14 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
   async function remove(signal: AbortSignal, id: string, reconcile = false) {
     setFailure(null);
     try {
-      if (
-        !reconcile ||
-        (await photoRequest(api.holdPhotos(hold))).items.some((photo) => photo.id === id)
-      ) {
+      if (reconcile) {
+        const current = await photoRequest(api.holdPhotos(hold));
         if (signal.aborted) return;
-        await photoRequest(api.removeHoldPhoto(hold, id));
+        setPhotos(current.items);
+        if (!current.items.some((photo) => photo.id === id)) return;
       }
+      if (signal.aborted) return;
+      await photoRequest(api.removeHoldPhoto(hold, id));
       if (signal.aborted) return;
       setPhotos((list) => list.filter((p) => p.id !== id));
     } catch (err) {
@@ -395,13 +406,14 @@ function VisitPhotoCard(props: VisitPhotoProps) {
   async function remove(signal: AbortSignal, id: string, reconcile = false) {
     setFailure(null);
     try {
-      if (
-        !reconcile ||
-        (await photoRequest(api.visitPhotos(visit.id))).items.some((photo) => photo.id === id)
-      ) {
+      if (reconcile) {
+        const current = await photoRequest(api.visitPhotos(visit.id));
         if (signal.aborted) return;
-        await photoRequest(api.removeVisitPhoto(visit.id, id));
+        setList(current);
+        if (!current.items.some((photo) => photo.id === id)) return;
       }
+      if (signal.aborted) return;
+      await photoRequest(api.removeVisitPhoto(visit.id, id));
       if (signal.aborted) return;
       setList((l) => (l ? { ...l, items: l.items.filter((p) => p.id !== id) } : l));
     } catch (err) {
