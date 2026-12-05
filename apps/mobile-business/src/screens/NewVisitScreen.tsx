@@ -416,6 +416,7 @@ export function NewVisitScreen(props: {
         <Chosen
           label={`${service.name} · ${service.durationMinutes} ${t.visit.minutes}`}
           change={n.change}
+          field={n.service}
           onChange={() => chooseService('')}
         />
       </ChoiceGroup>
@@ -453,6 +454,7 @@ export function NewVisitScreen(props: {
       {specialist ? (
         <Chosen
           label={specialist.displayName}
+          field={n.staff}
           change={who.length > 1 ? n.change : null}
           onChange={() => {
             setTimeError('');
@@ -771,11 +773,23 @@ function Option(props: { label: string; detail?: string; onPress: () => void }) 
   );
 }
 
-function Chosen(props: { label: string; change: string | null; onChange: () => void }) {
+export function Chosen(props: {
+  label: string;
+  field?: string;
+  change: string | null;
+  onChange: () => void;
+}) {
   return (
     <View style={[styles.option, styles.chosen]}>
       <Text style={[styles.optionText, { flexShrink: 1 }]}>✓ {props.label}</Text>
-      {props.change ? <Button kind="link" label={props.change} onPress={props.onChange} /> : null}
+      {props.change ? (
+        <Button
+          kind="link"
+          label={props.change}
+          a11yLabel={props.field ? `${props.change}: ${props.field}` : undefined}
+          onPress={props.onChange}
+        />
+      ) : null}
     </View>
   );
 }
