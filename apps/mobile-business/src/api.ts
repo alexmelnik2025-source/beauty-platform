@@ -2060,11 +2060,12 @@ export class BusinessApi {
     id: string,
     version: number,
     start: string,
+    durationMinutes?: number,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/reschedule`,
-      { version, start },
+      { version, start, durationMinutes },
     );
   }
 

@@ -529,7 +529,6 @@ export const ru: Dictionary = {
     irreversible: 'Это действие нельзя отменить.',
     resize: 'Изменить время окончания',
     move: 'Перенести',
-    durationUnavailable: 'Длительность визита пока нельзя изменить.',
     overlap: 'Это время уже занято.',
     visit: 'Новый визит',
     wholeDay: 'Весь день',
