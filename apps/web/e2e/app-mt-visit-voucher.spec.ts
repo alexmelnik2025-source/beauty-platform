@@ -81,6 +81,7 @@ test('retry reads the visit ledger after a damaged payment receipt', async ({ pa
   await section.getByLabel(v.code, { exact: true }).fill(' abcd 1234 ');
   await button(v.pay).click();
   const amount = section.getByTestId('visit-voucher-amount');
+  await expect(section.getByRole('alert')).toContainText(v.errorBalance);
   await expect(amount).toHaveAccessibleDescription(/15,00/);
   expect(writes).toBe(0);
   await amount.fill('10,01');

@@ -150,10 +150,10 @@ function VoucherPayments(props: Props) {
       if (grosze > found.voucher.balanceGrosze) {
         setError({
           field,
-          text: fill(v.left, {
+          text: `${v.errorBalance} ${fill(v.left, {
             left: money(found.voucher.balanceGrosze),
             amount: money(found.voucher.amountGrosze),
-          }),
+          })}`,
         });
         return;
       }
