@@ -127,7 +127,11 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     }),
   );
 
-  const context = await browser.newContext({ viewport: DESKTOP, locale: 'pl-PL' });
+  const context = await browser.newContext({
+    extraHTTPHeaders: freshAddress(),
+    viewport: DESKTOP,
+    locale: 'pl-PL',
+  });
   const page = await context.newPage();
   await page.goto('/pl/login');
   await page.getByLabel('E-mail').fill(OWNER);
@@ -220,6 +224,7 @@ test('the owner notes a tip; the till and the report show it apart from the reve
         viewport: { width: 320, height: 700 },
         locale: 'pl-PL',
         isMobile: true,
+        extraHTTPHeaders: freshAddress(),
       })
     ).newPage();
     await app.goto(businessApp.url);
