@@ -78,6 +78,18 @@ function isDraftSave(action: PendingAction) {
   return action === 'move' || action === 'cancel';
 }
 
+/** Refresh the open card at the start, including dates beyond the native timer limit. */
+export function atVisitStart(start: number, refresh: () => void) {
+  let timer: ReturnType<typeof setTimeout>;
+  function schedule() {
+    const remaining = start - Date.now();
+    if (remaining <= 0) refresh();
+    else timer = setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+  }
+  schedule();
+  return () => clearTimeout(timer);
+}
+
 function VisitCard(props: VisitProps & { draftKey: string }) {
   const { api, t, salon, id, onBack, draftKey } = props;
   const [visit, setVisit] = useState<AppointmentDetail | null>(null);
@@ -101,6 +113,12 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const [tipText, setTipText, clearTip] = useFormDraft<string | null>(`${draftKey}.tip`, null);
   // Move / cancel (task 17b).
   const [editor, setEditor] = useState<'move' | 'cancel' | null>(null);
+  const [, refreshClock] = useState(0);
+  const start = props.canChange && visit?.status === 'confirmed' ? Date.parse(visit.start) : NaN;
+  const upcoming = start > Date.now();
+  useEffect(() => {
+    if (upcoming) return atVisitStart(start, () => refreshClock((tick) => tick + 1));
+  }, [start, upcoming]);
   const canMoveOrCancel = visit && mayMoveOrCancel(visit, props.canChange);
   const mode = canMoveOrCancel ? editor : null;
   const [moveDraft, setMoveDraft] = useFormDraft<MoveDraft | null>(`${draftKey}.move`, null);
