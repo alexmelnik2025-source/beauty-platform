@@ -35,8 +35,14 @@ for (const locale of ['pl', 'en'] as const) {
       await installAuditSession(page, 'owner');
       await page.route(org + '/customers?*', (r) => r.fulfill({ json: [customer] }));
       await page.route(org + '/customers/gn', (r) => r.fulfill({ json: customer }));
-      await page.goto(app.url);
-      await page.getByRole('tab', { name: t.clients.open, exact: true }).click();
+      await Promise.all([
+        page.waitForResponse('**/v1/organizations/org/locations'),
+        page.goto(app.url),
+      ]);
+      await Promise.all([
+        page.waitForResponse(org + '/customers?*'),
+        page.getByRole('tab', { name: t.clients.open, exact: true }).click(),
+      ]);
       await expect(button(page, t.clients.card + ': ' + name)).toBeVisible();
       await scaleAuditText(page, page.getByText(name, { exact: true }));
     });
@@ -51,7 +57,12 @@ for (const locale of ['pl', 'en'] as const) {
         else await route.fulfill({ json: query === customer.phone ? [customer] : [] });
       });
       await field.fill(name);
-      await find.click();
+      await Promise.all([
+        page.waitForRequest(
+          (request) => new URL(request.url()).searchParams.get('search') === name,
+        ),
+        find.click(),
+      ]);
       await expect.poll(() => Boolean(stale)).toBe(true);
       await field.fill('+48 600 100 200');
       await find.click();
