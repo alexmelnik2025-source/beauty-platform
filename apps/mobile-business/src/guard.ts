@@ -125,6 +125,22 @@ function whole(value: string, min: number, max: number): number | null {
 
 export type GuardProblem = 'changes' | 'windowDays' | 'lateMinutes' | 'noShows' | 'needRule';
 
+const ruleFields = new Map<string, GuardProblem>([
+  ['maxChanges', 'changes'],
+  ['windowHours', 'windowDays'],
+  ['lateCancelMinutes', 'lateMinutes'],
+  ['maxNoShows', 'noShows'],
+]);
+
+export function guardFieldProblems(details: readonly { path: string }[]): GuardProblem[] {
+  const fields = new Set<GuardProblem>();
+  for (const { path } of details) {
+    const field = ruleFields.get(path);
+    if (field) fields.add(field);
+  }
+  return [...fields];
+}
+
 /**
  * Checks the form (the server's limits) and returns the whole settings for `PUT`. A period typed
  * as the same number of days keeps a period the cabinet saved in hours (e.g. 36 h).
