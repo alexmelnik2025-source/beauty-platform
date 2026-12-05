@@ -1216,6 +1216,7 @@ export function BookingScreen(props: {
               questions={salon.wishQuestions}
               value={wishes}
               invalid={invalidWish}
+              disabled={busy}
               onChange={(value) => {
                 if (busy) return;
                 setWishes(value);
@@ -1272,6 +1273,7 @@ export function BookingScreen(props: {
               questions={salon.wishQuestions}
               value={wishes}
               invalid={invalidWish}
+              disabled={busy}
               onChange={(value) => {
                 if (busy) return;
                 setWishes(value);

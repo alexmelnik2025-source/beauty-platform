@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { ApiError, type BaseIntegration, type BusinessApi } from '../api';
+import { ApiError, type BaseIntegration, type BaseSyncRun, type BusinessApi } from '../api';
 import {
   baseCardState,
   baseErrorText,
@@ -36,11 +36,16 @@ export function BaseStatusCard(props: {
   const summaryId = useId();
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [result, setResult] = useState('');
+  const [result, setResult] = useState<BaseSyncRun | null>(null);
   const lifetime = useScreenLifetime(salon);
   const syncing = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [syncFailure, setSyncFailure] = useState<{ cause: unknown } | null>(null);
+  const error = syncFailure
+    ? failureText(syncFailure.cause, t)
+    : result?.errorCode
+      ? baseErrorText(result.errorCode, t)
+      : '';
 
   const [readFailure, setReadFailure] = useState<{ cause: unknown } | null>(null);
 
@@ -75,19 +80,18 @@ export function BaseStatusCard(props: {
     const signal = lifetime.current!.signal;
     syncing.current = true;
     setBusy(true);
-    setError('');
-    setResult('');
+    setSyncFailure(null);
+    setResult(null);
     try {
-      const run = await withNetworkTimeout(api.syncBase(salon.orgId, salon.locationId));
+      const run = await withNetworkTimeout(api.syncBase(salon.orgId, salon.locationId), signal);
       statusCache.clear(salon);
       if (signal.aborted) return;
-      if (run.errorCode) setError(baseErrorText(run.errorCode, t));
-      else setResult(runResultText(run, t));
+      setResult(run);
       setAttempt((n) => n + 1);
       onSynced();
     } catch (e) {
       statusCache.clear(salon);
-      if (!signal.aborted) setError(failureText(e, t));
+      if (!signal.aborted) setSyncFailure({ cause: e });
     } finally {
       syncing.current = false;
       if (!signal.aborted) setBusy(false);
@@ -116,7 +120,10 @@ export function BaseStatusCard(props: {
               kind="secondary"
               label={t.day.refresh}
               a11yLabel={`${t.day.refresh}: ${s.title}`}
-              onPress={() => setAttempt((n) => n + 1)}
+              onPress={() => {
+                setReadFailure(null);
+                setAttempt((n) => n + 1);
+              }}
             />
           </>
         ) : (
@@ -184,9 +191,9 @@ export function BaseStatusCard(props: {
                 <Text style={styles.small}>
                   {fill(s.every, { n: String(status.syncEveryMinutes) })}
                 </Text>
-                {result ? (
+                {result && !result.errorCode ? (
                   <Text role="status" accessibilityLiveRegion="polite" style={styles.text}>
-                    {result}
+                    {runResultText(result, t)}
                   </Text>
                 ) : null}
                 {error && error !== reportedError ? <ErrorText>{error}</ErrorText> : null}

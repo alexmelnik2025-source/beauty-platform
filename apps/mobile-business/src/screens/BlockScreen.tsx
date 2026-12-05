@@ -15,6 +15,7 @@ import { addDays, dayTitle, timeIn, todayIn } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
+import { timeOffStatus } from '../hours';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -158,7 +159,10 @@ export function BlockScreen(props: {
       const next = { ...previous };
       delete next[field];
       if (field === 'start' && previous.end === b.badRange) delete next.end;
-      if ((field === 'start' || field === 'staffId') && previous.end === b.inTheWay)
+      if (
+        (field === 'start' || field === 'staffId') &&
+        (previous.end === b.inTheWay || previous.end === t.touch.overlap)
+      )
         delete next.end;
       return next;
     });
@@ -183,16 +187,15 @@ export function BlockScreen(props: {
         const start = first + 'T' + (wholeDay ? '00:00' : from);
         const end = wholeDay || to === '24:00' ? addDays(last, 1) + 'T00:00' : last + 'T' + to;
         const existing = await api.timeOff(salon.orgId, salon.locationId, staffId);
-        if (
-          !existing.some(
-            (off) => off.start === start && off.end === end && (off.note ?? '') === reason.trim(),
-          )
-        )
-          await api.addTimeOff(salon.orgId, salon.locationId, staffId, {
-            start,
-            end,
-            ...(reason.trim() ? { note: reason.trim() } : {}),
-          });
+        const offBody = { start, end, ...(body.reason ? { note: body.reason } : {}) };
+        const status = timeOffStatus(existing, offBody, props.timeZone);
+        if (status === 'overlap') {
+          setFields({ end: t.touch.overlap });
+          return;
+        }
+        if (status === 'available') {
+          await api.addTimeOff(salon.orgId, salon.locationId, staffId, offBody);
+        }
       } else if (edit) {
         await updateCalendarBlock(api, salon.orgId, salon.locationId, edit, {
           ...body,
@@ -387,7 +390,11 @@ export function BlockScreen(props: {
               label={t.touch.wholeDay}
               selected={wholeDay}
               disabled={busy}
-              onPress={() => setWholeDay(!wholeDay)}
+              onPress={() => {
+                setWholeDay(!wholeDay);
+                clearField('start');
+                clearField('end');
+              }}
             />
           )}
           <View

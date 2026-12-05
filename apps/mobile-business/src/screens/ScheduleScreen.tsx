@@ -2,7 +2,13 @@ import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { BusinessApi, Locale, TimeOffList, WorkingHours } from '../api';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type TimeOffList,
+  type WorkingHours,
+} from '../api';
 import { addDays, dayTitle, timeOffText, weekRows } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -157,8 +163,20 @@ export function ScheduleScreen(props: {
           setOffProblem(t.touch.overlap);
           return false;
         }
-        const added = await api.addTimeOff(salon.orgId, salon.locationId, staffId, body);
-        setOffs([...existing, added].sort((a, b) => a.start.localeCompare(b.start)));
+        try {
+          const added = await api.addTimeOff(salon.orgId, salon.locationId, staffId, body);
+          setOffs([...existing, added].sort((a, b) => a.start.localeCompare(b.start)));
+        } catch (e) {
+          if (
+            e instanceof ApiError &&
+            e.code === 'VALIDATION_ERROR' &&
+            e.details.some(({ path }) => path === 'end')
+          ) {
+            setOffProblem(errorText(e, t));
+            return false;
+          }
+          throw e;
+        }
       },
       s.added,
       resetForm,
@@ -269,6 +287,7 @@ export function ScheduleScreen(props: {
                   <Text style={styles.dayName}>{d.name}</Text>
                   <FormField
                     error={badDay === d.weekday ? fill(s.badHours, { day: d.name }) : undefined}
+                    editable={!busy}
                     accessibilityLabel={d.name}
                     placeholder={s.dayOff}
                     value={week[d.weekday] ?? ''}
@@ -285,6 +304,7 @@ export function ScheduleScreen(props: {
                 <Button label={s.saveWeek} busy={busy} onPress={() => void saveWeek()} />
                 <Button
                   kind="link"
+                  disabled={busy}
                   label={s.cancel}
                   onPress={() => {
                     resetWeek();
@@ -399,7 +419,7 @@ export function ScheduleScreen(props: {
                     kind="secondary"
                     label="‹"
                     a11yLabel={`${s.specialDay}: ${s.earlier}`}
-                    disabled={special.date <= props.today}
+                    disabled={busy || special.date <= props.today}
                     onPress={() => shiftSpecial(-1)}
                   />
                   <Text style={styles.value}>{dayTitle(special.date, props.locale)}</Text>
@@ -407,6 +427,7 @@ export function ScheduleScreen(props: {
                     kind="secondary"
                     label="›"
                     a11yLabel={`${s.specialDay}: ${s.later}`}
+                    disabled={busy}
                     onPress={() => shiftSpecial(1)}
                   />
                 </View>
@@ -421,6 +442,7 @@ export function ScheduleScreen(props: {
                         : s.specialBad
                       : undefined
                   }
+                  editable={!busy}
                   accessibilityLabel={s.specialHours}
                   placeholder="10:00–14:00"
                   value={specialText}
@@ -437,6 +459,7 @@ export function ScheduleScreen(props: {
                 <Button label={s.specialSave} busy={busy} onPress={() => void saveSpecial()} />
                 <Button
                   kind="link"
+                  disabled={busy}
                   label={s.cancel}
                   onPress={() => {
                     resetSpecial();
@@ -502,6 +525,7 @@ export function ScheduleScreen(props: {
                 <Button
                   kind={form.part === null ? 'primary' : 'secondary'}
                   selected={form.part === null}
+                  disabled={busy}
                   label={s.wholeDays}
                   onPress={() => {
                     setOffProblem('');
@@ -511,6 +535,7 @@ export function ScheduleScreen(props: {
                 <Button
                   kind={form.part !== null ? 'primary' : 'secondary'}
                   selected={form.part !== null}
+                  disabled={busy}
                   label={s.partDay}
                   onPress={() => {
                     setOffProblem('');
@@ -537,6 +562,7 @@ export function ScheduleScreen(props: {
                         kind="secondary"
                         label="‹"
                         a11yLabel={`${label}: ${s.earlier}`}
+                        disabled={busy || form[key] <= (key === 'from' ? props.today : form.from)}
                         onPress={() => shift(key, -1)}
                       />
                       <Text style={styles.value}>{dayTitle(form[key], props.locale)}</Text>
@@ -544,6 +570,7 @@ export function ScheduleScreen(props: {
                         kind="secondary"
                         label="›"
                         a11yLabel={`${label}: ${s.later}`}
+                        disabled={busy}
                         onPress={() => shift(key, 1)}
                       />
                     </View>
@@ -556,6 +583,7 @@ export function ScheduleScreen(props: {
                   <Text style={styles.label}>{s.offHours}</Text>
                   <FormField
                     error={offProblem}
+                    editable={!busy}
                     accessibilityLabel={s.offHours}
                     placeholder="12:00–15:00"
                     value={form.part}
@@ -569,6 +597,7 @@ export function ScheduleScreen(props: {
                 </View>
               ) : null}
               <TextInput
+                editable={!busy}
                 accessibilityLabel={s.note}
                 placeholder={s.note}
                 value={form.note}
@@ -580,6 +609,7 @@ export function ScheduleScreen(props: {
                 <Button label={s.save} busy={busy} onPress={() => void save()} />
                 <Button
                   kind="link"
+                  disabled={busy}
                   label={s.cancel}
                   onPress={() => {
                     resetForm();

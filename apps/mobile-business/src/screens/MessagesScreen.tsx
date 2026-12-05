@@ -37,6 +37,8 @@ import {
 export const locationCache = new SalonReadCache<Location>();
 
 type MessageEdits = Partial<MessagesForm> & { customText?: boolean };
+type SwitchField =
+  'reminderDaysOn' | 'reminderHoursBefore' | 'birthdayEnabled' | 'winbackEnabled' | 'rebookOn';
 const noEdits: MessageEdits = {};
 
 function changedFields(edits: MessageEdits, saved: MessagesForm): MessageEdits {
@@ -108,6 +110,7 @@ export function MessagesScreen(props: {
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const [failedSwitches, setFailedSwitches] = useState<MessageEdits>({});
 
   const {
     location,
@@ -197,7 +200,16 @@ export function MessagesScreen(props: {
     );
   }
 
-  function toggle(label: string, value: boolean, update: (on: boolean) => MessageEdits) {
+  // After a failed write, announce the confirmed setting. Keep its editor and draft for retry.
+  function switchOn(key: SwitchField) {
+    return Boolean(
+      failedSwitches[key] !== undefined && failedSwitches[key] === edits[key]
+        ? savedForm?.[key]
+        : form?.[key],
+    );
+  }
+
+  function toggle(label: string, key: SwitchField, update: (on: boolean) => MessageEdits) {
     return (
       <View style={styles.switchRow}>
         <Text aria-hidden style={styles.switchLabel}>
@@ -206,10 +218,11 @@ export function MessagesScreen(props: {
         <Switch
           accessibilityLabel={label}
           style={switchTouchTarget}
-          value={value}
+          value={switchOn(key)}
           trackColor={{ true: colors.accent, false: colors.line }}
           onValueChange={(on) => {
             setFieldError(null);
+            setFailedSwitches((previous) => ({ ...previous, [key]: undefined }));
             edit(update(on));
           }}
         />
@@ -249,7 +262,12 @@ export function MessagesScreen(props: {
           aria-invalid={invalid}
           aria-describedby={invalid ? field + '-error' : undefined}
           accessibilityHint={invalid ? message : undefined}
-          style={[styles.input, invalid && styles.invalid]}
+          scrollEnabled={field !== 'winbackText'}
+          style={[
+            styles.input,
+            field === 'winbackText' && styles.multiline,
+            invalid && styles.invalid,
+          ]}
           onChangeText={(value) => {
             if (invalid) setFieldError(null);
             edit({ [field]: value });
@@ -312,6 +330,7 @@ export function MessagesScreen(props: {
       );
       clearSubmittedEdits(saved);
       if (signal.aborted) return;
+      setFailedSwitches({});
       setLocation(saved);
       setForm(messagesForm(saved));
       setInfo(m.saved);
@@ -325,7 +344,10 @@ export function MessagesScreen(props: {
         const problem = e.details.map(({ path }) => problemForPath(path)).find(Boolean);
         if (problem) setFieldError(problem);
         else setError(errorText(e, t));
-      } else setError(errorText(e, t));
+      } else {
+        setFailedSwitches(edits);
+        setError(errorText(e, t));
+      }
     } finally {
       saving.current = false;
       if (!signal.aborted) setBusy(false);
@@ -363,7 +385,7 @@ export function MessagesScreen(props: {
       {form ? (
         <>
           <Card>
-            {toggle(m.daysReminder, form.reminderDaysOn, (reminderDaysOn) => ({ reminderDaysOn }))}
+            {toggle(m.daysReminder, 'reminderDaysOn', (reminderDaysOn) => ({ reminderDaysOn }))}
             {form.reminderDaysOn && detail('reminderDaysBefore')}
             {!form.reminderDaysOn && fieldError === 'reminderDaysBefore' && (
               <ErrorText>! {m.reminderDaysBefore}</ErrorText>
@@ -371,7 +393,7 @@ export function MessagesScreen(props: {
             {previewButton('days', m.daysReminder)}
           </Card>
           <Card>
-            {toggle(m.reminder, form.reminderHoursBefore > 0, (on) => ({
+            {toggle(m.reminder, 'reminderHoursBefore', (on) => ({
               reminderHoursBefore: on ? location?.reminderHoursBefore || 3 : 0,
             }))}
             <View role="group" accessibilityLabel={m.reminder} style={styles.row}>
@@ -401,7 +423,7 @@ export function MessagesScreen(props: {
             invalid={fieldError === 'waitlistHoldMinutes'}
           />
           <Card>
-            {toggle(m.birthday, form.birthdayEnabled, (birthdayEnabled) => ({ birthdayEnabled }))}
+            {toggle(m.birthday, 'birthdayEnabled', (birthdayEnabled) => ({ birthdayEnabled }))}
             {fieldError === 'birthdayEnabled' && <ErrorText>! {m.birthday}</ErrorText>}
             {form.birthdayEnabled && (
               <>
@@ -412,7 +434,7 @@ export function MessagesScreen(props: {
             {previewButton('birthday', m.birthday)}
           </Card>
           <Card>
-            {toggle(m.winback, form.winbackEnabled, (winbackEnabled) => ({ winbackEnabled }))}
+            {toggle(m.winback, 'winbackEnabled', (winbackEnabled) => ({ winbackEnabled }))}
             {fieldError === 'winbackEnabled' && <ErrorText>! {m.winback}</ErrorText>}
             {form.winbackEnabled && (
               <>
@@ -424,21 +446,7 @@ export function MessagesScreen(props: {
           </Card>
           <Card>
             <Text style={styles.label}>{m.rebook}</Text>
-            <View style={styles.switchRow}>
-              <Text aria-hidden style={styles.switchLabel}>
-                {m.rebookOn}
-              </Text>
-              <Switch
-                style={switchTouchTarget}
-                accessibilityLabel={m.rebookOn}
-                value={form.rebookOn}
-                onValueChange={(rebookOn) => {
-                  setFieldError(null);
-                  edit({ rebookOn });
-                }}
-                trackColor={{ true: colors.accent, false: colors.line }}
-              />
-            </View>
+            {toggle(m.rebookOn, 'rebookOn', (rebookOn) => ({ rebookOn }))}
             {form.rebookOn ? (
               <>
                 <Text style={styles.label}>{m.rebookDays}</Text>
@@ -596,6 +604,7 @@ const styles = StyleSheet.create({
     ...Platform.select({ web: { fieldSizing: 'content' } }),
   },
   chip: {
+    minWidth: 44,
     minHeight: 44,
     maxWidth: '100%',
     borderWidth: 1,

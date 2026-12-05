@@ -126,13 +126,14 @@ async function seedVisits(
   );
 }
 
-test.use({ viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true });
+test.use({ baseURL: process.env.API_URL ?? 'http://localhost:4000' });
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 let salon: Awaited<ReturnType<typeof createSalon>>;
+let page: Page;
 let session: string;
 
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ request, browser }) => {
   const run = Date.now().toString(36);
   const email = `aq-client-${run}@example.com`;
   salon = await createSalon(request, `Studio AQ ${run}`, `aq-owner-${run}@example.com`);
@@ -148,11 +149,21 @@ test.beforeAll(async ({ request }) => {
       data: { email, code: /\b(\d{6})\b/.exec(mail.text)![1], clientType: 'mobile' },
     }),
   );
-  session = token;
   app = await serveApp('mobile-client');
+  page = await browser.newPage({
+    viewport: { width: 320, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  await page.addInitScript(
+    (session) => localStorage.setItem('beauty.client.session', session),
+    token,
+  );
+  session = token;
 });
 
 test.afterAll(async ({ request }) => {
+  await page?.close();
   app?.server.close();
   if (salon) {
     await expect(
@@ -180,9 +191,9 @@ async function enlargeText(page: Page) {
 }
 
 async function expectFits(element: Locator) {
-  await element.scrollIntoViewIfNeeded();
+  await element.evaluate((el) => el.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
   await expect(element).toBeInViewport({ ratio: 1 });
-  const clipped = await element.evaluate((el) => {
+  const layout = await element.evaluate((el) => {
     const range = document.createRange();
     const box = el.getBoundingClientRect();
     const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -205,21 +216,20 @@ async function expectFits(element: Locator) {
           clippedWords.push(word[0]);
       }
     }
-    return clippedWords;
+    return { clippedWords, width: box.width, height: box.height };
   });
-  expect(clipped).toEqual([]);
+  expect(layout.clippedWords).toEqual([]);
+  return layout;
 }
 
 async function expectTarget(element: Locator) {
-  await expectFits(element);
-  const box = await element.boundingBox();
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-  expect(box!.height).toBeGreaterThanOrEqual(44);
+  const box = await expectFits(element);
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
 }
 
 for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
   test(`visit, review and automatic waitlist at 320 px and 130% text (${locale})`, async ({
-    page,
     request,
   }) => {
     const t = DICTIONARIES[locale];
@@ -229,11 +239,12 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         data: { locale },
       }),
     ).toBeOK();
-    await page.addInitScript(
-      (token) => localStorage.setItem('beauty.client.session', token),
-      session,
-    );
-    await page.goto(app.url);
+    await Promise.all([
+      page.waitForResponse(
+        (response) => new URL(response.url()).pathname === '/v1/client/appointments',
+      ),
+      page.goto(app.url),
+    ]);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const row = page.getByRole('button', { name: new RegExp(serviceName) });
     await row.click();

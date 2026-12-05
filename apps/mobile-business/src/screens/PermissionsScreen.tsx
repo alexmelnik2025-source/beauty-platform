@@ -190,7 +190,7 @@ function SalonPermissions(props: Props) {
     action: () => Promise<Directory>,
     done: string,
     onSaved?: () => void,
-    onFieldError?: (err: unknown) => boolean,
+    onSaveError?: (err: unknown) => boolean,
   ): Promise<boolean> {
     const signal = active.current?.signal;
     if (!signal || signal.aborted || pending.current) return false;
@@ -214,7 +214,7 @@ function SalonPermissions(props: Props) {
       if (changedMeanwhile(e) || (e instanceof ApiError && e.code === 'NOT_A_STAFF_MEMBER')) {
         setError(r.changedMeanwhile);
         if (await load(signal, false)) closeEditor();
-      } else if (!onFieldError?.(e)) setError(errorText(e, t));
+      } else if (!onSaveError?.(e)) setError(errorText(e, t));
       return false;
     } finally {
       pending.current = false;
@@ -293,12 +293,14 @@ function SalonPermissions(props: Props) {
       closeEditor,
       (err) => {
         if (
-          !(err instanceof ApiError) ||
-          (err.code !== 'CATEGORY_NAME_TAKEN' && !err.details.some(({ path }) => path === 'name'))
-        )
-          return false;
-        setNameError(errorText(err, t));
-        return true;
+          err instanceof ApiError &&
+          (err.code === 'CATEGORY_NAME_TAKEN' || err.details.some(({ path }) => path === 'name'))
+        ) {
+          setNameError(errorText(err, t));
+          return true;
+        }
+        if (existing) setCategoryDraft((current) => current && { name: current.name });
+        return false;
       },
     );
   }

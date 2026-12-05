@@ -42,6 +42,7 @@ test('browse, scroll and filter 200 products', async ({ page }) => {
     );
     return route.fulfill({ json: { products: matches, total: matches.length, page: 1 } });
   });
+  await page.clock.install();
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.shop.entry }).click();
   const rows = page.getByRole('button', { name: /^JG Product / });
@@ -50,15 +51,17 @@ test('browse, scroll and filter 200 products', async ({ page }) => {
   await expect(async () => {
     await reachEnd(page, pl.shop.title);
     await expect(page.getByText('JG Product 199', { exact: true })).toBeInViewport({
-      timeout: 500,
+      timeout: 50,
     });
-  }).toPass({ timeout: 10000 });
+  }).toPass({ intervals: [16], timeout: 10000 });
   await page.getByRole('button', { name: pl.shop.categories.beard, exact: true }).click();
   await expect(page.getByText('JG Product 40', { exact: true })).toBeVisible();
   const search = page.getByRole('searchbox', { name: pl.shop.search });
   await search.fill('previous');
+  await page.clock.fastForward(350);
   await expect.poll(() => Boolean(delayed)).toBe(true);
   await search.fill('Product 49');
+  await page.clock.fastForward(350);
   await expect(rows).toHaveCount(1);
   await delayed!.fulfill({ json: { products: [], page: 1, total: 0 } });
   await rows.click();
@@ -99,6 +102,7 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
       },
     });
   });
+  await page.clock.install();
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.catalog.searchGo, exact: true }).click();
   await page.getByRole('button', { name: pl.catalog.viewList, exact: true }).click();
@@ -109,8 +113,8 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
     });
     await expect(async () => {
       await reachEnd(page, pl.catalog.title);
-      await expect(last).toBeInViewport({ timeout: 300 });
-    }).toPass({ intervals: [100], timeout: 15000 });
+      await expect(last).toBeInViewport({ timeout: 50 });
+    }).toPass({ intervals: [16], timeout: 15000 });
     if (pageNumber < 6) {
       const nextPage = page.waitForResponse((response) => {
         const url = new URL(response.url());
@@ -129,6 +133,7 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
   await expect(page.getByRole('article', { name: 'JG Salon 2', exact: true })).toBeVisible();
   await expect(page.getByRole('article', { name: 'JG Salon 1', exact: true })).toHaveCount(0);
   await page.getByRole('searchbox', { name: pl.catalog.search }).fill('Salon 298');
+  await page.clock.fastForward(350);
   await expect(page.getByRole('article')).toHaveCount(1);
   await expect(page.getByRole('article')).toHaveAccessibleName('JG Salon 298');
 });

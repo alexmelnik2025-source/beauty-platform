@@ -4,22 +4,18 @@ import {
   auditBase,
   expectAuditTextFits,
   installAuditSession,
+  openAuditSalon,
   scaleAuditText,
+  useAuditPreview,
 } from './audit-business';
-import { serveApp } from './mobile-app';
 
-let preview: Awaited<ReturnType<typeof serveApp>>;
-test.beforeAll(async () => {
-  preview = await serveApp('mobile-business');
-});
-test.afterAll(() => {
-  preview?.server.close();
-});
+const auditUrl = useAuditPreview();
 
 // Keep the request pending until both clicks have reached the browser. Abort at the
 // transport layer so the app sees a failed fetch, not a server validation message.
 async function checkOfflineSave(page: Page, button: Locator, path: string, error: string) {
   let calls = 0;
+  let failed: Promise<unknown> | undefined;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -28,17 +24,19 @@ async function checkOfflineSave(page: Page, button: Locator, path: string, error
   await page.route(url, async (route) => {
     if (route.request().method() === 'GET') return route.fallback();
     calls++;
+    failed = route.request().response();
     await gate;
     await route.abort('internetdisconnected');
   });
   try {
     // Keep both physical clicks inside the button when its label switches to a spinner.
     await button.dblclick({ position: { x: 12, y: 18 } });
-    await expect.poll(() => calls).toBe(1);
+    await expect.poll(() => calls, { intervals: [10, 25, 100] }).toBe(1);
     await expect(button).toBeDisabled();
   } finally {
     release();
   }
+  await failed;
   await expect(page.getByRole('alert').filter({ hasText: error }).first()).toBeVisible();
   await expect(button).toBeEnabled();
   expect(calls).toBe(1);
@@ -62,7 +60,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         return route.fulfill({ json: { id: 'new' } });
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      await page.goto(preview.url);
+      await page.goto(auditUrl());
       await scaleAuditText(page, page.getByRole('heading', { name: t.salons.title }));
       await button(t.salons.create).click();
       await expectAuditTextFits(page.getByRole('heading', { name: t.newSalon.title }));
@@ -128,7 +126,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               ? route.fulfill({ json: empty[path] })
               : route.fallback();
           });
-          await page.goto(preview.url);
+          await openAuditSalon(page, auditUrl());
           await tab(t.navigation.more).click();
           await scaleAuditText(page, heading(t.navigation.more));
           if (role === 'staff') {
@@ -276,8 +274,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await tab(t.navigation.integrations).click();
           await expect(text(t.shop.base.off)).toBeVisible();
           await tab(t.navigation.products).click();
-          await expect(text(t.products.empty)).toBeVisible();
-          await expect(text(fill(t.shop.summary, { shown: '0', all: '0' }))).toBeVisible();
+          await Promise.all([
+            expect(text(t.products.empty)).toBeVisible(),
+            expect(text(fill(t.shop.summary, { shown: '0', all: '0' }))).toBeVisible(),
+          ]);
           await button(t.products.add).click();
           await input(t.products.newName).fill('Pomade');
           await input(fill(t.products.priceIn, { currency: 'PLN' })).fill('45');

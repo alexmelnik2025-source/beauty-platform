@@ -132,6 +132,12 @@ async function fits(root: Locator) {
   expect(issues).toEqual([]);
 }
 
+let app: Awaited<ReturnType<typeof serveApp>>;
+test.beforeAll(async () => {
+  app = await serveApp('mobile-business');
+});
+test.afterAll(() => app?.server.close());
+
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, timezoneId: location.timezone });
 
 for (const lang of LOCALES) {
@@ -144,89 +150,91 @@ for (const lang of LOCALES) {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const field = (name: string) => page.getByRole('textbox', { name, exact: true });
       await salonCalendar(page);
-      const app = await serveApp('mobile-business');
-      try {
-        await page.goto(app.url);
-        await button(t.week.open).click();
-        const heading = page.getByRole('heading', { name: t.week.title });
-        const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-        const normal = await size();
-        await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-        expect(await size()).toBeCloseTo(normal * 1.3, 1);
-        await expect(page.locator('html')).toHaveAttribute('lang', lang);
-        for (let i = 0; i < 7; i++) {
-          const day = addDays(weekStart(date), i);
-          const row = page.getByRole('button').filter({ hasText: dayTitle(day, lang) });
-          await expect(row).toHaveAccessibleName(new RegExp(dayTitle(day, lang)));
-          await expect(row).toContainText(day === date ? '09:00–12:30' : t.week.free);
-        }
-        await expect(button(t.week.previous)).toBeEnabled();
-        await expect(button(t.week.next)).toBeEnabled();
-        await fits(heading.locator('../..'));
-        await page
-          .getByRole('button')
-          .filter({ hasText: dayTitle(date, lang) })
-          .click();
+      await Promise.all([page.waitForResponse('**/locations'), page.goto(app.url)]);
+      await button(t.week.open).click();
+      const heading = page.getByRole('heading', { name: t.week.title });
+      const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      const normal = await size();
+      await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+      expect(await size()).toBeCloseTo(normal * 1.3, 1);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i));
+      await Promise.all(
+        days.map(async (day) => {
+          const title = dayTitle(day, lang);
+          const row = page.getByRole('button').filter({ hasText: title });
+          await Promise.all([
+            expect(row).toHaveAccessibleName(new RegExp(title)),
+            expect(row).toContainText(day === date ? '09:00–12:30' : t.week.free),
+          ]);
+        }),
+      );
+      await Promise.all([
+        expect(button(t.week.previous)).toBeEnabled(),
+        expect(button(t.week.next)).toBeEnabled(),
+        fits(heading.locator('../..')),
+      ]);
+      await page
+        .getByRole('button')
+        .filter({ hasText: dayTitle(date, lang) })
+        .click();
 
-        await page.getByRole('button', { name: /^12:00 / }).click();
-        await expect(button(v.approve)).toBeVisible();
-        await fits(button(v.approve));
-        await fits(page.getByText(v.status.confirmed, { exact: true }).locator('..'));
-        await fits(button(v.move).locator('..'));
-        await button(v.move).click();
-        await button(v.nextDay).click();
-        await expect(button(v.previousDay)).toBeEnabled();
-        await expect(button('11:30')).toBeVisible();
-        await fits(button(v.close).locator('..'));
-        await button('11:30').click();
-        await expect(
-          page.getByText(fill(v.moveAsk, { when: dayTitle(addDays(date, 1), lang) + ' 11:30' })),
-        ).toBeVisible();
-        await fits(button(v.close).locator('..'));
-        await button(v.close).click();
-        await button(v.cancel).click();
-        await button(v.cancel).click();
-        const reason = field(v.reason);
-        await expect(reason).toHaveAccessibleDescription('! ' + v.badReason);
-        await expect(reason).toHaveAttribute('aria-invalid', 'true');
-        await fits(reason.locator('..'));
-        await reason.fill('Zmiana planów');
-        await expect(reason).toHaveAccessibleDescription('');
-        await button(v.back).click();
+      await page.getByRole('button', { name: /^12:00 / }).click();
+      await expect(button(v.approve)).toBeVisible();
+      await fits(button(v.approve));
+      await fits(page.getByText(v.status.confirmed, { exact: true }).locator('..'));
+      await fits(button(v.move).locator('..'));
+      await button(v.move).click();
+      await button(v.nextDay).click();
+      await expect(button(v.previousDay)).toBeEnabled();
+      await expect(button('11:30')).toBeVisible();
+      await fits(button(v.close).locator('..'));
+      await button('11:30').click();
+      await expect(
+        page.getByText(fill(v.moveAsk, { when: dayTitle(addDays(date, 1), lang) + ' 11:30' })),
+      ).toBeVisible();
+      await fits(button(v.close).locator('..'));
+      await button(v.close).click();
+      await button(v.cancel).click();
+      await button(v.cancel).click();
+      const reason = field(v.reason);
+      await expect(reason).toHaveAccessibleDescription('! ' + v.badReason);
+      await expect(reason).toHaveAttribute('aria-invalid', 'true');
+      await fits(reason.locator('..'));
+      await reason.fill('Zmiana planów');
+      await expect(reason).toHaveAccessibleDescription('');
+      await button(v.back).click();
 
-        await button(`09:00 ${t.day.walkIn} · ${service}`).click();
-        await fits(page.getByText(v.status.completed, { exact: true }).locator('..'));
-        const tip = field(fill(v.tip, { currency: 'PLN' }));
-        await tip.fill('-1');
-        await expect(tip).toHaveAccessibleDescription('! ' + v.tipInvalid);
-        await expect(tip).toHaveAttribute('aria-invalid', 'true');
-        await expect(button(v.tipSave)).toBeDisabled();
-        await fits(tip.locator('..'));
-        await tip.fill('12,50');
-        await expect(tip).toHaveAccessibleDescription(v.tipHint);
-        await expect(button(v.tipSave)).toBeEnabled();
-        await button(v.back).click();
+      await button(`09:00 ${t.day.walkIn} · ${service}`).click();
+      await fits(page.getByText(v.status.completed, { exact: true }).locator('..'));
+      const tip = field(fill(v.tip, { currency: 'PLN' }));
+      await tip.fill('-1');
+      await expect(tip).toHaveAccessibleDescription('! ' + v.tipInvalid);
+      await expect(tip).toHaveAttribute('aria-invalid', 'true');
+      await expect(button(v.tipSave)).toBeDisabled();
+      await fits(tip.locator('..'));
+      await tip.fill('12,50');
+      await expect(tip).toHaveAccessibleDescription(v.tipHint);
+      await expect(button(v.tipSave)).toBeEnabled();
+      await button(v.back).click();
 
-        await button('+ ' + b.add).click();
-        await button(b.wholeSalon).click();
-        await button(b.repeat).click();
-        await expect(page.getByRole('button', { name: b.wholeSalon, pressed: true })).toBeVisible();
-        await expect(page.getByRole('button', { name: b.repeat, pressed: true })).toBeVisible();
-        await expect(button(b.moreWeeks)).toBeEnabled();
-        await button(b.fewerWeeks).click();
-        for (let i = 0; i < 4; i++) await button(b.to + ': ' + b.earlier).click();
-        await button(b.save).click();
-        const end = page.getByRole('group', { name: b.to, exact: true });
-        await expect(end).toHaveAccessibleDescription('! ' + b.badRange);
-        await expect(field(b.reason)).toHaveAccessibleDescription('! ' + b.reasonRequired);
-        await fits(page.getByRole('heading', { name: b.add }).locator('..'));
-        await button(b.to + ': ' + b.later).click();
-        await field(b.reason).fill('Przerwa');
-        await expect(end).toHaveAccessibleDescription('');
-        await expect(field(b.reason)).toHaveAccessibleDescription('');
-      } finally {
-        app.server.close();
-      }
+      await button('+ ' + b.add).click();
+      await button(b.wholeSalon).click();
+      await button(b.repeat).click();
+      await expect(page.getByRole('button', { name: b.wholeSalon, pressed: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: b.repeat, pressed: true })).toBeVisible();
+      await expect(button(b.moreWeeks)).toBeEnabled();
+      await button(b.fewerWeeks).click();
+      await button(b.to + ': ' + b.earlier).click({ clickCount: 4 });
+      await button(b.save).click();
+      const end = page.getByRole('group', { name: b.to, exact: true });
+      await expect(end).toHaveAccessibleDescription('! ' + b.badRange);
+      await expect(field(b.reason)).toHaveAccessibleDescription('! ' + b.reasonRequired);
+      await fits(page.getByRole('heading', { name: b.add }).locator('..'));
+      await button(b.to + ': ' + b.later).click();
+      await field(b.reason).fill('Przerwa');
+      await expect(end).toHaveAccessibleDescription('');
+      await expect(field(b.reason)).toHaveAccessibleDescription('');
     });
   });
 }

@@ -9,7 +9,7 @@
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "e2e": "playwright test"
+    "e2e": "playwright test --project=app-mocked --project=chromium"
   },
   "dependencies": {
     "@beauty/api-client": "workspace:*",

@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Product, StockDelivery } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
+import { FieldError } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
 import { needsReorder, orderQuantity, parseDelivery } from '../stock';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
@@ -242,9 +243,7 @@ const DeliveryRow = memo(function DeliveryRow({
           style={[styles.input, Boolean(fieldError) && { borderColor: colors.danger }]}
         />
         {fieldError ? (
-          <Text role="alert" nativeID={`delivery-error-${x.id}`} style={styles.fieldError}>
-            ! {fieldError}
-          </Text>
+          <FieldError nativeID={`delivery-error-${x.id}`} message={fieldError} />
         ) : null}
       </View>
     </View>
@@ -275,7 +274,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 },
   details: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 },
   quantity: { flexBasis: 100, flexGrow: 1, gap: 4 },
-  fieldError: { color: colors.danger, fontSize: 15 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
   input: {

@@ -527,7 +527,6 @@ export const pl = {
     irreversible: 'Tej operacji nie można cofnąć.',
     resize: 'Zmień koniec',
     move: 'Przenieś',
-    durationUnavailable: 'Serwer nie obsługuje jeszcze zmiany długości wizyty.',
     overlap: 'Ten czas jest już zajęty.',
     visit: 'Nowa wizyta',
     wholeDay: 'Cały dzień',

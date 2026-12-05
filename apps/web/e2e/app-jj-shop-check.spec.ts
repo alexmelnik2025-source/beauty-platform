@@ -63,10 +63,12 @@ async function fixture(api: APIRequestContext) {
     });
   };
   const past = await visit(-1);
-  const next = await visit(2);
-  await expect(
-    await api.post('/v1/client/auth/code', { headers, data: { email: clientEmail, locale: 'pl' } }),
-  ).toBeOK();
+  const [next] = await Promise.all([
+    visit(2),
+    api
+      .post('/v1/client/auth/code', { headers, data: { email: clientEmail, locale: 'pl' } })
+      .then((response) => expect(response).toBeOK()),
+  ]);
   const codeMail = await waitForEmail(clientEmail, /Kod logowania/);
   const client = await json<{ token: string }>(
     await api.post('/v1/client/auth/verify', {
@@ -89,21 +91,31 @@ async function fixture(api: APIRequestContext) {
   };
 }
 
+const locales = ['pl', 'uk'] as const;
+const widths = [320, 390];
 let app: Awaited<ReturnType<typeof serveApp>>;
-test.beforeAll(async () => {
+const salons = new Map<string, Awaited<ReturnType<typeof fixture>>>();
+test.beforeAll(async ({ request }) => {
   app = await serveApp('mobile-business');
+  await Promise.all(
+    locales.flatMap((locale) =>
+      widths.map(async (width) => {
+        salons.set(locale + ' ' + width, await fixture(request));
+      }),
+    ),
+  );
 });
 test.afterAll(() => app?.server.close());
 
-for (const locale of ['pl', 'uk'] as const) {
-  for (const width of [320, 390]) {
+for (const locale of locales) {
+  for (const width of widths) {
     test.describe(locale + ' ' + width + 'px', () => {
       test.use({ locale, viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
       test('owner reconciles catalogue, visit, orders and stocktake with the API', async ({
         request,
         page,
       }) => {
-        const salon = await fixture(request);
+        const salon = salons.get(locale + ' ' + width)!;
         const t = DICTIONARIES[locale],
           p = t.products,
           o = t.businessMenu.orders;
@@ -117,23 +129,34 @@ for (const locale of ['pl', 'uk'] as const) {
         const tab = (name: string) => page.getByRole('tab', { name, exact: true });
         const named = (label: string) => fill(label, { name });
         const row = button(name);
+        const submit = (label: string, path: string) =>
+          Promise.all([
+            page.waitForResponse(
+              (response) =>
+                new URL(response.url()).pathname === path && response.request().method() === 'POST',
+            ),
+            button(label).click(),
+          ]);
         const stock = async () =>
           json<Stock>(await request.get(salon.base + '/products', { headers: salon.owner }));
         const visitPath = salon.base + '/appointments/' + salon.past;
         const clientPath = (id: string) => '/v1/client/appointments/' + id + '/products';
         const checkpoint = async (quantity: number, reserved: number, sold: number) => {
-          const list = await stock();
+          const [list, sales, viewportWidth] = await Promise.all([
+            stock(),
+            request
+              .get(visitPath + '/products', { headers: salon.owner })
+              .then(json<{ totalGrosze: number }>),
+            page.evaluate(() => document.documentElement.scrollWidth),
+          ]);
           expect(list.products).toEqual([
             expect.objectContaining({ name, priceGrosze: price, stockQuantity: quantity }),
           ]);
           expect(list.reserved).toEqual(
             reserved ? [{ productId: list.products[0]!.id, quantity: reserved }] : [],
           );
-          const sales = await json<{ totalGrosze: number }>(
-            await request.get(visitPath + '/products', { headers: salon.owner }),
-          );
           expect(sales.totalGrosze).toBe(sold);
-          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+          expect(viewportWidth).toBe(width);
         };
         const catalogue = async (quantity: number) => {
           await expect(row).toContainText(money(price));
@@ -152,14 +175,14 @@ for (const locale of ['pl', 'uk'] as const) {
         await page.getByLabel(p.stockIn, { exact: true }).fill('4');
         await button(t.navigation.more + ' ▸').click();
         await page.getByRole('switch', { name: t.shop.showInSalon }).click();
-        await button(p.save).click();
+        await submit(p.save, salon.base + '/products');
         await catalogue(4);
         await checkpoint(4, 0, 0);
         const productId = (await stock()).products[0]!.id;
 
         await button(p.delivery).click();
         await page.getByLabel(named(p.deliveryCame)).fill('5');
-        await button(fill(p.deliverySave, { n: '5' })).click();
+        await submit(fill(p.deliverySave, { n: '5' }), salon.base + '/products/delivery');
         await expect(page.getByTestId('delivery-done')).toHaveText(
           fill(p.deliveryDone, { pieces: '5', products: '1' }),
         );
@@ -173,7 +196,7 @@ for (const locale of ['pl', 'uk'] as const) {
         const sales = page.getByTestId('visit-products');
         const total = (n: number) =>
           expect(sales.getByRole('heading')).toHaveText(fill(p.soldTotal, { amount: money(n) }));
-        await button(named(p.addSaleFor)).click();
+        await submit(named(p.addSaleFor), visitPath + '/products');
         await total(price);
         await expect(button(named(p.addSaleFor))).toContainText(fill(p.stockLeft, { n: '8' }));
         await checkpoint(8, 0, price);
@@ -263,7 +286,7 @@ for (const locale of ['pl', 'uk'] as const) {
         await catalogue(6);
         await button(p.stocktake).click();
         await page.getByLabel(named(p.stocktakeCount)).fill('5');
-        await button(p.stocktakeSave).click();
+        await submit(p.stocktakeSave, salon.base + '/products/stocktake');
         await expect(page.getByTestId('stocktake-done')).toHaveText(
           fill(p.stocktakeDone, { changed: '1', missing: '1', extra: '0' }),
         );

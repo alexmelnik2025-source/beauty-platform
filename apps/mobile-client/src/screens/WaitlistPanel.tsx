@@ -8,7 +8,7 @@ import { dayChip, formatDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { waitlistChoice, waitlistDays } from '../waitlist';
+import { savedWaitlistState, waitlistChoice, waitlistDays, type JoinedState } from '../waitlist';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -63,7 +63,7 @@ export function WaitlistPanel(props: {
     }
   }, [busy]);
   const [nameError, setNameError] = useState('');
-  const [joinedDates, setJoinedDates] = useState<Record<string, boolean>>({});
+  const [joinedDates, setJoinedDates] = useState<Record<string, JoinedState>>({});
   const [lastDate, setLastDate] = useState<string | null>(null);
   const [failure, setFailure] = useState<FormFailure | null>(null);
   const [dateError, setDateError] = useState<{ date: string; message: string } | null>(null);
@@ -116,7 +116,7 @@ export function WaitlistPanel(props: {
     submitting.current = true;
     setBusy(date);
     try {
-      let auto = autoBook;
+      let state: JoinedState = autoBook ? 'automatic' : 'waiting';
       if (!awaitingPreferences.current.has(date)) {
         const result = await withNetworkTimeout(
           api.joinWaitlist(salon.slug, {
@@ -135,18 +135,10 @@ export function WaitlistPanel(props: {
       if (awaitingPreferences.current.has(date)) {
         const { items } = await withNetworkTimeout(api.waitlist());
         if (!submitting.current) return;
-        auto = items.some(
-          (entry) =>
-            entry.salon.slug === salon.slug &&
-            entry.serviceId === props.serviceId &&
-            entry.staffId === (props.staffId ?? null) &&
-            entry.date === date &&
-            entry.status === 'waiting' &&
-            entry.autoBook,
-        );
+        state = savedWaitlistState(items, salon.slug, props.serviceId, props.staffId, date);
         awaitingPreferences.current.delete(date);
       }
-      setJoinedDates((dates) => ({ ...dates, [date]: auto }));
+      setJoinedDates((dates) => ({ ...dates, [date]: state }));
       setLastDate(date);
     } catch (e) {
       if (!submitting.current) return;
@@ -277,9 +269,11 @@ export function WaitlistPanel(props: {
       )}
       {lastDate ? (
         <Text role="status" aria-live="polite" accessibilityLiveRegion="polite" style={styles.ok}>
-          {fill(joinedDates[lastDate] ? w.joinedAuto : w.joined, {
-            day: formatDay(lastDate, locale),
-          })}
+          {joinedDates[lastDate] === 'notified'
+            ? w.notified
+            : fill(joinedDates[lastDate] === 'automatic' ? w.joinedAuto : w.joined, {
+                day: formatDay(lastDate, locale),
+              })}
         </Text>
       ) : null}
       <FormFeedback failure={failure} retryLabel={t.retry} busy={busy !== null} />
