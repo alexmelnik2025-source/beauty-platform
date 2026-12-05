@@ -155,7 +155,7 @@ for (const [locale, width] of [
       await expect(code).toHaveAccessibleDescription('! ' + t.signIn.newCodeNeeded);
       await expectAuditTextFits(page.getByRole('alert'));
       await resend.dblclick({ force: true });
-      await expect.poll(() => Boolean(second)).toBe(true);
+      await expect.poll(() => Boolean(second), { intervals: [10, 25, 50] }).toBe(true);
       await expect(resend).toBeDisabled();
       await second!.fulfill({ json: { codeExpiresAt: new Date(+start + 66000).toISOString() } });
       await expect(code).toHaveValue('');
@@ -206,7 +206,10 @@ for (const [locale, width] of [
         joined = true;
         return route.fulfill({ json: { alreadyWaiting: false } });
       });
-      await page.goto(app.url + '/' + locale + '/b/studio?service=' + service.id);
+      await Promise.all([
+        page.waitForResponse(base + '/availability?*'),
+        page.goto(app.url + '/' + locale + '/b/studio?service=' + service.id),
+      ]);
       await page.getByRole('button', { name: t.waitlist.open }).click();
       const panel = page.getByRole('region', { name: t.waitlist.title });
       await scale(panel.getByRole('heading'));
@@ -264,7 +267,7 @@ for (const [locale, width] of [
         button.click();
         button.click();
       });
-      await expect.poll(() => cancellations.length).toBe(1);
+      await expect.poll(() => cancellations.length, { intervals: [10, 25, 50] }).toBe(1);
       await expect(leave).toBeDisabled();
       await cancellations[0]!.fulfill({ json: { ...entry, status: 'cancelled' } });
       await expect(leave).toHaveCount(0);

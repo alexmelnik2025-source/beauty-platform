@@ -129,6 +129,14 @@ for (const locale of locales) {
         const tab = (name: string) => page.getByRole('tab', { name, exact: true });
         const named = (label: string) => fill(label, { name });
         const row = button(name);
+        const submit = (label: string, path: string) =>
+          Promise.all([
+            page.waitForResponse(
+              (response) =>
+                new URL(response.url()).pathname === path && response.request().method() === 'POST',
+            ),
+            button(label).click(),
+          ]);
         const stock = async () =>
           json<Stock>(await request.get(salon.base + '/products', { headers: salon.owner }));
         const visitPath = salon.base + '/appointments/' + salon.past;
@@ -167,14 +175,14 @@ for (const locale of locales) {
         await page.getByLabel(p.stockIn, { exact: true }).fill('4');
         await button(t.navigation.more + ' ▸').click();
         await page.getByRole('switch', { name: t.shop.showInSalon }).click();
-        await button(p.save).click();
+        await submit(p.save, salon.base + '/products');
         await catalogue(4);
         await checkpoint(4, 0, 0);
         const productId = (await stock()).products[0]!.id;
 
         await button(p.delivery).click();
         await page.getByLabel(named(p.deliveryCame)).fill('5');
-        await button(fill(p.deliverySave, { n: '5' })).click();
+        await submit(fill(p.deliverySave, { n: '5' }), salon.base + '/products/delivery');
         await expect(page.getByTestId('delivery-done')).toHaveText(
           fill(p.deliveryDone, { pieces: '5', products: '1' }),
         );
@@ -188,7 +196,7 @@ for (const locale of locales) {
         const sales = page.getByTestId('visit-products');
         const total = (n: number) =>
           expect(sales.getByRole('heading')).toHaveText(fill(p.soldTotal, { amount: money(n) }));
-        await button(named(p.addSaleFor)).click();
+        await submit(named(p.addSaleFor), visitPath + '/products');
         await total(price);
         await expect(button(named(p.addSaleFor))).toContainText(fill(p.stockLeft, { n: '8' }));
         await checkpoint(8, 0, price);
@@ -278,7 +286,7 @@ for (const locale of locales) {
         await catalogue(6);
         await button(p.stocktake).click();
         await page.getByLabel(named(p.stocktakeCount)).fill('5');
-        await button(p.stocktakeSave).click();
+        await submit(p.stocktakeSave, salon.base + '/products/stocktake');
         await expect(page.getByTestId('stocktake-done')).toHaveText(
           fill(p.stocktakeDone, { changed: '1', missing: '1', extra: '0' }),
         );
