@@ -153,7 +153,9 @@ export function checkEarnRows(
 ): { invalidId: string } | { save: EarnRulesSave } {
   const save: EarnRulesSave = { rules: [] };
   for (const service of services) {
-    const checked = earnToSave({ [service.id]: rows[service.id] ?? '' }, [service]);
+    const value = (rows[service.id] ?? '').trim();
+    if (/\s/.test(value)) return { invalidId: service.id };
+    const checked = earnToSave({ [service.id]: value }, [service]);
     if (!checked.ok) return { invalidId: service.id };
     save.rules.push(...checked.save.rules);
   }
