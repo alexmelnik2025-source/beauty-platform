@@ -11,7 +11,13 @@ import {
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import type { Dictionary } from '../i18n';
-import { emptyNewSalon, newSalonBodies, withTimeZone, type NewSalonProblem } from '../newSalon';
+import {
+  emptyNewSalon,
+  newSalonBodies,
+  withTimeZone,
+  type NewSalonForm,
+  type NewSalonProblem,
+} from '../newSalon';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import { ChoiceList } from './SalonScreen';
 
@@ -125,6 +131,16 @@ export function NewSalonScreen(props: NewSalonProps) {
   return <NewSalonFormScreen {...props} />;
 }
 
+export function hasUnsavedSalonFields(
+  form: NewSalonForm,
+  initial: NewSalonForm,
+  organization: PendingOrganization | null,
+) {
+  return (Object.keys(initial) as (keyof NewSalonForm)[]).some(
+    (key) => !(key === 'orgName' && organization) && form[key] !== initial[key],
+  );
+}
+
 function NewSalonFormScreen(props: NewSalonProps) {
   const { t, locale, onBack } = props;
   const n = t.newSalon;
@@ -132,7 +148,8 @@ function NewSalonFormScreen(props: NewSalonProps) {
     ...emptyNewSalon(salonZoneOf(Intl.DateTimeFormat().resolvedOptions().timeZone)),
     orgName: props.organization?.name ?? '',
   }));
-  const [form, setForm] = useFormDraft('newSalon.form', initial);
+  const [draft, setForm] = useFormDraft('newSalon.form', initial);
+  const form = props.organization ? { ...draft, orgName: props.organization.name } : draft;
   const clearDraft = useClearFormDraft('newSalon.');
   const [confirmLeave, setConfirmLeave] = useState(false);
   const inputs = useRef<Partial<Record<TextKey, ComponentRef<typeof TextInput> | null>>>({});
@@ -141,9 +158,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
   const creating = useRef(false);
   const [busy, setBusy] = useState(false);
   const poland = regionForTimeZone(form.timezone) === 'PL';
-  const dirty = (Object.keys(initial) as (keyof typeof initial)[]).some(
-    (key) => form[key] !== initial[key],
-  );
+  const dirty = hasUnsavedSalonFields(form, initial, props.organization);
 
   // Discarding unsaved fields leaves the organization already created on the server intact.
   const goBack = useCallback(() => {
