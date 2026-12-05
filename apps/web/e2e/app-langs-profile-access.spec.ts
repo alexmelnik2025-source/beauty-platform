@@ -8,6 +8,12 @@ import { serveApp } from './mobile-app';
 
 const viewport = { width: 320, height: 844 };
 
+let app: Awaited<ReturnType<typeof serveApp>>;
+test.beforeAll(async () => {
+  app = await serveApp('mobile-business');
+});
+test.afterAll(() => app?.server.close());
+
 async function registerOwner(request: APIRequestContext, email: string) {
   const credentials = { email, password: 'e2e-password-123' };
   const headers = freshAddress();
@@ -116,8 +122,6 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
       const run = locale + '-' + Date.now().toString(36);
       const email = 'specialist.' + 'k'.repeat(36) + '.' + run + '@example.com';
       const salonName = 'Studio' + 'LongSalonName'.repeat(4) + run;
-      const owner = await registerOwner(request, 'ay-owner-' + run + '@example.com');
-      const app = await serveApp('mobile-business');
       const staff = await browser.newPage({
         viewport,
         locale,
@@ -126,6 +130,10 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
       });
       const more = (p: Page) => p.getByRole('tab', { name: t.navigation.more, exact: true });
       try {
+        const [owner] = await Promise.all([
+          registerOwner(request, 'ay-owner-' + run + '@example.com'),
+          staff.goto(app.url),
+        ]);
         await page.addInitScript(
           (token) => localStorage.setItem('beauty.business.refreshToken', token),
           owner.refreshToken,
@@ -178,7 +186,6 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
           }),
         ).toBeOK();
 
-        await staff.goto(app.url);
         await staff.getByLabel(t.signIn.contact).fill(email);
         await button(staff, t.signIn.sendCode).click();
         const code = await waitForEmail(email, /Sign-in code|Код вход[ау]/);
@@ -241,7 +248,6 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
         await expectLayout(page);
       } finally {
         await staff.close();
-        app.server.close();
       }
     });
   });
