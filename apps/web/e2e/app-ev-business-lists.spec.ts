@@ -67,16 +67,20 @@ test('a long inventory keeps the edited product when its row leaves the window',
   const field = page.getByRole('textbox', { name: 'Nazwa produktu', exact: true });
   await field.fill('Zmieniona nazwa');
   await field.blur();
-  await scrollList(search, false);
-  await expect(field).toHaveCount(0);
+  await expect(async () => {
+    await scrollList(search, false);
+    await expect(field).toHaveCount(0, { timeout: 100 });
+  }).toPass({ timeout: 20000, intervals: [16, 50] });
   await search.fill('Produkt 249');
   await expect(field).toHaveValue('Zmieniona nazwa');
   await row('Anuluj').click();
   await expect(row('Produkt 249')).toBeVisible();
   await search.fill('');
-  await scrollList(search, false);
-  await expect(page.getByText('Produkt 0', { exact: true })).toBeVisible();
-  await expect(page.getByText('Produkt 249', { exact: true })).toHaveCount(0);
+  await expect(async () => {
+    await scrollList(search, false);
+    await expect(page.getByText('Produkt 0', { exact: true })).toBeVisible({ timeout: 100 });
+    await expect(page.getByText('Produkt 249', { exact: true })).toHaveCount(0, { timeout: 100 });
+  }).toPass({ timeout: 20000, intervals: [16, 50] });
   await row('Produkt 0').click();
   await expect(row('Pokaż klientom na stronie salonu')).toBeVisible();
 });
@@ -181,8 +185,8 @@ test('a long service breakdown scrolls to the last service and the following rep
   await expect(async () => {
     await scrollList(header, true);
     await expect(last).toBeAttached({ timeout: 100 });
+    await last.scrollIntoViewIfNeeded({ timeout: 1000 });
+    await expect(last).toBeInViewport({ timeout: 100 });
   }).toPass({ timeout: 20000, intervals: [16, 50] });
-  await last.scrollIntoViewIfNeeded();
-  await expect(last).toBeInViewport();
   await expect(page.getByTestId('report-commissions')).toBeVisible();
 });
