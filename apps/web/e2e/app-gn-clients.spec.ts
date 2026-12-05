@@ -97,9 +97,13 @@ for (const locale of ['pl', 'en'] as const) {
       });
       await button(page, t.clients.find).click();
       const more = button(page, t.clients.more);
-      await more.click();
-      await expect(button(page, t.clients.card + ': GN 98')).toBeAttached();
-      await more.click();
+      await expect(more).toBeEnabled();
+      await more.press('Enter');
+      await expect(
+        page.getByText(t.clients.first.replace('{count}', '99'), { exact: true }),
+      ).toBeVisible();
+      await expect(more).toBeEnabled();
+      await more.press('Enter');
       await expect(more).toHaveCount(0);
       await expect(button(page, t.clients.card + ': GN 99')).toBeVisible();
       expect(offsets).toEqual([0, 50, 100]);
