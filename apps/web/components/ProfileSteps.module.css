@@ -6,11 +6,23 @@
   background: var(--paper);
 }
 
+.calendarSummary {
+  cursor: pointer;
+}
+
+.calendar .calendarSummary progress {
+  max-width: 6rem;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 8px;
+}
+
 .calendar {
+  padding-block: 8px;
   margin: 8px clamp(8px, 2vw, 24px);
 }
 
-.card h2 {
+.heading {
   font: 600 1.05rem/1.35 var(--font-body);
 }
 

@@ -53,15 +53,10 @@ export function ProfileSteps({
   const completed = keys.filter((key) => steps[key]);
   const percent = Math.round((100 * completed.length) / keys.length);
   const labels = t.salonProfile;
-  return (
-    <section
-      className={home ? `${styles.card} ${styles.calendar}` : styles.card}
-      aria-label={labels.title}
-    >
-      <h2>
-        {labels.profileLabel}: {percent} %
-      </h2>
-      <progress aria-label={labels.profileLabel} value={percent} max={100} />
+  const heading = `${labels.profileLabel}: ${percent} %`;
+  const progress = <progress aria-label={labels.profileLabel} value={percent} max={100} />;
+  const list = (
+    <>
       <ul>
         {pending.map((key) => (
           <li key={key}>
@@ -91,6 +86,28 @@ export function ProfileSteps({
             ))}
           </ul>
         </details>
+      )}
+    </>
+  );
+  return (
+    <section
+      className={home ? `${styles.card} ${styles.calendar}` : styles.card}
+      aria-label={labels.title}
+    >
+      {home ? (
+        <details>
+          <summary className={styles.calendarSummary}>
+            <span className={styles.heading}>{heading}</span>
+            {progress}
+          </summary>
+          {list}
+        </details>
+      ) : (
+        <>
+          <h2 className={styles.heading}>{heading}</h2>
+          {progress}
+          {list}
+        </>
       )}
     </section>
   );

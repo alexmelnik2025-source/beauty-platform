@@ -156,7 +156,10 @@ test('profile reaches 100% and the client sees the cover, service photo and port
   await expect(done.getByRole('listitem')).toHaveCount(4);
   await expect(done.getByRole('link')).toHaveCount(0);
   await page.goto('/pl/app/calendar');
-  await card.getByRole('link', { name: 'Zdjęcia usług Dodaj' }).click();
+  const imagesLink = card.getByRole('link', { name: 'Zdjęcia usług Dodaj' });
+  await expect(imagesLink).toBeHidden();
+  await card.locator('summary').first().click();
+  await imagesLink.click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Dodaj zdjęcie', { exact: true }).setInputFiles(photo);
   await expect(dialog.getByAltText('Strzyżenie fade')).toBeVisible();
