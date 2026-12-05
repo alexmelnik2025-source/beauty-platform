@@ -279,6 +279,7 @@ test('the owner receives and counts a product from the single Products page', as
       data: { name: 'Wosk', priceGrosze: 2500, stockQuantity: 2 },
     }),
   );
+  await page.setExtraHTTPHeaders(freshAddress());
   await signIn(page, email);
   await page.locator('.sidebar').getByRole('link', { name: 'Produkty', exact: true }).click();
   await expect(page).toHaveURL(/\/pl\/app\/shop$/);
