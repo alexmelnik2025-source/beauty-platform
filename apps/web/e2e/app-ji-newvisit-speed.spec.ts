@@ -60,8 +60,8 @@ async function scrollToLast(page: Page, row: Locator) {
   await expect(async () => {
     await page.mouse.wheel(0, 2100);
     await expect(row).toBeAttached({ timeout: 250 });
+    await row.scrollIntoViewIfNeeded({ timeout: 1000 });
   }).toPass({ intervals: [100], timeout: 20000 });
-  await row.scrollIntoViewIfNeeded();
 }
 
 let app: Awaited<ReturnType<typeof serveApp>>;
