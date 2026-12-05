@@ -5,6 +5,7 @@ import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { errorText } from '../errors';
 import {
+  canAddPromotion,
   daysText,
   namesText,
   newLastMinuteRule,
@@ -114,7 +115,7 @@ export function HappyHoursScreen(props: {
   }
 
   function add() {
-    if (!form || !rules || busy) return;
+    if (!form || !rules || !canAddPromotion(rules) || busy) return;
     setError('');
     setProblem(null);
     const checked = form.kind === 'lastMinute' ? newLastMinuteRule(form) : newRule(form);
@@ -281,7 +282,7 @@ export function HappyHoursScreen(props: {
           ) : null}
           <Text style={styles.muted}>{h.onlyNew}</Text>
           <View style={styles.row}>
-            <Button label={h.save} busy={busy} disabled={rules === null} onPress={add} />
+            <Button label={h.save} busy={busy} disabled={!canAddPromotion(rules)} onPress={add} />
             <Button
               kind="secondary"
               label={h.cancel}
@@ -303,6 +304,7 @@ export function HappyHoursScreen(props: {
       ) : rules ? (
         <Button
           label={h.add}
+          disabled={!canAddPromotion(rules)}
           onPress={() => {
             setChoosing(true);
             setInfo('');
@@ -410,6 +412,8 @@ const styles = StyleSheet.create({
   chip: {
     maxWidth: '100%',
     minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.line,

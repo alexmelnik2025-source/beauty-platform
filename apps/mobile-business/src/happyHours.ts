@@ -8,6 +8,11 @@ import type { HappyHourRule, HappyHours, Locale } from './api';
 
 export type Rule = HappyHours['rules'][number];
 
+/** The replace-list endpoint accepts at most twenty rules for one location. */
+export function canAddPromotion(rules: Rule[] | null): boolean {
+  return rules !== null && rules.length < 20;
+}
+
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
 /** Short weekday names, Monday (1) to Sunday (7): "pon.", "wt."… */
