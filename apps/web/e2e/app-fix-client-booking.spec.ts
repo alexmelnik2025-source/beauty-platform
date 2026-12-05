@@ -101,8 +101,16 @@ async function bookFromSearch(page: Page, t: Dictionary) {
   await openStart(page, t);
   await page.getByRole('button', { name: t.shop.entry, exact: true }).click();
   const productSearch = page.getByLabel(t.shop.search, { exact: true });
+  await page.clock.install();
   await productSearch.fill(search);
-  await productSearch.press('Enter');
+  // Exercise the automatic search without waiting for the typing delay in real time.
+  await Promise.all([
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/v1/public/shop/products' && url.searchParams.get('q') === search;
+    }),
+    page.clock.fastForward(350),
+  ]);
   await page.getByRole('button', { name: /^Botanical serum,/ }).click();
   await page.getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name }).click();
   await expect(page.getByRole('heading', { name: t.book.pickService, exact: true })).toBeVisible();

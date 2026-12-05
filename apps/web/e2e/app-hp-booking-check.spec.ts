@@ -48,7 +48,13 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
   request,
   browser,
 }) => {
-  const salon = await createRoleSalon(request);
+  const phone = { viewport: { width: 390, height: 844 }, isMobile: true, locale: 'pl-PL' };
+  const [salon, client, business, desk] = await Promise.all([
+    createRoleSalon(request),
+    browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() }),
+    browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() }),
+    browser.newPage({ locale: 'pl-PL', extraHTTPHeaders: freshAddress() }),
+  ]);
   const owner = await salon.login('owner');
   const headers = { Authorization: 'Bearer ' + owner.accessToken };
   const [location] = await json<Location[]>(
@@ -62,12 +68,6 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
   const dayLabel = formatDay(day, 'pl-PL');
   const email = 'hp-client-' + randomUUID() + '@example.com';
   const customer = 'Anna HP';
-  const phone = { viewport: { width: 390, height: 844 }, isMobile: true, locale: 'pl-PL' };
-  const [client, business, desk] = await Promise.all([
-    browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() }),
-    browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() }),
-    browser.newPage({ locale: 'pl-PL', extraHTTPHeaders: freshAddress() }),
-  ]);
   const calendar = '/pl/app/calendar?date=' + day;
   const event = desk.getByTestId('calendar-day').getByRole('button', { name: /Anna HP/ });
   const businessVisit = business.getByRole('button', { name: /Anna HP · EJ Cut$/ });
@@ -152,6 +152,8 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await expect(event).toContainText('11:00–11:30');
     await expect(businessVisit).toContainText('11:00');
     await businessVisit.click();
+    // The coupon summary above the move action changes the button's position when it arrives.
+    await expect(business.getByText('Aktywne kupony (0)', { exact: true })).toBeVisible();
     await button(business, 'Przenieś').click();
     await button(business, '12:00').click();
     await button(business, 'Tak').click();
