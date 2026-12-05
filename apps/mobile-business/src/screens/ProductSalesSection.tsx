@@ -192,11 +192,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       )}
       {props.completed && (
         <View style={{ gap: 6 }} testID="visit-products">
-          <Text role="heading" aria-level={3} style={styles.label}>
-            {sales.totalGrosze > 0
-              ? fill(p.soldTotal, { amount: money(sales.totalGrosze) })
-              : p.sold.toUpperCase()}
-          </Text>
+          <ProductSalesHeading sales={sales} money={money} labels={p} />
           {sales.sales.map((s) => (
             <View key={s.id} style={styles.row}>
               <Text style={styles.name}>
@@ -267,6 +263,24 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
     </>
   );
 });
+
+export function ProductSalesHeading({
+  sales,
+  money,
+  labels,
+}: {
+  sales: VisitProductSales;
+  money: (grosze: number) => string;
+  labels: Dictionary['products'];
+}) {
+  return (
+    <Text role="heading" aria-level={3} style={styles.label}>
+      {sales.sales.length
+        ? fill(labels.soldTotal, { amount: money(sales.totalGrosze) })
+        : labels.sold.toUpperCase()}
+    </Text>
+  );
+}
 
 function BarcodeForm({
   appointmentId,
