@@ -253,8 +253,7 @@ export function NotificationsScreen(props: {
           {loadError && loadError.action !== 'older' && (
             <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
           )}
-          {(loadError && loadError.action !== 'older') ||
-          (Platform.OS === 'web' && !!list?.length) ? (
+          {(loadError && loadError.action !== 'older') || (Platform.OS === 'web' && !!inbox) ? (
             <Button
               kind="secondary"
               label={t.day.refresh}
