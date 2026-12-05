@@ -906,6 +906,8 @@
    - **MO — скорость сценариев бизнес-приложения: права, вход, меню, клиенты, магазин.** Ветка `codex/mo-e2e-speed-business-access`. Файлы: `apps/web/e2e/app-jt-business-permissions.spec.ts` (7 с), `app-business-signin-sale-a11y.spec.ts` (7 с), `app-fv-menu-access.spec.ts` (6 с), `app-gn-clients.spec.ts` (6 с), `app-hi-shop-unify.spec.ts` (6 с). Цель — минус треть времени.
    - **MP — скорость сценариев недели, листа ожидания и ваучеров.** Ветка `codex/mp-e2e-speed-week-vouchers`. Файлы: `apps/web/e2e/app-langs-week-visit.spec.ts` (6 с), `app-week-visit-block-a11y.spec.ts` (6 с), `app-gk-guard-waitlist.spec.ts` (6 с), `app-gi-vouchers-coupons.spec.ts` (6 с). Цель — минус треть времени.
 
+**Запуск 05.12 ~06:05 (Codex: загрузка): пакет 88 запущен — MM, MN, MO, MP (4 задачи, только скорость e2e), GPT-6.2 Astra «Среднее» (в окне была GPT-6.2 Sol «Лёгкое» — переключено).** Вливаний нет: у #372–#384 `e2e` идёт или отменён по 30-минутному лимиту. Владелец сам влил #364–#379 (LQ–MH) с отменённым `e2e`. В работе 15 из 40. Дальше: «да» владельца на правку `.github` (разбить `e2e` или поднять лимит) или ML (#382); затем влить LY, MA–MG, MI–MP.
+
 ## В работе у Codex
 
 - **KF · В работе у Codex** — исправление красного `e2e` PR #295 (JE), ветка `codex/je-business-roles-check`, пункт 74.
