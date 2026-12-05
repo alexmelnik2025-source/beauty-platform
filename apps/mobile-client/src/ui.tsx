@@ -1,4 +1,12 @@
-import { Children, useEffect, useId, useState, type ReactNode } from 'react';
+import {
+  Children,
+  useEffect,
+  useId,
+  useState,
+  type ComponentRef,
+  type Ref,
+  type ReactNode,
+} from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -31,7 +39,10 @@ export const colors = {
 };
 
 /** Keep the entire control tappable without extending into neighbouring controls. */
-export function Pressable({ style, ...props }: PressableProps) {
+export function Pressable({
+  style,
+  ...props
+}: PressableProps & { ref?: Ref<ComponentRef<typeof View>> }) {
   return (
     <NativePressable
       {...props}
@@ -46,6 +57,7 @@ export const switchTouchTarget = Platform.select({
 });
 
 export function Button(props: {
+  ref?: Ref<ComponentRef<typeof View>>;
   label: string;
   /** What a screen reader says when the visible label is a symbol (‹ ›). */
   a11yLabel?: string;
@@ -59,6 +71,7 @@ export function Button(props: {
   const kind = props.kind ?? 'primary';
   return (
     <Pressable
+      ref={props.ref}
       accessibilityRole="button"
       accessibilityLabel={props.a11yLabel ?? props.label}
       accessibilityState={{

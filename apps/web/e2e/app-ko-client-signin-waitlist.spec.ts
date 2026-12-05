@@ -234,15 +234,33 @@ for (const [locale, width] of [
       });
       await scale(page, leave.getByText(t.waitlist.leave, { exact: true }));
       await target(leave);
-      let cancel: Route | undefined;
+      const cancellations: Route[] = [];
       await page.route(waitlist + '/ko-entry/cancel', (route) => {
-        cancel = route;
+        expect(route.request().method()).toBe('POST');
+        cancellations.push(route);
       });
       await leave.click();
-      await expect.poll(() => Boolean(cancel)).toBe(true);
+      const prompt = page.getByRole('alertdialog', { name: t.waitlist.leaveAsk });
+      await expect(prompt.getByRole('heading', { name: t.waitlist.leaveAsk })).toBeFocused();
+      const no = prompt.getByRole('button', { name: t.visit.cancelNo, exact: true });
+      const yes = prompt.getByRole('button', { name: t.waitlist.leaveYes, exact: true });
+      await target(no);
+      await target(yes);
+      await no.click();
+      await expect(prompt).toHaveCount(0);
+      await expect(leave).toBeFocused();
+      expect(cancellations).toHaveLength(0);
+      await leave.press('Enter');
+      await yes.evaluate((button: HTMLElement) => {
+        button.click();
+        button.click();
+      });
+      await expect.poll(() => cancellations.length).toBe(1);
       await expect(leave).toBeDisabled();
-      await cancel!.fulfill({ json: { ...entry, status: 'cancelled' } });
+      await cancellations[0]!.fulfill({ json: { ...entry, status: 'cancelled' } });
       await expect(leave).toHaveCount(0);
+      await expect(page.getByRole('tab', { name: t.visits.upcoming })).toBeFocused();
+      expect(cancellations).toHaveLength(1);
       await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
     });
   });

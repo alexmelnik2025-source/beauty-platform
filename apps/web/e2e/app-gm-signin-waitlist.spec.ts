@@ -255,6 +255,7 @@ for (const locale of ['pl', 'en'] as const) {
       await reply(page, list + '/gm-entry/cancel', { ...entry(), status: 'cancelled' });
       const leave = page.getByRole('button', { name: new RegExp('^' + t.waitlist.leave + ':') });
       await leave.click();
+      await page.getByRole('button', { name: t.waitlist.leaveYes, exact: true }).click();
       await expect(leave).toHaveCount(0);
       await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
     });

@@ -154,6 +154,7 @@ test('retry leaves the waitlist after reconnection without reloading the list', 
   await page.goto(app.url);
   const leave = page.getByRole('button', { name: new RegExp('^' + t.waitlist.leave + ':') });
   await leave.click();
+  await page.getByRole('button', { name: t.waitlist.leaveYes, exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
   await doublePressRetry(page);
   await expect(leave).toHaveCount(0);

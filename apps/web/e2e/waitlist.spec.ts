@@ -419,6 +419,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
     await expect(phone.getByText('Gestalt Barbershop').first()).toBeVisible();
     await shot(phone, '80h-client-app-waitlist-list');
     await phone.getByRole('button', { name: /^Wypisz się: Strzyżenie męskie/ }).click();
+    await phone.getByRole('button', { name: 'Tak, wypisz', exact: true }).click();
     await expect(phone.getByRole('heading', { name: 'Lista oczekujących' })).toHaveCount(0);
     await phone.reload();
     await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toBeVisible();

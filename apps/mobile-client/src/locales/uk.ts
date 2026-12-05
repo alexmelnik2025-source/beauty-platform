@@ -499,6 +499,8 @@ export const uk: Dictionary = {
     waiting: 'Чекаємо на вільний час',
     notified: 'Час звільнився — ми надіслали лист',
     leave: 'Вийти з листа',
+    leaveAsk: 'Вийти зі списку очікування?',
+    leaveYes: 'Так, вийти',
   },
   visitProducts: {
     reserving: 'Відкладаємо товари до вашого візиту…',

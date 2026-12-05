@@ -489,6 +489,8 @@ export const pl = {
     waiting: 'Czekamy na wolny termin',
     notified: 'Zwolnił się termin — wysłaliśmy e-mail',
     leave: 'Wypisz się',
+    leaveAsk: 'Wypisać się z listy oczekujących?',
+    leaveYes: 'Tak, wypisz',
   },
   visitProducts: {
     reserving: 'Odkładamy produkty na Twoją wizytę…',

@@ -144,6 +144,7 @@ test('double tapping Leave sends one cancellation and removes the entry', async 
   const t = await openVisits(page, 'uk');
   const leave = page.getByRole('button', { name: new RegExp('^' + t.waitlist.leave + ':') });
   await doubleTap(leave);
+  await doubleTap(page.getByRole('button', { name: t.waitlist.leaveYes, exact: true }));
   await expect(leave).toBeDisabled();
   await expect.poll(() => cancels.length).toBe(1);
   await cancels[0]!.fulfill({ json: { ...entry, status: 'cancelled' } });
