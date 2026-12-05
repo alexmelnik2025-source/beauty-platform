@@ -4,20 +4,17 @@ import {
   auditBase,
   expectAuditTextFits,
   installAuditSession,
+  openAuditSalon,
   scaleAuditText,
+  useAuditPreview,
 } from './audit-business';
-import { serveApp } from './mobile-app';
+
+const auditUrl = useAuditPreview();
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const tokens = { accessToken: 'audit-access', refreshToken: 'audit-refresh' };
 const org = '**/v1/organizations/org';
-let app: Awaited<ReturnType<typeof serveApp>>;
-
-test.beforeAll(async () => {
-  app = await serveApp('mobile-business');
-});
-test.afterAll(() => app.server.close());
 
 function gate() {
   let release!: () => void;
@@ -51,7 +48,7 @@ for (const locale of LOCALES) {
         return route.fulfill({ json: tokens });
       });
       await page.route('**/v1/me', (route) => route.fulfill({ json: { organizations: [] } }));
-      await page.goto(app.url);
+      await page.goto(auditUrl());
       await scaleAuditText(page, title(page, t.signIn.title));
       const contact = page.getByRole('textbox', { name: t.signIn.contact, exact: true });
       const send = button(page, t.signIn.sendCode);
@@ -112,7 +109,13 @@ for (const locale of LOCALES) {
           defaultLocale: 'pl',
           onlineBookingEnabled: false,
         };
-        const me = { id: 'staff', userId: 'user', displayName: 'Ola', active: true, languages: [] };
+        const me = {
+          id: 'staff',
+          userId: 'user',
+          displayName: 'Ola',
+          active: true,
+          languages: [],
+        };
         await page.route(org + '/locations', (route) =>
           route.fulfill({
             json: [studio, { ...studio, id: 'loc2', name: 'Filia' }],
@@ -120,7 +123,7 @@ for (const locale of LOCALES) {
         );
         await page.route('**' + auditBase, (route) => route.fulfill({ json: studio }));
         await page.route('**' + auditBase + '/staff', (route) => route.fulfill({ json: [me] }));
-        await page.goto(app.url);
+        await openAuditSalon(page, auditUrl());
         await scaleAuditText(page, title(page, t.salons.title));
         const choice = button(page, studio.name);
         await expect(choice).toHaveAccessibleDescription(new RegExp(t.salons.role[role]));
@@ -160,8 +163,10 @@ for (const locale of LOCALES) {
         await button(page, t.profile.back).click();
 
         if (role === 'staff') {
-          await expect(button(page, t.team.open)).toHaveCount(0);
-          await expect(button(page, t.bookingLink.open)).toHaveCount(0);
+          await Promise.all([
+            expect(button(page, t.team.open)).toHaveCount(0),
+            expect(button(page, t.bookingLink.open)).toHaveCount(0),
+          ]);
           return;
         }
 
