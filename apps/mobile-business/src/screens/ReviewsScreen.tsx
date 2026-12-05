@@ -122,7 +122,7 @@ export function ReviewsScreen(props: {
   const [unanswered, setUnanswered] = useState(false);
   const key = JSON.stringify([staffId, serviceId, rating, unanswered]);
   const lifetime = useScreenLifetime(salon, key);
-  const request = useRef<symbol | null>(null);
+  const request = useRef<AbortSignal | null>(null);
   const [editors, setEditors] = useState<Record<string, ReplyEditor | undefined>>({});
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState('');
@@ -163,10 +163,9 @@ export function ReviewsScreen(props: {
   const displayedFilter = useRef({ key, unanswered });
   const load = useCallback(
     async (previous?: SalonReviews) => {
-      if (previous && (request.current || !previous.nextBefore)) return;
       const signal = lifetime.current!.signal;
-      const id = Symbol();
-      request.current = id;
+      if (request.current === signal || (previous && !previous.nextBefore)) return;
+      request.current = signal;
       setBusy(true);
       setFailure(null);
       try {
@@ -175,7 +174,7 @@ export function ReviewsScreen(props: {
         const pending = pendingReplies.get(salon);
         if (!displayed.current && pending?.size) {
           await Promise.allSettled(pending.values());
-          if (signal.aborted || request.current !== id) return;
+          if (signal.aborted || request.current !== signal) return;
         }
         let pages = recentPages(salon);
         let cached = previous ? undefined : pages.get(key);
@@ -200,7 +199,7 @@ export function ReviewsScreen(props: {
               ),
               signal,
             ));
-          if (signal.aborted || request.current !== id) return;
+          if (signal.aborted || request.current !== signal) return;
           const latest = recentPages(salon);
           if (pages === latest) break;
           pages = latest;
@@ -228,11 +227,11 @@ export function ReviewsScreen(props: {
         displayedFilter.current = { key, unanswered };
         show(merged);
       } catch (e) {
-        if (!signal.aborted && request.current === id) {
+        if (!signal.aborted && request.current === signal) {
           setFailure({ message: errorText(e, t), older: Boolean(previous) });
         }
       } finally {
-        if (!signal.aborted && request.current === id) {
+        if (!signal.aborted && request.current === signal) {
           request.current = null;
           setBusy(false);
         }
@@ -852,6 +851,7 @@ const styles = StyleSheet.create({
   info: { color: '#2e7d32', fontSize: 15 },
   chip: {
     minHeight: 44,
+    minWidth: 44,
     justifyContent: 'center',
     maxWidth: '100%',
     borderWidth: 1,
