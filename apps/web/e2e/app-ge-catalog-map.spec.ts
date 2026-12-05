@@ -99,9 +99,13 @@ for (const locale of ['pl', 'en'] as const) {
         ).toBeVisible();
         await expect(near).toHaveAttribute('aria-pressed', 'false');
         const search = page.getByRole('searchbox', { name: t.catalog.search });
+        // Advance the typing debounce while the old response remains in flight.
+        await page.clock.install();
         await search.fill('old');
-        await expect.poll(() => Boolean(late)).toBe(true);
+        await page.clock.fastForward(350);
+        await expect.poll(() => Boolean(late), { intervals: [10, 25, 50] }).toBe(true);
         await search.fill('new');
+        await page.clock.fastForward(350);
         const first = page.getByRole('article', { name: salon.name });
         await expect(
           first.getByRole('button', { name: `${t.catalog.open}, ${salon.name}`, exact: true }),
