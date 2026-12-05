@@ -241,97 +241,92 @@ for (const locale of auditLocales) {
       const findings: string[] = [];
       async function screen(stage: string, ready: Locator) {
         await expect(ready).toBeVisible();
-        const issues = await page.evaluate(
-          ({ foreign, keys }) => {
-            const issues = new Set<string>();
-            const forbidden = new Set(foreign);
-            const paths = new Set(keys);
-            function checkLanguage(text: string) {
+        const issues = await languageAudit.evaluate(({ forbidden, paths }) => {
+          const issues = new Set<string>();
+          function checkLanguage(text: string) {
+            if (
+              forbidden.has(text) ||
+              (text.match(/[a-zA-Z_]\w*(?:\.\w+)+/g) ?? []).some((token) => paths.has(token))
+            )
+              issues.add('language ' + text);
+          }
+          if (document.documentElement.scrollWidth > 320) issues.add('page overflows');
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          while (walker.nextNode()) {
+            const node = walker.currentNode,
+              el = node.parentElement!;
+            if (!el.checkVisibility() || ['STYLE', 'SCRIPT'].includes(el.tagName)) continue;
+            const text = node.textContent?.trim() ?? '';
+            if (!text) continue;
+            checkLanguage(text);
+            const box = el.getBoundingClientRect();
+            // Rows of chips scroll horizontally. Their text still has to fit inside each chip.
+            let left = box.left,
+              right = box.right,
+              top = box.top,
+              bottom = box.bottom;
+            let scrollX = false,
+              scrollY = false;
+            for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+              const css = getComputedStyle(parent),
+                bounds = parent.getBoundingClientRect();
+              if (/^(auto|scroll)$/.test(css.overflowX) && parent.scrollWidth > parent.clientWidth)
+                scrollX = true;
               if (
-                forbidden.has(text) ||
-                (text.match(/[a-zA-Z_]\w*(?:\.\w+)+/g) ?? []).some((token) => paths.has(token))
+                /^(auto|scroll)$/.test(css.overflowY) &&
+                parent.scrollHeight > parent.clientHeight
               )
-                issues.add('language ' + text);
+                scrollY = true;
+              if (!scrollX && ['hidden', 'clip'].includes(css.overflowX)) {
+                left = Math.max(left, bounds.left);
+                right = Math.min(right, bounds.right);
+              }
+              if (!scrollY && ['hidden', 'clip'].includes(css.overflowY)) {
+                top = Math.max(top, bounds.top);
+                bottom = Math.min(bottom, bounds.bottom);
+              }
             }
-            if (document.documentElement.scrollWidth > 320) issues.add('page overflows');
-            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-            const range = document.createRange();
-            while (walker.nextNode()) {
-              const node = walker.currentNode,
-                el = node.parentElement!;
-              if (!el.checkVisibility() || ['STYLE', 'SCRIPT'].includes(el.tagName)) continue;
-              const text = node.textContent?.trim() ?? '';
-              if (!text) continue;
-              checkLanguage(text);
-              const box = el.getBoundingClientRect();
-              // Rows of chips scroll horizontally. Their text still has to fit inside each chip.
-              let left = box.left,
-                right = box.right,
-                top = box.top,
-                bottom = box.bottom;
-              let scrollX = false,
-                scrollY = false;
-              for (let parent = el.parentElement; parent; parent = parent.parentElement) {
-                const css = getComputedStyle(parent),
-                  bounds = parent.getBoundingClientRect();
-                if (
-                  /^(auto|scroll)$/.test(css.overflowX) &&
-                  parent.scrollWidth > parent.clientWidth
+            if (!scrollX) {
+              left = Math.max(0, left);
+              right = Math.min(innerWidth, right);
+            }
+            for (const match of node.textContent!.matchAll(/\S+/g)) {
+              range.setStart(node, match.index);
+              range.setEnd(node, match.index + match[0].length);
+              if (
+                [...range.getClientRects()].some(
+                  (r) =>
+                    r.left < left - 1 ||
+                    r.right > right + 1 ||
+                    r.top < top - 1 ||
+                    r.bottom > bottom + 1,
                 )
-                  scrollX = true;
-                if (
-                  /^(auto|scroll)$/.test(css.overflowY) &&
-                  parent.scrollHeight > parent.clientHeight
-                )
-                  scrollY = true;
-                if (!scrollX && ['hidden', 'clip'].includes(css.overflowX)) {
-                  left = Math.max(left, bounds.left);
-                  right = Math.min(right, bounds.right);
-                }
-                if (!scrollY && ['hidden', 'clip'].includes(css.overflowY)) {
-                  top = Math.max(top, bounds.top);
-                  bottom = Math.min(bottom, bounds.bottom);
-                }
-              }
-              if (!scrollX) {
-                left = Math.max(0, left);
-                right = Math.min(innerWidth, right);
-              }
-              for (const match of node.textContent!.matchAll(/\S+/g)) {
-                range.setStart(node, match.index);
-                range.setEnd(node, match.index + match[0].length);
-                if (
-                  [...range.getClientRects()].some(
-                    (r) =>
-                      r.left < left - 1 ||
-                      r.right > right + 1 ||
-                      r.top < top - 1 ||
-                      r.bottom > bottom + 1,
-                  )
-                ) {
-                  issues.add('clipping ' + text);
-                  break;
-                }
+              ) {
+                issues.add('clipping ' + text);
+                break;
               }
             }
-            for (const el of document.querySelectorAll<HTMLElement>(
-              'button,[role="button"],[role="tab"],[role="radio"],[role="checkbox"],input,textarea',
-            )) {
-              if (!el.checkVisibility()) continue;
-              const name = el.getAttribute('aria-label') || el.innerText?.trim() || '';
-              checkLanguage(name);
-              const box = el.getBoundingClientRect();
-              if (box.width < 44 || box.height < 44)
-                issues.add(
-                  'target ' + name + ' ' + Math.round(box.width) + '×' + Math.round(box.height),
-                );
-            }
-            return [...issues];
-          },
-          { foreign, keys },
+          }
+          for (const el of document.querySelectorAll<HTMLElement>(
+            'button,[role="button"],[role="tab"],[role="radio"],[role="checkbox"],input,textarea',
+          )) {
+            if (!el.checkVisibility()) continue;
+            const name = el.getAttribute('aria-label') || el.innerText?.trim() || '';
+            checkLanguage(name);
+            const box = el.getBoundingClientRect();
+            if (box.width < 44 || box.height < 44)
+              issues.add(
+                'target ' + name + ' ' + Math.round(box.width) + '×' + Math.round(box.height),
+              );
+          }
+          return [...issues];
+        });
+        await Promise.all(
+          (['button', 'tab', 'radio', 'checkbox', 'textbox', 'searchbox'] as const).map((role) =>
+            expect(page.getByRole(role, { name: '', exact: true })).toHaveCount(0),
+          ),
         );
-        for (const role of ['button', 'tab', 'radio', 'checkbox', 'textbox', 'searchbox'] as const)
-          await expect(page.getByRole(role, { name: '', exact: true })).toHaveCount(0);
         findings.push(...issues.map((issue) => stage + ' | ' + issue));
       }
       const unexpected: string[] = [];
@@ -341,6 +336,13 @@ for (const locale of auditLocales) {
       });
       await prepare(page, locale);
       await page.goto(app.url);
+      const languageAudit = await page.evaluateHandle(
+        ({ foreign, keys }) => ({
+          forbidden: new Set(foreign),
+          paths: new Set(keys),
+        }),
+        { foreign, keys },
+      );
       await enlargeText(page.getByText(t.catalog.startLead, { exact: true }));
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
       await button(t.catalog.searchGo).click();
