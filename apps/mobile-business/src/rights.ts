@@ -111,7 +111,7 @@ export function specialistsWithAccess(members: MemberList, locationId: string): 
     .filter(
       (m) =>
         m.role === 'staff' &&
-        m.access !== 'reception' &&
+        (m.access == null || m.access === 'specialist' || m.access === 'specialist_pro') &&
         m.status === 'active' &&
         m.locationIds.includes(locationId),
     )

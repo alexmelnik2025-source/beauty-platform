@@ -130,11 +130,17 @@ describe('a specialist’s rights (task 330)', () => {
 
   it('lists active specialists of this salon with an account, by name', () => {
     const list = [
-      member({ membershipId: 'z', user: { id: 'u2', name: 'Zenek', email: 'z@x.pl' } }),
+      member({
+        membershipId: 'z',
+        access: 'specialist_pro',
+        user: { id: 'u2', name: 'Zenek', email: 'z@x.pl' },
+      }),
       member({ membershipId: 'a', user: { id: 'u3', name: 'Ania', email: 'a@x.pl' } }),
       member({ membershipId: 'o', role: 'owner' }),
       member({ membershipId: 'm', role: 'manager' }),
       member({ membershipId: 'new-role', role: 'future-role' as MemberList[number]['role'] }),
+      member({ membershipId: 'desk', access: 'reception' }),
+      member({ membershipId: 'mismatched', access: 'owner' }),
       member({ membershipId: 'i', status: 'invited' }),
       member({ membershipId: 'x', locationIds: ['l2'] }),
     ];
