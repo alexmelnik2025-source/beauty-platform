@@ -53,8 +53,9 @@ function StaffProfile(props: ProfileProps) {
   const chosen = selectedLanguages(me?.languages ?? [], edits);
   const dirty = !!me && languagesChanged(me.languages, chosen);
   const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
-  const [saveError, setSaveError] = useState('');
-  const [info, setInfo] = useState('');
+  const [saveFailure, setSaveFailure] = useState<{ cause: unknown } | null>(null);
+  const saveError = saveFailure && errorText(saveFailure.cause, t);
+  const [saved, setSaved] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -95,21 +96,21 @@ function StaffProfile(props: ProfileProps) {
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
-    setSaveError('');
-    setInfo('');
+    setSaveFailure(null);
+    setSaved(false);
     try {
       // A profile reopened during the write waits for the server's saved version.
       profiles.clear(salon);
-      const saved = await profiles.read(
+      const updatedProfile = await profiles.read(
         salon,
         () => api.setStaffLanguages(salon.orgId, salon.locationId, staffId, chosen),
         cacheKey,
       );
-      setMe(saved);
+      setMe(updatedProfile);
       clearSubmittedEdits();
-      setInfo(p.saved);
+      setSaved(true);
     } catch (e) {
-      setSaveError(errorText(e, t));
+      setSaveFailure({ cause: e });
     } finally {
       saving.current = false;
       setBusy(false);
@@ -170,8 +171,8 @@ function StaffProfile(props: ProfileProps) {
                   accessibilityState={{ checked: on, disabled: busy }}
                   aria-checked={on}
                   onPress={() => {
-                    setInfo('');
-                    setSaveError('');
+                    setSaved(false);
+                    setSaveFailure(null);
                     setEdits((current) => toggleLanguageEdit(me.languages, current, l.code));
                   }}
                   style={[styles.option, on && styles.optionOn]}
@@ -194,13 +195,13 @@ function StaffProfile(props: ProfileProps) {
               ! {saveError}
             </Text>
           ) : null}
-          {dirty || info ? (
+          {dirty || saved ? (
             <Text
               role="status"
               accessibilityLiveRegion="polite"
               style={dirty ? styles.muted : styles.info}
             >
-              {dirty ? t.navigation.unsaved : info}
+              {dirty ? t.navigation.unsaved : p.saved}
             </Text>
           ) : null}
           <Button label={p.save} busy={busy} disabled={!dirty} onPress={() => void save()} />
