@@ -56,7 +56,7 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
     await expect(button(pl.signIn.confirm)).toBeEnabled();
 
     await button(pl.catalog.title).click();
-    await expect(page.getByText(pl.catalog.empty, { exact: true })).toBeVisible();
+    await expect(page.getByText(pl.catalog.noMatch, { exact: true })).toBeVisible();
     await button(pl.salon.back).click();
     await expect(textbox(pl.signIn.code)).toHaveValue('123456');
     await expect(recent(pl.catalog.recent).getByRole('button', { name: salon.name })).toBeVisible();
