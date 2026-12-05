@@ -470,6 +470,12 @@ export const sq: Dict = {
   /** Task 537: "Sprawdź bon" on the salon page. */
   /** Task Q3 (part 3): "Produkty salonu" on the booking page. */
   salonProducts: {
+    available: 'Në gjendje',
+    ship: 'Bli me dërgesë',
+    chooseApp: 'Zgjidh në aplikacion',
+    appLead:
+      'Zgjidh produktet në aplikacion. Shiko fotot dhe përshkrimet dhe rezervo një produkt për vizitën. Merre dhe paguaje në sallon.',
+    openApp: 'Hap aplikacionin',
     open: 'Produktet e sallonit ({n})',
     title: 'Produktet e sallonit',
     pickup: 'Merrni dhe paguani në sallon, gjatë vizitës.',

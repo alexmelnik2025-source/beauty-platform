@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 async function createSalon(api: APIRequestContext, name: string, email: string) {
@@ -43,6 +43,7 @@ async function createSalon(api: APIRequestContext, name: string, email: string) 
   await expect(created).toBeOK();
   const location = await created.json();
   return {
+    password,
     base: `${locations}/${location.id}`,
     slug: location.slug,
     headers,
@@ -53,7 +54,7 @@ for (const width of [390, 1280]) {
   test('Salon courier order at ' + width + 'px', async ({ page, request }) => {
     const suffix = randomUUID();
     const email = 'kr-' + suffix + '@example.com';
-    const { base, headers, slug } = await createSalon(
+    const { base, headers, slug, password } = await createSalon(
       request,
       'Studio KR ' + suffix,
       'owner-' + email,
@@ -86,9 +87,11 @@ for (const width of [390, 1280]) {
     await page.goto('/pl/b/' + slug);
     const products = page.getByTestId('salon-products');
     await products.getByRole('button', { name: /Produkty salonu/ }).click();
-    await products.getByRole('button', { name: /Kup/ }).click();
-    await expect(products.getByRole('radio', { name: 'Odbiór w salonie' })).toBeChecked();
-    await products.getByRole('radio', { name: /Dostawa kurierem/ }).check();
+    await products.getByRole('button', { name: /Serum KR/ }).click();
+    const card = products.getByRole('article', { name: 'Serum KR' });
+    await expect(card.getByRole('button', { name: 'Odbiorę przy wizycie' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Wybierz w aplikacji' })).toHaveCount(0);
+    await card.getByRole('button', { name: 'Kup z dostawą' }).click();
     await products.getByLabel('Imię i nazwisko').fill('Anna Nowak');
     await products.getByLabel('Telefon').fill('600100200');
     if (signed) await expect(products.getByLabel('E-mail', { exact: true })).toHaveValue(email);
@@ -120,6 +123,14 @@ for (const width of [390, 1280]) {
     const list = (await orders.json()).orders;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ email, shippingGrosze: signed ? 0 : 1500, totalGrosze: 6000 });
+    await page.goto('/pl/login');
+    await page.getByLabel('E-mail').fill('owner-' + email);
+    await page.getByLabel('Hasło').fill(password);
+    await page.getByRole('button', { name: 'Zaloguj się' }).click();
+    await expect(page).toHaveURL(/\/pl\/app/);
+    await page.goto('/pl/app/shop/orders');
+    const orderRow = page.getByTestId('shipping-order').filter({ hasText: 'Serum KR' });
+    await expect(orderRow.getByText('Nowe', { exact: true })).toBeVisible();
     const change = async (data: object) => {
       await expect(
         await request.post(base + '/shop/orders/' + list[0].id + '/status', { headers, data }),
@@ -257,4 +268,105 @@ test('After-visit purchase keeps pickup and opens the prefilled courier form', a
   await used.getByRole('button', { name: 'Zamawiam i płacę przy odbiorze' }).click();
   await expect(city).toHaveAttribute('aria-invalid', 'true');
   await expect(used.getByRole('alert')).toHaveText('Sprawdź to pole.');
+});
+
+test('Configured store is offered in the product card and on the visit', async ({
+  page,
+  request,
+}) => {
+  const suffix = randomUUID();
+  const { slug, headers, base } = await createSalon(
+    request,
+    'Studio LC ' + suffix,
+    suffix + '@example.com',
+  );
+  await expect(
+    await request.post(base + '/products', {
+      headers,
+      data: { name: 'Serum LC', priceGrosze: 2500, inSalonShop: true },
+    }),
+  ).toBeOK();
+
+  // A second instance of the same production build reads only this test's store configuration.
+  const store = 'https://store.example.test/client';
+  const server = spawn(
+    process.execPath,
+    [require.resolve('next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', '0'],
+    {
+      env: { ...process.env, APP_STORE_URL: store, PLAY_STORE_URL: '' },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  );
+  let output = '';
+  server.stdout.on('data', (chunk) => {
+    output += chunk.toString();
+  });
+  try {
+    await expect.poll(() => output).toMatch(/http:\/\/127\.0\.0\.1:\d+/);
+    const origin = output.match(/http:\/\/127\.0\.0\.1:\d+/)![0];
+    const verifyChoice = async () => {
+      await page.getByRole('button', { name: 'Wybierz w aplikacji' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('link', { name: 'App Store' })).toHaveAttribute('href', store);
+      await expect(dialog.getByRole('link', { name: 'Google Play' })).toHaveCount(0);
+      await expect(dialog.getByRole('link', { name: 'Otwórz aplikację' })).toHaveAttribute(
+        'href',
+        'beauty-client://b/' + slug,
+      );
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    };
+    await page.goto(origin + '/pl/b/' + slug);
+    await page.getByRole('button', { name: /Produkty salonu/ }).click();
+    await page.getByRole('button', { name: /Serum LC/ }).click();
+    await verifyChoice();
+    const visit = '**/v1/public/appointments/lc-test';
+    await page.route(visit, (route) =>
+      route.fulfill({
+        json: {
+          id: suffix,
+          salon: {
+            slug,
+            name: 'Studio LC',
+            city: 'Warszawa',
+            addressLine: 'Polna 2',
+            postalCode: '00-001',
+          },
+          status: 'confirmed',
+          currency: 'PLN',
+          timezone: 'Europe/Warsaw',
+          date: '2026-12-01',
+          time: '10:00',
+          changeableUntil: '2026-11-30T10:00:00Z',
+          staff: { displayName: 'Ola' },
+          service: { name: 'Wizyta', priceGrosze: 5000 },
+        },
+      }),
+    );
+    // All visit panels share this fictional token. Keep their reads inside the fixture.
+    await page.route(visit + '/photos', (route) =>
+      route.fulfill({ json: { items: [], deleteAfter: null } }),
+    );
+    await page.route(visit + '/review', (route) =>
+      route.fulfill({ json: { canReview: false, reviewUntil: null, review: null } }),
+    );
+    let productReads = 0;
+    await page.route(visit + '/products', (route) => {
+      productReads++;
+      return route.fulfill({
+        json: {
+          currency: 'PLN',
+          canChange: true,
+          reservations: [],
+          available: [{ id: suffix, name: 'Serum LC', priceGrosze: 2500, available: true }],
+        },
+      });
+    });
+    await page.goto(origin + '/pl/m/lc-test');
+    await page.getByRole('button', { name: '+ Dodaj produkt do tej wizyty' }).click();
+    await verifyChoice();
+    expect(productReads).toBe(1);
+  } finally {
+    server.kill();
+  }
 });

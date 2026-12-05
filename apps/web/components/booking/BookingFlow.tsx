@@ -850,6 +850,9 @@ export function BookingFlow({
             </button>
           </p>
         ) : null}
+        {step === 'service' && bring.length > 0 && (
+          <BringingProducts slug={salon.slug} ids={bring} />
+        )}
         {step === 'service' ? (
           <ServiceList
             salon={salon}
@@ -881,7 +884,16 @@ export function BookingFlow({
         ) : null}
 
         {/* Task Q3: "Produkty salonu" — one folded row; nothing when the salon shows no products. */}
-        {step === 'service' ? <SalonProducts slug={salon.slug} /> : null}
+        {step === 'service' ? (
+          <SalonProducts
+            slug={salon.slug}
+            stores={stores}
+            onPickup={(id) => {
+              setBring((ids) => (ids.includes(id) ? ids : [...ids, id]));
+              document.getElementById('booking-services')?.focus();
+            }}
+          />
+        ) : null}
 
         {/* Task 537: "Sprawdź bon" — also on the salon's own site. */}
         {step === 'service' ? <VoucherCheck slug={salon.slug} /> : null}
@@ -1415,8 +1427,10 @@ export function BookingFlow({
               ) : null}
             </div>
             {/* Task Q3 (screen A): folded and optional — products picked up at the visit. */}
-            {embed ? null : (
+            {embed && !bring.length ? null : (
               <VisitProductsByLink
+                slug={salon.slug}
+                stores={stores}
                 endpoint={`/v1/public/appointments/${result.manageToken}`}
                 offer
                 bring={bring}
@@ -1532,7 +1546,7 @@ function ServiceList({
     .filter((g) => g.services.length > 0);
 
   return (
-    <section className="stack">
+    <section className="stack" id="booking-services" tabIndex={-1}>
       {freeNames.length > 0 ? (
         <p className="free-today small" role="status">
           <span className="free-dot" aria-hidden="true" />
