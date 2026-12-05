@@ -110,7 +110,15 @@ function historyReader(api: ClientApi) {
   };
 }
 
-async function readTab(
+export function readTab(
+  api: ClientApi,
+  tab: Tab,
+  past: () => ReturnType<ClientApi['appointments']>,
+): Promise<TabData> {
+  return withNetworkTimeout(loadTab(api, tab, past));
+}
+
+async function loadTab(
   api: ClientApi,
   tab: Tab,
   past: () => ReturnType<ClientApi['appointments']>,
