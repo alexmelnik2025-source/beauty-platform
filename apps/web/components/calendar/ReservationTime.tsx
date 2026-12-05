@@ -17,10 +17,12 @@ function Wheel({
   onChange: (value: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const userScroll = useRef(false);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const align = () => {
+      userScroll.current = false;
       el.scrollTop = values.indexOf(value) * (el.clientHeight / 3);
     };
     align();
@@ -32,7 +34,10 @@ function Wheel({
     const el = ref.current;
     if (!el) return;
     const settle = () => {
-      if (!el.clientHeight) return;
+      // Aligning the other wheels after a start change also fires scrollend.
+      // Only a gesture on this wheel may write a new value back to the form.
+      if (!userScroll.current || !el.clientHeight) return;
+      userScroll.current = false;
       const next = values[Math.round(el.scrollTop / (el.clientHeight / 3))];
       if (next !== undefined && next !== value) onChange(next);
     };
@@ -46,6 +51,12 @@ function Wheel({
       role="listbox"
       aria-label={label}
       tabIndex={0}
+      onPointerDown={() => {
+        userScroll.current = true;
+      }}
+      onWheel={() => {
+        userScroll.current = true;
+      }}
       onKeyDown={(e) => {
         const delta = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
         if (delta) {
@@ -57,7 +68,15 @@ function Wheel({
       }}
     >
       {values.map((n) => (
-        <div key={n} role="option" aria-selected={value === n} onClick={() => onChange(n)}>
+        <div
+          key={n}
+          role="option"
+          aria-selected={value === n}
+          onClick={() => {
+            userScroll.current = false;
+            if (n !== value) onChange(n);
+          }}
+        >
           {String(n).padStart(2, '0')}
         </div>
       ))}
