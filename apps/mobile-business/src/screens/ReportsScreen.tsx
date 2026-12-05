@@ -303,7 +303,7 @@ export function ReportsScreen(props: {
         ),
       });
     }
-    if (shown.products.totalGrosze !== 0) {
+    if (shown.products.quantity > 0 || shown.products.totalGrosze !== 0) {
       items.push({
         key: 'products',
         render: () => (
