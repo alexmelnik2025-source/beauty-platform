@@ -173,8 +173,8 @@ test('access levels: the menu and direct addresses follow the level (28.11.2026)
     await page.goto('/pl/app/calendar');
     items = await menu(page);
     // «Mój sklep» (28.11.2026): the shop's pages are under its caption.
-    expect(items).toEqual(expect.arrayContaining(['Produkty', 'Magazyn', 'Ustawienia sklepu']));
-    for (const hidden of ['Klienci', 'Usługi', 'Zespół i grafik', 'Dane salonu'])
+    expect(items).toEqual(expect.arrayContaining(['Produkty', 'Ustawienia sklepu']));
+    for (const hidden of ['Magazyn', 'Klienci', 'Usługi', 'Zespół i grafik', 'Dane salonu'])
       expect(items).not.toContain(hidden);
     await page.goto('/pl/app/shop');
     await expect(page).toHaveURL(/\/pl\/app\/shop$/);

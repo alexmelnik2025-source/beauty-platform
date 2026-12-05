@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import { api, ApiError, apiResponse } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import { orderText, toOrderNames } from '@/lib/to-order';
-import { matchesProductSearch, parseBarcode } from '@/lib/barcode';
+import { parseBarcode } from '@/lib/barcode';
 import type { Product, ProductList, StockHistory } from '@/lib/types';
 import { useSession } from '../Session';
 import { ErrorBox, FieldError } from '../ui';
@@ -63,7 +63,7 @@ function amountInput(hundredths: number): string {
 }
 
 /**
- * Task 395: "Produkty" (since 28.11.2026 «Mój sklep» → «Magazyn», no longer in "Usługi") — the salon's own list of products sold at a visit (pomade,
+ * Task 395: "Produkty" («Mój sklep») — the salon's own list of products sold at a visit (pomade,
  * shampoo…): add, change the name or price, "Nie sprzedajemy", remove. Past sales keep the
  * name and price they had. Owners and managers (the page is theirs).
  * Task 430: "W magazynie" — pieces in stock (empty = not counted); a sale at a visit takes them
@@ -84,12 +84,13 @@ function amountInput(hundredths: number): string {
  * Task 521: "Kod kreskowy" — the code on the package, typed or scanned (a scanner types it like a
  * keyboard); "Szukaj" finds a product by a piece of its name or its code.
  */
-export function ProductsSection({ base }: { base: string }) {
+export function useShopInventory(base: string) {
   const { t, locale } = useI18n();
   const p = t.products;
   const { location, role } = useSession();
   const [products, setProducts] = useState<Product[] | null>(null);
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [inSalonShop, setInSalonShop] = useState(true);
   /** Task 461: pieces sold at the visits of the last 30 days, by product. */
   const [sold30, setSold30] = useState<Map<string, number>>(new Map());
   const [drafts, setDrafts] = useState<
@@ -114,7 +115,7 @@ export function ProductsSection({ base }: { base: string }) {
   const [supplier, setSupplier] = useState('');
   /** Task 521: "Kod kreskowy" of the new product, and "Szukaj" over the list. */
   const [barcode, setBarcode] = useState('');
-  const [search, setSearch] = useState('');
+
   /**
    * Task 663: the new-product fields already left (blur) — a wrong one says why under it then,
    * not while it is being typed; "+ Dodaj produkt" shows them all. The server's answer about one
@@ -136,7 +137,7 @@ export function ProductsSection({ base }: { base: string }) {
     rows: StockHistory['movements'];
   } | null>(null);
   const [deliveries, setDeliveries] = useState<Record<string, string>>({});
-  const [writeOff, setWriteOff] = useState({ quantity: '', note: '' });
+  const [writeOff, setWriteOff] = useState({ id: null as string | null, quantity: '', note: '' });
   /** Task 709: an error of "Przyjmij" / "Odpisz", said under the pieces of that product. */
   const [piecesError, setPiecesError] = useState<{ key: string; text: string } | null>(null);
   /**
@@ -303,7 +304,6 @@ export function ProductsSection({ base }: { base: string }) {
     }
     setError('');
     setRowError(null);
-    setWriteOff({ quantity: '', note: '' });
     try {
       const res = await api<StockHistory>(`${base}/products/${id}/stock-history`);
       setHistoryOf({ id, rows: res.movements });
@@ -318,7 +318,6 @@ export function ProductsSection({ base }: { base: string }) {
   const newLow = parseStock(low);
   const newBarcode = parseBarcode(barcode);
   /** Task 521: the products "Szukaj" finds (all when it is empty). */
-  const shown = (products ?? []).filter((x) => matchesProductSearch(x, search));
   const counted = (products ?? []).filter((x) => x.stockQuantity !== null);
   const stockPieces = counted.reduce((n, x) => n + (x.stockQuantity ?? 0), 0);
   const stockValue = counted.reduce((sum, x) => sum + (x.stockQuantity ?? 0) * x.priceGrosze, 0);
@@ -385,12 +384,22 @@ export function ProductsSection({ base }: { base: string }) {
   const newFieldProps = (field: NewField) => {
     const text = newFieldError(field);
     return {
+      id: `shop-add-${field}`,
       'aria-invalid': text ? true : undefined,
       'aria-describedby': text ? `product-new-${field}-error` : undefined,
-      onBlur: () => setLeft((s) => (s.has(field) ? s : new Set(s).add(field))),
+      onBlur: (event: FocusEvent<HTMLInputElement>) => {
+        // Submitting validates every field. Keep the button in place until the click lands.
+        if (
+          event.relatedTarget instanceof HTMLButtonElement &&
+          event.relatedTarget.type === 'submit'
+        )
+          return;
+        setLeft((s) => (s.has(field) ? s : new Set(s).add(field)));
+      },
     } as const;
   };
   const clearServer = (field: NewField) => {
+    setAddError('');
     if (serverError?.field === field) setServerError(null);
   };
   // Task 708: the button always works (not silently off) — an empty name or price says so under it.
@@ -410,7 +419,7 @@ export function ProductsSection({ base }: { base: string }) {
       }
       // The cursor goes to the first wrong field (after "Więcej ▸" opens).
       window.setTimeout(() => {
-        newForm.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus();
+        newForm.current?.querySelector<HTMLInputElement>(`#shop-add-${wrong[0]}`)?.focus();
       }, 0);
       return;
     }
@@ -421,6 +430,7 @@ export function ProductsSection({ base }: { base: string }) {
       await api(`${base}/products`, {
         method: 'POST',
         body: {
+          inSalonShop,
           name: name.trim(),
           priceGrosze: newPrice,
           purchasePriceGrosze: newCost,
@@ -430,6 +440,9 @@ export function ProductsSection({ base }: { base: string }) {
           barcode: newBarcode,
         },
       });
+      setAdding(false);
+      setInSalonShop(true);
+      setMoreOpen(false);
       setName('');
       setPrice('');
       setCost('');
@@ -453,199 +466,549 @@ export function ProductsSection({ base }: { base: string }) {
     }
   }
 
-  return (
-    <section className="page" data-testid="products">
-      {/* Task Q6: the eight explanations stay one tap away under "?" — the list itself comes first. */}
-      <div className="title-help">
-        {/* «Mój sklep» → «Magazyn» (28.11.2026): the page's own title. */}
-        <h1>{t.nav.stock}</h1>
+  const renderRow = (x: Product) => {
+    const draft = drafts[x.id] ?? {
+      name: x.name,
+      price: amountInput(x.priceGrosze),
+      cost: costInput(x.purchasePriceGrosze),
+      stock: stockInput(x.stockQuantity),
+      low: stockInput(x.lowStockAt),
+      supplier: x.supplier ?? '',
+      barcode: x.barcode ?? '',
+    };
+    const draftBarcode = parseBarcode(draft.barcode);
+    const draftPrice = parseAmount(draft.price);
+    const draftCost = parseCost(draft.cost);
+    const draftStock = parseStock(draft.stock);
+    const draftLow = parseStock(draft.low);
+    const changed =
+      draft.name.trim() !== x.name ||
+      (draftPrice !== null && draftPrice !== x.priceGrosze) ||
+      (draftCost !== undefined && draftCost !== x.purchasePriceGrosze) ||
+      (draftStock !== undefined && draftStock !== x.stockQuantity) ||
+      (draftLow !== undefined && draftLow !== x.lowStockAt) ||
+      (draft.supplier.trim() || null) !== x.supplier ||
+      (draftBarcode !== undefined && draftBarcode !== x.barcode);
+    /**
+     * Task 722 (owner's rule: errors at the field): what is wrong in each field of the row,
+     * said under the row at once (was only a red frame, and "Zapisz" was silently off).
+     */
+    const rowWrong: [NewField, string][] = (
+      [
+        ['name', draft.name.trim() === '' ? t.onboarding.fieldRequired : ''],
+        [
+          'price',
+          draftPrice !== null
+            ? ''
+            : draft.price.trim() === ''
+              ? t.onboarding.fieldRequired
+              : p.wrongPrice,
+        ],
+        ['cost', draftCost === undefined ? p.wrongPrice : ''],
+        ['barcode', draftBarcode === undefined ? p.wrongBarcode : ''],
+        ['stock', draftStock === undefined ? p.wrongStock : ''],
+        ['low', draftLow === undefined ? p.wrongStock : ''],
+      ] as [NewField, string][]
+    ).filter(([, text]) => text !== '');
+    const rowProps = (field: NewField) => {
+      const wrong = rowWrong.some(([f]) => f === field);
+      return {
+        id: `product-${x.id}-${field}`,
+        'aria-invalid': wrong || undefined,
+        'aria-describedby': wrong ? `product-${x.id}-${field}-error` : undefined,
+      } as const;
+    };
+    return (
+      <div className="commission-row" data-testid="product-row">
+        <input
+          aria-label={`${p.name} — ${x.name}`}
+          {...rowProps('name')}
+          value={draft.name}
+          maxLength={80}
+          onChange={(e) => editRow(x.id, { ...draft, name: e.target.value })}
+          style={{ flex: '1 1 12rem' }}
+        />
+        <span className="commission-row__input">
+          <input
+            inputMode="decimal"
+            aria-label={`${p.price} — ${x.name}`}
+            {...rowProps('price')}
+            value={draft.price}
+            onChange={(e) => editRow(x.id, { ...draft, price: e.target.value })}
+          />
+          <span aria-hidden="true">{location.currency}</span>
+        </span>
+        <span className="commission-row__input">
+          <input
+            inputMode="decimal"
+            aria-label={`${p.cost} — ${x.name}`}
+            {...rowProps('cost')}
+            placeholder={p.costPlaceholder}
+            value={draft.cost}
+            onChange={(e) => editRow(x.id, { ...draft, cost: e.target.value })}
+          />
+          <span aria-hidden="true">{location.currency}</span>
+        </span>
+        <input
+          aria-label={`${p.supplier} — ${x.name}`}
+          placeholder={p.supplier}
+          value={draft.supplier}
+          maxLength={80}
+          onChange={(e) => editRow(x.id, { ...draft, supplier: e.target.value })}
+          style={{ flex: '0 1 9rem', minWidth: 0 }}
+        />
+        <input
+          aria-label={`${p.barcode} — ${x.name}`}
+          {...rowProps('barcode')}
+          placeholder={p.barcode}
+          value={draft.barcode}
+          maxLength={40}
+          onChange={(e) => editRow(x.id, { ...draft, barcode: e.target.value })}
+          style={{ flex: '0 1 9rem', minWidth: 0 }}
+        />
+        <span className="commission-row__input">
+          <input
+            inputMode="numeric"
+            aria-label={`${p.stock} — ${x.name}`}
+            {...rowProps('stock')}
+            placeholder="—"
+            value={draft.stock}
+            onChange={(e) => editRow(x.id, { ...draft, stock: e.target.value })}
+          />
+          <span aria-hidden="true">{p.pieces}</span>
+        </span>
+        <span className="commission-row__input">
+          <input
+            inputMode="numeric"
+            aria-label={`${p.low} — ${x.name}`}
+            {...rowProps('low')}
+            placeholder="—"
+            value={draft.low}
+            onChange={(e) => editRow(x.id, { ...draft, low: e.target.value })}
+          />
+          <span aria-hidden="true">{p.pieces}</span>
+        </span>
+        <span className="commission-row__input">
+          <input
+            inputMode="numeric"
+            aria-label={`${p.restock} — ${x.name}`}
+            placeholder="+"
+            value={deliveries[x.id] ?? ''}
+            {...piecesProps(`restock-${x.id}`)}
+            onChange={(e) => {
+              setDeliveries({ ...deliveries, [x.id]: e.target.value });
+              if (piecesError?.key === `restock-${x.id}`) setPiecesError(null);
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn--quiet btn--small"
+            aria-label={`${p.restockAdd} — ${x.name}`}
+            disabled={busy}
+            onClick={() =>
+              changePieces(`restock-${x.id}`, deliveries[x.id] ?? '', 'restock', x.id, {}, () =>
+                setDeliveries({ ...deliveries, [x.id]: '' }),
+              )
+            }
+          >
+            {p.restockAdd}
+          </button>
+        </span>
+        {rowWrong.length > 0 ? (
+          <span style={{ flexBasis: '100%' }} data-testid="product-row-errors">
+            {rowWrong.map(([field, text]) => (
+              <FieldError
+                key={field}
+                id={`product-${x.id}-${field}-error`}
+                text={`${fieldLabel(field)}: ${text}`}
+              />
+            ))}
+          </span>
+        ) : null}
+        {piecesFieldError(`restock-${x.id}`)}
+        {x.stockQuantity === 0 ? (
+          <span className="badge" data-testid="product-out">
+            {p.stockNone}
+          </span>
+        ) : x.lowStock ? (
+          <span className="badge" data-testid="product-low">
+            {p.lowBadge}
+          </span>
+        ) : null}
+        {pace(x) ? (
+          <span className="small muted" data-testid="product-pace">
+            {pace(x)}
+          </span>
+        ) : null}
         <button
           type="button"
-          className="help-btn"
-          aria-label={p.helpOpen}
-          title={p.helpOpen}
-          aria-expanded={helpOpen}
-          aria-controls="products-help"
-          data-testid="products-help-open"
-          onClick={() => setHelpOpen((v) => !v)}
+          className="btn btn--small"
+          disabled={busy || (!changed && rowWrong.length === 0)}
+          aria-describedby={rowErrorText(x.id) ? `product-${x.id}-action-error` : undefined}
+          onClick={() => {
+            // Task 722: a wrong field sends the cursor to it — the text is already under it.
+            if (rowWrong.length > 0) {
+              document.getElementById(`product-${x.id}-${rowWrong[0]![0]}`)?.focus();
+              return;
+            }
+            setRowError(null);
+            void run(
+              () =>
+                api(`${base}/products/${x.id}`, {
+                  method: 'PATCH',
+                  body: {
+                    name: draft.name.trim(),
+                    priceGrosze: draftPrice,
+                    purchasePriceGrosze: draftCost,
+                    stockQuantity: draftStock,
+                    lowStockAt: draftLow,
+                    supplier: draft.supplier.trim() || null,
+                    barcode: draftBarcode,
+                  },
+                }),
+              (text) => setRowError({ id: x.id, text }),
+            );
+          }}
         >
-          ?
+          {p.save}
         </button>
-      </div>
-      {helpOpen ? (
-        <div id="products-help" className="help-box" data-testid="products-help">
-          <p className="small muted">{p.hint}</p>
-          <p className="small muted">{p.stockHint}</p>
-          <p className="small muted">{p.lowHint}</p>
-          <p className="small muted">{p.restockHint}</p>
-          <p className="small muted">{p.writeOffHint}</p>
-          <p className="small muted">{p.costHint}</p>
-          <p className="small muted">{p.supplierHint}</p>
-          <p className="small muted">{p.barcodeHint}</p>
-        </div>
-      ) : null}
-      {role !== 'staff' ? (
-        <p className="small">
-          <Link href={`/${locale}/app/shop/settings`} data-testid="products-integrations">
-            {p.integrationsLink}
-          </Link>
-        </p>
-      ) : null}
-      <ErrorBox>{error}</ErrorBox>
-      {toOrder.length > 0 ? (
-        <p className="note" role="status" data-testid="products-to-order">
-          {p.toOrder.replace(
-            '{names}',
-            toOrderNames(
-              toOrder,
-              (x) =>
-                x.stockQuantity === 0
-                  ? p.stockNone
-                  : p.stockLeft.replace('{n}', String(x.stockQuantity)),
-              p.toOrderNoSupplier,
-            ),
-          )}
-        </p>
-      ) : null}
-      {toOrder.length > 0 ? (
-        <div data-testid="products-order">
-          <button
-            type="button"
-            className="btn btn--quiet btn--small"
-            aria-expanded={order !== null}
-            onClick={() => {
-              setOrderStatus('');
-              setOrder(
-                order !== null
-                  ? null
-                  : orderText(toOrder, sold30, {
-                      title: p.orderTitle,
-                      noSupplier: p.toOrderNoSupplier,
-                      pieces: p.orderPieces,
-                    }),
+        <label className="check small">
+          <input
+            type="checkbox"
+            checked={x.active}
+            disabled={busy}
+            aria-describedby={rowErrorText(x.id) ? `product-${x.id}-action-error` : undefined}
+            onChange={(e) => {
+              setRowError(null);
+              void run(
+                () =>
+                  api(`${base}/products/${x.id}`, {
+                    method: 'PATCH',
+                    body: { active: e.target.checked },
+                  }),
+                (text) => setRowError({ id: x.id, text }),
               );
             }}
-          >
-            {p.orderOpen}
-          </button>
-          {order !== null ? (
-            <>
-              <p className="small muted">{p.orderHint}</p>
-              <textarea
-                aria-label={p.orderOpen}
-                value={order}
-                rows={Math.min(order.split('\n').length + 1, 16)}
-                style={{ width: '100%', maxWidth: 560, fontFamily: 'inherit' }}
-                onChange={(e) => {
-                  setOrder(e.target.value);
-                  setOrderStatus('');
+          />
+          <span>{p.active}</span>
+        </label>
+        <button
+          type="button"
+          className="link-btn small"
+          aria-expanded={historyOf?.id === x.id}
+          aria-label={p.historyFor.replace('{name}', x.name)}
+          aria-describedby={rowErrorText(x.id) ? `product-${x.id}-action-error` : undefined}
+          onClick={() => void toggleHistory(x.id)}
+        >
+          {p.history}
+        </button>
+        <button
+          type="button"
+          className="link-btn small"
+          disabled={busy}
+          onClick={() => {
+            if (window.confirm(p.removeAsk.replace('{name}', x.name))) {
+              setRowError(null);
+              void run(
+                () => api(`${base}/products/${x.id}`, { method: 'DELETE' }),
+                (text) => setRowError({ id: x.id, text }),
+              );
+            }
+          }}
+          aria-describedby={rowErrorText(x.id) ? `product-${x.id}-action-error` : undefined}
+        >
+          {p.remove}
+        </button>
+        {rowErrorText(x.id) ? (
+          <span style={{ flexBasis: '100%' }}>
+            <FieldError id={`product-${x.id}-action-error`} text={rowErrorText(x.id)} />
+          </span>
+        ) : null}
+        {x.stockQuantity !== null && x.stockQuantity > 0 ? (
+          <>
+            <button
+              type="button"
+              className="link-btn small"
+              aria-expanded={writeOff.id === x.id}
+              onClick={() =>
+                setWriteOff({ id: writeOff.id === x.id ? null : x.id, quantity: '', note: '' })
+              }
+            >
+              {p.writeOff}
+            </button>
+            {writeOff.id === x.id && (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  marginBottom: '0.5rem',
                 }}
-              />
-              <p>
+                data-testid="stock-write-off"
+              >
+                <span className="commission-row__input">
+                  <input
+                    inputMode="numeric"
+                    aria-label={`${p.writeOffQuantity} — ${x.name}`}
+                    placeholder="−"
+                    value={writeOff.quantity}
+                    {...piecesProps(`write-off-${x.id}`)}
+                    onChange={(e) => {
+                      setWriteOff({ ...writeOff, quantity: e.target.value });
+                      if (piecesError?.key === `write-off-${x.id}`) setPiecesError(null);
+                    }}
+                  />
+                  <span aria-hidden="true">{p.pieces}</span>
+                </span>
+                <input
+                  aria-label={p.writeOffNote}
+                  placeholder={p.writeOffNote}
+                  maxLength={120}
+                  value={writeOff.note}
+                  onChange={(e) => setWriteOff({ ...writeOff, note: e.target.value })}
+                />
                 <button
                   type="button"
-                  className="btn btn--small"
-                  onClick={() => {
-                    const text = order;
-                    void (async () => {
-                      try {
-                        await navigator.clipboard.writeText(text);
-                        setOrderStatus(p.orderCopied);
-                      } catch {
-                        setOrderStatus(p.orderCopyFailed);
-                      }
-                    })();
-                  }}
+                  className="btn btn--quiet btn--small"
+                  aria-label={p.writeOffFor.replace('{name}', x.name)}
+                  disabled={busy}
+                  onClick={() =>
+                    changePieces(
+                      `write-off-${x.id}`,
+                      writeOff.quantity,
+                      'write-off',
+                      x.id,
+                      writeOff.note.trim() ? { note: writeOff.note.trim() } : {},
+                      () => setWriteOff({ id: x.id, quantity: '', note: '' }),
+                    )
+                  }
                 >
-                  {p.orderCopy}
-                </button>{' '}
-                <span className="small" role="status">
-                  {orderStatus}
-                </span>
-              </p>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-      {counted.length > 0 ? (
-        <p className="small" data-testid="products-stock-value">
-          {p.stockValue
-            .replace('{amount}', formatPrice(stockValue, location.currency, LOCALE_TAGS[locale]))
-            .replace('{n}', String(stockPieces))}
-          {stockCost !== null
-            ? ` ${p.stockCostValue.replace(
-                '{amount}',
-                formatPrice(stockCost, location.currency, LOCALE_TAGS[locale]),
-              )}`
-            : ''}
-        </p>
-      ) : null}
-      {products && products.length === 0 ? <p className="note">{p.empty}</p> : null}
-      {products && products.length > 0 ? (
-        <p>
-          <button
-            type="button"
-            className="btn btn--quiet btn--small"
-            title={p.stockCsvHint}
-            disabled={busy}
-            aria-describedby={csvError ? 'products-stock-csv-error' : undefined}
-            onClick={() => void downloadStock()}
-          >
-            {p.stockCsv}
-          </button>{' '}
-          <FieldError id="products-stock-csv-error" text={csvError} />
-          {suppliers.length > 0 ? (
-            <>
-              <select
-                aria-label={p.supplierCsv}
-                value={csvFor}
-                disabled={busy}
-                onChange={(e) => setCsvSupplier(e.target.value)}
-              >
-                <option value="">{p.supplierAll}</option>
-                {suppliers.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
+                  {p.writeOffAdd}
+                </button>
+                {piecesFieldError(`write-off-${x.id}`)}
+              </div>
+            )}{' '}
+          </>
+        ) : null}
+        {historyOf?.id === x.id ? (
+          <div style={{ flexBasis: '100%' }} data-testid="stock-history">
+            <h3 className="small">{p.historyFor.replace('{name}', x.name)}</h3>
+            {historyOf.rows.length === 0 ? (
+              <p className="small muted">{p.historyEmpty}</p>
+            ) : (
+              <ul className="small" style={{ margin: 0, paddingLeft: '1.2rem' }}>
+                {historyOf.rows.map((r) => (
+                  <li key={r.id}>
+                    {r.date} {r.time} · {p.historyKinds[r.kind]} ·{' '}
+                    {p.historyRow
+                      .replace('{change}', r.change > 0 ? `+${r.change}` : String(r.change))
+                      .replace(
+                        '{after}',
+                        r.quantityAfter === null ? p.historyNotCounted : String(r.quantityAfter),
+                      )}
+                    {r.byName ? ` · ${r.byName}` : ''}
+                    {r.note ? ` · ${r.note}` : ''}
+                  </li>
                 ))}
-              </select>{' '}
-            </>
-          ) : null}
-          <label className="check small">
-            <input
-              type="checkbox"
-              checked={csvToOrder}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+  const help = (
+    <>
+      <p className="small muted">{p.hint}</p>
+      <p className="small muted">{p.stockHint}</p>
+      <p className="small muted">{p.lowHint}</p>
+      <p className="small muted">{p.restockHint}</p>
+      <p className="small muted">{p.writeOffHint}</p>
+      <p className="small muted">{p.costHint}</p>
+      <p className="small muted">{p.supplierHint}</p>
+      <p className="small muted">{p.barcodeHint}</p>
+    </>
+  );
+  const tools = (
+    <>
+      <ErrorBox>{error}</ErrorBox>
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        {products?.length ? (
+          <>
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              aria-expanded={delivery}
               disabled={busy}
-              onChange={(e) => setCsvToOrder(e.target.checked)}
-            />{' '}
-            {p.csvToOrder}
-          </label>{' '}
-          <button
-            type="button"
-            className="btn btn--quiet btn--small"
-            aria-expanded={stocktake}
-            disabled={busy}
-            onClick={() => {
-              setStocktake(!stocktake);
-              setStocktakeDone('');
-            }}
-          >
-            {p.stocktake}
-          </button>{' '}
-          <button
-            type="button"
-            className="btn btn--quiet btn--small"
-            aria-expanded={delivery}
-            disabled={busy}
-            onClick={() => {
-              setDelivery(!delivery);
-              setDeliveryDone('');
-            }}
-          >
-            {p.delivery}
-          </button>
-        </p>
-      ) : null}
+              onClick={() => {
+                setDelivery(!delivery);
+                setDeliveryDone('');
+              }}
+            >
+              {p.delivery}
+            </button>{' '}
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              aria-expanded={stocktake}
+              disabled={busy}
+              onClick={() => {
+                setStocktake(!stocktake);
+                setStocktakeDone('');
+              }}
+            >
+              {p.stocktake}
+            </button>
+          </>
+        ) : null}
+        <details data-testid="products-order-panel">
+          <summary>{p.orderList}</summary>
+          {toOrder.length > 0 ? (
+            <p className="note" role="status" data-testid="products-to-order">
+              {p.toOrder.replace(
+                '{names}',
+                toOrderNames(
+                  toOrder,
+                  (x) =>
+                    x.stockQuantity === 0
+                      ? p.stockNone
+                      : p.stockLeft.replace('{n}', String(x.stockQuantity)),
+                  p.toOrderNoSupplier,
+                ),
+              )}
+            </p>
+          ) : null}
+          {toOrder.length > 0 ? (
+            <div data-testid="products-order">
+              <button
+                type="button"
+                className="btn btn--quiet btn--small"
+                aria-expanded={order !== null}
+                onClick={() => {
+                  setOrderStatus('');
+                  setOrder(
+                    order !== null
+                      ? null
+                      : orderText(toOrder, sold30, {
+                          title: p.orderTitle,
+                          noSupplier: p.toOrderNoSupplier,
+                          pieces: p.orderPieces,
+                        }),
+                  );
+                }}
+              >
+                {p.orderOpen}
+              </button>
+              {order !== null ? (
+                <>
+                  <p className="small muted">{p.orderHint}</p>
+                  <textarea
+                    aria-label={p.orderOpen}
+                    value={order}
+                    rows={Math.min(order.split('\n').length + 1, 16)}
+                    style={{ width: '100%', maxWidth: 560, fontFamily: 'inherit' }}
+                    onChange={(e) => {
+                      setOrder(e.target.value);
+                      setOrderStatus('');
+                    }}
+                  />
+                  <p>
+                    <button
+                      type="button"
+                      className="btn btn--small"
+                      onClick={() => {
+                        const text = order;
+                        void (async () => {
+                          try {
+                            await navigator.clipboard.writeText(text);
+                            setOrderStatus(p.orderCopied);
+                          } catch {
+                            setOrderStatus(p.orderCopyFailed);
+                          }
+                        })();
+                      }}
+                    >
+                      {p.orderCopy}
+                    </button>{' '}
+                    <span className="small" role="status">
+                      {orderStatus}
+                    </span>
+                  </p>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          {toOrder.length === 0 && <p>{p.orderList}: 0</p>}
+        </details>
+        <details data-testid="products-more">
+          <summary>{p.moreFields}</summary>
+          {role !== 'staff' ? (
+            <p className="small">
+              <Link href={`/${locale}/app/shop/settings`} data-testid="my-shop-integrations">
+                {p.integrationsLink}
+              </Link>
+            </p>
+          ) : null}
+          {counted.length > 0 ? (
+            <p className="small" data-testid="products-stock-value">
+              {p.stockValue
+                .replace(
+                  '{amount}',
+                  formatPrice(stockValue, location.currency, LOCALE_TAGS[locale]),
+                )
+                .replace('{n}', String(stockPieces))}
+              {stockCost !== null
+                ? ` ${p.stockCostValue.replace(
+                    '{amount}',
+                    formatPrice(stockCost, location.currency, LOCALE_TAGS[locale]),
+                  )}`
+                : ''}
+            </p>
+          ) : null}
+          {products && products.length > 0 ? (
+            <p>
+              <button
+                type="button"
+                className="btn btn--quiet btn--small"
+                title={p.stockCsvHint}
+                disabled={busy}
+                aria-describedby={csvError ? 'products-stock-csv-error' : undefined}
+                onClick={() => void downloadStock()}
+              >
+                {p.stockCsv}
+              </button>{' '}
+              <FieldError id="products-stock-csv-error" text={csvError} />
+              {suppliers.length > 0 ? (
+                <>
+                  <select
+                    aria-label={p.supplierCsv}
+                    value={csvFor}
+                    disabled={busy}
+                    onChange={(e) => setCsvSupplier(e.target.value)}
+                  >
+                    <option value="">{p.supplierAll}</option>
+                    {suppliers.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>{' '}
+                </>
+              ) : null}
+              <label className="check small">
+                <input
+                  type="checkbox"
+                  checked={csvToOrder}
+                  disabled={busy}
+                  onChange={(e) => setCsvToOrder(e.target.checked)}
+                />{' '}
+                {p.csvToOrder}
+              </label>{' '}
+            </p>
+          ) : null}
+        </details>
+      </div>
       {stocktakeDone ? (
         <p className="note" role="status" data-testid="stocktake-done">
           {stocktakeDone}
@@ -691,508 +1054,161 @@ export function ProductsSection({ base }: { base: string }) {
           }}
         />
       ) : null}
-      {products && products.length > 0 ? (
-        <p className="row" style={{ alignItems: 'center' }}>
+    </>
+  );
+  const addForm = adding ? (
+    <form
+      id="shop-add"
+      ref={newForm}
+      className="stack product-new"
+      aria-label={t.shop.add}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!canAdd) return;
+        void addProduct();
+      }}
+    >
+      <p className="small muted">{t.shop.addHint}</p>
+      <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
+        <label className="field">
+          <span>{p.newName}</span>
           <input
-            type="search"
-            className="input"
-            aria-label={p.search}
-            placeholder={p.search}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              // A scanner ends the code with Enter: keep the search, do not send any form.
-              if (e.key === 'Enter') e.preventDefault();
+            value={name}
+            maxLength={80}
+            {...newFieldProps('name')}
+            onChange={(e) => {
+              setName(e.target.value);
+              clearServer('name');
             }}
-            style={{ flex: '1 1 16rem' }}
-            data-testid="products-search"
           />
-          {search.trim() !== '' ? (
-            <button type="button" className="link-btn small" onClick={() => setSearch('')}>
-              {p.searchClear}
-            </button>
-          ) : null}
-        </p>
-      ) : null}
-      {products && products.length > 0 && shown.length === 0 ? (
-        <p className="small muted" role="status" data-testid="products-search-none">
-          {p.searchNone}
-        </p>
-      ) : null}
-      {products && products.length > 0 ? (
-        <ul className="commission-list">
-          {shown.map((x) => {
-            const draft = drafts[x.id] ?? {
-              name: x.name,
-              price: amountInput(x.priceGrosze),
-              cost: costInput(x.purchasePriceGrosze),
-              stock: stockInput(x.stockQuantity),
-              low: stockInput(x.lowStockAt),
-              supplier: x.supplier ?? '',
-              barcode: x.barcode ?? '',
-            };
-            const draftBarcode = parseBarcode(draft.barcode);
-            const draftPrice = parseAmount(draft.price);
-            const draftCost = parseCost(draft.cost);
-            const draftStock = parseStock(draft.stock);
-            const draftLow = parseStock(draft.low);
-            const changed =
-              draft.name.trim() !== x.name ||
-              (draftPrice !== null && draftPrice !== x.priceGrosze) ||
-              (draftCost !== undefined && draftCost !== x.purchasePriceGrosze) ||
-              (draftStock !== undefined && draftStock !== x.stockQuantity) ||
-              (draftLow !== undefined && draftLow !== x.lowStockAt) ||
-              (draft.supplier.trim() || null) !== x.supplier ||
-              (draftBarcode !== undefined && draftBarcode !== x.barcode);
-            /**
-             * Task 722 (owner's rule: errors at the field): what is wrong in each field of the row,
-             * said under the row at once (was only a red frame, and "Zapisz" was silently off).
-             */
-            const rowWrong: [NewField, string][] = (
-              [
-                ['name', draft.name.trim() === '' ? t.onboarding.fieldRequired : ''],
-                [
-                  'price',
-                  draftPrice !== null
-                    ? ''
-                    : draft.price.trim() === ''
-                      ? t.onboarding.fieldRequired
-                      : p.wrongPrice,
-                ],
-                ['cost', draftCost === undefined ? p.wrongPrice : ''],
-                ['barcode', draftBarcode === undefined ? p.wrongBarcode : ''],
-                ['stock', draftStock === undefined ? p.wrongStock : ''],
-                ['low', draftLow === undefined ? p.wrongStock : ''],
-              ] as [NewField, string][]
-            ).filter(([, text]) => text !== '');
-            const rowProps = (field: NewField) => {
-              const wrong = rowWrong.some(([f]) => f === field);
-              return {
-                id: `product-${x.id}-${field}`,
-                'aria-invalid': wrong || undefined,
-                'aria-describedby': wrong ? `product-${x.id}-${field}-error` : undefined,
-              } as const;
-            };
-            return (
-              <li key={x.id} className="commission-row" data-testid="product-row">
-                <input
-                  aria-label={`${p.name} — ${x.name}`}
-                  {...rowProps('name')}
-                  value={draft.name}
-                  maxLength={80}
-                  onChange={(e) => editRow(x.id, { ...draft, name: e.target.value })}
-                  style={{ flex: '1 1 12rem' }}
-                />
-                <span className="commission-row__input">
-                  <input
-                    inputMode="decimal"
-                    aria-label={`${p.price} — ${x.name}`}
-                    {...rowProps('price')}
-                    value={draft.price}
-                    onChange={(e) => editRow(x.id, { ...draft, price: e.target.value })}
-                  />
-                  <span aria-hidden="true">{location.currency}</span>
-                </span>
-                <span className="commission-row__input">
-                  <input
-                    inputMode="decimal"
-                    aria-label={`${p.cost} — ${x.name}`}
-                    {...rowProps('cost')}
-                    placeholder={p.costPlaceholder}
-                    value={draft.cost}
-                    onChange={(e) => editRow(x.id, { ...draft, cost: e.target.value })}
-                  />
-                  <span aria-hidden="true">{location.currency}</span>
-                </span>
-                <input
-                  aria-label={`${p.supplier} — ${x.name}`}
-                  placeholder={p.supplier}
-                  value={draft.supplier}
-                  maxLength={80}
-                  onChange={(e) => editRow(x.id, { ...draft, supplier: e.target.value })}
-                  style={{ flex: '0 1 9rem', minWidth: 0 }}
-                />
-                <input
-                  aria-label={`${p.barcode} — ${x.name}`}
-                  {...rowProps('barcode')}
-                  placeholder={p.barcode}
-                  value={draft.barcode}
-                  maxLength={40}
-                  onChange={(e) => editRow(x.id, { ...draft, barcode: e.target.value })}
-                  style={{ flex: '0 1 9rem', minWidth: 0 }}
-                />
-                <span className="commission-row__input">
-                  <input
-                    inputMode="numeric"
-                    aria-label={`${p.stock} — ${x.name}`}
-                    {...rowProps('stock')}
-                    placeholder="—"
-                    value={draft.stock}
-                    onChange={(e) => editRow(x.id, { ...draft, stock: e.target.value })}
-                  />
-                  <span aria-hidden="true">{p.pieces}</span>
-                </span>
-                <span className="commission-row__input">
-                  <input
-                    inputMode="numeric"
-                    aria-label={`${p.low} — ${x.name}`}
-                    {...rowProps('low')}
-                    placeholder="—"
-                    value={draft.low}
-                    onChange={(e) => editRow(x.id, { ...draft, low: e.target.value })}
-                  />
-                  <span aria-hidden="true">{p.pieces}</span>
-                </span>
-                <span className="commission-row__input">
-                  <input
-                    inputMode="numeric"
-                    aria-label={`${p.restock} — ${x.name}`}
-                    placeholder="+"
-                    value={deliveries[x.id] ?? ''}
-                    {...piecesProps(`restock-${x.id}`)}
-                    onChange={(e) => {
-                      setDeliveries({ ...deliveries, [x.id]: e.target.value });
-                      if (piecesError?.key === `restock-${x.id}`) setPiecesError(null);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn--quiet btn--small"
-                    aria-label={`${p.restockAdd} — ${x.name}`}
-                    disabled={busy}
-                    onClick={() =>
-                      changePieces(
-                        `restock-${x.id}`,
-                        deliveries[x.id] ?? '',
-                        'restock',
-                        x.id,
-                        {},
-                        () => setDeliveries({ ...deliveries, [x.id]: '' }),
-                      )
-                    }
-                  >
-                    {p.restockAdd}
-                  </button>
-                </span>
-                {rowWrong.length > 0 ? (
-                  <span style={{ flexBasis: '100%' }} data-testid="product-row-errors">
-                    {rowWrong.map(([field, text]) => (
-                      <FieldError
-                        key={field}
-                        id={`product-${x.id}-${field}-error`}
-                        text={`${fieldLabel(field)}: ${text}`}
-                      />
-                    ))}
-                  </span>
-                ) : null}
-                {piecesFieldError(`restock-${x.id}`)}
-                {x.stockQuantity === 0 ? (
-                  <span className="badge" data-testid="product-out">
-                    {p.stockNone}
-                  </span>
-                ) : x.lowStock ? (
-                  <span className="badge" data-testid="product-low">
-                    {p.lowBadge}
-                  </span>
-                ) : null}
-                {pace(x) ? (
-                  <span className="small muted" data-testid="product-pace">
-                    {pace(x)}
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  className="btn btn--small"
-                  disabled={busy || (!changed && rowWrong.length === 0)}
-                  aria-describedby={rowErrorText(x.id) ? `product-${x.id}-action-error` : undefined}
-                  onClick={() => {
-                    // Task 722: a wrong field sends the cursor to it — the text is already under it.
-                    if (rowWrong.length > 0) {
-                      document.getElementById(`product-${x.id}-${rowWrong[0]![0]}`)?.focus();
-                      return;
-                    }
-                    setRowError(null);
-                    void run(
-                      () =>
-                        api(`${base}/products/${x.id}`, {
-                          method: 'PATCH',
-                          body: {
-                            name: draft.name.trim(),
-                            priceGrosze: draftPrice,
-                            purchasePriceGrosze: draftCost,
-                            stockQuantity: draftStock,
-                            lowStockAt: draftLow,
-                            supplier: draft.supplier.trim() || null,
-                            barcode: draftBarcode,
-                          },
-                        }),
-                      (text) => setRowError({ id: x.id, text }),
-                    );
-                  }}
-                >
-                  {p.save}
-                </button>
-                <label className="check small">
-                  <input
-                    type="checkbox"
-                    checked={x.active}
-                    disabled={busy}
-                    aria-describedby={
-                      rowErrorText(x.id) ? `product-${x.id}-action-error` : undefined
-                    }
-                    onChange={(e) => {
-                      setRowError(null);
-                      void run(
-                        () =>
-                          api(`${base}/products/${x.id}`, {
-                            method: 'PATCH',
-                            body: { active: e.target.checked },
-                          }),
-                        (text) => setRowError({ id: x.id, text }),
-                      );
-                    }}
-                  />
-                  <span>{p.active}</span>
-                </label>
-                <button
-                  type="button"
-                  className="link-btn small"
-                  aria-expanded={historyOf?.id === x.id}
-                  aria-label={p.historyFor.replace('{name}', x.name)}
-                  aria-describedby={rowErrorText(x.id) ? `product-${x.id}-action-error` : undefined}
-                  onClick={() => void toggleHistory(x.id)}
-                >
-                  {p.history}
-                </button>
-                <button
-                  type="button"
-                  className="link-btn small"
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm(p.removeAsk.replace('{name}', x.name))) {
-                      setRowError(null);
-                      void run(
-                        () => api(`${base}/products/${x.id}`, { method: 'DELETE' }),
-                        (text) => setRowError({ id: x.id, text }),
-                      );
-                    }
-                  }}
-                  aria-describedby={rowErrorText(x.id) ? `product-${x.id}-action-error` : undefined}
-                >
-                  {p.remove}
-                </button>
-                {rowErrorText(x.id) ? (
-                  <span style={{ flexBasis: '100%' }}>
-                    <FieldError id={`product-${x.id}-action-error`} text={rowErrorText(x.id)} />
-                  </span>
-                ) : null}
-                {historyOf?.id === x.id ? (
-                  <div style={{ flexBasis: '100%' }} data-testid="stock-history">
-                    <h3 className="small">{p.historyFor.replace('{name}', x.name)}</h3>
-                    {x.stockQuantity !== null && x.stockQuantity > 0 ? (
-                      // Task 444: "Odpis" — used in the salon, damaged or lost.
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: '0.5rem',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          marginBottom: '0.5rem',
-                        }}
-                        data-testid="stock-write-off"
-                      >
-                        <span className="commission-row__input">
-                          <input
-                            inputMode="numeric"
-                            aria-label={`${p.writeOffQuantity} — ${x.name}`}
-                            placeholder="−"
-                            value={writeOff.quantity}
-                            {...piecesProps(`write-off-${x.id}`)}
-                            onChange={(e) => {
-                              setWriteOff({ ...writeOff, quantity: e.target.value });
-                              if (piecesError?.key === `write-off-${x.id}`) setPiecesError(null);
-                            }}
-                          />
-                          <span aria-hidden="true">{p.pieces}</span>
-                        </span>
-                        <input
-                          aria-label={p.writeOffNote}
-                          placeholder={p.writeOffNote}
-                          maxLength={120}
-                          value={writeOff.note}
-                          onChange={(e) => setWriteOff({ ...writeOff, note: e.target.value })}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn--quiet btn--small"
-                          aria-label={p.writeOffFor.replace('{name}', x.name)}
-                          disabled={busy}
-                          onClick={() =>
-                            changePieces(
-                              `write-off-${x.id}`,
-                              writeOff.quantity,
-                              'write-off',
-                              x.id,
-                              writeOff.note.trim() ? { note: writeOff.note.trim() } : {},
-                              () => setWriteOff({ quantity: '', note: '' }),
-                            )
-                          }
-                        >
-                          {p.writeOffAdd}
-                        </button>
-                        {piecesFieldError(`write-off-${x.id}`)}
-                      </div>
-                    ) : null}
-                    {historyOf.rows.length === 0 ? (
-                      <p className="small muted">{p.historyEmpty}</p>
-                    ) : (
-                      <ul className="small" style={{ margin: 0, paddingLeft: '1.2rem' }}>
-                        {historyOf.rows.map((r) => (
-                          <li key={r.id}>
-                            {r.date} {r.time} · {p.historyKinds[r.kind]} ·{' '}
-                            {p.historyRow
-                              .replace('{change}', r.change > 0 ? `+${r.change}` : String(r.change))
-                              .replace(
-                                '{after}',
-                                r.quantityAfter === null
-                                  ? p.historyNotCounted
-                                  : String(r.quantityAfter),
-                              )}
-                            {r.byName ? ` · ${r.byName}` : ''}
-                            {r.note ? ` · ${r.note}` : ''}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      {/* Task 652 (Q6): a short form — name, price, stock; the rest under "Więcej ▸". */}
-      <form
-        ref={newForm}
-        className="stack product-new"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!canAdd) return;
-          void addProduct();
-        }}
+          <FieldError id="product-new-name-error" text={newFieldError('name')} />
+        </label>
+        <label className="field">
+          <span>
+            {p.price} ({location.currency})
+          </span>
+          <input
+            inputMode="decimal"
+            value={price}
+            {...newFieldProps('price')}
+            onChange={(e) => {
+              setPrice(e.target.value);
+              clearServer('price');
+            }}
+          />
+          <FieldError id="product-new-price-error" text={newFieldError('price')} />
+        </label>
+        <label className="field">
+          <span>{p.stockNew}</span>
+          <input
+            inputMode="numeric"
+            value={stock}
+            placeholder="—"
+            {...newFieldProps('stock')}
+            onChange={(e) => {
+              setStock(e.target.value);
+              clearServer('stock');
+            }}
+          />
+          <FieldError id="product-new-stock-error" text={newFieldError('stock')} />
+        </label>
+        <button
+          type="submit"
+          className="btn btn--small"
+          disabled={!canAdd}
+          aria-describedby={addError ? 'shop-add-save-error' : undefined}
+        >
+          {t.common.save}
+        </button>
+      </div>
+      <details
+        className="promo-more product-new__more"
+        open={moreOpen}
+        onToggle={(e) => setMoreOpen(e.currentTarget.open)}
       >
+        <summary>{p.moreFields}</summary>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={inSalonShop}
+            onChange={(e) => setInSalonShop(e.target.checked)}
+          />
+          {t.shop.inSalonShop}
+        </label>
         <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
           <label className="field">
-            <span>{p.newName}</span>
-            <input
-              value={name}
-              maxLength={80}
-              {...newFieldProps('name')}
-              onChange={(e) => {
-                setName(e.target.value);
-                clearServer('name');
-              }}
-            />
-            <FieldError id="product-new-name-error" text={newFieldError('name')} />
-          </label>
-          <label className="field">
             <span>
-              {p.price} ({location.currency})
+              {p.costNew} ({location.currency})
             </span>
             <input
               inputMode="decimal"
-              value={price}
-              {...newFieldProps('price')}
+              value={cost}
+              placeholder="—"
+              {...newFieldProps('cost')}
               onChange={(e) => {
-                setPrice(e.target.value);
-                clearServer('price');
+                setCost(e.target.value);
+                clearServer('cost');
               }}
             />
-            <FieldError id="product-new-price-error" text={newFieldError('price')} />
+            <FieldError id="product-new-cost-error" text={newFieldError('cost')} />
           </label>
           <label className="field">
-            <span>{p.stockNew}</span>
+            <span>{p.lowNew}</span>
             <input
               inputMode="numeric"
-              value={stock}
+              value={low}
               placeholder="—"
-              {...newFieldProps('stock')}
+              {...newFieldProps('low')}
               onChange={(e) => {
-                setStock(e.target.value);
-                clearServer('stock');
+                setLow(e.target.value);
+                clearServer('low');
               }}
             />
-            <FieldError id="product-new-stock-error" text={newFieldError('stock')} />
+            <FieldError id="product-new-low-error" text={newFieldError('low')} />
           </label>
-          <button type="submit" className="btn btn--small" disabled={!canAdd}>
-            + {p.add}
-          </button>
+          <label className="field">
+            <span>{p.supplierNew}</span>
+            <input
+              value={supplier}
+              maxLength={80}
+              placeholder="—"
+              onChange={(e) => {
+                setSupplier(e.target.value);
+                setAddError('');
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>{p.barcodeNew}</span>
+            <input
+              value={barcode}
+              maxLength={40}
+              placeholder="—"
+              {...newFieldProps('barcode')}
+              onChange={(e) => {
+                setBarcode(e.target.value);
+                clearServer('barcode');
+              }}
+            />
+            <FieldError id="product-new-barcode-error" text={newFieldError('barcode')} />
+          </label>
         </div>
-        <details
-          className="promo-more product-new__more"
-          open={moreOpen}
-          onToggle={(e) => setMoreOpen(e.currentTarget.open)}
-        >
-          <summary>{p.moreFields}</summary>
-          <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
-            <label className="field">
-              <span>
-                {p.costNew} ({location.currency})
-              </span>
-              <input
-                inputMode="decimal"
-                value={cost}
-                placeholder="—"
-                {...newFieldProps('cost')}
-                onChange={(e) => {
-                  setCost(e.target.value);
-                  clearServer('cost');
-                }}
-              />
-              <FieldError id="product-new-cost-error" text={newFieldError('cost')} />
-            </label>
-            <label className="field">
-              <span>{p.lowNew}</span>
-              <input
-                inputMode="numeric"
-                value={low}
-                placeholder="—"
-                {...newFieldProps('low')}
-                onChange={(e) => {
-                  setLow(e.target.value);
-                  clearServer('low');
-                }}
-              />
-              <FieldError id="product-new-low-error" text={newFieldError('low')} />
-            </label>
-            <label className="field">
-              <span>{p.supplierNew}</span>
-              <input
-                value={supplier}
-                maxLength={80}
-                placeholder="—"
-                onChange={(e) => setSupplier(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>{p.barcodeNew}</span>
-              <input
-                value={barcode}
-                maxLength={40}
-                placeholder="—"
-                {...newFieldProps('barcode')}
-                onChange={(e) => {
-                  setBarcode(e.target.value);
-                  clearServer('barcode');
-                }}
-              />
-              <FieldError id="product-new-barcode-error" text={newFieldError('barcode')} />
-            </label>
-          </div>
-        </details>
-        <ErrorBox>{addError}</ErrorBox>
-      </form>
-    </section>
-  );
+      </details>
+      <FieldError id="shop-add-save-error" text={addError} />
+    </form>
+  ) : null;
+  return {
+    products,
+    setProducts,
+    load,
+    busy,
+    error,
+    adding,
+    setAdding,
+    tools,
+    renderRow,
+    help,
+    addForm,
+  };
 }

@@ -1156,12 +1156,12 @@ export const en: Dict = {
     photoFor: 'Picture of the card “{name}”',
     photoAlt: 'Picture: {name}',
     title: 'My shop',
-    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “My shop” → “Stock”.',
+    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “My shop” → “Products”.',
     pickupOnly:
       'At the start the client picks up and pays at the salon — no online payments, no shipping.',
     summary: 'Shown to clients: {shown} of {all} products.',
     empty:
-      'No products yet. Add the first one with “+ Add a product” at the top or in “My shop” → “Stock”.',
+      'No products yet. Add the first one with “+ Add a product” at the top or in “My shop” → “Products”.',
     pieces: '{n} pcs',
     inSalonShop: 'Show to clients on the salon page',
     inMarketplace: 'Also sell in the Shop (every client of the app)',
@@ -1185,7 +1185,7 @@ export const en: Dict = {
     newCard: 'New card “{name}”',
     add: 'Add a product',
     addHint:
-      'A new product is shown to clients on the salon page right away. The rest (purchase price, supplier, barcode) goes in “My shop” → “Stock”.',
+      'A new product is shown to clients on the salon page right away. The rest (purchase price, supplier, barcode) goes in “My shop” → “Products”.',
     addInvalid:
       'Enter a name, a price (e.g. 45 or 45.50) and the pieces in stock (or leave it empty).',
     stock: 'Pieces in stock (empty = not counted)',
@@ -2009,6 +2009,7 @@ export const en: Dict = {
     deliveryEmpty: 'Enter how many pieces came.',
     deliveryDone: 'Delivery received: {pieces} pcs, products: {products}.',
     orderOpen: 'Order text',
+    orderList: 'To order',
     orderTitle: 'Order',
     orderPieces: '{n} pcs',
     orderHint:
@@ -2033,7 +2034,7 @@ export const en: Dict = {
     search: 'Search: name or barcode',
     searchNone: 'Nothing found — check the name or the code.',
     saleByCode: 'Product barcode (scan or type)',
-    codeUnknown: 'No product has the code {code} — add the code in “Usługi” → “Produkty”.',
+    codeUnknown: 'No product has the code {code} — add the code in “My shop” → “Products”.',
     toHandTitle: 'To hand to the client',
     toHandTotal: 'Total: {amount} — paid at the visit',
     toHandGive: 'Hand over and charge',

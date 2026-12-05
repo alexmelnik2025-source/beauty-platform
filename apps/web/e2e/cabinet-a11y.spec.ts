@@ -33,7 +33,6 @@ const PAGES = [
   'schedule',
   // Task 600: the shop pages added with Q3 / Q4 ("Mój sklep", "Integracje").
   'shop',
-  'shop/stock',
   'shop/orders',
   'shop/settings',
   'waitlist',
@@ -189,7 +188,6 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
         'Raporty',
         'Dane salonu',
         'Produkty',
-        'Magazyn',
         'Zamówienia',
         'Ustawienia sklepu',
       ]);
@@ -222,13 +220,15 @@ test('every button and link on the cabinet pages has a name (task 386)', async (
         'page',
       );
       await page.screenshot({ path: 'e2e/screenshots/nav-marketing-tabs.png' });
-      // A shop page marks its own item: «Magazyn» on the stock page, not «Produkty».
       await page.goto('/pl/app/shop/stock');
-      await expect(menu.getByRole('link', { name: 'Magazyn', exact: true })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
-      await expect(menu.getByRole('link', { name: 'Produkty', exact: true })).not.toHaveAttribute(
+      await expect(page).toHaveURL(/\/pl\/app\/shop$/);
+      await expect(menu.getByRole('link', { name: 'Magazyn' })).toHaveCount(0);
+      await expect(tabs.getByRole('link')).toHaveText([
+        'Produkty',
+        'Zamówienia',
+        'Ustawienia sklepu',
+      ]);
+      await expect(menu.getByRole('link', { name: 'Produkty', exact: true })).toHaveAttribute(
         'aria-current',
         'page',
       );

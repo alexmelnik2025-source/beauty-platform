@@ -43,7 +43,6 @@ const PAGES: [string, (s: AccessSession) => boolean][] = [
   ['happy-hours', (s) => can(s, 'manageSettings')],
   ['shop/integrations', isManager],
   // Task «Mój sklep» (28.11): the stock and the shop's settings left "Usługi" for the shop.
-  ['shop/stock', (s) => can(s, 'manageShop')],
   ['shop/settings', (s) => can(s, 'manageShop')],
   // The orders to hand over: whoever runs the shop or the front desk (the server shows each
   // person only the visits they may see).
