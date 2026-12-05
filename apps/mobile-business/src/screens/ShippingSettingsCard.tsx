@@ -4,9 +4,21 @@ import { ApiError, type BusinessApi, type Location } from '../api';
 import { errorText } from '../errors';
 import { FieldError, FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
-import { shippingAmount, shippingAmountErrors, shippingErrorPath } from '../shipping';
+import { shippingAmount, shippingAmountErrors } from '../shipping';
 import { Button, Card, colors, Heading, switchTouchTarget } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+
+export function shippingSaveErrors(cause: unknown, enabled: boolean, t: Dictionary) {
+  const fields: Record<string, string> = {};
+  if (enabled && cause instanceof ApiError && cause.status === 400) {
+    for (const { path } of cause.details) {
+      if (path === 'shippingPriceGrosze' || path === 'freeShippingFromGrosze')
+        fields[path] = t.shipping.invalidAmount;
+      if (path === 'shippingNote') fields[path] = errorText(cause, t);
+    }
+  }
+  return Object.keys(fields).length ? fields : { form: errorText(cause, t) };
+}
 
 export function ShippingSettingsCard({
   api,
@@ -68,18 +80,7 @@ export function ShippingSettingsCard({
       onSaved(updated);
       setSaved(true);
     } catch (cause) {
-      const path = shippingErrorPath(cause);
-      const field =
-        enabled &&
-        ['shippingPriceGrosze', 'freeShippingFromGrosze', 'shippingNote'].includes(path ?? '')
-          ? path
-          : undefined;
-      setErrors({
-        [field ?? 'form']:
-          field === 'shippingPriceGrosze' || field === 'freeShippingFromGrosze'
-            ? s.invalidAmount
-            : errorText(cause, t),
-      });
+      setErrors(shippingSaveErrors(cause, enabled, t));
       if (cause instanceof ApiError && cause.status === 409) onRefresh();
     } finally {
       lock.current = false;
