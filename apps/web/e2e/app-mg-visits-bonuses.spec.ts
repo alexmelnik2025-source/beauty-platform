@@ -240,11 +240,12 @@ for (const width of [320, 1280]) {
     await expect.poll(() => reads.length).toBe(3);
     await reads[2]!.abort('connectionreset');
     await expect(field).toHaveAccessibleDescription(t.error.network);
-    await expect(balance).toHaveCount(0);
+    await expect(balance).toBeVisible();
     await expect(field).toHaveValue(printed);
     await field.locator('..').getByRole('button', { name: t.retry, exact: true }).click();
     await expect.poll(() => reads.length).toBe(4);
     await reads[3]!.fulfill({ json: { ...voucher, balanceGrosze: 500 } });
+    await expect(balance).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: '5,00' })).toBeVisible();
     expect(reads.map((route) => new URL(route.request().url()).pathname.split('/').pop())).toEqual([
       'MISS-0000',

@@ -126,7 +126,6 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
     const current = Symbol();
     pending.current = current;
     setBusy(true);
-    setVoucher(null);
     setError('');
     setInvalidCode(false);
     try {
