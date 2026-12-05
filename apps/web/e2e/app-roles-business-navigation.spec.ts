@@ -29,17 +29,19 @@ for (const locale of ['pl', 'en'] as const) {
       test(role + ' navigates the salon with its assigned rights', async ({ page }) => {
         const management = role !== 'staff';
         const tokens = await salon.login(role);
-        const history = await api.get(salon.base + '/audit-log', {
-          headers: { Authorization: 'Bearer ' + tokens.accessToken },
-        });
-        expect(history.status()).toBe(role === 'owner' ? 200 : 403);
         await page.addInitScript(
           (token) => localStorage.setItem('beauty.business.refreshToken', token),
           tokens.refreshToken,
         );
         // Keep the calendar on the fixture day even if the run crosses midnight in Warsaw.
         await page.clock.setFixedTime(new Date(salon.today + 'T12:00:00Z'));
-        await page.goto(app.url);
+        const [history] = await Promise.all([
+          api.get(salon.base + '/audit-log', {
+            headers: { Authorization: 'Bearer ' + tokens.accessToken },
+          }),
+          page.goto(app.url),
+        ]);
+        expect(history.status()).toBe(role === 'owner' ? 200 : 403);
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         const tab = (name: string) => page.getByRole('tab', { name, exact: true });
         async function screen(title: string) {
