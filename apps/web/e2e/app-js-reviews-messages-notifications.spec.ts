@@ -67,8 +67,8 @@ for (const width of [320, 1280]) {
       });
       await installAuditSession(page, 'owner');
     });
-    test.afterEach(async ({}, info) => {
-      if (info.status === 'passed')
+    test.afterEach(async () => {
+      if (test.info().status === 'passed')
         await page.getByRole('button', { name: pl.reviews.back, exact: true }).click();
       for (const pattern of routes) await page.unroute(pattern);
       routes.clear();
