@@ -73,7 +73,12 @@ export function SignInScreen(props: {
       setChallenge({ contact: parsed, channel: sent.channel });
       setCode('');
     } catch (e) {
-      setError({ request: e });
+      const invalidContact =
+        !challenge &&
+        e instanceof ApiError &&
+        e.code === 'VALIDATION_ERROR' &&
+        e.details.some(({ path }) => path === 'email' || path === 'phone');
+      setError(invalidContact ? { field: 'badContact' } : { request: e });
     } finally {
       inFlight.current = false;
       setPending(null);
