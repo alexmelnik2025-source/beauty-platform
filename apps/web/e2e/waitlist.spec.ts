@@ -206,7 +206,11 @@ test('a full day: the client joins the waiting list and leaves it from the email
       },
     }),
   );
-  const desk = await browser.newContext({ locale: 'pl-PL', timezoneId: 'Europe/Warsaw' });
+  const desk = await browser.newContext({
+    extraHTTPHeaders: freshAddress(),
+    locale: 'pl-PL',
+    timezoneId: 'Europe/Warsaw',
+  });
   const cabinet = await desk.newPage();
   await cabinet.goto('/pl/login');
   await cabinet.getByLabel('E-mail').fill(OWNER);

@@ -62,19 +62,12 @@ test('C8: owner manages salon, service and portfolio photos on the Polish site',
     await expect(pictures).toHaveCount(1);
     const original = await imageSource(pictures.first());
     await shot(page, 'salon', gallery);
-    const profile = page
-      .locator('details')
-      .filter({ has: page.locator('summary').filter({ hasText: 'Uzupełnij profil' }) });
-    const status = (name: string, done: boolean) =>
-      expect(
-        profile.getByRole('link', {
-          name: name + ' — ' + (done ? 'zrobione' : 'do zrobienia'),
-          exact: true,
-        }),
+    const profile = page.getByRole('region', { name: 'Uzupełnij profil' });
+    for (const label of ['Zdjęcia salonu (co najmniej 3)', 'Zdjęcia usług', 'Przykłady prac']) {
+      await expect(
+        profile.getByRole('link', { name: label + ' Dodaj', exact: true }),
       ).toBeVisible();
-    await status('Zdjęcia salonu (co najmniej 3)', false);
-    await status('Zdjęcia usług', false);
-    await status('Przykłady prac', false);
+    }
     await shot(page, 'initial-profile', profile);
 
     await gallery
@@ -166,13 +159,15 @@ test('C8: owner manages salon, service and portfolio photos on the Polish site',
     }
     await shot(client, 'public-services', client.getByText(service, { exact: true }).first());
     await nav('Dane salonu');
+    const completed = profile.locator('details');
+    await completed.locator('summary').click();
     for (const label of [
       'Okładka salonu',
       'Zdjęcia salonu (co najmniej 3)',
       'Zdjęcia usług',
       'Przykłady prac',
     ])
-      await status(label, true);
+      await expect(completed.getByRole('listitem').filter({ hasText: label })).toBeVisible();
     await shot(page, 'completed-profile', profile);
   } finally {
     await client.close();

@@ -94,10 +94,11 @@ test('C1: GESTALT courier checkout, fulfilment, notifications and cancellation',
       }),
     ).toBeOK();
     async function stock(quantity: number, step: string) {
-      await shop.getByRole('link', { name: 'Magazyn' }).click();
-      await expect(owner).toHaveURL(/\/app\/shop\/stock$/);
+      await shop.getByRole('link', { name: 'Produkty', exact: true }).click();
+      await expect(owner).toHaveURL(/\/app\/shop$/);
       await owner.reload();
       await owner.getByTestId('products-search').fill(product);
+      await owner.getByRole('button', { name: 'Szczegóły: ' + product, exact: true }).click();
       const field = owner.getByLabel('W magazynie — ' + product);
       await expect(field).toHaveValue(String(quantity));
       await field.scrollIntoViewIfNeeded();
@@ -108,10 +109,13 @@ test('C1: GESTALT courier checkout, fulfilment, notifications and cancellation',
     const catalog = client.getByTestId('salon-products');
     await catalog.getByRole('button', { name: /Produkty salonu/ }).click();
     const item = catalog.getByRole('listitem').filter({ hasText: product });
+    const openProduct = () =>
+      item.getByRole('button', { name: product + ' ' + money(price), exact: true }).click();
+    const delivery = item.getByRole('button', { name: 'Kup z dostawą', exact: true });
     await item.scrollIntoViewIfNeeded();
     await shot(client, kind + '-02-products');
-    await item.getByRole('button', { name: 'Kup · ' + product }).click();
-    await item.getByRole('radio', { name: /Dostawa kurierem/ }).check();
+    await openProduct();
+    await delivery.click();
     await item.getByLabel('Imię i nazwisko').fill(name);
     await item.getByLabel('E-mail', { exact: true }).fill(email);
     await item.getByLabel('Telefon').fill('600100200');
@@ -155,9 +159,12 @@ test('C1: GESTALT courier checkout, fulfilment, notifications and cancellation',
       await client.goto('/pl/b/' + slug);
       await catalog.getByRole('button', { name: /Produkty salonu/ }).click();
       await item.scrollIntoViewIfNeeded();
-      if (available)
-        await expect(item.getByRole('button', { name: 'Kup · ' + product })).toBeVisible();
-      else await expect(item).toContainText(/chwilowo niedostępny/i);
+      await openProduct();
+      if (available) await expect(delivery).toBeEnabled();
+      else {
+        await expect(item).toContainText(/chwilowo niedostępny/i);
+        await expect(delivery).toBeDisabled();
+      }
       await shot(client, kind + '-' + step);
     }
     await checkAvailability(false, '10-stock-reserved');
