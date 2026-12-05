@@ -343,19 +343,29 @@ test('Configured store is offered in the product card and on the visit', async (
         },
       }),
     );
-    await page.route(visit + '/products', (route) =>
-      route.fulfill({
+    // All visit panels share this fictional token. Keep their reads inside the fixture.
+    await page.route(visit + '/photos', (route) =>
+      route.fulfill({ json: { items: [], deleteAfter: null } }),
+    );
+    await page.route(visit + '/review', (route) =>
+      route.fulfill({ json: { canReview: false, reviewUntil: null, review: null } }),
+    );
+    let productReads = 0;
+    await page.route(visit + '/products', (route) => {
+      productReads++;
+      return route.fulfill({
         json: {
           currency: 'PLN',
           canChange: true,
           reservations: [],
           available: [{ id: suffix, name: 'Serum LC', priceGrosze: 2500, available: true }],
         },
-      }),
-    );
+      });
+    });
     await page.goto(origin + '/pl/m/lc-test');
     await page.getByRole('button', { name: '+ Dodaj produkt do tej wizyty' }).click();
     await verifyChoice();
+    expect(productReads).toBe(1);
   } finally {
     server.kill();
   }
