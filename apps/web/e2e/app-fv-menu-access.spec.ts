@@ -24,9 +24,17 @@ for (const language of ['pl', 'en'] as const) {
           await page.route('**/shop/reservations?status=*', (route) =>
             route.fulfill({ json: { currency: 'PLN', orders: [], openCount: 0 } }),
           );
+          if (level === 'owner') {
+            await page.route('**/locations/loc/shop/orders', (route) =>
+              route.fulfill({ json: { orders: [] } }),
+            );
+          }
           const t = DICTIONARIES[language];
           const m = t.businessMenu;
-          await page.goto(app.url);
+          await Promise.all([
+            page.waitForResponse('**/v1/organizations/org/locations'),
+            page.goto(app.url),
+          ]);
           const tab = (name: string) => page.getByRole('tab', { name, exact: true });
           const button = (name: string) => page.getByRole('button', { name, exact: true });
           await tab(t.navigation.more).click();
@@ -46,9 +54,15 @@ for (const language of ['pl', 'en'] as const) {
             await page.evaluate(() => document.documentElement.scrollWidth),
           ).toBeLessThanOrEqual(width);
           if (level !== 'specialist') {
-            await button(m.orders.title).click();
+            await Promise.all([
+              page.waitForResponse('**/shop/reservations?status=*'),
+              button(m.orders.title).click(),
+            ]);
             await expect(page.getByText(m.orders.emptyOpen)).toBeVisible();
-            await button(m.orders.tabDone).click();
+            await Promise.all([
+              page.waitForResponse('**/shop/reservations?status=*'),
+              button(m.orders.tabDone).click(),
+            ]);
             await expect(page.getByText(m.orders.emptyDone)).toBeVisible();
             await button(t.shop.back).click();
           }
@@ -57,8 +71,10 @@ for (const language of ['pl', 'en'] as const) {
               route.fulfill({ json: { products: [], sold30Days: [] } }),
             );
             await button(t.navigation.products).click();
-            await expect(tab(t.navigation.products)).toHaveAttribute('aria-selected', 'true');
-            await expect(page.getByText(t.products.empty, { exact: true })).toBeVisible();
+            await Promise.all([
+              expect(tab(t.navigation.products)).toHaveAttribute('aria-selected', 'true'),
+              expect(page.getByText(t.products.empty, { exact: true })).toBeVisible(),
+            ]);
             await tab(t.navigation.more).click();
             await button(t.services.open).click();
             await expect(
@@ -107,12 +123,14 @@ test('reception can hand over or cancel only rows the server allows', async ({ p
     if (index >= 0) rows.splice(index, 1);
     await route.fulfill({ json: { reservations: [] } });
   });
-  await page.goto(app.url);
+  await Promise.all([
+    page.waitForResponse('**/v1/organizations/org/locations'),
+    page.goto(app.url),
+  ]);
   await page.getByRole('tab', { name: o.title, exact: true }).click();
   const handOver = page.getByRole('button', { name: o.handOver, exact: true });
   const cancel = page.getByRole('button', { name: o.cancel, exact: true });
-  await expect(handOver).toHaveCount(1);
-  await expect(cancel).toHaveCount(1);
+  await Promise.all([expect(handOver).toHaveCount(1), expect(cancel).toHaveCount(1)]);
   await handOver.click();
   await expect(handOver).toHaveCount(0);
   await cancel.click();

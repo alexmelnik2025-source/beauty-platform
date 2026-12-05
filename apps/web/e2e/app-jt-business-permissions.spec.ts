@@ -52,7 +52,10 @@ async function session(page: Page, level: (typeof levels)[number]) {
     version: 1,
   });
   await reply(guard + '/clients', { currency: 'PLN', items: [] });
-  await page.goto(app.url);
+  await Promise.all([
+    page.waitForResponse('**/v1/organizations/org/locations'),
+    page.goto(app.url),
+  ]);
   return permissions;
 }
 
@@ -66,17 +69,21 @@ for (const width of [320, 1280]) {
         const more = page.getByRole('tab', { name: t.navigation.more, exact: true });
         await more.click();
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-        await expect(button(page, t.guard.open)).toHaveCount(permissions.manageSettings ? 1 : 0);
-        await expect(button(page, t.team.open)).toHaveCount(permissions.manageTeam ? 1 : 0);
+        await Promise.all([
+          expect(button(page, t.guard.open)).toHaveCount(permissions.manageSettings ? 1 : 0),
+          expect(button(page, t.team.open)).toHaveCount(permissions.manageTeam ? 1 : 0),
+        ]);
         if (!permissions.manageSettings) return;
-        await button(page, t.guard.open).click();
+        await Promise.all([page.waitForResponse(guard), button(page, t.guard.open).click()]);
         await expect(page.getByText(t.guard.none, { exact: true })).toBeVisible();
         await button(page, t.guard.rulesChange).click();
         const field = page.getByRole('textbox', { name: t.guard.noShows, exact: true });
         await field.fill('0');
         await button(page, t.guard.rulesSave).click();
-        await expect(field).toHaveAccessibleDescription('! ' + t.guard.problem.noShows);
-        await expect(field).toHaveAttribute('aria-invalid', 'true');
+        await Promise.all([
+          expect(field).toHaveAccessibleDescription('! ' + t.guard.problem.noShows),
+          expect(field).toHaveAttribute('aria-invalid', 'true'),
+        ]);
         await field.fill('3');
         await page.route(guard, async (route) => {
           expect(route.request().method()).toBe('PUT');
@@ -98,10 +105,12 @@ for (const width of [320, 1280]) {
         }
         await button(page, t.navigation.more).click();
         await button(page, t.rights.open).click();
-        await expect(page.getByText(t.rights.noCategories, { exact: true })).toBeVisible();
-        await expect(
-          page.getByText(t.navigation.settings + ' — ' + t.rights.allow, { exact: false }),
-        ).toBeVisible();
+        await Promise.all([
+          expect(page.getByText(t.rights.noCategories, { exact: true })).toBeVisible(),
+          expect(
+            page.getByText(t.navigation.settings + ' — ' + t.rights.allow, { exact: false }),
+          ).toBeVisible(),
+        ]);
         for (const protectedLevel of ['owner', 'manager', 'reception']) {
           await expect(button(page, t.rights.change + ': ' + protectedLevel)).toHaveCount(0);
         }
@@ -160,7 +169,7 @@ for (const locale of LOCALES)
         route.fulfill({ status: 403, json: { error: { code: 'FORBIDDEN' } } }),
       );
       await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
-      await button(page, t.guard.open).click();
+      await Promise.all([page.waitForResponse(guard), button(page, t.guard.open).click()]);
       await expect(
         page.getByText(
           t.rights.title + ' · ' + t.guard.title + ': ' + t.rights.deny + '. ' + t.rights.ownerOnly,

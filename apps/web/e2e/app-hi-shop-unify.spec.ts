@@ -37,10 +37,16 @@ for (const language of ['pl', 'en'] as const) {
         );
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         const menu = page.getByRole('tab', { name: t.navigation.more, exact: true });
-        await page.goto(app.url);
+        await Promise.all([
+          page.waitForResponse('**/v1/organizations/org/locations'),
+          page.goto(app.url),
+        ]);
         await menu.click();
         await expect(button(t.navigation.inventory)).toHaveCount(0);
-        await button(t.navigation.products).click();
+        await Promise.all([
+          page.waitForResponse('**' + auditBase + '/products'),
+          button(t.navigation.products).click(),
+        ]);
         const row = button(product.name);
         await expect(row).toHaveCount(1);
         const font = () =>
@@ -63,28 +69,34 @@ for (const language of ['pl', 'en'] as const) {
         await expect(button(p.orderSend)).toBeVisible();
         await expect(button(p.stockCsv)).toHaveCount(0);
         await button(p.moreStockActions).click();
-        await expect(page.getByTestId('products-stock-value')).toBeVisible();
-        await expect(button(p.stockCsv)).toBeVisible();
+        await Promise.all([
+          expect(page.getByTestId('products-stock-value')).toBeVisible(),
+          expect(button(p.stockCsv)).toBeVisible(),
+        ]);
         if (language === 'pl' && width >= 390)
           await page.screenshot({ path: `e2e/screenshots/HI-stock-${width}.png` });
         await expect(row).toHaveCount(1);
         await row.click();
-        await expectAuditTextFits(button(fill(p.historyFor, { name: product.name })));
-        await expectAuditTextFits(button(fill(p.restockFor, { name: product.name })));
-        await expectAuditTextFits(button(fill(p.writeOffFor, { name: product.name })));
-        await expect(button(t.shop.hideFromSalon)).toBeVisible();
+        await Promise.all([
+          expectAuditTextFits(button(fill(p.historyFor, { name: product.name }))),
+          expectAuditTextFits(button(fill(p.restockFor, { name: product.name }))),
+          expectAuditTextFits(button(fill(p.writeOffFor, { name: product.name }))),
+          expect(button(t.shop.hideFromSalon)).toBeVisible(),
+        ]);
         const edit = button(fill(p.changeFor, { name: product.name }));
         await edit.click();
-        await expect(page.getByLabel(p.name, { exact: true })).toHaveValue(product.name);
-        await expect(page.getByLabel(p.barcodeNew)).toHaveValue(product.barcode);
-        await expect(page.getByLabel(p.lowIn)).toHaveValue('3');
+        await Promise.all([
+          expect(page.getByLabel(p.name, { exact: true })).toHaveValue(product.name),
+          expect(page.getByLabel(p.barcodeNew)).toHaveValue(product.barcode),
+          expect(page.getByLabel(p.lowIn)).toHaveValue('3'),
+        ]);
         await button(p.cancel).click();
         await expect(page.getByRole('textbox', { name: p.name, exact: true })).toHaveCount(0);
         await button(p.importSettings).click();
-        await expect(
-          page.getByRole('heading', { name: t.businessMenu.shopSettings }),
-        ).toBeVisible();
-        await expect(page.getByRole('heading', { name: t.shop.base.title })).toBeVisible();
+        await Promise.all([
+          expect(page.getByRole('heading', { name: t.businessMenu.shopSettings })).toBeVisible(),
+          expect(page.getByRole('heading', { name: t.shop.base.title })).toBeVisible(),
+        ]);
       });
       if (width <= 390)
         test('a specialist without manageShop has neither catalogue nor stock', async ({
@@ -92,7 +104,10 @@ for (const language of ['pl', 'en'] as const) {
         }) => {
           await installAuditSession(page, 'staff');
           const t = DICTIONARIES[language];
-          await page.goto(app.url);
+          await Promise.all([
+            page.waitForResponse('**/v1/organizations/org/locations'),
+            page.goto(app.url),
+          ]);
           await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
           for (const name of [
             t.navigation.products,
