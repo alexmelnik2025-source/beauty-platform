@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { StoreLinks } from '@/lib/install-banner';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { addDays, formatDay, formatPrice, todayIn, weekdayShort } from '@/lib/time';
@@ -20,10 +21,12 @@ type Mode = 'view' | 'move' | 'cancel';
 
 /** The "manage my appointment" page behind the secret link from the email. */
 export function ManageAppointment({
+  stores,
   token,
   action,
   start,
 }: {
+  stores: StoreLinks;
   token: string;
   action?: string | null;
   start?: string | null;
@@ -33,6 +36,7 @@ export function ManageAppointment({
   return (
     <AppointmentManager
       endpoint={endpoint}
+      stores={stores}
       calendarHref={`${endpoint}/calendar.ics`}
       action={action}
       reminderStart={start}
@@ -86,6 +90,7 @@ function AttendanceConfirmation({ endpoint, start }: { endpoint: string; start: 
  */
 export function AppointmentManager<T extends PublicAppointment>({
   endpoint,
+  stores,
   calendarHref,
   title,
   top,
@@ -96,6 +101,7 @@ export function AppointmentManager<T extends PublicAppointment>({
 }: {
   endpoint: string;
   action?: string | null;
+  stores: StoreLinks;
   reminderStart?: string | null;
   /** Task Q3 (screen C): "Na wizycie użyto" under the review, by the visit link. */
   usedProducts?: boolean;
@@ -363,7 +369,12 @@ export function AppointmentManager<T extends PublicAppointment>({
 
         {/* Task Q3: products put aside for the visit, picked up and paid at the salon. */}
         {mode === 'view' && a.status !== 'cancelled' ? (
-          <VisitProductsByLink key={`products-${a.id}`} endpoint={endpoint} />
+          <VisitProductsByLink
+            stores={stores}
+            slug={a.salon.slug}
+            key={`products-${a.id}`}
+            endpoint={endpoint}
+          />
         ) : null}
 
         {mode === 'view' && a.canChangeWishes && asksWishes(a.wishQuestions) ? (

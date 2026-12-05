@@ -1,4 +1,4 @@
-import { Thumbnail } from './ProfilePhotos';
+import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -21,7 +21,7 @@ import {
   type SalonPhoto,
   type SalonProfileSteps,
 } from '../api';
-import { photosLeft, photoType, uploadErrorText } from '../salonPhotos';
+import { photosLeft, uploadErrorText } from '../salonPhotos';
 import { CURRENCIES, currencyName, matching, salonTimeZones } from '../country';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
@@ -302,12 +302,13 @@ export function SalonScreen(props: {
         const asset = pendingPhotos.current[0]!;
         const blob = await (await fetch(asset.uri, { signal })).blob();
         if (signal.aborted) return;
-        const saved = await api.addSalonPhoto(
-          salon.orgId,
-          salon.locationId,
-          blob,
-          photoType(asset.mimeType, blob.type),
-        );
+        const type = checkedPhotoType(blob, asset.mimeType);
+        if (!type || blob.size > 3 * 1024 * 1024) {
+          pendingPhotos.current.shift();
+          setError(type ? s.photoTooLarge : s.photoBadType);
+          return;
+        }
+        const saved = await api.addSalonPhoto(salon.orgId, salon.locationId, blob, type);
         photoCache.clear(salon);
         if (signal.aborted) return;
         pendingPhotos.current.shift();
@@ -452,13 +453,11 @@ export function SalonScreen(props: {
             if (pending === undefined) return row;
             try {
               const blob = pending ? await (await fetch(pending.uri)).blob() : null;
-              const file = blob
-                ? { blob, contentType: photoType(pending?.mimeType, blob.type) }
-                : null;
+              const contentType = blob && checkedPhotoType(blob, pending?.mimeType);
               if (
-                file &&
-                (file.blob.size > 2 * 1024 * 1024 ||
-                  !['image/jpeg', 'image/webp'].includes(file.contentType))
+                blob &&
+                (blob.size > 2 * 1024 * 1024 ||
+                  (contentType !== 'image/jpeg' && contentType !== 'image/webp'))
               ) {
                 failed[row.id] = s.drinkPhotoFormat;
                 return row;
@@ -467,7 +466,7 @@ export function SalonScreen(props: {
                 salon.orgId,
                 salon.locationId,
                 row.id,
-                file,
+                blob && contentType ? { blob, contentType } : null,
               );
               return { ...row, photoUrl };
             } catch (e) {

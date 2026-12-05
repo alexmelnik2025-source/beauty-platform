@@ -31,6 +31,7 @@ export function DaySummaryPanel({
   useEffect(() => {
     if (!open) return;
     let active = true;
+    setReport(null);
     setError('');
     api
       .daySummary(salon.orgId, salon.locationId, date)
@@ -62,7 +63,12 @@ export function DaySummaryPanel({
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : !report ? (
-          <Text>{t.loading}</Text>
+          <Text
+            accessibilityRole="progressbar"
+            accessibilityLabel={`${t.day.summary}: ${t.loading}`}
+          >
+            {t.loading}
+          </Text>
         ) : (
           <>
             {report.staff.map((person) => (

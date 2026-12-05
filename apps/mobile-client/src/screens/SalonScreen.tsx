@@ -37,6 +37,7 @@ import {
   serviceGroups,
   specialtyText,
 } from '../salon';
+import { useCurrentMinute } from '../OpenNow';
 import { QrView } from '../QrView';
 import type { BookingPreset } from '../booking';
 import { shareMessage, shareSalon } from '../share';
@@ -464,18 +465,16 @@ function SalonHours({
   locale: Locale;
 }) {
   // Task 362: "Otwarte · do 20:00" — refreshed every minute while the page is open.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const status = openStatus(salon, salonNow(now, salon.timezone));
+  const minute = useCurrentMinute();
+  const status = openStatus(salon, salonNow(minute * 60_000, salon.timezone));
   const label = openStatusText(status, t.salon, locale);
   return (
     <Section title={t.salon.hours}>
       <Text
         style={[styles.body, styles.openStatus]}
         testID="salon-open-status"
+        role="status"
+        aria-live="polite"
         accessibilityLabel={label}
       >
         <Text style={{ color: status.kind === 'open' ? '#1f7a45' : colors.muted }}>● </Text>

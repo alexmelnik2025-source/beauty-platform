@@ -79,6 +79,12 @@ export function useCatalogQuery(initial: string) {
   return { draft, search, typing, edit, submit };
 }
 
+export function catalogEmptyMessage(search: string, openNow: boolean, languages: SpokenLanguage[]) {
+  if (search) return 'noMatch';
+  if (openNow) return 'openNowEmpty';
+  return languages.length ? 'empty' : 'noMatch';
+}
+
 /**
  * The catalogue: salons open for online booking, filtered by the language the client wants to
  * be served in (salon or one of its specialists speaks it). Task 180b: "Czego szukasz?" asks the
@@ -492,7 +498,7 @@ export function CatalogScreen(props: {
           ) : null}
           {showResults && !error && !busy && total === 0 ? (
             <Text style={styles.text}>
-              {search ? t.catalog.noMatch : openNow ? t.catalog.openNowEmpty : t.catalog.empty}
+              {t.catalog[catalogEmptyMessage(search, openNow, chosen)]}
             </Text>
           ) : null}
         </View>

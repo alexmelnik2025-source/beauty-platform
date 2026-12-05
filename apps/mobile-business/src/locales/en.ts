@@ -531,7 +531,6 @@ export const en: Dictionary = {
     irreversible: 'This action cannot be undone.',
     resize: 'Change end time',
     move: 'Move',
-    durationUnavailable: 'Visit duration cannot be changed yet.',
     overlap: 'This time is already taken.',
     visit: 'New visit',
     wholeDay: 'All day',

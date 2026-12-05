@@ -1,9 +1,7 @@
-'use client';
-
-import { useParams } from 'next/navigation';
 import { ClientVisit } from '@/components/client/ClientVisit';
+import { storeLinksFromEnv } from '@/lib/install-banner';
 
-export default function ClientVisitPage() {
-  const { id } = useParams<{ id: string }>();
-  return <ClientVisit id={id} />;
+export default async function ClientVisitPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <ClientVisit id={id} stores={storeLinksFromEnv()} />;
 }

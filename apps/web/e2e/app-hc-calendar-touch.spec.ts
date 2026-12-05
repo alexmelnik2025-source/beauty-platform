@@ -156,9 +156,19 @@ for (const locale of ['pl', 'en'] as const)
             page.getByRole('button', { name: new RegExp(dayTitle(date, locale)) }),
           ).toHaveCount(1);
           await button(t.touch.grid + ' · ' + calendarDate(date, locale)).click();
+          await page.route('**' + auditBase + '/appointments/visit/reschedule', (route) => {
+            writes.push(route.request().postDataJSON());
+            return route.fulfill({ status: 409, json: { error: { code: 'SLOT_TAKEN' } } });
+          });
           await slide(page, button(t.touch.resize + ' · Cut'), 10, 20, width === 320);
-          await expect(page.getByText(t.touch.durationUnavailable, { exact: true })).toBeVisible();
-          expect(writes).toHaveLength(3);
+          await expect(page.getByText(t.newVisit.problem.taken, { exact: true })).toBeVisible();
+          expect(writes).toHaveLength(4);
+          expect(writes[3]).toEqual({
+            start: date + 'T11:00:00+01:00',
+            version: 3,
+            durationMinutes: 40,
+          });
+          await expect(button(t.visit.title + ' · Cut 11:00–11:30')).toBeVisible();
         } finally {
           app.server.close();
         }

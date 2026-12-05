@@ -26,12 +26,14 @@ export function ProductDelivery({
   slug,
   product,
   catalog,
+  deliveryOnly = false,
   children,
 }: {
   slug: string;
   product: { id: string; priceGrosze: number; name: string };
   catalog: PublicSalonProducts;
-  children: ReactNode;
+  deliveryOnly?: boolean;
+  children?: ReactNode;
 }) {
   const { t, locale } = useI18n();
   const s = t.delivery;
@@ -55,21 +57,23 @@ export function ProductDelivery({
     );
   return (
     <div className="stack">
-      <fieldset className="stack" disabled={busy}>
-        <legend>{s.method}</legend>
-        <label>
-          <input type="radio" name={id} checked={!courier} onChange={() => setCourier(false)} />{' '}
-          {s.pickup}
-        </label>
-        <label>
-          <input type="radio" name={id} checked={courier} onChange={() => setCourier(true)} />{' '}
-          {fill(s.courier, { price: money(fee) })}
-        </label>
-      </fieldset>
+      {!deliveryOnly && (
+        <fieldset className="stack" disabled={busy}>
+          <legend>{s.method}</legend>
+          <label>
+            <input type="radio" name={id} checked={!courier} onChange={() => setCourier(false)} />{' '}
+            {s.pickup}
+          </label>
+          <label>
+            <input type="radio" name={id} checked={courier} onChange={() => setCourier(true)} />{' '}
+            {fill(s.courier, { price: money(fee) })}
+          </label>
+        </fieldset>
+      )}
       {threshold != null && (
         <p className="small muted">{fill(s.free, { price: money(threshold) })}</p>
       )}
-      {courier ? (
+      {deliveryOnly || courier ? (
         <>
           {catalog.shippingNote && <p>{catalog.shippingNote}</p>}
           <DeliveryForm
