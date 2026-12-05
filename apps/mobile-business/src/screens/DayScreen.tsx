@@ -24,18 +24,9 @@ import type {
 import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
 import { activeServices } from '../newVisit';
-import { blocksOfDay, blockTargets, canRemoveBlock } from '../blocks';
-import {
-  addDays,
-  dayTitle,
-  calendarDate,
-  formatPrice,
-  myStaffId,
-  onlyMine,
-  staffOfDay,
-  todayIn,
-  visitsOfDay,
-} from '../day';
+import { blockTargets, canRemoveBlock } from '../blocks';
+import { addDays, dayTitle, calendarDate, formatPrice, myStaffId, todayIn } from '../day';
+import { useDayList } from './useDayList';
 import { DaySummaryPanel } from './DaySummaryPanel';
 import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
@@ -246,14 +237,21 @@ export function DayScreen(props: {
   }, [api, salon, date, today, canReport, calendar]);
   const till = dayReport && tillOf(dayReport.report, date, dayReport.close);
 
-  const all = calendar && calendar.from === date ? visitsOfDay(calendar, date) : null;
   const canBrowseSalon = salon.role !== 'staff';
   const access = businessMenuAccess(salon.role, myPerms?.permissions);
   const selectedStaff = staffList.find((staff) => staff.id === staffId);
   const staffLabel = canBrowseSalon
     ? (selectedStaff?.displayName ?? t.navigation.allStaff)
     : (staffList.find((staff) => staff.id === mineId)?.displayName ?? t.navigation.myCalendar);
-  const visits = all ? onlyMine(all, canBrowseSalon ? staffId : null) : null;
+  const { visits, working, dayBlocks } = useDayList(
+    calendar,
+    date,
+    canBrowseSalon ? staffId : null,
+    blocks?.date === date ? blocks.list : null,
+    staffList,
+    props.timeZone,
+    staffId,
+  );
 
   useEffect(() => {
     if (tab !== 'more' || detail) return;
@@ -745,17 +743,6 @@ export function DayScreen(props: {
       />
     );
   }
-  const working =
-    calendar && calendar.from === date
-      ? staffOfDay(calendar, date, canBrowseSalon ? staffId : null)
-      : [];
-  const dayBlocks =
-    blocks && blocks.date === date
-      ? blocksOfDay(blocks.list, staffList, date, props.timeZone).filter(
-          (block) => !staffId || !block.staffId || block.staffId === staffId,
-        )
-      : [];
-
   /** Task 351: the day as text for the team chat or printing — the list as it is on the screen. */
   async function sharePlan() {
     if (!visits) return;
