@@ -1,16 +1,27 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ProductAppChoice } from './ProductAppChoice';
+import { hasStoreApp, type StoreLinks } from '@/lib/install-banner';
 import { ProductDelivery } from './ProductDelivery';
 import { api } from '@/lib/api';
 import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { PublicSalonProducts } from '@/lib/types';
 
-export function SalonProducts({ slug }: { slug: string }) {
+export function SalonProducts({
+  slug,
+  stores,
+  onPickup,
+}: {
+  slug: string;
+  stores: StoreLinks;
+  onPickup: (id: string) => void;
+}) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
-  const [buying, setBuying] = useState<string | null>(null);
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<PublicSalonProducts | null>(null);
 
@@ -24,6 +35,8 @@ export function SalonProducts({ slug }: { slug: string }) {
 
   if (!data || data.products.length === 0) return null;
   const s = t.salonProducts;
+  const shipping = data.fulfillment.includes('shipping');
+  const appChoice = hasStoreApp(stores);
 
   return (
     <section className="salon-products" data-testid="salon-products">
@@ -37,45 +50,75 @@ export function SalonProducts({ slug }: { slug: string }) {
       </button>
       {open ? (
         <div className="stack" style={{ marginTop: 8 }}>
-          {!data.fulfillment.includes('shipping') && <p className="small muted">{s.pickup}</p>}
+          {!shipping && !selected && <p className="small muted">{s.pickup}</p>}
           <ul className="list" aria-label={s.title}>
             {data.products.map((p) => (
               <li key={p.id} className="stack">
-                <div className="row" style={{ alignItems: 'center', gap: 12 }}>
-                  {p.photoId ? (
+                <button
+                  type="button"
+                  className="list-row"
+                  aria-expanded={selected === p.id}
+                  onClick={() => {
+                    setSelected(selected === p.id ? null : p.id);
+                    setDeliveryOpen(false);
+                  }}
+                >
+                  {p.photoId && (
                     <img
                       src={`/v1/public/photos/${p.photoId}`}
                       alt=""
-                      width={56}
-                      height={56}
-                      loading="lazy"
-                      style={{ objectFit: 'cover', borderRadius: 8, flex: 'none' }}
+                      width={48}
+                      height={48}
+                      style={{ objectFit: 'cover', borderRadius: 8 }}
                     />
-                  ) : null}
-                  <span className="stack" style={{ gap: 2, flex: 1 }}>
-                    <span>
-                      <strong>{p.name}</strong>
-                      {p.brand ? <span className="muted"> · {p.brand}</span> : null}
-                    </span>
-                    {!p.available ? <span className="small muted">{s.unavailable}</span> : null}
-                  </span>
-                  <span>{formatPrice(p.priceGrosze, data.currency, tag)}</span>
-                  {data.fulfillment.includes('shipping') && p.available && (
-                    <button
-                      type="button"
-                      className="btn btn--quiet btn--small"
-                      aria-expanded={buying === p.id}
-                      aria-label={t.visitProducts.buy + ' · ' + p.name}
-                      onClick={() => setBuying(buying === p.id ? null : p.id)}
-                    >
-                      {t.visitProducts.buy}
-                    </button>
                   )}
-                </div>
-                {buying === p.id && (
-                  <ProductDelivery slug={slug} product={p} catalog={data}>
-                    <p>{s.pickup}</p>
-                  </ProductDelivery>
+                  <strong style={{ flex: 1, overflowWrap: 'anywhere' }}>{p.name}</strong>
+                  <span>{formatPrice(p.priceGrosze, data.currency, tag)}</span>
+                  <span aria-hidden="true">›</span>
+                </button>
+                {selected === p.id && (
+                  <article className="stack" aria-label={p.name}>
+                    {p.photoId && (
+                      <img
+                        src={`/v1/public/photos/${p.photoId}`}
+                        alt={p.name}
+                        width={160}
+                        height={160}
+                        style={{ objectFit: 'contain', maxWidth: '100%' }}
+                      />
+                    )}
+                    <h3>{p.name}</h3>
+                    {p.brand && <p>{p.brand}</p>}
+                    {p.description && <p>{p.description}</p>}
+                    <p>
+                      {formatPrice(p.priceGrosze, data.currency, tag)} ·{' '}
+                      {p.available ? s.available : s.unavailable}
+                    </p>
+                    {!shipping && <p>{s.pickup}</p>}
+                    {appChoice && <ProductAppChoice stores={stores} slug={slug} />}
+                    <button
+                      className={appChoice ? 'btn btn--quiet' : 'btn'}
+                      type="button"
+                      disabled={!p.available}
+                      onClick={() => onPickup(p.id)}
+                    >
+                      {t.visitProducts.reserve}
+                    </button>
+                    {shipping && (
+                      <button
+                        className="btn btn--quiet"
+                        type="button"
+                        disabled={!p.available}
+                        aria-expanded={deliveryOpen}
+                        onClick={() => setDeliveryOpen(!deliveryOpen)}
+                      >
+                        {s.ship}
+                      </button>
+                    )}
+                    {deliveryOpen && (
+                      <ProductDelivery slug={slug} product={p} catalog={data} deliveryOnly />
+                    )}
+                  </article>
                 )}
               </li>
             ))}

@@ -17,15 +17,17 @@ export async function createRoleSalon(api: APIRequestContext) {
   const suffix = randomUUID();
   const password = randomUUID();
   const accounts = {} as Record<Role, { email: string; password: string }>;
-  for (const role of ['owner', 'manager', 'staff'] as const) {
-    const email = `ej-${role}-${suffix}@test.pl`;
-    accounts[role] = { email, password };
-    await post(api, '/v1/auth/register', { email, password, name: 'EJ ' + role });
-    const mail = await waitForEmail(email, /Potwierdź adres/);
-    const token = /token=([^\s&]+)/.exec(mail.text)?.[1];
-    expect(token).toBeTruthy();
-    await post(api, '/v1/auth/verify-email', { token: decodeURIComponent(token!) });
-  }
+  await Promise.all(
+    (['owner', 'manager', 'staff'] as const).map(async (role) => {
+      const email = `ej-${role}-${suffix}@test.pl`;
+      accounts[role] = { email, password };
+      await post(api, '/v1/auth/register', { email, password, name: 'EJ ' + role });
+      const mail = await waitForEmail(email, /Potwierdź adres/);
+      const token = /token=([^\s&]+)/.exec(mail.text)?.[1];
+      expect(token).toBeTruthy();
+      await post(api, '/v1/auth/verify-email', { token: decodeURIComponent(token!) });
+    }),
+  );
   async function login(role: Role): Promise<{ accessToken: string; refreshToken: string }> {
     return (await post(api, '/v1/auth/login', { ...accounts[role], clientType: 'mobile' })).json();
   }
@@ -99,22 +101,24 @@ export async function createRoleSalon(api: APIRequestContext) {
   }
   const employeeId = await book('EJ Staff', 'EJ Own Client', '+48500600931');
   await book('EJ Colleague', 'EJ Other Client', '+48500600932');
-  for (const role of ['manager', 'staff'] as const) {
-    await post(
-      api,
-      base + '/invitations',
-      {
-        role,
-        email: accounts[role].email,
-        locationIds: [salon.id],
-        ...(role === 'staff' ? { staffMemberId: employeeId } : {}),
-      },
-      owner,
-    );
-    const mail = await waitForEmail(accounts[role].email, /Zaproszenie/);
-    const token = /\/invite\/(\S+)/.exec(mail.text)?.[1];
-    expect(token).toBeTruthy();
-    await post(api, '/v1/invitations/' + token + '/accept', {}, (await login(role)).accessToken);
-  }
-  return { login, base, today };
+  await Promise.all(
+    (['manager', 'staff'] as const).map(async (role) => {
+      await post(
+        api,
+        base + '/invitations',
+        {
+          role,
+          email: accounts[role].email,
+          locationIds: [salon.id],
+          ...(role === 'staff' ? { staffMemberId: employeeId } : {}),
+        },
+        owner,
+      );
+      const mail = await waitForEmail(accounts[role].email, /Zaproszenie/);
+      const token = /\/invite\/(\S+)/.exec(mail.text)?.[1];
+      expect(token).toBeTruthy();
+      await post(api, '/v1/invitations/' + token + '/accept', {}, (await login(role)).accessToken);
+    }),
+  );
+  return { login, base, today, ownerAccessToken: owner };
 }

@@ -1,0 +1,42 @@
+.product {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  padding-block: 10px;
+}
+.product img {
+  grid-column: 1;
+  grid-row: 1;
+}
+.details {
+  grid-area: 1 / 2;
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.product:not(:has(img)) .details {
+  grid-column: 1 / 3;
+}
+.product button {
+  grid-area: 1 / 3;
+  justify-self: end;
+}
+.status {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.product > [role='alert'],
+.product > p {
+  grid-column: 1 / -1;
+}
+@media (max-width: 480px) {
+  .product button:global(.btn) {
+    grid-area: auto / 1 / auto / -1;
+    justify-self: stretch;
+  }
+  .product:has(button:global(.btn)) .details {
+    grid-column-end: -1;
+  }
+}

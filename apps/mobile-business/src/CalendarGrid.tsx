@@ -23,6 +23,7 @@ import {
   gridItems,
   minutes,
   overlaps,
+  resizedVisitConflicts,
   resizeEnd,
   salonStep,
   selectRange,
@@ -201,10 +202,6 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
   }
   async function save(item: GridItem, next: Span, resize: boolean) {
     const fail = (message: string) => setFailure({ at: item.start, message });
-    if (item.visit && resize) {
-      fail(t.touch.durationUnavailable);
-      return;
-    }
     const range = gridEditRange(
       date,
       timezone,
@@ -216,12 +213,14 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
       fail(t.blocks.badRange);
       return;
     }
-    if (
-      items.some(
-        (other) =>
-          other.id !== item.id && other.id !== item.id + '-buffer' && overlaps(next, other),
-      )
-    ) {
+    const conflict =
+      item.visit && resize
+        ? resizedVisitConflicts(calendar, item.visit, range.end)
+        : items.some(
+            (other) =>
+              other.id !== item.id && other.id !== item.id + '-buffer' && overlaps(next, other),
+          );
+    if (conflict) {
       fail(t.touch.overlap);
       return;
     }
@@ -244,11 +243,13 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
           salon.locationId,
           item.id,
           item.visit.version,
-          range.start,
+          resize ? item.visit.start : range.start,
+          resize ? (Date.parse(range.end) - Date.parse(item.visit.start)) / 60_000 : undefined,
         );
       saved = true;
       await props.refresh();
     } catch (e) {
+      setPreview(null);
       const problem = createProblem(e);
       fail(
         e instanceof ApiError && e.code === 'APPOINTMENTS_IN_THE_WAY'
@@ -329,7 +330,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
           (category === item.title ? category : category + ' · ' + item.title) + ' ' + label(item);
         const itemText = (
           <Text numberOfLines={2} style={styles.itemText}>
-            {clock(item.start)} · {item.title}
+            {item.visit ? label(item) : clock(item.start)} · {item.title}
           </Text>
         );
         return (
@@ -371,10 +372,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
                   testID={'resize-' + item.id}
                   onLock={lock}
                   onCancel={() => setPreview(null)}
-                  onTap={() => {
-                    if (item.block) tap();
-                    else setFailure({ at: item.start, message: t.touch.durationUnavailable });
-                  }}
+                  onTap={tap}
                   onDrag={(_, dy, end) => drag(item, true, dy, end)}
                 >
                   <Text style={styles.handleText}>↕</Text>

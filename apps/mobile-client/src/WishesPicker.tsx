@@ -25,9 +25,10 @@ export function WishesPicker(props: {
   questions: WishQuestions;
   value: VisitWishes;
   invalid?: WishField;
+  disabled?: boolean;
   onChange: (value: VisitWishes) => void;
 }) {
-  const { t, questions, value, onChange, invalid } = props;
+  const { t, questions, value, onChange, invalid, disabled } = props;
   const w = t.wishStep;
   const latest = useRef({ value, onChange });
   useLayoutEffect(() => {
@@ -61,6 +62,7 @@ export function WishesPicker(props: {
             <View style={styles.chips}>
               {MOODS.map((m) => (
                 <WishChoice
+                  disabled={disabled}
                   field="mood"
                   choice={m}
                   toggle={toggle}
@@ -87,7 +89,8 @@ export function WishesPicker(props: {
                     key={item.id}
                     accessibilityRole="button"
                     accessibilityLabel={item.photoUrl ? item.name : `☕ ${item.name}`}
-                    accessibilityState={{ selected }}
+                    disabled={disabled}
+                    accessibilityState={{ selected, disabled }}
                     aria-pressed={selected}
                     style={[styles.choice, styles.tile, selected && styles.choiceOn]}
                     onPress={() =>
@@ -114,6 +117,7 @@ export function WishesPicker(props: {
               })}
               {drinks.map((d) => (
                 <WishChoice
+                  disabled={disabled}
                   field="drink"
                   choice={d}
                   toggle={toggle}
@@ -130,6 +134,7 @@ export function WishesPicker(props: {
         <View style={styles.group}>
           <Text style={styles.question}>{w.noteQ}</Text>
           <FieldInput
+            editable={!disabled}
             error={invalid === 'note' ? w.badNote : undefined}
             accessibilityLabel={w.noteQ}
             placeholder={w.notePlaceholder}
@@ -154,13 +159,15 @@ const WishChoice = memo(function WishChoice(props: {
   choice: NonNullable<VisitWishes['mood' | 'drink']>;
   label: string;
   pressed: boolean;
+  disabled?: boolean;
   toggle: (field: 'mood' | 'drink', choice: NonNullable<VisitWishes['mood' | 'drink']>) => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
-      accessibilityState={{ selected: props.pressed }}
+      disabled={props.disabled}
+      accessibilityState={{ selected: props.pressed, disabled: props.disabled }}
       aria-pressed={props.pressed}
       onPress={() => props.toggle(props.field, props.choice)}
       style={[styles.choice, props.pressed && styles.choiceOn]}

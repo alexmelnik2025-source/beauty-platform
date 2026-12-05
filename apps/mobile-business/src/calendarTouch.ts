@@ -26,6 +26,36 @@ export function salonStep(value: number | undefined) {
 export function overlaps(a: Span, b: Span) {
   return a.start < b.end && b.start < a.end;
 }
+/** Resize the occupied interval including the cleanup time following the visit. */
+export function resizedVisitConflicts(
+  calendar: Calendar,
+  visit: Calendar['appointments'][number],
+  newEnd: string,
+) {
+  const end = Date.parse(newEnd);
+  const buffer = Math.max(0, Date.parse(visit.blockedUntil ?? visit.end) - Date.parse(visit.end));
+  const occupied = { start: Date.parse(visit.start), end: end + buffer };
+  const staffId = visit.staff?.id;
+  const conflicts = (start: string, until: string) =>
+    overlaps(occupied, { start: Date.parse(start), end: Date.parse(until) });
+  return (
+    calendar.appointments.some(
+      (other) =>
+        other.id !== visit.id &&
+        other.staff?.id === staffId &&
+        !['cancelled', 'expired'].includes(other.status) &&
+        conflicts(other.start, other.blockedUntil ?? other.end),
+    ) ||
+    calendar.blocks?.some(
+      (block) =>
+        !block.deleted &&
+        (!block.staffId || block.staffId === staffId) &&
+        conflicts(block.start, block.end),
+    ) ||
+    calendar.timeOff?.some((off) => off.staffId === staffId && conflicts(off.start, off.end)) ||
+    false
+  );
+}
 export function selectRange(anchor: number, cursor: number, step: number, free: Span): Span {
   const snap = (n: number) => Math.round(n / step) * step;
   const point = Math.max(free.start, Math.min(free.end - step, snap(anchor)));

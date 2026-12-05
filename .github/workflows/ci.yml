@@ -98,8 +98,9 @@ jobs:
   # Screenshots of every step are uploaded as the "e2e-screenshots" artifact.
   e2e:
     runs-on: ubuntu-latest
-    # 460+ browser checks take ~17 min; with setup and the screenshot upload 20 was too tight.
-    timeout-minutes: 30
+    # ~1000 browser checks now take ~30 min (owner checks C1–C9 and app audits added 05.12);
+    # 30 cut every run off as "cancelled", so the suite never finished. 60 leaves room.
+    timeout-minutes: 60
     needs: check
 
     services:
