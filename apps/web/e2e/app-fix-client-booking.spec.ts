@@ -100,7 +100,9 @@ async function bookFromSearch(page: Page, t: Dictionary) {
   });
   await openStart(page, t);
   await page.getByRole('button', { name: t.shop.entry, exact: true }).click();
-  await page.getByLabel(t.shop.search, { exact: true }).fill(search);
+  const productSearch = page.getByLabel(t.shop.search, { exact: true });
+  await productSearch.fill(search);
+  await productSearch.press('Enter');
   await page.getByRole('button', { name: /^Botanical serum,/ }).click();
   await page.getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name }).click();
   await expect(page.getByRole('heading', { name: t.book.pickService, exact: true })).toBeVisible();

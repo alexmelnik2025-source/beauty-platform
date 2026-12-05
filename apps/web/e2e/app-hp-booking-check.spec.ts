@@ -63,9 +63,11 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
   const email = 'hp-client-' + randomUUID() + '@example.com';
   const customer = 'Anna HP';
   const phone = { viewport: { width: 390, height: 844 }, isMobile: true, locale: 'pl-PL' };
-  const client = await browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() });
-  const business = await browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() });
-  const desk = await browser.newPage({ locale: 'pl-PL', extraHTTPHeaders: freshAddress() });
+  const [client, business, desk] = await Promise.all([
+    browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() }),
+    browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() }),
+    browser.newPage({ locale: 'pl-PL', extraHTTPHeaders: freshAddress() }),
+  ]);
   const calendar = '/pl/app/calendar?date=' + day;
   const event = desk.getByTestId('calendar-day').getByRole('button', { name: /Anna HP/ });
   const businessVisit = business.getByRole('button', { name: /Anna HP · EJ Cut$/ });
@@ -96,27 +98,32 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     const first = await confirm(site);
     expect(first.appointment).toMatchObject({ date: day, time: '10:00', status: 'confirmed' });
 
-    const deskLogin = await salon.login('owner');
-    await expect(
-      await desk.request.post('/v1/auth/refresh', {
-        headers: { cookie: 'bp_refresh=' + deskLogin.refreshToken },
-        data: {},
-      }),
-    ).toBeOK();
-    await desk.goto(calendar);
-    await expect(event).toContainText('10:00–10:30');
-    await business.addInitScript(
-      (token) => localStorage.setItem('beauty.business.refreshToken', token),
-      owner.refreshToken,
-    );
-    await business.goto(businessApp.url);
-    await expect(button(business, 'Dziś')).toBeVisible();
-    for (let date = todayIn(location!.timezone); date < day; date = addDays(date, 1)) {
-      await button(business, 'Następny dzień').click();
-    }
-    await expect(businessVisit).toContainText('10:00');
-
-    await client.goto(clientApp.url);
+    await Promise.all([
+      (async () => {
+        const deskLogin = await salon.login('owner');
+        await expect(
+          await desk.request.post('/v1/auth/refresh', {
+            headers: { cookie: 'bp_refresh=' + deskLogin.refreshToken },
+            data: {},
+          }),
+        ).toBeOK();
+        await desk.goto(calendar);
+        await expect(event).toContainText('10:00–10:30');
+      })(),
+      (async () => {
+        await business.addInitScript(
+          (token) => localStorage.setItem('beauty.business.refreshToken', token),
+          owner.refreshToken,
+        );
+        await business.goto(businessApp.url);
+        await expect(button(business, 'Dziś')).toBeVisible();
+        for (let date = todayIn(location!.timezone); date < day; date = addDays(date, 1)) {
+          await button(business, 'Następny dzień').click();
+        }
+        await expect(businessVisit).toContainText('10:00');
+      })(),
+      client.goto(clientApp.url),
+    ]);
     await client.getByLabel('E-mail', { exact: true }).fill(email);
     await button(client, 'Wyślij kod').click();
     await client
@@ -131,18 +138,16 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await button(client, '11:00').click();
     await client.getByRole('alertdialog').getByRole('button', { name: 'Tak, przenieś' }).click();
     await expect(client.getByText('Termin zmieniony.')).toBeVisible();
-    await desk.reload();
+    await Promise.all([desk.reload(), button(business, 'Odśwież').click()]);
     await expect(event).toContainText('11:00–11:30');
-    await button(business, 'Odśwież').click();
     await expect(businessVisit).toContainText('11:00');
     await businessVisit.click();
     await button(business, 'Przenieś').click();
     await button(business, '12:00').click();
     await button(business, 'Tak').click();
     await expect(business.getByRole('heading', { name: '12:00–12:30' })).toBeVisible();
-    await desk.reload();
+    await Promise.all([desk.reload(), client.goto(clientApp.url)]);
     await expect(event).toContainText('12:00–12:30');
-    await client.goto(clientApp.url);
     await expect(row).toHaveAccessibleName(/^12:00 /);
     await row.click();
     await button(client, 'Odwołaj wizytę').click();
@@ -191,8 +196,6 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
         data: { version: enabled.version, onlineBookingEnabled: false },
       }),
     ).toBeOK();
-    await client.close();
-    await business.close();
-    await desk.close();
+    await Promise.all([client.close(), business.close(), desk.close()]);
   }
 });

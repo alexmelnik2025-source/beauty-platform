@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { ru } from '../../mobile-business/src/locales/ru';
@@ -11,9 +11,6 @@ test.beforeAll(async () => {
   app = await serveApp('mobile-business');
 });
 test.afterAll(() => app?.server.close());
-test.beforeEach(async ({ page }) => {
-  await installAuditSession(page, 'owner');
-});
 
 const base = '**' + auditBase;
 const review = {
@@ -45,26 +42,45 @@ async function expectTarget(control: Locator) {
 
 for (const width of [320, 1280]) {
   test.describe(String(width), () => {
-    test.use({ viewport: { width, height: 844 }, isMobile: true, locale: 'pl-PL' });
-    test.beforeEach(async ({ page }) => {
-      await page.goto(app.url);
+    let page: Page;
+    const routes = new Set<string>();
+    async function mock(pattern: string, handler: (route: Route) => Promise<void>) {
+      routes.add(pattern);
+      await page.route(pattern, handler);
+    }
+    test.beforeAll(async ({ browser }) => {
+      page = await browser.newPage({
+        viewport: { width, height: 844 },
+        isMobile: true,
+        locale: 'pl-PL',
+      });
+      await installAuditSession(page, 'owner');
+    });
+    test.beforeEach(async () => {
+      // A fresh document also resets the in-memory reviews cache.
+      await page.goto(app.url, { waitUntil: 'domcontentloaded' });
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     });
+    test.afterEach(async () => {
+      for (const pattern of routes) await page.unroute(pattern);
+      routes.clear();
+    });
+    test.afterAll(async () => {
+      await page?.close();
+    });
     for (const unanswered of [false, true]) {
-      test(`retries a reply and restores focus (unanswered filter: ${unanswered})`, async ({
-        page,
-      }) => {
+      test(`retries a reply and restores focus (unanswered filter: ${unanswered})`, async () => {
         const r = pl.reviews;
-        await page.route(base + '/review-settings', (route) =>
+        await mock(base + '/review-settings', (route) =>
           route.fulfill({ json: { enabled: true, requestHours: 24, version: 1 } }),
         );
-        await page.route(base + '/reviews*', (route) =>
+        await mock(base + '/reviews*', (route) =>
           route.fulfill({
             json: { ...emptyReviews, items: [review], count: 1, average: 5, unanswered: 1 },
           }),
         );
         const writes: unknown[] = [];
-        await page.route(base + '/reviews/one/reply', (route) => {
+        await mock(base + '/reviews/one/reply', (route) => {
           writes.push(route.request().postDataJSON());
           return writes.length === 1
             ? route.abort('connectionreset')
@@ -113,10 +129,10 @@ for (const width of [320, 1280]) {
         expect(writes).toEqual([{ text: 'Dziękuję!' }, { text: 'Dziękuję!' }]);
       });
     }
-    test('keeps message edits after a failed save', async ({ page }) => {
+    test('keeps message edits after a failed save', async () => {
       const m = pl.messages;
       const writes: unknown[] = [];
-      await page.route(base, (route) => {
+      await mock(base, (route) => {
         if (route.request().method() === 'GET') return route.fallback();
         const body = route.request().postDataJSON();
         writes.push(body);
@@ -152,7 +168,7 @@ for (const width of [320, 1280]) {
       );
     });
 
-    test('prevents overlapping individual and bulk read receipts', async ({ page }) => {
+    test('prevents overlapping individual and bulk read receipts', async () => {
       const n = pl.notifications;
       const notice = {
         id: 'one',
@@ -170,13 +186,13 @@ for (const width of [320, 1280]) {
           by: 'client',
         },
       };
-      await page.route('**/v1/me/notifications?*', (route) => route.fulfill({ json: [notice] }));
+      await mock('**/v1/me/notifications?*', (route) => route.fulfill({ json: [notice] }));
       const writes: unknown[] = [];
       let release!: () => void;
       const pending = new Promise<void>((resolve) => {
         release = resolve;
       });
-      await page.route('**/v1/me/notifications/read', async (route) => {
+      await mock('**/v1/me/notifications/read', async (route) => {
         writes.push(route.request().postDataJSON());
         await pending;
         await route.fulfill({ json: { updated: 1 } });
@@ -202,6 +218,7 @@ for (const [locale, t] of Object.entries({ pl, en, uk, ru })) {
   test.describe(locale, () => {
     test.use({ locale });
     test('shows translated sections and empty states', async ({ page }) => {
+      await installAuditSession(page, 'owner');
       await page.route(base + '/reviews', (route) => route.fulfill({ json: emptyReviews }));
       await page.route(base + '/review-settings', (route) =>
         route.fulfill({ json: { enabled: true, version: 1, requestHours: 24 } }),

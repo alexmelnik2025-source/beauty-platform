@@ -180,9 +180,9 @@ async function enlargeText(page: Page) {
 }
 
 async function expectFits(element: Locator) {
-  await element.scrollIntoViewIfNeeded();
+  await element.evaluate((el) => el.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
   await expect(element).toBeInViewport({ ratio: 1 });
-  const clipped = await element.evaluate((el) => {
+  const layout = await element.evaluate((el) => {
     const range = document.createRange();
     const box = el.getBoundingClientRect();
     const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -205,16 +205,16 @@ async function expectFits(element: Locator) {
           clippedWords.push(word[0]);
       }
     }
-    return clippedWords;
+    return { clippedWords, width: box.width, height: box.height };
   });
-  expect(clipped).toEqual([]);
+  expect(layout.clippedWords).toEqual([]);
+  return layout;
 }
 
 async function expectTarget(element: Locator) {
-  await expectFits(element);
-  const box = await element.boundingBox();
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-  expect(box!.height).toBeGreaterThanOrEqual(44);
+  const box = await expectFits(element);
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
 }
 
 for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
