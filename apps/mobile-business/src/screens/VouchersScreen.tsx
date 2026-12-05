@@ -442,6 +442,8 @@ export function VouchersScreen(props: {
     payment?: PaymentMethod | null;
   }>('vouchers.sale', {});
   const { amount = '', validUntil = '', recipient = '', note = '', payment = null } = sale;
+  const [invalidAmount, setInvalidAmount] = useState(false);
+  const [dateError, setDateError] = useState<'wrongDate' | 'errorDatePast' | null>(null);
   const [sellError, setSellError] = useState('');
   const [sold, setSold] = useState<GiftVoucher | null>(null);
   const [selling, setSelling] = useState(false);
@@ -553,9 +555,10 @@ export function VouchersScreen(props: {
     setSellError('');
     setSold(null);
     const grosze = voucherAmount(amount, 'sale');
-    if (grosze === null) return setSellError(v.wrongAmount);
     const until = parseValidUntil(validUntil);
-    if (until === undefined) return setSellError(v.wrongDate);
+    setInvalidAmount(grosze === null);
+    setDateError(until === undefined ? 'wrongDate' : null);
+    if (grosze === null || until === undefined) return;
     setSelling(true);
     try {
       const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, {
@@ -569,7 +572,8 @@ export function VouchersScreen(props: {
       clearSale();
       await load();
     } catch (e) {
-      setSellError(voucherErrorText(e, t));
+      if (e instanceof ApiError && e.code === 'VOUCHER_DATE_PAST') setDateError('errorDatePast');
+      else setSellError(voucherErrorText(e, t));
     } finally {
       setSelling(false);
     }
@@ -607,7 +611,6 @@ export function VouchersScreen(props: {
     }
   }
 
-  const saleDateError = sellError === v.wrongDate || sellError === v.errorDatePast;
   return (
     <ScrollView
       ref={scroll}
@@ -663,23 +666,23 @@ export function VouchersScreen(props: {
           </Text>
           <Input
             editable={!selling}
-            error={sellError === v.wrongAmount ? sellError : undefined}
+            error={invalidAmount ? v.wrongAmount : undefined}
             label={v.amount}
             value={amount}
             onChange={(amount) => {
               setSale((draft) => ({ ...draft, amount }));
-              if (sellError === v.wrongAmount) setSellError('');
+              setInvalidAmount(false);
             }}
             numeric
           />
           <Input
             editable={!selling}
-            error={saleDateError ? sellError : undefined}
+            error={dateError ? v[dateError] : undefined}
             label={v.validUntilField}
             value={validUntil}
             onChange={(validUntil) => {
               setSale((draft) => ({ ...draft, validUntil }));
-              if (saleDateError) setSellError('');
+              setDateError(null);
             }}
           />
           <Input
@@ -702,9 +705,7 @@ export function VouchersScreen(props: {
             disabled={selling}
           />
           <Text style={styles.muted}>{v.paymentHint}</Text>
-          {sellError && sellError !== v.wrongAmount && !saleDateError ? (
-            <ErrorText>{sellError}</ErrorText>
-          ) : null}
+          {sellError ? <ErrorText>{sellError}</ErrorText> : null}
           <Button label={v.sell} busy={selling} onPress={sell} />
           {sold ? (
             <Text role="status" style={styles.info}>

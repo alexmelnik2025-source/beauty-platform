@@ -147,6 +147,16 @@ function VoucherPayments(props: Props) {
         return;
       }
       field = 'amount';
+      if (grosze > found.voucher.balanceGrosze) {
+        setError({
+          field,
+          text: fill(v.left, {
+            left: money(found.voucher.balanceGrosze),
+            amount: money(found.voucher.amountGrosze),
+          }),
+        });
+        return;
+      }
       const next = await pendingVoucherWrites.track(
         salon,
         appointmentId,
@@ -164,7 +174,13 @@ function VoucherPayments(props: Props) {
             return result;
           })
           .catch((cause: unknown) => {
-            if (!(cause instanceof ApiError) || cause.status >= 500) {
+            // A truncated success receipt still represents a possibly committed payment.
+            if (
+              !(cause instanceof ApiError) ||
+              cause.status < 400 ||
+              cause.status === 408 ||
+              cause.status >= 500
+            ) {
               const attempts =
                 unconfirmedPayments.get(salon) ?? new Map<string, UnconfirmedPayment>();
               attempts.set(appointmentId, {
