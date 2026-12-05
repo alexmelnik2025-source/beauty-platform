@@ -6,10 +6,15 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText } from '../ui';
 import { removeWaitingEntry, waitlistOfDay, waitlistStatus, type WaitlistEntry } from '../waitlist';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 
 const waitlistCache = new SalonReadCache<SalonWaitlist>();
+
+function checkedWaitlist(list: SalonWaitlist) {
+  if (!Array.isArray(list?.items)) throw new Error('Missing waitlist entries');
+  return list;
+}
 
 interface Props {
   api: BusinessApi;
@@ -34,6 +39,7 @@ export function WaitlistSection(props: Props) {
   const key = JSON.stringify([
     props.salon.orgId,
     props.salon.locationId,
+    salonSelectionKey(props.salon),
     props.date,
     props.date < props.today,
   ]);
@@ -47,13 +53,20 @@ function DayWaitlist(props: Props) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const submitting = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [info, setInfo] = useState('');
-  const [error, setError] = useState<{ id: string; text: string } | null>(null);
-  const [readError, setReadError] = useState('');
+  const [notice, setNotice] = useState<{ removed: string } | 'changed' | null>(null);
+  const info =
+    notice === 'changed'
+      ? t.clients.bonus.changed
+      : notice
+        ? fill(w.removed, { name: notice.removed })
+        : '';
+  const [error, setError] = useState<{ id: string; cause: unknown } | null>(null);
+  const [readFailure, setReadFailure] = useState<{ cause: unknown } | null>(null);
+  const readError = readFailure ? errorText(readFailure.cause, t) : '';
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const past = date < props.today;
-  const cacheKey = JSON.stringify([date, props.reload]);
+  const cacheKey = JSON.stringify([salonSelectionKey(salon), date, props.reload]);
 
   const { orgId, locationId } = salon;
   const scope = useRef<AbortController | null>(null);
@@ -82,12 +95,12 @@ function DayWaitlist(props: Props) {
       pending.current = null;
       setEntries(null);
       setConfirm(null);
-      setInfo('');
+      setNotice(null);
       setError(null);
-      setReadError(errorText(cause, t));
+      setReadFailure({ cause });
       return true;
     },
-    [salon, t],
+    [salon],
   );
 
   useEffect(() => {
@@ -98,7 +111,7 @@ function DayWaitlist(props: Props) {
       pending.current ??
       waitlistCache.read(
         salon,
-        () => api.waitlist(orgId, locationId, date),
+        () => api.waitlist(orgId, locationId, date).then(checkedWaitlist),
         cacheKey,
         scope.current?.signal,
       );
@@ -108,7 +121,7 @@ function DayWaitlist(props: Props) {
         if (!active || pending.current !== request) return;
         pending.current = null;
         setRetrying(false);
-        setReadError('');
+        setReadFailure(null);
         const next = waitlistOfDay(list, date);
         setEntries((previous) => (previous?.length === 0 && !next.length ? previous : next));
       },
@@ -116,13 +129,13 @@ function DayWaitlist(props: Props) {
         if (!active || pending.current !== request) return;
         pending.current = null;
         setRetrying(false);
-        if (!clearDeniedList(cause)) setReadError(errorText(cause, t));
+        if (!clearDeniedList(cause)) setReadFailure({ cause });
       },
     );
     return () => {
       active = false;
     };
-  }, [api, salon, orgId, locationId, date, past, cacheKey, attempt, t, clearDeniedList]);
+  }, [api, salon, orgId, locationId, date, past, cacheKey, attempt, clearDeniedList]);
 
   async function actOnEntry(entry: WaitlistEntry, action: 'book' | 'remove') {
     const signal = scope.current?.signal;
@@ -130,14 +143,14 @@ function DayWaitlist(props: Props) {
     submitting.current = true;
     setBusy(entry.id);
     setError(null);
-    setInfo('');
+    setNotice(null);
     try {
       if (action === 'book') {
         // A client may have left or accepted an offer since the last calendar refresh.
         waitlistCache.clear(salon);
         const request = waitlistCache.read(
           salon,
-          () => api.waitlist(orgId, locationId, date),
+          () => api.waitlist(orgId, locationId, date).then(checkedWaitlist),
           cacheKey,
           signal,
         );
@@ -146,10 +159,10 @@ function DayWaitlist(props: Props) {
         if (signal.aborted) return;
         const next = date < todayIn(props.timeZone) ? [] : waitlistOfDay(list, date);
         setEntries(next);
-        setReadError('');
+        setReadFailure(null);
         const current = next.find((item) => item.id === entry.id);
         if (current && current.status !== 'offered') props.onBook(current);
-        else setInfo(t.clients.bonus.changed);
+        else setNotice('changed');
         return;
       }
 
@@ -167,12 +180,10 @@ function DayWaitlist(props: Props) {
       setRetrying(false);
       setEntries((list) => list?.filter((e) => e.id !== entry.id) ?? null);
       setConfirm(null);
-      setInfo(
-        outcome === 'removed' ? fill(w.removed, { name: entry.name }) : t.clients.bonus.changed,
-      );
+      setNotice(outcome === 'removed' ? { removed: entry.name } : 'changed');
     } catch (cause) {
       if (!signal.aborted && !clearDeniedList(cause)) {
-        setError({ id: entry.id, text: errorText(cause, t) });
+        setError({ id: entry.id, cause });
       }
     } finally {
       if (!signal.aborted) {
@@ -190,7 +201,7 @@ function DayWaitlist(props: Props) {
 
   return (
     <View style={styles.wrap} accessibilityLabel={w.title}>
-      <Text role="heading" style={styles.section}>
+      <Text role="heading" aria-level={2} style={styles.section}>
         {entries ? `${w.title} (${entries.length})` : w.title}
       </Text>
       {readError ? (
@@ -219,10 +230,12 @@ function DayWaitlist(props: Props) {
       {entries?.map((e) => (
         <Card key={e.id}>
           <WaitlistDetails entry={e} timeZone={props.timeZone} w={w} held={t.clients.status.held} />
-          {error?.id === e.id ? <ErrorText>{error.text}</ErrorText> : null}
+          {error?.id === e.id ? <ErrorText>{errorText(error.cause, t)}</ErrorText> : null}
           {confirm === e.id ? (
             <>
-              <Text style={styles.muted}>{fill(w.removeAsk, { name: e.name })}</Text>
+              <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+                {fill(w.removeAsk, { name: e.name })}
+              </Text>
               <View style={styles.row}>
                 <Button
                   label={w.removeYes}
@@ -257,7 +270,7 @@ function DayWaitlist(props: Props) {
                 disabled={busy !== null}
                 a11yLabel={`${w.remove}: ${e.name}`}
                 onPress={() => {
-                  setInfo('');
+                  setNotice(null);
                   setError(null);
                   setConfirm(e.id);
                 }}
