@@ -1,12 +1,13 @@
-import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, LOCALES, type Dictionary } from '../../mobile-business/src/i18n';
 import {
   auditBase,
   expectAuditTextFits,
   installAuditSession,
+  openAuditSalon,
   scaleAuditText,
+  test,
 } from './audit-business';
-import { serveApp } from './mobile-app';
 
 const org = '/v1/organizations/org';
 const customer = { id: 'customer', name: 'Anna Kowalska', phone: null, email: null };
@@ -86,17 +87,9 @@ async function retryWrite(
   await pending!.abort('internetdisconnected');
   await expectReadError(page, t);
   await expect(control).toBeEnabled();
-  await control.click();
+  await Promise.all([page.waitForResponse(path), control.click()]);
   await expect.poll(() => writes).toEqual([body, body]);
 }
-
-let app: Awaited<ReturnType<typeof serveApp>>;
-test.beforeAll(async () => {
-  app = await serveApp('mobile-business');
-});
-test.afterAll(() => {
-  app.server.close();
-});
 
 for (const locale of LOCALES) {
   test.describe(locale, () => {
@@ -104,13 +97,14 @@ for (const locale of LOCALES) {
     for (const role of ['owner', 'manager', 'staff'] as const) {
       test(`${role} reads clients, notifications, reviews and salon activity at 130%`, async ({
         page,
+        auditUrl,
       }) => {
         const t = DICTIONARIES[locale];
         const more = page.getByRole('tab', { name: t.navigation.more, exact: true });
         const clients = page.getByRole('tab', { name: t.clients.open, exact: true });
         const refresh = button(page, t.day.refresh);
         await installAuditSession(page, role);
-        await page.goto(app.url);
+        await openAuditSalon(page, auditUrl);
         await more.click();
         await scaleAuditText(
           page,
@@ -279,9 +273,11 @@ for (const locale of LOCALES) {
           await expectAuditTextFits(page.getByRole('heading', { name: customer.name }));
           await expectAuditTextFits(page.getByText(t.clients.noVisits, { exact: true }));
           if (role === 'staff') {
-            await expectAuditTextFits(page.getByText(t.clients.contactsHidden, { exact: true }));
-            await expectAuditTextFits(page.getByText(t.clients.ownOnly, { exact: true }));
-            await expect(button(page, t.clientCard.edit)).toHaveCount(0);
+            await Promise.all([
+              expectAuditTextFits(page.getByText(t.clients.contactsHidden, { exact: true })),
+              expectAuditTextFits(page.getByText(t.clients.ownOnly, { exact: true })),
+              expect(button(page, t.clientCard.edit)).toHaveCount(0),
+            ]);
           } else {
             await button(page, t.clientCard.edit).click();
             await expect(

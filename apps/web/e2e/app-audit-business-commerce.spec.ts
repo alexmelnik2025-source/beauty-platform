@@ -1,18 +1,13 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
 import {
   auditBase,
   expectAuditTextFits,
   installAuditSession,
+  openAuditSalon,
   scaleAuditText,
+  test,
 } from './audit-business';
-import { serveApp } from './mobile-app';
-
-let app: Awaited<ReturnType<typeof serveApp>>;
-test.beforeAll(async () => {
-  app = await serveApp('mobile-business');
-});
-test.afterAll(() => app.server.close());
 
 const atSalon = '**' + auditBase;
 const loyalty = '**/v1/organizations/org/loyalty';
@@ -89,6 +84,7 @@ function emptyReport(url: URL, own: boolean) {
 
 // Disconnect only after the second tap so a premature re-enable cannot hide a duplicate request.
 async function doubleTapOffline(page: Page, control: Locator, path: string) {
+  let failed: Promise<unknown> | undefined;
   let release!: () => void;
   const held = new Promise<void>((done) => {
     release = done;
@@ -96,16 +92,18 @@ async function doubleTapOffline(page: Page, control: Locator, path: string) {
   let calls = 0;
   await page.route(path, async (route) => {
     calls++;
+    failed = route.request().response();
     await held;
     await route.abort('internetdisconnected');
   });
   try {
     await control.dblclick();
     await expect(control).toBeDisabled();
-    await expect.poll(() => calls).toBe(1);
+    await expect.poll(() => calls, { intervals: [10, 25, 100] }).toBe(1);
   } finally {
     release();
   }
+  await failed;
   await expect(control).toBeEnabled();
   expect(calls).toBe(1);
 }
@@ -116,6 +114,7 @@ for (const locale of LOCALES) {
     for (const role of ['owner', 'manager', 'staff'] as const) {
       test(`${role} — vouchers, reports, loyalty and cancellation guard at 130%`, async ({
         page,
+        auditUrl,
       }) => {
         await installAuditSession(page, role, { viewOwnEarnings: true });
         const t = DICTIONARIES[locale];
@@ -141,7 +140,7 @@ for (const locale of LOCALES) {
         await page.route(atSalon + '/reports?*', (route) =>
           route.fulfill({ json: emptyReport(new URL(route.request().url()), role === 'staff') }),
         );
-        await page.goto(app.url);
+        await openAuditSalon(page, auditUrl);
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
 
@@ -158,8 +157,10 @@ for (const locale of LOCALES) {
         await expect(page.getByRole('alert')).toContainText(t.error.network);
         await expect(code).toHaveValue('TESTCODE');
         if (role === 'staff') {
-          await expect(button(t.vouchers.sell)).toHaveCount(0);
-          await expect(heading(t.vouchers.listTitle)).toHaveCount(0);
+          await Promise.all([
+            expect(button(t.vouchers.sell)).toHaveCount(0),
+            expect(heading(t.vouchers.listTitle)).toHaveCount(0),
+          ]);
         } else {
           await expectAuditTextFits(text(t.vouchers.empty));
           const amount = page.getByLabel(t.vouchers.amount, { exact: true });
@@ -171,8 +172,10 @@ for (const locale of LOCALES) {
         await button(t.vouchers.back).click();
 
         await button(t.reports.open).click();
-        await expectAuditTextFits(heading(t.reports.title));
-        await expectAuditTextFits(text(t.reports.empty));
+        await Promise.all([
+          expectAuditTextFits(heading(t.reports.title)),
+          expectAuditTextFits(text(t.reports.empty)),
+        ]);
         if (role === 'staff') {
           await expect(text(t.reports.ownHint)).toBeVisible();
           await expect(button(t.reports.commissionsSet)).toHaveCount(0);

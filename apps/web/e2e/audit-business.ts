@@ -1,5 +1,20 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import type { Location, PermissionCatalog, StaffList } from '../../mobile-business/src/api';
+import { serveApp } from './mobile-app';
+
+export const test = base.extend<object, { auditUrl: string }>({
+  auditUrl: [
+    async ({ browser: _browser }, use) => {
+      const app = await serveApp('mobile-business');
+      try {
+        await use(app.url);
+      } finally {
+        app.server.close();
+      }
+    },
+    { scope: 'worker' },
+  ],
+});
 
 const organization = '/v1/organizations/org';
 export const auditBase = `${organization}/locations/loc`;
@@ -64,17 +79,11 @@ const defaults: PermissionCatalog['me']['permissions'] = {
   frontDesk: false,
 };
 
-/** A signed-in salon with no bookings. Install scenario-specific routes afterwards to override reads or hold writes. */
-export async function installAuditSession(
-  page: Page,
-  role: PermissionCatalog['me']['role'],
-  overrides: Partial<PermissionCatalog['me']['permissions']> = {},
-) {
-  const tokens = { accessToken: 'audit-access', refreshToken: 'audit-refresh' };
-  await page.addInitScript(
-    (token) => localStorage.setItem('beauty.business.refreshToken', token),
-    tokens.refreshToken,
-  );
+const tokens = { accessToken: 'audit-access', refreshToken: 'audit-refresh' };
+const catalog = Object.entries(defaults).map(([key, value]) => ({ key, default: value }));
+type AuditRole = PermissionCatalog['me']['role'];
+
+function salonReads(role: AuditRole) {
   const staff: StaffList = [
     {
       id: 'staff',
@@ -94,12 +103,7 @@ export async function installAuditSession(
       updatedAt: createdAt,
     },
   ];
-  const catalog = Object.entries(defaults).map(([key, value]) => ({ key, default: value }));
-  const permissions = {
-    ...Object.fromEntries(catalog.map((item) => [item.key, role !== 'staff' || item.default])),
-    ...overrides,
-  };
-  const reads: Record<string, unknown> = {
+  return {
     '/v1/me': {
       user: {
         id: 'user',
@@ -112,12 +116,37 @@ export async function installAuditSession(
       isPlatformAdmin: false,
     },
     '/v1/me/notifications/unread-count': { unread: 0 },
-    [`${organization}/permissions`]: { permissions: catalog, me: { role, permissions } },
     [`${organization}/locations`]: [salon],
     [auditBase]: salon,
     [`${auditBase}/staff`]: staff,
     [`${auditBase}/services`]: [],
     [`${auditBase}/time-blocks`]: [],
+  };
+}
+
+const readsByRole = {
+  owner: salonReads('owner'),
+  manager: salonReads('manager'),
+  staff: salonReads('staff'),
+};
+
+/** A signed-in salon with no bookings. Install scenario-specific routes afterwards to override reads or hold writes. */
+export async function installAuditSession(
+  page: Page,
+  role: PermissionCatalog['me']['role'],
+  overrides: Partial<PermissionCatalog['me']['permissions']> = {},
+) {
+  await page.addInitScript(
+    (token) => localStorage.setItem('beauty.business.refreshToken', token),
+    tokens.refreshToken,
+  );
+  const permissions = {
+    ...Object.fromEntries(catalog.map((item) => [item.key, role !== 'staff' || item.default])),
+    ...overrides,
+  };
+  const reads: Record<string, unknown> = {
+    ...readsByRole[role],
+    [`${organization}/permissions`]: { permissions: catalog, me: { role, permissions } },
   };
   await page.route('**/v1/**', async (route) => {
     const url = new URL(route.request().url());
@@ -152,14 +181,23 @@ export async function installAuditSession(
   });
 }
 
+// Wait for the last session lookup before looking for controls on a signed-in screen.
+export async function openAuditSalon(page: Page, url: string) {
+  await Promise.all([page.waitForResponse('**' + organization + '/locations'), page.goto(url)]);
+}
+
 /** Chromium mobile text scaling applies to newly mounted Expo screens as well as the current screen. */
 export async function scaleAuditText(page: Page, sample: Locator) {
   await expect(sample).toBeVisible();
-  const fontSize = () =>
-    sample.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
-  const before = await fontSize();
-  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-  expect(await fontSize()).toBeCloseTo(before * 1.3, 1);
+  const { before, after } = await sample.evaluate((element) => {
+    const fontSize = () => parseFloat(getComputedStyle(element).fontSize);
+    const before = fontSize();
+    const style = document.createElement('style');
+    style.textContent = '* { -webkit-text-size-adjust: 130% !important }';
+    document.head.append(style);
+    return { before, after: fontSize() };
+  });
+  expect(after).toBeCloseTo(before * 1.3, 1);
   expect(await page.evaluate(() => innerWidth)).toBe(320);
 }
 
