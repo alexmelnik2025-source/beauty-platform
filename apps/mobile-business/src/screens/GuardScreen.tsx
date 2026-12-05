@@ -19,6 +19,7 @@ import {
   hasRule,
   ruleLines,
   type GuardForm,
+  guardFieldProblems,
   type GuardProblem,
   type MarkedClient,
 } from '../guard';
@@ -26,12 +27,6 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
-const ruleFields = new Map<string, GuardProblem>([
-  ['maxChanges', 'changes'],
-  ['windowHours', 'windowDays'],
-  ['lateCancelMinutes', 'lateMinutes'],
-  ['maxNoShows', 'noShows'],
-]);
 const settingsCache = new SalonReadCache<CancellationGuard>();
 const clientsCache = new SalonReadCache<GuardedClients>();
 
@@ -67,9 +62,12 @@ export function GuardScreen(props: {
 
   const [attemptedSave, setAttemptedSave] = useState(false);
   const checked = settings && form ? guardRulesToSave(settings, form) : null;
-  const [serverProblem, setServerProblem] = useState<GuardProblem | null>(null);
+  const [serverProblems, setServerProblems] = useState<GuardProblem[]>([]);
+  const [rulesError, setRulesError] = useState('');
   const dirty = form && JSON.stringify(savedForm) !== JSON.stringify(form);
-  const problem = attemptedSave && checked && !checked.ok ? checked.problem : serverProblem;
+  const hasProblem = (field: GuardProblem) =>
+    (attemptedSave && checked && !checked.ok && checked.problem === field) ||
+    serverProblems.includes(field);
 
   const lifetime = useScreenLifetime(salon);
   const latestRead = useRef(0);
@@ -140,7 +138,8 @@ export function GuardScreen(props: {
     setPending('saving');
     setError('');
     setInfo('');
-    setServerProblem(null);
+    setServerProblems([]);
+    setRulesError('');
     const signal = lifetime.current!.signal;
     try {
       await action(signal);
@@ -165,11 +164,9 @@ export function GuardScreen(props: {
         setError(g.conflict);
         await refresh();
       } else {
-        const field =
-          rules &&
-          e instanceof ApiError &&
-          e.details.map(({ path }) => ruleFields.get(path)).find(Boolean);
-        if (field) setServerProblem(field);
+        const fields = rules && e instanceof ApiError ? guardFieldProblems(e.details) : [];
+        if (fields.length) setServerProblems(fields);
+        else if (rules) setRulesError(errorText(e, t));
         else setError(errorText(e, t));
       }
     } finally {
@@ -202,7 +199,8 @@ export function GuardScreen(props: {
   }
 
   function changeRule<K extends keyof GuardForm>(key: K, value: GuardForm[K]) {
-    if (serverProblem === key) setServerProblem(null);
+    setServerProblems((fields) => fields.filter((field) => field !== key));
+    setRulesError('');
     if (!savedForm) return;
     setEdits((current) => {
       const next = { ...current };
@@ -323,7 +321,8 @@ export function GuardScreen(props: {
                     disabled={busy}
                     label={g.rulesChange}
                     onPress={() => {
-                      setServerProblem(null);
+                      setServerProblems([]);
+                      setRulesError('');
                       setAttemptedSave(false);
                       setEdits({});
                       setInfo('');
@@ -349,7 +348,7 @@ export function GuardScreen(props: {
                         paired
                         label={g.changes}
                         value={form.changes}
-                        error={problem === 'changes' ? g.problem.changes : undefined}
+                        error={hasProblem('changes') ? g.problem.changes : undefined}
                         onChange={(value) => changeRule('changes', value)}
                       />
                       <Field
@@ -357,7 +356,7 @@ export function GuardScreen(props: {
                         paired
                         label={g.windowDays}
                         value={form.windowDays}
-                        error={problem === 'windowDays' ? g.problem.windowDays : undefined}
+                        error={hasProblem('windowDays') ? g.problem.windowDays : undefined}
                         onChange={(value) => changeRule('windowDays', value)}
                       />
                     </View>
@@ -373,7 +372,7 @@ export function GuardScreen(props: {
                       disabled={busy}
                       label={g.lateMinutes}
                       value={form.lateMinutes}
-                      error={problem === 'lateMinutes' ? g.problem.lateMinutes : undefined}
+                      error={hasProblem('lateMinutes') ? g.problem.lateMinutes : undefined}
                       onChange={(value) => changeRule('lateMinutes', value)}
                     />
                   ) : null}
@@ -388,11 +387,11 @@ export function GuardScreen(props: {
                       disabled={busy}
                       label={g.noShows}
                       value={form.noShows}
-                      error={problem === 'noShows' ? g.problem.noShows : undefined}
+                      error={hasProblem('noShows') ? g.problem.noShows : undefined}
                       onChange={(value) => changeRule('noShows', value)}
                     />
                   ) : null}
-                  {problem === 'needRule' ? <ErrorText>! {g.problem.needRule}</ErrorText> : null}
+                  {hasProblem('needRule') ? <ErrorText>! {g.problem.needRule}</ErrorText> : null}
                   <Text style={styles.label}>{g.actionLabel}</Text>
                   <View role="radiogroup" accessibilityLabel={g.actionLabel} style={{ gap: 8 }}>
                     {GUARD_ACTIONS.map((action) => (
@@ -412,6 +411,7 @@ export function GuardScreen(props: {
                       </Pressable>
                     ))}
                   </View>
+                  {rulesError ? <ErrorText>{rulesError}</ErrorText> : null}
                   {dirty ? (
                     <Text role="status" style={styles.label}>
                       {t.navigation.unsaved}
