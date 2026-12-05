@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { dayTitle } from '../../mobile-business/src/day';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
 import {
@@ -7,8 +7,10 @@ import {
   installAuditSession,
   openAuditSalon,
   scaleAuditText,
-  test,
+  useAuditPreview,
 } from './audit-business';
+
+const auditUrl = useAuditPreview();
 
 const date = '2026-11-26';
 const tomorrow = '2026-11-27';
@@ -117,15 +119,12 @@ for (const lang of LOCALES) {
   test.describe(lang, () => {
     test.use({ locale: lang });
     for (const role of roles) {
-      test(`${role}: empty day, week, new visit, block and visit recovery`, async ({
-        page,
-        auditUrl,
-      }) => {
+      test(`${role}: empty day, week, new visit, block and visit recovery`, async ({ page }) => {
         const t = DICTIONARIES[lang];
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         const text = (name: string) => page.getByText(name, { exact: true });
         await calendar(page, role);
-        await openAuditSalon(page, auditUrl);
+        await openAuditSalon(page, auditUrl());
         const empty = text(t.day.empty);
         await scaleAuditText(page, empty);
         await Promise.all([
@@ -232,7 +231,6 @@ for (const lang of LOCALES) {
     for (const role of roles) {
       test(`${role}: booking form keeps a filled appointment after a disconnected save`, async ({
         page,
-        auditUrl,
       }) => {
         await installAuditSession(page, role);
         await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
@@ -280,7 +278,7 @@ for (const lang of LOCALES) {
             json: { slots: from === tomorrow ? [slot] : [], durationMinutes: 30 },
           });
         });
-        await openAuditSalon(page, auditUrl);
+        await openAuditSalon(page, auditUrl());
         await button(n.open).click();
         const title = page.getByRole('heading', { name: n.title });
         await scaleAuditText(page, title);

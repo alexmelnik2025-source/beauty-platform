@@ -1,20 +1,15 @@
-import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Location, PermissionCatalog, StaffList } from '../../mobile-business/src/api';
 import { serveApp } from './mobile-app';
 
-export const test = base.extend<object, { auditUrl: string }>({
-  auditUrl: [
-    async ({ browser: _browser }, use) => {
-      const app = await serveApp('mobile-business');
-      try {
-        await use(app.url);
-      } finally {
-        app.server.close();
-      }
-    },
-    { scope: 'worker' },
-  ],
-});
+export function useAuditPreview() {
+  let app: Awaited<ReturnType<typeof serveApp>>;
+  test.beforeAll(async () => {
+    app = await serveApp('mobile-business');
+  });
+  test.afterAll(() => app?.server.close());
+  return () => app.url;
+}
 
 const organization = '/v1/organizations/org';
 export const auditBase = `${organization}/locations/loc`;

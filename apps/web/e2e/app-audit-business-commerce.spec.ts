@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -6,8 +6,10 @@ import {
   installAuditSession,
   openAuditSalon,
   scaleAuditText,
-  test,
+  useAuditPreview,
 } from './audit-business';
+
+const auditUrl = useAuditPreview();
 
 const atSalon = '**' + auditBase;
 const loyalty = '**/v1/organizations/org/loyalty';
@@ -114,7 +116,6 @@ for (const locale of LOCALES) {
     for (const role of ['owner', 'manager', 'staff'] as const) {
       test(`${role} — vouchers, reports, loyalty and cancellation guard at 130%`, async ({
         page,
-        auditUrl,
       }) => {
         await installAuditSession(page, role, { viewOwnEarnings: true });
         const t = DICTIONARIES[locale];
@@ -140,7 +141,7 @@ for (const locale of LOCALES) {
         await page.route(atSalon + '/reports?*', (route) =>
           route.fulfill({ json: emptyReport(new URL(route.request().url()), role === 'staff') }),
         );
-        await openAuditSalon(page, auditUrl);
+        await openAuditSalon(page, auditUrl());
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
 

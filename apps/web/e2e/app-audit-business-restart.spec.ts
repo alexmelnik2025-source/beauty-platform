@@ -1,6 +1,13 @@
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
-import { expectAuditTextFits, installAuditSession, scaleAuditText, test } from './audit-business';
+import {
+  expectAuditTextFits,
+  installAuditSession,
+  scaleAuditText,
+  useAuditPreview,
+} from './audit-business';
+
+const auditUrl = useAuditPreview();
 
 for (const [lang, locale] of [
   ['pl', 'pl-PL'],
@@ -11,10 +18,7 @@ for (const [lang, locale] of [
   test.describe(locale, () => {
     test.use({ locale, isMobile: true, viewport: { width: 320, height: 740 } });
     for (const role of ['owner', 'manager', 'staff'] as const) {
-      test(`${role} can recover the saved session after an offline start`, async ({
-        page,
-        auditUrl,
-      }) => {
+      test(`${role} can recover the saved session after an offline start`, async ({ page }) => {
         const t = DICTIONARIES[lang];
         await installAuditSession(page, role);
         let attempts = 0;
@@ -27,7 +31,7 @@ for (const [lang, locale] of [
             'requestfailed',
             (request) => new URL(request.url()).pathname === '/v1/auth/refresh',
           ),
-          page.goto(auditUrl),
+          page.goto(auditUrl()),
         ]);
         const message = page.getByRole('alert');
         await expect(message).toHaveText(t.error.network);

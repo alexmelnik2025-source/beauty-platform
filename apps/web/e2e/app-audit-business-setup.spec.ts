@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -6,8 +6,10 @@ import {
   installAuditSession,
   openAuditSalon,
   scaleAuditText,
-  test,
+  useAuditPreview,
 } from './audit-business';
+
+const auditUrl = useAuditPreview();
 
 // Keep the request pending until both clicks have reached the browser. Abort at the
 // transport layer so the app sees a failed fetch, not a server validation message.
@@ -47,7 +49,6 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
 
     test('new salon preserves the company when creating the first location fails', async ({
       page,
-      auditUrl,
     }) => {
       await installAuditSession(page, 'owner');
       await page.route('**/v1/me', (route) =>
@@ -59,7 +60,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         return route.fulfill({ json: { id: 'new' } });
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      await page.goto(auditUrl);
+      await page.goto(auditUrl());
       await scaleAuditText(page, page.getByRole('heading', { name: t.salons.title }));
       await button(t.salons.create).click();
       await expectAuditTextFits(page.getByRole('heading', { name: t.newSalon.title }));
@@ -95,7 +96,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     for (const role of ['owner', 'manager', 'staff'] as const) {
       test(
         role + ' sees the permitted shop and settings screens, empty content and failed saves',
-        async ({ page, auditUrl }) => {
+        async ({ page }) => {
           await installAuditSession(page, role);
           const button = (name: string) => page.getByRole('button', { name, exact: true });
           const heading = (name: string) => page.getByRole('heading', { name, exact: true });
@@ -125,7 +126,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               ? route.fulfill({ json: empty[path] })
               : route.fallback();
           });
-          await openAuditSalon(page, auditUrl);
+          await openAuditSalon(page, auditUrl());
           await tab(t.navigation.more).click();
           await scaleAuditText(page, heading(t.navigation.more));
           if (role === 'staff') {

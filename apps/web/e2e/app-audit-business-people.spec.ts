@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, LOCALES, type Dictionary } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -6,8 +6,10 @@ import {
   installAuditSession,
   openAuditSalon,
   scaleAuditText,
-  test,
+  useAuditPreview,
 } from './audit-business';
+
+const auditUrl = useAuditPreview();
 
 const org = '/v1/organizations/org';
 const customer = { id: 'customer', name: 'Anna Kowalska', phone: null, email: null };
@@ -97,14 +99,13 @@ for (const locale of LOCALES) {
     for (const role of ['owner', 'manager', 'staff'] as const) {
       test(`${role} reads clients, notifications, reviews and salon activity at 130%`, async ({
         page,
-        auditUrl,
       }) => {
         const t = DICTIONARIES[locale];
         const more = page.getByRole('tab', { name: t.navigation.more, exact: true });
         const clients = page.getByRole('tab', { name: t.clients.open, exact: true });
         const refresh = button(page, t.day.refresh);
         await installAuditSession(page, role);
-        await openAuditSalon(page, auditUrl);
+        await openAuditSalon(page, auditUrl());
         await more.click();
         await scaleAuditText(
           page,
