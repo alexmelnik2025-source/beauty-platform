@@ -946,6 +946,8 @@
    - **NC — СТАБИЛЬНЫЕ e2e ПОСЛЕ ПАРАЛЛЕЛЬНОГО ЗАПУСКА.** Ветка `codex/nc-flaky-e2e`. Ровно по пометке в начале файла: `apps/web/e2e/app-ji-newvisit-speed.spec.ts` (`scrollToLast`: проверка и прокрутка внутри одного `toPass`, «Element is not attached to the DOM») и `apps/web/e2e/app-mg-visits-bonuses.spec.ts` («voucher validation and recheck at 320»); если причина в параллельном запуске — убрать файл из `mockedApps` в `apps/web/playwright.config.ts`. Проверки не ослаблять, не пропускать. Файлы PR #386 не трогать. Проверка: `pnpm e2e` три раза подряд зелёный локально и в CI; в описании PR — причина каждого падения.
    - **ND — ОБНОВИТЬ PR #386 (MO, ускорение e2e прав доступа, входа, меню, клиентов и магазина).** Ветка `codex/mo-e2e-speed-business-access` в конфликте с `main` (после NA #402 и параллельного запуска #382). Влить свежий `origin/main` в ветку (без force), разрешить конфликты в `app-business-signin-sale-a11y`, `app-fv-menu-access`, `app-gn-clients`, `app-hi-shop-unify`, `app-jt-business-permissions` (`apps/web/e2e/`), сохранив и ускорение, и исправления NA; проверки не ослаблять. Если в ветку #386 писать нельзя — новый PR `codex/nd-mo-e2e-speed-update` от свежего `main` с теми же изменениями, в описании — ссылка на #386. Файлы NC не трогать. Проверка: `pnpm e2e` по этим 5 файлам и полный CI зелёный.
 
+**Запуск 05.12 ~21:10 (Codex: загрузка): пакет 91 запущен — NC (нестабильные `e2e`) и ND (обновление PR #386), GPT-6.2 Astra «Среднее» (в окне была GPT-6.2 Sol «Лёгкое» — переключено). Вливаний нет: #386 в конфликте.**
+
 ## В работе у Codex
 
 - **KF · В работе у Codex** — исправление красного `e2e` PR #295 (JE), ветка `codex/je-business-roles-check`, пункт 74.
