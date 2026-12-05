@@ -53,8 +53,10 @@ export function ShippingCheckout({
   const pendingFocus = useRef<Field | undefined>(undefined);
   const [failure, setFailure] = useState<FormFailure | null>(null);
   const [loading, setLoading] = useState(signedIn);
+  const [loadError, setLoadError] = useState<{ error: unknown } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [sent, setSent] = useState(false);
+  const [rejectedCode, setRejectedCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const retry = useRef<{ payload: string; key: string } | null>(null);
@@ -82,7 +84,7 @@ export function ShippingCheckout({
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    setFailure(null);
+    setLoadError(null);
     withNetworkTimeout(Promise.all([api.clientContact(), api.shippingOrders()]))
       .then(([person, { orders }]) => {
         if (!live) return;
@@ -99,12 +101,12 @@ export function ShippingCheckout({
         setLoading(false);
       })
       .catch((e) => {
-        if (live) setFailure({ message: errorText(e, t) });
+        if (live) setLoadError({ error: e });
       });
     return () => {
       live = false;
     };
-  }, [api, signedIn, attempt, t]);
+  }, [api, signedIn, attempt]);
 
   useEffect(() => {
     const field = pendingFocus.current;
@@ -125,6 +127,7 @@ export function ShippingCheckout({
     const phone = normalizePhone(form.phone);
     const sendCode = !signedIn && (!sent || resend);
     const invalid = invalidShippingFields(form, !signedIn && !sendCode);
+    if (!signedIn && !sendCode && form.code === rejectedCode) return;
     showErrors(invalid);
     setFailure(null);
     if (invalid.length || !email) return;
@@ -133,6 +136,7 @@ export function ShippingCheckout({
     try {
       if (sendCode) {
         await withNetworkTimeout(api.shippingCode(offer.salon.slug, email, locale));
+        setRejectedCode(null);
         setSent(true);
         setForm((old) => ({ ...old, code: '' }));
       } else {
@@ -159,10 +163,9 @@ export function ShippingCheckout({
       const editable = fields.filter(
         (field) => !(signedIn && field === 'email') && (field !== 'code' || sent),
       );
-      const invalid =
-        isCodeError(e) && !sendCode && !signedIn
-          ? ['code' as const]
-          : shippingResponseFields(e, editable);
+      const codeRejected = !signedIn && !sendCode && isCodeError(e);
+      const invalid = codeRejected ? ['code' as const] : shippingResponseFields(e, editable);
+      if (codeRejected) setRejectedCode(form.code);
       if (invalid.length) showErrors(invalid);
       else {
         const message =
@@ -194,11 +197,14 @@ export function ShippingCheckout({
       <Heading>{productName}</Heading>
       <Text>{offer.salon.name}</Text>
       <Text>{fill(t.shipping.courier, { price: price(fee) })}</Text>
+      {offer.freeShippingFromGrosze != null && (
+        <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
+      )}
       {offer.shippingNote && <Text>{offer.shippingNote}</Text>}
       {loading ? (
-        failure ? (
+        loadError ? (
           <>
-            <ErrorText>{failure.message}</ErrorText>
+            <ErrorText>{errorText(loadError.error, t)}</ErrorText>
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : (
@@ -220,7 +226,9 @@ export function ShippingCheckout({
                   }}
                   accessibilityLabel={labels[field]}
                   value={form[field]}
-                  error={errors[field]}
+                  error={
+                    field === 'code' && form.code === rejectedCode ? hints.code : errors[field]
+                  }
                   editable={!busy && !(signedIn && field === 'email')}
                   autoCapitalize={field === 'email' ? 'none' : 'sentences'}
                   keyboardType={
@@ -266,6 +274,7 @@ export function ShippingCheckout({
           <Button
             label={signedIn || sent ? t.shipping.submit : t.signIn.sendCode}
             busy={busy}
+            disabled={!signedIn && sent && form.code === rejectedCode}
             onPress={() => void submit()}
           />
           {sent && (
