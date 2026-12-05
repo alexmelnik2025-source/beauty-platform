@@ -1,4 +1,4 @@
-import { addDays } from './api';
+import { addDays, type ClientWaitlistEntry } from './api';
 import { dialForTimeZone, normalizePhone } from './phone';
 
 /**
@@ -29,4 +29,29 @@ export function waitlistChoice(
   const normalized = autoBook ? waitlistPhone(phone, timezone) : null;
   if (autoBook && !normalized) return { kind: 'phone' } as const;
   return { kind: 'join', name: name.trim(), phone: normalized } as const;
+}
+
+export type JoinedState = 'waiting' | 'automatic' | 'notified';
+
+/** A freed time can be offered while a repeat join is reading its saved preference. */
+export function savedWaitlistState(
+  items: ClientWaitlistEntry[],
+  slug: string,
+  serviceId: string,
+  staffId: string | undefined,
+  date: string,
+): JoinedState {
+  const matching = items.filter(
+    (entry) =>
+      entry.salon.slug === slug &&
+      entry.serviceId === serviceId &&
+      entry.staffId === (staffId ?? null) &&
+      entry.date === date,
+  );
+  const waiting = matching.find((entry) => entry.status === 'waiting');
+  if (waiting) return waiting.autoBook ? 'automatic' : 'waiting';
+  if (matching.some((entry) => entry.status === 'notified' || entry.status === 'offered'))
+    return 'notified';
+  // The list is capped. The join response still confirmed the date.
+  return 'waiting';
 }
