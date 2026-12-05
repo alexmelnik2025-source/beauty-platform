@@ -14,3 +14,11 @@ export function shippingDone(order: Pick<ShippingOrder, 'status'>) {
 export function shippingErrorPath(error: unknown) {
   return error instanceof ApiError && error.status === 400 ? error.details[0]?.path : undefined;
 }
+
+export function shippingAmountErrors(price: string, threshold: string, message: string) {
+  return {
+    shippingPriceGrosze: shippingAmount(price) === null ? message : undefined,
+    freeShippingFromGrosze:
+      threshold.trim() && shippingAmount(threshold) === null ? message : undefined,
+  };
+}
