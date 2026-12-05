@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Text, View } from 'react-native';
 import { type BusinessApi, type PortfolioPhotos, type ServiceList, Upload } from '../api';
 import { errorText } from '../errors';
@@ -11,6 +11,20 @@ import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
 type Props = { api: BusinessApi; salon: SalonChoice; t: Dictionary };
+
+/** Use the decoded file type when available (a native picker can convert the original). */
+export function checkedPhotoType(blob: Blob, selected?: string | null) {
+  const actual = blob.type.trim().toLowerCase();
+  const type =
+    actual && actual !== 'application/octet-stream' ? actual : selected?.trim().toLowerCase();
+  if (
+    type &&
+    type !== 'application/octet-stream' &&
+    !['image/jpeg', 'image/png', 'image/webp'].includes(type)
+  )
+    return null;
+  return photoType(type, '');
+}
 
 export function Thumbnail({
   url,
@@ -67,7 +81,10 @@ function PickPhoto({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lifetime = useScreenLifetime(salon);
+  const submitting = useRef(false);
   async function submit(asset: ImagePicker.ImagePickerAsset | null) {
+    if (submitting.current) return;
+    submitting.current = true;
     const signal = lifetime.current!.signal;
     setBusy(true);
     setError('');
@@ -91,13 +108,20 @@ function PickPhoto({
         setError(t.salon.photoTooLarge);
         return;
       }
-      await save(new Upload(blob, photoType(asset.mimeType, blob.type)));
+      const type = checkedPhotoType(blob, asset.mimeType);
+      if (!type) {
+        setPending(null);
+        setError(t.salon.photoBadType);
+        return;
+      }
+      await save(new Upload(blob, type));
       if (signal.aborted) return;
       setPending(null);
       onSaved();
     } catch (e) {
       if (!signal.aborted) setError(uploadErrorText(e, t) ?? errorText(e, t));
     } finally {
+      submitting.current = false;
       if (!signal.aborted) setBusy(false);
     }
   }

@@ -1,4 +1,4 @@
-import { Portfolio } from './ProfilePhotos';
+import { checkedPhotoType, Portfolio } from './ProfilePhotos';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import * as ImagePicker from 'expo-image-picker';
@@ -15,7 +15,7 @@ import {
   type Specialty,
   type StaffProfileForm,
 } from '../staffProfile';
-import { photoType, uploadErrorText } from '../salonPhotos';
+import { uploadErrorText } from '../salonPhotos';
 import { Button, Card, colors, ErrorText, Pressable, switchTouchTarget } from '../ui';
 import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -559,7 +559,9 @@ export async function uploadPickedStaffPhoto(
   const blob = await response.blob();
   if (signal.aborted) return 'canceled';
   if (blob.size > 3 * 1024 * 1024) return 'photoTooLarge';
-  await upload(blob, photoType(asset.mimeType, blob.type));
+  const type = checkedPhotoType(blob, asset.mimeType);
+  if (!type) return 'photoBadType';
+  await upload(blob, type);
   return signal.aborted ? 'canceled' : 'saved';
 }
 
