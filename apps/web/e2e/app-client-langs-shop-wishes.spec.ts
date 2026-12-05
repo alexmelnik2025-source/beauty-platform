@@ -63,10 +63,10 @@ async function enlargeText(page: Page) {
         }
       }
     }
-    return fonts;
+    return { fonts, width: document.documentElement.clientWidth };
   });
-  expect(changed).toBeGreaterThan(0);
-  expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(320);
+  expect(changed.fonts).toBeGreaterThan(0);
+  expect(changed.width).toBe(320);
 }
 
 // Check the painted words, including wrapped parts of an unbroken product name.
@@ -222,6 +222,7 @@ for (const { code, tag, t, name } of locales) {
     );
 
     test('shop names, prices and empty states fit at 130%', async ({ page }) => {
+      await page.clock.install();
       const listed = {
         ...product,
         fromPriceGrosze: product.priceGrosze,
@@ -255,7 +256,12 @@ for (const { code, tag, t, name } of locales) {
         page.getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name }),
       );
       await page.getByRole('button', { name: t.shop.backToShop }).click();
+      const searchResponse = page.waitForResponse(
+        (response) => new URL(response.url()).searchParams.get('q') === 'missing',
+      );
       await page.getByLabel(t.shop.search).fill('missing');
+      await page.clock.fastForward(350);
+      await searchResponse;
       await expect(status).toHaveText(t.shop.noMatch);
       await expectReadable(status);
       await page.getByRole('button', { name: t.catalog.clearLanguages }).click();

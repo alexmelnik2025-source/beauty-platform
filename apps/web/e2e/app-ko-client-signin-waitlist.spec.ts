@@ -52,12 +52,18 @@ function reply(page: Page, path: string, json: unknown) {
   return page.route(path, (route) => route.fulfill({ json }));
 }
 
-async function scale(page: Page, sample: Locator) {
+async function scale(sample: Locator) {
   await expect(sample).toBeVisible();
-  const size = () => sample.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  const original = await size();
-  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-  expect(await size()).toBeCloseTo(original * 1.3, 1);
+  const { original, enlarged } = await sample.evaluate((element) => {
+    document.getElementById('ko-text-scale')?.remove();
+    const original = parseFloat(getComputedStyle(element).fontSize);
+    const style = document.createElement('style');
+    style.id = 'ko-text-scale';
+    style.textContent = '* { -webkit-text-size-adjust: 130% !important }';
+    document.head.append(style);
+    return { original, enlarged: parseFloat(getComputedStyle(element).fontSize) };
+  });
+  expect(enlarged).toBeCloseTo(original * 1.3, 1);
 }
 
 async function expectTranslated(screen: Locator) {
@@ -66,8 +72,11 @@ async function expectTranslated(screen: Locator) {
 }
 
 async function target(control: Locator) {
-  await control.scrollIntoViewIfNeeded();
-  const box = (await control.boundingBox())!;
+  const box = await control.evaluate((element) => {
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    const { x, width, height } = element.getBoundingClientRect();
+    return { x, width, height };
+  });
   expect(box.width).toBeGreaterThanOrEqual(44);
   expect(box.height).toBeGreaterThanOrEqual(44);
   expect(box.x).toBeGreaterThanOrEqual(-1);
@@ -114,7 +123,7 @@ for (const [locale, width] of [
       await page.goto(app.url);
       const email = page.getByRole('textbox', { name: t.signIn.email, exact: true });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      await scale(page, email);
+      await scale(email);
       await target(email);
       await target(button(t.signIn.sendCode));
       for (const invalid of ['', 'bad@', '+48 600 111 222']) {
@@ -200,7 +209,7 @@ for (const [locale, width] of [
       await page.goto(app.url + '/' + locale + '/b/studio?service=' + service.id);
       await page.getByRole('button', { name: t.waitlist.open }).click();
       const panel = page.getByRole('region', { name: t.waitlist.title });
-      await scale(page, panel.getByRole('heading'));
+      await scale(panel.getByRole('heading'));
       const name = panel.getByRole('textbox', { name: t.book.name });
       const auto = panel.getByRole('switch', { name: t.waitlist.autoBook });
       const day = panel.getByRole('button', {
@@ -228,11 +237,11 @@ for (const [locale, width] of [
       );
       await expectTranslated(panel);
       expect(phones).toEqual(['+48600111222', '+48600111333']);
-      await page.goto(app.url);
+      await page.getByRole('button', { name: t.book.back, exact: true }).click();
       const leave = page.getByRole('button', {
         name: t.waitlist.leave + ': ' + service.name + ', ' + formatDay(today, locale),
       });
-      await scale(page, leave.getByText(t.waitlist.leave, { exact: true }));
+      await scale(leave.getByText(t.waitlist.leave, { exact: true }));
       await target(leave);
       const cancellations: Route[] = [];
       await page.route(waitlist + '/ko-entry/cancel', (route) => {
