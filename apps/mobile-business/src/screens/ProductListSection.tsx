@@ -37,6 +37,10 @@ import { isBarcodeTaken, matchesProductSearch, parseBarcode } from '../barcode';
 import { needsReorder, orderText, parseDelivery, parseStock, toOrderNames } from '../stock';
 import { parseTip as parseAmount, tipInput as amountInput } from '../tip';
 
+export function parseProductPrice(text: string): number | null {
+  return text.trim() === '' ? null : parseAmount(text);
+}
+
 /** Task 448: "" → null (not written), "20,50" → 2050; anything else → undefined (wrong). */
 function parseCost(text: string): number | null | undefined {
   if (text.trim() === '') return null;
@@ -140,6 +144,7 @@ export function ProductListSection(props: {
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [freshPriceTouched, setFreshPriceTouched] = useState(false);
   const [nameMissing, setNameMissing] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
   const [staffCanExportHistory, setStaffCanExportHistory] = useState(false);
@@ -243,8 +248,8 @@ export function ProductListSection(props: {
     }
   };
 
-  const draftPrice = parseAmount(draft.price);
-  const freshPrice = parseAmount(fresh.price);
+  const draftPrice = parseProductPrice(draft.price);
+  const freshPrice = parseProductPrice(fresh.price);
   const draftCost = parseCost(draft.cost);
   const freshCost = parseCost(fresh.cost);
   const draftStock = parseStock(draft.stock ?? '');
@@ -340,6 +345,7 @@ export function ProductListSection(props: {
             label={p.add}
             onPress={() => {
               setNameMissing(false);
+              setFreshPriceTouched(false);
               setAdding(true);
             }}
           />
@@ -356,14 +362,21 @@ export function ProductListSection(props: {
               style={styles.input}
             />
             <FormField
-              error={freshPrice === null ? p.priceInvalid : undefined}
+              error={
+                freshPrice === null && (freshPriceTouched || fresh.price !== '')
+                  ? p.priceInvalid
+                  : undefined
+              }
               accessibilityLabel={fill(p.priceIn, { currency: salon.currency })}
               placeholder={fill(p.priceIn, { currency: salon.currency })}
               placeholderTextColor={colors.placeholder}
               keyboardType="decimal-pad"
               value={fresh.price}
-              onChangeText={(price) => setFresh({ ...fresh, price })}
-              style={[styles.input, freshPrice === null && styles.invalid]}
+              onChangeText={(price) => {
+                setFreshPriceTouched(true);
+                setFresh({ ...fresh, price });
+              }}
+              style={styles.input}
             />
             <FormField
               error={freshStock === undefined ? p.stockInvalid : undefined}
@@ -446,7 +459,6 @@ export function ProductListSection(props: {
                 label={p.save}
                 busy={busy}
                 disabled={
-                  fresh.price.trim() === '' ||
                   freshPrice === null ||
                   freshCost === undefined ||
                   freshStock === undefined ||
