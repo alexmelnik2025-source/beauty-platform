@@ -176,12 +176,17 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'app-mocked', testMatch: mockedApps, fullyParallel: true },
+    {
+      name: 'app-mocked',
+      testMatch: mockedApps,
+      fullyParallel: true,
+      // Schedule the serial phase even when a mocked test fails.
+      teardown: 'chromium',
+    },
     {
       name: 'chromium',
       testIgnore: mockedApps,
       workers: 1,
-      dependencies: ['app-mocked'],
     },
   ],
 });
