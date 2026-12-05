@@ -143,6 +143,9 @@ export async function installAuditSession(
     ...readsByRole[role],
     [`${organization}/permissions`]: { permissions: catalog, me: { role, permissions } },
   };
+  if (role !== 'staff' || permissions.manageShop) {
+    reads[`${auditBase}/shop/orders`] = { orders: [] };
+  }
   await page.route('**/v1/**', async (route) => {
     const url = new URL(route.request().url());
     if (route.request().method() === 'POST' && url.pathname === '/v1/auth/refresh') {
