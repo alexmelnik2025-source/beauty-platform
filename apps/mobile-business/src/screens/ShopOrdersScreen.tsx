@@ -56,6 +56,7 @@ export function ShopOrdersScreen({
     };
   }, [api, salon, status, revision, t]);
 
+  const [shippingRevision, refreshShipping] = useState(0);
   const [shipping, setShipping] = useState<ShippingOrder[] | null>(null);
   const [shippingError, setShippingError] = useState('');
   useEffect(() => {
@@ -80,7 +81,7 @@ export function ShopOrdersScreen({
     return () => {
       current = false;
     };
-  }, [api, salon, t, revision]);
+  }, [api, salon, t, shippingRevision]);
   const visibleShipping =
     shipping?.filter((order) => shippingDone(order) === (status === 'done')) ?? [];
 
@@ -146,7 +147,7 @@ export function ShopOrdersScreen({
       {shippingError && (
         <>
           <ErrorText>{t.shipping.title + ' · ' + shippingError}</ErrorText>
-          <Button kind="link" label={t.retry} onPress={() => refresh((n) => n + 1)} />
+          <Button kind="link" label={t.retry} onPress={() => refreshShipping((n) => n + 1)} />
         </>
       )}
       {visibleShipping.map((order) => (
@@ -179,7 +180,14 @@ export function ShopOrdersScreen({
           <Text role="status" accessibilityLiveRegion="polite">
             {status === 'open' ? o.emptyOpen : o.emptyDone}
           </Text>
-          <Button kind="link" label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
+          <Button
+            kind="link"
+            label={t.day.refresh}
+            onPress={() => {
+              refresh((n) => n + 1);
+              refreshShipping((n) => n + 1);
+            }}
+          />
         </>
       ) : (
         data.orders.map((order) => (

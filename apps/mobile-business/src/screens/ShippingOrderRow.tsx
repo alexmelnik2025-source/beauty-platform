@@ -9,7 +9,7 @@ import {
 } from '../api';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
-import { FormField, FieldError } from '../formFields';
+import { FormField, FieldError, FieldGroup } from '../formFields';
 import type { Dictionary } from '../i18n';
 import { shippingDone, shippingErrorPath } from '../shipping';
 import { Button, Card, colors } from '../ui';
@@ -134,21 +134,22 @@ export function ShippingOrderRow({
         )}
         {form === 'ship' && (
           <>
-            <Text>{s.carrier}</Text>
-            {(Object.keys(carriers) as Carrier[]).map((key) => (
-              <Button
-                key={key}
-                disabled={busy}
-                kind="secondary"
-                selected={key === carrier}
-                label={carriers[key]}
-                onPress={() => {
-                  setCarrier(key);
-                  setError(null);
-                }}
-              />
-            ))}
-            <FieldError message={error?.field === 'carrier' ? error.text : undefined} />
+            <FieldGroup error={error?.field === 'carrier' ? error.text : undefined}>
+              <Text>{s.carrier}</Text>
+              {(Object.keys(carriers) as Carrier[]).map((key) => (
+                <Button
+                  key={key}
+                  disabled={busy}
+                  kind="secondary"
+                  selected={key === carrier}
+                  label={carriers[key]}
+                  onPress={() => {
+                    setCarrier(key);
+                    if (error?.field !== 'trackingNumber') setError(null);
+                  }}
+                />
+              ))}
+            </FieldGroup>
             <Text>{s.tracking}</Text>
             <FormField
               accessibilityLabel={s.tracking}
@@ -157,7 +158,7 @@ export function ShippingOrderRow({
               maxLength={100}
               onChangeText={(value) => {
                 setTracking(value);
-                setError(null);
+                if (error?.field !== 'carrier') setError(null);
               }}
               error={error?.field === 'trackingNumber' ? error.text : undefined}
               style={{ padding: 8, borderWidth: 1, borderColor: colors.line }}
