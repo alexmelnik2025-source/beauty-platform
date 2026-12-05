@@ -68,26 +68,29 @@ async function doubleTap(control: Locator) {
   });
 }
 
+const locales = ['pl', 'en'] as const;
+let visits: Awaited<ReturnType<typeof bookVisit>>[];
 let app: Awaited<ReturnType<typeof serveApp>>;
-test.beforeAll(async () => {
+test.use({ baseURL: process.env.API_URL ?? 'http://localhost:4000' });
+test.beforeAll(async ({ request }) => {
+  visits = await Promise.all(locales.map(() => bookVisit(request)));
   app = await serveApp('mobile-business');
 });
 test.afterAll(() => app?.server.close());
 
-for (const locale of ['pl', 'en'] as const) {
+for (const [index, locale] of locales.entries()) {
   test.describe(locale, () => {
     test.use({
       locale,
       viewport: { width: 320, height: 844 },
       isMobile: true,
-      baseURL: process.env.API_URL ?? 'http://localhost:4000',
     });
 
     test('a partial voucher payment survives a lost receipt and undo restores both balances', async ({
       page,
       request,
     }) => {
-      const { headers, refresh, collection, visit } = await bookVisit(request);
+      const { headers, refresh, collection, visit } = visits[index]!;
       const t = DICTIONARIES[locale];
       const v = t.vouchers;
       const c = t.visit.coupons;
@@ -109,7 +112,7 @@ for (const locale of ['pl', 'en'] as const) {
         (token) => localStorage.setItem('beauty.business.refreshToken', token),
         refresh,
       );
-      await page.goto(app.url);
+      await Promise.all([page.waitForResponse('**/locations'), page.goto(app.url)]);
       await openVouchers();
       await scaleAuditText(page, page.getByRole('heading', { name: v.title, exact: true }));
       await field(v.amount).fill(locale === 'pl' ? '20,01' : '20.01');
@@ -170,19 +173,23 @@ for (const locale of ['pl', 'en'] as const) {
       );
       await expect(button(v.visitOpen)).toBeVisible();
       expect(writes).toBe(1);
-      expect((await ledger()).payments).toHaveLength(1);
-      expect((await list()).vouchers[0]?.balanceGrosze).toBe(999);
+      const [paid, sold] = await Promise.all([ledger(), list()]);
+      expect(paid.payments).toHaveLength(1);
+      expect(sold.vouchers[0]?.balanceGrosze).toBe(999);
 
       await button(t.visit.back).click();
       await openVouchers();
       await button(v.show + ' ' + voucher.code).click();
-      await button(v.undoUse + ' ' + money(1002)).click();
+      const undo = button(v.undoUse + ' ' + money(1002));
+      // Show scrolls the card to the top. Bring its action into view before the pointer click.
+      await undo.evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'center' }));
+      await undo.click();
       await doubleTap(button(v.undoYes));
       const confirmation = fill(v.undone, { amount: money(1002), left: money(2001) });
       await expect(page.getByText(confirmation, { exact: true })).toBeVisible();
       await expectAuditTextFits(page.getByText(confirmation, { exact: true }));
-      expect((await list()).vouchers[0]?.balanceGrosze).toBe(2001);
-      const afterUndo = await ledger();
+      const [restored, afterUndo] = await Promise.all([list(), ledger()]);
+      expect(restored.vouchers[0]?.balanceGrosze).toBe(2001);
       expect(afterUndo.totalGrosze).toBe(0);
       expect(afterUndo.payments[0]?.undoneDate).toBeTruthy();
 

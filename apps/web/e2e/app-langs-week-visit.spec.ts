@@ -143,11 +143,15 @@ async function fits(label: Locator) {
 }
 
 async function sameRow(controls: Locator[]) {
+  const boxes = await Promise.all(
+    controls.map(async (control) => {
+      await fits(control);
+      return (await control.boundingBox())!;
+    }),
+  );
   let right = 0;
   let center: number | undefined;
-  for (const control of controls) {
-    await fits(control);
-    const box = (await control.boundingBox())!;
+  for (const box of boxes) {
     expect(box.x).toBeGreaterThanOrEqual(right);
     const middle = box.y + box.height / 2;
     if (center !== undefined) expect(Math.abs(center - middle)).toBeLessThanOrEqual(1);
@@ -156,107 +160,110 @@ async function sameRow(controls: Locator[]) {
   }
 }
 
-for (const [lang, locale] of [
+const languages = [
   ['en', 'en-GB'],
   ['uk', 'uk-UA'],
   ['ru', 'ru-RU'],
-] as const) {
+] as const;
+let salons: Awaited<ReturnType<typeof prepareVisits>>[];
+let app: Awaited<ReturnType<typeof serveApp>>;
+test.beforeAll(async ({ request }) => {
+  salons = await Promise.all(languages.map(() => prepareVisits(request)));
+  app = await serveApp('mobile-business');
+});
+test.afterAll(() => app?.server.close());
+
+for (const [index, [lang, locale]] of languages.entries()) {
   test.describe(locale, () => {
     test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale, timezoneId: zone });
-    test('week, visit statuses and inline block errors with 130% text', async ({
-      page,
-      request,
-    }) => {
-      const { monday, now, refreshToken } = await prepareVisits(request);
-      const app = await serveApp('mobile-business');
+    test('week, visit statuses and inline block errors with 130% text', async ({ page }) => {
+      const { monday, now, refreshToken } = salons[index]!;
       const { day, week, visit, blocks, navigation } = DICTIONARIES[lang];
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const text = (value: string) => page.getByText(value, { exact: true });
-      try {
-        await page.addInitScript(
-          (token) => localStorage.setItem('beauty.business.refreshToken', token),
-          refreshToken,
-        );
-        await page.clock.setFixedTime(now);
-        await page.goto(app.url);
-        // The staff picker replaces a label above Week and moves the button on a narrow screen.
-        await expect(button(`${navigation.specialist}: ${navigation.allStaff}`)).toBeVisible();
-        await button(week.open).click();
-        const heading = page.getByRole('heading', { name: week.title });
-        await enlargeText(page, heading);
-        await button(week.next).click();
-        const format = new Intl.DateTimeFormat(locale, {
-          weekday: 'long',
-          month: 'long',
-          day: 'numeric',
-          timeZone: 'UTC',
-        });
-        const dates = Array.from({ length: 7 }, (_, i) =>
-          format.format(monday.getTime() + i * 86_400_000),
-        );
-        for (const date of dates) await fits(text(date));
-        const range = page.getByLabel(`${dates[0]} – ${dates[6]}`, { exact: true });
-        const shortDate = new Intl.DateTimeFormat(locale, {
-          day: '2-digit',
-          month: '2-digit',
-          timeZone: 'UTC',
-        });
-        await expect(range).toHaveText(
-          `${shortDate.format(monday)}–${shortDate.format(monday.getTime() + 6 * 86_400_000)}`,
-        );
-        await sameRow([button(week.back), text(salonName)]);
-        await sameRow([heading, range]);
-        await sameRow([button(week.previous), button(week.thisWeek), button(week.next)]);
-        await text(dates[0]!).click();
-        await page.getByRole('button', { name: /Ewa Lis · Strzyżenie/ }).click();
-        await fits(text(visit.status.confirmed));
-        await button(visit.cancel).click();
-        await page.getByRole('textbox', { name: visit.reason }).fill('Zmiana planów');
-        await button(visit.cancel).click();
-        await button(visit.cancelYes).click();
-        await fits(text(visit.status.cancelled));
+      await page.addInitScript(
+        (token) => localStorage.setItem('beauty.business.refreshToken', token),
+        refreshToken,
+      );
+      await page.clock.setFixedTime(now);
+      await Promise.all([page.waitForResponse('**/staff'), page.goto(app.url)]);
+      // The staff picker replaces a label above Week and moves the button on a narrow screen.
+      await expect(button(`${navigation.specialist}: ${navigation.allStaff}`)).toBeVisible();
+      await button(week.open).click();
+      const heading = page.getByRole('heading', { name: week.title });
+      await enlargeText(page, heading);
+      await button(week.next).click();
+      const format = new Intl.DateTimeFormat(locale, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        timeZone: 'UTC',
+      });
+      const dates = Array.from({ length: 7 }, (_, i) =>
+        format.format(monday.getTime() + i * 86_400_000),
+      );
+      await Promise.all(dates.map((date) => fits(text(date))));
+      const range = page.getByLabel(`${dates[0]} – ${dates[6]}`, { exact: true });
+      const shortDate = new Intl.DateTimeFormat(locale, {
+        day: '2-digit',
+        month: '2-digit',
+        timeZone: 'UTC',
+      });
+      await expect(range).toHaveText(
+        `${shortDate.format(monday)}–${shortDate.format(monday.getTime() + 6 * 86_400_000)}`,
+      );
+      await Promise.all([
+        sameRow([button(week.back), text(salonName)]),
+        sameRow([heading, range]),
+        sameRow([button(week.previous), button(week.thisWeek), button(week.next)]),
+      ]);
+      await text(dates[0]!).click();
+      await page.getByRole('button', { name: /Ewa Lis · Strzyżenie/ }).click();
+      await fits(text(visit.status.confirmed));
+      await button(visit.cancel).click();
+      await page.getByRole('textbox', { name: visit.reason }).fill('Zmiana planów');
+      await button(visit.cancel).click();
+      await button(visit.cancelYes).click();
+      await fits(text(visit.status.cancelled));
+      await button(visit.back).click();
+
+      await button(`+ ${blocks.add}`).click();
+      await fits(page.getByRole('heading', { name: blocks.add }));
+      const end = page.getByRole('group', { name: blocks.to, exact: true });
+      const earlier = button(`${blocks.to}: ${blocks.earlier}`);
+      await earlier.click({ clickCount: 4 });
+      const reason = page.getByRole('textbox', { name: blocks.reason });
+      await reason.fill('   ');
+      await button(blocks.save).click();
+      await expect(end).toHaveAccessibleDescription(`! ${blocks.badRange}`);
+      await expect(reason).toHaveAccessibleDescription(`! ${blocks.reasonRequired}`);
+      await fits(page.getByRole('alert').filter({ hasText: blocks.badRange }));
+      await fits(page.getByRole('alert').filter({ hasText: blocks.reasonRequired }));
+      await reason.fill('Szkolenie');
+      await expect(reason).toHaveAttribute('aria-invalid', 'false');
+      await expect(end).toHaveAccessibleDescription(`! ${blocks.badRange}`);
+      await button(`${blocks.to}: ${blocks.later}`).click();
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      await button(blocks.repeat).click();
+      await fits(text(blocks.repeatHint));
+      await button(blocks.once).click();
+      await button(blocks.save).click();
+      await expect(text(blocks.added)).toBeVisible();
+
+      await button(day.today).click();
+      await button(day.previous).click();
+      for (const [name, status] of [
+        ['Jan', visit.status.completed],
+        ['Adam', visit.status.no_show],
+      ] as const) {
+        // The till controls load above yesterday's visits, also when returning from a card.
+        // Wait for the last section to render before clicking a row that it moves down.
+        await expect(button(day.tillClose)).toBeVisible();
+        await page.getByRole('button', { name: new RegExp(` ${name} · Strzyżenie$`) }).click();
+        await expect(button(visit.back)).toBeVisible();
+        await expect(text(name)).toBeVisible();
+        await fits(text(status));
         await button(visit.back).click();
-
-        await button(`+ ${blocks.add}`).click();
-        await fits(page.getByRole('heading', { name: blocks.add }));
-        const end = page.getByRole('group', { name: blocks.to, exact: true });
-        const earlier = button(`${blocks.to}: ${blocks.earlier}`);
-        for (let step = 0; step < 4; step++) await earlier.click();
-        const reason = page.getByRole('textbox', { name: blocks.reason });
-        await reason.fill('   ');
-        await button(blocks.save).click();
-        await expect(end).toHaveAccessibleDescription(`! ${blocks.badRange}`);
-        await expect(reason).toHaveAccessibleDescription(`! ${blocks.reasonRequired}`);
-        await fits(page.getByRole('alert').filter({ hasText: blocks.badRange }));
-        await fits(page.getByRole('alert').filter({ hasText: blocks.reasonRequired }));
-        await reason.fill('Szkolenie');
-        await expect(reason).toHaveAttribute('aria-invalid', 'false');
-        await expect(end).toHaveAccessibleDescription(`! ${blocks.badRange}`);
-        await button(`${blocks.to}: ${blocks.later}`).click();
-        await expect(page.getByRole('alert')).toHaveCount(0);
-        await button(blocks.repeat).click();
-        await fits(text(blocks.repeatHint));
-        await button(blocks.once).click();
-        await button(blocks.save).click();
-        await expect(text(blocks.added)).toBeVisible();
-
-        await button(day.today).click();
-        await button(day.previous).click();
-        for (const [name, status] of [
-          ['Jan', visit.status.completed],
-          ['Adam', visit.status.no_show],
-        ] as const) {
-          // The till controls load above yesterday's visits, also when returning from a card.
-          // Wait for the last section to render before clicking a row that it moves down.
-          await expect(button(day.tillClose)).toBeVisible();
-          await page.getByRole('button', { name: new RegExp(` ${name} · Strzyżenie$`) }).click();
-          await expect(button(visit.back)).toBeVisible();
-          await expect(text(name)).toBeVisible();
-          await fits(text(status));
-          await button(visit.back).click();
-        }
-      } finally {
-        app.server.close();
       }
     });
   });
