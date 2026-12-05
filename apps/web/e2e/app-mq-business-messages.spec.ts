@@ -5,7 +5,7 @@ import { openBusinessMenu, serveApp } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
 
-test('retries the same notification settings and refreshes an empty inbox', async ({ page }) => {
+test('retries the same notification settings and retries an offline inbox', async ({ page }) => {
   const app = await serveApp('mobile-business');
   try {
     await installAuditSession(page, 'owner');
@@ -19,6 +19,7 @@ test('retries the same notification settings and refreshes an empty inbox', asyn
     let reads = 0;
     await page.route('**/v1/me/notifications?limit=100', (route) => {
       reads++;
+      if (reads === 1) return route.abort();
       return route.fulfill({ json: [] });
     });
     await page.goto(app.url);
@@ -58,7 +59,7 @@ test('retries the same notification settings and refreshes an empty inbox', asyn
     expect(writes[1]).toEqual(writes[0]);
     await page.getByRole('button', { name: m.back, exact: true }).click();
     await openBusinessMenu(page, pl.notifications.open);
-    await expect(page.getByText(pl.notifications.empty)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText(pl.error.network);
     await page.getByRole('button', { name: pl.day.refresh }).click();
     await expect(page.getByText(pl.notifications.empty)).toBeVisible();
     await expect.poll(() => reads).toBe(2);
