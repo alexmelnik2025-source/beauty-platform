@@ -955,6 +955,8 @@
 
 ## В работе у Codex
 
+- **ND · В работе у Codex** — обновление PR #386, пункт 91. Совмещаем ускорение MO с исправлениями NA (#402).
+
 - **KF · В работе у Codex** — исправление красного `e2e` PR #295 (JE), ветка `codex/je-business-roles-check`, пункт 74.
 - **KG · В работе у Codex** — исправление письма «Termin wizyty zmieniony» в PR #316 (JY), ветка `codex/jy-notif-b-change-mail`, пункт 74.
 
