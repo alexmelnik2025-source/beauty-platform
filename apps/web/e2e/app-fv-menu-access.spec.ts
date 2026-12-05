@@ -24,6 +24,9 @@ for (const language of ['pl', 'en'] as const) {
           await page.route('**/shop/reservations?status=*', (route) =>
             route.fulfill({ json: { currency: 'PLN', orders: [], openCount: 0 } }),
           );
+          await page.route('**/locations/loc/shop/orders', (route) =>
+            route.fulfill({ json: { orders: [] } }),
+          );
           const t = DICTIONARIES[language];
           const m = t.businessMenu;
           await page.goto(app.url);
