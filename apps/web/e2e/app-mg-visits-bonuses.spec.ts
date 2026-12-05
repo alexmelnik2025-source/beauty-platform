@@ -200,9 +200,12 @@ for (const width of [320, 1280]) {
       .getByRole('group', { name: t.catalog.recent })
       .getByRole('button', { name: salon.name })
       .click();
+    // The loading screen has the same heading and replaces it when the salon arrives.
+    const openVoucher = button(page, t.voucherCheck.open);
+    await expect(openVoucher).toBeVisible();
     await enlargeText(page.getByRole('heading', { name: salon.name, exact: true }));
     await page.setViewportSize({ width, height: 844 });
-    await button(page, t.voucherCheck.open).click();
+    await openVoucher.click();
     const field = page.getByRole('textbox', { name: t.voucherCheck.code });
     await target(field);
     await field.fill('??');
