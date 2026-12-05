@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { EventEmitter, once } from 'node:events';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -39,6 +40,10 @@ test.beforeAll(async () => {
 test.afterAll(() => app?.server.close());
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true });
 
+async function openSalon(page: Page) {
+  await Promise.all([page.waitForResponse('**/locations'), page.goto(app.url)]);
+}
+
 for (const lang of ['pl', 'en'] as const) {
   test.describe(lang, () => {
     test.use({ locale: lang });
@@ -67,7 +72,7 @@ for (const lang of ['pl', 'en'] as const) {
         state.rule = rule;
         return route.fulfill({ json: state });
       });
-      await page.goto(app.url);
+      await openSalon(page);
       await page.getByRole('tab', { name: t.clients.open }).click();
       await button(page, t.clients.card + ': ' + customer.name).click();
       await button(page, t.navigation.more).click();
@@ -81,11 +86,13 @@ for (const lang of ['pl', 'en'] as const) {
       let saved: keyof typeof labels = 'salon';
       for (const rule of ['trusted', 'prepay', 'approval', 'phone_only', 'salon'] as const) {
         await expectAuditTextFits(radio(rule));
-        await radio(rule).click();
+        await Promise.all([page.waitForResponse(guard + '/clients/ola/rule'), radio(rule).click()]);
         await expect(group.locator('..').getByRole('alert')).toHaveText(t.error.generic);
-        await expect(radio(saved)).toBeChecked();
-        await expect(radio(rule)).not.toBeChecked();
-        await radio(rule).click();
+        await Promise.all([
+          expect(radio(saved)).toBeChecked(),
+          expect(radio(rule)).not.toBeChecked(),
+        ]);
+        await Promise.all([page.waitForResponse(guard + '/clients/ola/rule'), radio(rule).click()]);
         await expect(picker).toHaveAttribute('aria-expanded', 'false');
         await picker.click();
         await expect(radio(rule)).toBeChecked();
@@ -103,7 +110,7 @@ for (const lang of ['pl', 'en'] as const) {
       await page.clock.setFixedTime(new Date(date + 'T10:00:00Z'));
       const list = { from: date, items: [waiting] };
       await reply(page, waitlist, list);
-      await page.goto(app.url);
+      await openSalon(page);
       const badge = page.getByRole('group', {
         name: customer.name + ', ' + t.waitlist.automaticBooking,
         exact: true,
@@ -113,16 +120,21 @@ for (const lang of ['pl', 'en'] as const) {
       const book = button(page, fill(t.waitlist.bookFor, { name: customer.name }));
       await expectAuditTextFits(book);
       const reads: Route[] = [];
+      const intercepted = new EventEmitter();
       await page.route(waitlist, (route) => {
         reads.push(route);
+        intercepted.emit('read');
       });
-      await button(page, t.day.refresh).click();
-      await expect.poll(() => reads.length).toBe(1);
-      await book.evaluate((el: HTMLElement) => {
-        el.click();
-        el.click();
-      });
-      await expect.poll(() => reads.length).toBe(2);
+      await Promise.all([once(intercepted, 'read'), button(page, t.day.refresh).click()]);
+      expect(reads).toHaveLength(1);
+      await Promise.all([
+        once(intercepted, 'read'),
+        book.evaluate((el: HTMLElement) => {
+          el.click();
+          el.click();
+        }),
+      ]);
+      expect(reads).toHaveLength(2);
       await expect(book).toBeDisabled();
       await reads[1]!.fulfill({ status: 403, json: {} });
       const panel = page.getByLabel(t.waitlist.title, { exact: true });
@@ -168,7 +180,7 @@ for (const lang of ['pl', 'en'] as const) {
           },
         ],
       });
-      await page.goto(app.url);
+      await openSalon(page);
       await page.getByRole('tab', { name: t.navigation.more }).click();
       await expect(button(page, t.waitlist.title)).toHaveCount(0);
       await button(page, t.guard.open).click();
@@ -213,7 +225,7 @@ test('a late personal rule response cannot replace the selection in another clie
   await page.route(guard + '/clients/ola/rule', (route) => {
     pending = route;
   });
-  await page.goto(app.url);
+  await openSalon(page);
   await page.getByRole('tab', { name: t.clients.open }).click();
   async function openRules(name: string) {
     await button(page, t.clients.card + ': ' + name).click();
