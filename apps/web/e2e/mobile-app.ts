@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -21,11 +21,16 @@ const TYPES: Record<string, string> = {
 export async function serveApp(app: string): Promise<{ url: string; server: Server }> {
   const root = join(process.cwd(), '..', app, 'dist');
   if (!existsSync(join(root, 'index.html'))) throw new Error(`${root} is not built`);
+  const mocked = test.info().project.name === 'app-mocked';
   const api = new URL(process.env.API_URL ?? 'http://localhost:4000');
 
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0]!;
     if (path.startsWith('/v1/')) {
+      if (mocked) {
+        res.writeHead(502).end('API request was not mocked');
+        return;
+      }
       const upstream = request(
         {
           host: api.hostname,
@@ -50,7 +55,14 @@ export async function serveApp(app: string): Promise<{ url: string; server: Serv
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
     createReadStream(file).pipe(res);
   });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  // Let the OS reserve a free port atomically for each preview, including on worker retries.
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server };
 }
 
