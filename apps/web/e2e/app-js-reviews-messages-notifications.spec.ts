@@ -48,6 +48,17 @@ for (const width of [320, 1280]) {
       routes.add(pattern);
       await page.route(pattern, handler);
     }
+    const visited = new Set<string>();
+    async function openSection(section: string) {
+      // The app caches reviews by salon. Start with a fresh document when revisiting a section.
+      if (visited.size === 0 || visited.has(section)) {
+        await page.goto(app.url);
+        await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+        visited.clear();
+      }
+      visited.add(section);
+      await openBusinessMenu(page, section);
+    }
     test.beforeAll(async ({ browser }) => {
       page = await browser.newPage({
         viewport: { width, height: 844 },
@@ -56,12 +67,9 @@ for (const width of [320, 1280]) {
       });
       await installAuditSession(page, 'owner');
     });
-    test.beforeEach(async () => {
-      // A fresh document also resets the in-memory reviews cache.
-      await page.goto(app.url, { waitUntil: 'domcontentloaded' });
-      await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-    });
-    test.afterEach(async () => {
+    test.afterEach(async ({}, info) => {
+      if (info.status === 'passed')
+        await page.getByRole('button', { name: pl.reviews.back, exact: true }).click();
       for (const pattern of routes) await page.unroute(pattern);
       routes.clear();
     });
@@ -86,7 +94,7 @@ for (const width of [320, 1280]) {
             ? route.abort('connectionreset')
             : route.fulfill({ json: { ...review, reply: 'Dziękuję!' } });
         });
-        await openBusinessMenu(page, r.open);
+        await openSection(r.open);
         if (unanswered) {
           const filter = page.getByRole('button', { name: r.unanswered.replace('{n}', '1') });
           await Promise.all([
@@ -142,7 +150,7 @@ for (const width of [320, 1280]) {
               json: { ...body, reminderHoursBefore: 24, waitlistHoldMinutes: 0, version: 2 },
             });
       });
-      await openBusinessMenu(page, m.open);
+      await openSection(m.open);
       await page.getByRole('switch', { name: m.rebookOn }).check();
       const days = page.getByRole('textbox', { name: m.rebookDays });
       const save = page.getByRole('button', { name: m.save, exact: true });
@@ -197,7 +205,7 @@ for (const width of [320, 1280]) {
         await pending;
         await route.fulfill({ json: { updated: 1 } });
       });
-      await openBusinessMenu(page, n.open);
+      await openSection(n.open);
       const item = page.getByRole('button', { name: /Nowe: .*Maria/ });
       const all = page.getByRole('button', { name: n.readAll });
       await expectTarget(item);

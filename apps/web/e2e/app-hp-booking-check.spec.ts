@@ -93,11 +93,15 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await site.getByLabel('Telefon').fill('600 123 398');
     await site.getByLabel('E-mail').fill(email);
     await site.getByLabel(/Akceptuję regulamin rezerwacji/).check();
-    await button(site, 'Wyślij kod').click();
+    await Promise.all([
+      site.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/code')),
+      button(site, 'Wyślij kod').click(),
+    ]);
     await site.getByLabel('Kod z e-maila').fill(await emailCode(email, /Kod potwierdzenia/));
     const first = await confirm(site);
     expect(first.appointment).toMatchObject({ date: day, time: '10:00', status: 'confirmed' });
 
+    const row = client.getByRole('button', { name: /EJ Cut, Studio EJ/ });
     await Promise.all([
       (async () => {
         const deskLogin = await salon.login('owner');
@@ -122,16 +126,22 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
         }
         await expect(businessVisit).toContainText('10:00');
       })(),
-      client.goto(clientApp.url),
+      (async () => {
+        await client.goto(clientApp.url);
+        await client.getByLabel('E-mail', { exact: true }).fill(email);
+        await Promise.all([
+          client.waitForResponse(
+            (r) => r.request().method() === 'POST' && r.url().endsWith('/client/auth/code'),
+          ),
+          button(client, 'Wyślij kod').click(),
+        ]);
+        await client
+          .getByLabel('Kod z e-maila')
+          .fill(await emailCode(email, /Kod logowania do Twoich wizyt/));
+        await button(client, 'Zaloguj się').click();
+        await expect(row).toHaveAccessibleName(/^10:00 /);
+      })(),
     ]);
-    await client.getByLabel('E-mail', { exact: true }).fill(email);
-    await button(client, 'Wyślij kod').click();
-    await client
-      .getByLabel('Kod z e-maila')
-      .fill(await emailCode(email, /Kod logowania do Twoich wizyt/));
-    await button(client, 'Zaloguj się').click();
-    const row = client.getByRole('button', { name: /EJ Cut, Studio EJ/ });
-    await expect(row).toHaveAccessibleName(/^10:00 /);
     await row.click();
     await button(client, 'Zmień termin').click();
     await button(client, dayLabel).click();
@@ -153,14 +163,15 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await button(client, 'Odwołaj wizytę').click();
     await client.getByRole('alertdialog').getByRole('button', { name: 'Tak, odwołaj' }).click();
     await expect(client.getByText('Odwołana', { exact: true })).toBeVisible();
-    await desk.reload();
-    await desk.getByLabel('Pokaż odwołane').check();
+    await Promise.all([desk.reload(), button(business, '‹ Wróć').click()]);
+    await Promise.all([
+      desk.getByLabel('Pokaż odwołane').check(),
+      button(business, 'Odśwież').click(),
+    ]);
     await event.click();
     await expect(
       desk.getByRole('dialog').getByText('Odwołana', { exact: true }).first(),
     ).toBeVisible();
-    await button(business, '‹ Wróć').click();
-    await button(business, 'Odśwież').click();
     await expect(business.getByText('Brak wizyt tego dnia.')).toBeVisible();
 
     await button(client, 'Umów ponownie').click();
@@ -179,14 +190,16 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
       staff: { id: employee.id },
       service: { id: employee.serviceIds[0] },
     });
-    await desk.goto(calendar);
+    await Promise.all([
+      desk.goto(calendar),
+      button(business, 'Odśwież').click(),
+      site.goto('/pl/m/' + first.manageToken),
+    ]);
     await desk.getByLabel('Pokaż odwołane').uncheck();
     await expect(event).toHaveCount(1);
     await expect(event).toContainText('12:00–12:30');
-    await button(business, 'Odśwież').click();
     await expect(businessVisit).toHaveCount(1);
     await expect(businessVisit).toContainText('12:00');
-    await site.goto('/pl/m/' + first.manageToken);
     await expect(site.locator('.summary').first()).toContainText('Odwołana');
   } finally {
     // Other specs count public salons. Withdraw only this test's salon from the catalogue.
