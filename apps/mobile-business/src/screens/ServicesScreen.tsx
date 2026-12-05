@@ -294,12 +294,15 @@ export function ServicesScreen(props: {
     if (!checked.ok)
       return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
     if (!beginWrite()) return;
+    let created: Service | undefined;
+    let sourceRates: RatesForm = {};
     try {
       const rates = await api.staffPrices(salon.orgId, salon.locationId);
-      const created = await api.createService(salon.orgId, salon.locationId, checked.service);
+      sourceRates = ratesForm(rates, source.id);
+      created = await api.createService(salon.orgId, salon.locationId, checked.service);
       const own = copiedRates(rates, source.id, created.staffIds);
       if (own.prices.length > 0) {
-        await api.saveStaffPrices(salon.orgId, salon.locationId, created.id, own.prices);
+        setRates(await api.saveStaffPrices(salon.orgId, salon.locationId, created.id, own.prices));
       }
       if (own.durations.length > 0) {
         await api.saveStaffDurations(salon.orgId, salon.locationId, created.id, own.durations);
@@ -310,6 +313,14 @@ export function ServicesScreen(props: {
       setFieldError(null);
       await load();
     } catch (e) {
+      // Creation succeeded. Retry the remaining rates from the new service's editor.
+      if (created) {
+        const saved = created;
+        setServices((list) => [...(list ?? []), saved]);
+        clearCopy();
+        setEditDraft({ id: saved.id, fields: {}, rates: sourceRates });
+        setRowOptions(saved.id);
+      }
       setError(errorText(e, t));
     } finally {
       endWrite();
