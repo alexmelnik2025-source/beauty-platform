@@ -40,6 +40,10 @@ function segmentCount(value: number | null | undefined): string {
   return value === null || value === undefined ? '' : ` · ${value}`;
 }
 
+export function clientPageHint(template: string, count: number, hasMore: boolean, search: string) {
+  return hasMore && !search ? fill(template, { count: String(count) }) : '';
+}
+
 /** Owner or manager: the salon's clients, search by name, phone, email or tag → the client card. */
 export function ClientsScreen(props: {
   api: BusinessApi;
@@ -66,6 +70,7 @@ export function ClientsScreen(props: {
   const generation = useRef(0);
   const offset = useRef(0);
   const submitted = useRef('');
+  const pendingSearch = useRef<number | null>(null);
   const saving = useRef(false);
   const [openId, setOpenId] = useState<string | null>(null);
   /** Task 332: the new client being written, what to fix, and a client already there. */
@@ -183,8 +188,11 @@ export function ClientsScreen(props: {
 
   const search = useCallback(
     async (text: string) => {
+      const term = clientSearchText(text);
+      if (pendingSearch.current === generation.current && submitted.current === term) return;
       const request = ++generation.current;
-      submitted.current = clientSearchText(text);
+      pendingSearch.current = request;
+      submitted.current = term;
       setSearched(submitted.current);
       setList(null);
       setError('');
@@ -212,6 +220,8 @@ export function ClientsScreen(props: {
         setHasMore(page.length === PAGE);
       } catch (e) {
         if (request === generation.current) setError(errorText(e, t));
+      } finally {
+        if (pendingSearch.current === request) pendingSearch.current = null;
       }
     },
     [
@@ -329,6 +339,7 @@ export function ClientsScreen(props: {
     );
   }
 
+  const pageHint = clientPageHint(c.first, list?.length ?? 0, hasMore, searched);
   const header = (
     <View style={styles.header}>
       <View style={styles.row}>
@@ -636,8 +647,8 @@ export function ClientsScreen(props: {
                         ? c.inactiveNone
                         : c.none}
         </Text>
-      ) : !searched && list.length >= PAGE ? (
-        <Text style={styles.muted}>{fill(c.first, { count: String(PAGE) })}</Text>
+      ) : pageHint ? (
+        <Text style={styles.muted}>{pageHint}</Text>
       ) : null}
     </View>
   );
