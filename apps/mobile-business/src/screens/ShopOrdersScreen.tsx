@@ -73,7 +73,6 @@ export function ShopOrdersScreen({
       },
       (cause) => {
         if (current) {
-          setShipping([]);
           setShippingError(errorText(cause, t));
         }
       },
@@ -145,11 +144,10 @@ export function ShopOrdersScreen({
         <ErrorText>{actionError.message}</ErrorText>
       )}
       {shippingError && (
-        <Button
-          kind="link"
-          label={t.shipping.title + ' · ' + shippingError + ' · ' + t.retry}
-          onPress={() => refresh((n) => n + 1)}
-        />
+        <>
+          <ErrorText>{t.shipping.title + ' · ' + shippingError}</ErrorText>
+          <Button kind="link" label={t.retry} onPress={() => refresh((n) => n + 1)} />
+        </>
       )}
       {visibleShipping.map((order) => (
         <ShippingOrderRow
@@ -172,11 +170,11 @@ export function ShopOrdersScreen({
           <ErrorText>{error}</ErrorText>
           <Button label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
         </>
-      ) : !data || (!data.orders.length && !shipping) ? (
+      ) : !data || (!data.orders.length && !shipping && !shippingError) ? (
         <Text role="status" accessibilityLiveRegion="polite">
           {t.loading}
         </Text>
-      ) : data.orders.length === 0 && !visibleShipping.length ? (
+      ) : data.orders.length === 0 && shipping && !visibleShipping.length ? (
         <>
           <Text role="status" accessibilityLiveRegion="polite">
             {status === 'open' ? o.emptyOpen : o.emptyDone}

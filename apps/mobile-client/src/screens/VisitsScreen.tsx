@@ -1,6 +1,14 @@
 import { ShippingOrders } from './ShippingOrders';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  AccessibilityInfo,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {
   myDataFileName,
   type ClientApi,
@@ -178,6 +186,76 @@ function usePurchasedProducts(
   return byVisit;
 }
 
+function focusControl(control: ComponentRef<typeof View> | null) {
+  if (!control) return;
+  control.focus();
+  if (Platform.OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(control, 'focus');
+}
+
+export function WaitlistLeaveAction({
+  t,
+  label,
+  busy,
+  asking,
+  onAsk,
+  onDismiss,
+  onConfirm,
+}: {
+  t: Dictionary;
+  label: string;
+  busy: boolean;
+  asking: boolean;
+  onAsk: () => void;
+  onDismiss: () => void;
+  onConfirm: () => void;
+}) {
+  const returning = useRef(false);
+  const restoreTrigger = useCallback((control: ComponentRef<typeof View> | null) => {
+    if (control && returning.current) {
+      returning.current = false;
+      focusControl(control);
+    }
+  }, []);
+  const question = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (asking) focusControl(question.current);
+  }, [asking]);
+
+  return asking ? (
+    <View role="alertdialog" aria-label={t.waitlist.leaveAsk} style={{ gap: 8 }}>
+      <View
+        ref={question}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={t.waitlist.leaveAsk}
+        tabIndex={-1}
+      >
+        <Text style={styles.service}>{t.waitlist.leaveAsk}</Text>
+      </View>
+      <View style={styles.waitActions}>
+        <Button
+          kind="secondary"
+          label={t.visit.cancelNo}
+          onPress={() => {
+            returning.current = true;
+            onDismiss();
+          }}
+        />
+        <Button label={t.waitlist.leaveYes} onPress={onConfirm} />
+      </View>
+    </View>
+  ) : (
+    <Button
+      ref={restoreTrigger}
+      kind="link"
+      label={t.waitlist.leave}
+      a11yLabel={label}
+      busy={busy}
+      onPress={onAsk}
+    />
+  );
+}
+
 /**
  * "My visits": upcoming and past visits in every salon, found by the client's email, and
  * "My bonuses" — the loyalty cards of those salons — and the client's favourite salons.
@@ -231,6 +309,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const version = tab === 'favorites' ? props.favoritesVersion : 0;
   const latestLoad = useRef(0);
   const pending = useRef(new Set<string>());
+  const [leaveId, setLeaveId] = useState<string | null>(null);
+  const upcomingTab = useRef<ComponentRef<typeof View>>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
 
   const runAction = useCallback(async (key: string, action: () => Promise<void>) => {
@@ -296,6 +376,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
 
   function selectTab(next: Tab) {
     if (tab === next) return;
+    setLeaveId(null);
     setSalon(null);
     setVisitLimit(visitsPerPage);
     setError(null);
@@ -445,6 +526,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                     : t.favorites.tab
             }
             key={s}
+            ref={s === 'upcoming' ? upcomingTab : undefined}
             accessibilityRole="tab"
             accessibilityState={{ selected: s === tab }}
             aria-selected={s === tab}
@@ -546,12 +628,18 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                       }
                     />
                   ) : null}
-                  <Button
-                    kind="link"
-                    label={t.waitlist.leave}
-                    a11yLabel={`${t.waitlist.leave}: ${entry.serviceName}, ${day}`}
+                  <WaitlistLeaveAction
+                    t={t}
+                    label={`${t.waitlist.leave}: ${entry.serviceName}, ${day}`}
+                    asking={leaveId === entry.id}
                     busy={busy.has(`upcoming:${entry.id}`)}
-                    onPress={() => remove({ tab: 'upcoming', id: entry.id })}
+                    onAsk={() => setLeaveId(entry.id)}
+                    onDismiss={() => setLeaveId(null)}
+                    onConfirm={() => {
+                      setLeaveId(null);
+                      focusControl(upcomingTab.current);
+                      void remove({ tab: 'upcoming', id: entry.id });
+                    }}
                   />
                 </View>
               </Card>

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import styles from './ProfileSteps.module.css';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 
@@ -47,27 +48,67 @@ export function ProfileSteps({
   }, [base, version]);
   if (!steps) return null;
   const keys = Object.keys(pages) as Step[];
-  const percent = Math.round((100 * keys.filter((key) => steps[key]).length) / keys.length);
-  if (home && percent === 100) return null;
-  return (
-    <details className="setup-steps" open={!home || undefined}>
-      <summary>
-        <strong>{t.salonProfile.title}</strong> · {percent}%
-      </summary>
+  const pending = keys.filter((key) => !steps[key]);
+  if (!pending.length) return null;
+  const completed = keys.filter((key) => steps[key]);
+  const percent = Math.round((100 * completed.length) / keys.length);
+  const labels = t.salonProfile;
+  const heading = `${labels.profileLabel}: ${percent} %`;
+  const progress = <progress aria-label={labels.profileLabel} value={percent} max={100} />;
+  const list = (
+    <>
       <ul>
-        {keys.map((key) => (
+        {pending.map((key) => (
           <li key={key}>
-            <a href={`/${locale}/app/${pages[key]}`}>
-              <span aria-hidden="true">{steps[key] ? '✓' : '○'} </span>
-              {t.salonProfile[key]}
-              <span className="visually-hidden">
-                {' '}
-                — {steps[key] ? t.firstSteps.doneLabel : t.firstSteps.todoLabel}
+            <a className={styles.row} href={`/${locale}/app/${pages[key]}`}>
+              <span className={styles.circle} aria-hidden="true" />
+              <span>{labels[key]}</span>
+              <span className={styles.action}>
+                {labels.addStep} <span aria-hidden="true">›</span>
               </span>
             </a>
           </li>
         ))}
       </ul>
-    </details>
+      {completed.length > 0 && (
+        <details className={styles.completed}>
+          <summary>
+            {labels.completed}: {completed.length} <span aria-hidden="true">▸</span>
+          </summary>
+          <ul>
+            {completed.map((key) => (
+              <li key={key}>
+                <span className={styles.check} aria-hidden="true">
+                  ✓
+                </span>
+                {labels[key]}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+  return (
+    <section
+      className={home ? `${styles.card} ${styles.calendar}` : styles.card}
+      aria-label={labels.title}
+    >
+      {home ? (
+        <details>
+          <summary className={styles.calendarSummary}>
+            <span className={styles.heading}>{heading}</span>
+            {progress}
+          </summary>
+          {list}
+        </details>
+      ) : (
+        <>
+          <h2 className={styles.heading}>{heading}</h2>
+          {progress}
+          {list}
+        </>
+      )}
+    </section>
   );
 }

@@ -502,6 +502,8 @@ export const ru: Dictionary = {
     waiting: 'Ждём свободное время',
     notified: 'Время освободилось — мы отправили письмо',
     leave: 'Выйти из листа',
+    leaveAsk: 'Выйти из листа ожидания?',
+    leaveYes: 'Да, выйти',
   },
   visitProducts: {
     reserving: 'Откладываем товары к вашему визиту…',

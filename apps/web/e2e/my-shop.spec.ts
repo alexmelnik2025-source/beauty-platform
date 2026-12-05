@@ -237,19 +237,19 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
     /Uzupełnij to pole\.$/,
   );
   await expect(addForm.locator('#shop-add-stock')).toHaveAccessibleDescription(
-    /Wpisz liczbę od 0 do 999 999\.$/,
+    /Wpisz liczbę sztuk od 0 do 100 000 albo zostaw puste\.$/,
   );
   await expect(page.locator('.alert')).toHaveCount(0);
   await shot(page, '696-shop-add-field-errors');
   await addForm.locator('#shop-add-price').fill('39,9,0');
   await addForm.getByRole('button', { name: 'Zapisz' }).click();
   await expect(addForm.locator('#shop-add-price')).toHaveAccessibleDescription(
-    /Wpisz kwotę, np\. 150 lub 150,50\.$/,
+    /Wpisz kwotę, np\. 45 lub 45,50\.$/,
   );
   // The error under a field is part of its label now, so the fields are found by their ids.
   await addForm.locator('#shop-add-name').fill('Wosk matowy');
   await addForm.locator('#shop-add-price').fill('39,90');
-  await addForm.getByLabel(/Sztuk w magazynie/).fill('10');
+  await addForm.getByLabel(/W magazynie \(szt/).fill('10');
   // Task 820 (owner's rule: errors where the action is): a refused add is said under "Zapisz",
   // not at the top of the list; the typed product stays and editing a field takes it away.
   const productsUrl = (url: URL) => url.pathname.endsWith('/products');

@@ -57,6 +57,12 @@ export const tr: Dict = {
     wholeDay: 'Tüm gün',
   },
   reminders: {
+    birthday: 'Müşterinin doğum günü',
+    birthdayDiscountPercent: 'Doğum günü indirimi (%)',
+    birthdayValidityDays: 'İndirimin geçerlilik süresi (gün)',
+    winback: 'Sizi özledik',
+    winbackDays: 'Sonraki randevu için ilk hatırlatmadan sonra geçecek gün sayısı',
+    winbackText: 'Salona özel mesaj (isteğe bağlı)',
     preview: 'Önizleme',
     confirmed: 'Müşteri onayladı',
     title: 'Müşteri bildirimleri',
@@ -590,6 +596,9 @@ export const tr: Dict = {
     closedNow: 'Kapalı',
   },
   salonProfile: {
+    profileLabel: 'Salon profili',
+    addStep: 'Ekle',
+    completed: 'Tamamlanan',
     addWork: 'Çalışma ekle',
     title: 'Profili tamamla',
     cover: 'Salon kapak fotoğrafı',

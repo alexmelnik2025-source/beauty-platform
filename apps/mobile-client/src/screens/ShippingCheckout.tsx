@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ScrollView, Text, type TextInput, View } from 'react-native';
 import {
   ApiError,
   newRequestKey,
@@ -9,7 +9,8 @@ import {
   type ShopOffer,
   type ShippingOrder,
 } from '../api';
-import { errorText, isCodeError, validationField } from '../errors';
+import { errorText, isCodeError, formFailure, type FormFailure } from '../errors';
+import { FormFeedback } from '../FormFeedback';
 import { formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { normalizePhone } from '../phone';
@@ -17,10 +18,14 @@ import { deliveryFee, invalidateProductLists } from '../shop';
 import { Button, colors, ErrorText, FieldInput, Heading } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
-const initial = { name: '', phone: '', email: '', street: '', postalCode: '', city: '', code: '' };
-type Field = keyof typeof initial;
-const fields: Field[] = ['name', 'phone', 'email', 'street', 'postalCode', 'city', 'code'];
+import {
+  shippingFields as fields,
+  invalidShippingFields,
+  shippingResponseFields,
+  type ShippingField as Field,
+} from '../shippingFields';
 
+const initial = { name: '', phone: '', email: '', street: '', postalCode: '', city: '', code: '' };
 export function ShippingCheckout({
   api,
   signedIn,
@@ -44,7 +49,9 @@ export function ShippingCheckout({
 }) {
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
-  const [failure, setFailure] = useState('');
+  const inputs = useRef<Partial<Record<Field, ComponentRef<typeof TextInput> | null>>>({});
+  const pendingFocus = useRef<Field | undefined>(undefined);
+  const [failure, setFailure] = useState<FormFailure | null>(null);
   const [loading, setLoading] = useState(signedIn);
   const [attempt, setAttempt] = useState(0);
   const [sent, setSent] = useState(false);
@@ -75,7 +82,7 @@ export function ShippingCheckout({
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    setFailure('');
+    setFailure(null);
     withNetworkTimeout(Promise.all([api.clientContact(), api.shippingOrders()]))
       .then(([person, { orders }]) => {
         if (!live) return;
@@ -92,29 +99,35 @@ export function ShippingCheckout({
         setLoading(false);
       })
       .catch((e) => {
-        if (live) setFailure(errorText(e, t));
+        if (live) setFailure({ message: errorText(e, t) });
       });
     return () => {
       live = false;
     };
   }, [api, signedIn, attempt, t]);
 
+  useEffect(() => {
+    const field = pendingFocus.current;
+    if (field && !busy) {
+      inputs.current[field]?.focus();
+      pendingFocus.current = undefined;
+    }
+  }, [errors, busy]);
+
+  function showErrors(invalid: Field[]) {
+    pendingFocus.current = invalid[0];
+    setErrors(Object.fromEntries(invalid.map((field) => [field, hints[field]])));
+  }
+
   async function submit(resend = false) {
     if (lock.current) return;
     const email = parseEmail(form.email);
     const phone = normalizePhone(form.phone);
     const sendCode = !signedIn && (!sent || resend);
-    const invalid: Partial<Record<Field, string>> = {};
-    if (!form.name.trim() || form.name.trim().length > 100) invalid.name = hints.name;
-    if (!/^\+[1-9]\d{6,14}$/.test(phone)) invalid.phone = hints.phone;
-    if (!email || email.length > 254) invalid.email = hints.email;
-    if (!form.street.trim() || form.street.trim().length > 200) invalid.street = hints.street;
-    if (!/^\d{2}-\d{3}$/.test(form.postalCode.trim())) invalid.postalCode = hints.postalCode;
-    if (!form.city.trim() || form.city.trim().length > 100) invalid.city = hints.city;
-    if (!signedIn && !sendCode && !/^\d{6}$/.test(form.code)) invalid.code = hints.code;
-    setErrors(invalid);
-    setFailure('');
-    if (Object.keys(invalid).length || !email) return;
+    const invalid = invalidShippingFields(form, !signedIn && !sendCode);
+    showErrors(invalid);
+    setFailure(null);
+    if (invalid.length || !email) return;
     lock.current = true;
     setBusy(true);
     try {
@@ -143,12 +156,19 @@ export function ShippingCheckout({
         setOrder(result);
       }
     } catch (e) {
-      const field = isCodeError(e) ? 'code' : validationField(e, fields);
-      if (field) setErrors({ [field]: hints[field] });
-      else
-        setFailure(
-          e instanceof ApiError && e.code === 'OUT_OF_STOCK' ? t.shop.soldOut : errorText(e, t),
-        );
+      const editable = fields.filter(
+        (field) => !(signedIn && field === 'email') && (field !== 'code' || sent),
+      );
+      const invalid =
+        isCodeError(e) && !sendCode && !signedIn
+          ? ['code' as const]
+          : shippingResponseFields(e, editable);
+      if (invalid.length) showErrors(invalid);
+      else {
+        const message =
+          e instanceof ApiError && e.code === 'OUT_OF_STOCK' ? t.shop.soldOut : errorText(e, t);
+        setFailure(formFailure(e, t, () => submit(resend), message));
+      }
     } finally {
       lock.current = false;
       setBusy(false);
@@ -178,7 +198,7 @@ export function ShippingCheckout({
       {loading ? (
         failure ? (
           <>
-            <ErrorText>{failure}</ErrorText>
+            <ErrorText>{failure.message}</ErrorText>
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : (
@@ -193,6 +213,11 @@ export function ShippingCheckout({
                 {field === 'code' && <Text>{fill(t.book.codeLead, { email: form.email })}</Text>}
                 <Text>{labels[field]}</Text>
                 <FieldInput
+                  {...{
+                    ref: (input: ComponentRef<typeof TextInput> | null) => {
+                      inputs.current[field] = input;
+                    },
+                  }}
                   accessibilityLabel={labels[field]}
                   value={form[field]}
                   error={errors[field]}
@@ -208,6 +233,7 @@ export function ShippingCheckout({
                           : 'default'
                   }
                   style={{
+                    minHeight: 44,
                     color: colors.ink,
                     borderWidth: 1,
                     borderColor: colors.line,
@@ -217,7 +243,7 @@ export function ShippingCheckout({
                   }}
                   onChangeText={(value) => {
                     setErrors((old) => ({ ...old, [field]: undefined }));
-                    setFailure('');
+                    setFailure(null);
                     if (field === 'email') setSent(false);
                     setForm((old) => ({
                       ...old,
@@ -236,7 +262,7 @@ export function ShippingCheckout({
               total: price(offer.priceGrosze + fee),
             })}
           </Text>
-          {failure && <ErrorText>{failure}</ErrorText>}
+          <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
           <Button
             label={signedIn || sent ? t.shipping.submit : t.signIn.sendCode}
             busy={busy}

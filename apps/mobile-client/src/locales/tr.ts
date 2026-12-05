@@ -496,6 +496,8 @@ export const tr: Dictionary = {
     waiting: 'Boş saat bekleniyor',
     notified: 'Bir saat boşaldı — e-posta gönderdik',
     leave: 'Listeden çık',
+    leaveAsk: 'Bekleme listesinden çıkmak istiyor musunuz?',
+    leaveYes: 'Evet, çık',
   },
   visitProducts: {
     reserving: 'Ürünler randevunuz için ayrılıyor…',

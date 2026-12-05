@@ -27,7 +27,7 @@ import type {
   paths,
 } from '@beauty/api-client';
 import { pickLocale } from './i18n';
-import type { MessagesChanges } from './messages';
+import type { MessagesChanges, NotificationKind } from './messages';
 import type { SalonChanges } from './salon';
 import type { NewLocationBody } from './newSalon';
 import type { StaffChange } from './staffProfile';
@@ -545,6 +545,19 @@ export class BusinessApi {
       'PATCH',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}`,
       { ...changes, version },
+    );
+  }
+
+  notificationPreview(
+    orgId: string,
+    locationId: string,
+    kind: NotificationKind,
+    salonText?: string,
+  ) {
+    return this.authed<components['schemas']['NotificationPreview']>(
+      'POST',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/notification-preview`,
+      { kind, salonText },
     );
   }
 

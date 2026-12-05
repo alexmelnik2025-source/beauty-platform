@@ -16,6 +16,8 @@ const config: NextConfig = {
   async redirects() {
     return [
       { source: '/', destination: '/pl', permanent: false },
+      { source: '/:locale/app/shop/stock', destination: '/:locale/app/shop', permanent: true },
+      { source: '/app/shop/stock', destination: '/pl/app/shop', permanent: true },
       // The order email uses the public API URL. Browser navigation opens the receipt.
       {
         source: '/v1/public/shop/orders/:token',

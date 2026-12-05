@@ -50,6 +50,12 @@ export const en: Dict = {
     wholeDay: 'All day',
   },
   reminders: {
+    birthday: 'Client birthday',
+    birthdayDiscountPercent: 'Birthday discount (%)',
+    birthdayValidityDays: 'Discount validity (days)',
+    winback: 'We miss you',
+    winbackDays: 'Days after the first rebooking reminder',
+    winbackText: 'Custom salon message (optional)',
     preview: 'Preview',
     confirmed: 'Confirmed by the client',
     title: 'Client notifications',
@@ -293,20 +299,6 @@ export const en: Dict = {
     coordinatesHint:
       'Optional. In Google Maps, right-click the salon and copy the first line (e.g. 52.23251, 20.95634).',
     coordinatesInvalid: 'Enter two numbers separated by a comma, e.g. 52.23251, 20.95634.',
-  },
-  dayPlan: {
-    title: 'Day plan',
-    print: 'Print',
-    day: 'Day',
-    timeOff: 'time off',
-    noVisits: 'No visits.',
-    colTime: 'Time',
-    colService: 'Service',
-    colClient: 'Client',
-    colNotes: 'Notes',
-    firstVisit: 'first visit',
-    printed: 'Printed {at}',
-    open: 'Print the day plan',
   },
   firstSteps: {
     title: 'First steps',
@@ -1034,6 +1026,9 @@ export const en: Dict = {
       'Opening hours on the booking page come from the specialists’ schedules (the “Team” tab).',
   },
   salonProfile: {
+    profileLabel: 'Salon profile',
+    addStep: 'Add',
+    completed: 'Completed',
     addWork: 'Add work example',
     title: 'Complete your profile',
     cover: 'Salon cover',
@@ -1156,12 +1151,12 @@ export const en: Dict = {
     photoFor: 'Picture of the card “{name}”',
     photoAlt: 'Picture: {name}',
     title: 'My shop',
-    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “My shop” → “Stock”.',
+    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “My shop” → “Products”.',
     pickupOnly:
       'At the start the client picks up and pays at the salon — no online payments, no shipping.',
     summary: 'Shown to clients: {shown} of {all} products.',
     empty:
-      'No products yet. Add the first one with “+ Add a product” at the top or in “My shop” → “Stock”.',
+      'No products yet. Add the first one with “+ Add a product” at the top or in “My shop” → “Products”.',
     pieces: '{n} pcs',
     inSalonShop: 'Show to clients on the salon page',
     inMarketplace: 'Also sell in the Shop (every client of the app)',
@@ -1185,7 +1180,7 @@ export const en: Dict = {
     newCard: 'New card “{name}”',
     add: 'Add a product',
     addHint:
-      'A new product is shown to clients on the salon page right away. The rest (purchase price, supplier, barcode) goes in “My shop” → “Stock”.',
+      'A new product is shown to clients on the salon page right away. The rest (purchase price, supplier, barcode) goes in “My shop” → “Products”.',
     addInvalid:
       'Enter a name, a price (e.g. 45 or 45.50) and the pieces in stock (or leave it empty).',
     stock: 'Pieces in stock (empty = not counted)',
@@ -2009,6 +2004,7 @@ export const en: Dict = {
     deliveryEmpty: 'Enter how many pieces came.',
     deliveryDone: 'Delivery received: {pieces} pcs, products: {products}.',
     orderOpen: 'Order text',
+    orderList: 'To order',
     orderTitle: 'Order',
     orderPieces: '{n} pcs',
     orderHint:
@@ -2033,7 +2029,7 @@ export const en: Dict = {
     search: 'Search: name or barcode',
     searchNone: 'Nothing found — check the name or the code.',
     saleByCode: 'Product barcode (scan or type)',
-    codeUnknown: 'No product has the code {code} — add the code in “Usługi” → “Produkty”.',
+    codeUnknown: 'No product has the code {code} — add the code in “My shop” → “Products”.',
     toHandTitle: 'To hand to the client',
     toHandTotal: 'Total: {amount} — paid at the visit',
     toHandGive: 'Hand over and charge',

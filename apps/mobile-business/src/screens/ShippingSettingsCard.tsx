@@ -4,8 +4,8 @@ import { ApiError, type BusinessApi, type Location } from '../api';
 import { errorText } from '../errors';
 import { FieldError, FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
-import { shippingAmount, shippingErrorPath } from '../shipping';
-import { Button, Card, colors, Heading } from '../ui';
+import { shippingAmount, shippingAmountErrors, shippingErrorPath } from '../shipping';
+import { Button, Card, colors, Heading, switchTouchTarget } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
 export function ShippingSettingsCard({
@@ -32,13 +32,13 @@ export function ShippingSettingsCard({
     location.freeShippingFromGrosze == null ? '' : String(location.freeShippingFromGrosze / 100),
   );
   const [note, setNote] = useState(location.shippingNote ?? '');
-  const [error, setError] = useState<{ field?: string; text: string } | null>(null);
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const editable = canEdit && !busy;
-  function edit() {
-    setError(null);
+  function edit(field?: string) {
+    setErrors((previous) => (field ? { ...previous, [field]: undefined, form: undefined } : {}));
     setSaved(false);
   }
   async function save() {
@@ -46,12 +46,12 @@ export function ShippingSettingsCard({
     edit();
     const cost = shippingAmount(price);
     const free = shippingAmount(threshold);
-    if (enabled && (cost === null || (threshold.trim() && free === null))) {
-      setError({
-        field: cost === null ? 'shippingPriceGrosze' : 'freeShippingFromGrosze',
-        text: s.invalidAmount,
-      });
-      return;
+    if (enabled) {
+      const invalid = shippingAmountErrors(price, threshold, s.invalidAmount);
+      if (invalid.shippingPriceGrosze || invalid.freeShippingFromGrosze) {
+        setErrors(invalid);
+        return;
+      }
     }
     lock.current = true;
     setBusy(true);
@@ -74,7 +74,12 @@ export function ShippingSettingsCard({
         ['shippingPriceGrosze', 'freeShippingFromGrosze', 'shippingNote'].includes(path ?? '')
           ? path
           : undefined;
-      setError({ field, text: errorText(cause, t) });
+      setErrors({
+        [field ?? 'form']:
+          field === 'shippingPriceGrosze' || field === 'freeShippingFromGrosze'
+            ? s.invalidAmount
+            : errorText(cause, t),
+      });
       if (cause instanceof ApiError && cause.status === 409) onRefresh();
     } finally {
       lock.current = false;
@@ -86,6 +91,7 @@ export function ShippingSettingsCard({
       <Heading>{s.title}</Heading>
       <Text>{s.enable}</Text>
       <Switch
+        style={switchTouchTarget}
         accessibilityLabel={s.enable}
         value={enabled}
         disabled={!editable}
@@ -114,9 +120,9 @@ export function ShippingSettingsCard({
               value={value}
               note={field === 'shippingNote'}
               editable={editable}
-              error={error?.field === field ? error.text : undefined}
+              error={errors[field]}
               onChange={(next) => {
-                edit();
+                edit(field);
                 change(next);
               }}
             />
@@ -124,9 +130,13 @@ export function ShippingSettingsCard({
           <Text style={{ color: colors.muted }}>{s.returns}</Text>
         </>
       )}
-      {error && !error.field && <FieldError message={error.text} />}
+      <FieldError message={errors.form} />
       {canEdit && <Button label={s.save} busy={busy} onPress={save} />}
-      {saved && <Text role="status">{t.salon.saved}</Text>}
+      {saved && (
+        <Text role="status" accessibilityLiveRegion="polite">
+          {t.salon.saved}
+        </Text>
+      )}
     </Card>
   );
 }

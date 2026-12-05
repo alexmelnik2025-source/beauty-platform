@@ -488,6 +488,8 @@ export const en: Dictionary = {
     waiting: 'Waiting for a free time',
     notified: 'A time freed up — we sent you an email',
     leave: 'Leave the list',
+    leaveAsk: 'Leave the waiting list?',
+    leaveYes: 'Yes, leave',
   },
   visitProducts: {
     reserving: 'Reserving products for your visit…',

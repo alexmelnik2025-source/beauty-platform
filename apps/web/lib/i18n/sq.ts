@@ -57,6 +57,12 @@ export const sq: Dict = {
     wholeDay: 'Gjithë ditën',
   },
   reminders: {
+    birthday: 'Ditëlindja e klientit',
+    birthdayDiscountPercent: 'Zbritja e ditëlindjes (%)',
+    birthdayValidityDays: 'Vlefshmëria e zbritjes (ditë)',
+    winback: 'Ka kohë që nuk jemi parë',
+    winbackDays: 'Ditë pas kujtesës së parë për vizitën tjetër',
+    winbackText: 'Mesazh nga salloni (opsional)',
     preview: 'Pamje paraprake',
     confirmed: 'Konfirmuar nga klienti',
     title: 'Njoftimet për klientët',
@@ -594,6 +600,9 @@ export const sq: Dict = {
     closedNow: 'Mbyllur',
   },
   salonProfile: {
+    profileLabel: 'Profili i sallonit',
+    addStep: 'Shto',
+    completed: 'Përfunduar',
     addWork: 'Shto një punë',
     title: 'Plotëso profilin',
     cover: 'Kopertina e sallonit',

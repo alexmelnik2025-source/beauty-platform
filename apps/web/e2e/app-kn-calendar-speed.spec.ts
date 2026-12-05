@@ -57,6 +57,7 @@ function schedule(from: string, week: boolean) {
 declare global {
   interface Window {
     knRows: number;
+    knVisitModels: number;
     knWeekDates: string[];
   }
 }
@@ -65,9 +66,16 @@ async function trackCards(page: Page) {
     // DayScreen maps DayVisit records to Pressable cards. Count those render callbacks,
     // including work that React reconciles without changing an existing DOM node.
     window.knRows = 0;
+    window.knVisitModels = 0;
     const map = Array.prototype.map;
     Array.prototype.map = function (this: unknown[], callback, receiver) {
       const first = this[0] as { customer?: string; service?: unknown } | undefined;
+      // visitsOfDay projects raw appointments into display rows before rendering cards.
+      const raw = this[0] as
+        { customer?: { name?: string }; service?: { name?: string } } | undefined;
+      if (raw?.customer?.name?.startsWith('Klient KN ') && raw.service?.name === 'Strzyżenie') {
+        window.knVisitModels++;
+      }
       if (first?.customer?.startsWith?.('Klient KN ') && typeof first.service === 'string') {
         return map.call(this, (value, i, rows) => {
           window.knRows++;
@@ -155,6 +163,8 @@ for (const width of [320, 1280]) {
         await first.scrollIntoViewIfNeeded();
         await last.scrollIntoViewIfNeeded();
         await expect(last).toBeInViewport();
+        const builds = await page.evaluate(() => window.knVisitModels);
+        expect(builds).toBe(2);
         await page.evaluate(() => {
           window.knRows = 0;
         });
@@ -162,6 +172,7 @@ for (const width of [320, 1280]) {
         await expect(page.getByText(selected.customer.name, { exact: true })).toBeVisible();
         await expect(button(page, pl.visit.back)).toBeVisible();
         expect(await page.evaluate(() => window.knRows)).toBe(0);
+        expect(await page.evaluate(() => window.knVisitModels)).toBe(builds);
         await button(page, pl.visit.back).click();
         await button(page, pl.week.open).click();
         const grid = (from: string) =>
