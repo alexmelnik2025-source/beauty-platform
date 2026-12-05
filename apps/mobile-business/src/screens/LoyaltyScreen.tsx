@@ -87,7 +87,7 @@ export function LoyaltyScreen(props: {
     setChanges((current) => ({ ...current, ...patch }));
     setError('');
     setInfo('');
-    setProblem(undefined);
+    if (problem && Object.hasOwn(patch, problem)) setProblem(undefined);
   }
   async function save() {
     if (!program || !form || pending.current) return;
@@ -205,6 +205,7 @@ export function LoyaltyScreen(props: {
           </Card>
           <Button
             kind="secondary"
+            expanded={advanced}
             label={l.moreSettings + (advanced ? ' ▾' : ' ▸')}
             onPress={() => setAdvanced(!advanced)}
           />
