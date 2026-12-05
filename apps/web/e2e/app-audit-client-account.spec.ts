@@ -67,9 +67,12 @@ async function doubleTap(control: Locator) {
 }
 
 async function saveSession(page: Page) {
-  // Store the session on the preview's origin before mounting the app.
-  await page.goto(app.url + '/metadata.json');
-  await page.evaluate(() => localStorage.setItem('beauty.client.session', 'audit-client'));
+  await page.context().setStorageState({
+    cookies: [],
+    origins: [
+      { origin: app.url, localStorage: [{ name: 'beauty.client.session', value: 'audit-client' }] },
+    ],
+  });
 }
 
 async function getEmptyAccount(page: Page) {

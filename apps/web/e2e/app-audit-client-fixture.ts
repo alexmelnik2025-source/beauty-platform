@@ -6,9 +6,8 @@ export const auditLocales = ['pl', 'en', 'uk', 'ru'] as const;
 // keeping the viewport fixed. Newly mounted screens share these stylesheet rules.
 export async function enlargeText(sample: Locator) {
   await expect(sample).toBeVisible();
-  const fontSize = () => sample.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  const original = await fontSize();
-  await sample.page().evaluate(() => {
+  const { original, enlarged, width } = await sample.evaluate((element) => {
+    const original = parseFloat(getComputedStyle(element).fontSize);
     for (const sheet of document.styleSheets) {
       for (const rule of sheet.cssRules) {
         if (!(rule instanceof CSSStyleRule)) continue;
@@ -18,9 +17,14 @@ export async function enlargeText(sample: Locator) {
         }
       }
     }
+    return {
+      original,
+      enlarged: parseFloat(getComputedStyle(element).fontSize),
+      width: document.documentElement.clientWidth,
+    };
   });
-  expect(await fontSize()).toBeCloseTo(original * 1.3, 1);
-  expect(await sample.page().evaluate(() => document.documentElement.clientWidth)).toBe(320);
+  expect(enlarged).toBeCloseTo(original * 1.3, 1);
+  expect(width).toBe(320);
 }
 
 export async function expectFits(element: Locator) {

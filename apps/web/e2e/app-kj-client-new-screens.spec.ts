@@ -163,8 +163,7 @@ for (const locale of LOCALES) {
         await page.route('**/v1/client/appointments?scope=past', (r) =>
           r.fulfill({ json: { items: [noDrinks] } }),
         );
-        await page.goto(app.url);
-        await page.getByRole('tab', { name: t.visits.past }).click();
+        await page.getByRole('button', { name: t.visit.back, exact: true }).click();
         await page.getByRole('button', { name: /Strzyżenie, Studio KJ$/ }).click();
         await expect(page.getByRole('textbox', { name: t.wishStep.noteQ })).toBeVisible();
         await expect(page.getByRole('group', { name: t.wishStep.drinkQ })).toHaveCount(0);

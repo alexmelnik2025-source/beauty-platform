@@ -194,7 +194,24 @@ async function prepare(
       },
     }),
   ).toBeOK();
-  const mail = await waitForEmail(email, /Kod potwierdzenia/);
+  const products = [
+    { name: serum, priceGrosze: 2000, stockQuantity: 2, quantity: 1 },
+    { name: balm, priceGrosze: 1500, stockQuantity: 3, quantity: 3 },
+  ];
+  const [mail, reservedProducts] = await Promise.all([
+    waitForEmail(email, /Kod potwierdzenia/),
+    Promise.all(
+      products.map(async ({ quantity, ...product }) => {
+        const { id } = await json<Product>(
+          await api.post(base + '/products', {
+            headers,
+            data: { ...product, inSalonShop: true },
+          }),
+        );
+        return { productId: id, quantity };
+      }),
+    ),
+  ]);
   const booking = await json<BookingConfirmed>(
     await api.post(holdPath + '/confirm', {
       data: {
@@ -204,24 +221,8 @@ async function prepare(
     }),
   );
   const clientProducts = '/v1/public/appointments/' + booking.manageToken + '/products';
-  for (const [name, priceGrosze, stockQuantity, quantity] of [
-    [serum, 2000, 2, 1],
-    [balm, 1500, 3, 3],
-  ] as const) {
-    const product = await json<Product>(
-      await api.post(base + '/products', {
-        headers,
-        data: {
-          name,
-          priceGrosze,
-          stockQuantity,
-          inSalonShop: true,
-        },
-      }),
-    );
-    await expect(
-      await api.post(clientProducts, { data: { productId: product.id, quantity } }),
-    ).toBeOK();
+  for (const reservation of reservedProducts) {
+    await expect(await api.post(clientProducts, { data: reservation })).toBeOK();
   }
 
   const selection = await json<VisitProducts>(await api.get(clientProducts));
@@ -381,8 +382,10 @@ for (const width of [320, 1280]) {
         test.describe(role + ' — ' + outcome, () => {
           test.use({ extraHTTPHeaders: freshAddress() });
           test('visit, stock and till', async ({ page, request, context, onlineSalon }) => {
-            const f = await prepare(request, onlineSalon);
-            const tokens = role === 'owner' ? f.owner : await f.salon.login(role);
+            const [f, tokens] = await Promise.all([
+              prepare(request, onlineSalon),
+              role === 'owner' ? onlineSalon.owner : onlineSalon.salon.login(role),
+            ]);
             const instant = f.date + (outcome === 'rescheduled' ? 'T08:00:00Z' : 'T18:00:00Z');
             await openDay(page, app.url, tokens.refreshToken, instant);
             const till = page.getByTestId('till');

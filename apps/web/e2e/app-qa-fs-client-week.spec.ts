@@ -149,10 +149,12 @@ for (const [index, locale] of auditLocales.entries()) {
             },
           })
           .then(json<Visit>);
-      const visit = await book(day);
+      const [visit, oil, wax] = await Promise.all([
+        book(day),
+        makeProduct('FS ' + locale + ' oil'),
+        makeProduct('FS ' + locale + ' wax'),
+      ]);
       const base = location + '/appointments/' + visit.id;
-      const oil = await makeProduct('FS ' + locale + ' oil');
-      const wax = await makeProduct('FS ' + locale + ' wax');
       const reservations = (path: string) =>
         api
           .get(path + '/reservations', { headers: specialist })

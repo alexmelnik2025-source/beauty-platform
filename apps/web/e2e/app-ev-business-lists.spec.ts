@@ -60,8 +60,8 @@ test('a long inventory keeps the edited product when its row leaves the window',
   expect(reads).toBe(1);
   await expect(async () => {
     await scrollList(search, true);
-    await expect(row('Produkt 249')).toBeInViewport({ timeout: 500 });
-  }).toPass({ timeout: 20000 });
+    await expect(row('Produkt 249')).toBeInViewport({ timeout: 100 });
+  }).toPass({ timeout: 20000, intervals: [16, 50] });
   await row('Produkt 249').click();
   await row('Zmień produkt — Produkt 249').click();
   const field = page.getByRole('textbox', { name: 'Nazwa produktu', exact: true });
@@ -100,8 +100,8 @@ test('clients load the next page only when requested', async ({ page }) => {
   const header = page.getByRole('heading', { name: 'Klienci', exact: true });
   await expect(async () => {
     await scrollList(header, true);
-    await expect(more).toBeInViewport({ timeout: 500 });
-  }).toPass({ timeout: 20000 });
+    await expect(more).toBeInViewport({ timeout: 100 });
+  }).toPass({ timeout: 20000, intervals: [16, 50] });
   expect(offsets).toEqual([0]);
   await more.click();
   await expect(page.getByText('Klient 50', { exact: true })).toBeVisible();
@@ -180,8 +180,8 @@ test('a long service breakdown scrolls to the last service and the following rep
   await expect(last).toHaveCount(0);
   await expect(async () => {
     await scrollList(header, true);
-    await expect(last).toBeAttached({ timeout: 500 });
-  }).toPass({ timeout: 20000 });
+    await expect(last).toBeAttached({ timeout: 100 });
+  }).toPass({ timeout: 20000, intervals: [16, 50] });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
   await expect(page.getByTestId('report-commissions')).toBeVisible();
