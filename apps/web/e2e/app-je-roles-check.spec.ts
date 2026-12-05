@@ -80,15 +80,18 @@ function observeScreen(page: Page) {
   return async function inspect(screen: string) {
     // Let effects start reads, then wait for their responses and React's next paint.
     await expect
-      .poll(async () => {
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve) =>
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-            ),
-        );
-        return pending.size;
-      })
+      .poll(
+        async () => {
+          await page.evaluate(
+            () =>
+              new Promise<void>((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+              ),
+          );
+          return pending.size;
+        },
+        { intervals: [0] },
+      )
       .toBe(0);
     expect
       .soft(await layout(page, screen === 'menu' || screen === 'language'), screen + ' layout')
@@ -114,7 +117,7 @@ for (const level of levels) {
         extraHTTPHeaders: freshAddress(),
       });
       salon = await createRoleSalon(api);
-      const headers = { Authorization: 'Bearer ' + (await salon.login('owner')).accessToken };
+      const headers = { Authorization: 'Bearer ' + salon.ownerAccessToken };
       if (level === 'owner') {
         await expect(
           await api.post(salon.base + '/locations', {
@@ -162,8 +165,20 @@ for (const level of levels) {
     for (const locale of ['pl', 'uk'] as const) {
       for (const width of [320, 390]) {
         test.describe(locale + ' ' + width, () => {
-          test.use({ locale, viewport: { width, height: 800 }, isMobile: true });
-          test('walks every menu entry at 130% text', async ({ page }) => {
+          const device = { locale, viewport: { width, height: 800 }, isMobile: true };
+          test.use(device);
+          test('walks every menu entry at 130% text', async ({ page, browser }) => {
+            // Each walk owns a separate session, error log and viewport. Both return to
+            // the menu after every destination so they can navigate independently.
+            const other = await browser.newPage(device);
+            try {
+              await Promise.all([walk(page, 'first'), walk(other, 'second')]);
+            } finally {
+              await other.close();
+            }
+          });
+
+          async function walk(page: Page, half: 'first' | 'second') {
             // Session refreshes use the browser IP as their rate-limit key.
             await page.setExtraHTTPHeaders(freshAddress());
             const t = DICTIONARIES[locale];
@@ -183,11 +198,13 @@ for (const level of levels) {
             const title = heading(t.navigation.more);
             const size = () => title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
             const before = await size();
-            await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+            await page.addStyleTag({
+              content: '* { -webkit-text-size-adjust: 130% !important }',
+            });
             expect(await size()).toBeCloseTo(before * 1.3, 1);
             expect(await page.evaluate(() => innerWidth)).toBe(width);
             const menu = async () => {
-              await tab(t.navigation.more).click();
+              if (!(await title.isVisible())) await tab(t.navigation.more).click();
               await expect(title).toBeVisible();
             };
             const orders = t.businessMenu.orders.title;
@@ -262,16 +279,21 @@ for (const level of levels) {
                 await menu();
               });
             }
-            for (const [name, destination] of visibleTabs) await visit(name, destination, true);
-            await visit(t.notifications.open, t.notifications.title);
-            for (const [name, destination, allowed] of entries) {
+            // The first group also covers bottom navigation and notifications.
+            const split = Math.floor((entries.length - visibleTabs.length - 1) / 2);
+            if (half === 'first') {
+              for (const [name, destination] of visibleTabs) await visit(name, destination, true);
+              await visit(t.notifications.open, t.notifications.title);
+            }
+            const group = half === 'first' ? entries.slice(0, split) : entries.slice(split);
+            for (const [name, destination, allowed] of group) {
               if (allowed) await visit(name, destination);
               else await expect(button(name)).toHaveCount(0);
             }
             await button(t.signOut).click();
             await expect(page.getByRole('textbox', { name: t.signIn.contact })).toBeVisible();
             await inspect(t.signOut);
-          });
+          }
         });
       }
     }

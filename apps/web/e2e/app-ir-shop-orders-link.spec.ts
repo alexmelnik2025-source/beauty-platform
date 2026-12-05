@@ -16,6 +16,9 @@ test.afterAll(() => app.server.close());
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
 test.beforeEach(async ({ page }) => {
   await installAuditSession(page, 'owner');
+  await page.route('**' + auditBase + '/shop/orders', (route) =>
+    route.fulfill({ json: { orders: [] } }),
+  );
 });
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

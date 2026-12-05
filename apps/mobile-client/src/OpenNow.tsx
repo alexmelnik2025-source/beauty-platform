@@ -36,13 +36,17 @@ function scheduleTick() {
   );
 }
 
-function subscribeToClock(notify: () => void) {
+export function subscribeToClock(notify: () => void) {
   subscribers.add(notify);
   if (subscribers.size === 1) scheduleTick();
   return () => {
     subscribers.delete(notify);
     if (!subscribers.size) clearTimeout(timer);
   };
+}
+
+export function useCurrentMinute() {
+  return useSyncExternalStore(subscribeToClock, currentMinute, currentMinute);
 }
 
 /**
@@ -56,7 +60,7 @@ export function OpenNow(props: {
 }) {
   const { salon, t, locale } = props;
   const { timezone, todayHours } = salon;
-  const minute = useSyncExternalStore(subscribeToClock, currentMinute, currentMinute);
+  const minute = useCurrentMinute();
   // Directory responses contain one local day's intervals without a date.
   const hours = useMemo(
     () => ({ date: localClock(currentMinute(), timezone).date, intervals: todayHours }),

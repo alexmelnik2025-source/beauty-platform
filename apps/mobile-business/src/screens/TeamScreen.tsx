@@ -57,9 +57,9 @@ export function TeamScreen(props: {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [form, setForm, resetForm] = useFormDraft<Form | null>('team.form', null);
-  const [email, setEmail] = useFormDraft('team.email', '');
-  const [phone, setPhone] = useFormDraft('team.phone', '');
-  const [role, setRole] = useFormDraft<'staff' | 'manager'>('team.role', 'staff');
+  const [email, setEmail, resetEmail] = useFormDraft('team.email', '');
+  const [phone, setPhone, resetPhone] = useFormDraft('team.phone', '');
+  const [role, setRole, resetRole] = useFormDraft<'staff' | 'manager'>('team.role', 'staff');
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [removeId, setRemoveId] = useState<string | null>(null);
@@ -110,6 +110,15 @@ export function TeamScreen(props: {
     setInfo('');
   }
 
+  function closeForm() {
+    resetForm();
+    resetEmail();
+    resetPhone();
+    resetRole();
+    setError('');
+    setInviteProblem(null);
+  }
+
   async function send() {
     if (!form || !canManageAccess || writing.current) return;
     const checked = inviteBody(
@@ -130,9 +139,8 @@ export function TeamScreen(props: {
     setBusy(true);
     try {
       await api.invite(salon.orgId, checked.body);
-      resetForm();
+      closeForm();
       setInfo(fill(z.sent, { email: checked.body.email }));
-      setError('');
       await load();
     } catch (e) {
       const kind = inviteError(e);
@@ -309,12 +317,7 @@ export function TeamScreen(props: {
           <Text style={styles.muted}>{z.hint}</Text>
           <View style={styles.row}>
             <Button label={z.send} busy={busy} onPress={send} />
-            <Button
-              kind="secondary"
-              label={z.cancel}
-              disabled={busy}
-              onPress={() => setForm(null)}
-            />
+            <Button kind="secondary" label={z.cancel} disabled={busy} onPress={closeForm} />
           </View>
         </Card>
       ) : canManageAccess ? (

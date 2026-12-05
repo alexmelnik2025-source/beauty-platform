@@ -528,7 +528,6 @@ export const uk: Dictionary = {
     irreversible: 'Цю дію неможливо скасувати.',
     resize: 'Змінити час завершення',
     move: 'Перенести',
-    durationUnavailable: 'Тривалість візиту поки що не можна змінити.',
     overlap: 'Цей час уже зайнятий.',
     visit: 'Новий візит',
     wholeDay: 'Увесь день',
