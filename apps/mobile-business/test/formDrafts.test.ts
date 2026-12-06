@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { clearDrafts, readDraft, resetDraft, writeDraft } from '../src/formDrafts';
+
+// formDrafts reads Platform from React Native; these tests only need the pure helpers.
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
 describe('form drafts', () => {
   it('uses the latest defaults until the first edit and again after reset', () => {

@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { createDraftStore } from '../src/formDrafts';
 
+// formDrafts reads Platform from React Native; these tests only need the pure helpers.
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+
 it('notifies only subscribers whose field changed, including after a delayed save', () => {
   const store = createDraftStore();
   const name = vi.fn();
