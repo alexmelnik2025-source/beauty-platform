@@ -131,6 +131,12 @@ test.use({
   timezoneId: 'Europe/Warsaw',
 });
 
+let app: Awaited<ReturnType<typeof serveApp>>;
+test.beforeAll(async () => {
+  app = await serveApp('mobile-business');
+});
+test.afterAll(() => app?.server.close());
+
 for (const locale of LOCALES) {
   test(`sign-in, salon choice, sale and delivery with 130% text at 320 px (${locale})`, async ({
     page,
@@ -138,12 +144,10 @@ for (const locale of LOCALES) {
   }) => {
     const address = freshAddress();
     const email = `at-${locale}-${Date.now()}@example.com`;
-    await prepareVisit(request, address, email);
-    const app = await serveApp('mobile-business');
     const t = DICTIONARIES[locale];
     const p = t.products;
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    try {
+    async function enterContact() {
       await page.setExtraHTTPHeaders(address);
       await page.goto(app.url);
       await enlargeText(page, page.getByRole('heading', { name: DICTIONARIES.pl.signIn.title }));
@@ -156,8 +160,10 @@ for (const locale of LOCALES) {
         name: `${locale === 'uk' ? 'UA' : locale.toUpperCase()} · ${LANGUAGE_NAMES[locale]}`,
         exact: true,
       });
-      await expect(options.getByRole('button', { pressed: true })).toHaveText('PL · Polski');
-      await fits(option);
+      await Promise.all([
+        expect(options.getByRole('button', { pressed: true })).toHaveText('PL · Polski'),
+        fits(option),
+      ]);
       await option.click();
       await expect(button(`${t.language}: ${LANGUAGE_NAMES[locale]}`)).toHaveAttribute(
         'aria-expanded',
@@ -167,90 +173,96 @@ for (const locale of LOCALES) {
       const contact = page.getByRole('textbox', { name: t.signIn.contact, exact: true });
       await fits(contact);
       await contact.fill(email);
-      await fits(button(t.signIn.sendCode));
-      await button(t.signIn.sendCode).click();
-      const code = page.getByRole('textbox', { name: t.signIn.code, exact: true });
-      const sent = fill(t.signIn.sentEmail, { to: email });
-      await expect(code).toHaveAccessibleDescription(sent);
-      await fits(page.getByText(sent, { exact: true }), false);
-      await fits(code);
-      const mail = await waitForEmail(email, /Kod logowania do aplikacji salonu/);
-      await code.fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
-      await fits(button(t.signIn.confirm));
-      await button(t.signIn.confirm).click();
-
-      const choice = button(salon);
-      await expect(choice).toHaveAccessibleDescription(
-        `Studio · Warszawa · ${t.salons.role.owner}`,
-      );
-      await fits(choice);
-      await choice.click();
-      await button(t.day.previous).click();
-      const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie$/ });
-      await expect(visit).toBeVisible();
-      // The till loads above yesterday's visits and moves the row under the pointer.
-      await expect(button(t.day.tillClose)).toBeVisible();
-      await visit.click();
-      await expect(button(t.visit.back)).toBeVisible();
-
-      const sales = page.getByTestId('visit-products');
-      const scan = sales.getByRole('textbox', { name: p.saleByCode });
-      await fits(scan);
-      await scan.fill('?');
-      await expect(scan).toHaveAccessibleDescription(`! ${p.barcodeInvalid}`);
-      const addCode = button(p.addByCode);
-      await expect(addCode).toBeDisabled();
-      await fits(addCode);
-      await scan.fill(barcode);
-      const addProduct = button(fill(p.addSaleFor, { name: product }));
-      await fits(addProduct);
-      await addCode.click();
-      const removeProduct = button(fill(p.removeSaleFor, { name: product }));
-      await fits(removeProduct);
-      await fits(sales.getByText(product, { exact: true }), false);
-
-      const methods = page.getByRole('radiogroup', { name: t.visit.paymentMethod, exact: true });
-      await expect(
-        methods.getByRole('radio', { name: t.visit.paymentMethods.bonusy, exact: true }),
-      ).toHaveCount(0);
-      for (const method of PAYMENT_METHODS) {
-        await fits(
-          methods.getByRole('radio', { name: t.visit.paymentMethods[method], exact: true }),
-        );
-      }
-      const card = methods.getByRole('radio', { name: t.visit.paymentMethods.card, exact: true });
-      await card.click();
-      await expect(card).toBeChecked();
-      await button(t.visit.markPaid).click();
-      await expect(
-        page.getByText(`✓ ${t.visit.paid} · ${t.visit.paymentMethods.card}`, { exact: true }),
-      ).toBeVisible();
-
-      await button(t.visit.back).click();
-      await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-      await button(p.delivery).click();
-      const delivery = page.getByTestId('delivery');
-      const filter = delivery.getByRole('button', { name: supplier, exact: true });
-      await fits(filter);
-      await filter.click();
-      await expect(filter).toHaveAttribute('aria-pressed', 'true');
-      await fits(delivery.getByText(product, { exact: true }), false);
-      const quantity = delivery.getByRole('textbox', {
-        name: fill(p.deliveryCame, { name: product }),
-      });
-      await fits(quantity);
-      await quantity.fill('0');
-      await expect(quantity).toHaveAccessibleDescription(`! ${p.deliveryInvalid}`);
-      await expect(button(fill(p.deliverySave, { n: '0' }))).toBeDisabled();
-      await quantity.fill('3');
-      const save = button(fill(p.deliverySave, { n: '3' }));
-      await fits(save);
-      await save.click();
-      await expect(page.getByTestId('delivery-done')).toHaveText(
-        fill(p.deliveryDone, { pieces: '3', products: '1' }),
-      );
-    } finally {
-      app.server.close();
     }
+    await Promise.all([prepareVisit(request, address, email), enterContact()]);
+    await fits(button(t.signIn.sendCode));
+    await button(t.signIn.sendCode).click();
+    const code = page.getByRole('textbox', { name: t.signIn.code, exact: true });
+    const sent = fill(t.signIn.sentEmail, { to: email });
+    await Promise.all([
+      expect(code).toHaveAccessibleDescription(sent),
+      fits(page.getByText(sent, { exact: true }), false),
+      fits(code),
+    ]);
+    const mail = await waitForEmail(email, /Kod logowania do aplikacji salonu/);
+    await code.fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
+    await fits(button(t.signIn.confirm));
+    await button(t.signIn.confirm).click();
+
+    const choice = button(salon);
+    await Promise.all([
+      expect(choice).toHaveAccessibleDescription(`Studio · Warszawa · ${t.salons.role.owner}`),
+      fits(choice),
+    ]);
+    await choice.click();
+    await button(t.day.previous).click();
+    const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie$/ });
+    await expect(visit).toBeVisible();
+    // The till loads above yesterday's visits and moves the row under the pointer.
+    await expect(button(t.day.tillClose)).toBeVisible();
+    await visit.click();
+    await expect(button(t.visit.back)).toBeVisible();
+
+    const sales = page.getByTestId('visit-products');
+    const scan = sales.getByRole('textbox', { name: p.saleByCode });
+    await fits(scan);
+    await scan.fill('?');
+    await expect(scan).toHaveAccessibleDescription(`! ${p.barcodeInvalid}`);
+    const addCode = button(p.addByCode);
+    await Promise.all([expect(addCode).toBeDisabled(), fits(addCode)]);
+    await scan.fill(barcode);
+    const addProduct = button(fill(p.addSaleFor, { name: product }));
+    await fits(addProduct);
+    await addCode.click();
+    const removeProduct = button(fill(p.removeSaleFor, { name: product }));
+    await Promise.all([
+      fits(removeProduct),
+      fits(sales.getByText(product, { exact: true }), false),
+    ]);
+
+    const methods = page.getByRole('radiogroup', { name: t.visit.paymentMethod, exact: true });
+    await expect(
+      methods.getByRole('radio', { name: t.visit.paymentMethods.bonusy, exact: true }),
+    ).toHaveCount(0);
+    await Promise.all(
+      PAYMENT_METHODS.map((method) =>
+        fits(methods.getByRole('radio', { name: t.visit.paymentMethods[method], exact: true })),
+      ),
+    );
+    const card = methods.getByRole('radio', { name: t.visit.paymentMethods.card, exact: true });
+    await card.click();
+    await expect(card).toBeChecked();
+    await button(t.visit.markPaid).click();
+    await expect(
+      page.getByText(`✓ ${t.visit.paid} · ${t.visit.paymentMethods.card}`, { exact: true }),
+    ).toBeVisible();
+
+    await button(t.visit.back).click();
+    await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+    await button(p.delivery).click();
+    const delivery = page.getByTestId('delivery');
+    const filter = delivery.getByRole('button', { name: supplier, exact: true });
+    await fits(filter);
+    await filter.click();
+    await Promise.all([
+      expect(filter).toHaveAttribute('aria-pressed', 'true'),
+      fits(delivery.getByText(product, { exact: true }), false),
+    ]);
+    const quantity = delivery.getByRole('textbox', {
+      name: fill(p.deliveryCame, { name: product }),
+    });
+    await fits(quantity);
+    await quantity.fill('0');
+    await Promise.all([
+      expect(quantity).toHaveAccessibleDescription(`! ${p.deliveryInvalid}`),
+      expect(button(fill(p.deliverySave, { n: '0' }))).toBeDisabled(),
+    ]);
+    await quantity.fill('3');
+    const save = button(fill(p.deliverySave, { n: '3' }));
+    await fits(save);
+    await save.click();
+    await expect(page.getByTestId('delivery-done')).toHaveText(
+      fill(p.deliveryDone, { pieces: '3', products: '1' }),
+    );
   });
 }
