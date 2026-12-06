@@ -1,15 +1,10 @@
-/* global URL, document */
-import { createRequire } from 'node:module';
-import { serveApp } from './mobile-app.ts';
-import { pl } from '../../mobile-client/src/locales/pl.ts';
-import { en } from '../../mobile-client/src/locales/en.ts';
-import { ru } from '../../mobile-client/src/locales/ru.ts';
-import { uk } from '../../mobile-client/src/locales/uk.ts';
-const { test, expect } = createRequire(new URL('../package.json', import.meta.url))(
-  '@playwright/test',
-);
-
-let app;
+import { expect, test, type Route } from '@playwright/test';
+import { serveApp } from './mobile-app';
+import { pl } from '../../mobile-client/src/locales/pl';
+import { en } from '../../mobile-client/src/locales/en';
+import { ru } from '../../mobile-client/src/locales/ru';
+import { uk } from '../../mobile-client/src/locales/uk';
+let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
   app = await serveApp('mobile-client');
 });
@@ -25,7 +20,11 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
       const serviceId = 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaaa';
       const staffId = 'bbbbbbbb-bbbb-4444-8888-bbbbbbbbbbbb';
       const person = { id: 'nk', email: 'nk@example.test', locale };
-      let contact = { name: 'Anna', phone: null, email: person.email };
+      let contact: { name: string; phone: string | null; email: string } = {
+        name: 'Anna',
+        phone: null,
+        email: person.email,
+      };
       const service = {
         id: serviceId,
         name: 'Cut',
@@ -51,10 +50,10 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
         staff: [staff],
         wishQuestions: { mood: false, note: false, drinks: [] },
       };
-      let slot;
+      let slot: { date: string; time: string; start: string; staffIds: string[] };
       let visits = 0;
-      const button = (name) => page.getByRole('button', { name, exact: true });
-      const json = (route, value) => route.fulfill({ json: value });
+      const button = (name: string) => page.getByRole('button', { name, exact: true });
+      const json = (route: Route, value: unknown) => route.fulfill({ json: value });
       await page.route('**/v1/**', (r) => json(r, { items: [], salons: [], total: 0, spent: [] }));
       await page.route('**/locations/nk', (r) => json(r, salon));
       await page.route('**/client/me', (r) => json(r, person));
@@ -67,7 +66,7 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
         const query = new URL(r.request().url()).searchParams;
         expect(query.get('staffId')).toBe(staffId);
         expect(query.get('serviceId')).toBe(serviceId);
-        const date = query.get('from');
+        const date = query.get('from')!;
         slot = { date, time: '11:00', start: date + 'T10:00:00Z', staffIds: [staffId] };
         return json(r, { slots: [slot] });
       });
