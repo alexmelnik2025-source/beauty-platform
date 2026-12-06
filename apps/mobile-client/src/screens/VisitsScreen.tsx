@@ -1,4 +1,5 @@
-import { ShippingOrders } from './ShippingOrders';
+import { VisitProductsCard } from './VisitProductsCard';
+import { TrackingAction } from './ShippingOrders';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
@@ -20,6 +21,7 @@ import {
   type FavoriteSalon,
   type Locale,
   type Scope,
+  type ShippingOrder,
 } from '../api';
 import type { BookingPreset } from '../booking';
 import { errorText } from '../errors';
@@ -34,7 +36,7 @@ import {
 import { favoriteSpecialists, type FavoriteSpecialist } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { LanguageRow } from '../LanguageRow';
-import { visitProductLists } from '../shop';
+import { trackingLink, visitProductLists } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { saveMyData } from '../myData';
 import {
@@ -49,12 +51,21 @@ import {
 } from '../ui';
 import { BonusesView } from './BonusesView';
 import { FavoritesView } from './FavoritesView';
-import { VisitScreen } from './VisitScreen';
+import { VisitScreen, VisitQr, visitLabels, visitDrink } from './VisitScreen';
 import { RecentSalons } from './RecentSalons';
 import type { RecentSalon } from '../recent';
 
 /** The tabs of the screen: upcoming visits, history, bonuses, favourite salons. */
-type Tab = Scope | 'bonuses' | 'favorites';
+const visitTabs = {
+  pl: { past: 'Minione', orders: 'Zamówienia' },
+  en: { past: 'Past', orders: 'Orders' },
+  uk: { past: 'Минулі', orders: 'Замовлення' },
+  ru: { past: 'Прошедшие', orders: 'Заказы' },
+  tr: { past: 'Geçmiş', orders: 'Siparişler' },
+  sq: { past: 'Të kaluara', orders: 'Porositë' },
+} satisfies Record<Locale, { past: string; orders: string }>;
+
+type Tab = Scope | 'orders' | 'bonuses' | 'favorites';
 
 type TabData =
   | {
@@ -64,6 +75,7 @@ type TabData =
       mine: FavoriteSpecialist[];
     }
   | { tab: 'past'; items: ClientAppointment[]; summary: ClientVisitSummary }
+  | { tab: 'orders'; items: ShippingOrder[] }
   | { tab: 'bonuses'; items: ClientLoyaltyCard[] }
   | { tab: 'favorites'; items: FavoriteSalon[] };
 
@@ -123,6 +135,7 @@ async function loadTab(
   tab: Tab,
   past: () => ReturnType<ClientApi['appointments']>,
 ): Promise<TabData> {
+  if (tab === 'orders') return { tab, items: (await api.shippingOrders()).orders };
   if (tab === 'bonuses') return { tab, items: (await api.loyalty()).items };
   if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
   if (tab === 'past') {
@@ -305,6 +318,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<ClientAppointment | null>(null);
+  const [openAction, setOpenAction] = useState<'move' | 'review' | undefined>();
+  const openVisit = useCallback((visit: ClientAppointment, action?: 'move' | 'review') => {
+    setOpenAction(action);
+    setOpen(visit);
+  }, []);
   const changed = useRef<{ visit?: ClientAppointment } | null>(null);
   const readHistory = useMemo(() => historyReader(api), [api]);
   const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
@@ -486,6 +504,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         t={t}
         locale={locale}
         visit={open}
+        initialAction={openAction}
         onBack={closeVisit}
         onBook={props.onBook}
         onChanged={visitChanged}
@@ -501,7 +520,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         <RefreshControl
           refreshing={loading}
           onRefresh={() => {
-            if (tab === 'past') visitProductLists.clear(api);
+            if (tab === 'past' || tab === 'upcoming') visitProductLists.clear(api);
             void load(true);
           }}
         />
@@ -518,41 +537,71 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         <Text style={styles.muted}>{fill(t.visits.signedInAs, { email: props.person.email })}</Text>
       </View>
 
-      {tab === 'upcoming' && (
-        <ShippingOrders key={props.person.id} api={api} t={t} locale={locale} />
-      )}
       <View style={styles.tabs} accessibilityRole="tablist">
-        {(['upcoming', 'past', 'bonuses', 'favorites'] as const).map((s) => (
-          <Pressable
-            accessibilityLabel={
-              s === 'upcoming'
-                ? t.visits.upcoming
-                : s === 'past'
-                  ? t.visits.past
-                  : s === 'bonuses'
-                    ? t.bonuses.tab
-                    : t.favorites.tab
-            }
-            key={s}
-            ref={s === 'upcoming' ? upcomingTab : undefined}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: s === tab }}
-            aria-selected={s === tab}
-            onPress={() => selectTab(s)}
-            style={[styles.tab, s === tab && styles.tabActive]}
-          >
-            <Text style={[styles.tabText, s === tab && styles.tabTextActive]}>
-              {s === 'upcoming'
-                ? t.visits.upcoming
-                : s === 'past'
-                  ? t.visits.past
-                  : s === 'bonuses'
-                    ? t.bonuses.tab
-                    : t.favorites.tab}
-            </Text>
-          </Pressable>
-        ))}
+        {(['upcoming', 'past', 'orders', 'bonuses', 'favorites'] as const).map((s) => {
+          const label = {
+            upcoming: t.visits.upcoming,
+            past: visitTabs[locale].past,
+            orders: visitTabs[locale].orders,
+            bonuses: t.bonuses.tab,
+            favorites: t.favorites.tab,
+          }[s];
+          return (
+            <Pressable
+              key={s}
+              ref={s === 'upcoming' ? upcomingTab : undefined}
+              accessibilityLabel={
+                s === 'past' ? t.visits.past : s === 'orders' ? t.shipping.orders : label
+              }
+              accessibilityRole={s === 'orders' ? 'button' : 'tab'}
+              accessibilityState={{ selected: s === tab }}
+              aria-selected={s === tab}
+              onPress={() => selectTab(s)}
+              style={[styles.tab, s === tab && styles.tabActive]}
+            >
+              <Text style={[styles.tabText, s === tab && styles.tabTextActive]}>{label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
+      {panel?.tab === 'orders' && (
+        <View style={{ gap: 8 }}>
+          {panel.items.length === 0 && <Text style={styles.empty}>{t.shipping.empty}</Text>}
+          {panel.items.map((order) => {
+            const tracking = trackingLink(order.carrier, order.trackingNumber);
+            const carrier =
+              order.carrier === 'other'
+                ? t.shipping.other
+                : order.carrier === 'poczta_polska'
+                  ? 'Poczta Polska'
+                  : order.carrier === 'inpost'
+                    ? 'InPost'
+                    : order.carrier?.toUpperCase();
+            return (
+              <Card key={order.id}>
+                <Text style={styles.service}>
+                  {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
+                </Text>
+                <Text>
+                  {t.shipping[order.status]} ·{' '}
+                  {formatPrice(order.totalGrosze, order.currency, locale)}
+                </Text>
+                {order.status === 'shipped' && (
+                  <>
+                    <Text>
+                      {carrier} {order.trackingNumber}
+                    </Text>
+                    {tracking && order.trackingNumber && (
+                      <TrackingAction url={tracking} number={order.trackingNumber} t={t} />
+                    )}
+                  </>
+                )}
+              </Card>
+            );
+          })}
+          <Button kind="link" label={t.visits.refresh} onPress={() => void load(true)} />
+        </View>
+      )}
 
       {error ? (
         <View style={{ gap: 12 }}>
@@ -700,10 +749,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             <VisitCard
               key={visit.id}
               visit={visit}
+              api={api}
               purchased={purchases[visit.id]}
               t={t}
               locale={locale}
-              onOpen={setOpen}
+              onOpen={openVisit}
             />
           ))}
         </View>
@@ -773,6 +823,7 @@ function SummaryCard({
 }
 
 const VisitCard = memo(function VisitCard({
+  api,
   visit,
   purchased,
   t,
@@ -780,47 +831,82 @@ const VisitCard = memo(function VisitCard({
   onOpen,
 }: {
   visit: ClientAppointment;
+  api: ClientApi;
   purchased?: string;
   t: Dictionary;
   locale: Locale;
-  onOpen: (visit: ClientAppointment) => void;
+  onOpen: (visit: ClientAppointment, action?: 'move' | 'review') => void;
 }) {
+  const [productsOpen, setProductsOpen] = useState(false);
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
   const address = salonAddress(visit.salon);
+  const drink = visitDrink(visit, t);
   const purchaseLine = purchased ? `${t.visitProducts.statusHanded}: ${purchased}` : '';
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${visit.time} ${visit.service.name}, ${visit.salon.name}`}
-      accessibilityHint={[purchaseLine, t.visit.open].filter(Boolean).join('. ')}
-      onPress={() => onOpen(visit)}
-      style={({ pressed }) => pressed && { opacity: 0.7 }}
-    >
-      <Card>
-        <View style={styles.cardTop}>
-          <Text style={[styles.time, faded && styles.faded]}>{visit.time}</Text>
-          <Text
-            style={[
-              styles.badge,
-              visit.status === 'confirmed' && styles.badgeOk,
-              (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
-            ]}
-          >
-            {visit.awaitingApproval ? `⏳ ${t.visits.waiting}` : t.visits.status[visit.status]}
+    <Card>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${visit.time} ${visit.service.name}, ${visit.salon.name}`}
+        accessibilityHint={[purchaseLine, t.visit.open].filter(Boolean).join('. ')}
+        onPress={() => onOpen(visit)}
+        style={({ pressed }) => pressed && { opacity: 0.7 }}
+      >
+        <View style={{ gap: 6 }}>
+          <View style={styles.cardTop}>
+            <Text style={[styles.time, faded && styles.faded]}>{visit.time}</Text>
+            <Text
+              style={[
+                styles.badge,
+                visit.status === 'confirmed' && styles.badgeOk,
+                (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
+              ]}
+            >
+              {visit.awaitingApproval ? `⏳ ${t.visits.waiting}` : t.visits.status[visit.status]}
+            </Text>
+          </View>
+          <Text style={[styles.service, faded && styles.faded]}>{visit.service.name}</Text>
+          <Text style={styles.muted}>
+            {fill(t.visits.with, { staff: visit.staff.displayName })} ·{' '}
+            {visit.service.durationMinutes} {t.visits.minutes} ·{' '}
+            {formatPrice(visit.service.priceGrosze, visit.currency, locale)}
           </Text>
+          <Text style={styles.salon}>{visit.salon.name}</Text>
+          {address ? <Text style={styles.muted}>{address}</Text> : null}
+          {drink ? <Text style={styles.salon}>{drink}</Text> : null}
+          {purchaseLine ? <Text style={styles.muted}>{purchaseLine}</Text> : null}
+          <Text style={styles.more}>{t.visit.open} ›</Text>
         </View>
-        <Text style={[styles.service, faded && styles.faded]}>{visit.service.name}</Text>
-        <Text style={styles.muted}>
-          {fill(t.visits.with, { staff: visit.staff.displayName })} ·{' '}
-          {visit.service.durationMinutes} {t.visits.minutes} ·{' '}
-          {formatPrice(visit.service.priceGrosze, visit.currency, locale)}
-        </Text>
-        <Text style={styles.salon}>{visit.salon.name}</Text>
-        {address ? <Text style={styles.muted}>{address}</Text> : null}
-        {purchaseLine ? <Text style={styles.muted}>{purchaseLine}</Text> : null}
-        <Text style={styles.more}>{t.visit.open} ›</Text>
-      </Card>
-    </Pressable>
+      </Pressable>
+      {visit.status === 'confirmed' && Date.parse(visit.end) > Date.now() ? (
+        <>
+          <Button
+            kind="link"
+            label={t.visitProducts.title}
+            expanded={productsOpen}
+            onPress={() => setProductsOpen(!productsOpen)}
+          />
+          {productsOpen && (
+            <VisitProductsCard
+              api={api}
+              t={t}
+              locale={locale}
+              visitId={visit.id}
+              completed={false}
+              showEmpty
+            />
+          )}
+          {visit.canChange && <Button label={t.visit.move} onPress={() => onOpen(visit, 'move')} />}
+          <VisitQr visit={visit} locale={locale} />
+        </>
+      ) : null}
+      {visit.canRate && (
+        <Button
+          kind="secondary"
+          label={visitLabels[locale].rate}
+          onPress={() => onOpen(visit, 'review')}
+        />
+      )}
+    </Card>
   );
 });
 
@@ -831,18 +917,16 @@ const styles = StyleSheet.create({
   tabs: {
     flexWrap: 'wrap',
     flexDirection: 'row',
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 4,
+    gap: 6,
   },
   tab: {
-    flexGrow: 1,
-    flexBasis: 100,
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    borderRadius: 9,
+    maxWidth: '100%',
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 13,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },

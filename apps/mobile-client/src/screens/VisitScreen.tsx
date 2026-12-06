@@ -1,3 +1,5 @@
+import { WEB_URL } from '../config';
+import { QrView } from '../QrView';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -45,6 +47,60 @@ import { MoveProductsCard } from './MoveProductsCard';
 import { UsedProductsCard } from './UsedProductsCard';
 import { asksWishes, wishesToSend, type VisitWishes } from '../wishes';
 
+// Copy specific to the visits flow, including every supported client locale.
+export const visitLabels = {
+  pl: {
+    qr: 'Kod QR',
+    rate: 'Oceń wizytę',
+    again: 'Zapisz ponownie',
+  },
+  en: { qr: 'QR code', rate: 'Rate visit', again: 'Book again' },
+  uk: {
+    qr: 'QR-код',
+    rate: 'Оцінити візит',
+    again: 'Записатися знову',
+  },
+  ru: {
+    qr: 'QR-код',
+    rate: 'Оценить визит',
+    again: 'Записаться снова',
+  },
+  tr: {
+    qr: 'QR kodu',
+    rate: 'Ziyareti değerlendir',
+    again: 'Tekrar randevu al',
+  },
+  sq: {
+    qr: 'Kodi QR',
+    rate: 'Vlerëso vizitën',
+    again: 'Rezervo përsëri',
+  },
+} satisfies Record<Locale, Record<'qr' | 'rate' | 'again', string>>;
+
+export function visitDrink(visit: ClientAppointment, t: Dictionary) {
+  if (!visit.wishes) return null;
+  const { drink, drinkName, drinkId } = visit.wishes;
+  return (
+    drinkName ||
+    visit.wishQuestions?.drinkMenu?.find((item) => item.id === drinkId)?.name ||
+    (drink && drink !== 'none' ? t.wishStep.drink[drink] : null)
+  );
+}
+
+export function VisitQr({ visit, locale }: { visit: ClientAppointment; locale: Locale }) {
+  const [shown, setShown] = useState(false);
+  const label = visitLabels[locale].qr;
+  const url = new URL(`/${locale}/c/${encodeURIComponent(visit.id)}`, WEB_URL).href;
+  return (
+    <View style={{ gap: 8 }}>
+      <Button kind="secondary" label={label} expanded={shown} onPress={() => setShown(!shown)} />
+      {shown && (
+        <QrView text={url} label={`${label} · ${visit.salon.name} · ${visit.date} ${visit.time}`} />
+      )}
+    </View>
+  );
+}
+
 /** Preserve the confirmed action and its key when the server may still apply it. */
 export function visitChangeRetry(cause: unknown): 'pending' | 'network' | null {
   if (cause instanceof ApiError && cause.code === 'REQUEST_IN_PROGRESS') return 'pending';
@@ -64,6 +120,7 @@ export function VisitScreen(props: {
   locale: Locale;
   /** The visit as the list showed it; refreshed from the server on opening. */
   visit: ClientAppointment;
+  initialAction?: 'move' | 'review';
   onBack: () => void;
   /** "Book again": the booking in the app with the same service and specialist. */
   onBook: (slug: string, name: string, preset: BookingPreset) => void;
@@ -229,6 +286,16 @@ export function VisitScreen(props: {
     [api],
   );
 
+  const initialMove = useRef(props.initialAction === 'move');
+  useEffect(() => {
+    if (!details || !initialMove.current) return;
+    initialMove.current = false;
+    if (visitActions(details).move) {
+      setMoving(true);
+      void loadSlots(details);
+    }
+  }, [details, loadSlots]);
+
   function startMoving() {
     setChangeFailure(null);
     setMoveError('');
@@ -368,7 +435,7 @@ export function VisitScreen(props: {
     setDone('');
     try {
       const saved = await api.updateWishes(visit.id, wishesToSend(wishes, visit.wishQuestions));
-      setVisit(saved);
+      visitChanged(saved);
       setWishEdits({});
       setDone(t.wishStep.saved);
     } catch (e) {
@@ -405,10 +472,22 @@ export function VisitScreen(props: {
       !details.awaitingApproval &&
       Date.parse(details.end) <= Date.now());
 
+  const review = showReview ? (
+    <ReviewCard
+      key={visit.id}
+      api={api}
+      t={t}
+      locale={locale}
+      visitId={visit.id}
+      staffName={visit.staff.displayName}
+    />
+  ) : null;
+  const drink = visitDrink(visit, t);
   const rebook = again ? (
     <>
       <Button
-        label={v.bookAgain}
+        label={visitLabels[locale].again}
+        a11yLabel={v.bookAgain}
         onPress={() =>
           props.onBook(again.slug, visit.salon.name, {
             serviceId: again.serviceId,
@@ -425,22 +504,29 @@ export function VisitScreen(props: {
       <View style={styles.top}>
         <Button kind="link" label={v.back} disabled={busy} onPress={onBack} />
       </View>
-      <Heading>{visit.service.name}</Heading>
-      <View style={styles.when}>
-        <Text style={[styles.day, faded && styles.faded]}>
-          {day}, {fill(v.at, { time: visit.time })}
-        </Text>
-        <Text
-          style={[
-            styles.badge,
-            visit.status === 'confirmed' && styles.badgeOk,
-            (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
-          ]}
-        >
-          {visit.awaitingApproval ? `⏳ ${t.visits.waiting}` : t.visits.status[visit.status]}
-        </Text>
-      </View>
+      <Card>
+        <Heading>{visit.service.name}</Heading>
+        <View style={styles.when}>
+          <Text style={[styles.day, faded && styles.faded]}>
+            {day}, {fill(v.at, { time: visit.time })}
+          </Text>
+          <Text
+            style={[
+              styles.badge,
+              visit.status === 'confirmed' && styles.badgeOk,
+              (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
+            ]}
+          >
+            {visit.awaitingApproval ? `⏳ ${t.visits.waiting}` : t.visits.status[visit.status]}
+          </Text>
+        </View>
 
+        <Text style={styles.salon}>
+          {visit.salon.name} · {visit.staff.displayName}
+        </Text>
+        {address ? <Text style={styles.muted}>{address}</Text> : null}
+        {drink ? <Text style={styles.value}>{drink}</Text> : null}
+      </Card>
       {visit.awaitingApproval ? <Text style={styles.value}>{t.visit.waitingLead}</Text> : null}
       {done ? (
         <Text role="status" style={styles.done}>
@@ -449,11 +535,7 @@ export function VisitScreen(props: {
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
 
-      <Card>
-        <Text style={styles.label}>{v.salon}</Text>
-        <Text style={styles.salon}>{visit.salon.name}</Text>
-        {address ? <Text style={styles.muted}>{address}</Text> : null}
-      </Card>
+      {props.initialAction === 'review' && review}
 
       {actions.cancel ? (
         <Text style={styles.muted}>
@@ -477,6 +559,9 @@ export function VisitScreen(props: {
       ) : null}
 
       {actions.move && !moving && !asking ? <Button label={v.move} onPress={startMoving} /> : null}
+      {visit.status === 'confirmed' && Date.parse(visit.end) > Date.now() && !moving && !asking && (
+        <VisitQr locale={locale} visit={visit} />
+      )}
       {actions.move && moving ? (
         <View role="region" aria-label={v.moveTitle} style={styles.move}>
           <Text role="heading" aria-level={2} style={styles.moveTitle}>
@@ -643,6 +728,32 @@ export function VisitScreen(props: {
         )}
       </Card>
 
+      {/* Task Q3: products put aside for the visit, picked up and paid at the salon. */}
+      {details && details.status !== 'cancelled' ? (
+        <VisitProductsCard
+          api={api}
+          t={t}
+          locale={locale}
+          visitId={visit.id}
+          completed={details.status === 'completed'}
+        />
+      ) : null}
+
+      {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
+      {details?.status === 'completed' ? (
+        <UsedProductsCard
+          key={`used-${visit.id}`}
+          api={api}
+          t={t}
+          locale={locale}
+          visitId={visit.id}
+          onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
+        />
+      ) : null}
+
+      {props.initialAction !== 'review' && review}
+      {visit.status === 'completed' && rebook}
+
       {visit.canChangeWishes && asksWishes(visit.wishQuestions) ? (
         <View style={{ gap: 8 }}>
           <WishesPicker
@@ -726,40 +837,6 @@ export function VisitScreen(props: {
         </View>
       ) : null}
 
-      {/* Task Q3: products put aside for the visit, picked up and paid at the salon. */}
-      {details && details.status !== 'cancelled' ? (
-        <VisitProductsCard
-          api={api}
-          t={t}
-          locale={locale}
-          visitId={visit.id}
-          completed={details.status === 'completed'}
-        />
-      ) : null}
-
-      {showReview ? (
-        <ReviewCard
-          key={visit.id}
-          api={api}
-          t={t}
-          locale={locale}
-          visitId={visit.id}
-          staffName={visit.staff.displayName}
-        />
-      ) : null}
-
-      {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
-      {details?.status === 'completed' ? (
-        <UsedProductsCard
-          key={`used-${visit.id}`}
-          api={api}
-          t={t}
-          locale={locale}
-          visitId={visit.id}
-          onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
-        />
-      ) : null}
-
       {/* Task Q3: a cancelled visit had products waiting — book a new time, they come along. */}
       {details?.status === 'cancelled' && again ? (
         <MoveProductsCard
@@ -806,7 +883,7 @@ export function VisitScreen(props: {
           onPress={() => void Linking.openURL(directionsUrl(visit.salon, Platform.OS))}
         />
       ) : null}
-      {visit.status !== 'cancelled' ? rebook : null}
+      {visit.status !== 'cancelled' && visit.status !== 'completed' ? rebook : null}
     </ScrollView>
   );
 }
