@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   currencyForTimeZone,
   currencyName,
@@ -8,6 +8,9 @@ import {
 } from '../src/country';
 import { readDraft, writeDraft } from '../src/formDrafts';
 import { emptyNewSalon, newSalonBodies, postalCodeFor, withTimeZone } from '../src/newSalon';
+
+// formDrafts reads Platform from React Native; these tests only need the pure helpers.
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
 it('searches localized choices by Polish spelling, whitespace and zone identifier', () => {
   const zones = salonTimeZones('pl').map(({ label, timeZone }) => ({ label, value: timeZone }));

@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
+import { Platform } from 'react-native';
 
 type DraftEntry = { readonly value: unknown };
 type DraftsState = ReadonlyMap<string, DraftEntry>;
@@ -185,7 +186,6 @@ export async function restoreSalonDrafts(
     const store = createDraftStore();
     return { ...store, discard: async () => store.clear('', store.snapshot()) };
   }
-  const { Platform } = await import('react-native');
   // IDs are length-prefixed so even IDs containing separators cannot share a namespace.
   const key =
     'beauty.business.drafts.v1.' +
