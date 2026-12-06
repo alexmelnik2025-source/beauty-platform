@@ -406,6 +406,8 @@ export const en: Dictionary = {
     payAtSalon: 'You pay with the voucher at the salon, at your visit.',
   },
   salon: {
+    uncategorized: 'Other',
+    specialistPrices: 'Specialist prices',
     back: '‹ Back',
     book: 'Book',
     bookHint: 'No password, no account — the confirmation code comes by email.',

@@ -39,10 +39,19 @@ export function formatDay(date: string, locale: Locale): string {
 }
 
 /** Prices come in hundredths of the salon's currency (ISO 4217, launch task L5). */
-export function formatPrice(hundredths: number, currency: string, locale: Locale): string {
+export function formatPrice(
+  hundredths: number,
+  currency: string,
+  locale: Locale,
+  currencyDisplay: 'symbol' | 'code' = 'symbol',
+): string {
   if (!Number.isFinite(hundredths) || typeof currency !== 'string' || !/^[a-z]{3}$/i.test(currency))
     return '—';
-  const formatter = new Intl.NumberFormat(LOCALE_TAGS[locale], { style: 'currency', currency });
+  const formatter = new Intl.NumberFormat(LOCALE_TAGS[locale], {
+    style: 'currency',
+    currency,
+    currencyDisplay,
+  });
   if (!Number.isSafeInteger(hundredths) || Math.abs(hundredths) <= 2 ** 32)
     return formatter.format(hundredths / 100);
 
@@ -68,8 +77,9 @@ export function servicePriceText(
   locale: Locale,
   fromText: string,
 ): string {
-  const from = formatPrice(service.priceFromGrosze, currency, locale);
-  return service.priceFromGrosze < service.priceToGrosze ? fromText.replace('{price}', from) : from;
+  const varies = service.priceFromGrosze < service.priceToGrosze;
+  const from = formatPrice(service.priceFromGrosze, currency, locale, varies ? 'code' : 'symbol');
+  return varies ? fromText.replace('{price}', from) : from;
 }
 
 /** "ul. Marszałkowska 1, Warszawa" — the parts the salon filled in. */

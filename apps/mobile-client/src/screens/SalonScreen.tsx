@@ -85,6 +85,7 @@ export function SalonScreen(props: {
   const [shopError, setShopError] = useState('');
   const [shopAttempt, setShopAttempt] = useState(0);
   const visitReads = useMemo(() => recentReads<ClientAppointmentList>(), [api, signedIn]);
+  const [expandedService, setExpandedService] = useState<string | null>(null);
   const serviceListId = useId();
   // null = not known yet (or not signed in): no button.
   const [saved, setSaved] = useState<boolean | null>(null);
@@ -95,6 +96,7 @@ export function SalonScreen(props: {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   useEffect(() => {
+    setExpandedService(null);
     setAboutOpen(false);
     setQrOpen(false);
   }, [props.slug]);
@@ -257,8 +259,8 @@ export function SalonScreen(props: {
         {groups.length === 0 ? <Text style={styles.text}>{t.salon.noServices}</Text> : null}
         {groups.map((g) => (
           <View key={g.id ?? 'other'} style={{ gap: 6 }}>
-            {groups.length > 1 || g.name ? (
-              <Text style={styles.group}>{g.name ?? t.salon.otherServices}</Text>
+            {salon.categories.length > 0 ? (
+              <Text style={styles.group}>{g.name ?? t.salon.uncategorized}</Text>
             ) : null}
             {g.services.map((s) => {
               // Task 70c: who does it for how much, when the specialists' prices or lengths differ.
@@ -273,7 +275,7 @@ export function SalonScreen(props: {
                     accessibilityLabel={s.name}
                     accessibilityHint={`${duration}, ${price}`}
                     aria-describedby={`${detailId}-duration ${detailId}-price`}
-                    onPress={() => props.onBook(salon, { serviceId: s.id })}
+                    onPress={() => props.onBook(salon, { serviceId: s.id, chooseStaff: true })}
                     style={[styles.row, { minHeight: 44, gap: 8 }]}
                   >
                     {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
@@ -287,7 +289,18 @@ export function SalonScreen(props: {
                       {price}
                     </Text>
                   </Pressable>
-                  {rows.length > 1
+                  {rows.length > 1 ? (
+                    <Button
+                      kind="link"
+                      label={t.salon.specialistPrices}
+                      a11yLabel={t.salon.specialistPrices + ', ' + s.name}
+                      expanded={expandedService === s.id}
+                      onPress={() =>
+                        setExpandedService((current) => (current === s.id ? null : s.id))
+                      }
+                    />
+                  ) : null}
+                  {rows.length > 1 && expandedService === s.id
                     ? rows.map((r) => (
                         <View key={`${r.priceGrosze}|${r.durationMinutes}`} style={styles.row}>
                           <Text style={[styles.small, { flex: 1 }]}>
