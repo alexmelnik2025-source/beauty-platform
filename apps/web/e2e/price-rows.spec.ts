@@ -1,3 +1,4 @@
+import { signInForBooking } from './booking-account';
 import {
   expect,
   test,
@@ -248,6 +249,7 @@ test('the client app shows the price lines and books the specialists of a line',
     // The salon page: who does it for how much.
     await expect(app.getByText('Marek, Tomek', { exact: true })).toBeVisible();
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
+    await signInForBooking(app, 'nk-price-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Umów: Kasia, 75,00/ })).toBeVisible();
     await expect(
@@ -271,7 +273,7 @@ test('the client app shows the price lines and books the specialists of a line',
     const time = app.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first();
     await expect(time).toBeVisible();
     await time.click();
-    await expect(app.getByRole('heading', { name: 'Twoje dane' })).toBeVisible();
+    await expect(app.getByText(/^Rezerwujemy na:/)).toBeVisible();
     await expect(app.getByText(/Strzyżenie męskie · (Marek|Tomek) ·/)).toBeVisible();
   } finally {
     await phone.close();

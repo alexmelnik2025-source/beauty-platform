@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { auditLocales, enlargeText, expectFits } from './app-audit-client-fixture';
@@ -49,6 +50,7 @@ for (const locale of auditLocales) {
       await page.route(base + '/availability?*', (route) =>
         route.fulfill({ json: { slots: [slot] } }),
       );
+      await mockBookingAccount(page, locale);
       await page.goto(
         app.url + '/' + locale + '/b/' + slug + '?service=' + serviceId + '&staff=' + staffId,
       );

@@ -1,11 +1,11 @@
 /* global URL, document */
 import { createRequire } from 'node:module';
-import { serveApp } from '../../web/e2e/mobile-app.ts';
-import { pl } from '../src/locales/pl.ts';
-import { en } from '../src/locales/en.ts';
-import { ru } from '../src/locales/ru.ts';
-import { uk } from '../src/locales/uk.ts';
-const { test, expect } = createRequire(new URL('../../web/package.json', import.meta.url))(
+import { serveApp } from './mobile-app.ts';
+import { pl } from '../../mobile-client/src/locales/pl.ts';
+import { en } from '../../mobile-client/src/locales/en.ts';
+import { ru } from '../../mobile-client/src/locales/ru.ts';
+import { uk } from '../../mobile-client/src/locales/uk.ts';
+const { test, expect } = createRequire(new URL('../package.json', import.meta.url))(
   '@playwright/test',
 );
 
@@ -98,11 +98,14 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
         return json(r, { appointment: { ...slot, service, staff }, manageToken: 'visit' });
       });
       const url = app.url + '/pl/b/nk?service=' + serviceId + '&staff=' + staffId;
+      async function signIn() {
+        await page.getByRole('textbox', { name: t.signIn.email, exact: true }).fill(person.email);
+        await button(t.signIn.sendCode).click();
+        await page.getByLabel(t.signIn.code, { exact: true }).fill('123456');
+        await button(t.signIn.confirm).click();
+      }
       await page.goto(url);
-      await page.getByRole('textbox', { name: t.signIn.email, exact: true }).fill(person.email);
-      await button(t.signIn.sendCode).click();
-      await page.getByLabel(t.signIn.code, { exact: true }).fill('123456');
-      await button(t.signIn.confirm).click();
+      await signIn();
       for (let visit = 0; visit < 3; visit++) {
         if (visit) await page.goto(url);
         await page.addStyleTag({ content: '[dir="auto"] {font-size: 22px !important;}' });
@@ -123,6 +126,18 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           320,
         );
+        if (visit === 1) {
+          await button(t.book.editContact).click();
+          await expect(phone).toHaveValue('+48600100200');
+          await page.route(
+            '**/client/holds/hold-1/confirm',
+            (r) => r.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED' } } }),
+            { times: 1 },
+          );
+          await button(t.book.reserve).click();
+          await signIn();
+          await expect(page.getByText('Cut · Ola ·', { exact: false })).toBeVisible();
+        }
         await button(t.book.reserve).click();
         if (visit < 2) {
           if (!visit) {

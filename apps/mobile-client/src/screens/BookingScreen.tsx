@@ -1073,7 +1073,7 @@ export function BookingScreen(props: {
           <View style={{ flexDirection: 'row', marginLeft: -8 }}>
             <Button
               kind="link"
-              label={b.changeTime}
+              label={t.visit.move}
               disabled={busy}
               onPress={() => {
                 setError('');

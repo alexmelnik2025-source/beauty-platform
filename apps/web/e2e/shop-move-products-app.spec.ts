@@ -283,11 +283,10 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
-    await expect(app.getByRole('heading', { name: 'Twoje dane' })).toBeVisible();
-    await app.getByRole('textbox', { name: 'Imię i nazwisko' }).fill('Anna Kowalska');
-    await app.getByRole('textbox', { name: 'Telefon' }).fill('600 100 205');
-    await app.getByRole('checkbox', { name: /Akceptuję regulamin rezerwacji/ }).click();
-    await app.getByRole('button', { name: 'Potwierdź wizytę' }).click();
+    await expect(app.getByText(/^Rezerwujemy na:/)).toContainText(CLIENT);
+    await expect(app.getByRole('button', { name: 'Zmień', exact: true })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Wyślij kod' })).toHaveCount(0);
+    await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await expect(
       app.getByText('✓ Produkty czekają na Ciebie w salonie: 1. Zapłacisz przy odbiorze.'),

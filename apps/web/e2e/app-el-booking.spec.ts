@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test, type Route } from '@playwright/test';
 import { formatDay } from '../../mobile-client/src/format';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -24,6 +25,9 @@ const staff = ['Ola', 'Jan'].map((name) => ({
   rating: null,
 }));
 
+test.beforeEach(async ({ page, locale }) => {
+  await mockBookingAccount(page, locale?.split('-')[0]);
+});
 test.use({ viewport: { width: 320, height: 700 }, locale: 'pl-PL', isMobile: true });
 
 const base = '**/v1/public/locations/studio-el';
@@ -61,7 +65,7 @@ test('retry stalled staff times, correct the named field and await a single conf
     },
     { times: 1 },
   );
-  const hold = '**/v1/public/holds/el';
+  const hold = '**/v1/client/holds/el';
   await page.route(base + '/holds', (route) =>
     route.fulfill({
       json: {
@@ -78,7 +82,6 @@ test('retry stalled staff times, correct the named field and await a single conf
       },
     }),
   );
-  await page.route(hold + '/code', (route) => route.fulfill({ status: 204 }));
   const confirmations: Route[] = [];
   await page.route(hold + '/confirm', (route) => {
     confirmations.push(route);
@@ -93,17 +96,13 @@ test('retry stalled staff times, correct the named field and await a single conf
   await button(t.retry).click();
   await button(/^Ola,.*12:00/).click();
   await button('12:00').click();
-  await button(t.book.sendCode).click();
+  await button(t.book.reserve).click();
   const name = page.getByRole('textbox', { name: t.book.name, exact: true });
   await expect(name).toHaveAccessibleDescription('! ' + t.book.badName);
   await name.fill('Anna Nowak');
   await expect(name).not.toHaveAttribute('aria-invalid', 'true');
   await page.getByLabel(t.book.phone, { exact: true }).fill('600 100 200');
-  await page.getByRole('textbox', { name: t.book.email, exact: true }).fill('anna@example.com');
-  await page.getByRole('checkbox', { name: t.book.acceptTerms }).click();
-  await button(t.book.sendCode).click();
-  await page.getByLabel(t.book.codeTitle, { exact: true }).fill('123456');
-  const confirm = button(t.book.confirm);
+  const confirm = button(t.book.reserve);
   await confirm.evaluate((el: HTMLElement) => {
     el.click();
     el.click();

@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, fill, type Dictionary } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -72,7 +73,7 @@ async function openStart(page: Page, t: Dictionary) {
   );
   await page.goto(app.url);
   // React Native Web uses fixed pixel sizes. Enlarge text and line spacing across screens.
-  const heading = page.getByRole('heading', { name: t.signIn.title, exact: true });
+  const heading = page.getByRole('heading', { name: t.visits.title, exact: true });
   const original = await heading.evaluate((element) => {
     const size = parseFloat(getComputedStyle(element).fontSize);
     for (const sheet of document.styleSheets) {
@@ -92,12 +93,14 @@ async function openStart(page: Page, t: Dictionary) {
   );
 }
 
-async function bookFromSearch(page: Page, t: Dictionary) {
+async function bookFromSearch(page: Page, locale: keyof typeof DICTIONARIES) {
+  const t = DICTIONARIES[locale];
   await page.route('**/v1/public/shop/products?*', (route) => {
     const products =
       new URL(route.request().url()).searchParams.get('q') === search ? [product] : [];
     return route.fulfill({ json: { products, total: products.length, page: 1, pageSize: 24 } });
   });
+  await mockBookingAccount(page, locale);
   await openStart(page, t);
   await page.getByRole('button', { name: t.shop.entry, exact: true }).click();
   const productSearch = page.getByLabel(t.shop.search, { exact: true });
@@ -152,7 +155,7 @@ test('back from the first pickup booking step restores the product and the shop 
   page,
 }) => {
   const t = DICTIONARIES.pl;
-  await bookFromSearch(page, t);
+  await bookFromSearch(page, 'pl');
   await page.getByRole('button', { name: t.book.back, exact: true }).click();
   await expect(page.getByRole('heading', { name: product.name, exact: true })).toBeVisible();
   await page.getByRole('button', { name: t.shop.backToShop, exact: true }).click();
@@ -215,8 +218,7 @@ for (const [locale, reserved] of [
             },
           }),
         );
-        const heldUrl = '**/v1/public/holds/hold-dw';
-        await page.route(heldUrl + '/code', (route) => route.fulfill({ status: 204 }));
+        const heldUrl = '**/v1/client/holds/hold-dw';
         await page.route(heldUrl + '/confirm', (route) =>
           route.fulfill({
             json: {
@@ -234,7 +236,7 @@ for (const [locale, reserved] of [
         const field = (name: string) => page.getByRole('textbox', { name, exact: true });
         const status = page.getByRole('status');
         try {
-          await bookFromSearch(page, t);
+          await bookFromSearch(page, locale);
           await button(/^Strzyżenie,/).click();
           await button('10:00').dblclick();
           await expect(button('10:00')).toBeDisabled();
@@ -247,11 +249,7 @@ for (const [locale, reserved] of [
             expect.objectContaining({ serviceId: service.id, staffId: staff.id }),
           ]);
           await field(b.phone).fill('600100200');
-          await field(b.email).fill('guest@example.com');
-          await page.getByRole('checkbox', { name: b.acceptTerms, exact: true }).click();
-          await button(b.sendCode).click();
-          await field(b.codeTitle).fill('246810');
-          await button(b.confirm).click();
+          await button(b.reserve).click();
           const confirmedVisit = page.getByRole('heading', { name: b.doneTitle, exact: true });
           await expect(confirmedVisit).toBeVisible();
           await expect(status).toHaveText(t.visitProducts.reserving);

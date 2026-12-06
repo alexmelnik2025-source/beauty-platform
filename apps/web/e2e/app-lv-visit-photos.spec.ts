@@ -41,6 +41,9 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/v1/public/locations?*', (r) =>
     r.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 50 } }),
   );
+  await page.route('**/v1/client/me/contact', (r) =>
+    r.fulfill({ json: { name: null, phone: null } }),
+  );
   await page.route('**/v1/client/me', (r) =>
     r.fulfill({ json: { email: 'client@example.com', locale: 'pl' } }),
   );

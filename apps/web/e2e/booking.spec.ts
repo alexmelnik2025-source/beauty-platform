@@ -1,3 +1,4 @@
+import { signInForBooking } from './booking-account';
 import {
   expect,
   test,
@@ -2401,8 +2402,9 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(phone.getByText('Godziny otwarcia')).toBeVisible();
     await expect(phone.getByText('Barber · Fryzjer')).toBeVisible();
     await shot(phone, '61-client-app-salon');
-    // Booking in the app, without an account: service → specialist → time → details → code.
+    // Signing in from a salon returns to its booking.
     await phone.getByRole('button', { name: 'Umów wizytę' }).click();
+    await signInForBooking(phone, CLIENT4, true);
     await expect(phone.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     await shot(phone, '64-client-app-book-service');
     await phone.getByRole('button', { name: /^Strzyżenie męskie,/ }).click();
@@ -2441,33 +2443,14 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     const bookedTime = (await bookTime.textContent())!.trim();
     await bookTime.click();
     // The time is held for 10 minutes while the client fills in the details.
-    await expect(phone.getByRole('heading', { name: 'Twoje dane' })).toBeVisible();
+    await expect(phone.getByText(/^Rezerwujemy na:/)).toBeVisible();
     await expect(phone.getByText(/Termin czeka na Ciebie jeszcze \d+:\d{2}/)).toBeVisible();
     await phone.getByRole('textbox', { name: 'Imię i nazwisko' }).fill('Marek Nowak');
     await phone.getByRole('textbox', { name: 'Telefon' }).fill('600 700 800');
-    await phone.getByRole('textbox', { name: 'E-mail', exact: true }).fill(CLIENT4);
-    // Hidden screens stay mounted (going back keeps what was typed): find only what is shown.
-    // The salon's booking rules must be accepted first.
-    await phone.getByRole('button', { name: 'Wyślij kod' }).click();
-    await expect(
-      phone.getByRole('checkbox', { name: /Akceptuję regulamin rezerwacji/ }),
-    ).toHaveAttribute('aria-invalid', 'true');
-    await expect(
-      phone.getByRole('alert').filter({ hasText: 'Zaznacz akceptację zasad rezerwacji.' }),
-    ).toBeVisible();
-    await phone.getByRole('checkbox', { name: /Akceptuję regulamin rezerwacji/ }).click();
-    await expect(
-      phone.getByRole('checkbox', { name: /Akceptuję regulamin rezerwacji/ }),
-    ).toBeChecked();
-    // Launch task L1: the salon's booking terms and privacy policy open on the web.
-    await expect(phone.getByRole('button', { name: 'Regulamin rezerwacji' })).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Polityka prywatności' })).toBeVisible();
+    await expect(phone.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
+    await expect(phone.getByRole('link', { name: 'regulamin salonu' })).toBeVisible();
+    await expect(phone.getByRole('link', { name: 'politykę prywatności' })).toBeVisible();
     await shot(phone, '64b-client-app-book-details');
-    await phone.getByRole('button', { name: 'Wyślij kod' }).click();
-    await expect(phone.getByText(`Wysłaliśmy 6 cyfr na ${CLIENT4}.`)).toBeVisible();
-    const bookCodeMail = await waitForEmail(CLIENT4, /Kod potwierdzenia/);
-    // Task 80e: the salon's questions on the code step, one tap each (coffee and tea offered).
-    // Task Q5: folded under "Potwierdź wizytę" behind "+ Dodaj życzenie".
     await phone.getByRole('button', { name: '+ Dodaj życzenie' }).click();
     await expect(phone.getByRole('heading', { name: 'Twoje życzenia' })).toBeVisible();
     await phone.getByRole('button', { name: '😄 Chętnie pogadam' }).click();
@@ -2478,17 +2461,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await phone.getByRole('button', { name: '☕ Kawa' }).click();
     await expect(phone.getByRole('button', { name: '💧 Woda' })).toHaveCount(0);
     await shot(phone, '64w-client-app-book-wishes');
-    await phone.getByRole('textbox', { name: 'Kod z e-maila' }).fill('000000');
-    await phone.getByRole('button', { name: 'Potwierdź wizytę' }).click();
-    await expect(phone.getByRole('textbox', { name: 'Kod z e-maila' })).toHaveAttribute(
-      'aria-invalid',
-      'true',
-    );
-    await expect(phone.getByText('Kod jest nieprawidłowy', { exact: false })).toBeVisible();
-    await phone
-      .getByRole('textbox', { name: 'Kod z e-maila' })
-      .fill(/\b(\d{6})\b/.exec(bookCodeMail.text)![1]!);
-    await phone.getByRole('button', { name: 'Potwierdź wizytę' }).click();
+    await phone.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(phone.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     const calendarButton = phone.getByRole('button', { name: 'Dodaj do kalendarza', exact: true });
     await expect(calendarButton).toBeVisible();
@@ -2522,17 +2495,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       .toMatch(
         new RegExp(`^Moja wizyta: Strzyżenie męskie u Kasia — .+, godz\\. ${bookedTime}\\. `),
       );
-    // Not signed in: one more code shows the new visit in "Moje wizyty"; the email is filled in.
-    // The remounted sign-in screen can insert "Open now" above the next button.
-    const directory = phone.waitForResponse('**/v1/public/locations?page=1&pageSize=1');
-    await phone.getByRole('button', { name: 'Zaloguj się do „Moich wizyt”' }).click();
-    const { openNowCount } = await (await directory).json();
-    if (openNowCount > 0) {
-      await expect(
-        phone.getByRole('button', { name: `Otwarte teraz (${openNowCount})`, exact: true }),
-      ).toBeVisible();
-    }
-    await expect(phone.getByLabel('E-mail', { exact: true })).toHaveValue(CLIENT4);
+    await phone.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
+    await expect(phone.getByText('Zalogowano jako ' + CLIENT4)).toBeVisible();
+    await phone.getByRole('button', { name: 'Profil', exact: true }).click();
+    await phone.getByRole('button', { name: 'Wyloguj się' }).click();
     await phone.getByRole('button', { name: 'Znajdź salon' }).click();
     await expect(phone.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     await expect(salonCard).toBeVisible();
