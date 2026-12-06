@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { recentMarketSalons, salonStock } from './market-fixture';
+import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { SHOP_CATEGORIES } from '../../mobile-client/src/shop';
 import { serveApp } from './mobile-app';
@@ -24,24 +25,16 @@ test('browse, scroll and filter 200 products', async ({ page }) => {
   const products = Array.from({ length: 200 }, (_, i) => ({
     id: String(i),
     name: 'JG Product ' + i,
-    offers: [],
-    fromPriceGrosze: 0,
+    available: true,
+    priceGrosze: 0,
     category: SHOP_CATEGORIES[Math.floor(i / 20) % SHOP_CATEGORIES.length],
   }));
-  let delayed: Route | undefined;
-  await page.route('**/v1/public/shop/products?*', (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    if (params.get('q') === 'previous') {
-      delayed = route;
-      return;
-    }
-    const matches = products.filter(
-      (p) =>
-        (!params.get('category') || p.category === params.get('category')) &&
-        p.name.includes(params.get('q') ?? ''),
-    );
-    return route.fulfill({ json: { products: matches, total: matches.length, page: 1 } });
-  });
+  await recentMarketSalons(page, { slug: 'jg', name: 'Salon JG' });
+  await page.route('**/v1/public/locations/jg/products', (route) =>
+    route.fulfill({
+      json: salonStock(products),
+    }),
+  );
   await page.clock.install();
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.shop.entry }).click();
@@ -49,7 +42,7 @@ test('browse, scroll and filter 200 products', async ({ page }) => {
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeLessThan(100);
   await expect(async () => {
-    await reachEnd(page, pl.shop.title);
+    await reachEnd(page, 'Market');
     await expect(page.getByText('JG Product 199', { exact: true })).toBeInViewport({
       timeout: 50,
     });
@@ -59,11 +52,11 @@ test('browse, scroll and filter 200 products', async ({ page }) => {
   const search = page.getByRole('searchbox', { name: pl.shop.search });
   await search.fill('previous');
   await page.clock.fastForward(350);
-  await expect.poll(() => Boolean(delayed)).toBe(true);
+  await expect(rows).toHaveCount(0);
   await search.fill('Product 49');
   await page.clock.fastForward(350);
   await expect(rows).toHaveCount(1);
-  await delayed!.fulfill({ json: { products: [], page: 1, total: 0 } });
+  await expect(rows).toHaveAccessibleName(/^JG Product 49,/);
   await rows.click();
   await expect(page.getByRole('heading', { name: 'JG Product 49' })).toBeVisible();
 });

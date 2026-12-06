@@ -1,3 +1,4 @@
+import { salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -201,7 +202,8 @@ async function prepare(page: Page, locale: Locale) {
     if (review) expect(review.rating).toBe(4);
     return r.fulfill({ json: { canReview: true, reviewUntil: null, review } });
   });
-  await reply('**/v1/public/shop/products?*', { products: [], total: 0, page: 1 });
+  await reply('**/v1/public/locations/' + salon.slug + '/products', salonStock([]));
+  await reply('**/v1/client/favorites', { items: [] });
 }
 
 function entries(value: object, prefix = ''): [string, string][] {
@@ -403,7 +405,7 @@ for (const locale of auditLocales) {
       await screen('review sent', page.getByRole('status').filter({ hasText: t.review.thanks }));
       await button(t.visit.back).click();
       await button(t.shop.entry).click();
-      await expect(heading(t.shop.title)).toBeVisible();
+      await expect(heading('Market')).toBeVisible();
       await screen('shop', page.getByText(t.shop.empty, { exact: true }));
       await info.attach('audit', { body: findings.join('\n'), contentType: 'text/plain' });
       expect(unexpected).toEqual([]);

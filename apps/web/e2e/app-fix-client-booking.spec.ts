@@ -1,3 +1,4 @@
+import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, fill, type Dictionary } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -24,14 +25,7 @@ const staff = {
   reviewCount: 0,
   prices: [],
 };
-const product = {
-  id: 'catalog-serum',
-  name: 'Botanical serum',
-  fromPriceGrosze: 4200,
-  offers: [
-    { productId: 'offer-serum', available: true, priceGrosze: 4200, currency: 'PLN', salon },
-  ],
-};
+const product = { id: 'offer-serum', name: 'Botanical serum', available: true, priceGrosze: 4200 };
 const search = 'Botanical';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -93,24 +87,17 @@ async function openStart(page: Page, t: Dictionary) {
 }
 
 async function bookFromSearch(page: Page, t: Dictionary) {
-  await page.route('**/v1/public/shop/products?*', (route) => {
-    const products =
-      new URL(route.request().url()).searchParams.get('q') === search ? [product] : [];
-    return route.fulfill({ json: { products, total: products.length, page: 1, pageSize: 24 } });
-  });
+  await recentMarketSalons(page, salon);
+  await page.route(locationUrl + '/products', (r) =>
+    r.fulfill({
+      json: salonStock([product]),
+    }),
+  );
   await openStart(page, t);
   await page.getByRole('button', { name: t.shop.entry, exact: true }).click();
   const productSearch = page.getByLabel(t.shop.search, { exact: true });
   await page.clock.install();
   await productSearch.fill(search);
-  // Exercise the automatic search without waiting for the typing delay in real time.
-  await Promise.all([
-    page.waitForResponse((response) => {
-      const url = new URL(response.url());
-      return url.pathname === '/v1/public/shop/products' && url.searchParams.get('q') === search;
-    }),
-    page.clock.fastForward(350),
-  ]);
   await page.getByRole('button', { name: /^Botanical serum,/ }).click();
   await page.getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name }).click();
   await expect(page.getByRole('heading', { name: t.book.pickService, exact: true })).toBeVisible();

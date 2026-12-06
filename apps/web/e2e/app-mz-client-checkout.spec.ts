@@ -1,3 +1,4 @@
+import { recentMarketSalons } from './market-fixture';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { formatPrice } from '../../mobile-client/src/format';
@@ -15,32 +16,19 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
       const app = await serveApp('mobile-client');
       try {
         const salon = { name: 'Studio', slug: 'studio', city: 'Warszawa', addressLine: 'Polna 2' };
-        const offer = {
-          salon,
-          available: true,
-          productId: 'serum',
-          priceGrosze: 4500,
+        const shippingTerms = {
           currency: 'PLN',
           fulfillment: ['shipping'],
           shippingPriceGrosze: 1500,
           freeShippingFromGrosze: 4500,
         };
         await page.route('**/v1/**', (route) => route.fulfill({ json: {} }));
-        await page.route('**/v1/public/shop/products?*', (route) =>
-          route.fulfill({
+        await recentMarketSalons(page, salon);
+        await page.route('**/v1/public/locations/studio/products', (r) =>
+          r.fulfill({
             json: {
-              products: [
-                {
-                  id: 'serum',
-                  available: true,
-                  name: 'Serum MZ',
-                  fromPriceGrosze: 4500,
-                  offers: [offer],
-                },
-              ],
-              total: 1,
-              page: 1,
-              pageSize: 24,
+              ...shippingTerms,
+              products: [{ id: 'serum', name: 'Serum MZ', available: true, priceGrosze: 4500 }],
             },
           }),
         );
@@ -53,7 +41,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
         await page.goto(app.url);
         const button = (name: string | RegExp) => page.getByRole('button', { name });
         await button(t.shop.entry).click();
-        await button(/Serum MZ/).click();
+        await button(/^Serum MZ,/).click();
         await button(fill(t.shipping.courier, { price: fee })).click();
         await expect(page.getByText(fill(t.shipping.free, { price: product }))).toBeVisible();
         await expect(
