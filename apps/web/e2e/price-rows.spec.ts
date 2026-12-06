@@ -246,13 +246,13 @@ test('the client app shows the price lines and books the specialists of a line',
       .getByRole('button', { name: 'Zobacz salon' })
       .click();
     // The salon page: who does it for how much.
+    await expect(app.getByText('Marek, Tomek', { exact: true })).toHaveCount(0);
+    await app.getByRole('button', { name: /Ceny specjalistów, Strzyżenie męskie/ }).click();
     await expect(app.getByText('Marek, Tomek', { exact: true })).toBeVisible();
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Umów: Kasia, 75,00/ })).toBeVisible();
-    await expect(
-      app.getByRole('button', { name: /^Umów: Wszyscy specjaliści, 60,00/ }),
-    ).toBeVisible();
+    await expect(app.getByRole('button', { name: /^Umów: Wszyscy specjaliści/ })).toHaveCount(0);
     await shot(app, '83d-client-app-price-rows');
     // "Marek, Tomek": both over the times, "Dowolny" first; the visit goes to one of them.
     await app.getByRole('button', { name: /^Umów: Marek, Tomek,/ }).click();

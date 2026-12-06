@@ -121,6 +121,8 @@ export function priceRows(
 
 /** "Book again" / "Book" from a loyalty card: start with this service and specialist. */
 export interface BookingPreset {
+  /** Open the specialist step from a service on the salon page. */
+  chooseStaff?: boolean;
   /** Missing (task Q2): a specialist's QR code or link — only who, the service is still chosen. */
   serviceId?: string;
   staffId?: string | null;
@@ -160,7 +162,7 @@ export function bookingStart(
   }
   // With one specialist there is nothing to choose (as when the client taps the service).
   const gone = preset.staffId ? ('staff' as const) : undefined;
-  if (who.length === 1) {
+  if (who.length === 1 && !preset.chooseStaff) {
     return {
       step: 'time',
       serviceId: preset.serviceId,

@@ -20,14 +20,14 @@ const salon = {
       durationMinutes: 30,
       priceGrosze: 9000,
       priceFromGrosze: 9000,
-      priceToGrosze: 9000,
+      priceToGrosze: 9500,
     },
   ],
-  staff: ['Kasia', 'Marek'].map((displayName) => ({
+  staff: ['Kasia', 'Marek', 'Ola'].map((displayName) => ({
     id: displayName,
     displayName,
     serviceIds: ['cut'],
-    prices: [],
+    prices: displayName === 'Ola' ? [{ serviceId: 'cut', priceGrosze: 9500 }] : [],
     specialties: [],
     languages: [],
     reviewCount: 0,
@@ -82,7 +82,7 @@ test('a newer day or specialist wins, and returning reuses days and services', a
     await route.fulfill({ json: { slots: slots.filter((s) => s.date >= from && s.date <= to) } });
   });
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-  const row = button(/^Umów: /);
+  const row = button(/^Umów: Kasia, Marek,/);
   await row.click();
   await expect.poll(() => delayed.length).toBe(1);
   await button(formatDay(today, 'pl')).click();
@@ -161,7 +161,7 @@ test('a failed day can be retried and rapid confirmation sends one request', asy
   });
 
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-  await button(/^Umów: /).click();
+  await button(/^Umów: Kasia, Marek,/).click();
   await expect(page.getByRole('alert')).toContainText(t.error.network);
   await button(t.retry).click();
   await button(/^14:00/).click();
