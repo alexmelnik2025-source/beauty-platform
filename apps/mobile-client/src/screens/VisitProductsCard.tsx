@@ -143,6 +143,7 @@ type Props = {
   locale: Locale;
   visitId: string;
   completed: boolean;
+  showEmpty?: boolean;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
   return <VisitProductsContent key={props.visitId} {...props} />;
@@ -160,6 +161,7 @@ function VisitProductsContent(props: Props) {
     visitProductLists,
     api.visitProducts,
   );
+  if (!data && !feedback && props.showEmpty) return <Text role="status">{t.loading}</Text>;
   if (!data)
     return (
       feedback && (
@@ -172,7 +174,8 @@ function VisitProductsContent(props: Props) {
       )
     );
   const reserved = data.reservations.filter((r) => r.status !== 'cancelled');
-  if (reserved.length === 0 && (!data.canChange || data.available.length === 0)) return null;
+  if (reserved.length === 0 && (!data.canChange || data.available.length === 0))
+    return props.showEmpty ? <Text role="status">{s.title}: 0</Text> : null;
   const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
   const money = (n: number) => formatPrice(n, data.currency, locale);
 
@@ -332,7 +335,15 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  row: {
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
   grow: { flexGrow: 1, flexShrink: 1, gap: 2, flexBasis: 140, minWidth: 0 },
   photo: { width: 48, height: 48, borderRadius: 8 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
