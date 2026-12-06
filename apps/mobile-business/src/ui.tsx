@@ -239,7 +239,9 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   tab: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
     minHeight: 50,
     paddingVertical: 3,
     borderRadius: 28,
