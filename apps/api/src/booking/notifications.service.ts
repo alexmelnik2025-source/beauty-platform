@@ -101,6 +101,15 @@ export class NotificationsService {
     if (recipients.length === 0) return;
 
     const local = instantToLocal(appointment.startAt.getTime(), appointment.location.timezone);
+    // "Dodaj produkt do wizyty": products the client chose while booking online, to put aside.
+    const products =
+      type === 'appointment.booked'
+        ? await tx.productReservation.findMany({
+            where: { appointmentId, status: 'reserved', afterVisitPickup: false },
+            select: { name: true, quantity: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          })
+        : [];
     const data: NotificationData = {
       locationId: appointment.locationId,
       start: appointment.startAt.toISOString(),
@@ -110,6 +119,7 @@ export class NotificationsService {
       staffName: appointment.staff.displayName,
       customerName: appointment.customer?.name ?? null,
       by: byClient ? 'client' : 'salon',
+      ...(products.length ? { products: products.map((p) => `${p.name} ×${p.quantity}`) } : {}),
     };
     await tx.notification.createMany({
       data: recipients.map((userId) => ({

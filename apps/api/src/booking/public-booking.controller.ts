@@ -111,7 +111,9 @@ export class PublicBookingController {
     description:
       'Returns manageToken for the "manage my appointment" link (also sent by email). ' +
       'signIn=true (web): also signs the client in to "My visits" on this device — the session ' +
-      'cookie is set and signedIn is true; accountCreated says the email had no account before.',
+      'cookie is set and signedIn is true; accountCreated says the email had no account before. ' +
+      '"Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit; ' +
+      'the response lists what happened to each, and the booking succeeds even if some could not be.',
   })
   @ApiZodBody(confirmSchema)
   @ApiZodResponse(bookingConfirmedSchema)
@@ -122,7 +124,7 @@ export class PublicBookingController {
     @Body(new ZodValidationPipe(confirmSchema)) body: ConfirmInput,
   ): Promise<BookingConfirmedResponse> {
     this.limiter.hit(`confirm:ip:${req.ip}`, 30, 10 * MINUTE);
-    const { appointment, manageToken, clientSession } = await this.booking.confirm(
+    const { appointment, manageToken, clientSession, products } = await this.booking.confirm(
       holdId,
       body,
       req.header('user-agent') ?? null,
@@ -136,6 +138,7 @@ export class PublicBookingController {
       manageToken,
       signedIn: clientSession !== null,
       accountCreated: clientSession?.created ?? false,
+      ...(products ? { products } : {}),
     };
   }
 

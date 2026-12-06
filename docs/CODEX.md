@@ -1382,6 +1382,23 @@
 
 (Что нужно экрану — какой запрос/поля — статус: «ждёт» / «готово: …».)
 
+- **«Dodaj produkt do wizyty» — продукты при записи** — готово (Claude, 06.12.2026, ветка
+  `claude/api-products-at-booking`; одобрено владельцем 06.12.2026). Новых запросов нет: в тело подтверждения записи
+  `POST /v1/public/holds/:holdId/confirm` (гость, с кодом) и `POST /v1/client/holds/:holdId/confirm` (вошедший клиент)
+  добавлено необязательное поле `products: [{ productId: uuid, quantity?: 1–10 (по умолчанию 1) }]` — до 10 продуктов,
+  каждый один раз (иначе 400 `VALIDATION_ERROR`). Продукты берите из `GET /v1/public/locations/:slug/products`
+  (`available: true`). После записи они откладываются для визита (как «Odbiorę przy wizycie»; оплата в салоне).
+  Если продукт отложить нельзя, запись всё равно создаётся. В ответе (`BookingConfirmed`) — поле `products` (только если
+  `products` было в запросе), в том же порядке:
+  `{ productId, quantity, status: 'reserved', reservationId, name, unitPriceGrosze }` |
+  `{ productId, quantity, status: 'out_of_stock', left }` (`left` — сколько ещё можно отложить, 0 = нет) |
+  `{ productId, quantity, status: 'not_available' }` (не этого салона, снят с продажи или не показан клиентам).
+  Экрану: после записи показать, какие продукты не удалось отложить. Отложенные видны по ссылке визита
+  (`GET /v1/public/appointments/:token/products`), их можно отменить как раньше. Салону: в письме о новой записи строка
+  «Klient chce kupić: Pomada X ×1 — odłóż dla niego.» (pl/en/UA/ru/tr/sq), в колокольчике/push — `data.products`
+  («Odłóż: …»), в календаре бизнеса у визита — `reservedProducts: [{ id, productId, name, quantity, afterVisitPickup }]`
+  (`GET …/appointments`, `…/appointments/:id`, `…/calendar`).
+
 - **HC — перенос визита с новым концом — ждёт (Claude/Codex после #208).** Для растягивания визита в календаре (пункт 0e.4) `POST /v1/organizations/:orgId/locations/:locationId/appointments/:id/reschedule` должен принимать `end` или `durationMinutes`: проверка версии, рабочего времени, пересечений с буфером, атомарное сохранение длительности, письмо клиенту. Сейчас ручка визита в бизнес-приложении (PR #242) возвращает прежний конец и объясняет ограничение.
 
 - **DD, готово (веб, 24.11).** В семи прогонах проверка описания кнопки «Usuń» при отказе удаления фото ожидала текст без «!»: в шести — на странице визита, в одном — при записи. Claude уже исправил обе проверки в `71a1411d`.

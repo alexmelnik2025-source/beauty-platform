@@ -76,6 +76,25 @@ export const sendCodeSchema = z.object({
  */
 const payNoticeAccepted = z.boolean().default(false);
 
+/**
+ * "Dodaj produkt do wizyty" (owner 06.12.2026): salon products the client chose while booking,
+ * put aside for the visit once it is booked (picked up and paid for in the salon). Each product
+ * once, at most 10 products and 10 pieces of each (as "Odbiorę przy wizycie").
+ */
+export const MAX_CHOSEN_PRODUCTS = 10;
+const chosenProducts = z
+  .array(
+    z.object({
+      productId: z.uuid(),
+      quantity: z.number().int().min(1).max(10).default(1),
+    }),
+  )
+  .max(MAX_CHOSEN_PRODUCTS)
+  .refine((items) => new Set(items.map((i) => i.productId)).size === items.length, {
+    message: 'Each product only once',
+  })
+  .optional();
+
 export const confirmSchema = z.object({
   holdToken: token,
   code: z.string().regex(/^\d{6}$/, 'the code has 6 digits'),
@@ -87,6 +106,7 @@ export const confirmSchema = z.object({
   /** Task 80: answers from the optional last step; questions the salon does not ask are ignored. */
   wishes: visitWishesInputSchema.optional(),
   payNoticeAccepted,
+  products: chosenProducts,
 });
 
 /**
@@ -102,6 +122,7 @@ export const signedInConfirmSchema = z.object({
   marketingConsent: z.boolean().default(false),
   wishes: visitWishesInputSchema.optional(),
   payNoticeAccepted,
+  products: chosenProducts,
 });
 
 export const releaseHoldSchema = z.object({ holdToken: token });

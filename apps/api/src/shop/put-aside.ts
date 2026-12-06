@@ -148,3 +148,58 @@ export async function moveChosenToVisit(
   }
   return moved;
 }
+
+/** What happened to one product the client chose while booking ("Dodaj produkt do wizyty"). */
+export type ChosenProductResult =
+  | {
+      productId: string;
+      quantity: number;
+      status: 'reserved';
+      reservationId: string;
+      name: string;
+      unitPriceGrosze: number;
+    }
+  | { productId: string; quantity: number; status: 'out_of_stock'; left: number }
+  | { productId: string; quantity: number; status: 'not_available' };
+
+/**
+ * "Dodaj produkt do wizyty" (owner 06.12.2026): the products the client chose while booking are
+ * put aside for the visit just booked, inside the booking's transaction, with the same rules as
+ * "Odbiorę przy wizycie" — a product of this salon, sold and shown to clients, and enough pieces
+ * left. A product that cannot be put aside never fails the booking: its result says why. The rows
+ * are locked in one order (by id), so two bookings choosing the same products cannot deadlock.
+ * Results come back in the order of the request.
+ */
+export async function putAsideChosen(
+  tx: Prisma.TransactionClient,
+  visit: Visit,
+  items: readonly { productId: string; quantity: number }[],
+): Promise<ChosenProductResult[]> {
+  const results = new Map<string, ChosenProductResult>();
+  const ordered = [...items].sort((a, b) => a.productId.localeCompare(b.productId));
+  for (const { productId, quantity } of ordered) {
+    const product = await tx.product.findFirst({
+      where: { id: productId, locationId: visit.locationId, active: true, inSalonShop: true },
+      select: { id: true },
+    });
+    if (!product) {
+      results.set(productId, { productId, quantity, status: 'not_available' });
+      continue;
+    }
+    const outcome = await putAside(tx, visit, productId, quantity);
+    results.set(
+      productId,
+      'reservation' in outcome
+        ? {
+            productId,
+            quantity,
+            status: 'reserved',
+            reservationId: outcome.reservation.id,
+            name: outcome.reservation.name,
+            unitPriceGrosze: outcome.reservation.unitPriceGrosze,
+          }
+        : { productId, quantity, status: 'out_of_stock', left: outcome.left },
+    );
+  }
+  return items.map((item) => results.get(item.productId)!);
+}

@@ -1,0 +1,444 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { OutboxService } from '../src/booking/outbox.service';
+import { registeredResponseSchema } from '../src/common/openapi';
+import { pushMessage } from '../src/push/push-texts';
+import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
+import {
+  createOrgWithLocation,
+  createTestApp,
+  expectError,
+  LEGAL_TEXTS,
+  resetState,
+  signUp,
+  type SignedInUser,
+  type TestContext,
+} from './helpers';
+
+/**
+ * "Dodaj produkt do wizyty" (owner 06.12.2026): the client chooses salon products while booking;
+ * once the visit is booked they are put aside for it (picked up and paid for in the salon) and
+ * the salon is told to put them aside. A product that cannot be put aside never fails the booking.
+ */
+
+const TZ = 'Europe/Warsaw';
+const ANNA = 'anna.client@example.com';
+const CLIENT = {
+  name: 'Anna Kowalska',
+  phone: '+48 600 100 200',
+  email: ANNA,
+  locale: 'pl',
+  acceptTerms: true,
+};
+
+interface Salon {
+  owner: SignedInUser;
+  base: string;
+  slug: string;
+  serviceId: string;
+  staffId: string;
+}
+
+let ctx: TestContext;
+let salon: Salon;
+let other: Salon;
+let day: string;
+
+async function setupSalon(ownerEmail: string, orgName: string): Promise<Salon> {
+  const owner = await signUp(ctx, ownerEmail);
+  const { orgId, locationId, slug } = await createOrgWithLocation(ctx, owner, orgName);
+  const base = `/v1/organizations/${orgId}/locations/${locationId}`;
+  const serviceId = (
+    await ctx
+      .http()
+      .post(`${base}/services`)
+      .set(owner.auth)
+      .send({ name: 'Strzyżenie', durationMinutes: 30, priceGrosze: 8000 })
+      .expect(201)
+  ).body.id as string;
+  const staffId = (
+    await ctx
+      .http()
+      .post(`${base}/staff`)
+      .set(owner.auth)
+      .send({ displayName: 'Kasia', serviceIds: [serviceId] })
+      .expect(201)
+  ).body.id as string;
+  await ctx
+    .http()
+    .put(`${base}/staff/${staffId}/working-hours`)
+    .set(owner.auth)
+    .send({
+      days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+        weekday,
+        intervals: [{ start: '09:00', end: '18:00' }],
+      })),
+    })
+    .expect(200);
+  const loc = await ctx.http().get(base).set(owner.auth).expect(200);
+  await ctx
+    .http()
+    .patch(base)
+    .set(owner.auth)
+    .send({ version: loc.body.version, onlineBookingEnabled: true, ...LEGAL_TEXTS })
+    .expect(200);
+  return { owner, base, slug, serviceId, staffId };
+}
+
+beforeAll(async () => {
+  ctx = await createTestApp();
+});
+
+afterAll(async () => {
+  await ctx.app.close();
+});
+
+beforeEach(async () => {
+  await resetState(ctx);
+  salon = await setupSalon('owner@example.com', 'Barber');
+  other = await setupSalon('other@example.com', 'Other Barber');
+  day = addDays(localToday(Date.now(), TZ), 3);
+});
+
+const shape = (name: string, body: unknown) =>
+  expect(registeredResponseSchema(name).safeParse(body).error?.issues ?? []).toEqual([]);
+
+const at = (hh: number) => new Date(zonedToInstant(day, hh * 60, TZ)).toISOString();
+
+function lastCode(email: string): string {
+  const match = ctx.mail.lastTo(email)?.text.match(/\b(\d{6})\b/);
+  if (!match?.[1]) throw new Error('no code sent');
+  return match[1];
+}
+
+const product = async (s: Salon, body: object) =>
+  (await ctx.http().post(`${s.base}/products`).set(s.owner.auth).send(body).expect(201)).body
+    .id as string;
+
+async function hold(hh: number) {
+  return (
+    await ctx
+      .http()
+      .post(`/v1/public/locations/${salon.slug}/holds`)
+      .send({ serviceId: salon.serviceId, staffId: salon.staffId, start: at(hh) })
+      .expect(201)
+  ).body as { holdId: string; holdToken: string };
+}
+
+/** Books online with the email code, sending `extra` with the confirm step. */
+async function book(hh: number, extra: object, status = 200) {
+  const h = await hold(hh);
+  await ctx
+    .http()
+    .post(`/v1/public/holds/${h.holdId}/code`)
+    .send({ holdToken: h.holdToken, ...CLIENT })
+    .expect(202);
+  return ctx
+    .http()
+    .post(`/v1/public/holds/${h.holdId}/confirm`)
+    .send({ holdToken: h.holdToken, code: lastCode(ANNA), ...extra })
+    .expect(status);
+}
+
+const reservations = (appointmentId: string) =>
+  ctx.prisma.productReservation.findMany({
+    where: { appointmentId },
+    orderBy: { createdAt: 'asc' },
+  });
+
+async function salonEmail(): Promise<string> {
+  await ctx.app.get(OutboxService).drain();
+  const mail = ctx.mail.lastTo('owner@example.com');
+  expect(mail?.subject).toContain('Nowa rezerwacja online');
+  return mail!.text;
+}
+
+describe('"Dodaj produkt do wizyty": products chosen while booking', () => {
+  it('puts the chosen products aside, tells the salon and shows them in the calendar', async () => {
+    const pomade = await product(salon, {
+      name: 'Pomada X',
+      priceGrosze: 5900,
+      stockQuantity: 3,
+      inSalonShop: true,
+    });
+    // Not counted in stock: always available.
+    const shampoo = await product(salon, { name: 'Szampon', priceGrosze: 3500, inSalonShop: true });
+
+    const res = await book(10, {
+      products: [
+        { productId: pomade, quantity: 2 },
+        { productId: shampoo }, // quantity defaults to 1
+      ],
+    });
+    shape('BookingConfirmed', res.body);
+    expect(res.body.appointment.status).toBe('confirmed');
+    const rows = await reservations(res.body.appointment.id);
+    expect(res.body.products).toEqual([
+      {
+        productId: pomade,
+        quantity: 2,
+        status: 'reserved',
+        reservationId: rows.find((r) => r.productId === pomade)!.id,
+        name: 'Pomada X',
+        unitPriceGrosze: 5900,
+      },
+      {
+        productId: shampoo,
+        quantity: 1,
+        status: 'reserved',
+        reservationId: rows.find((r) => r.productId === shampoo)!.id,
+        name: 'Szampon',
+        unitPriceGrosze: 3500,
+      },
+    ]);
+    expect(rows.map((r) => [r.name, r.quantity, r.status, r.afterVisitPickup])).toEqual(
+      expect.arrayContaining([
+        ['Pomada X', 2, 'reserved', false],
+        ['Szampon', 1, 'reserved', false],
+      ]),
+    );
+    // The same reservations as "Odbiorę przy wizycie": the client sees them by the visit link.
+    const visit = await ctx
+      .http()
+      .get(`/v1/public/appointments/${res.body.manageToken}/products`)
+      .expect(200);
+    expect(visit.body.totalGrosze).toBe(2 * 5900 + 3500);
+    // Held from others: 1 of 3 pieces left to put aside.
+    const list = await ctx.http().get(`${salon.base}/products`).set(salon.owner.auth).expect(200);
+    expect(list.body.reserved).toEqual(
+      expect.arrayContaining([{ productId: pomade, quantity: 2 }]),
+    );
+
+    // The salon's new-booking email asks to put them aside.
+    const text = await salonEmail();
+    expect(text).toMatch(/Klient chce kupić: (Pomada X ×2, Szampon ×1|Szampon ×1, Pomada X ×2)/);
+    expect(text).toContain('odłóż dla niego');
+    // The client's confirmation does not carry the salon's line.
+    expect(ctx.mail.lastTo(ANNA)?.text).not.toContain('Klient chce kupić');
+
+    // The bell and the push of the new booking list them too.
+    const feed = await ctx.http().get('/v1/me/notifications').set(salon.owner.auth).expect(200);
+    const booked = feed.body.find((n: { type: string }) => n.type === 'appointment.booked');
+    expect(booked.data.products).toEqual(expect.arrayContaining(['Pomada X ×2', 'Szampon ×1']));
+    expect(pushMessage('pl', booked).body).toContain('Odłóż: ');
+
+    // The business calendar shows what waits for the client on the visit.
+    const calendar = await ctx
+      .http()
+      .get(`${salon.base}/appointments`)
+      .query({ from: day, to: day })
+      .set(salon.owner.auth)
+      .expect(200);
+    shape('AppointmentList', calendar.body);
+    expect(calendar.body[0].reservedProducts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ productId: pomade, name: 'Pomada X', quantity: 2 }),
+        expect.objectContaining({ productId: shampoo, name: 'Szampon', quantity: 1 }),
+      ]),
+    );
+    const detail = await ctx
+      .http()
+      .get(`${salon.base}/appointments/${res.body.appointment.id}`)
+      .set(salon.owner.auth)
+      .expect(200);
+    shape('AppointmentDetail', detail.body);
+    expect(detail.body.reservedProducts).toHaveLength(2);
+  });
+
+  it('books anyway when a product is out of stock, and says how many were left', async () => {
+    const wax = await product(salon, {
+      name: 'Wosk',
+      priceGrosze: 4500,
+      stockQuantity: 1,
+      inSalonShop: true,
+    });
+    const sold = await product(salon, {
+      name: 'Glinka',
+      priceGrosze: 4000,
+      stockQuantity: 0,
+      inSalonShop: true,
+    });
+    const res = await book(10, {
+      products: [
+        { productId: wax, quantity: 2 },
+        { productId: sold, quantity: 1 },
+      ],
+    });
+    shape('BookingConfirmed', res.body);
+    expect(res.body.appointment.status).toBe('confirmed');
+    expect(res.body.products).toEqual([
+      { productId: wax, quantity: 2, status: 'out_of_stock', left: 1 },
+      { productId: sold, quantity: 1, status: 'out_of_stock', left: 0 },
+    ]);
+    expect(await reservations(res.body.appointment.id)).toEqual([]);
+    // Nothing to put aside: no line for the salon.
+    expect(await salonEmail()).not.toContain('Klient chce kupić');
+
+    // A piece held by one client is not free for the next one.
+    const first = await book(11, { products: [{ productId: wax, quantity: 1 }] });
+    expect(first.body.products[0].status).toBe('reserved');
+    const second = await book(12, { products: [{ productId: wax, quantity: 1 }] });
+    expect(second.body.products).toEqual([
+      { productId: wax, quantity: 1, status: 'out_of_stock', left: 0 },
+    ]);
+  });
+
+  it('never puts aside a product of another salon, a hidden one or one no longer sold', async () => {
+    const elsewhere = await product(other, {
+      name: 'Pomada innego salonu',
+      priceGrosze: 5000,
+      inSalonShop: true,
+    });
+    const hidden = await product(salon, { name: 'Magazyn', priceGrosze: 1000 });
+    const retired = await product(salon, {
+      name: 'Stara pomada',
+      priceGrosze: 1000,
+      inSalonShop: true,
+    });
+    await ctx
+      .http()
+      .patch(`${salon.base}/products/${retired}`)
+      .set(salon.owner.auth)
+      .send({ active: false })
+      .expect(200);
+    const unknown = '00000000-0000-7000-8000-000000000000';
+    const res = await book(10, {
+      products: [
+        { productId: elsewhere, quantity: 1 },
+        { productId: hidden, quantity: 1 },
+        { productId: retired, quantity: 1 },
+        { productId: unknown, quantity: 1 },
+      ],
+    });
+    expect(res.body.appointment.status).toBe('confirmed');
+    expect(res.body.products.map((p: { status: string }) => p.status)).toEqual([
+      'not_available',
+      'not_available',
+      'not_available',
+      'not_available',
+    ]);
+    expect(await ctx.prisma.productReservation.count()).toBe(0);
+  });
+
+  it('without products the booking is as before', async () => {
+    await product(salon, { name: 'Pomada X', priceGrosze: 5900, inSalonShop: true });
+    const res = await book(10, {});
+    shape('BookingConfirmed', res.body);
+    expect(res.body).not.toHaveProperty('products');
+    expect(Object.keys(res.body).sort()).toEqual([
+      'accountCreated',
+      'appointment',
+      'manageToken',
+      'signedIn',
+    ]);
+    expect(await ctx.prisma.productReservation.count()).toBe(0);
+    expect(await salonEmail()).not.toContain('Klient chce kupić');
+    const feed = await ctx.http().get('/v1/me/notifications').set(salon.owner.auth).expect(200);
+    expect(feed.body[0].data).not.toHaveProperty('products');
+    const calendar = await ctx
+      .http()
+      .get(`${salon.base}/appointments`)
+      .query({ from: day, to: day })
+      .set(salon.owner.auth)
+      .expect(200);
+    expect(calendar.body[0].reservedProducts).toEqual([]);
+    // An empty list is accepted and answered with an empty list.
+    const empty = await book(11, { products: [] });
+    expect(empty.body.products).toEqual([]);
+  });
+
+  it('refuses a list with the same product twice, too many products or pieces', async () => {
+    const pomade = await product(salon, { name: 'Pomada X', priceGrosze: 5900, inSalonShop: true });
+    const h = await hold(10);
+    await ctx
+      .http()
+      .post(`/v1/public/holds/${h.holdId}/code`)
+      .send({ holdToken: h.holdToken, ...CLIENT })
+      .expect(202);
+    const confirm = (products: unknown) =>
+      ctx
+        .http()
+        .post(`/v1/public/holds/${h.holdId}/confirm`)
+        .send({ holdToken: h.holdToken, code: lastCode(ANNA), products });
+    expectError(
+      (
+        await confirm([
+          { productId: pomade, quantity: 1 },
+          { productId: pomade, quantity: 1 },
+        ]).expect(400)
+      ).body,
+      'VALIDATION_ERROR',
+    );
+    const eleven = Array.from({ length: 11 }, (_, i) => ({
+      productId: `00000000-0000-7000-8000-0000000000${String(i).padStart(2, '0')}`,
+      quantity: 1,
+    }));
+    await confirm(eleven).expect(400);
+    await confirm([{ productId: pomade, quantity: 11 }]).expect(400);
+    await confirm([{ productId: pomade, quantity: 0 }]).expect(400);
+    // The hold is still there: the valid request books it.
+    const ok = await confirm([{ productId: pomade, quantity: 1 }]).expect(200);
+    expect(ok.body.products[0].status).toBe('reserved');
+  });
+
+  it('a signed-in client (the client app) chooses products the same way', async () => {
+    const pomade = await product(salon, {
+      name: 'Pomada X',
+      priceGrosze: 5900,
+      stockQuantity: 1,
+      inSalonShop: true,
+    });
+    const elsewhere = await product(other, { name: 'Obca', priceGrosze: 100, inSalonShop: true });
+    await ctx.http().post('/v1/client/auth/code').send({ email: ANNA, locale: 'pl' }).expect(202);
+    const signedIn = await ctx
+      .http()
+      .post('/v1/client/auth/verify')
+      .send({ email: ANNA, code: lastCode(ANNA), clientType: 'mobile' })
+      .expect(200);
+    const auth = { Authorization: `Bearer ${signedIn.body.token}` };
+    const details = { name: 'Anna Kowalska', phone: '+48600100200', acceptTerms: true };
+
+    const h = await hold(10);
+    const res = await ctx
+      .http()
+      .post(`/v1/client/holds/${h.holdId}/confirm`)
+      .set(auth)
+      .send({
+        holdToken: h.holdToken,
+        ...details,
+        products: [
+          { productId: pomade, quantity: 1 },
+          { productId: elsewhere, quantity: 1 },
+        ],
+      })
+      .expect(200);
+    shape('BookingConfirmed', res.body);
+    expect(res.body.products).toEqual([
+      expect.objectContaining({ productId: pomade, status: 'reserved', name: 'Pomada X' }),
+      { productId: elsewhere, quantity: 1, status: 'not_available' },
+    ]);
+    expect(await salonEmail()).toContain('Klient chce kupić: Pomada X ×1 — odłóż dla niego.');
+
+    // The last piece is taken: the next booking still succeeds, without it.
+    const next = await hold(12);
+    const later = await ctx
+      .http()
+      .post(`/v1/client/holds/${next.holdId}/confirm`)
+      .set(auth)
+      .send({ holdToken: next.holdToken, ...details, products: [{ productId: pomade }] })
+      .expect(200);
+    expect(later.body.appointment.status).toBe('confirmed');
+    expect(later.body.products).toEqual([
+      { productId: pomade, quantity: 1, status: 'out_of_stock', left: 0 },
+    ]);
+
+    // Without products: the response is as before.
+    const plain = await hold(14);
+    const before = await ctx
+      .http()
+      .post(`/v1/client/holds/${plain.holdId}/confirm`)
+      .set(auth)
+      .send({ holdToken: plain.holdToken, ...details })
+      .expect(200);
+    expect(before.body).not.toHaveProperty('products');
+  });
+});
