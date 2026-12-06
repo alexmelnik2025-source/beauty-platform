@@ -233,6 +233,21 @@ export async function seed(db, organizationId, slug) {
       const menu = await Promise.all(
         services.map(({ name }) => tx.service.findFirstOrThrow({ where: { ...where, name } })),
       );
+      for (const [sortOrder, name] of [...new Set(services.map((s) => s.category))].entries()) {
+        const category = await tx.serviceCategory.upsert({
+          where: { locationId_name: { ...where, name } },
+          create: { ...where, name, sortOrder },
+          update: {},
+        });
+        const ids = menu
+          .filter((row, i) => services[i].category === name && !row.categoryId)
+          .map((row) => row.id);
+        if (ids.length)
+          await tx.service.updateMany({
+            where: { ...where, id: { in: ids }, categoryId: null },
+            data: { categoryId: category.id, version: { increment: 1 } },
+          });
+      }
       const stock = await Promise.all(
         products.map(([name]) => tx.product.findFirstOrThrow({ where: { ...where, name } })),
       );

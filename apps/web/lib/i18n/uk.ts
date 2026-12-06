@@ -1397,6 +1397,12 @@ export const uk: Dict = {
     whoFor: 'Для кого:',
   },
   services: {
+    templateLabel: 'Шаблон послуги',
+    haircutName: 'Коротка стрижка',
+    haircutCategory: 'Стрижки',
+    beardName: 'Стрижка бороди',
+    beardCategory: 'Борода',
+    noTemplate: 'Без шаблону',
     title: 'Послуги',
     add: 'Додати послугу',
     edit: 'Послуга',

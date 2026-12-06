@@ -1343,6 +1343,11 @@ export const ru: Dictionary = {
     photoNoAccess: 'Нет доступа к фото — разрешите приложению в настройках телефона.',
   },
   services: {
+    templateLabel: 'Шаблон услуги',
+    haircutName: 'Короткая стрижка',
+    haircutCategory: 'Стрижки',
+    beardName: 'Стрижка бороды',
+    beardCategory: 'Борода',
     open: 'Услуги',
     title: 'Услуги',
     back: '‹ Назад',
