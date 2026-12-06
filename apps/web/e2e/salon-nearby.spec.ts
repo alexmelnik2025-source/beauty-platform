@@ -72,7 +72,9 @@ async function salon(
         addressLine: 'ul. Długa 1',
         city: 'Gdynia',
         postalCode: '80-001',
-        ...place,
+        latitude: place.latitude,
+        // Repetitions share the catalogue. Move each set together to preserve its distances.
+        longitude: place.longitude + test.info().repeatEachIndex,
         onlineBookingEnabled: true,
         bookingTerms: '# Regulamin\n\nWizyta jest bezpłatna do odwołania.',
         privacyPolicy: `# Prywatność\n\nAdministratorem danych jest ${name}.`,
@@ -205,13 +207,38 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
       await shot(app, '402-client-app-recent');
       await recentApp.getByRole('button', { name: `${PREFIX} Główny` }).click();
       await expect(app.getByRole('heading', { name: `${PREFIX} Główny` })).toBeVisible();
-      // Task 414: "Wyczyść listę" forgets them on this device.
+      // The title can appear before this revisit moves Główny to the front of storage.
+      await expect
+        .poll(() =>
+          app.evaluate(
+            () => JSON.parse(localStorage.getItem('beauty.catalog.recent') ?? '[]')[0]?.slug,
+          ),
+        )
+        .toBe(main);
+
+      // Task 414: the directory response can insert "Otwarte teraz" above the clear button.
+      const directory = app.waitForResponse('**/v1/public/locations?page=1&pageSize=1');
       await app.reload();
-      await app.getByRole('button', { name: 'Wyczyść listę' }).click();
-      await expect(app.getByRole('group', { name: 'Ostatnio oglądane' })).toHaveCount(0);
+      const response = await directory;
+      expect(response.ok()).toBeTruthy();
+      const { openNowCount } = (await response.json()) as { openNowCount: number };
+      if (openNowCount > 0) {
+        await expect(
+          app.getByRole('button', { name: `Otwarte teraz (${openNowCount})`, exact: true }),
+        ).toBeVisible();
+      }
+      await expect(recentApp.getByRole('button', { name: new RegExp(PREFIX) })).toHaveText([
+        `${PREFIX} Główny`,
+        `${PREFIX} Wrzeszcz`,
+      ]);
+      await recentApp.getByRole('button', { name: 'Wyczyść listę' }).click();
+      await expect(recentApp).toHaveCount(0);
+      await expect
+        .poll(() => app.evaluate(() => localStorage.getItem('beauty.catalog.recent')))
+        .toBe('[]');
       await app.reload();
       await expect(app.getByRole('button', { name: 'Znajdź salon' }).first()).toBeVisible();
-      await expect(app.getByRole('group', { name: 'Ostatnio oglądane' })).toHaveCount(0);
+      await expect(recentApp).toHaveCount(0);
       await app.close();
     } finally {
       clientApp.server.close();

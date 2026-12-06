@@ -1007,6 +1007,7 @@
 
 ## В работе у Codex
 
+- **NG · В работе у Codex** — стабилизация проверки очистки «Ostatnio oglądane» в клиентском приложении, пункт 93. Ветка `codex/ng-flaky-salon-nearby`.
 - **NE · В работе у Codex** — стабилизация проверки прокрутки длинных списков бизнес-приложения, пункт 92. Ветка `codex/ne-flaky-ev-lists`.
 - **KF · В работе у Codex** — исправление красного `e2e` PR #295 (JE), ветка `codex/je-business-roles-check`, пункт 74.
 - **KG · В работе у Codex** — исправление письма «Termin wizyty zmieniony» в PR #316 (JY), ветка `codex/jy-notif-b-change-mail`, пункт 74.
