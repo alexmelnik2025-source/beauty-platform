@@ -332,6 +332,8 @@ export function toggled(staffIds: string[], id: string): string[] {
 
 /** Task 313: what "Nowa usługa" asks for. */
 export interface NewServiceForm extends CopyForm {
+  /** Present while the owner is entering a new category. */
+  newCategoryName?: string;
   description: string;
   staffIds: string[];
   /** Task 317: the break after it (minutes, as typed) and example photos when booking. */

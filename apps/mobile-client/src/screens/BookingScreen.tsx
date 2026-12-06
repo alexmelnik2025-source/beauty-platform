@@ -428,7 +428,8 @@ export function BookingScreen(props: {
     }
     if (!person || step === presetStep) props.onBack();
     else if (step === 'staff') setStep('service');
-    else if (step === 'time') setStep(staffList.length > 1 && !fromList ? 'staff' : 'service');
+    else if (step === 'time')
+      setStep((staffList.length > 1 || presetStep === 'staff') && !fromList ? 'staff' : 'service');
     else if (step === 'details') setStep('time');
     else props.onBack();
   }, [step, staffList.length, props, person, presetStep, fromList, currentNotice, setError]);
@@ -777,17 +778,14 @@ export function BookingScreen(props: {
             </View>
           ) : null}
           {salon.services.length === 0 ? <Text style={styles.muted}>{b.salonClosed}</Text> : null}
-          {serviceGroups(salon).map((g, index, groups) => (
+          {serviceGroups(salon).map((g) => (
             <View key={g.id ?? 'other'} style={{ gap: 8 }}>
-              {g.name || groups.length > 1 ? (
-                <Text style={styles.group}>{g.name ?? b.otherServices}</Text>
+              {salon.categories.length > 0 ? (
+                <Text style={styles.group}>{g.name ?? t.salon.uncategorized}</Text>
               ) : null}
               {g.services.map((s) => {
                 const titleID = `booking-service-${s.id}`;
                 const rows = priceRows(salon, s.id);
-                const doing = staffFor(salon, s.id);
-                // Everyone at one price and length: one "All specialists" line.
-                const allOneRow = rows.length === 1 && doing.length > 1;
                 return (
                   <View key={s.id} style={{ gap: 2 }}>
                     <Choice
@@ -798,32 +796,32 @@ export function BookingScreen(props: {
                       right={servicePriceText(s, salon.currency, locale, b.priceFrom)}
                       onPress={() => pickService(s.id)}
                     />
-                    {rows.map((r) => {
-                      const names = allOneRow
-                        ? b.allStaff
-                        : r.staff.map((x) => x.displayName).join(', ');
-                      const offer = `${formatPrice(r.priceGrosze, salon.currency, locale)} · ${durationText(r.durationMinutes, t.units)}`;
-                      return (
-                        <Pressable
-                          key={`${r.priceGrosze}|${r.durationMinutes}`}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${fill(b.bookRow, { names })}, ${offer}`}
-                          accessibilityHint={s.name}
-                          aria-describedby={titleID}
-                          onPress={() =>
-                            pickRow(
-                              s.id,
-                              r.staff.map((x) => x.id),
-                            )
-                          }
-                          style={({ pressed }) => [styles.priceRow, pressed && { opacity: 0.7 }]}
-                        >
-                          <Text style={[styles.text, styles.choiceDetails]}>{names}</Text>
-                          <Text style={[styles.muted, styles.offer]}>{offer}</Text>
-                          <Text style={styles.chevron}>›</Text>
-                        </Pressable>
-                      );
-                    })}
+                    {rows
+                      .filter((r) => rows.length > 1 || r.staff.length === 1)
+                      .map((r) => {
+                        const names = r.staff.map((x) => x.displayName).join(', ');
+                        const offer = `${formatPrice(r.priceGrosze, salon.currency, locale)} · ${durationText(r.durationMinutes, t.units)}`;
+                        return (
+                          <Pressable
+                            key={`${r.priceGrosze}|${r.durationMinutes}`}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${fill(b.bookRow, { names })}, ${offer}`}
+                            accessibilityHint={s.name}
+                            aria-describedby={titleID}
+                            onPress={() =>
+                              pickRow(
+                                s.id,
+                                r.staff.map((x) => x.id),
+                              )
+                            }
+                            style={({ pressed }) => [styles.priceRow, pressed && { opacity: 0.7 }]}
+                          >
+                            <Text style={[styles.text, styles.choiceDetails]}>{names}</Text>
+                            <Text style={[styles.muted, styles.offer]}>{offer}</Text>
+                            <Text style={styles.chevron}>›</Text>
+                          </Pressable>
+                        );
+                      })}
                   </View>
                 );
               })}

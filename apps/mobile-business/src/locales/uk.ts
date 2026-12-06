@@ -1342,6 +1342,11 @@ export const uk: Dictionary = {
     photoNoAccess: 'Немає доступу до фото — дозвольте застосунку в налаштуваннях телефону.',
   },
   services: {
+    templateLabel: 'Шаблон послуги',
+    haircutName: 'Коротка стрижка',
+    haircutCategory: 'Стрижки',
+    beardName: 'Стрижка бороди',
+    beardCategory: 'Борода',
     open: 'Послуги',
     title: 'Послуги',
     back: '‹ Назад',

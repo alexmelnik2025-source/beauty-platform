@@ -427,6 +427,8 @@ export const ru: Dictionary = {
     payAtSalon: 'Сертификатом платите в салоне, на визите.',
   },
   salon: {
+    uncategorized: 'Другое',
+    specialistPrices: 'Цены мастеров',
     back: '‹ Назад',
     book: 'Записаться',
     bookHint: 'Без пароля и регистрации. Код подтверждения придёт на почту.',

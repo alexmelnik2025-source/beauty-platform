@@ -422,6 +422,8 @@ export const sq: Dictionary = {
     payAtSalon: 'Me kuponin paguani në sallon, në vizitë.',
   },
   salon: {
+    uncategorized: 'Të tjera',
+    specialistPrices: 'Çmimet e specialistëve',
     back: '‹ Kthehu',
     book: 'Rezervo',
     bookHint: 'Pa fjalëkalim, pa llogari — kodi i konfirmimit vjen me email.',

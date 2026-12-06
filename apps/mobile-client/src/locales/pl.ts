@@ -415,6 +415,8 @@ export const pl = {
     payAtSalon: 'Bonem płacisz w salonie, przy wizycie.',
   },
   salon: {
+    uncategorized: 'Inne',
+    specialistPrices: 'Ceny specjalistów',
     back: '‹ Wróć',
     book: 'Umów wizytę',
     bookHint: 'Bez hasła i zakładania konta — kod potwierdzenia przyjdzie na e-mail.',

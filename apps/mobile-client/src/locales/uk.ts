@@ -424,6 +424,8 @@ export const uk: Dictionary = {
     payAtSalon: 'Сертифікатом платите в салоні, під час візиту.',
   },
   salon: {
+    uncategorized: 'Інше',
+    specialistPrices: 'Ціни майстрів',
     back: '‹ Назад',
     book: 'Записатися',
     bookHint: 'Без пароля й реєстрації. Код підтвердження надійде поштою.',

@@ -3235,6 +3235,7 @@ ul.wish-photos {
 
 .client-nav {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
@@ -3245,6 +3246,7 @@ ul.wish-photos {
 
 .client-nav-links {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 }
@@ -4278,10 +4280,6 @@ ul.wish-photos {
 }
 
 @media (max-width: 380px) {
-  .client-nav,
-  .client-nav-links {
-    flex-wrap: wrap;
-  }
   .install-banner {
     grid-template-columns: minmax(0, 1fr);
   }

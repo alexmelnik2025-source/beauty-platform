@@ -12,13 +12,13 @@ const service = {
   durationMinutes: 30,
   priceGrosze: 9000,
   priceFromGrosze: 9000,
-  priceToGrosze: 9000,
+  priceToGrosze: 9500,
 };
 const staff = ['Ola', 'Jan'].map((name) => ({
   id: name,
   displayName: name,
   serviceIds: [service.id],
-  prices: [],
+  prices: name === 'Jan' ? [{ serviceId: service.id, priceGrosze: 9500 }] : [],
   languages: [],
   specialties: [],
   reviewCount: 0,
@@ -138,7 +138,7 @@ test('finishing the range keeps an explicitly selected empty day and offers the 
     return route.fulfill({ json: { slots: params.get('from') === date ? [hint] : [] } });
   });
   await page.goto(app.url + '/pl/b/studio-el?service=00000000-0000-4000-8000-000000000000');
-  await page.getByRole('button', { name: /^Umów: / }).click();
+  await page.getByRole('button', { name: /^Umów: Ola,/ }).click();
   await expect.poll(() => requests.length).toBe(1);
   const day = page.getByRole('button', { name: formatDay(selected, 'pl'), exact: true });
   await day.click();

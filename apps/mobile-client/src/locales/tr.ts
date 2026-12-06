@@ -423,6 +423,8 @@ export const tr: Dictionary = {
     payAtSalon: 'Çekle ödemeyi salonda, randevunuzda yaparsınız.',
   },
   salon: {
+    uncategorized: 'Diğer',
+    specialistPrices: 'Uzman fiyatları',
     back: '‹ Geri',
     book: 'Randevu al',
     bookHint: 'Şifre yok, hesap yok — onay kodu e-postayla gelir.',
