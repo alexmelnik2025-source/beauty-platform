@@ -1,3 +1,4 @@
+import { signInForBooking } from './booking-account';
 import {
   expect,
   test,
@@ -371,6 +372,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
       .getByRole('button', { name: 'Zobacz salon' })
       .click();
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
+    await signInForBooking(app, CLIENT3);
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     await app
       .getByRole('button', { name: /^Umów: / })
@@ -379,12 +381,9 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     const time = app.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first();
     await expect(time).toBeVisible();
     await time.click();
-    await expect(app.getByRole('heading', { name: 'Twoje dane' })).toBeVisible();
+    await expect(app.getByText(/^Rezerwujemy na:/)).toBeVisible();
     await app.getByRole('textbox', { name: 'Imię i nazwisko' }).fill('Ewa Kowalska');
     await app.getByRole('textbox', { name: 'Telefon' }).fill('600 300 200');
-    await app.getByRole('textbox', { name: 'E-mail', exact: true }).fill(CLIENT3);
-    await app.getByRole('checkbox', { name: /Akceptuję regulamin rezerwacji/ }).click();
-    await app.getByRole('button', { name: 'Wyślij kod' }).click();
     await app.getByRole('button', { name: '+ Dodaj życzenie' }).click();
     await expect(app.getByRole('heading', { name: '📷 Pokaż, co chcesz' })).toBeVisible();
     // The gallery on a phone; in the web preview the picker opens the browser's file chooser
@@ -396,12 +395,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     const inApp = app.getByRole('img', { name: 'Twoje zdjęcie 1' }).first();
     await expect(inApp).toBeVisible();
     await shot(app, '05q-client-app-wish-photos');
-    // The photo goes with the visit once the code books it.
-    const codeMail = await waitForEmail(CLIENT3, /Kod potwierdzenia/);
-    await app
-      .getByRole('textbox', { name: 'Kod z e-maila' })
-      .fill(/\b(\d{6})\b/.exec(codeMail.text)![1]!);
-    await app.getByRole('button', { name: 'Potwierdź wizytę' }).click();
+    await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     const ewaMail = await waitForEmail(CLIENT3, /Wizyta potwierdzona/);
     const ewaToken = /\/pl\/m\/(\S+)/.exec(ewaMail.text)![1]!;
@@ -411,22 +405,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     expect(ewaPhotos.items).toHaveLength(1);
 
     // Task 80j: signed in, the visit card in "Moje wizyty" shows the photo; removable before the visit.
-    // The remounted sign-in screen can insert "Open now" above the next button.
-    const directory = app.waitForResponse('**/v1/public/locations?page=1&pageSize=1');
-    await app.getByRole('button', { name: 'Zaloguj się do „Moich wizyt”' }).click();
-    const { openNowCount } = await (await directory).json();
-    if (openNowCount > 0) {
-      await expect(
-        app.getByRole('button', { name: `Otwarte teraz (${openNowCount})`, exact: true }),
-      ).toBeVisible();
-    }
-    await expect(app.getByLabel('E-mail', { exact: true })).toHaveValue(CLIENT3);
-    await app.getByRole('button', { name: 'Wyślij kod' }).click();
-    const signInCode = app.getByLabel('Kod z e-maila', { exact: true });
-    await expect(signInCode).toBeEditable();
-    const signInMail = await waitForEmail(CLIENT3, /Kod logowania do Twoich wizyt/);
-    await signInCode.fill(/\b(\d{6})\b/.exec(signInMail.text)![1]!);
-    await app.getByRole('button', { name: 'Zaloguj się' }).click();
+    await app.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await expect(app.getByText(`Zalogowano jako ${CLIENT3}`)).toBeVisible();
     await app
       .getByRole('button', { name: new RegExp(`Strzyżenie fade, ${SALON}`) })

@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test } from '@playwright/test';
 import { serveApp } from './mobile-app';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -44,6 +45,7 @@ test.beforeEach(async ({ page }) => {
 });
 for (const width of [320, 1280]) {
   test(`photos, navigation and failed image at ${width}px and 130% text`, async ({ page }) => {
+    await mockBookingAccount(page);
     await page.setViewportSize({ width, height: 844 });
     const requests: string[] = [];
     await page.route('**/v1/public/photos/*', (r) => {

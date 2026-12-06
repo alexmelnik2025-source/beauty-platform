@@ -21,11 +21,11 @@ async function emailCode(email: string, subject: RegExp) {
   return /\b(\d{6})\b/.exec(mail.text)![1]!;
 }
 
-async function confirm(page: Page) {
+async function confirm(page: Page, label = 'Potwierdź wizytę') {
   const result = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/confirm'),
   );
-  await button(page, 'Potwierdź wizytę').click();
+  await button(page, label).click();
   const response = await result;
   expect(response.status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
@@ -179,11 +179,9 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await button(client, 'Umów ponownie').click();
     await button(client, dayLabel).click();
     await button(client, '12:00').click();
-    await client.getByRole('textbox', { name: 'Imię i nazwisko' }).fill(customer);
-    await client.getByRole('textbox', { name: 'Telefon' }).fill('600 123 398');
-    const terms = client.getByRole('checkbox', { name: /Akceptuję regulamin rezerwacji/ });
-    await terms.check();
-    const second = await confirm(client);
+    await expect(client.getByText(/^Rezerwujemy na:/)).toContainText(customer);
+    await expect(client.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
+    const second = await confirm(client, 'Zarezerwuj');
     expect(second.appointment.id).not.toBe(first.appointment.id);
     expect(second.appointment).toMatchObject({
       date: day,

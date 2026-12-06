@@ -18,6 +18,9 @@ function reply(page: Page, url: string, json: unknown) {
 
 async function signIn(page: Page) {
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'ey-test'));
+  await page.route('**/v1/client/me/contact', (r) =>
+    r.fulfill({ json: { name: null, phone: null } }),
+  );
   await reply(page, '**/v1/client/me', { email: 'client@example.test', locale: 'pl' });
   await reply(page, '**/v1/client/waitlist', { items: [] });
   await reply(page, '**/v1/client/appointments?scope=*', { items: [] });
@@ -232,8 +235,8 @@ test('moving products keeps every reserved piece through booking confirmation', 
   await page.getByRole('button', { name: slot.time, exact: true }).click();
   await page.getByRole('textbox', { name: pl.book.name, exact: true }).fill('Anna Nowak');
   await page.getByRole('textbox', { name: pl.book.phone, exact: true }).fill('600100200');
-  await page.getByRole('checkbox', { name: pl.book.acceptTerms }).click();
-  await doublePress(page.getByRole('button', { name: pl.book.confirm, exact: true }));
+  await expect(page.getByRole('checkbox', { name: pl.book.acceptTerms })).toHaveCount(0);
+  await doublePress(page.getByRole('button', { name: pl.book.reserve, exact: true }));
   await expect(page.getByRole('status')).toContainText(fill(pl.visitProducts.brought, { n: '3' }));
   expect(pickups).toEqual(Array(3).fill({ productId: 'oil', quantity: 1 }));
 });

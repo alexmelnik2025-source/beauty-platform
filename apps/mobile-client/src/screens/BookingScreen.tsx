@@ -8,6 +8,7 @@ import {
   todayIn,
   type BookingConfirmed,
   ClientApi,
+  type ClientPerson,
   type Hold,
   type Locale,
   type PublicLocation,
@@ -22,7 +23,6 @@ import {
   countdown,
   dayParts,
   legalUrl,
-  manageUrl,
   filterLanguages,
   priceRows,
   speakingStaff,
@@ -40,7 +40,6 @@ import { asksWishes, NO_WISHES, wishesToSend, type VisitWishes } from '../wishes
 import {
   errorText,
   formFailure,
-  isCodeError,
   isNetworkError,
   validationField,
   wishFields,
@@ -48,7 +47,8 @@ import {
   type WishField,
 } from '../errors';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { tokenStore } from '../storage';
+import { SignInForm } from './SignInScreen';
+import { bookingRulesStore, tokenStore } from '../storage';
 import { paymentNoticeAmount } from '../paymentNotice';
 import {
   ANY_STAFF,
@@ -200,25 +200,18 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
   return { dates, result, reload };
 }
 
-/**
- * Booking in the app, without an account: service → specialist (or anyone) → a free time,
- * held for 10 minutes → name, phone, email and the salon's booking rules → the code from the
- * email → booked. The same API and rules as the web booking page. "Book again" starts with the
- * same service and specialist (`preset`); "back" from there returns to where it was opened.
- */
 export function BookingScreen(props: {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
   salon: PublicLocation;
-  /** Signed in: the email is filled in, and the visit appears in "My visits". */
-  email?: string;
-  signedIn: boolean;
+  person?: ClientPerson;
+  onSignedIn: (person: ClientPerson) => void;
+  onSessionEnded: () => void;
   /** Start with this service (and specialist): "Book again" or "Book" on a loyalty card. */
   preset?: BookingPreset;
   onBack: () => void;
-  /** After booking: to "My visits" (signed in) or to sign-in with this email. */
-  onFinished: (email: string) => void;
+  onFinished: () => void;
 }) {
   const { api, t, locale, salon } = props;
   const b = t.book;
@@ -256,16 +249,54 @@ export function BookingScreen(props: {
   const [form, setForm] = useState<ContactForm>({
     name: '',
     phone: `+${dialForTimeZone(salon.timezone)} `,
-    email: props.email ?? '',
+    email: props.person?.email ?? '',
     acceptTerms: false,
     marketingConsent: false,
   });
-  const [code, setCode] = useState('');
+  const { person, onSessionEnded } = props;
+  const [ready, setReady] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [acceptedBefore, setAcceptedBefore] = useState(false);
+  const [profileError, setProfileError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setReady(false);
+    setProfileError(undefined);
+    if (!person) {
+      setPayNotice(null);
+      return;
+    }
+    Promise.all([
+      withNetworkTimeout(api.clientContact()),
+      bookingRulesStore.accepted(person.id, salon.slug),
+    ])
+      .then(([contact, accepted]) => {
+        if (!active) return;
+        setForm({
+          name: contact.name ?? '',
+          phone: contact.phone || `+${dialForTimeZone(salon.timezone)} `,
+          email: person.email,
+          acceptTerms: false,
+          marketingConsent: false,
+        });
+        setEditing(!contact.name || !contact.phone);
+        setAcceptedBefore(accepted);
+        setReady(true);
+      })
+      .catch((error) => {
+        if (!active) return;
+        if (error instanceof ApiError && error.status === 401) onSessionEnded();
+        else setProfileError(error);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, person, salon.slug, salon.timezone, onSessionEnded, attempt]);
   const [done, setDone] = useState<BookingConfirmed | null>(null);
   // Task 418: what "Udostępnij wizytę" says after it ran (copied, failed).
   const [shareInfo, setShareInfo] = useState('');
   const [invalidContact, setInvalidContact] = useState<ContactProblem | null>(null);
-  const [codeError, setCodeError] = useState('');
   const [failure, setFailure] = useState<(FormFailure & { confirmationPending?: boolean }) | null>(
     null,
   );
@@ -319,7 +350,7 @@ export function BookingScreen(props: {
     0;
 
   // The staff hints and "any specialist" use exactly the same availability query.
-  const from = useBookingDay(salon.timezone, step === 'staff' || step === 'time');
+  const from = useBookingDay(salon.timezone, !!person && (step === 'staff' || step === 'time'));
   const hasStaff = staffList.length > 0;
   const selectedStaff = step === 'time' ? staffId : undefined;
   const selectedRow = step === 'time' && !staffId && rowStaff.length > 1 ? rowStaff : undefined;
@@ -358,7 +389,6 @@ export function BookingScreen(props: {
     (message: string) => {
       reloadSlots();
       setHold(null);
-      setCode('');
       setPayNotice(null);
       setError(message);
       setStep('time');
@@ -369,9 +399,7 @@ export function BookingScreen(props: {
   // A lost confirmation can already have booked the visit. Keep its exact retry
   // available after expiry so the API can return the original result.
   const canExpire =
-    (step === 'details' || step === 'code' || step === 'time') &&
-    !busy &&
-    !failure?.confirmationPending;
+    (step === 'details' || step === 'time') && !busy && !failure?.confirmationPending;
   useEffect(() => {
     if (!hold || !canExpire) return;
     const timer = setTimeout(
@@ -398,14 +426,13 @@ export function BookingScreen(props: {
       setPayNotice(null);
       return;
     }
-    if (step === presetStep) props.onBack();
+    if (!person || step === presetStep) props.onBack();
     else if (step === 'staff') setStep('service');
     else if (step === 'time')
       setStep((staffList.length > 1 || presetStep === 'staff') && !fromList ? 'staff' : 'service');
     else if (step === 'details') setStep('time');
-    else if (step === 'code') setStep('details');
     else props.onBack();
-  }, [step, staffList.length, props, presetStep, fromList, currentNotice, setError]);
+  }, [step, staffList.length, props, person, presetStep, fromList, currentNotice, setError]);
 
   // Android "back" goes one step back.
   useEffect(() => {
@@ -540,6 +567,7 @@ export function BookingScreen(props: {
   function contactError(e: unknown, retry: () => void, confirming = false) {
     const field = validationField(e, ['name', 'phone', 'email', 'acceptTerms']);
     if (field) {
+      if (field !== 'acceptTerms') setEditing(true);
       setInvalidContact(field === 'acceptTerms' ? 'terms' : field);
       setStep('details');
     } else {
@@ -558,33 +586,6 @@ export function BookingScreen(props: {
     return true;
   }
 
-  async function sendCode() {
-    if (!hold || submitting.current) return;
-    setError('');
-    setCodeError('');
-    setInvalidContact(null);
-    const checked = checkContact(form, dialForTimeZone(salon.timezone));
-    if (!checked.ok) {
-      setInvalidContact(checked.problem);
-      setStep('details');
-      return;
-    }
-    setSubmitting(true);
-    setError('');
-    try {
-      const sent = await api.sendBookingCode(hold, checked.contact, locale);
-      if (sent === null) throw new TypeError('Incomplete code response');
-      setForm((f) => ({ ...f, email: checked.contact.email }));
-      setCode('');
-      setStep('code');
-    } catch (e) {
-      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
-      else contactError(e, () => void sendCode());
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   function showPayNotice(error: unknown, holdId: string): boolean {
     if (error instanceof ApiError && error.code === 'BOOKING_PAY_FIRST') {
       setPayNotice({ holdId, amount: paymentNoticeAmount(error.details) });
@@ -596,14 +597,17 @@ export function BookingScreen(props: {
 
   /** Task 180e: signed in - no code; the visit is booked with the session's email. */
   async function confirmSignedIn(payNoticeAccepted = false) {
-    if (!hold || submitting.current) return;
+    if (!person || !ready || !hold || submitting.current) return;
     setInvalidWish(undefined);
     setError('');
-    setCodeError('');
     setInvalidContact(null);
-    const checked = checkContact(form, dialForTimeZone(salon.timezone));
+    const checked = checkContact(
+      { ...form, acceptTerms: !currentNotice || acceptedBefore || form.acceptTerms },
+      dialForTimeZone(salon.timezone),
+    );
     if (!checked.ok) {
       setInvalidContact(checked.problem);
+      if (checked.problem !== 'terms') setEditing(true);
       setStep('details');
       return;
     }
@@ -620,42 +624,18 @@ export function BookingScreen(props: {
         payNoticeAccepted,
       );
       if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
+      await bookingRulesStore.remember(person.id, salon.slug);
       setDone(confirmed);
       setStep('done');
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        onSessionEnded();
+        return;
+      }
       if (showPayNotice(e, hold.holdId)) return;
       if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
       else if (!showWishError(e))
         contactError(e, () => void confirmSignedIn(payNoticeAccepted), true);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function confirm(payNoticeAccepted = false) {
-    if (!hold || submitting.current) return;
-    if (code.length !== 6) return setCodeError(t.signIn.badCode);
-    setCodeError('');
-    setInvalidWish(undefined);
-    setSubmitting(true);
-    setError('');
-    try {
-      const questions = salon.wishQuestions;
-      const confirmed = await api.confirmBooking(
-        hold,
-        code,
-        asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
-        payNoticeAccepted,
-      );
-      if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
-      setDone(confirmed);
-      setStep('done');
-    } catch (e) {
-      if (showPayNotice(e, hold.holdId)) return;
-      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
-      else if (isCodeError(e)) setCodeError(bookingErrorText(e, t));
-      else if (validationField(e, ['code'])) setCodeError(t.signIn.badCode);
-      else if (!showWishError(e)) fail(e, () => void confirm(payNoticeAccepted), true);
     } finally {
       setSubmitting(false);
     }
@@ -704,6 +684,13 @@ export function BookingScreen(props: {
       : undefined;
   const heldPrice = hold && formatPrice(hold.priceGrosze, hold.currency, locale);
 
+  if (!person)
+    return (
+      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+        <Button kind="link" label={b.back} onPress={props.onBack} />
+        <SignInForm booking api={api} locale={locale} t={t} onSignedIn={props.onSignedIn} />
+      </ScrollView>
+    );
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       {step !== 'done' ? (
@@ -1047,13 +1034,13 @@ export function BookingScreen(props: {
               serviceId={serviceId}
               staffId={staffId}
               freeDates={freeDates}
-              signedIn={props.signedIn}
+              signedIn={!!person}
             />
           ) : null}
         </View>
       ) : null}
 
-      {(step === 'details' || step === 'code') && hold ? (
+      {step === 'details' && hold ? (
         <Card>
           <Text style={styles.big}>
             {hold.time} · {formatDay(hold.date, locale)}
@@ -1087,7 +1074,7 @@ export function BookingScreen(props: {
           <View style={{ flexDirection: 'row', marginLeft: -8 }}>
             <Button
               kind="link"
-              label={b.changeTime}
+              label={t.visit.move}
               disabled={busy}
               onPress={() => {
                 setError('');
@@ -1099,7 +1086,7 @@ export function BookingScreen(props: {
         </Card>
       ) : null}
 
-      {currentNotice && (step === 'details' || step === 'code') ? (
+      {ready && currentNotice && step === 'details' ? (
         <Card>
           <Text style={styles.section} accessibilityRole="alert">
             {b.payNotice}
@@ -1111,157 +1098,115 @@ export function BookingScreen(props: {
               })}
             </Text>
           ) : null}
+          {!acceptedBefore ? (
+            <Check
+              label={b.acceptTerms}
+              checked={form.acceptTerms}
+              error={invalidContact === 'terms' ? b.termsNeeded : undefined}
+              disabled={busy}
+              onChange={(acceptTerms) => {
+                if (busy) return;
+                setFailure(null);
+                if (invalidContact === 'terms') setInvalidContact(null);
+                setForm({ ...form, acceptTerms });
+              }}
+            />
+          ) : null}
           <Button
             label={b.acceptPayNotice}
             busy={busy}
-            onPress={() => void (step === 'details' ? confirmSignedIn(true) : confirm(true))}
+            onPress={() => void confirmSignedIn(true)}
           />
         </Card>
       ) : null}
 
-      {step === 'details' && hold && !currentNotice ? (
-        <View style={{ gap: 12 }}>
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {b.yourDetails}
-          </Text>
-          <Field label={b.name}>
-            <FieldInput
-              accessibilityLabel={b.name}
-              error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
-              editable={!busy}
-              value={form.name}
-              onChangeText={(value) => updateContact('name', value)}
-              autoComplete="name"
-              textContentType="name"
-              style={styles.input}
-            />
-          </Field>
-          <Field label={b.phone}>
-            <FieldInput
-              accessibilityLabel={b.phone}
-              error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
-              editable={!busy}
-              value={form.phone}
-              onChangeText={(value) => updateContact('phone', value)}
-              autoComplete="tel"
-              textContentType="telephoneNumber"
-              inputMode="tel"
-              style={styles.input}
-            />
-          </Field>
-          <Field label={b.email} hint={props.signedIn ? b.noCodeNeeded : b.emailHint}>
-            <FieldInput
-              accessibilityLabel={b.email}
-              error={invalidContact === 'email' ? PROBLEM_TEXT.email(t) : undefined}
-              // Task 180e: the email of the signed-in client - the visit goes to their account.
-              editable={!props.signedIn && !busy}
-              value={form.email}
-              onChangeText={(value) => updateContact('email', value)}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              inputMode="email"
-              style={styles.input}
-            />
-          </Field>
-          <Check
-            label={b.acceptTerms}
-            checked={form.acceptTerms}
-            error={invalidContact === 'terms' ? b.termsNeeded : undefined}
-            disabled={busy}
-            onChange={(acceptTerms) => {
-              if (busy) return;
-              setFailure(null);
-              if (invalidContact === 'terms') setInvalidContact(null);
-              setForm({ ...form, acceptTerms });
-            }}
-          />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            <Button
-              kind="link"
-              label={b.termsLink}
-              onPress={() => void Linking.openURL(legalUrl(WEB_URL, locale, salon.slug, 'terms'))}
-            />
-            <Button
-              kind="link"
-              label={b.privacyLink}
-              onPress={() => void Linking.openURL(legalUrl(WEB_URL, locale, salon.slug, 'privacy'))}
-            />
+      {step === 'details' && !ready ? (
+        profileError ? (
+          <View>
+            <ErrorText>{errorText(profileError, t)}</ErrorText>
+            <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </View>
-          <Check
-            label={b.marketing}
-            checked={form.marketingConsent}
-            disabled={busy}
-            onChange={(marketingConsent) => {
-              if (busy) return;
-              setFailure(null);
-              setForm({ ...form, marketingConsent });
-            }}
-          />
-          {props.signedIn ? (
-            <Button label={b.confirm} onPress={() => void confirmSignedIn()} busy={busy} />
-          ) : (
-            <Button label={b.sendCode} onPress={() => void sendCode()} busy={busy} />
-          )}
-          {props.signedIn &&
-          (asksWishes(salon.wishQuestions) || service?.wishPhotos) &&
-          !wishesOpen ? (
-            <Button kind="link" label={t.wishStep.add} onPress={() => setWishesOpen(true)} />
-          ) : null}
-          {props.signedIn && wishesOpen && asksWishes(salon.wishQuestions) ? (
-            <WishesPicker
-              t={t}
-              questions={salon.wishQuestions}
-              value={wishes}
-              invalid={invalidWish}
+        ) : (
+          <Text>{t.loading}</Text>
+        )
+      ) : null}
+      {step === 'details' && ready && hold && !currentNotice ? (
+        <View style={{ gap: 12 }}>
+          <Text style={styles.text}>
+            {fill(b.bookingFor, {
+              contact: [form.name, editing ? null : form.phone, form.email]
+                .filter(Boolean)
+                .join(' · '),
+            })}
+          </Text>
+          {!editing ? (
+            <Button
+              kind="link"
+              label={b.editContact}
+              onPress={() => setEditing(true)}
               disabled={busy}
-              onChange={(value) => {
+            />
+          ) : (
+            <>
+              <Field label={b.name}>
+                <FieldInput
+                  accessibilityLabel={b.name}
+                  error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
+                  editable={!busy}
+                  value={form.name}
+                  onChangeText={(value) => updateContact('name', value)}
+                  autoComplete="name"
+                  textContentType="name"
+                  style={styles.input}
+                />
+              </Field>
+              <Field label={b.phone}>
+                <FieldInput
+                  accessibilityLabel={b.phone}
+                  error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
+                  editable={!busy}
+                  value={form.phone}
+                  onChangeText={(value) => updateContact('phone', value)}
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
+                  inputMode="tel"
+                  style={styles.input}
+                />
+              </Field>
+            </>
+          )}
+          <Text style={styles.muted}>
+            {b.agreementLead}{' '}
+            <Text
+              accessibilityRole="link"
+              style={styles.legalLink}
+              onPress={() => void Linking.openURL(legalUrl(WEB_URL, locale, salon.slug, 'terms'))}
+            >
+              {b.rulesInline}
+            </Text>{' '}
+            {b.and}{' '}
+            <Text
+              accessibilityRole="link"
+              style={styles.legalLink}
+              onPress={() => void Linking.openURL(legalUrl(WEB_URL, locale, salon.slug, 'privacy'))}
+            >
+              {b.privacyInline}
+            </Text>
+            .
+          </Text>
+          {editing ? (
+            <Check
+              label={b.marketing}
+              checked={form.marketingConsent}
+              disabled={busy}
+              onChange={(marketingConsent) => {
                 if (busy) return;
-                setWishes(value);
-                setInvalidWish(undefined);
                 setFailure(null);
+                setForm({ ...form, marketingConsent });
               }}
             />
           ) : null}
-          {props.signedIn && wishesOpen && service?.wishPhotos ? (
-            <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} />
-          ) : null}
-        </View>
-      ) : null}
-
-      {step === 'code' && hold && !currentNotice ? (
-        <View style={{ gap: 12 }}>
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {b.codeTitle}
-          </Text>
-          <Text style={styles.text}>{fill(b.codeLead, { email: form.email })}</Text>
-          <FieldInput
-            accessibilityLabel={b.codeTitle}
-            error={codeError}
-            placeholder="000000"
-            placeholderTextColor={colors.line}
-            value={code}
-            editable={!busy}
-            onChangeText={(v) => {
-              setCodeError('');
-              setFailure(null);
-              setCode(v.replace(/\D/g, '').slice(0, 6));
-            }}
-            onSubmitEditing={() => void confirm()}
-            autoComplete="one-time-code"
-            textContentType="oneTimeCode"
-            inputMode="numeric"
-            maxLength={6}
-            style={[styles.input, styles.code]}
-          />
-          <Button
-            label={b.confirm}
-            onPress={() => void confirm()}
-            busy={busy}
-            disabled={code.length !== 6}
-          />
-          <Button kind="link" label={b.resend} disabled={busy} onPress={() => void sendCode()} />
-          {/* Task Q5: the optional wishes are folded under the button, sent with the visit. */}
+          <Button label={b.reserve} onPress={() => void confirmSignedIn()} busy={busy} />
           {(asksWishes(salon.wishQuestions) || service?.wishPhotos) && !wishesOpen ? (
             <Button kind="link" label={t.wishStep.add} onPress={() => setWishesOpen(true)} />
           ) : null}
@@ -1367,26 +1312,8 @@ export function BookingScreen(props: {
               {shareInfo}
             </Text>
           ) : null}
-          {props.signedIn ? (
-            <>
-              <Text style={styles.text}>{b.inVisits}</Text>
-              <Button kind="link" label={b.toVisits} onPress={() => props.onFinished(form.email)} />
-            </>
-          ) : (
-            <>
-              <Text style={styles.text}>{b.signInLead}</Text>
-              <Button
-                kind="link"
-                label={b.signInButton}
-                onPress={() => props.onFinished(form.email)}
-              />
-              <Button
-                kind="link"
-                label={b.manage}
-                onPress={() => void Linking.openURL(manageUrl(WEB_URL, locale, done.manageToken))}
-              />
-            </>
-          )}
+          <Text style={styles.text}>{b.inVisits}</Text>
+          <Button kind="link" label={b.toVisits} onPress={props.onFinished} />
         </View>
       ) : null}
     </ScrollView>
@@ -1625,7 +1552,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: colors.ink,
   },
-  code: { fontSize: 28, letterSpacing: 8, textAlign: 'center' },
+  legalLink: { textDecorationLine: 'underline' },
   check: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   box: {
     width: 24,

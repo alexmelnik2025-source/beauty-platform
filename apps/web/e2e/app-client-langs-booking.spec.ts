@@ -92,7 +92,7 @@ async function mockBooking(page: Page, service: string, specialist: string) {
   const base = '**/v1/public/locations/studio-bf';
   const date = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const time = '10:00';
-  const hold = '**/v1/public/holds/hold-bf';
+  const hold = '**/v1/client/holds/hold-bf';
   await page.route(base, (route) =>
     route.fulfill({
       json: {
@@ -152,21 +152,18 @@ async function mockBooking(page: Page, service: string, specialist: string) {
       },
     }),
   );
-  await page.route(hold + '/code', (route) => route.fulfill({ status: 204 }));
   await page.route(hold + '/confirm', (route) =>
-    route.request().postDataJSON().code === '246810'
-      ? route.fulfill({
-          json: {
-            manageToken: 'test',
-            appointment: {
-              date,
-              time,
-              service: { name: service },
-              staff: { displayName: specialist },
-            },
-          },
-        })
-      : route.fulfill({ status: 400, json: { error: { code: 'INVALID_CODE' } } }),
+    route.fulfill({
+      json: {
+        manageToken: 'test',
+        appointment: {
+          date,
+          time,
+          service: { name: service },
+          staff: { displayName: specialist },
+        },
+      },
+    }),
   );
 }
 
@@ -180,6 +177,18 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       const b = t.book;
       const [service, specialist] = names[locale];
       await mockBooking(page, service, specialist);
+      const email = 'alex@example.com';
+      await page.route('**/v1/client/me/contact', (r) =>
+        r.fulfill({ json: { name: null, phone: null, email } }),
+      );
+      await page.route('**/v1/client/auth/code', (r) =>
+        r.fulfill({ json: { codeExpiresAt: new Date(Date.now() + 600000).toISOString() } }),
+      );
+      await page.route('**/v1/client/auth/verify', (r) =>
+        r.request().postDataJSON().code === '246810'
+          ? r.fulfill({ json: { person: { id: 'alex', email, locale }, token: 'test' } })
+          : r.fulfill({ status: 400, json: { error: { code: 'INVALID_CODE' } } }),
+      );
 
       // An unavailable service link opens OpenBooking and falls back to service selection.
       await page.goto(
@@ -191,6 +200,17 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       await expectTextFits(page);
       await button(t.retry).click();
 
+      const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+      await field(t.signIn.email).fill(email);
+      await button(t.signIn.sendCode).click();
+      const code = field(t.signIn.code);
+      await code.fill('111111');
+      await button(t.signIn.confirm).click();
+      await expectFieldError(code, t.signIn.badCode, button(t.signIn.confirm));
+      await expectTextFits(page);
+      await code.fill('246810');
+      await expect(code.locator('..').getByRole('alert')).toHaveCount(0);
+      await button(t.signIn.confirm).click();
       await expect(page.getByRole('heading', { name: b.pickService, exact: true })).toBeVisible();
       const choice = button(new RegExp('^' + service + ',.*45.*' + t.units.min + '.*90'));
       await expect(choice).toBeVisible();
@@ -215,28 +235,15 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         }),
       ).toBeVisible();
 
-      const field = (name: string) => page.getByRole('textbox', { name, exact: true });
       const phone = field(b.phone);
-      const email = field(b.email);
       await field(b.name).fill('Alex Nowak');
       await phone.fill('12');
-      await email.fill('guest@example.com');
-      await page.getByRole('checkbox', { name: b.acceptTerms, exact: true }).click();
-      await button(b.sendCode).click();
-      await expectFieldError(phone, b.badPhone, page.getByText(b.email, { exact: true }));
+      await button(b.reserve).click();
+      await expectFieldError(phone, b.badPhone, button(b.reserve));
       await expectTextFits(page);
       await phone.fill('600 100 200');
       await expect(phone.locator('..').getByRole('alert')).toHaveCount(0);
-      await button(b.sendCode).click();
-
-      const code = field(b.codeTitle);
-      await code.fill('111111');
-      await button(b.confirm).click();
-      await expectFieldError(code, t.signIn.badCode, button(b.confirm));
-      await expectTextFits(page);
-      await code.fill('246810');
-      await expect(code.locator('..').getByRole('alert')).toHaveCount(0);
-      await button(b.confirm).click();
+      await button(b.reserve).click();
       await expect(page.getByRole('heading', { name: b.doneTitle, exact: true })).toBeVisible();
       await expect(page.getByText(service + ' · ' + specialist, { exact: true })).toBeVisible();
       await expectTextFits(page);

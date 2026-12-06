@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test, type Route } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -167,6 +168,7 @@ for (const locale of ['pl', 'en'] as const) {
         }),
       );
       await page.route(base + '/availability?*', (r) => r.fulfill({ json: { slots } }));
+      await mockBookingAccount(page, locale);
       await page.goto(app.url + '/b/' + salon.slug + '?service=' + service.id);
       const heading = page.getByRole('heading', { name: t.book.pickTime, exact: true });
       await enlargeText(heading);

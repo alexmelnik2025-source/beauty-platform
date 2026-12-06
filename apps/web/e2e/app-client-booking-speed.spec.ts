@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { addDays, todayIn } from '../../mobile-client/src/api';
 import { formatDay } from '../../mobile-client/src/format';
@@ -35,6 +36,9 @@ const salon = {
   })),
 };
 
+test.beforeEach(async ({ page, locale }) => {
+  await mockBookingAccount(page, locale?.split('-')[0]);
+});
 test.use({ viewport: { width: 320, height: 700 }, isMobile: true, locale: 'pl-PL' });
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -153,8 +157,7 @@ test('a failed day can be retried and rapid confirmation sends one request', asy
       },
     }),
   );
-  const hold = '**/v1/public/holds/hold-bz';
-  await page.route(hold + '/code', (route) => route.fulfill({ status: 204 }));
+  const hold = '**/v1/client/holds/hold-bz';
   const submissions: Route[] = [];
   await page.route(hold + '/confirm', (route) => {
     submissions.push(route);
@@ -167,12 +170,8 @@ test('a failed day can be retried and rapid confirmation sends one request', asy
   await button(/^14:00/).click();
   await page.getByLabel(t.book.name, { exact: true }).fill('Ola Nowak');
   await page.getByLabel(t.book.phone, { exact: true }).fill('600 300 400');
-  await page.getByRole('textbox', { name: t.book.email, exact: true }).fill('ola@example.com');
-  await page.getByRole('checkbox', { name: t.book.acceptTerms }).click();
-  await button(t.book.sendCode).click();
-  await page.getByLabel(t.book.codeTitle, { exact: true }).fill('246810');
 
-  const confirm = button(t.book.confirm);
+  const confirm = button(t.book.reserve);
   // Dispatch both presses in the same JS turn, before React can disable the control.
   await confirm.evaluate((element) => {
     (element as HTMLElement).click();

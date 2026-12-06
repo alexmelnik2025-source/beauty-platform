@@ -169,8 +169,10 @@ function CodeTimer({ expiresAt }: { expiresAt: string }) {
   );
 }
 
-const SignInForm = memo(function SignInForm(
-  props: Pick<SignInProps, 'api' | 't' | 'locale' | 'initialEmail' | 'onSignedIn'>,
+export const SignInForm = memo(function SignInForm(
+  props: Pick<SignInProps, 'api' | 't' | 'locale' | 'initialEmail' | 'onSignedIn'> & {
+    booking?: boolean;
+  },
 ) {
   const { api, t, locale } = props;
   const [input, setInput] = useState(props.initialEmail ?? '');
@@ -265,10 +267,10 @@ const SignInForm = memo(function SignInForm(
 
   return (
     <>
-      <Heading>{t.signIn.title}</Heading>
+      <Heading>{props.booking ? t.signIn.confirm : t.signIn.title}</Heading>
       {!sentTo ? (
         <>
-          <Text style={styles.text}>{t.signIn.subtitle}</Text>
+          <Text style={styles.text}>{props.booking ? t.book.signInToBook : t.signIn.subtitle}</Text>
           <SignInField
             key="email"
             ref={field}

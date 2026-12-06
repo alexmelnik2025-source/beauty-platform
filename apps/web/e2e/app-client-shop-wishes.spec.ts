@@ -1,3 +1,4 @@
+import { signInForBooking } from './booking-account';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { freshAddress } from './addresses';
@@ -148,15 +149,13 @@ test('a client books with wishes and photos, then reserves a shop product for th
     ).toBeOK();
     await page.setExtraHTTPHeaders(freshAddress());
     await page.goto(`${app.url}/pl/b/${salon.slug}?service=${serviceId}`);
+    await signInForBooking(page, email);
     await page
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
     await page.getByLabel('Imię i nazwisko').fill('Jan Kowalski');
     await page.getByLabel('Telefon', { exact: true }).fill('600 300 200');
-    await page.getByRole('textbox', { name: 'E-mail', exact: true }).fill(email);
-    await page.getByRole('checkbox', { name: /Akceptuję regulamin/ }).click();
-    await page.getByRole('button', { name: 'Wyślij kod' }).click();
     await page.getByRole('button', { name: '+ Dodaj życzenie' }).click();
 
     const mood = page.getByRole('button', { name: /Wolę ciszę/ });
@@ -210,15 +209,9 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await expect(addPhoto).toBeEnabled();
     expect(await photoPaths()).toEqual(remaining);
 
-    const code = await waitForEmail(email, /Kod potwierdzenia/);
-    await page.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(code.text)![1]!);
-    await page.getByRole('button', { name: 'Potwierdź wizytę' }).click();
+    await page.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
-    await page.getByRole('button', { name: 'Zaloguj się do „Moich wizyt”' }).click();
-    await page.getByRole('button', { name: 'Wyślij kod' }).click();
-    const signIn = await waitForEmail(email, /Kod logowania do Twoich wizyt/);
-    await page.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(signIn.text)![1]!);
-    await page.getByRole('button', { name: 'Zaloguj się', exact: true }).click();
+    await page.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await page.getByRole('button', { name: /Sklep — kosmetyki z salonów/ }).click();
     await page.getByLabel('Szukaj produktu lub marki').fill(run);
     const item = page.getByRole('button', { name: new RegExp(product) });
