@@ -572,7 +572,14 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
                 select: { name: true, quantity: true },
                 orderBy: { id: 'asc' },
               }
-            : false,
+            : // "Dodaj produkt do wizyty": the salon puts aside what the client chose.
+              kind === 'salon_new_booking' || kind === 'salon_approval_needed'
+              ? {
+                  where: { status: 'reserved', afterVisitPickup: false },
+                  select: { name: true, quantity: true },
+                  orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+                }
+              : false,
         location: true,
         service: true,
         staff: { include: { user: true } },
@@ -636,7 +643,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       manageLink,
       reminderStart: firstReminder ? appointment.startAt.toISOString() : undefined,
       products: appointment.productReservations?.map((p) =>
-        p.quantity > 1 ? `${p.name} × ${p.quantity}` : p.name,
+        kind.startsWith('salon_')
+          ? `${p.name} ×${p.quantity}`
+          : p.quantity > 1
+            ? `${p.name} × ${p.quantity}`
+            : p.name,
       ),
       calendarLink,
       reason: row.payload.reason ?? null,

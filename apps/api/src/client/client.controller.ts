@@ -214,7 +214,9 @@ export class ClientController {
       'The email comes from the session. Same rules as the code step (salon terms, cancellation ' +
       'guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit ' +
       'confirmed here with a session of the client app (clientType "mobile", Bearer token) earns ' +
-      "stamps or points; a website (cookie) session, the code step or the hold's channel never do.",
+      "stamps or points; a website (cookie) session, the code step or the hold's channel never do. " +
+      '"Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit, as ' +
+      'in the code step; the response lists what happened to each.',
   })
   @ApiZodBody(signedInConfirmSchema)
   @ApiZodResponse(bookingConfirmedSchema)
@@ -225,7 +227,7 @@ export class ClientController {
     @Body(new ZodValidationPipe(signedInConfirmSchema)) body: SignedInConfirmInput,
   ): Promise<BookingConfirmedResponse> {
     this.limiter.hit(`confirm:ip:${req.ip}`, 30, 10 * MINUTE);
-    const { appointment, manageToken } = await this.booking.confirmSignedIn(
+    const { appointment, manageToken, products } = await this.booking.confirmSignedIn(
       holdId,
       body,
       client.email,
@@ -234,7 +236,13 @@ export class ClientController {
       // anything in the request (the hold's channel is only for "Skąd przyszli").
       client.clientType === 'mobile',
     );
-    return { appointment, manageToken, signedIn: true, accountCreated: false };
+    return {
+      appointment,
+      manageToken,
+      signedIn: true,
+      accountCreated: false,
+      ...(products ? { products } : {}),
+    };
   }
 
   @Get('loyalty')

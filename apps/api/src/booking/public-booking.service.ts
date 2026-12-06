@@ -27,7 +27,7 @@ import { OutboxService } from './outbox.service';
 import type { HoldResponse, PublicAppointmentResponse } from './public-booking.responses';
 import { acceptedWishes, toWishes, wishQuestions, type VisitWishesInput } from './visit-wishes';
 import { offerFor } from '../scheduling/staff-prices';
-import { moveChosenToVisit } from '../shop/put-aside';
+import { moveChosenToVisit, putAsideChosen, type ChosenProductResult } from '../shop/put-aside';
 
 export const HOLD_MINUTES = 10;
 const CODE_MINUTES = 10;
@@ -418,6 +418,7 @@ export class PublicBookingService {
     appointment: PublicAppointmentResponse;
     manageToken: string;
     clientSession: NewClientSession | null;
+    products?: ChosenProductResult[];
   }> {
     const hold = await this.activeHold(holdId, input.holdToken);
     const code = await this.prisma.verificationCode.findUnique({
@@ -465,6 +466,7 @@ export class PublicBookingService {
         manageToken,
         needsApproval,
         owedGrosze,
+        products: input.products,
       });
       await tx.verificationCode.delete({ where: { id: code.id } });
       // "My visits" is keyed by email: sign in only when the code went to that email.
@@ -484,6 +486,7 @@ export class PublicBookingService {
       appointment: this.toPublic(confirmed.appointment),
       manageToken,
       clientSession: confirmed.clientSession,
+      ...(input.products ? { products: confirmed.appointment.chosenProducts } : {}),
     };
   }
 
@@ -499,7 +502,11 @@ export class PublicBookingService {
     email: string,
     ip: string | null,
     bookedInApp = false,
-  ): Promise<{ appointment: PublicAppointmentResponse; manageToken: string }> {
+  ): Promise<{
+    appointment: PublicAppointmentResponse;
+    manageToken: string;
+    products?: ChosenProductResult[];
+  }> {
     const hold = await this.activeHold(holdId, input.holdToken);
     const contact: HoldContact = {
       name: input.name,
@@ -530,12 +537,17 @@ export class PublicBookingService {
         needsApproval,
         owedGrosze,
         bookedInApp,
+        products: input.products,
       });
       // A code asked for earlier (before signing in) is not needed any more.
       await tx.verificationCode.deleteMany({ where: { appointmentId: hold.id } });
       return confirmed;
     });
-    return { appointment: this.toPublic(appointment), manageToken };
+    return {
+      appointment: this.toPublic(appointment),
+      manageToken,
+      ...(input.products ? { products: appointment.chosenProducts } : {}),
+    };
   }
 
   // ── 4. Manage via the link from the email ─────────────
@@ -760,8 +772,10 @@ export class PublicBookingService {
       owedGrosze?: number | null;
       /** Owner's rule 30.11.2026: confirmed through the client app's session → earns loyalty. */
       bookedInApp?: boolean;
+      /** "Dodaj produkt do wizyty" (owner 06.12.2026): products to put aside for this visit. */
+      products?: readonly { productId: string; quantity: number }[];
     },
-  ): Promise<ClientAppointment> {
+  ): Promise<ClientAppointment & { chosenProducts: ChosenProductResult[] }> {
     const {
       emailConfirmed,
       wishes,
@@ -769,6 +783,7 @@ export class PublicBookingService {
       needsApproval = false,
       owedGrosze = null,
       bookedInApp = false,
+      products = [],
     } = opts;
     // Compared with the database clock: a hold that expired a millisecond ago is gone.
     const updated = await tx.$executeRaw`
@@ -845,6 +860,15 @@ export class PublicBookingService {
         expiresAt: new Date(appointment.startAt.getTime() + MANAGE_LINK_DAYS_AFTER_VISIT * DAY_MS),
       },
     });
+    // "Dodaj produkt do wizyty": put aside before the salon is told (its notification lists them)
+    // and before the earlier "next visit" choices, so a product chosen now is not put aside twice.
+    const chosenProducts = products.length
+      ? await putAsideChosen(
+          tx,
+          { id: appointment.id, locationId: appointment.locationId, customerId: customer.id },
+          products,
+        )
+      : [];
     await this.writer.event(tx, appointment.id, 'confirmed', 'customer', null, {
       source: 'online',
       ...(needsApproval ? { awaitingApproval: true } : {}),
@@ -861,7 +885,7 @@ export class PublicBookingService {
     } else {
       await this.notifyBooked(tx, appointment, 'client_confirmation', 'salon_new_booking');
     }
-    return appointment;
+    return { ...appointment, chosenProducts };
   }
 
   /** Writes one hold for `staffId` at `start` at that specialist's price; SLOT_TAKEN if not free. */

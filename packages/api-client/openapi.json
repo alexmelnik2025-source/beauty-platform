@@ -5810,7 +5810,7 @@
     },
     "/v1/public/holds/{holdId}/confirm": {
       "post": {
-        "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before.",
+        "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before. \"Dodaj produkt do wizyty\": products (optional, up to 10) are put aside for the visit; the response lists what happened to each, and the booking succeeds even if some could not be.",
         "operationId": "PublicBookingController_confirm",
         "parameters": [
           {
@@ -5904,6 +5904,29 @@
                   "payNoticeAccepted": {
                     "default": false,
                     "type": "boolean"
+                  },
+                  "products": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "quantity": {
+                          "default": 1,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10
+                        }
+                      },
+                      "required": [
+                        "productId"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -11660,7 +11683,7 @@
     },
     "/v1/client/holds/{holdId}/confirm": {
       "post": {
-        "description": "For a client signed in to \"My visits\": the session proved the email, so no code is sent. The email comes from the session. Same rules as the code step (salon terms, cancellation guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit confirmed here with a session of the client app (clientType \"mobile\", Bearer token) earns stamps or points; a website (cookie) session, the code step or the hold's channel never do.",
+        "description": "For a client signed in to \"My visits\": the session proved the email, so no code is sent. The email comes from the session. Same rules as the code step (salon terms, cancellation guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit confirmed here with a session of the client app (clientType \"mobile\", Bearer token) earns stamps or points; a website (cookie) session, the code step or the hold's channel never do. \"Dodaj produkt do wizyty\": products (optional, up to 10) are put aside for the visit, as in the code step; the response lists what happened to each.",
         "operationId": "ClientController_confirmHold",
         "parameters": [
           {
@@ -11774,6 +11797,29 @@
                   "payNoticeAccepted": {
                     "default": false,
                     "type": "boolean"
+                  },
+                  "products": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "quantity": {
+                          "default": 1,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10
+                        }
+                      },
+                      "required": [
+                        "productId"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -18307,6 +18353,45 @@
             "maximum": 9007199254740991,
             "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
           },
+          "reservedProducts": {
+            "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The reservation"
+                },
+                "productId": {
+                  "nullable": true,
+                  "description": "null when the product was removed later",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The product name when it was put aside"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "afterVisitPickup": {
+                  "type": "boolean",
+                  "description": "Ordered to pick up after the visit (\"Jak było?\"), not before it"
+                }
+              },
+              "required": [
+                "id",
+                "productId",
+                "name",
+                "quantity",
+                "afterVisitPickup"
+              ],
+              "additionalProperties": false
+            }
+          },
           "version": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -18686,6 +18771,45 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+          },
+          "reservedProducts": {
+            "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The reservation"
+                },
+                "productId": {
+                  "nullable": true,
+                  "description": "null when the product was removed later",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The product name when it was put aside"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "afterVisitPickup": {
+                  "type": "boolean",
+                  "description": "Ordered to pick up after the visit (\"Jak było?\"), not before it"
+                }
+              },
+              "required": [
+                "id",
+                "productId",
+                "name",
+                "quantity",
+                "afterVisitPickup"
+              ],
+              "additionalProperties": false
+            }
           },
           "version": {
             "type": "integer",
@@ -19100,6 +19224,45 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991,
               "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+            },
+            "reservedProducts": {
+              "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "The reservation"
+                  },
+                  "productId": {
+                    "nullable": true,
+                    "description": "null when the product was removed later",
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The product name when it was put aside"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "afterVisitPickup": {
+                    "type": "boolean",
+                    "description": "Ordered to pick up after the visit (\"Jak było?\"), not before it"
+                  }
+                },
+                "required": [
+                  "id",
+                  "productId",
+                  "name",
+                  "quantity",
+                  "afterVisitPickup"
+                ],
+                "additionalProperties": false
+              }
             },
             "version": {
               "type": "integer",
@@ -20105,6 +20268,113 @@
           "accountCreated": {
             "type": "boolean",
             "description": "True when that sign-in made the account (\"Masz teraz konto\"); false for an email that already had one, or without a sign-in"
+          },
+          "products": {
+            "description": "\"Dodaj produkt do wizyty\": what happened to each product sent in `products`, in the same order; left out when none were sent. The booking succeeds even when some could not be put aside",
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "productId": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "reserved"
+                      ]
+                    },
+                    "reservationId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The product name at the time of booking"
+                    },
+                    "unitPriceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Price of one at the time of booking, in hundredths of the salon currency"
+                    }
+                  },
+                  "required": [
+                    "productId",
+                    "quantity",
+                    "status",
+                    "reservationId",
+                    "name",
+                    "unitPriceGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "productId": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "out_of_stock"
+                      ]
+                    },
+                    "left": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Pieces still free to put aside (0 = none)"
+                    }
+                  },
+                  "required": [
+                    "productId",
+                    "quantity",
+                    "status",
+                    "left"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "productId": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "not_available"
+                      ],
+                      "description": "Not a product of this salon, no longer sold or not shown to clients"
+                    }
+                  },
+                  "required": [
+                    "productId",
+                    "quantity",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
           }
         },
         "required": [
@@ -20579,6 +20849,45 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price"
+                },
+                "reservedProducts": {
+                  "description": "Products the client put aside for this visit that wait to be handed over (\"Dodaj produkt do wizyty\", \"Odbiorę przy wizycie\"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "The reservation"
+                      },
+                      "productId": {
+                        "nullable": true,
+                        "description": "null when the product was removed later",
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The product name when it was put aside"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "afterVisitPickup": {
+                        "type": "boolean",
+                        "description": "Ordered to pick up after the visit (\"Jak było?\"), not before it"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "productId",
+                      "name",
+                      "quantity",
+                      "afterVisitPickup"
+                    ],
+                    "additionalProperties": false
+                  }
                 },
                 "version": {
                   "type": "integer",
@@ -27726,6 +28035,13 @@
                   "salon"
                 ],
                 "description": "Who made the change"
+              },
+              "products": {
+                "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; left out when none",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "required": [
@@ -27818,6 +28134,13 @@
                     "salon"
                   ],
                   "description": "Who made the change"
+                },
+                "products": {
+                  "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; left out when none",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [

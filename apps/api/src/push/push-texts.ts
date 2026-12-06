@@ -40,6 +40,16 @@ const TITLES: Record<Locale, Record<string, string>> = {
   },
 };
 
+/** "Dodaj produkt do wizyty": before the products the client chose, for the salon to put aside. */
+const PUT_ASIDE: Record<Locale, string> = {
+  pl: 'Odłóż',
+  uk: 'Відкласти',
+  ru: 'Отложить',
+  en: 'Put aside',
+  tr: 'Ayır',
+  sq: 'Lëri mënjanë',
+};
+
 /** What the notification feed stores in `data` (see NotificationsService). */
 interface FeedData {
   date?: string;
@@ -47,6 +57,7 @@ interface FeedData {
   serviceName?: string;
   staffName?: string;
   customerName?: string | null;
+  products?: string[];
 }
 
 /**
@@ -62,7 +73,13 @@ export function pushMessage(
   // 2026-10-31 → 31.10
   const day = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
   const when = [day, data.time].filter(Boolean).join(' ');
-  const body = [when, data.customerName, data.serviceName, data.staffName]
+  const body = [
+    when,
+    data.customerName,
+    data.serviceName,
+    data.staffName,
+    data.products?.length ? `${PUT_ASIDE[locale]}: ${data.products.join(', ')}` : null,
+  ]
     .filter(Boolean)
     .join(' · ');
   const query = data.date ? `?date=${data.date}` : '';

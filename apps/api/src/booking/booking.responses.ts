@@ -119,6 +119,22 @@ export const appointmentSchema = responseSchema(
       .describe(
         'Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price',
       ),
+    reservedProducts: z
+      .array(
+        z.strictObject({
+          id: z.string().describe('The reservation'),
+          productId: z.string().nullable().describe('null when the product was removed later'),
+          name: z.string().describe('The product name when it was put aside'),
+          quantity: z.number().int(),
+          afterVisitPickup: z
+            .boolean()
+            .describe('Ordered to pick up after the visit ("Jak było?"), not before it'),
+        }),
+      )
+      .optional()
+      .describe(
+        'Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling',
+      ),
     version: z.number().int(),
     createdAt: z.string(),
   }),

@@ -1251,7 +1251,7 @@ export interface paths {
         put?: never;
         /**
          * 3. Confirm with the code — the appointment is booked
-         * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before.
+         * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before. "Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit; the response lists what happened to each, and the booking succeeds even if some could not be.
          */
         post: operations["PublicBookingController_confirm"];
         delete?: never;
@@ -2725,7 +2725,7 @@ export interface paths {
         put?: never;
         /**
          * Book a held time without a code (task 180e)
-         * @description For a client signed in to "My visits": the session proved the email, so no code is sent. The email comes from the session. Same rules as the code step (salon terms, cancellation guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit confirmed here with a session of the client app (clientType "mobile", Bearer token) earns stamps or points; a website (cookie) session, the code step or the hold's channel never do.
+         * @description For a client signed in to "My visits": the session proved the email, so no code is sent. The email comes from the session. Same rules as the code step (salon terms, cancellation guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit confirmed here with a session of the client app (clientType "mobile", Bearer token) earns stamps or points; a website (cookie) session, the code step or the hold's channel never do. "Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit, as in the code step; the response lists what happened to each.
          */
         post: operations["ClientController_confirmHold"];
         delete?: never;
@@ -4781,6 +4781,18 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
+            reservedProducts?: {
+                /** @description The reservation */
+                id: string;
+                /** @description null when the product was removed later */
+                productId: string | null;
+                /** @description The product name when it was put aside */
+                name: string;
+                quantity: number;
+                /** @description Ordered to pick up after the visit ("Jak było?"), not before it */
+                afterVisitPickup: boolean;
+            }[];
             version: number;
             createdAt: string;
         };
@@ -4881,6 +4893,18 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
+            reservedProducts?: {
+                /** @description The reservation */
+                id: string;
+                /** @description null when the product was removed later */
+                productId: string | null;
+                /** @description The product name when it was put aside */
+                name: string;
+                quantity: number;
+                /** @description Ordered to pick up after the visit ("Jak było?"), not before it */
+                afterVisitPickup: boolean;
+            }[];
             version: number;
             createdAt: string;
             /** @description Amount this visit can pay now from the client’s balance in this salon, in PLN grosze */
@@ -4989,6 +5013,18 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
             tipGrosze: number;
+            /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
+            reservedProducts?: {
+                /** @description The reservation */
+                id: string;
+                /** @description null when the product was removed later */
+                productId: string | null;
+                /** @description The product name when it was put aside */
+                name: string;
+                quantity: number;
+                /** @description Ordered to pick up after the visit ("Jak było?"), not before it */
+                afterVisitPickup: boolean;
+            }[];
             version: number;
             createdAt: string;
         }[];
@@ -5248,6 +5284,33 @@ export interface components {
             signedIn: boolean;
             /** @description True when that sign-in made the account ("Masz teraz konto"); false for an email that already had one, or without a sign-in */
             accountCreated: boolean;
+            /** @description "Dodaj produkt do wizyty": what happened to each product sent in `products`, in the same order; left out when none were sent. The booking succeeds even when some could not be put aside */
+            products?: ({
+                productId: string;
+                quantity: number;
+                /** @enum {string} */
+                status: "reserved";
+                reservationId: string;
+                /** @description The product name at the time of booking */
+                name: string;
+                /** @description Price of one at the time of booking, in hundredths of the salon currency */
+                unitPriceGrosze: number;
+            } | {
+                productId: string;
+                quantity: number;
+                /** @enum {string} */
+                status: "out_of_stock";
+                /** @description Pieces still free to put aside (0 = none) */
+                left: number;
+            } | {
+                productId: string;
+                quantity: number;
+                /**
+                 * @description Not a product of this salon, no longer sold or not shown to clients
+                 * @enum {string}
+                 */
+                status: "not_available";
+            })[];
         };
         Calendar: {
             location: {
@@ -5376,6 +5439,18 @@ export interface components {
                 paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
                 /** @description Task 229: the tip the client left, in hundredths of the salon currency (0 = none); not part of the price */
                 tipGrosze: number;
+                /** @description Products the client put aside for this visit that wait to be handed over ("Dodaj produkt do wizyty", "Odbiorę przy wizycie"); oldest first. Always sent by the server (empty when none); optional only so older app builds and fixtures keep compiling */
+                reservedProducts?: {
+                    /** @description The reservation */
+                    id: string;
+                    /** @description null when the product was removed later */
+                    productId: string | null;
+                    /** @description The product name when it was put aside */
+                    name: string;
+                    quantity: number;
+                    /** @description Ordered to pick up after the visit ("Jak było?"), not before it */
+                    afterVisitPickup: boolean;
+                }[];
                 version: number;
                 createdAt: string;
             }[];
@@ -7179,6 +7254,8 @@ export interface components {
                  * @enum {string}
                  */
                 by: "client" | "salon";
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none */
+                products?: string[];
             };
             read: boolean;
             createdAt: string;
@@ -7208,6 +7285,8 @@ export interface components {
                  * @enum {string}
                  */
                 by: "client" | "salon";
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none */
+                products?: string[];
             };
             read: boolean;
             createdAt: string;
@@ -11874,6 +11953,12 @@ export interface operations {
                     };
                     /** @default false */
                     payNoticeAccepted?: boolean;
+                    products?: {
+                        /** Format: uuid */
+                        productId: string;
+                        /** @default 1 */
+                        quantity?: number;
+                    }[];
                 };
             };
         };
@@ -14442,6 +14527,12 @@ export interface operations {
                     };
                     /** @default false */
                     payNoticeAccepted?: boolean;
+                    products?: {
+                        /** Format: uuid */
+                        productId: string;
+                        /** @default 1 */
+                        quantity?: number;
+                    }[];
                 };
             };
         };

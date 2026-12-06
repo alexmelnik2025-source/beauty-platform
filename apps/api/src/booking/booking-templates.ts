@@ -50,6 +50,8 @@ interface Words {
   moveVisit: string;
   cancelVisit: string;
   reservedProducts: string;
+  /** "Dodaj produkt do wizyty": the salon's line about products the client chose while booking. */
+  salonProducts: (list: string) => string;
   addToCalendar: string;
   /** Task 361: the maps link in the client's emails. */
   directions: string;
@@ -66,6 +68,7 @@ const WORDS: Record<Locale, Words> = {
     moveVisit: 'Zmień termin',
     cancelVisit: 'Odwołaj',
     reservedProducts: 'Czeka na Ciebie w salonie',
+    salonProducts: (l) => `Klient chce kupić: ${l} — odłóż dla niego.`,
     subjects: {
       client_confirmation: 'Wizyta potwierdzona',
       client_rescheduled: 'Termin wizyty zmieniony',
@@ -110,6 +113,7 @@ const WORDS: Record<Locale, Words> = {
     moveVisit: 'Перенести візит',
     cancelVisit: 'Скасувати',
     reservedProducts: 'На вас у салоні чекає',
+    salonProducts: (l) => `Клієнт хоче купити: ${l} — відкладіть для нього.`,
     subjects: {
       client_confirmation: 'Візит підтверджено',
       client_rescheduled: 'Час візиту змінено',
@@ -154,6 +158,7 @@ const WORDS: Record<Locale, Words> = {
     moveVisit: 'Перенести визит',
     cancelVisit: 'Отменить',
     reservedProducts: 'Вас ждёт в салоне',
+    salonProducts: (l) => `Клиент хочет купить: ${l} — отложите для него.`,
     subjects: {
       client_confirmation: 'Запись подтверждена',
       client_rescheduled: 'Время записи изменено',
@@ -198,6 +203,7 @@ const WORDS: Record<Locale, Words> = {
     moveVisit: 'Reschedule',
     cancelVisit: 'Cancel',
     reservedProducts: 'Waiting for you at the salon',
+    salonProducts: (l) => `The client wants to buy: ${l} — put it aside for them.`,
     subjects: {
       client_confirmation: 'Appointment confirmed',
       client_rescheduled: 'Appointment time changed',
@@ -242,6 +248,7 @@ const WORDS: Record<Locale, Words> = {
     moveVisit: 'Saati değiştir',
     cancelVisit: 'İptal et',
     reservedProducts: 'Salonda sizi bekleyen ürünler',
+    salonProducts: (l) => `Müşteri satın almak istiyor: ${l} — onun için ayırın.`,
     subjects: {
       client_confirmation: 'Randevunuz onaylandı',
       client_rescheduled: 'Randevu saati değişti',
@@ -286,6 +293,7 @@ const WORDS: Record<Locale, Words> = {
     moveVisit: 'Ndrysho orarin',
     cancelVisit: 'Anulo',
     reservedProducts: 'Të presin në sallon',
+    salonProducts: (l) => `Klienti dëshiron të blejë: ${l} — lëreni mënjanë për të.`,
     subjects: {
       client_confirmation: 'Takimi u konfirmua',
       client_rescheduled: 'Ora e takimit ndryshoi',
@@ -384,6 +392,9 @@ export function renderAppointmentEmail(
   if (d.reason) lines.push(`${w.reason}: ${d.reason}`);
   if (kind === 'client_reminder' && d.products?.length) {
     lines.push('', `${w.reservedProducts}: ${d.products.join(', ')}`);
+  }
+  if ((kind === 'salon_new_booking' || kind === 'salon_approval_needed') && d.products?.length) {
+    lines.push('', w.salonProducts(d.products.join(', ')));
   }
   if (d.manageLink && d.reminderStart) {
     actions.push(

@@ -59,6 +59,13 @@ type Loaded = Appointment & {
   staff: { id: string; displayName: string; userId: string | null };
   service: { id: string; name: string };
   customer: Customer | null;
+  productReservations: {
+    id: string;
+    productId: string | null;
+    name: string;
+    quantity: number;
+    afterVisitPickup: boolean;
+  }[];
 };
 
 const include = {
@@ -67,6 +74,12 @@ const include = {
   staff: { select: { id: true, displayName: true, userId: true } },
   service: { select: { id: true, name: true } },
   customer: true,
+  // "Dodaj produkt do wizyty": what waits for the client, shown on the visit in the calendar.
+  productReservations: {
+    where: { status: 'reserved' },
+    select: { id: true, productId: true, name: true, quantity: true, afterVisitPickup: true },
+    orderBy: { createdAt: 'asc' },
+  },
 } as const;
 
 const outsideHours = (): AppException =>
@@ -1110,6 +1123,13 @@ export class AppointmentsService {
       paidAt: a.paidAt?.toISOString() ?? null,
       paymentMethod: a.paidAt ? a.paymentMethod : null,
       tipGrosze: a.tipGrosze,
+      reservedProducts: a.productReservations.map((r) => ({
+        id: r.id,
+        productId: r.productId,
+        name: r.name,
+        quantity: r.quantity,
+        afterVisitPickup: r.afterVisitPickup,
+      })),
       version: a.version,
       createdAt: a.createdAt.toISOString(),
     };

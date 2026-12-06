@@ -96,6 +96,39 @@ export const bookingConfirmedSchema = responseSchema(
       .describe(
         'True when that sign-in made the account ("Masz teraz konto"); false for an email that already had one, or without a sign-in',
       ),
+    products: z
+      .array(
+        z.discriminatedUnion('status', [
+          z.strictObject({
+            productId: z.string(),
+            quantity: z.number().int(),
+            status: z.literal('reserved'),
+            reservationId: z.string(),
+            name: z.string().describe('The product name at the time of booking'),
+            unitPriceGrosze: z
+              .number()
+              .int()
+              .describe('Price of one at the time of booking, in hundredths of the salon currency'),
+          }),
+          z.strictObject({
+            productId: z.string(),
+            quantity: z.number().int(),
+            status: z.literal('out_of_stock'),
+            left: z.number().int().describe('Pieces still free to put aside (0 = none)'),
+          }),
+          z.strictObject({
+            productId: z.string(),
+            quantity: z.number().int(),
+            status: z
+              .literal('not_available')
+              .describe('Not a product of this salon, no longer sold or not shown to clients'),
+          }),
+        ]),
+      )
+      .optional()
+      .describe(
+        '"Dodaj produkt do wizyty": what happened to each product sent in `products`, in the same order; left out when none were sent. The booking succeeds even when some could not be put aside',
+      ),
   }),
 );
 export type BookingConfirmedResponse = z.infer<typeof bookingConfirmedSchema>;

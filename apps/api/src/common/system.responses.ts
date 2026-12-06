@@ -24,6 +24,12 @@ export const notificationDataSchema = z
     staffName: z.string(),
     customerName: z.string().nullable(),
     by: z.enum(['client', 'salon']).describe('Who made the change'),
+    products: z
+      .array(z.string())
+      .optional()
+      .describe(
+        '"Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none',
+      ),
   })
   .describe('What to show without another request. Never client contacts');
 export type NotificationData = z.infer<typeof notificationDataSchema>;
