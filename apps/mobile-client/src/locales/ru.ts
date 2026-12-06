@@ -225,6 +225,7 @@ export const ru: Dictionary = {
     photosKeptUntil: 'Фото удалим {date}.',
   },
   book: {
+    signInToBook: 'Введите почту, чтобы войти по коду и завершить запись.',
     bookingFor: 'Записываем на: {contact}',
     editContact: 'Изменить',
     reserve: 'Записаться',

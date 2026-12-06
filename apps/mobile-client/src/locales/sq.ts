@@ -219,6 +219,7 @@ export const sq: Dictionary = {
     photosKeptUntil: 'Fotot do t’i fshijmë më {date}.',
   },
   book: {
+    signInToBook: 'Shkruani emailin për të hyrë me kod dhe për të përfunduar rezervimin.',
     bookingFor: 'Rezervimi për: {contact}',
     editContact: 'Ndrysho',
     reserve: 'Rezervo',

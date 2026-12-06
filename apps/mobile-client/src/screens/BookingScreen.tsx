@@ -267,7 +267,10 @@ export function BookingScreen(props: {
       setPayNotice(null);
       return;
     }
-    Promise.all([api.clientContact(), bookingRulesStore.accepted(person.id, salon.slug)])
+    Promise.all([
+      withNetworkTimeout(api.clientContact()),
+      bookingRulesStore.accepted(person.id, salon.slug),
+    ])
       .then(([contact, accepted]) => {
         if (!active) return;
         setForm({
@@ -684,7 +687,7 @@ export function BookingScreen(props: {
     return (
       <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
         <Button kind="link" label={b.back} onPress={props.onBack} />
-        <SignInForm api={api} locale={locale} t={t} onSignedIn={props.onSignedIn} />
+        <SignInForm booking api={api} locale={locale} t={t} onSignedIn={props.onSignedIn} />
       </ScrollView>
     );
   return (

@@ -221,6 +221,7 @@ export const uk: Dictionary = {
     photosKeptUntil: 'Фото видалимо {date}.',
   },
   book: {
+    signInToBook: 'Введіть електронну адресу, щоб увійти за кодом і завершити запис.',
     bookingFor: 'Записуємо на: {contact}',
     editContact: 'Змінити',
     reserve: 'Записатися',
