@@ -1396,6 +1396,12 @@ export const pl = {
     whoFor: 'Dla kogo:',
   },
   services: {
+    templateLabel: 'Szablon usługi',
+    haircutName: 'Strzyżenie krótkie',
+    haircutCategory: 'Strzyżenie',
+    beardName: 'Trymowanie brody',
+    beardCategory: 'Broda',
+    noTemplate: 'Bez szablonu',
     title: 'Usługi',
     add: 'Dodaj usługę',
     edit: 'Usługa',

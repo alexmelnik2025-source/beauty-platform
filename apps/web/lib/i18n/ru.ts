@@ -1402,6 +1402,12 @@ export const ru: Dict = {
     whoFor: 'Для кого:',
   },
   services: {
+    templateLabel: 'Шаблон услуги',
+    haircutName: 'Короткая стрижка',
+    haircutCategory: 'Стрижки',
+    beardName: 'Стрижка бороды',
+    beardCategory: 'Борода',
+    noTemplate: 'Без шаблона',
     title: 'Услуги',
     add: 'Добавить услугу',
     edit: 'Услуга',

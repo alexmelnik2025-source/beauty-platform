@@ -1343,6 +1343,11 @@ export const pl = {
     photoNoAccess: 'Brak dostępu do zdjęć — zezwól aplikacji w ustawieniach telefonu.',
   },
   services: {
+    templateLabel: 'Szablon usługi',
+    haircutName: 'Strzyżenie krótkie',
+    haircutCategory: 'Strzyżenie',
+    beardName: 'Trymowanie brody',
+    beardCategory: 'Broda',
     open: 'Usługi',
     title: 'Usługi',
     back: '‹ Wróć',

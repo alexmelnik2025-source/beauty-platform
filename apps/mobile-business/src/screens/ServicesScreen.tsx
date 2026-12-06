@@ -198,7 +198,10 @@ export function ServicesScreen(props: {
   }
 
   async function save(service: Service, form: NewServiceForm) {
-    const checked = serviceChange(service, form);
+    const checked = serviceChange(
+      service,
+      form.newCategoryName === undefined ? form : { ...form, categoryId: service.categoryId },
+    );
     setFieldError(null);
     if (!checked.ok) {
       return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
@@ -223,20 +226,27 @@ export function ServicesScreen(props: {
         message: fill(u.problem[own.problem], { name: who }),
       });
     }
-    if (!checked.change && !people && !own.prices && !own.durations) {
+    if (
+      form.newCategoryName === undefined &&
+      !checked.change &&
+      !people &&
+      !own.prices &&
+      !own.durations
+    ) {
       clearEdit();
       return setInfo(u.nothing);
     }
     if (!beginWrite()) return;
     let savedService = service;
     try {
-      if (checked.change) {
-        savedService = await api.updateService(
-          salon.orgId,
-          salon.locationId,
-          service.id,
-          checked.change,
-        );
+      const categoryId = await resolveCategory(form, changeEdit);
+      if (categoryId === undefined) return;
+      const change =
+        categoryId === service.categoryId
+          ? checked.change
+          : { version: service.version, ...checked.change, categoryId };
+      if (change) {
+        savedService = await api.updateService(salon.orgId, salon.locationId, service.id, change);
       }
       // Task 312: who performs it — a list of its own, saved after the rest.
       if (people) {
@@ -429,7 +439,12 @@ export function ServicesScreen(props: {
     }
     if (!beginWrite()) return;
     try {
-      const created = await api.createService(salon.orgId, salon.locationId, checked.service);
+      const categoryId = await resolveCategory(fresh, changeNew);
+      if (categoryId === undefined) return;
+      const created = await api.createService(salon.orgId, salon.locationId, {
+        ...checked.service,
+        categoryId,
+      });
       clearNew();
       setInfo(fill(u.copied, { name: created.name }));
       setError('');
@@ -614,6 +629,59 @@ export function ServicesScreen(props: {
     }
   }
 
+  async function resolveCategory(
+    form: NewServiceForm,
+    change: (fields: Partial<NewServiceForm>) => void,
+  ) {
+    if (form.newCategoryName === undefined) return form.categoryId;
+    const name = categoryName(form.newCategoryName);
+    if (!name) {
+      setFieldError({ field: 'newCategoryName', message: u.problem.category });
+      return undefined;
+    }
+    try {
+      const existing = categories.find((category) => category.name === name);
+      const category =
+        existing ?? (await api.createServiceCategory(salon.orgId, salon.locationId, name));
+      if (!existing) setCategories((list) => [...list, category]);
+      change({ categoryId: category.id, newCategoryName: undefined });
+      return category.id;
+    } catch (e) {
+      setFieldError({ field: 'newCategoryName', message: errorText(e, t) });
+      return undefined;
+    }
+  }
+
+  function serviceCategoryField(
+    form: NewServiceForm,
+    change: (fields: Partial<NewServiceForm>) => void,
+  ) {
+    return (
+      <>
+        {categoryPicker(form.newCategoryName === undefined ? form.categoryId : '', (categoryId) =>
+          change({ categoryId, newCategoryName: undefined }),
+        )}
+        {form.newCategoryName === undefined ? (
+          <Button
+            kind="link"
+            label={u.newCategory}
+            onPress={() => change({ newCategoryName: '' })}
+          />
+        ) : (
+          <FormField
+            accessibilityLabel={u.categoryNameLabel}
+            value={form.newCategoryName}
+            error={problemAt('newCategoryName')}
+            maxLength={60}
+            placeholder={u.newCategoryPlaceholder}
+            style={styles.input}
+            onChangeText={(newCategoryName) => change({ newCategoryName })}
+          />
+        )}
+      </>
+    );
+  }
+
   /** Task 311: the category of a service (or of its copy) — radio chips, "Bez kategorii" last. */
   function categoryPicker(value: string | null, onChange: (id: string | null) => void) {
     const options = [
@@ -721,7 +789,26 @@ export function ServicesScreen(props: {
       {fresh ? (
         <Card>
           <View style={{ gap: 10 }}>
+            {services?.length === 0 && (
+              <View style={{ gap: 4 }}>
+                <Text style={styles.label}>{u.templateLabel}</Text>
+                <View style={styles.row}>
+                  {[
+                    { name: u.haircutName, category: u.haircutCategory },
+                    { name: u.beardName, category: u.beardCategory },
+                  ].map(({ name, category }) => (
+                    <Button
+                      key={name}
+                      kind="secondary"
+                      label={name}
+                      onPress={() => changeNew({ name, newCategoryName: category })}
+                    />
+                  ))}
+                </View>
+              </View>
+            )}
             {nameFields(fresh, changeNew)}
+            {serviceCategoryField(fresh, changeNew)}
             <Text style={styles.label}>{fill(u.price, { currency: salon.currency })}</Text>
             <FormField
               error={problemAt('price')}
@@ -763,7 +850,6 @@ export function ServicesScreen(props: {
                   </Text>
                   <Text style={[styles.text, { flexShrink: 1 }]}>{u.active}</Text>
                 </Pressable>
-                {categoryPicker(fresh.categoryId, (categoryId) => changeNew({ categoryId }))}
                 {performersPicker(fresh.staffIds, (staffIds) => changeNew({ staffIds }))}
                 <Text style={styles.muted}>{u.newServiceHint}</Text>
               </>
@@ -931,6 +1017,7 @@ export function ServicesScreen(props: {
                     {form ? (
                       <View style={{ gap: 10, marginTop: 6 }}>
                         {nameFields(form, changeEdit)}
+                        {serviceCategoryField(form, changeEdit)}
                         <Text style={styles.label}>
                           {fill(u.price, { currency: salon.currency })}
                         </Text>
@@ -965,9 +1052,7 @@ export function ServicesScreen(props: {
                           </Text>
                           <Text style={[styles.text, { flexShrink: 1 }]}>{u.active}</Text>
                         </Pressable>
-                        {categoryPicker(form.categoryId, (categoryId) =>
-                          changeEdit({ categoryId }),
-                        )}
+
                         {performersPicker(
                           form.staffIds,
                           (staffIds) => changeEdit({ staffIds }),

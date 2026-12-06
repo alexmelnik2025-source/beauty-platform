@@ -1345,6 +1345,11 @@ export const en: Dictionary = {
     photoNoAccess: 'No access to photos — allow the app in the phone’s settings.',
   },
   services: {
+    templateLabel: 'Service template',
+    haircutName: 'Short haircut',
+    haircutCategory: 'Haircuts',
+    beardName: 'Beard trim',
+    beardCategory: 'Beard',
     open: 'Services',
     title: 'Services',
     back: '‹ Back',
