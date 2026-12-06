@@ -37,6 +37,57 @@ export function Pressable({ style, ...props }: PressableProps) {
   );
 }
 
+export function BusinessTabBar<T extends string>({
+  tabs,
+  selected,
+  onSelect,
+}: {
+  tabs: readonly { id: T; icon: string; label: string }[];
+  selected: T;
+  onSelect: (id: T) => void;
+}) {
+  return (
+    <View style={styles.navigation}>
+      <View accessibilityRole="tablist" style={styles.tabBar}>
+        {tabs.map(({ id, icon, label }) => {
+          const active = selected === id;
+          return (
+            <Pressable
+              key={id}
+              accessibilityRole="tab"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: active }}
+              aria-selected={active}
+              onPress={() => onSelect(id)}
+              style={[styles.tab, active && styles.selectedTab]}
+            >
+              <Text aria-hidden style={[styles.tabIcon, active && styles.selectedText]}>
+                {icon}
+              </Text>
+              <Text style={[styles.tabLabel, active && styles.selectedText]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+export function NewVisitButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={styles.newVisit}
+    >
+      <Text aria-hidden style={styles.plus}>
+        +
+      </Text>
+    </Pressable>
+  );
+}
+
 export const switchTouchTarget = Platform.select({
   web: { height: 44 },
   default: { minHeight: 44, minWidth: 44 },
@@ -175,6 +226,43 @@ export function LoadingCards({ label }: { label: string }) {
 }
 
 const styles = StyleSheet.create({
+  navigation: { marginHorizontal: 10, marginBottom: 8, marginTop: 6 },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: colors.card,
+    borderRadius: 32,
+    padding: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 5,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 50,
+    paddingVertical: 3,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectedTab: { backgroundColor: '#000' },
+  tabLabel: { textAlign: 'center', color: colors.ink, fontSize: 12, fontWeight: '600' },
+  tabIcon: { color: colors.ink, fontSize: 20 },
+  selectedText: { color: colors.card },
+  newVisit: {
+    position: 'absolute',
+    right: 14,
+    bottom: 4,
+    backgroundColor: '#000',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+  },
+  plus: { color: colors.card, fontSize: 32, lineHeight: 38, includeFontPadding: false },
   touchTarget: { minWidth: 44, minHeight: 44 },
   button: {
     backgroundColor: colors.accent,

@@ -34,7 +34,16 @@ import { shareText, type TextShareTools } from '../share';
 import { errorText } from '../errors';
 import { badge } from '../notifications';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText, LoadingCards, Pressable } from '../ui';
+import {
+  BusinessTabBar,
+  Button,
+  Card,
+  colors,
+  ErrorText,
+  LoadingCards,
+  NewVisitButton,
+  Pressable,
+} from '../ui';
 import { BlockScreen } from './BlockScreen';
 import { NotificationsScreen } from './NotificationsScreen';
 import { ProfileScreen } from './ProfileScreen';
@@ -279,29 +288,21 @@ export function DayScreen(props: {
     ];
     return (
       <View style={styles.shell}>
-        <View style={styles.shell}>{content}</View>
-        <View style={styles.tabBar} accessibilityRole="tablist">
-          {tabs.map(({ id, icon, label }) => (
-            <Pressable
-              key={id}
-              accessibilityRole="tab"
-              accessibilityLabel={label}
-              accessibilityState={{ selected: tab === id }}
-              aria-selected={tab === id}
-              onPress={() => {
-                setStaffPicker(false);
-                setDetail(null);
-                setTab(id);
-              }}
-              style={[styles.tab, tab === id && styles.tabSelected]}
-            >
-              <Text aria-hidden style={styles.tabIcon}>
-                {icon}
-              </Text>
-              <Text style={styles.tabLabel}>{label}</Text>
-            </Pressable>
-          ))}
+        <View style={styles.shell}>
+          {content}
+          {tab === 'calendar' && !detail && rights && mayAddVisits(rights, mineId) && (
+            <NewVisitButton label={t.newVisit.open} onPress={() => setAdding(true)} />
+          )}
         </View>
+        <BusinessTabBar
+          tabs={tabs}
+          selected={tab}
+          onSelect={(id) => {
+            setStaffPicker(false);
+            setDetail(null);
+            setTab(id);
+          }}
+        />
       </View>
     );
   }
@@ -909,9 +910,6 @@ export function DayScreen(props: {
           <Button kind="link" label={t.day.sharePlan} onPress={() => void sharePlan()} />
         ) : null}
       </View>
-      {rights && mayAddVisits(rights, mineId) ? (
-        <Button label={t.newVisit.open} onPress={() => setAdding(true)} />
-      ) : null}
       {calendar?.from === date && calendar.staff.length > 0 && (
         <Button
           kind="secondary"
@@ -1162,32 +1160,6 @@ function textShareTools(): TextShareTools {
 const styles = StyleSheet.create({
   shell: { flex: 1 },
   screen: { padding: 16, gap: 12 },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    paddingHorizontal: 4,
-  },
-  tab: {
-    flex: 1,
-    minHeight: 55,
-    paddingVertical: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-    borderTopWidth: 2,
-    borderTopColor: 'transparent',
-  },
-  tabSelected: { backgroundColor: colors.soft, borderTopColor: colors.ink },
-  tabIcon: { color: colors.ink, fontSize: 21 },
-  tabLabel: {
-    textAlign: 'center',
-    maxWidth: '100%',
-    color: colors.ink,
-    fontWeight: '600',
-    fontSize: 12,
-  },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
