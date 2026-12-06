@@ -521,9 +521,8 @@ export function VisitScreen(props: {
           </Text>
         </View>
 
-        <Text style={styles.salon}>
-          {visit.salon.name} · {visit.staff.displayName}
-        </Text>
+        <Text style={styles.salon}>{visit.salon.name}</Text>
+        <Row label={v.staff} value={visit.staff.displayName} />
         {address ? <Text style={styles.muted}>{address}</Text> : null}
         {drink ? <Text style={styles.value}>{drink}</Text> : null}
       </Card>
@@ -700,7 +699,6 @@ export function VisitScreen(props: {
       ) : null}
 
       <Card>
-        <Row label={v.staff} value={visit.staff.displayName} />
         <Row label={v.duration} value={`${visit.service.durationMinutes} ${t.visits.minutes}`} />
         <Row
           label={v.price}

@@ -566,7 +566,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       </View>
       {panel?.tab === 'orders' && (
         <View style={{ gap: 8 }}>
-          {panel.items.length === 0 && <Text style={styles.empty}>{t.shipping.empty}</Text>}
+          {panel.items.length === 0 && (
+            <Text role="status" style={styles.empty}>
+              {t.shipping.empty}
+            </Text>
+          )}
           {panel.items.map((order) => {
             const tracking = trackingLink(order.carrier, order.trackingNumber);
             const carrier =
@@ -599,7 +603,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
               </Card>
             );
           })}
-          <Button kind="link" label={t.visits.refresh} onPress={() => void load(true)} />
+          {!error && (
+            <Button kind="link" label={t.visits.refresh} onPress={() => void load(true)} />
+          )}
         </View>
       )}
 
@@ -608,7 +614,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           <ErrorText>{errorText(error.cause, t)}</ErrorText>
           <Button
             kind="secondary"
-            label={retryRemoval || !data ? t.retry : t.visits.refresh}
+            label={retryRemoval || !panel || tab === 'orders' ? t.retry : t.visits.refresh}
             busy={retryRemoval ? busy.has(`${retryRemoval.tab}:${retryRemoval.id}`) : loading}
             onPress={() => (retryRemoval ? remove(retryRemoval) : load(true))}
           />
