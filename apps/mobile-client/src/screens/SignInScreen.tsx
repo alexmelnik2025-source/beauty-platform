@@ -169,7 +169,7 @@ function CodeTimer({ expiresAt }: { expiresAt: string }) {
   );
 }
 
-const SignInForm = memo(function SignInForm(
+export const SignInForm = memo(function SignInForm(
   props: Pick<SignInProps, 'api' | 't' | 'locale' | 'initialEmail' | 'onSignedIn'>,
 ) {
   const { api, t, locale } = props;

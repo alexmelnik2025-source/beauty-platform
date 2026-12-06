@@ -219,6 +219,13 @@ export const tr: Dictionary = {
     photosKeptUntil: 'Fotoğrafları {date} tarihinde sileriz.',
   },
   book: {
+    bookingFor: 'Rezervasyon sahibi: {contact}',
+    editContact: 'Değiştir',
+    reserve: 'Rezervasyon yap',
+    agreementLead: 'Onayladığınızda şu koşulları kabul edersiniz:',
+    rulesInline: 'salon kuralları',
+    and: 've',
+    privacyInline: 'gizlilik politikası',
     holdingTime: '{time} saati sizin için ayrılıyor…',
     doneTitleWaiting: 'Rezervasyon gönderildi',
     doneLeadWaiting:

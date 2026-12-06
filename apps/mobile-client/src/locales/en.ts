@@ -213,6 +213,13 @@ export const en: Dictionary = {
     photosKeptUntil: 'We delete the photos on {date}.',
   },
   book: {
+    bookingFor: 'Booking for: {contact}',
+    editContact: 'Change',
+    reserve: 'Book',
+    agreementLead: 'By confirming, you accept the',
+    rulesInline: 'salon rules',
+    and: 'and',
+    privacyInline: 'privacy policy',
     holdingTime: 'Reserving {time}…',
     doneTitleWaiting: 'Booking sent',
     doneLeadWaiting:

@@ -225,6 +225,13 @@ export const ru: Dictionary = {
     photosKeptUntil: 'Фото удалим {date}.',
   },
   book: {
+    bookingFor: 'Записываем на: {contact}',
+    editContact: 'Изменить',
+    reserve: 'Записаться',
+    agreementLead: 'Подтверждая запись, вы принимаете',
+    rulesInline: 'правила салона',
+    and: 'и',
+    privacyInline: 'политику конфиденциальности',
     holdingTime: 'Бронируем время на {time}…',
     doneTitleWaiting: 'Запись отправлена',
     doneLeadWaiting:

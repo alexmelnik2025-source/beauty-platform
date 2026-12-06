@@ -219,6 +219,13 @@ export const sq: Dictionary = {
     photosKeptUntil: 'Fotot do t’i fshijmë më {date}.',
   },
   book: {
+    bookingFor: 'Rezervimi për: {contact}',
+    editContact: 'Ndrysho',
+    reserve: 'Rezervo',
+    agreementLead: 'Duke konfirmuar, pranoni',
+    rulesInline: 'rregullat e sallonit',
+    and: 'dhe',
+    privacyInline: 'politikën e privatësisë',
     holdingTime: 'Po rezervojmë orën {time}…',
     doneTitleWaiting: 'Rezervimi u dërgua',
     doneLeadWaiting:
