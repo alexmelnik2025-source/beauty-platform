@@ -109,6 +109,7 @@ test('the salon page needs no sign-in and shows the specialists’ languages eve
     // Task Q5: the language filter is folded into "Mówi po ▸".
     await page.locator('.speaks-fold > summary').click();
     await page.getByRole('button', { name: 'Mówi po: ukraiński' }).click();
+    await page.locator('.service-card summary').first().click();
     const rows = page.locator('.price-rows li');
     await expect(rows.first()).toContainText('Taras');
     await expect(rows.first()).toContainText('Oksana');
