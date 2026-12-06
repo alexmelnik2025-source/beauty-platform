@@ -821,6 +821,11 @@ export function BookingFlow({
             </div>
           </details>
           <SalonReviews slug={salon.slug} />
+          {step === 'service' && (
+            <a className="btn" href="#booking-services">
+              {t.booking.startBooking}
+            </a>
+          )}
         </div>
       </header>
 
@@ -1521,6 +1526,12 @@ function ServiceList({
     active.length > 0 ? salon.staff.filter((s) => speaksAny(s.languages, active)) : salon.staff;
   const length = (minutes: number) => formatLength(minutes, t.booking.hoursShort, t.common.minutes);
 
+  const cardPrice = new Intl.NumberFormat(tag, {
+    style: 'currency',
+    currency: salon.currency,
+    currencyDisplay: 'code',
+  });
+
   const groups = [
     ...salon.categories.map((c) => ({
       id: c.id,
@@ -1529,17 +1540,14 @@ function ServiceList({
     })),
     {
       id: 'none',
-      name: salon.categories.length ? t.booking.otherServices : '',
+      name: salon.categories.length ? t.booking.uncategorizedServices : '',
       services: salon.services.filter((s) => !s.categoryId),
     },
   ]
     .map((g) => ({
       ...g,
       services: g.services
-        .map((service) => {
-          const doing = salon.staff.filter((x) => x.serviceIds.includes(service.id));
-          return { service, doing, rows: priceRows(service, team) };
-        })
+        .map((service) => ({ service, rows: priceRows(service, team) }))
         // While filtering by language, a service nobody speaking it does is hidden.
         .filter((x) => active.length === 0 || x.rows.length > 0),
     }))
@@ -1584,13 +1592,7 @@ function ServiceList({
         <div key={g.id}>
           {g.name ? <h3 className="group-title">{g.name}</h3> : null}
           <ul className="service-cards">
-            {g.services.map(({ service: s, doing, rows }) => {
-              // Everyone doing the service at one price: one "All specialists" row.
-              const allOneRow =
-                active.length === 0 &&
-                rows.length === 1 &&
-                doing.length > 1 &&
-                rows[0]?.staff.length === doing.length;
+            {g.services.map(({ service: s, rows }) => {
               return (
                 <li key={s.id} className="service-card">
                   <ul className="choice-list">
@@ -1607,7 +1609,7 @@ function ServiceList({
                         <span className="c-price">
                           {s.priceFromGrosze < s.priceToGrosze
                             ? fill(t.booking.priceFrom, {
-                                price: formatPrice(s.priceFromGrosze, salon.currency, tag),
+                                price: cardPrice.format(s.priceFromGrosze / 100),
                               })
                             : formatPrice(s.priceFromGrosze, salon.currency, tag)}
                         </span>
@@ -1615,7 +1617,8 @@ function ServiceList({
                     </li>
                   </ul>
                   {rows.length > 0 ? (
-                    <>
+                    <details>
+                      <summary className="small">{t.booking.specialistPrices}</summary>
                       <div className="service-team">
                         {rows
                           .flatMap((r) => r.staff)
@@ -1643,20 +1646,18 @@ function ServiceList({
                           return (
                             <li key={`${r.priceGrosze}|${r.durationMinutes}`}>
                               <span className="pr-who">
-                                {allOneRow
-                                  ? t.booking.allStaff
-                                  : r.staff.map((x, i) => (
-                                      <span key={x.id} className="pr-name">
-                                        {x.displayName}
-                                        {/* Only languages not everyone speaks: the ones worth choosing by. */}
-                                        <LanguageBadges
-                                          codes={(x.languages ?? []).filter((c) =>
-                                            filterLanguages.includes(c),
-                                          )}
-                                        />
-                                        {i < r.staff.length - 1 ? ', ' : ''}
-                                      </span>
-                                    ))}
+                                {r.staff.map((x, i) => (
+                                  <span key={x.id} className="pr-name">
+                                    {x.displayName}
+                                    {/* Only languages not everyone speaks: the ones worth choosing by. */}
+                                    <LanguageBadges
+                                      codes={(x.languages ?? []).filter((c) =>
+                                        filterLanguages.includes(c),
+                                      )}
+                                    />
+                                    {i < r.staff.length - 1 ? ', ' : ''}
+                                  </span>
+                                ))}
                               </span>
                               <span className="pr-offer">
                                 {formatPrice(r.priceGrosze, salon.currency, tag)} ·{' '}
@@ -1666,7 +1667,7 @@ function ServiceList({
                                 type="button"
                                 className="btn btn--small"
                                 aria-label={fill(t.booking.bookRowLabel, {
-                                  names: allOneRow ? t.booking.allStaff : names,
+                                  names,
                                 })}
                                 onClick={() =>
                                   onPick(
@@ -1681,7 +1682,7 @@ function ServiceList({
                           );
                         })}
                       </ul>
-                    </>
+                    </details>
                   ) : null}
                 </li>
               );

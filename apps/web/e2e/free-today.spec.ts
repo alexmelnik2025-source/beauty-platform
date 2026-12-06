@@ -118,6 +118,7 @@ test('"Wolne dziś" over the price list and in the client app', async ({ browser
     const line = client.locator('.free-today');
     if (kasiaFree) {
       await expect(line).toHaveText('Wolne dziś: Kasia');
+      await client.locator('.service-card summary').first().click();
       await expect(client.locator('.service-team .avatar[data-free-today]')).toHaveCount(1);
       await expect(client.getByRole('button', { name: 'Kasia — wolne terminy' })).toHaveAttribute(
         'data-free-today',

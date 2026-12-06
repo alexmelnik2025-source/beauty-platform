@@ -13,7 +13,7 @@ import { freshAddress } from './addresses';
  * Task 70b: the price list as the client sees it (as on Booksy). Under "Strzyżenie męskie" one
  * line per price and length: "Kasia — 75 zł · 45min", "Marek, Tomek — 90 zł · 45min" and
  * "Ola — 90 zł · 1g" (Ola's own length); "Broda" costs the same with everyone — one line
- * "Wszyscy specjaliści". "Umów" on the two-specialist line opens the times of both
+ * with their names in the expanded price list. "Umów" on the two-specialist line opens the times of both
  * ("Dowolny" in the circles over the calendar), and the visit goes to one of them, never to
  * Kasia; a circle there or under the service gives one specialist's times. "Mówi po" keeps the
  * lines of the specialists who speak the language. Screenshots 83–83c; the same in the client
@@ -143,6 +143,8 @@ test('the price list shows a line per price and books the specialists of that li
   await client.goto(`/pl/b/${slug}`);
 
   const haircut = client.locator('.service-card', { hasText: 'Strzyżenie męskie' });
+  await expect(haircut.locator('.price-rows')).toBeHidden();
+  await haircut.locator('summary').click();
   const rows = haircut.locator('.price-rows li');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Kasia');
@@ -155,8 +157,13 @@ test('the price list shows a line per price and books the specialists of that li
   await expect(haircut.locator('.service-team .avatar')).toHaveCount(4);
   // The same price with everyone: one line.
   const beard = client.locator('.service-card', { hasText: 'Broda' });
+  await expect(beard.locator('.price-rows')).toBeHidden();
+  await beard.locator('summary').click();
   await expect(beard.locator('.price-rows li')).toHaveCount(1);
-  await expect(beard.locator('.price-rows li')).toContainText('Wszyscy specjaliści');
+  for (const name of ['Kasia', 'Marek', 'Tomek', 'Ola']) {
+    await expect(beard.locator('.pr-who')).toContainText(name);
+  }
+  await expect(beard.locator('.price-rows li')).not.toContainText('Wszyscy specjaliści');
   await expect(beard.locator('.price-rows li')).toContainText(/60,00\s*zł · 30min/);
   await shot(client, '83-booking-price-rows');
 
@@ -187,6 +194,7 @@ test('the price list shows a line per price and books the specialists of that li
 
   // Only Tomek: his circle over the calendar.
   await client.goto(`/pl/b/${slug}`);
+  await haircut.locator('summary').click();
   await client.getByRole('button', { name: 'Umów: Marek, Tomek' }).click();
   await client.locator('.row-staff button', { hasText: 'Tomek' }).click();
   await expect(client.locator('.row-staff button', { hasText: 'Tomek' })).toHaveAttribute(
@@ -199,6 +207,7 @@ test('the price list shows a line per price and books the specialists of that li
 
   // Kasia's circle under the service: straight to her times, her price.
   await client.goto(`/pl/b/${slug}`);
+  await haircut.locator('summary').click();
   await haircut.getByRole('button', { name: 'Kasia — wolne terminy' }).click();
   await expect(client.locator('.row-staff')).toHaveCount(0);
   await client.locator('.day-strip button').nth(1).click();
