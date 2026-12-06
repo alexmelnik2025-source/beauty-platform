@@ -1,3 +1,4 @@
+import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { en } from '../../mobile-client/src/locales/en';
 import { ru } from '../../mobile-client/src/locales/ru';
@@ -223,15 +224,10 @@ for (const { code, tag, t, name } of locales) {
 
     test('shop names, prices and empty states fit at 130%', async ({ page }) => {
       await page.clock.install();
-      const listed = {
-        ...product,
-        fromPriceGrosze: product.priceGrosze,
-        offers: [{ ...product, productId: product.id, currency: 'PLN', salon }],
-      };
+      await recentMarketSalons(page, salon);
       let stock = false;
-      await page.route('**/v1/public/shop/products?*', (r) => {
-        const products = stock && !new URL(r.request().url()).searchParams.has('q') ? [listed] : [];
-        return r.fulfill({ json: { products, total: products.length, page: 1, pageSize: 24 } });
+      await page.route('**/v1/public/locations/' + salon.slug + '/products', (r) => {
+        return r.fulfill({ json: salonStock(stock ? [product] : []) });
       });
       await page.goto(app.url);
       const entry = page.getByRole('button', { name: t.shop.entry });
@@ -256,12 +252,9 @@ for (const { code, tag, t, name } of locales) {
         page.getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name }),
       );
       await page.getByRole('button', { name: t.shop.backToShop }).click();
-      const searchResponse = page.waitForResponse(
-        (response) => new URL(response.url()).searchParams.get('q') === 'missing',
-      );
       await page.getByLabel(t.shop.search).fill('missing');
       await page.clock.fastForward(350);
-      await searchResponse;
+
       await expect(status).toHaveText(t.shop.noMatch);
       await expectReadable(status);
       await page.getByRole('button', { name: t.catalog.clearLanguages }).click();

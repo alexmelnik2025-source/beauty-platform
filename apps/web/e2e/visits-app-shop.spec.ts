@@ -1,3 +1,4 @@
+import { recentMarketSalons } from './market-fixture';
 import {
   expect,
   test,
@@ -104,54 +105,25 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
   const clientApp = await serveApp('mobile-client');
   try {
     const app = await phone.newPage();
+    await recentMarketSalons(app, { slug, name: NAME });
     await app.goto(clientApp.url);
     await app.getByRole('button', { name: /Sklep — kosmetyki z salonów/ }).click();
-    await expect(app.getByRole('heading', { name: 'Sklep' })).toBeVisible();
+    await expect(app.getByRole('heading', { name: 'Market' })).toBeVisible();
     await app.getByLabel('Szukaj produktu lub marki').fill(PRODUCT);
-    const item = app.getByRole('button', { name: new RegExp(PRODUCT) });
+    const item = app.getByRole('button', { name: new RegExp('^' + PRODUCT) });
     await expect(item).toBeVisible();
     await expect(item).toContainText('od 49,00');
     await expect(item).toContainText(NAME);
     await shot(app, 'Q3-app-shop');
 
-    // The older search response cannot replace the newest category results.
+    // Search and category changes compose locally on the salon inventory.
     const search = app.getByLabel('Szukaj produktu lub marki');
     const prefix = PRODUCT.slice(0, -1);
-    const staleSearch = (url: string) => {
-      const params = new URL(url).searchParams;
-      return params.get('q') === prefix && !params.has('category');
-    };
-    let releaseSearch!: () => void;
-    const olderResult = new Promise<void>((resolve) => {
-      releaseSearch = resolve;
-    });
-    await app.route('**/v1/public/shop/products?*', async (route) => {
-      if (!staleSearch(route.request().url())) return route.continue();
-      const response = await route.fetch();
-      await olderResult;
-      await route.fulfill({ response });
-    });
-    const requested = app.waitForRequest((request) => staleSearch(request.url()));
     await search.fill(prefix);
-    await requested;
-    try {
-      const cancelled = app.waitForEvent('requestfailed', (request) => staleSearch(request.url()));
-      await app.getByRole('button', { name: 'Broda', exact: true }).click();
-      const empty = app.getByText('Nic nie znaleziono. Zmień wyszukiwanie.');
-      await expect(empty).toBeVisible();
-      releaseSearch();
-      expect((await cancelled).failure()?.errorText).toContain('ERR_ABORTED');
-      await app.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          ),
-      );
-      await expect(empty).toBeVisible();
-      await expect(item).toHaveCount(0);
-    } finally {
-      releaseSearch();
-    }
+    await expect(item).toBeVisible();
+    await app.getByRole('button', { name: 'Broda', exact: true }).click();
+    await expect(app.getByText('Nic nie znaleziono. Zmień wyszukiwanie.')).toBeVisible();
+    await expect(item).toHaveCount(0);
     await search.fill(PRODUCT);
     await app.getByRole('button', { name: 'Wszystko', exact: true }).click();
     await item.click();

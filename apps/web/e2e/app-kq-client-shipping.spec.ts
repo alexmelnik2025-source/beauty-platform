@@ -1,3 +1,4 @@
+import { recentMarketSalons } from './market-fixture';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expectFits } from './app-audit-client-fixture';
@@ -68,7 +69,11 @@ for (const width of [320, 1280]) {
     const suffix = randomUUID().slice(0, 8);
     const email = `kq-${suffix}@example.com`;
     const product = 'KQ Serum ' + suffix;
-    const { base, headers } = await createSalon(request, 'Studio KQ ' + suffix, 'owner-' + email);
+    const { base, headers, slug } = await createSalon(
+      request,
+      'Studio KQ ' + suffix,
+      'owner-' + email,
+    );
     const catalog = await request.post(base + '/shop/catalog', {
       headers,
       data: { name: product, category: 'hair_care' },
@@ -107,10 +112,11 @@ for (const width of [320, 1280]) {
         (await login.json()).token,
       );
     }
+    await recentMarketSalons(page, { slug, name: 'Studio KQ ' + suffix });
     await page.goto(app.url);
     await page.getByRole('button', { name: /Sklep — kosmetyki/ }).click();
     await page.getByLabel('Szukaj produktu lub marki').fill(product);
-    await page.getByRole('button', { name: new RegExp(product) }).click();
+    await page.getByRole('button', { name: new RegExp('^' + product) }).click();
     const pickup = page.getByRole('button', { name: 'Odbiór w salonie', exact: true });
     await expect(pickup).toHaveAttribute('aria-pressed', 'true');
     await page.evaluate(() => {

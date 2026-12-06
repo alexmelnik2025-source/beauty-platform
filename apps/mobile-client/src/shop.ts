@@ -181,6 +181,7 @@ export async function clientMarket(
   recent: { slug: string; name: string }[],
   signedIn: boolean,
   signal: AbortSignal,
+  onProducts: (products: ShopProduct[]) => void,
 ): Promise<ShopProduct[]> {
   const salons = new Map<string, ShopOffer['salon']>();
   for (const salon of recent) salons.set(salon.slug, { ...salon, city: '', addressLine: '' });
@@ -199,6 +200,7 @@ export async function clientMarket(
     }
   }
   const products: ShopProduct[] = [];
+  let failure: unknown;
   for (const salon of salons.values()) {
     if (signal.aborted) break;
     try {
@@ -211,10 +213,12 @@ export async function clientMarket(
           fromPriceGrosze: item.priceGrosze,
         });
       }
+      if (!signal.aborted) onProducts([...products]);
     } catch (error) {
-      if (!(error instanceof ApiError && error.status === 404)) throw error;
+      if (!(error instanceof ApiError && error.status === 404)) failure = error;
     }
   }
+  if (failure) throw failure;
   return products;
 }
 

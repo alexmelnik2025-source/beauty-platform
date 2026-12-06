@@ -80,7 +80,7 @@ export function ShopScreen(props: {
     withNetworkTimeout(
       recentSalonsStore
         .get()
-        .then((recent) => clientMarket(api, recent, props.signedIn, controller.signal)),
+        .then((recent) => clientMarket(api, recent, props.signedIn, controller.signal, setItems)),
     )
       .then((rows) => {
         if (controller.signal.aborted) return;
@@ -468,6 +468,19 @@ const OfferRow = memo(function OfferRow({
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
   const [reservedFor, setReservedFor] = useState('');
+  const [address, setAddress] = useState('');
+  useEffect(() => {
+    if (o.salon.addressLine || o.salon.city) return;
+    const controller = new AbortController();
+    api.salon(o.salon.slug, { locale, signal: controller.signal }).then(
+      (salon) => {
+        if (!controller.signal.aborted)
+          setAddress([salon.addressLine, salon.city].filter(Boolean).join(', '));
+      },
+      () => {},
+    );
+    return () => controller.abort();
+  }, [api, locale, o.salon]);
   const lock = useProductLock();
   const reserve = visit ? reserveOne(api, visit.id, o.productId) : null;
   const when = visit ? formatMoment(visit.start, visit.timezone, locale) : '';
@@ -478,7 +491,7 @@ const OfferRow = memo(function OfferRow({
         <Text style={styles.price}>{formatPrice(o.priceGrosze, o.currency, locale)}</Text>
       </View>
       <Text style={styles.small}>
-        {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ')}
+        {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ') || address}
       </Text>
       {!o.available && !reservedFor && (
         <Text role="status" style={styles.small}>

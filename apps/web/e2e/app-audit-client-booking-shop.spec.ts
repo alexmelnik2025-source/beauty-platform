@@ -1,3 +1,4 @@
+import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -13,12 +14,12 @@ test.afterAll(() => app?.server.close());
 
 const salon = { slug: 'studio-dq', name: 'Studio DQ', addressLine: 'Bema 91', city: 'Warszawa' };
 const locationUrl = '**/v1/public/locations/' + salon.slug;
-const shopUrl = '**/v1/public/shop/products?*';
+const shopUrl = '**/v1/public/locations/' + salon.slug + '/products';
 const product = {
   id: 'serum',
   name: 'Serum',
-  fromPriceGrosze: 4200,
-  offers: [{ productId: 'serum', available: true, priceGrosze: 4200, currency: 'PLN', salon }],
+  priceGrosze: 4200,
+  available: true,
 };
 const service = {
   id: '22400000-0000-4000-8000-000000000001',
@@ -89,12 +90,12 @@ for (const locale of auditLocales) {
       page,
     }) => {
       const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-      let stocked = false;
+      await recentMarketSalons(page, salon);
+      let reads = 0;
       await page.route(shopUrl, (route) => {
-        const query = new URL(route.request().url()).searchParams.get('q');
-        if (query && !stocked) return route.abort('internetdisconnected');
-        const products = stocked && query === product.name ? [product] : [];
-        return route.fulfill({ json: { products, total: products.length, page: 1, pageSize: 24 } });
+        reads++;
+        if (reads === 2) return route.abort('internetdisconnected');
+        return route.fulfill({ json: salonStock(reads === 1 ? [] : [product]) });
       });
       await page.route(locationUrl, (r) => r.fulfill({ json: location }));
       const date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
@@ -134,14 +135,16 @@ for (const locale of auditLocales) {
       await page.goto(app.url);
       await button(t.shop.entry).click();
       const heading = (name: string) => page.getByRole('heading', { name, exact: true });
-      await enlargeText(heading(t.shop.title));
+      await enlargeText(heading('Market'));
       await expect(page.getByRole('status')).toHaveText(t.shop.empty);
       await expectFits(page.getByRole('status'));
+      await button(t.salon.back).click();
+      await button(t.shop.entry).click();
       const search = page.getByLabel(t.shop.search, { exact: true });
       await search.fill(product.name);
       await expect(page.getByRole('alert')).toHaveText(t.error.network);
       await expect(search).toHaveValue(product.name);
-      stocked = true;
+
       await button(t.retry).click();
       await button(/^Serum,/).click();
       await expectFits(heading(product.name));
@@ -196,10 +199,10 @@ for (const locale of auditLocales) {
     test('pickup waits for the existing visits, including after an offline failure', async ({
       page,
     }) => {
+      await recentMarketSalons(page, salon);
+      await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
       await signedIn(page, locale);
-      await page.route(shopUrl, (r) =>
-        r.fulfill({ json: { products: [product], total: 1, page: 1 } }),
-      );
+      await page.route(shopUrl, (r) => r.fulfill({ json: salonStock([product]) }));
       await page.goto(app.url);
       await page.getByRole('button', { name: t.shop.entry }).click();
       const row = page.getByRole('button', { name: /^Serum,/ });

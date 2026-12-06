@@ -1,3 +1,4 @@
+import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -19,11 +20,6 @@ const product = {
   photoId: null,
   brand: null,
 };
-const listed = {
-  ...product,
-  fromPriceGrosze: 4900,
-  offers: [{ ...product, productId: product.id, currency: 'PLN', salon }],
-};
 const reservation = {
   id: 'pickup',
   productId: product.id,
@@ -33,7 +29,7 @@ const reservation = {
   totalGrosze: 4900,
 };
 const pickupUrl = '**/v1/client/appointments/upcoming/products';
-const shopUrl = '**/v1/public/shop/products?*';
+const shopUrl = '**/v1/public/locations/' + salon.slug + '/products';
 function pickup(reserved: boolean) {
   return {
     currency: 'PLN',
@@ -93,41 +89,33 @@ async function doubleTap(button: Locator, calls: () => number) {
 }
 const retryName = /^Spróbuj ponownie/;
 
-test('a failed next page keeps the catalog and retries that page', async ({ page }) => {
-  let secondPageReads = 0;
-  await page.route(shopUrl, (r) => {
-    const next = new URL(r.request().url()).searchParams.get('page') === '2';
-    if (next && ++secondPageReads === 1) return r.abort('connectionreset');
-    return r.fulfill({
-      json: {
-        products: [next ? { ...listed, id: 'mask', name: 'Maska' } : listed],
-        page: next ? 2 : 1,
-        total: 2,
-        pageSize: 1,
-      },
-    });
-  });
+test('a failed second salon retains the first salon and a retry loads both', async ({ page }) => {
+  await recentMarketSalons(page, salon, { slug: 'second', name: 'Second' });
+  await page.route(shopUrl, (r) => r.fulfill({ json: salonStock([product]) }));
+  let reads = 0;
+  await page.route('**/v1/public/locations/second/products', (r) =>
+    ++reads === 1
+      ? r.abort('connectionreset')
+      : r.fulfill({ json: salonStock([{ ...product, id: 'mask', name: 'Maska' }]) }),
+  );
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.shop.entry }).click();
-  await page.getByRole('button', { name: pl.shop.more }).click();
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
   await expect(page.getByRole('button', { name: /^Serum,/ })).toBeVisible();
-  await expect(page.getByRole('progressbar')).toHaveCount(0);
   await page.getByRole('button', { name: pl.retry }).click();
   await expect(page.getByRole('button', { name: /^Maska,/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Serum,/ })).toHaveCount(1);
-  expect(secondPageReads).toBe(2);
+  expect(reads).toBe(2);
 });
 
 test('a lost shop confirmation is reconciled without reserving a second piece', async ({
   page,
 }) => {
   await signedIn(page, 'upcoming');
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   const response = delayedResponse();
   let writes = 0;
-  await page.route(shopUrl, (r) =>
-    r.fulfill({ json: { products: [listed], page: 1, total: 1, pageSize: 24 } }),
-  );
+  await page.route(shopUrl, (r) => r.fulfill({ json: salonStock([product]) }));
   await page.route(pickupUrl, async (r) => {
     if (r.request().method() === 'GET') return r.fulfill({ json: pickup(writes > 0) });
     expect(r.request().postDataJSON()).toEqual({ productId: product.id, quantity: 1 });

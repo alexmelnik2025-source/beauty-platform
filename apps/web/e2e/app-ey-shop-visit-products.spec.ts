@@ -1,3 +1,4 @@
+import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { fill } from '../../mobile-client/src/i18n';
@@ -38,27 +39,32 @@ async function doublePress(button: Locator) {
 }
 
 test('a stalled catalog search retries the same filters once', async ({ page }) => {
+  const salon = { slug: 'ey', name: 'Studio EY' };
+  await recentMarketSalons(page, salon);
   const requests: string[] = [];
-  await page.route('**/v1/public/shop/products?*', (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    const searched = params.has('q');
-    if (searched) {
-      requests.push(params.toString());
-      if (requests.length === 1) return;
-    }
-    const name = searched ? 'Serum' : 'Maska';
-    return route.fulfill({
-      json: { page: 1, total: 1, products: [{ id: name, name, fromPriceGrosze: 0, offers: [] }] },
+  await page.clock.install();
+  await page.route('**/v1/public/locations/ey/products', (r) => {
+    requests.push(r.request().url());
+    if (requests.length === 1) return;
+    return r.fulfill({
+      json: salonStock(
+        ['Serum', 'Maska'].map((name) => ({
+          id: name,
+          name,
+          category: 'styling',
+          available: true,
+          priceGrosze: 0,
+        })),
+      ),
     });
   });
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.shop.entry }).click();
-  await enlargeText(page.getByRole('heading', { name: pl.shop.title, exact: true }));
+  await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   await page.getByRole('button', { name: pl.shop.categories.styling, exact: true }).click();
   const previous = page.getByRole('button', { name: /^Maska,/ });
-  await expect(previous).toBeVisible();
+  await expect(previous).toHaveCount(0);
   const field = page.getByLabel(pl.shop.search, { exact: true });
-  await page.clock.install();
   await field.fill('serum');
   await expect.poll(() => requests.length).toBe(1);
   await page.clock.fastForward(30_001);
@@ -72,11 +78,10 @@ test('a stalled catalog search retries the same filters once', async ({ page }) 
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(requests).toHaveLength(2);
   expect(requests[1]).toBe(requests[0]);
-  expect(Object.fromEntries(new URLSearchParams(requests[1]))).toMatchObject({
-    q: 'serum',
-    category: 'styling',
-    page: '1',
-  });
+  await expect(
+    page.getByRole('button', { name: pl.shop.categories.styling, exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(previous).toHaveCount(0);
 });
 
 test('a late visit list cannot replace pickup at the existing visit after retry', async ({
@@ -85,20 +90,16 @@ test('a late visit list cannot replace pickup at the existing visit after retry'
   const salon = { slug: 'ey', name: 'Studio EY' };
   const upcoming = '**/v1/client/appointments?scope=upcoming';
   await signIn(page);
-  await reply(page, '**/v1/public/shop/products?*', {
-    page: 1,
-    total: 1,
-    products: [
-      {
-        id: 'oil',
-        name: 'Olejek',
-        fromPriceGrosze: 3000,
-        offers: [{ productId: 'oil', available: true, priceGrosze: 3000, currency: 'PLN', salon }],
-      },
-    ],
-  });
+  await recentMarketSalons(page, salon);
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
+  await reply(
+    page,
+    '**/v1/public/locations/ey/products',
+    salonStock([{ id: 'oil', name: 'Olejek', available: true, priceGrosze: 3000 }]),
+  );
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.shop.entry }).click();
+  await expect(page.getByRole('button', { name: /^Olejek,/ })).toBeVisible();
   const reads: Route[] = [];
   await page.route(upcoming, (route) => {
     reads.push(route);
