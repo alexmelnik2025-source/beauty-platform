@@ -1051,6 +1051,7 @@
 
 ## В работе у Codex
 
+- **OC · В работе у Codex** — выбор языка в сценариях входа и проверки ролей приложения салона, пункт 99, PR #428. Ветка `codex/nq-business-default-polish`.
 - **NP · В работе у Codex** — новый дизайн страницы салона, пункт 97. Ветка `codex/np-client-salon-page-design`.
 
 - **NG · В работе у Codex** — стабилизация проверки очистки «Ostatnio oglądane» в клиентском приложении, пункт 93. Ветка `codex/ng-flaky-salon-nearby`.
