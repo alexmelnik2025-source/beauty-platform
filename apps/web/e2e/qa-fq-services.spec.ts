@@ -195,6 +195,7 @@ test('FQ: a product with every service, the specialist’s calendar and the salo
           .locator('.service-card')
           .filter({ has: client.getByText(service.name, { exact: true }) });
         await expect(card.locator('.c-meta')).toContainText(`${service.durationMinutes} min`);
+        await card.locator('summary').click();
         await expect(card.locator('.service-team button')).toHaveCount(service.team.length);
         for (const name of service.team)
           await expect(card.getByTitle(name, { exact: true })).toBeVisible();

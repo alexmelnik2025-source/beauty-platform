@@ -2,6 +2,8 @@ import type { AppointmentDetail, Calendar, StaffList, TimeOff, WorkingHours } fr
 
 /** Dates of the day calendar: always the salon's local date, YYYY-MM-DD. */
 
+const DEFAULT_TIME_ZONE = 'Europe/Warsaw';
+
 /** A stale salon time zone can be unknown to the device's Intl database. */
 export function salonFormatter(
   timeZone: string,
@@ -9,7 +11,7 @@ export function salonFormatter(
   locale = 'en-GB',
 ) {
   try {
-    return new Intl.DateTimeFormat(locale, { ...options, timeZone });
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: timeZone || DEFAULT_TIME_ZONE });
   } catch (error) {
     if (error instanceof RangeError) return null;
     throw error;
@@ -17,18 +19,14 @@ export function salonFormatter(
 }
 
 /** Today in the salon's time zone (not the phone's). */
-export function todayIn(timeZone: string, now = new Date()): string {
-  const format = salonFormatter(
-    timeZone,
-    {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    },
-    'en-CA',
-  );
-  // Navigation still needs a valid date when the local clock is unavailable.
-  return format?.format(now) ?? now.toISOString().slice(0, 10);
+export function todayIn(timeZone = DEFAULT_TIME_ZONE, now = new Date()): string {
+  const options = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+  const format =
+    salonFormatter(timeZone, options) ??
+    new Intl.DateTimeFormat('en-GB', { ...options, timeZone: DEFAULT_TIME_ZONE });
+  const parts = format.formatToParts(now);
+  const field = (type: 'year' | 'month' | 'day') => parts.find((part) => part.type === type)!.value;
+  return `${field('year')}-${field('month')}-${field('day')}`;
 }
 
 export function addDays(date: string, days: number): string {

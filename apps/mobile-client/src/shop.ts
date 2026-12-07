@@ -1,5 +1,7 @@
 import {
+  ApiError,
   ClientApi,
+  type Locale,
   type ClientAppointment,
   type ShopCategory,
   type ShopOffer,
@@ -172,3 +174,104 @@ export function salonShopProduct(
     ],
   };
 }
+
+/** The market uses the same salon offers as the shop on a salon's page. */
+export async function clientMarket(
+  api: ClientApi,
+  recent: { slug: string; name: string }[],
+  signedIn: boolean,
+  signal: AbortSignal,
+  onProducts: (products: ShopProduct[]) => void,
+): Promise<ShopProduct[]> {
+  const salons = new Map<string, ShopOffer['salon']>();
+  for (const salon of recent) salons.set(salon.slug, { ...salon, city: '', addressLine: '' });
+  if (signedIn) {
+    const [favorites, upcoming, past] = await Promise.all([
+      api.favorites(),
+      api.appointments('upcoming'),
+      api.appointments('past'),
+    ]);
+    for (const salon of [
+      ...favorites.items,
+      ...upcoming.items.map((v) => v.salon),
+      ...past.items.map((v) => v.salon),
+    ]) {
+      salons.set(salon.slug, salon);
+    }
+  }
+  const products: ShopProduct[] = [];
+  let failure: unknown;
+  for (const salon of salons.values()) {
+    if (signal.aborted) break;
+    try {
+      const shop = await api.salonProducts(salon.slug, signal);
+      for (const item of shop.products) {
+        products.push({
+          ...salonShopProduct(salon, shop, item),
+          category: item.category ?? 'other',
+          ean: null,
+          fromPriceGrosze: item.priceGrosze,
+        });
+      }
+      if (!signal.aborted) onProducts([...products]);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) failure = error;
+    }
+  }
+  if (failure) throw failure;
+  return products;
+}
+
+export const marketText = {
+  pl: {
+    title: 'Market',
+    cart: 'Koszyk',
+    banner: 'Z Twojego salonu — odbierz przy następnej wizycie',
+    add: 'Dodaj do koszyka',
+    remove: 'Usuń z koszyka',
+    empty: 'Koszyk jest pusty',
+  },
+  en: {
+    title: 'Market',
+    cart: 'Basket',
+    banner: 'From your salon — pick up at your next visit',
+    add: 'Add to basket',
+    remove: 'Remove from basket',
+    empty: 'Your basket is empty',
+  },
+  uk: {
+    title: 'Market',
+    cart: 'Кошик',
+    banner: 'З вашого салону — заберіть під час наступного візиту',
+    add: 'Додати до кошика',
+    remove: 'Видалити з кошика',
+    empty: 'Кошик порожній',
+  },
+  ru: {
+    title: 'Market',
+    cart: 'Корзина',
+    banner: 'Из вашего салона — заберите при следующем визите',
+    add: 'Добавить в корзину',
+    remove: 'Убрать из корзины',
+    empty: 'Корзина пуста',
+  },
+  tr: {
+    title: 'Market',
+    cart: 'Sepet',
+    banner: 'Salonunuzdan — bir sonraki ziyaretinizde teslim alın',
+    add: 'Sepete ekle',
+    remove: 'Sepetten çıkar',
+    empty: 'Sepetiniz boş',
+  },
+  sq: {
+    title: 'Market',
+    cart: 'Shporta',
+    banner: 'Nga salloni juaj — merreni në vizitën e ardhshme',
+    add: 'Shto në shportë',
+    remove: 'Hiq nga shporta',
+    empty: 'Shporta është bosh',
+  },
+} satisfies Record<
+  Locale,
+  Record<'title' | 'cart' | 'banner' | 'add' | 'remove' | 'empty', string>
+>;

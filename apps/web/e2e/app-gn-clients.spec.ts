@@ -95,15 +95,26 @@ for (const locale of ['pl', 'en'] as const) {
         });
         await route.fulfill({ json: rows });
       });
-      await button(page, t.clients.find).click();
+      const pageResponse = (offset: number) =>
+        page.waitForResponse((response) => {
+          const requestUrl = new URL(response.url());
+          return (
+            requestUrl.pathname === '/v1/organizations/org/customers' &&
+            Number(requestUrl.searchParams.get('offset')) === offset
+          );
+        });
+      await Promise.all([pageResponse(0), button(page, t.clients.find).click()]);
       const more = button(page, t.clients.more);
+      await expect(
+        page.getByText(t.clients.first.replace('{count}', '50'), { exact: true }),
+      ).toBeVisible();
       await expect(more).toBeEnabled();
-      await more.press('Enter');
+      await Promise.all([pageResponse(50), more.press('Enter')]);
       await expect(
         page.getByText(t.clients.first.replace('{count}', '99'), { exact: true }),
       ).toBeVisible();
       await expect(more).toBeEnabled();
-      await more.press('Enter');
+      await Promise.all([pageResponse(100), more.press('Enter')]);
       await expect(more).toHaveCount(0);
       await expect(button(page, t.clients.card + ': GN 99')).toBeVisible();
       expect(offsets).toEqual([0, 50, 100]);

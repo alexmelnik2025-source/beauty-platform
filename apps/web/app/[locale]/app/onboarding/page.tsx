@@ -48,6 +48,7 @@ export default function OnboardingPage() {
   // Launch task L5: the country (time zone) suggests the currency until the owner picks one.
   const [timeZone, setTimeZone] = useState('Europe/Warsaw');
   const [currency, setCurrency] = useState<string>('PLN');
+  const [template, setTemplate] = useState('');
   const [currencyChosen, setCurrencyChosen] = useState(false);
   // The browser's own zone, once in the browser (the server renders the page in its own zone).
   useEffect(() => {
@@ -136,7 +137,9 @@ export default function OnboardingPage() {
           defaultLocale: locale,
         },
       });
-      window.location.assign(`/${locale}/app/calendar`);
+      window.location.assign(
+        template ? `/${locale}/app/services?template=${template}` : `/${locale}/app/calendar`,
+      );
     } catch (err) {
       const fields = org ? fieldsOf(err, LOCATION_FIELDS) : fieldsOf(err, { name: 'orgName' });
       if (fields.length > 0) {
@@ -234,6 +237,18 @@ export default function OnboardingPage() {
                 {currencyName(c, tag)}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>{t.services.templateLabel}</span>
+          <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+            <option value="">{t.services.noTemplate}</option>
+            <option value="haircut">
+              {t.services.haircutName} · {t.services.haircutCategory}
+            </option>
+            <option value="beard">
+              {t.services.beardName} · {t.services.beardCategory}
+            </option>
           </select>
         </label>
         {/* Task 798 (owner's rule: errors where the action is): a refusal that is not about one

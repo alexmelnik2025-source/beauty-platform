@@ -1,3 +1,4 @@
+import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -19,6 +20,7 @@ async function target(control: Locator) {
 }
 async function account(page: Page, locale: string) {
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'mh-test'));
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await page.route('**/v1/client/me', (r) =>
     r.fulfill({ json: { id: 'mh', email: 'mh@example.test', locale } }),
   );
@@ -28,22 +30,8 @@ async function account(page: Page, locale: string) {
   await page.route('**/v1/client/waitlist', (r) => r.fulfill({ json: { items: [] } }));
   await page.route('**/v1/client/appointments?scope=*', (r) => r.fulfill({ json: { items: [] } }));
 }
-const offer = {
-  productId: 'serum',
-  available: true,
-  priceGrosze: 2500,
-  currency: 'PLN',
-  salon: { name: 'Salon MH', slug: 'mh', city: 'Warszawa', addressLine: '' },
-};
-const serum = {
-  id: 'catalog',
-  name: 'Serum MH',
-  description: null,
-  photoId: null,
-  fromPriceGrosze: 2500,
-  offers: [offer],
-};
-
+const salon = { name: 'Salon MH', slug: 'mh' };
+const serum = { id: 'serum', name: 'Serum MH', available: true, priceGrosze: 2500 };
 for (const width of [320, 1280]) {
   test('Polish shop and parcel retry at ' + width, async ({ page }) => {
     const t = DICTIONARIES.pl;
@@ -66,12 +54,18 @@ for (const width of [320, 1280]) {
             }));
       return r.fulfill({ json: { orders } });
     });
-    let searches = 0;
-    await page.route('**/v1/public/shop/products?*', (r) => {
-      const q = new URL(r.request().url()).searchParams.get('q');
-      if (q && ++searches === 1) return r.abort('connectionreset');
-      const products = q ? [serum, { ...serum, id: 'sold', name: 'Serum Zero', offers: [] }] : [];
-      return r.fulfill({ json: { products, total: products.length, page: 1, pageSize: 24 } });
+    await recentMarketSalons(page, salon);
+    let readsOfStock = 0;
+    await page.route('**/v1/public/locations/mh/products', (r) => {
+      readsOfStock++;
+      if (readsOfStock === 2) return r.abort('connectionreset');
+      return r.fulfill({
+        json: salonStock(
+          readsOfStock === 1
+            ? []
+            : [serum, { ...serum, id: 'sold', name: 'Serum Zero', available: false }],
+        ),
+      });
     });
     await page.goto(app.url);
     const orders = button(page, t.shipping.orders);
@@ -114,6 +108,8 @@ for (const width of [320, 1280]) {
     expect(reads).toBe(3);
     await button(page, t.shop.entry).click();
     await expect(page.getByRole('status')).toHaveText(t.shop.empty);
+    await button(page, t.salon.back).click();
+    await button(page, t.shop.entry).click();
     const field = page.getByLabel(t.shop.search, { exact: true });
     await field.fill('serum');
     await expect(page.getByRole('alert')).toHaveText(t.error.network);
@@ -121,10 +117,10 @@ for (const width of [320, 1280]) {
       el.click();
       el.click();
     });
-    const sold = button(page, 'Serum Zero, ' + t.shop.soldOut);
+    const sold = page.getByRole('button', { name: /^Serum Zero, .*Chwilowo brak$/ });
     await expect(sold).toBeVisible();
     await expect(field).toHaveValue('serum');
-    expect(searches).toBe(2);
+    expect(readsOfStock).toBe(3);
     await sold.click();
     await expect(page.getByRole('status')).toHaveText(t.shop.soldOut);
     await button(page, t.shop.backToShop).click();
@@ -139,9 +135,6 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
     const t = DICTIONARIES[locale];
     await account(page, locale);
     await page.route('**/v1/client/shop/orders', (r) => r.fulfill({ json: { orders: [] } }));
-    await page.route('**/v1/public/shop/products?*', (r) =>
-      r.fulfill({ json: { products: [], total: 0, page: 1, pageSize: 24 } }),
-    );
     await page.goto(app.url);
     await button(page, t.shipping.orders).click();
     await expect(page.getByRole('status').filter({ hasText: t.shipping.empty })).toBeVisible();

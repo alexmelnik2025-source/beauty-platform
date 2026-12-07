@@ -1,3 +1,4 @@
+import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
@@ -10,28 +11,14 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 
-const catalog = '**/v1/public/shop/products?*';
 const salon = { name: 'Salon IB', slug: 'salon-ib', city: 'Warszawa', addressLine: 'Prosta 1' };
+const catalog = '**/v1/public/locations/' + salon.slug + '/products';
 const serum = {
   id: 'serum',
   name: 'Serum regenerujące',
   priceGrosze: 1299,
   brand: null,
   photoId: null,
-};
-const listed = {
-  ...serum,
-  id: 'catalog-serum',
-  fromPriceGrosze: serum.priceGrosze,
-  offers: [
-    {
-      productId: serum.id,
-      priceGrosze: serum.priceGrosze,
-      available: true,
-      currency: 'PLN',
-      salon,
-    },
-  ],
 };
 const visitUrl = '**/v1/client/appointments/visit';
 const labels = pl.visitProducts;
@@ -71,19 +58,20 @@ async function signedIn(page: Page, status: 'confirmed' | 'completed') {
   );
 }
 
-test('an offline catalog retries to empty and distinguishes a missing offer from a zero price', async ({
+test('an offline catalog retries to empty and distinguishes a sold-out item from an available free item', async ({
   page,
 }) => {
+  await recentMarketSalons(page, salon);
   const products = [
-    { ...listed, id: 'missing', name: 'Maska', fromPriceGrosze: 0, offers: [] },
-    { ...listed, fromPriceGrosze: 0, offers: [{ ...listed.offers[0]!, priceGrosze: 0 }] },
+    { ...serum, id: 'missing', name: 'Maska', priceGrosze: 9900, available: false },
+    { ...serum, priceGrosze: 0, available: true },
   ];
   let reads = 0;
   await page.route(catalog, (r) => {
     reads++;
     if (reads === 1) return r.abort('internetdisconnected');
     const items = reads === 2 ? [] : products;
-    return r.fulfill({ json: { products: items, total: items.length, page: 1, pageSize: 24 } });
+    return r.fulfill({ json: salonStock(items) });
   });
   await page.goto(app.url);
   const entry = page.getByRole('button', { name: pl.shop.entry });
@@ -93,11 +81,11 @@ test('an offline catalog retries to empty and distinguishes a missing offer from
   await expect(page.getByRole('status')).toHaveText(pl.shop.empty);
   await page.getByRole('button', { name: pl.salon.back }).click();
   await entry.click();
-  await enlargeText(page.getByRole('heading', { name: pl.shop.title, exact: true }));
+  await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   await expectFits(page.getByRole('button', { name: /Serum regenerujące, od 0,00\s*zł/ }));
-  const missing = page.getByRole('button', { name: 'Maska, ' + pl.shop.soldOut, exact: true });
+  const missing = page.getByRole('button', { name: /^Maska, .*Chwilowo brak$/, exact: true });
   await expectFits(missing);
-  await expect(missing).not.toContainText('0,00');
+  await expect(missing).toContainText('99,00');
   await missing.click();
   await expect(page.getByRole('status')).toHaveText(pl.shop.soldOut);
   await expect(page.getByRole('button', { name: new RegExp(pl.shop.bookAndPickUp) })).toHaveCount(
@@ -108,6 +96,7 @@ test('an offline catalog retries to empty and distinguishes a missing offer from
 test('reserving the last piece updates the catalog until cancellation on the visit', async ({
   page,
 }) => {
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await signedIn(page, 'confirmed');
   let reserved = false;
   const writes: string[] = [];
@@ -130,13 +119,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
     totalGrosze: reserved ? serum.priceGrosze : 0,
   });
   await page.route(catalog, (r) =>
-    r.fulfill({
-      json: {
-        page: 1,
-        total: 1,
-        products: [{ ...listed, offers: [{ ...listed.offers[0]!, available: !reserved }] }],
-      },
-    }),
+    r.fulfill({ json: salonStock([{ ...serum, available: !reserved }]) }),
   );
   await page.route(visitUrl + '/products', (r) => {
     if (r.request().method() === 'POST') {
@@ -156,7 +139,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
   await page.goto(app.url);
   const entry = page.getByRole('button', { name: pl.shop.entry });
   await entry.click();
-  await enlargeText(page.getByRole('heading', { name: pl.shop.title, exact: true }));
+  await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   const row = page.getByRole('button', { name: /^Serum regenerujące,/ });
   await expectFits(row.getByText(/od 12,99\s*zł/));
   await row.click();

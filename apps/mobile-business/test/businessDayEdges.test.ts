@@ -132,7 +132,7 @@ describe('day list and shared plan', () => {
     const timezone = 'Europe/Warszawa';
     const now = Date.parse('2026-10-25T23:20Z');
     const salon = { ...schedule(date, [interval('10:00', '24:00')]), timezone };
-    expect(todayIn(timezone, new Date(now))).toBe(date);
+    expect(todayIn(timezone, new Date(now))).toBe('2026-10-26');
     expect(openStatus(salon, salonNow(now, timezone))).toEqual({ kind: 'unknown' });
     expect(todayHoursText(salon, now)).toBe('');
   });

@@ -40,6 +40,7 @@ export default function ServicesPage() {
   const [filter, setFilter] = useState<'all' | 'active' | 'hidden' | 'noOne'>('all');
   const [helpOpen, setHelpOpen] = useState(false);
   /** Task 251: "Duplikuj" — the new-service window filled in from this service. */
+  const [starter, setStarter] = useState<'haircut' | 'beard' | null>(null);
   const [copyOf, setCopyOf] = useState<ServiceRow | null>(null);
   const [newCategory, setNewCategory] = useState('');
   const [error, setError] = useState('');
@@ -75,7 +76,13 @@ export default function ServicesPage() {
       ]);
       const url = new URL(window.location.href);
       const step = url.searchParams.get('profile');
-      if (step === 'images' || step === 'services') {
+      const template = url.searchParams.get('template');
+      if (template === 'haircut' || template === 'beard') {
+        setStarter(template);
+        setEditing('new');
+        url.searchParams.delete('template');
+        window.history.replaceState(window.history.state, '', url);
+      } else if (step === 'images' || step === 'services') {
         const active = s.filter((row) => row.active);
         setEditing(
           (step === 'images'
@@ -527,9 +534,12 @@ export default function ServicesPage() {
           service={editing === 'new' ? null : editing}
           copyOf={editing === 'new' ? copyOf : null}
           categories={categories}
+          starter={starter}
+          onCategoryCreated={(category) => setCategories((list) => [...list, category])}
           staff={staff}
           onClose={() => {
             void load();
+            setStarter(null);
             setEditing(null);
             setCopyOf(null);
           }}
@@ -539,6 +549,7 @@ export default function ServicesPage() {
           }}
           onDeleted={(id) => {
             setServices((list) => list?.filter((s) => s.id !== id) ?? null);
+            setStarter(null);
             setEditing(null);
             void load();
           }}
@@ -549,6 +560,7 @@ export default function ServicesPage() {
                 ? list.map((s) => (s.id === saved.id ? saved : s))
                 : [...(list ?? []), saved],
             );
+            setStarter(null);
             setEditing(null);
             setCopyOf(null);
             void load();
@@ -590,6 +602,8 @@ function ServiceSheet({
   service,
   copyOf,
   categories,
+  starter,
+  onCategoryCreated,
   staff,
   onClose,
   onSaved,
@@ -601,6 +615,8 @@ function ServiceSheet({
   /** Task 251: a new service, filled in from this one; nothing is created until "Zapisz". */
   copyOf: ServiceRow | null;
   categories: Category[];
+  starter: 'haircut' | 'beard' | null;
+  onCategoryCreated: (category: Category) => void;
   staff: Staff[];
   onClose: () => void;
   onSaved: (saved: ServiceRow) => void;
@@ -610,15 +626,25 @@ function ServiceSheet({
   const { t, locale } = useI18n();
   const { location } = useSession();
   const source = service ?? copyOf;
+  const template =
+    starter === 'beard'
+      ? { name: t.services.beardName, category: t.services.beardCategory }
+      : starter === 'haircut'
+        ? { name: t.services.haircutName, category: t.services.haircutCategory }
+        : null;
+  const [categoryName, setCategoryName] = useState(template?.category ?? '');
+  const [categoryError, setCategoryError] = useState('');
   const [form, setForm] = useState({
     name: copyOf
       ? fill(t.services.copyName, { name: copyOf.name }).slice(0, 100)
-      : (service?.name ?? ''),
+      : (service?.name ?? template?.name ?? ''),
     description: source?.description ?? '',
     durationMinutes: source?.durationMinutes ?? 30,
     bufferMinutes: source?.bufferMinutes ?? 0,
     price: source ? (source.priceGrosze / 100).toFixed(2) : '',
-    categoryId: source?.categoryId ?? '',
+    categoryId:
+      source?.categoryId ??
+      (template ? (categories.find((c) => c.name === template.category)?.id ?? 'new') : ''),
     color: source?.color ?? PALETTE[0]!,
     active: source?.active ?? true,
     wishPhotos: source?.wishPhotos ?? false,
@@ -705,6 +731,11 @@ function ServiceSheet({
       e.currentTarget.querySelector<HTMLInputElement>(`#service-field-${before[0]}`)?.focus();
       return;
     }
+    if (form.categoryId === 'new' && !categoryName.trim()) {
+      setCategoryError(t.onboarding.fieldRequired);
+      e.currentTarget.querySelector<HTMLInputElement>('#service-category-name')?.focus();
+      return;
+    }
     if (!lock()) return;
     setError(null);
     setProblems([]);
@@ -720,6 +751,22 @@ function ServiceSheet({
       wishPhotos: form.wishPhotos,
     };
     try {
+      if (form.categoryId === 'new') {
+        const name = categoryName.trim();
+        try {
+          const existing = categories.find((category) => category.name === name);
+          const category =
+            existing ??
+            (await api<Category>(`${base}/service-categories`, { method: 'POST', body: { name } }));
+          if (!existing) onCategoryCreated(category);
+          body.categoryId = category.id;
+          setForm((current) => ({ ...current, categoryId: category.id }));
+        } catch (err) {
+          setCategoryError(errorText(t, err));
+          unlock();
+          return;
+        }
+      }
       let saved = service
         ? await api<ServiceRow>(`${base}/services/${service.id}`, {
             method: 'PATCH',
@@ -814,6 +861,43 @@ function ServiceSheet({
           />
           <FieldError id="service-name-error" text={problem('name')} />
         </label>
+        <label className="field">
+          <span>{t.services.category}</span>
+          <select
+            aria-label={t.services.category}
+            value={form.categoryId}
+            onChange={(e) => {
+              setForm({ ...form, categoryId: e.target.value });
+              setCategoryError('');
+            }}
+          >
+            <option value="">{t.services.noCategory}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+            <option value="new">{t.services.addCategory}</option>
+          </select>
+        </label>
+        {form.categoryId === 'new' && (
+          <label className="field">
+            <span>{t.services.categoryName}</span>
+            <input
+              id="service-category-name"
+              maxLength={60}
+              required
+              value={categoryName}
+              aria-invalid={Boolean(categoryError) || undefined}
+              aria-describedby={categoryError ? 'service-category-error' : undefined}
+              onChange={(e) => {
+                setCategoryName(e.target.value);
+                setCategoryError('');
+              }}
+            />
+            <FieldError id="service-category-error" text={categoryError} />
+          </label>
+        )}
         <div className="row">
           <label className="field">
             <span>{t.services.duration}</span>
@@ -862,20 +946,6 @@ function ServiceSheet({
           />
           <FieldError id="service-bufferMinutes-error" text={problem('bufferMinutes')} />
           <small className="muted">{t.services.bufferHint}</small>
-        </label>
-        <label className="field">
-          <span>{t.services.category}</span>
-          <select
-            value={form.categoryId}
-            onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-          >
-            <option value="">{t.services.noCategory}</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
         </label>
         <div className="field">
           <span>{t.services.color}</span>
