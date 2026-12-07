@@ -544,6 +544,11 @@ function StaffGrid(
                     {note}
                   </Text>
                 )}
+                {!!dayVisit?.phone && (
+                  <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
+                    {dayVisit.phone}
+                  </Text>
+                )}
                 {dayVisit && (
                   <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
                     {t.day.status[dayVisit.status as keyof Dictionary['day']['status']] ??
