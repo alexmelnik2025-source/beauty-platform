@@ -12,6 +12,7 @@ import {
 } from '../api';
 import {
   birthdayText,
+  clientInitials,
   canEditNotes,
   completedCount,
   parseBirthday,
@@ -370,111 +371,125 @@ export function ClientScreen(props: {
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.row}>{back}</View>
-      <Heading>{client.name}</Heading>
-      <View style={styles.chips}>
-        <Text style={styles.chip}>
-          {fill(c.completed, {
-            count: String(completedCount(client.visits, salon.locationId)),
-          })}
-        </Text>
-        {/* Task 98: the server's summary over every visit the user may see. */}
-        {client.summary.rhythmDays ? (
+      <Card>
+        <View style={styles.identity}>
+          <View style={styles.avatar}>
+            <Text style={styles.initials}>{clientInitials(client.name)}</Text>
+          </View>
+          <View style={styles.identityText}>
+            <Heading>{client.name}</Heading>
+            {client.summary.lastVisitAt && (
+              <Text style={styles.small}>
+                {c.sortRecent}: {dateIn(client.summary.lastVisitAt, props.timeZone, props.locale)}
+              </Text>
+            )}
+          </View>
+        </View>
+        <View style={styles.chips}>
           <Text style={styles.chip}>
-            {fill(c.rhythm, { days: String(client.summary.rhythmDays) })}
-          </Text>
-        ) : null}
-        {/* Task 261: what and with whom the client books most often. */}
-        {client.summary.favoriteService ? (
-          <Text style={styles.chip}>
-            {fill(c.favoriteService, {
-              name: client.summary.favoriteService.name,
-              n: String(client.summary.favoriteService.visits),
+            {fill(c.completed, {
+              count: String(completedCount(client.visits, salon.locationId)),
             })}
           </Text>
-        ) : null}
-        {client.summary.favoriteStaff ? (
-          <Text style={styles.chip}>
-            {fill(c.favoriteStaff, {
-              name: client.summary.favoriteStaff.name,
-              n: String(client.summary.favoriteStaff.visits),
-            })}
-          </Text>
-        ) : null}
-        {client.summary.noShow > 0 ? (
-          <Text style={[styles.chip, styles.chipBad]}>
-            {fill(c.noShows, { count: String(client.summary.noShow) })}
-          </Text>
-        ) : null}
-        {client.summary.cancelledByClient > 0 ? (
-          <Text style={styles.chip}>
-            {fill(c.cancelledByClient, { count: String(client.summary.cancelledByClient) })}
-          </Text>
-        ) : null}
-        {client.summary.paid && client.summary.paid.length > 0 ? (
-          <Text style={styles.chip}>
-            {fill(c.paid, {
-              amount: client.summary.paid
-                .map((p) => formatPrice(p.amountGrosze, p.currency, props.locale))
-                .join(' + '),
-            })}
-          </Text>
-        ) : null}
-        {/* Task 286: what one paid visit brings on average (per currency). */}
-        {client.summary.paid && client.summary.paid.some((p) => p.visits > 0) ? (
-          <Text style={styles.chip}>
-            {fill(c.average, {
-              amount: client.summary.paid
-                .filter((p) => p.visits > 0)
-                .map((p) =>
-                  formatPrice(Math.round(p.amountGrosze / p.visits), p.currency, props.locale),
-                )
-                .join(' + '),
-            })}
-          </Text>
-        ) : null}
-        {/* Task 288: tips the client left (not part of the revenue). */}
-        {client.summary.tips && client.summary.tips.length > 0 ? (
-          <Text style={styles.chip}>
-            {fill(c.tips, {
-              amount: client.summary.tips
-                .map((p) => formatPrice(p.amountGrosze, p.currency, props.locale))
-                .join(' + '),
-            })}
-          </Text>
-        ) : null}
-        {/* Task 308: what the client saved — coupons, the tier discount and happy hours. */}
-        {client.summary.discounts && client.summary.discounts.length > 0 ? (
-          <Text style={styles.chip}>
-            {fill(c.discounts, {
-              amount: client.summary.discounts
-                .map((p) => formatPrice(p.amountGrosze, p.currency, props.locale))
-                .join(' + '),
-            })}
-          </Text>
-        ) : null}
-        {/* Task 291: how the client usually pays. */}
-        {client.summary.usualPayment ? (
-          <Text style={styles.chip}>
-            {fill(c.usualPayment, {
-              method: t.visit.paymentMethods[client.summary.usualPayment.method],
-            })}
-          </Text>
-        ) : null}
-        {/* Task 302: how the client rated the visits. */}
-        {client.summary.ratings ? (
-          <Text style={styles.chip}>
-            {fill(c.ratings, {
-              stars: starsText(client.summary.ratings.average, props.locale),
-              n: String(client.summary.ratings.reviews),
-            })}
-          </Text>
-        ) : null}
-        {(client.tags ?? []).map((tag) => (
-          <Text key={tag} style={[styles.chip, styles.tag]}>
-            {tag}
-          </Text>
-        ))}
-      </View>
+          {/* Task 98: the server's summary over every visit the user may see. */}
+          {client.summary.rhythmDays ? (
+            <Text style={styles.chip}>
+              {fill(c.rhythm, { days: String(client.summary.rhythmDays) })}
+            </Text>
+          ) : null}
+          {/* Task 261: what and with whom the client books most often. */}
+          {client.summary.favoriteService ? (
+            <Text style={styles.chip}>
+              {fill(c.favoriteService, {
+                name: client.summary.favoriteService.name,
+                n: String(client.summary.favoriteService.visits),
+              })}
+            </Text>
+          ) : null}
+          {client.summary.favoriteStaff ? (
+            <Text style={styles.chip}>
+              {fill(c.favoriteStaff, {
+                name: client.summary.favoriteStaff.name,
+                n: String(client.summary.favoriteStaff.visits),
+              })}
+            </Text>
+          ) : null}
+          {client.summary.noShow > 0 ? (
+            <Text style={[styles.chip, styles.chipBad]}>
+              {fill(c.noShows, { count: String(client.summary.noShow) })}
+            </Text>
+          ) : null}
+          {client.summary.cancelledByClient > 0 ? (
+            <Text style={styles.chip}>
+              {fill(c.cancelledByClient, { count: String(client.summary.cancelledByClient) })}
+            </Text>
+          ) : null}
+          {client.summary.paid && client.summary.paid.length > 0 ? (
+            <Text style={styles.chip}>
+              {fill(c.paid, {
+                amount: client.summary.paid
+                  .map((p) => formatPrice(p.amountGrosze, p.currency, props.locale))
+                  .join(' + '),
+              })}
+            </Text>
+          ) : null}
+          {/* Task 286: what one paid visit brings on average (per currency). */}
+          {client.summary.paid && client.summary.paid.some((p) => p.visits > 0) ? (
+            <Text style={styles.chip}>
+              {fill(c.average, {
+                amount: client.summary.paid
+                  .filter((p) => p.visits > 0)
+                  .map((p) =>
+                    formatPrice(Math.round(p.amountGrosze / p.visits), p.currency, props.locale),
+                  )
+                  .join(' + '),
+              })}
+            </Text>
+          ) : null}
+          {/* Task 288: tips the client left (not part of the revenue). */}
+          {client.summary.tips && client.summary.tips.length > 0 ? (
+            <Text style={styles.chip}>
+              {fill(c.tips, {
+                amount: client.summary.tips
+                  .map((p) => formatPrice(p.amountGrosze, p.currency, props.locale))
+                  .join(' + '),
+              })}
+            </Text>
+          ) : null}
+          {/* Task 308: what the client saved — coupons, the tier discount and happy hours. */}
+          {client.summary.discounts && client.summary.discounts.length > 0 ? (
+            <Text style={styles.chip}>
+              {fill(c.discounts, {
+                amount: client.summary.discounts
+                  .map((p) => formatPrice(p.amountGrosze, p.currency, props.locale))
+                  .join(' + '),
+              })}
+            </Text>
+          ) : null}
+          {/* Task 291: how the client usually pays. */}
+          {client.summary.usualPayment ? (
+            <Text style={styles.chip}>
+              {fill(c.usualPayment, {
+                method: t.visit.paymentMethods[client.summary.usualPayment.method],
+              })}
+            </Text>
+          ) : null}
+          {/* Task 302: how the client rated the visits. */}
+          {client.summary.ratings ? (
+            <Text style={styles.chip}>
+              {fill(c.ratings, {
+                stars: starsText(client.summary.ratings.average, props.locale),
+                n: String(client.summary.ratings.reviews),
+              })}
+            </Text>
+          ) : null}
+          {(client.tags ?? []).map((tag) => (
+            <Text key={tag} style={[styles.chip, styles.tag]}>
+              {tag}
+            </Text>
+          ))}
+        </View>
+      </Card>
 
       {error && error !== c.birthdayInvalid ? <ErrorText>{error}</ErrorText> : null}
       {info ? (
@@ -635,7 +650,8 @@ export function ClientScreen(props: {
             {c.marketing}: {client.marketingConsent ? c.yes : c.no}
           </Text>
         ) : null}
-
+      </Card>
+      <Card>
         <Text style={styles.label}>{c.note}</Text>
         {!notesVisible ? (
           <Text style={styles.muted}>{c.notesHidden}</Text>
@@ -1057,7 +1073,18 @@ export const ClientHistory = memo(function ClientHistory({
 
 const styles = StyleSheet.create({
   ruleOption: { minHeight: 44, paddingVertical: 7, justifyContent: 'center', gap: 3 },
-  screen: { padding: 20, gap: 12 },
+  screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
+  identityText: { flex: 1, minWidth: 0, gap: 4 },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.ink,
+  },
+  initials: { fontSize: 20, fontWeight: '700', color: colors.card },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   tagChip: {
     borderWidth: 1,
@@ -1080,8 +1107,8 @@ const styles = StyleSheet.create({
   },
   tag: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.accent },
   chipBad: { backgroundColor: '#f6dcd9', color: colors.danger },
-  label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
-  section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
+  label: { marginTop: 8, fontSize: 17, fontWeight: '700', color: colors.ink },
+  section: { marginTop: 8, fontSize: 19, fontWeight: '700', color: colors.ink },
   value: { fontSize: 17, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
@@ -1105,5 +1132,11 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
     gap: 2,
   },
-  visitTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  visitTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
 });
