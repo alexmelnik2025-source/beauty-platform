@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
+import { mockBookingAccount } from './booking-account';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -46,6 +47,7 @@ for (const width of [320, 390]) {
           },
         }),
       );
+      await mockBookingAccount(page);
       await page.goto(app.url + '/pl/b/studio-nh');
       const book = page.getByRole('button', { name: pl.salon.book, exact: true });
       await expect(book).toBeVisible();

@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { formatDay } from '../../mobile-client/src/format';
@@ -48,145 +49,147 @@ test.beforeAll(async () => {
   app = await serveApp('mobile-client');
 });
 test.afterAll(() => app?.server.close());
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, locale }) => {
+  await mockBookingAccount(page, locale?.split('-')[0]);
   await page.clock.setFixedTime(new Date(today + 'T12:00:00Z'));
   await page.route(base, (r) => r.fulfill({ json: salon }));
 });
 for (const width of [320, 1280]) {
-  test('guest recovers and confirms one visit at ' + width + 'px', async ({ page }) => {
-    const t = DICTIONARIES.pl;
-    const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-    const field = (name: string) => page.getByRole('textbox', { name, exact: true });
-    await page.setViewportSize({ width, height: 800 });
-    await page.route(base, (r) => r.abort('connectionreset'), { times: 1 });
-    let openRange!: () => void;
-    const rangeReady = new Promise<void>((resolve) => {
-      openRange = resolve;
-    });
-    let taken = false;
-    await page.route(base + '/availability?*', async (r) => {
-      const query = new URL(r.request().url()).searchParams;
-      await rangeReady;
-      const slots = (taken ? [slot('11:00')] : [slot('10:00'), slot('11:00')]).filter(
-        (s) => s.date >= query.get('from')! && s.date <= query.get('to')!,
+  test(
+    'a signed-in client recovers and confirms one visit at ' + width + 'px',
+    async ({ page }) => {
+      const t = DICTIONARIES.pl;
+      const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
+      const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+      await page.setViewportSize({ width, height: 800 });
+      await page.route(base, (r) => r.abort('connectionreset'), { times: 1 });
+      let openRange!: () => void;
+      const rangeReady = new Promise<void>((resolve) => {
+        openRange = resolve;
+      });
+      let taken = false;
+      await page.route(base + '/availability?*', async (r) => {
+        const query = new URL(r.request().url()).searchParams;
+        await rangeReady;
+        const slots = (taken ? [slot('11:00')] : [slot('10:00'), slot('11:00')]).filter(
+          (s) => s.date >= query.get('from')! && s.date <= query.get('to')!,
+        );
+        await r.fulfill({ json: { slots } });
+      });
+      await page.route(base + '/holds', (r) => {
+        const body = r.request().postDataJSON();
+        expect(body.serviceId).toBe(service.id);
+        if (width === 1280) expect(body.staffId).toBe(specialist);
+        else expect(body.staffId).toBeUndefined();
+        if (body.start === slot('10:00').start) {
+          taken = true;
+          return r.fulfill({ status: 409, json: { error: { code: 'SLOT_TAKEN' } } });
+        }
+        return r.fulfill({
+          json: {
+            ...slot('11:00'),
+            holdId: 'me',
+            holdToken: 'test',
+            expiresAt: today + 'T12:10:00Z',
+            serviceName: service.name,
+            staffName: 'Ola',
+            currency: 'PLN',
+            priceGrosze: 9000,
+          },
+        });
+      });
+      const held = '**/v1/client/holds/me';
+      const confirmations: Route[] = [];
+      await page.route(held + '/confirm', (r) => {
+        confirmations.push(r);
+      });
+      const preset =
+        width === 1280
+          ? service.id + '&staff=' + specialist
+          : '00000000-0000-4000-8000-000000000000';
+      await page.goto(app.url + '/pl/b/studio-me?service=' + preset);
+      await expect(page.getByRole('alert')).toHaveText(t.error.network);
+      const heading = page.getByRole('heading').first();
+      const before = await heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      await page.evaluate(() => {
+        for (const sheet of document.styleSheets)
+          for (const rule of sheet.cssRules) {
+            if (!(rule instanceof CSSStyleRule)) continue;
+            for (const property of ['font-size', 'line-height']) {
+              const size = rule.style.getPropertyValue(property);
+              if (size.endsWith('px'))
+                rule.style.setProperty(property, parseFloat(size) * 1.3 + 'px');
+            }
+          }
+      });
+      expect(await heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(
+        before * 1.3,
+        1,
       );
-      await r.fulfill({ json: { slots } });
-    });
-    await page.route(base + '/holds', (r) => {
-      const body = r.request().postDataJSON();
-      expect(body.serviceId).toBe(service.id);
-      if (width === 1280) expect(body.staffId).toBe(specialist);
-      else expect(body.staffId).toBeUndefined();
-      if (body.start === slot('10:00').start) {
-        taken = true;
-        return r.fulfill({ status: 409, json: { error: { code: 'SLOT_TAKEN' } } });
+      await button(t.retry).click();
+      try {
+        if (width === 320) {
+          await button(/^Strzyżenie,/).click();
+          await button(/^Dowolny specjalista,/).click();
+        }
+        await button(formatDay(today, 'pl')).click();
+      } finally {
+        openRange();
       }
-      return r.fulfill({
+      await expect(page.getByText(t.book.noSlotsDay, { exact: true })).toBeVisible();
+      await button(formatDay(date, 'pl')).click();
+      await button('10:00').click();
+      await expect(page.getByRole('alert')).toHaveText(t.visit.slotTaken);
+      await expect(button('10:00')).toHaveCount(0);
+      await expect(button(formatDay(date, 'pl'))).toHaveAttribute('aria-pressed', 'true');
+      await button('11:00').click();
+      await button(t.book.reserve).click();
+      await expect(field(t.book.name)).toHaveAttribute('aria-invalid', 'true');
+      await expect(field(t.book.name).locator('..').getByRole('alert')).toBeVisible();
+      await field(t.book.name).fill('Anna Nowak');
+      await field(t.book.phone).fill('600 100 200');
+      await button(t.wishStep.add).click();
+      const latte = button(/Latte/);
+      const box = await latte.boundingBox();
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      await latte.click();
+      const note = field(t.wishStep.noteQ);
+      await note.fill('Bez cukru');
+      await button(t.book.reserve).evaluate((el) => {
+        (el as HTMLElement).click();
+        (el as HTMLElement).click();
+      });
+      await expect(latte).toBeDisabled();
+      await expect(note).not.toBeEditable();
+      await expect.poll(() => confirmations.length).toBe(1);
+      const first = confirmations[0]!;
+      expect(first.request().postDataJSON()).toMatchObject({
+        name: 'Anna Nowak',
+        phone: '+48600100200',
+        wishes: { drinkId: 'latte', note: 'Bez cukru' },
+      });
+      await first.abort('connectionreset');
+      await expect(latte).toHaveAttribute('aria-pressed', 'true');
+      await expect(note).toHaveValue('Bez cukru');
+      await expect(note).toBeEditable();
+      await button(t.retry).click();
+      await expect.poll(() => confirmations.length).toBe(2);
+      const retry = confirmations[1]!;
+      expect(retry.request().postDataJSON()).toEqual(first.request().postDataJSON());
+      expect(retry.request().headers()['idempotency-key']).toBe(
+        first.request().headers()['idempotency-key'],
+      );
+      await retry.fulfill({
         json: {
-          ...slot('11:00'),
-          holdId: 'me',
-          holdToken: 'test',
-          expiresAt: today + 'T12:10:00Z',
-          serviceName: service.name,
-          staffName: 'Ola',
-          currency: 'PLN',
-          priceGrosze: 9000,
+          manageToken: 'me',
+          appointment: { date, time: '11:00', service, staff: salon.staff[0] },
         },
       });
-    });
-    const held = '**/v1/public/holds/me';
-    await page.route(held + '/code', (r) => r.fulfill({ status: 204 }));
-    const confirmations: Route[] = [];
-    await page.route(held + '/confirm', (r) => {
-      confirmations.push(r);
-    });
-    const preset =
-      width === 1280 ? service.id + '&staff=' + specialist : '00000000-0000-4000-8000-000000000000';
-    await page.goto(app.url + '/pl/b/studio-me?service=' + preset);
-    await expect(page.getByRole('alert')).toHaveText(t.error.network);
-    const heading = page.getByRole('heading').first();
-    const before = await heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    await page.evaluate(() => {
-      for (const sheet of document.styleSheets)
-        for (const rule of sheet.cssRules) {
-          if (!(rule instanceof CSSStyleRule)) continue;
-          for (const property of ['font-size', 'line-height']) {
-            const size = rule.style.getPropertyValue(property);
-            if (size.endsWith('px'))
-              rule.style.setProperty(property, parseFloat(size) * 1.3 + 'px');
-          }
-        }
-    });
-    expect(await heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(
-      before * 1.3,
-      1,
-    );
-    await button(t.retry).click();
-    try {
-      if (width === 320) {
-        await button(/^Strzyżenie,/).click();
-        await button(/^Dowolny specjalista,/).click();
-      }
-      await button(formatDay(today, 'pl')).click();
-    } finally {
-      openRange();
-    }
-    await expect(page.getByText(t.book.noSlotsDay, { exact: true })).toBeVisible();
-    await button(formatDay(date, 'pl')).click();
-    await button('10:00').click();
-    await expect(page.getByRole('alert')).toHaveText(t.visit.slotTaken);
-    await expect(button('10:00')).toHaveCount(0);
-    await expect(button(formatDay(date, 'pl'))).toHaveAttribute('aria-pressed', 'true');
-    await button('11:00').click();
-    await button(t.book.sendCode).click();
-    await expect(field(t.book.name)).toHaveAttribute('aria-invalid', 'true');
-    await expect(field(t.book.name).locator('..').getByRole('alert')).toBeVisible();
-    await field(t.book.name).fill('Anna Nowak');
-    await field(t.book.phone).fill('600 100 200');
-    await field(t.book.email).fill('anna@example.com');
-    await page.getByRole('checkbox', { name: t.book.acceptTerms }).click();
-    await button(t.book.sendCode).click();
-    await field(t.book.codeTitle).fill('123456');
-    await button(t.wishStep.add).click();
-    const latte = button(/Latte/);
-    const box = await latte.boundingBox();
-    expect(box!.width).toBeGreaterThanOrEqual(44);
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    await latte.click();
-    const note = field(t.wishStep.noteQ);
-    await note.fill('Bez cukru');
-    await button(t.book.confirm).evaluate((el) => {
-      (el as HTMLElement).click();
-      (el as HTMLElement).click();
-    });
-    await expect(latte).toBeDisabled();
-    await expect(note).not.toBeEditable();
-    await expect.poll(() => confirmations.length).toBe(1);
-    const first = confirmations[0]!;
-    expect(first.request().postDataJSON()).toMatchObject({
-      code: '123456',
-      wishes: { drinkId: 'latte', note: 'Bez cukru' },
-    });
-    await first.abort('connectionreset');
-    await expect(latte).toHaveAttribute('aria-pressed', 'true');
-    await expect(note).toHaveValue('Bez cukru');
-    await expect(note).toBeEditable();
-    await button(t.retry).click();
-    await expect.poll(() => confirmations.length).toBe(2);
-    const retry = confirmations[1]!;
-    expect(retry.request().postDataJSON()).toEqual(first.request().postDataJSON());
-    expect(retry.request().headers()['idempotency-key']).toBe(
-      first.request().headers()['idempotency-key'],
-    );
-    await retry.fulfill({
-      json: {
-        manageToken: 'me',
-        appointment: { date, time: '11:00', service, staff: salon.staff[0] },
-      },
-    });
-    await expect(page.getByRole('heading', { name: t.book.doneTitle })).toBeVisible();
-    expect(confirmations).toHaveLength(2);
-  });
+      await expect(page.getByRole('heading', { name: t.book.doneTitle })).toBeVisible();
+      expect(confirmations).toHaveLength(2);
+    },
+  );
 }
 for (const locale of ['en', 'uk', 'ru'] as const) {
   test.describe(locale, () => {

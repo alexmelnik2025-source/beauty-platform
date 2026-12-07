@@ -213,6 +213,14 @@ export const pl = {
     photosKeptUntil: 'Zdjęcia usuniemy {date}.',
   },
   book: {
+    signInToBook: 'Podaj e-mail, aby zalogować się kodem i dokończyć rezerwację.',
+    bookingFor: 'Rezerwujemy na: {contact}',
+    editContact: 'Zmień',
+    reserve: 'Zarezerwuj',
+    agreementLead: 'Potwierdzając, akceptujesz',
+    rulesInline: 'regulamin salonu',
+    and: 'i',
+    privacyInline: 'politykę prywatności',
     holdingTime: 'Rezerwujemy godzinę {time}…',
     doneTitleWaiting: 'Rezerwacja wysłana',
     doneLeadWaiting:

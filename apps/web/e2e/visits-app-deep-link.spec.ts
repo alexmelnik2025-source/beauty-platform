@@ -1,3 +1,4 @@
+import { signInForBooking } from './booking-account';
 import {
   expect,
   test,
@@ -104,6 +105,7 @@ test('a link opens the client app at the salon, service and specialist (task Q2)
     const app = await phone.newPage();
     // The salon's booking page link with the service: straight to "who".
     await app.goto(`${clientApp.url}/pl/b/${slug}?service=${serviceId}`);
+    await signInForBooking(app, 'nk-link-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz specjalistę' })).toBeVisible();
     await expect(app.getByRole('button', { name: /Kasia/ })).toBeVisible();
     await expect(app.getByRole('button', { name: /Marek/ })).toBeVisible();

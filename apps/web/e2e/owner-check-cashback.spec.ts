@@ -134,11 +134,11 @@ test('C6: earn cashback in the app and spend it on a website booking', async ({
       .click();
     await mobile.getByLabel('Imię i nazwisko').fill(name);
     await mobile.getByLabel('Telefon', { exact: true }).fill('600 123 987');
-    await mobile.getByRole('checkbox', { name: /Akceptuję regulamin/ }).click();
+    await expect(mobile.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
     await shot(mobile, '05-app-booking');
     const [appConfirmation] = await Promise.all([
       mobile.waitForResponse((r) => /\/client\/holds\/[^/]+\/confirm$/.test(r.url())),
-      mobile.getByRole('button', { name: 'Potwierdź wizytę', exact: true }).click(),
+      mobile.getByRole('button', { name: 'Zarezerwuj', exact: true }).click(),
     ]);
     expect(appConfirmation.ok()).toBe(true);
     await expect(mobile.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();

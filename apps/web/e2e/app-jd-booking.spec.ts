@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -30,6 +31,9 @@ const staff = {
   reviewCount: 0,
   rating: null,
 };
+test.beforeEach(async ({ page, locale }) => {
+  await mockBookingAccount(page, locale?.split('-')[0]);
+});
 test.use({ viewport: { width: 320, height: 700 }, isMobile: true, locale: 'pl-PL' });
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {

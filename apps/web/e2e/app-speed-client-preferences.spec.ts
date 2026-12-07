@@ -64,6 +64,9 @@ test('leaving the booking during the first upload skips the remaining photo', as
   const start = new Date(Date.now() + 86_400_000).toISOString();
   const slot = { start, date: start.slice(0, 10), time: '10:00', staffIds: [staff.id] };
   const base = '**/v1/public/locations/studio';
+  await page.route('**/v1/client/me/contact', (r) =>
+    r.fulfill({ json: { name: null, phone: null } }),
+  );
   await page.route('**/v1/client/me', (r) =>
     r.fulfill({ json: { email: 'client@example.com', locale: 'pl' } }),
   );

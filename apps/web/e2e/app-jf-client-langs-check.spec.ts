@@ -136,9 +136,13 @@ async function prepare(page: Page, locale: Locale) {
     priceGrosze: 8000,
     currency: 'PLN',
   });
-  await reply('**/v1/public/holds/jf-hold/code', {});
-  await page.route('**/v1/public/holds/jf-hold/confirm', (r) => {
-    expect(r.request().postDataJSON().code).toBe('123456');
+  await reply(client + '/me/contact', { name: null, phone: null, email });
+  await page.route('**/v1/client/holds/jf-hold/confirm', (r) => {
+    expect(r.request().postDataJSON()).toMatchObject({
+      name: 'Alex',
+      phone: '+48600100200',
+      acceptTerms: true,
+    });
     booked = initial;
     return r.fulfill({ json: { manageToken: 'test', appointment: booked } });
   });
@@ -225,7 +229,7 @@ test.afterAll(() => app?.server.close());
 for (const locale of auditLocales) {
   test.describe(locale, () => {
     test.use({ locale, viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true });
-    test('guest books, signs in, moves and cancels, reviews a completed visit and opens shop', async ({
+    test('client signs in, books, moves and cancels, reviews a completed visit and opens shop', async ({
       page,
     }, info) => {
       const t = DICTIONARIES[locale],
@@ -355,6 +359,12 @@ for (const locale of auditLocales) {
       await open.click();
       await screen('salon', button(t.salon.book));
       await button(t.salon.book).click();
+      await field(t.signIn.email).fill(email);
+      await screen('sign in', field(t.signIn.email));
+      await button(t.signIn.sendCode).click();
+      await screen('sign-in code', field(t.signIn.code));
+      await field(t.signIn.code).fill('654321');
+      await button(t.signIn.confirm).click();
       const choice = button(/^Classic,/);
       await screen('service', choice);
       await choice.click();
@@ -364,20 +374,9 @@ for (const locale of auditLocales) {
       await screen('contact', field(b.name));
       await field(b.name).fill('Alex');
       await field(b.phone).fill('600100200');
-      await field(b.email).fill(email);
-      await page.getByRole('checkbox', { name: b.acceptTerms }).click();
-      await button(b.sendCode).click();
-      await screen('booking code', field(b.codeTitle));
-      await field(b.codeTitle).fill('123456');
-      await button(b.confirm).click();
+      await button(b.reserve).click();
       await screen('booked', heading(b.doneTitle));
-      await button(b.signInButton).click();
-      await expect(field(t.signIn.email)).toHaveValue(email);
-      await screen('sign in', field(t.signIn.email));
-      await button(t.signIn.sendCode).click();
-      await screen('sign-in code', field(t.signIn.code));
-      await field(t.signIn.code).fill('654321');
-      await button(t.signIn.confirm).click();
+      await button(b.toVisits).click();
       const upcoming = button('10:00 Classic, Studio JF');
       await expect(heading(t.visits.title)).toBeVisible();
       await screen('visits', upcoming);

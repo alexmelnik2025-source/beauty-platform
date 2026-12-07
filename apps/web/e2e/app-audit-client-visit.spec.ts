@@ -81,6 +81,7 @@ async function doublePress(button: Locator) {
 async function prepare(page: Page, locale: (typeof auditLocales)[number], item = visit) {
   await page.clock.setFixedTime(new Date('2026-11-26T11:40:00Z'));
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'audit-test'));
+  await reply(page, '**/v1/client/me/contact', { name: null, phone: null });
   await reply(page, '**/v1/client/me', { email: 'audit@example.test', locale });
   await reply(page, '**/v1/client/me/summary', {
     completed: 0,
@@ -391,8 +392,10 @@ for (const locale of auditLocales) {
       await button(page, slot.time).click();
       await page.getByRole('textbox', { name: t.book.name, exact: true }).fill('Alex Nowak');
       await page.getByRole('textbox', { name: t.book.phone, exact: true }).fill('600100200');
-      await page.getByRole('checkbox', { name: t.book.acceptTerms, exact: true }).click();
-      await button(page, t.book.confirm).click();
+      await expect(
+        page.getByRole('checkbox', { name: t.book.acceptTerms, exact: true }),
+      ).toHaveCount(0);
+      await button(page, t.book.reserve).click();
       await expect(page.getByRole('status')).toContainText(
         fill(t.visitProducts.brought, { n: String(reservation.quantity) }),
       );

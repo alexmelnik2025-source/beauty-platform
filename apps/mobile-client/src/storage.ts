@@ -98,3 +98,27 @@ export const recentSalonsStore = {
     }
   },
 };
+
+export const bookingRulesStore = {
+  async accepted(personId: string, slug: string) {
+    const key = `beauty.booking.rules.${personId}.${slug}`;
+    try {
+      return (
+        (Platform.OS === 'web'
+          ? globalThis.localStorage?.getItem(key)
+          : await SecureStore.getItemAsync(key)) === '1'
+      );
+    } catch {
+      return false;
+    }
+  },
+  async remember(personId: string, slug: string) {
+    const key = `beauty.booking.rules.${personId}.${slug}`;
+    try {
+      if (Platform.OS === 'web') globalThis.localStorage?.setItem(key, '1');
+      else await SecureStore.setItemAsync(key, '1');
+    } catch {
+      /* Ask again if storage is unavailable. */
+    }
+  },
+};

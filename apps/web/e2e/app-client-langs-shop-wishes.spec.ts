@@ -111,6 +111,9 @@ async function expectReadable(section: Locator) {
 
 async function signIn(page: Page, locale: string) {
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'e2e-client'));
+  await page.route('**/v1/client/me/contact', (r) =>
+    r.fulfill({ json: { name: null, phone: null } }),
+  );
   await page.route('**/v1/client/me', (r) =>
     r.fulfill({ json: { email: 'client@example.com', locale } }),
   );
