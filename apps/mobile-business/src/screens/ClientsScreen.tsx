@@ -1,5 +1,5 @@
 import { useFormDraft } from '../formDrafts';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Platform, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   BusinessApi,
@@ -10,7 +10,7 @@ import type {
   CustomerTags,
   Locale,
 } from '../api';
-import { appendClients, birthdayText, clientSearchText } from '../clients';
+import { appendClients, birthdayText, clientInitials, clientSearchText, dateIn } from '../clients';
 import {
   contactFieldProblem,
   emptyContacts,
@@ -311,11 +311,43 @@ export function ClientsScreen(props: {
   }
 
   const { locale, timeZone } = props;
+  const dates = useMemo(() => new Map<string, Promise<string | null>>(), [api, salon]);
+  const loadLastVisit = useCallback(
+    (id: string) => {
+      const cached = dates.get(id);
+      if (cached) return cached;
+      const pending = api
+        .customer(salon.orgId, id)
+        .then(({ summary }) => summary.lastVisitAt)
+        .catch(() => {
+          dates.delete(id);
+          return null;
+        });
+      dates.set(id, pending);
+      return pending;
+    },
+    [api, salon, dates],
+  );
+  const [visible, setVisible] = useState<Set<string>>(() => new Set());
+  const onViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: { key: string }[] }) => {
+      setVisible(new Set(viewableItems.map((row) => row.key)));
+    },
+    [],
+  );
   const renderClient = useCallback(
     ({ item }: { item: CustomerList[number] }) => (
-      <ClientRow client={item} c={c} locale={locale} timeZone={timeZone} onOpen={setOpenId} />
+      <ClientRow
+        client={item}
+        c={c}
+        locale={locale}
+        timeZone={timeZone}
+        onOpen={setOpenId}
+        visible={visible.has(item.id)}
+        loadLastVisit={loadLastVisit}
+      />
     ),
-    [c, locale, timeZone],
+    [c, locale, timeZone, visible, loadLastVisit],
   );
 
   if (openId) {
@@ -345,7 +377,18 @@ export function ClientsScreen(props: {
       <View style={styles.row}>
         <Button kind="link" label={c.back} onPress={onBack} />
       </View>
-      <Heading>{c.title}</Heading>
+      <View style={styles.titleRow}>
+        <Heading>{c.title}</Heading>
+        {!adding && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setAdding(emptyContacts(props.locale))}
+            style={styles.primary}
+          >
+            <Text style={styles.primaryText}>{t.clientCard.add}</Text>
+          </Pressable>
+        )}
+      </View>
       {adding ? (
         <Card>
           <Text role="heading" aria-level={2} style={styles.addTitle}>
@@ -405,15 +448,7 @@ export function ClientsScreen(props: {
             />
           </View>
         </Card>
-      ) : (
-        <View style={styles.row}>
-          <Button
-            kind="secondary"
-            label={t.clientCard.add}
-            onPress={() => setAdding(emptyContacts(props.locale))}
-          />
-        </View>
-      )}
+      ) : null}
       <View style={styles.searchRow}>
         <TextInput
           accessibilityLabel={c.search}
@@ -657,6 +692,8 @@ export function ClientsScreen(props: {
     <FlatList
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"
+      onViewableItemsChanged={onViewableItemsChanged}
+      viewabilityConfig={viewabilityConfig}
       data={list ?? undefined}
       keyExtractor={clientKey}
       renderItem={renderClient}
@@ -672,6 +709,7 @@ export function ClientsScreen(props: {
   );
 }
 
+const viewabilityConfig = { itemVisiblePercentThreshold: 1, minimumViewTime: 250 };
 const clientKey = (client: CustomerList[number]) => client.id;
 
 const ClientRow = memo(function ClientRow({
@@ -680,21 +718,39 @@ const ClientRow = memo(function ClientRow({
   locale,
   timeZone,
   onOpen,
+  visible,
+  loadLastVisit,
 }: {
+  visible: boolean;
+  loadLastVisit: (id: string) => Promise<string | null>;
   client: CustomerList[number];
   c: Dictionary['clients'];
   locale: Locale;
   timeZone: string;
   onOpen: (id: string) => void;
 }) {
+  const [lastVisit, setLastVisit] = useState<string | null>(null);
+  useEffect(() => {
+    if (!visible || client.anonymizedAt) return;
+    let active = true;
+    void loadLastVisit(client.id).then((date) => {
+      if (active) setLastVisit(date);
+    });
+    return () => {
+      active = false;
+    };
+  }, [visible, client.id, client.anonymizedAt, loadLastVisit]);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${c.card}: ${client.name}`}
       onPress={() => onOpen(client.id)}
-      style={({ pressed }) => pressed && { opacity: 0.7 }}
+      style={({ pressed }) => [styles.clientRow, pressed && { opacity: 0.7 }]}
     >
-      <Card>
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>{clientInitials(client.name)}</Text>
+      </View>
+      <View style={styles.rowDetails}>
         <Text style={styles.name}>{client.name}</Text>
         {client.phone || client.email ? (
           <Text style={styles.muted}>
@@ -709,13 +765,52 @@ const ClientRow = memo(function ClientRow({
         {client.tags && client.tags.length > 0 ? (
           <Text style={styles.tags}>{client.tags.join(' · ')}</Text>
         ) : null}
-      </Card>
+        {lastVisit && !client.anonymizedAt ? (
+          <Text style={styles.small}>
+            {c.sortRecent}: {dateIn(lastVisit, timeZone, locale)}
+          </Text>
+        ) : null}
+      </View>
     </Pressable>
   );
 });
 
 const styles = StyleSheet.create({
-  screen: { padding: 20, gap: 12 },
+  screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 8 },
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  primary: {
+    backgroundColor: colors.ink,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    justifyContent: 'center',
+    borderRadius: 999,
+    maxWidth: '100%',
+  },
+  primaryText: { color: colors.card, fontWeight: '700', fontSize: 16 },
+  clientRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    padding: 14,
+  },
+  rowDetails: { flex: 1, minWidth: 0, gap: 3 },
+  avatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.soft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 16, fontWeight: '700', color: colors.ink },
   header: { gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
