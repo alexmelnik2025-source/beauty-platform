@@ -30,6 +30,9 @@ export const en: Dictionary = {
     missingTracking: 'Enter the tracking number.',
   },
   businessMenu: {
+    booking: 'Booking link',
+    share: 'Share',
+    clientsAndSales: 'Clients and sales',
     salon: 'My salon',
     shop: 'My shop',
     teamAndHours: 'Team & hours',

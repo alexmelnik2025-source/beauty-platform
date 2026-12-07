@@ -29,6 +29,9 @@ export const pl = {
     missingTracking: 'Wpisz numer przesyłki.',
   },
   businessMenu: {
+    booking: 'Link do zapisu',
+    share: 'Udostępnij',
+    clientsAndSales: 'Klienci i sprzedaż',
     salon: 'Mój salon',
     shop: 'Mój sklep',
     teamAndHours: 'Zespół i grafik',

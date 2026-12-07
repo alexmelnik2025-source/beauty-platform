@@ -257,6 +257,7 @@ for (const level of levels) {
               );
             expect(menuLabels.sort()).toEqual(
               [
+                ...(sections ? [t.businessMenu.share] : []),
                 t.notifications.open,
                 t.language + ': ' + LANGUAGE_NAMES[locale],
                 ...entries.filter((entry) => entry[2]).map((entry) => entry[0]),

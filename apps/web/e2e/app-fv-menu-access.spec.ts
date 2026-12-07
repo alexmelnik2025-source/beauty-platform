@@ -36,9 +36,7 @@ for (const language of ['pl', 'en'] as const) {
           const tab = (name: string) => page.getByRole('tab', { name, exact: true });
           const button = (name: string) => page.getByRole('button', { name, exact: true });
           await tab(t.navigation.more).click();
-          await expect(
-            page.getByRole('heading', { name: m.salon.toLocaleUpperCase(language), exact: true }),
-          ).toBeVisible();
+          await expect(page.getByRole('heading', { name: t.appTitle, exact: true })).toBeVisible();
           await expect(button(`${t.notifications.open} (3)`)).toBeVisible();
           await expect(tab(t.clients.open)).toHaveCount(level === 'specialist' ? 0 : 1);
           await expect(button(t.schedule.open)).toHaveCount(level === 'specialist' ? 1 : 0);
@@ -46,8 +44,9 @@ for (const language of ['pl', 'en'] as const) {
           await expect(button(t.navigation.inventory)).toHaveCount(0);
           await expect(button(t.navigation.products)).toHaveCount(level === 'owner' ? 1 : 0);
           await expect(
-            page.getByRole('heading', { name: m.shop.toLocaleUpperCase(language), exact: true }),
-          ).toHaveCount(level === 'specialist' ? 0 : 1);
+            page.getByRole('heading', { name: m.clientsAndSales, exact: true }),
+          ).toBeVisible();
+          await expect(button(m.orders.title)).toHaveCount(level === 'specialist' ? 0 : 1);
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth),
           ).toBeLessThanOrEqual(width);

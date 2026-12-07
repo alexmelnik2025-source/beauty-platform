@@ -1,9 +1,11 @@
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { Locale } from '../api';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { BusinessApi, Locale } from '../api';
 import type { businessMenuAccess } from '../businessMenu';
 import type { Dictionary } from '../i18n';
 import { badge } from '../notifications';
 import { Button, Card, colors, Heading, Pressable } from '../ui';
+import type { SalonChoice } from './SalonsScreen';
+import { MenuBookingLink } from './BookingLinkScreen';
 import { LanguagePicker } from './LanguagePicker';
 
 export type MenuDestination =
@@ -36,6 +38,8 @@ export function BusinessMenu({
   t,
   locale,
   onLocale,
+  api,
+  salon,
   access,
   hasProfile,
   canChangeSalon,
@@ -44,6 +48,8 @@ export function BusinessMenu({
   onSignOut,
 }: {
   t: Dictionary;
+  api: BusinessApi;
+  salon: SalonChoice;
   locale: Locale;
   onLocale: (locale: Locale) => void;
   access: ReturnType<typeof businessMenuAccess>;
@@ -68,23 +74,6 @@ export function BusinessMenu({
       </Pressable>
     ) : null;
   }
-  function section(title: string) {
-    return (
-      <Text accessibilityRole="header" style={styles.section}>
-        {title}
-      </Text>
-    );
-  }
-  function shelf(title: string) {
-    return (
-      <Text
-        accessibilityRole="header"
-        style={[styles.shelf, locale !== 'uk' && locale !== 'ru' && styles.condensed]}
-      >
-        {title.toLocaleUpperCase(locale)}
-      </Text>
-    );
-  }
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.header}>
@@ -98,40 +87,44 @@ export function BusinessMenu({
         />
         <LanguagePicker t={t} locale={locale} onLocale={onLocale} />
       </View>
-      {shelf(m.salon)}
+      {access.settings && (
+        <MenuBookingLink
+          key={JSON.stringify([salon.orgId, salon.locationId])}
+          api={api}
+          t={t}
+          salon={salon}
+        />
+      )}
+      <Text accessibilityRole="header" style={styles.section}>
+        {t.appTitle}
+      </Text>
       <Card>
         {row('calendar', t.navigation.calendar)}
-        {row('clients', t.clients.open, access.clients)}
-        {access.team && section(m.teamAndHours)}
         {row('team', t.team.open, access.team)}
         {row('teamHours', t.schedule.teamOpen, access.team)}
         {row('schedule', t.schedule.open, hasProfile && access.schedule)}
         {row('services', t.services.open, access.services)}
-        {access.settings && section(m.onlineBooking)}
         {row('link', t.bookingLink.open, access.settings)}
         {row('guard', t.guard.open, access.settings)}
-        {section(m.marketing)}
+        {row('history', t.history.open, access.history)}
+        {row('settings', t.navigation.settings, access.settings)}
+      </Card>
+      <Text accessibilityRole="header" style={styles.section}>
+        {m.clientsAndSales}
+      </Text>
+      <Card>
+        {row('clients', t.clients.open, access.clients)}
+        {row('messages', t.messages.open, access.messages)}
+        {row('waitlist', t.waitlist.title, access.waitlist)}
+        {row('reviews', t.reviews.open)}
         {row('happy', t.happyHours.open, access.settings)}
         {row('vouchers', t.vouchers.open)}
         {row('loyalty', t.loyalty.open, access.settings)}
-        {row('waitlist', t.waitlist.title, access.waitlist)}
-        {row('reviews', t.reviews.open)}
         {row('reports', t.reports.open, access.reports)}
-        {row('history', t.history.open, access.history)}
-        {access.settings && section(t.navigation.salonDetails)}
-        {row('settings', t.navigation.settings, access.settings)}
-        {row('messages', t.messages.open, access.messages)}
+        {row('products', t.navigation.products, access.shop)}
+        {row('orders', m.orders.title, access.orders)}
+        {row('shopSettings', m.shopSettings, access.shop)}
       </Card>
-      {access.orders && (
-        <>
-          {shelf(m.shop)}
-          <Card>
-            {row('products', t.navigation.products, access.shop)}
-            {row('orders', m.orders.title)}
-            {row('shopSettings', m.shopSettings, access.shop)}
-          </Card>
-        </>
-      )}
       {row('profile', t.profile.open, hasProfile)}
       {row('changeSalon', t.changeSalon, canChangeSalon)}
       <Button kind="link" label={t.signOut} onPress={onSignOut} />
@@ -148,15 +141,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  shelf: { fontSize: 24, fontWeight: '900', color: colors.ink },
-  condensed: {
-    fontFamily: Platform.select({
-      android: 'sans-serif-condensed',
-      ios: 'AvenirNextCondensed-Heavy',
-      web: '"Arial Narrow", "Roboto Condensed", sans-serif',
-    }),
-  },
-  section: { fontWeight: '700', color: colors.muted, marginTop: 8 },
+  section: { fontSize: 22, fontWeight: '700', color: colors.ink, marginTop: 4 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
