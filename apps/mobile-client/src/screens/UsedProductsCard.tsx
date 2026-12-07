@@ -22,6 +22,15 @@ export function UsedProductsCard(props: Props) {
   return <UsedProductsContent key={props.visitId} {...props} />;
 }
 
+const usedLabels = {
+  pl: { title: 'Użyte podczas Twojej wizyty', reserve: 'Odłóż' },
+  uk: { title: 'Використано під час вашого візиту', reserve: 'Відкласти' },
+  en: { title: 'Used during your visit', reserve: 'Put aside' },
+  ru: { title: 'Использовано во время вашего визита', reserve: 'Отложить' },
+  tr: { title: 'Ziyaretinizde kullanılanlar', reserve: 'Ayırt' },
+  sq: { title: 'Përdorur gjatë vizitës suaj', reserve: 'Rezervo' },
+};
+
 function UsedProductsContent(props: Props) {
   const { api, t, locale, visitId } = props;
   const s = t.visitProducts;
@@ -56,8 +65,13 @@ function UsedProductsContent(props: Props) {
     return (
       feedback && (
         <View role="region" aria-label={s.usedTitle} style={styles.card}>
-          <Text role="heading" aria-level={2} style={styles.title}>
-            {s.usedTitle}
+          <Text
+            role="heading"
+            accessibilityLabel={usedLabels[locale].title + ' · ' + s.usedTitle}
+            aria-level={2}
+            style={styles.title}
+          >
+            {usedLabels[locale].title}
           </Text>
           {feedback}
         </View>
@@ -70,8 +84,13 @@ function UsedProductsContent(props: Props) {
 
   return (
     <View role="region" aria-label={s.usedTitle} style={styles.card} testID="used-products">
-      <Text role="heading" aria-level={2} style={styles.title}>
-        {s.usedTitle}
+      <Text
+        role="heading"
+        accessibilityLabel={usedLabels[locale].title + ' · ' + s.usedTitle}
+        aria-level={2}
+        style={styles.title}
+      >
+        {usedLabels[locale].title}
       </Text>
       {feedback}
       {data.products.map((p) => (
@@ -124,7 +143,7 @@ function UsedProductsContent(props: Props) {
               t={t}
               api={api}
               kind="secondary"
-              label={s.saveForNext}
+              label={usedLabels[locale].reserve}
               a11yLabel={`${s.saveForNext}: ${p.name}`}
               disabled={!p.available}
               action={() => updateProduct(p.id, api.reserveForNext(visitId, p.id))}
