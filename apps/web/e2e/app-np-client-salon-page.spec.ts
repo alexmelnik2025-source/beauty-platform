@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -20,6 +21,13 @@ for (const width of [320, 390]) {
       priceToGrosze: 6000,
     }));
     await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
+    const person = { id: 'np', email: 'np@example.test', locale: 'pl' };
+    await page.route('**/v1/client/auth/code', (r) =>
+      r.fulfill({ json: { codeExpiresAt: new Date(Date.now() + 600_000).toISOString() } }),
+    );
+    await page.route('**/v1/client/auth/verify', (r) =>
+      r.fulfill({ json: { person, token: 'np-session' } }),
+    );
     await page.route('**/v1/public/locations/studio-np', (r) =>
       r.fulfill({
         json: {
@@ -104,6 +112,10 @@ for (const width of [320, 390]) {
     await expect(reserve).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await ola.click();
+    await page.getByRole('textbox', { name: pl.signIn.email, exact: true }).fill(person.email);
+    await page.getByRole('button', { name: pl.signIn.sendCode, exact: true }).click();
+    await page.getByLabel(pl.signIn.code, { exact: true }).fill('123456');
+    await page.getByRole('button', { name: pl.signIn.confirm, exact: true }).click();
     await expect(page.getByTestId('qr-staff')).toContainText('Ola');
   });
 }
