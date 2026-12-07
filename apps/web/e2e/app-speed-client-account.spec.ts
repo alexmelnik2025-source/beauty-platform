@@ -80,6 +80,7 @@ test('bonus rules render on expansion and reuse the loaded card', async ({ page 
     return route.fulfill({ json: { items: [card] } });
   });
   await page.goto(app.url);
+  await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
   await page.getByRole('tab', { name: t.bonuses.tab }).click();
   const region = page.getByRole('region', { name: salon.name });
   const more = region.getByRole('button', { name: t.catalog.more, exact: true });
@@ -119,6 +120,7 @@ test('removing a favorite twice while its response is pending sends one request'
   });
   try {
     await page.goto(app.url);
+    await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
     await page.getByRole('tab', { name: t.favorites.tab }).click();
     await expectTarget(
       page.getByRole('button', { name: t.salon.book + ': ' + salon.name, exact: true }),

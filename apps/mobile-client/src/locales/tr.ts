@@ -3,6 +3,7 @@ import type { Dictionary } from './pl';
 
 /** Turkish. To be proofread by a native speaker before the beta. */
 export const tr: Dictionary = {
+  navigation: { home: 'Ana sayfa', search: 'Ara', market: 'Market' },
   appTitle: 'Randevular',
   loading: 'Yükleniyor…',
   signIn: {

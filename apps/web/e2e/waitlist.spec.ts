@@ -371,6 +371,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
     const phone = await appContext.newPage();
     await phone.goto(clientApp.url);
     await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toBeVisible();
+    await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
     await phone.getByRole('tab', { name: 'Ulubione' }).click();
     await phone.getByRole('button', { name: 'Umów wizytę' }).click();
     // Kasia is the only specialist: straight to her free times.

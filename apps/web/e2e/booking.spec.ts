@@ -2218,6 +2218,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(phone.getByText('Potwierdzona').first()).toBeVisible();
     await shot(phone, '58b-client-app-visits');
     // Task 97: "Download my data" (GDPR) in the app too — the web preview downloads the JSON file.
+    await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
     await phone.getByRole('button', { name: 'Profil', exact: true }).click();
     const appDataButton = phone.getByRole('button', { name: 'Pobierz moje dane' });
     await appDataButton.scrollIntoViewIfNeeded();
@@ -2236,6 +2237,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       'Strzyżenie męskie',
     );
     await shot(phone, '58c-client-app-download-data');
+    await phone.getByRole('tab', { name: 'Główna', exact: true }).click();
     await phone.getByRole('heading', { name: 'Moje wizyty' }).scrollIntoViewIfNeeded();
     // The visit card: details, cancel (asks first), call the salon, book the same again.
     await phone
@@ -2342,6 +2344,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
         .getByRole('group', { name: 'Ostatnio oglądane' })
         .getByRole('button', { name: 'Gestalt Barbershop', exact: true }),
     ).toBeVisible();
+    await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
     await phone.getByRole('tab', { name: 'Ulubione' }).click();
     await expect(phone.getByRole('tab', { name: 'Ulubione', selected: true })).toBeVisible();
     await expect(phone.getByRole('heading', { name: 'Gestalt Barbershop' })).toBeVisible();
@@ -2363,6 +2366,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     // The session is kept on the phone: opening the app again needs no new code.
     await phone.reload();
     await expect(phone.getByText(`Zalogowano jako ${CLIENT}`)).toBeVisible();
+    await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
     await phone.getByRole('button', { name: 'Profil', exact: true }).click();
     await phone.getByRole('button', { name: 'Wyloguj się' }).click();
     await expect(phone.getByRole('heading', { name: 'Moje wizyty' })).toBeVisible();
@@ -2497,6 +2501,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       );
     await phone.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await expect(phone.getByText('Zalogowano jako ' + CLIENT4)).toBeVisible();
+    await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
     await phone.getByRole('button', { name: 'Profil', exact: true }).click();
     await phone.getByRole('button', { name: 'Wyloguj się' }).click();
     await phone.getByRole('button', { name: 'Znajdź salon' }).click();

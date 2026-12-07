@@ -1044,6 +1044,8 @@
 
 ## В работе у Codex
 
+- **NY · В работе у Codex** — нижняя панель клиентского приложения, пункт 98. Ветка `codex/ny-client-tab-bar`.
+
 - **NP · В работе у Codex** — новый дизайн страницы салона, пункт 97. Ветка `codex/np-client-salon-page-design`.
 
 - **NG · В работе у Codex** — стабилизация проверки очистки «Ostatnio oglądane» в клиентском приложении, пункт 93. Ветка `codex/ng-flaky-salon-nearby`.

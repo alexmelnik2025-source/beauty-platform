@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { BackHandler, Linking, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ClientApi, type ClientPerson, type Locale, type PublicLocation } from './api';
 import type { BookingPreset } from './booking';
@@ -8,6 +8,7 @@ import { API_URL } from './config';
 import { parseDeepLink } from './deepLink';
 import { errorText } from './errors';
 import { appLocale, DICTIONARIES, pickLocale } from './i18n';
+import { TabBar, type ClientTab } from './TabBar';
 import { BookingScreen } from './screens/BookingScreen';
 import { CatalogScreen } from './screens/CatalogScreen';
 import { OpenBooking } from './screens/OpenBooking';
@@ -46,7 +47,28 @@ export default function App() {
   const [finderPath, setFinderPath] = useState<Finder[]>([]);
   const finder = finderPath.at(-1);
   const catalog = finderPath.find((screen) => screen.kind === 'catalog');
-  const back = () => setFinderPath(finderPath.slice(0, -1));
+  const [baseTab, setBaseTab] = useState<'home' | 'visits' | 'profile'>('home');
+  const selectedTab = catalog ? 'search' : finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
+  const back = useCallback(() => setFinderPath((path) => path.slice(0, -1)), []);
+  const selectTab = (next: ClientTab) => {
+    if (next === selectedTab) return;
+    if (next === 'search' || next === 'market') {
+      setFinderPath([{ kind: next === 'search' ? 'catalog' : 'shop' }]);
+    } else {
+      setBaseTab(next);
+      setFinderPath([]);
+    }
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'android' || finder?.kind === 'book') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (finder) back();
+      else if (baseTab !== 'home') setBaseTab('home');
+      else return false;
+      return true;
+    });
+    return () => sub.remove();
+  }, [back, baseTab, finder]);
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
   // A new key reloads "My visits" (after booking).
@@ -211,6 +233,7 @@ export default function App() {
             ) : (
               <VisitsScreen
                 key={visitsKey}
+                section={baseTab}
                 api={api}
                 t={t}
                 locale={locale}
@@ -299,6 +322,7 @@ export default function App() {
               onBack={back}
               onFinished={() => {
                 setFinderPath([]);
+                setBaseTab('visits');
                 setVisitsKey((k) => k + 1);
               }}
             />
@@ -330,6 +354,10 @@ export default function App() {
               }
             />
           ) : null}
+          {(!finder || finder.kind === 'catalog' || finder.kind === 'shop') &&
+            (stage.kind === 'signIn' || stage.kind === 'visits') && (
+              <TabBar t={t} selected={selectedTab} onSelect={selectTab} />
+            )}
         </View>
       </SafeAreaView>
     </SafeAreaProvider>

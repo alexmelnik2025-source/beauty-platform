@@ -215,6 +215,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         release();
         await expect(button(t.favorites.remove)).toHaveText(t.favorites.saved);
         await button(t.salon.back).click();
+        await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
         await page.getByRole('tab', { name: t.favorites.tab }).click();
         const card = page.getByRole('article', { name: salon.name });
         await card.getByRole('button', { name: t.catalog.more }).click();

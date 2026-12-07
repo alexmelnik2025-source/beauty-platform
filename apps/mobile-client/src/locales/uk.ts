@@ -2,6 +2,7 @@ import { dayCount } from './dayCount';
 import type { Dictionary } from './pl';
 
 export const uk: Dictionary = {
+  navigation: { home: 'Головна', search: 'Пошук', market: 'Маркет' },
   appTitle: 'Візити',
   loading: 'Завантаження…',
   signIn: {

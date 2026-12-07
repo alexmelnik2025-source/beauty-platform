@@ -65,6 +65,7 @@ for (const locale of ['pl', 'en'] as const) {
       });
       await page.goto(app.url);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
+      await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
       await button(t.visits.profile).click();
       await enlargeText(page.getByText(t.visits.downloadDataHint, { exact: true }));
       const download = button(t.visits.downloadData);

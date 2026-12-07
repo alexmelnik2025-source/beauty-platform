@@ -46,9 +46,11 @@ test('the points hint appears once in My bonuses and only on visits at participa
     }
     await page.goto(app.url);
     const hint = page.getByText(pl.bonuses.appOnly, { exact: true });
+    await page.getByRole('tab', { name: pl.visits.profile, exact: true }).click();
     await page.getByRole('tab', { name: pl.bonuses.tab }).click();
     await expect(page.getByText(pl.bonuses.empty)).toBeVisible();
     await expect(hint).toBeVisible();
+    await page.getByRole('tab', { name: pl.appTitle, exact: true }).click();
     await page.getByRole('tab', { name: pl.visits.upcoming }).click();
     for (const [i, visit] of visits.entries()) {
       const loaded = page.waitForResponse('**/v1/public/locations/' + visit.salon.slug);
