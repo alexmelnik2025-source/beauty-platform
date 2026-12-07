@@ -228,6 +228,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect.poll(() => mutations.slice()).toEqual(['PUT', 'DELETE']);
         release();
         await expect(page.getByText(t.favorites.empty)).toBeVisible();
+        await page.getByRole('tab', { name: t.navigation.home, exact: true }).click();
         await recent.getByRole('button', { name: salon.name }).click();
         await button(t.salon.book).click();
         await page.getByRole('textbox', { name: t.signIn.email, exact: true }).fill(person.email);
