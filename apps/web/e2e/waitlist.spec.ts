@@ -289,7 +289,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
   const danaCode = await waitForEmail(DANA, /Kod logowania do Twoich wizyt/);
   await dana.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(danaCode.text)![1]!);
   await dana.getByRole('button', { name: 'Zaloguj się' }).click();
-  await expect(dana.getByText(DANA).first()).toBeVisible();
+  await expect(dana.getByText(`Zalogowano jako ${DANA}`, { exact: true })).toBeVisible();
   await dana.goto(`/pl/b/${location.slug}`);
   await dana.getByRole('button', { name: /Strzyżenie męskie/ }).click();
   await dana.getByRole('button', { name: /Kasia/ }).click();

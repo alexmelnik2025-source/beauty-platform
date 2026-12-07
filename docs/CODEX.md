@@ -1049,6 +1049,8 @@
 
 ## В работе у Codex
 
+- **OB · В работе у Codex** — исправление e2e нижней панели NY в PR #430, пункт 99. Ветка `codex/ny-client-tab-bar`.
+
 - **NY · В работе у Codex** — нижняя панель клиентского приложения, пункт 98. Ветка `codex/ny-client-tab-bar`.
 
 - **NP · В работе у Codex** — новый дизайн страницы салона, пункт 97. Ветка `codex/np-client-salon-page-design`.
