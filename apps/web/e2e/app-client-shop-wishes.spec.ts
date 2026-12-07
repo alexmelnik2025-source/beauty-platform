@@ -79,14 +79,9 @@ async function expectNameFits(label: Locator) {
 }
 
 test('an empty shop shows its Polish empty state before searching', async ({ page }) => {
-  await page.route('**/v1/public/shop/products?*', (route) =>
-    route.fulfill({
-      json: { products: [], total: 0, page: 1, pageSize: 20 },
-    }),
-  );
   await page.goto(app.url);
   await page.getByRole('button', { name: /Sklep — kosmetyki z salonów/ }).click();
-  await expect(page.getByRole('heading', { name: 'Sklep' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Market' })).toBeVisible();
   await expect(page.getByLabel('Szukaj produktu lub marki')).toHaveValue('');
   await expect(page.getByText('Salony nie dodały jeszcze produktów.')).toBeVisible();
 });
@@ -214,7 +209,7 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await page.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await page.getByRole('button', { name: /Sklep — kosmetyki z salonów/ }).click();
     await page.getByLabel('Szukaj produktu lub marki').fill(run);
-    const item = page.getByRole('button', { name: new RegExp(product) });
+    const item = page.getByRole('button', { name: new RegExp('^' + product) });
     await expect(item).toContainText(/od 49,00\s*zł/);
     await expectNameFits(item.getByText(product, { exact: true }));
     await item.click();

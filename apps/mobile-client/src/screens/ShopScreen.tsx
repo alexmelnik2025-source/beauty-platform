@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -23,32 +23,25 @@ import { API_URL } from '../config';
 import { errorText } from '../errors';
 import { formatMoment, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { tokenStore } from '../storage';
+import { recentSalonsStore } from '../storage';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import {
   deliveryFee,
-  catalogPages,
+  clientMarket,
+  marketText,
   markOfferSoldOut,
   recentReads,
-  searchShop,
   fromCurrency,
   nextVisitAt,
   SHOP_CATEGORIES,
-  sellersLine,
 } from '../shop';
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
 
 import { ShippingCheckout } from './ShippingCheckout';
-import { useCatalogQuery } from './CatalogScreen';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
-/**
- * Task Q3 (screen 2): "Sklep" — products the salons sell online, with a search and categories.
- * The salon's offer determines whether a client can also order courier delivery.
- * Kept minimal: one list, one search field, the categories as quiet chips.
- */
 export function ShopScreen(props: {
   api: ClientApi;
   t: Dictionary;
@@ -62,14 +55,15 @@ export function ShopScreen(props: {
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
   const { api, t, locale } = props;
-  const { draft, search, typing, edit, submit } = useCatalogQuery('');
-  const searchField = useRef<ComponentRef<typeof TextInput>>(null);
+  const labels = marketText[locale];
+  const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ShopCategory | null>(null);
   const [items, setItems] = useState<ShopProduct[]>([]);
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(true);
-  const [failure, setFailure] = useState<{ page: number; message: string } | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
+  const [basket, setBasket] = useState<string[]>([]);
+  const [showBasket, setShowBasket] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = openId ? items.find((product) => product.id === openId) : null;
   const markSoldOut = useCallback((productId: string, offerId: string) => {
@@ -77,69 +71,46 @@ export function ShopScreen(props: {
       rows.map((row) => (row.id === productId ? markOfferSoldOut(row, offerId) : row)),
     );
   }, []);
-  const active = useRef<AbortController | null>(null);
   const visits = useMemo(() => recentReads<ClientAppointmentList>(), [api, props.signedIn]);
-  const tRef = useRef(t);
-  tRef.current = t;
-
-  const load = useCallback(
-    async (nextPage: number) => {
-      if (active.current) return;
-      const controller = new AbortController();
-      active.current = controller;
-      setBusy(true);
-      setFailure(null);
-      const key = JSON.stringify([search, category, nextPage]);
-      try {
-        const res = await catalogPages.read(api, key, () => {
-          controller.signal.addEventListener('abort', () => catalogPages.clear(api, key), {
-            once: true,
-          });
-          return searchShop(
-            API_URL,
-            tokenStore,
-            { q: search, category: category ?? undefined, page: nextPage },
-            controller.signal,
-          );
-        });
-        if (controller.signal.aborted) return;
-        // Reopening an empty shop should discover the first product as soon as it is listed.
-        if (!search && !category && res.total === 0) catalogPages.clear(api, key);
-        setItems((old) => (nextPage > 1 ? [...old, ...res.products] : res.products));
-        setPage(res.page);
-        setTotal(res.total);
-      } catch (e) {
-        if (!controller.signal.aborted) {
-          setFailure({ page: nextPage, message: errorText(e, tRef.current) });
-          controller.abort();
-        }
-      } finally {
-        if (active.current === controller) {
-          active.current = null;
-          setBusy(false);
-        }
-      }
-    },
-    [api, search, category],
-  );
-
   useEffect(() => {
-    // A failed search must not leave products from the previous filters available to open.
+    const controller = new AbortController();
+    setBusy(true);
+    setFailure(null);
     setItems([]);
-    if (typing) setBusy(true);
-    else void load(1);
-    return () => {
-      active.current?.abort();
-      active.current = null;
-    };
-  }, [load, typing]);
+    withNetworkTimeout(
+      recentSalonsStore
+        .get()
+        .then((recent) => clientMarket(api, recent, props.signedIn, controller.signal, setItems)),
+    )
+      .then((rows) => {
+        if (controller.signal.aborted) return;
+        setItems(rows);
+        setBasket((ids) => ids.filter((id) => rows.some((row) => row.id === id)));
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setFailure(error);
+        setBusy(false);
+        controller.abort();
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusy(false);
+      });
+    return () => controller.abort();
+  }, [api, props.signedIn, attempt]);
 
-  const renderProduct = useCallback(
-    ({ item }: { item: ShopProduct }) => (
-      <ProductRow product={item} locale={locale} t={t} onOpen={setOpenId} />
-    ),
-    [locale, t],
+  const toggleProduct = (id: string) =>
+    setBasket((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
+  const search = query.trim().toLocaleLowerCase(locale);
+  const visible = items.filter((item) =>
+    showBasket
+      ? basket.includes(item.id)
+      : (!category || item.category === category) &&
+        [item.name, item.brand, item.offers[0]?.salon.name].some((value) =>
+          value?.toLocaleLowerCase(locale).includes(search),
+        ),
   );
+
   if (open) {
     return (
       <ProductView
@@ -152,8 +123,10 @@ export function ShopScreen(props: {
         onBack={() => setOpenId(null)}
         onOrdered={() => {
           setOpenId(null);
-          void load(1);
+          setBasket((ids) => ids.filter((id) => id !== open.id));
+          setAttempt((n) => n + 1);
         }}
+        onReserved={() => setBasket((ids) => ids.filter((id) => id !== open.id))}
         onSoldOut={markSoldOut}
         onOpenSalon={props.onOpenSalon}
         onBookWith={props.onBookWith}
@@ -162,81 +135,102 @@ export function ShopScreen(props: {
   }
 
   const filtered = Boolean(search || category);
-  const empty = !busy && !failure && items.length === 0;
+  const empty = !busy && !failure && visible.length === 0;
   function clearFilters() {
-    searchField.current?.clear();
-    edit('');
+    setQuery('');
     setCategory(null);
   }
 
   return (
     <FlatList
-      data={items}
-      renderItem={renderProduct}
+      data={visible}
+      numColumns={2}
+      columnWrapperStyle={styles.columns}
+      renderItem={({ item }) => (
+        <ProductRow
+          product={item}
+          locale={locale}
+          t={t}
+          selected={basket.includes(item.id)}
+          onToggle={toggleProduct}
+          onOpen={setOpenId}
+        />
+      )}
       keyExtractor={productKey}
       windowSize={5}
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <View style={styles.group}>
-          {(!empty || filtered) && (
-            <View style={styles.top}>
-              <Button kind="link" label={t.salon.back} onPress={props.onBack} />
-            </View>
-          )}
-          <Heading>{t.shop.title}</Heading>
-          <Text style={styles.text}>{t.shop.lead}</Text>
-          <TextInput
-            accessibilityLabel={t.shop.search}
-            placeholder={t.shop.search}
-            placeholderTextColor={colors.placeholder}
-            ref={searchField}
-            defaultValue={draft.current}
-            onChangeText={(text) => {
-              if (text.trim() !== search) active.current?.abort();
-              edit(text);
-            }}
-            autoCorrect={false}
-            inputMode="search"
-            onSubmitEditing={submit}
-            style={styles.input}
-          />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chips}
-            accessibilityLabel={t.shop.categoriesLabel}
-          >
-            <Chip
-              label={t.shop.all}
-              pressed={category === null}
-              onPress={() => setCategory(null)}
+          <View style={styles.top}>
+            <Button
+              kind="link"
+              label={showBasket ? t.shop.backToShop : t.salon.back}
+              onPress={showBasket ? () => setShowBasket(false) : props.onBack}
             />
-            {SHOP_CATEGORIES.map((c) => (
-              <Chip
-                key={c}
-                label={t.shop.categories[c]}
-                pressed={category === c}
-                onPress={() => setCategory(category === c ? null : c)}
+          </View>
+          <View style={styles.header}>
+            <Heading>{showBasket ? labels.cart : labels.title}</Heading>
+            {!showBasket && (
+              <Button
+                kind="secondary"
+                label={`🛒 ${basket.length}`}
+                a11yLabel={`${labels.cart}, ${basket.length}`}
+                onPress={() => setShowBasket(true)}
               />
-            ))}
-          </ScrollView>
+            )}
+          </View>
+          {!showBasket && (
+            <>
+              <TextInput
+                accessibilityLabel={t.shop.search}
+                placeholder={t.shop.search}
+                placeholderTextColor={colors.placeholder}
+                value={query}
+                onChangeText={setQuery}
+                autoCorrect={false}
+                inputMode="search"
+                style={styles.input}
+              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chips}
+                accessibilityLabel={t.shop.categoriesLabel}
+              >
+                <Chip
+                  label={t.shop.all}
+                  pressed={category === null}
+                  onPress={() => setCategory(null)}
+                />
+                {SHOP_CATEGORIES.map((c) => (
+                  <Chip
+                    key={c}
+                    label={t.shop.categories[c]}
+                    pressed={category === c}
+                    onPress={() => setCategory(category === c ? null : c)}
+                  />
+                ))}
+              </ScrollView>
+              <View style={styles.banner}>
+                <Text style={styles.bannerText}>{labels.banner}</Text>
+              </View>
+            </>
+          )}
           {failure && !busy ? (
             <View>
-              <ErrorText>{failure.message}</ErrorText>
-              <Button kind="secondary" label={t.retry} onPress={() => void load(failure.page)} />
+              <ErrorText>{errorText(failure, t)}</ErrorText>
+              <Button kind="secondary" label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
             </View>
           ) : null}
           {empty ? (
             <View style={styles.empty}>
               <Text role="status" style={styles.text}>
-                {filtered ? t.shop.noMatch : t.shop.empty}
+                {showBasket ? labels.empty : filtered ? t.shop.noMatch : t.shop.empty}
               </Text>
-              <Button
-                kind="secondary"
-                label={filtered ? t.catalog.clearLanguages : t.salon.back}
-                onPress={filtered ? clearFilters : props.onBack}
-              />
+              {!showBasket && filtered && (
+                <Button kind="secondary" label={t.catalog.clearLanguages} onPress={clearFilters} />
+              )}
             </View>
           ) : null}
         </View>
@@ -260,9 +254,6 @@ export function ShopScreen(props: {
           ) : busy ? (
             <ActivityIndicator accessibilityLabel={t.shop.title} color={colors.ink} />
           ) : null}
-          {!busy && !failure && items.length < total ? (
-            <Button kind="secondary" label={t.shop.more} onPress={() => void load(page + 1)} />
-          ) : null}
         </View>
       }
     />
@@ -276,48 +267,57 @@ const ProductRow = memo(function ProductRow({
   locale,
   t,
   onOpen,
+  selected,
+  onToggle,
 }: {
+  selected: boolean;
+  onToggle: (id: string) => void;
   product: ShopProduct;
   locale: Locale;
   t: Dictionary;
   onOpen: (productId: string) => void;
 }) {
-  const sellers = sellersLine(p);
+  const offer = p.offers[0];
+  const labels = marketText[locale];
   const from = p.offers.length
     ? fill(t.shop.from, { price: formatPrice(p.fromPriceGrosze, fromCurrency(p), locale) })
     : null;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[p.name, from, sellers === null && t.shop.soldOut]
-        .filter(Boolean)
-        .join(', ')}
-      onPress={() => onOpen(p.id)}
-      style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
-    >
-      {p.photoId ? (
-        <Image
-          resizeMethod="resize"
-          source={{ uri: photoUri(p.photoId) }}
-          accessibilityLabel={p.name}
-          style={styles.thumb}
-        />
-      ) : (
-        <View style={[styles.thumb, styles.noPhoto]} />
-      )}
-      <View style={{ flex: 1, gap: 2 }}>
+    <View style={styles.tile}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[p.name, from, !offer?.available && t.shop.soldOut]
+          .filter(Boolean)
+          .join(', ')}
+        onPress={() => onOpen(p.id)}
+        style={({ pressed }) => [styles.tileContent, pressed && { opacity: 0.7 }]}
+      >
+        {p.photoId ? (
+          <Image
+            resizeMethod="resize"
+            source={{ uri: photoUri(p.photoId) }}
+            accessibilityLabel={p.name}
+            style={styles.productPhoto}
+          />
+        ) : (
+          <View style={[styles.productPhoto, styles.noPhoto]} />
+        )}
         <Text style={styles.name}>{p.name}</Text>
-        {p.brand ? <Text style={styles.small}>{p.brand}</Text> : null}
+        <Text style={styles.small}>{offer?.salon.name}</Text>
         {from && <Text style={styles.price}>{from}</Text>}
-        <Text style={styles.small}>
-          {sellers === null
-            ? t.shop.soldOut
-            : sellers.kind === 'one'
-              ? sellers.salon
-              : fill(t.shop.salons, { n: String(sellers.n) })}
-        </Text>
-      </View>
-    </Pressable>
+        {!offer?.available && <Text style={styles.small}>{t.shop.soldOut}</Text>}
+      </Pressable>
+      {(selected || offer?.available) && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${selected ? labels.remove : labels.add}: ${p.name}, ${offer?.salon.name}`}
+          onPress={() => onToggle(p.id)}
+          style={styles.add}
+        >
+          <Text style={styles.addText}>{selected ? '−' : '+'}</Text>
+        </Pressable>
+      )}
+    </View>
   );
 });
 
@@ -330,6 +330,7 @@ const ProductRow = memo(function ProductRow({
  */
 export function ProductView(props: {
   onOrdered: () => void;
+  onReserved?: () => void;
   onSoldOut: (productId: string, offerId: string) => void;
   visitReads: ReturnType<typeof recentReads<ClientAppointmentList>>;
   product: Pick<ShopProduct, 'id' | 'name' | 'offers' | 'description' | 'photoId' | 'brand'>;
@@ -421,6 +422,7 @@ export function ProductView(props: {
           onDelivery={setDelivery}
           offer={o}
           productId={p.id}
+          onReserved={props.onReserved}
           onSoldOut={props.onSoldOut}
           productName={p.name}
           visitsKnown={!props.signedIn || visits !== null}
@@ -439,6 +441,7 @@ export function ProductView(props: {
 const OfferRow = memo(function OfferRow({
   offer: o,
   onDelivery,
+  onReserved,
   productId,
   onSoldOut,
   productName,
@@ -451,6 +454,7 @@ const OfferRow = memo(function OfferRow({
   onBookWith,
 }: {
   offer: ShopOffer;
+  onReserved?: () => void;
   onDelivery: (offer: ShopOffer) => void;
   productId: string;
   onSoldOut: (productId: string, offerId: string) => void;
@@ -464,6 +468,19 @@ const OfferRow = memo(function OfferRow({
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
   const [reservedFor, setReservedFor] = useState('');
+  const [address, setAddress] = useState('');
+  useEffect(() => {
+    if (o.salon.addressLine || o.salon.city) return;
+    const controller = new AbortController();
+    api.salon(o.salon.slug, { locale, signal: controller.signal }).then(
+      (salon) => {
+        if (!controller.signal.aborted)
+          setAddress([salon.addressLine, salon.city].filter(Boolean).join(', '));
+      },
+      () => {},
+    );
+    return () => controller.abort();
+  }, [api, locale, o.salon]);
   const lock = useProductLock();
   const reserve = visit ? reserveOne(api, visit.id, o.productId) : null;
   const when = visit ? formatMoment(visit.start, visit.timezone, locale) : '';
@@ -474,7 +491,7 @@ const OfferRow = memo(function OfferRow({
         <Text style={styles.price}>{formatPrice(o.priceGrosze, o.currency, locale)}</Text>
       </View>
       <Text style={styles.small}>
-        {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ')}
+        {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ') || address}
       </Text>
       {!o.available && !reservedFor && (
         <Text role="status" style={styles.small}>
@@ -519,6 +536,7 @@ const OfferRow = memo(function OfferRow({
                   onSoldOut(productId, o.productId);
                 }
                 setReservedFor(when);
+                onReserved?.();
               } catch (error) {
                 if (!(error instanceof ApiError && error.code === 'OUT_OF_STOCK')) throw error;
                 onSoldOut(productId, o.productId);
@@ -551,6 +569,35 @@ const OfferRow = memo(function OfferRow({
 });
 
 const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  columns: { justifyContent: 'space-between' },
+  tile: {
+    width: '48%',
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderWidth: 1,
+    padding: 8,
+    gap: 6,
+  },
+  tileContent: { gap: 5, flexGrow: 1 },
+  productPhoto: { width: '100%', aspectRatio: 1, borderRadius: 10 },
+  add: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.ink,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addText: { color: colors.card, fontSize: 24 },
+  banner: { backgroundColor: colors.ink, borderRadius: 16, padding: 16 },
+  bannerText: { color: colors.card, fontSize: 17, fontWeight: '700' },
   group: { gap: 14 },
   screen: { padding: 20, gap: 14 },
   top: { flexDirection: 'row', marginLeft: -8 },

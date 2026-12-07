@@ -1,3 +1,4 @@
+import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serveApp } from './mobile-app';
 
@@ -9,7 +10,6 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 
-const shopUrl = '**/v1/public/shop/products?*';
 const shopEntry = /Sklep — kosmetyki z salonów/;
 const product = {
   id: 'mask',
@@ -25,18 +25,8 @@ const salon = {
   city: 'Warszawa',
   addressLine: 'ul. Prosta 5',
 };
-const list = {
-  products: [
-    {
-      ...product,
-      fromPriceGrosze: product.priceGrosze,
-      offers: [{ ...product, productId: product.id, currency: 'PLN', salon }],
-    },
-  ],
-  total: 1,
-  page: 1,
-  pageSize: 24,
-};
+const shopUrl = '**/v1/public/locations/' + salon.slug + '/products';
+const list = salonStock([product]);
 
 async function expectTarget(button: Locator) {
   await expect(button).toBeVisible();
@@ -94,6 +84,7 @@ async function expectLargeTextFits(section: Locator) {
 test('loading and empty shop states offer one way back or one way to clear the filters', async ({
   page,
 }) => {
+  await recentMarketSalons(page, salon);
   let release!: () => void;
   const loading = new Promise<void>((resolve) => {
     release = resolve;
@@ -101,13 +92,7 @@ test('loading and empty shop states offer one way back or one way to clear the f
   let catalogEmpty = true;
   await page.route(shopUrl, async (route) => {
     await loading;
-    const params = new URL(route.request().url()).searchParams;
-    await route.fulfill({
-      json:
-        catalogEmpty || params.has('category') || params.has('q')
-          ? { products: [], total: 0, page: 1, pageSize: 24 }
-          : list,
-    });
+    await route.fulfill({ json: catalogEmpty ? salonStock([]) : list });
   });
   await page.goto(app.url);
   await page.getByRole('button', { name: shopEntry }).click();
@@ -127,14 +112,12 @@ test('loading and empty shop states offer one way back or one way to clear the f
   await back.click();
   catalogEmpty = false;
   await page.getByRole('button', { name: shopEntry }).click();
-  const item = page.getByRole('button', { name: new RegExp(product.name) });
+  const item = page.getByRole('button', { name: new RegExp('^' + product.name) });
   await expect(item).toBeVisible();
   const category = page.getByRole('button', { name: 'Broda', exact: true });
   await category.click();
   const search = page.getByLabel('Szukaj produktu lub marki');
-  const searched = page.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === 'brak');
   await search.fill('brak');
-  await searched;
   await expect(page.getByRole('status')).toHaveText('Nic nie znaleziono. Zmień wyszukiwanie.');
   const clear = page.getByRole('button', { name: 'Wyczyść' });
   await expectTarget(clear);
@@ -198,6 +181,7 @@ async function visits(page: Page) {
 test('photos, wishes and reservation actions stay readable and tappable at 130% on a 320 px screen', async ({
   page,
 }) => {
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await visits(page);
   await page.route(shopUrl, (r) => r.fulfill({ json: list }));
   let reserved = false;
@@ -234,7 +218,7 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   });
   await page.goto(app.url);
   await page.getByRole('button', { name: shopEntry }).click();
-  const item = page.getByRole('button', { name: new RegExp(product.name) });
+  const item = page.getByRole('button', { name: new RegExp('^' + product.name) });
   await expectLargeTextFits(item);
   await expectTarget(item);
   await item.click();

@@ -1,3 +1,4 @@
+import { salonStock } from './market-fixture';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
@@ -41,23 +42,9 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
     r.fulfill({ json: { items: [visit] } }),
   );
   const price = 99999999;
-  await page.route('**/v1/public/shop/products?*', (r) =>
-    r.fulfill({
-      json: {
-        page: 1,
-        total: 1,
-        products: [
-          {
-            id: 'mask',
-            name,
-            fromPriceGrosze: price,
-            offers: [
-              { productId: 'mask-gd', available: true, priceGrosze: price, currency: 'PLN', salon },
-            ],
-          },
-        ],
-      },
-    }),
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
+  await page.route('**/v1/public/locations/' + salon.slug + '/products', (r) =>
+    r.fulfill({ json: salonStock([{ id: 'mask-gd', name, available: true, priceGrosze: price }]) }),
   );
   let posts = 0;
   await page.route('**/v1/client/appointments/visit/products', (r) => {
@@ -73,7 +60,7 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
   });
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.shop.entry }).click();
-  await enlargeText(page.getByRole('heading', { name: pl.shop.title, exact: true }));
+  await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   const row = page.getByRole('button', { name: new RegExp('^' + name) });
   await expectFits(row.getByText(name, { exact: true }));
   await expectFits(row.getByText(/999/));
