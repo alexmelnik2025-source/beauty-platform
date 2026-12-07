@@ -26,7 +26,6 @@ import type {
   components,
   paths,
 } from '@beauty/api-client';
-import { pickLocale } from './i18n';
 import type { MessagesChanges, NotificationKind } from './messages';
 import type { SalonChanges } from './salon';
 import type { NewLocationBody } from './newSalon';
@@ -306,16 +305,14 @@ interface ApiSession {
 export class BusinessApi {
   private session: ApiSession = {};
   private tokenWrite: Promise<void> = Promise.resolve();
-  private locale = pickLocale(Intl.DateTimeFormat().resolvedOptions().locale);
+  private requestLocale: Locale = 'pl';
 
   private get accessToken(): string | null {
     return this.session.credentials?.accessToken ?? null;
   }
 
-  private get requestLocale(): Locale {
-    // The web app updates the document language when the user switches languages.
-    const language = typeof document !== 'undefined' && document.documentElement.lang;
-    return language ? pickLocale(language) : this.locale;
+  setRequestLocale(locale: Locale) {
+    this.requestLocale = locale;
   }
 
   constructor(
@@ -331,14 +328,14 @@ export class BusinessApi {
 
   /** Sends a 6-digit code to the email, or for a phone number by SMS (or to the invitation's email). */
   requestCode(contact: Contact, locale: Locale): Promise<LoginCodeSent> {
-    this.locale = locale;
+    this.requestLocale = locale;
     return this.call<LoginCodeSent>('POST', '/v1/auth/code', { ...contact, locale }, false, locale);
   }
 
   /** Signs in; an invited person gets their account and salon role on the first sign-in. */
   async verifyCode(contact: Contact, code: string, locale: Locale): Promise<Tokens> {
     const previous = this.session;
-    this.locale = locale;
+    this.requestLocale = locale;
     const tokens = await this.requestTokens(
       '/v1/auth/code/verify',
       {

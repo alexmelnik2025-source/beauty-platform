@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES, fill, type Dictionary } from '../../mobile-business/src/i18n';
 import { serveApp } from './mobile-app';
@@ -22,6 +23,7 @@ async function open(
   let program = { enabled: false, cashbackPercent: 5, version: 1, earnRules: [] };
   const reply = (path: string, json: unknown) =>
     page.route(path, (route) => route.fulfill({ json }));
+  await seedBusinessLocale(page);
   await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'session'));
   await page.route('**/v1/**', (route) => route.fulfill({ status: 404, json: {} }));
   await reply('**/v1/auth/refresh', { accessToken: 'access', refreshToken: 'session' });

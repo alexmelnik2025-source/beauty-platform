@@ -194,7 +194,11 @@ for (const level of levels) {
             await page.goto(app.url);
             const salonChoice = page.getByRole('button', { name: /^Studio EJ / });
             if (level === 'owner') await salonChoice.click();
-            await tab(t.navigation.more).click();
+            await tab(DICTIONARIES.pl.navigation.more).click();
+            if (locale === 'uk') {
+              await button(DICTIONARIES.pl.language + ': ' + LANGUAGE_NAMES.pl).click();
+              await button('UA · ' + LANGUAGE_NAMES.uk).click();
+            }
             const title = heading(t.navigation.more);
             const size = () => title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
             const before = await size();

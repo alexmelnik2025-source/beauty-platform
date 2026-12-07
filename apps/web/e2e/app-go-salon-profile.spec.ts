@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Route } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -18,6 +19,7 @@ for (const [locale, t] of [
     test('a pending create locks the submitted settings and preserves them after disconnect', async ({
       page,
     }) => {
+      await seedBusinessLocale(page);
       await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'test'));
       await page.route('**/v1/**', (route) => route.fulfill({ status: 404, json: {} }));
       await page.route('**/v1/auth/refresh', (route) =>
@@ -93,6 +95,7 @@ test.describe('salon gallery', () => {
     );
     const photo = (id: number) => ({ id: String(id), url: '/image.png' });
     let posts = 0;
+    await seedBusinessLocale(page);
     await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'test'));
     await page.route('**/v1/**', (route) => {
       const path = new URL(route.request().url()).pathname;
@@ -145,6 +148,7 @@ test.describe('switching salons', () => {
     }));
     const base = '/v1/organizations/org/locations';
     let firstRead: Route | undefined;
+    await seedBusinessLocale(page);
     await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'test'));
     await page.route('**/v1/**', (route) => {
       const path = new URL(route.request().url()).pathname;

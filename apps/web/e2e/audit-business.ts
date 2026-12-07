@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Location, PermissionCatalog, StaffList } from '../../mobile-business/src/api';
 import { serveApp } from './mobile-app';
@@ -131,6 +132,7 @@ export async function installAuditSession(
   role: PermissionCatalog['me']['role'],
   overrides: Partial<PermissionCatalog['me']['permissions']> = {},
 ) {
+  await seedBusinessLocale(page);
   await page.addInitScript(
     (token) => localStorage.setItem('beauty.business.refreshToken', token),
     tokens.refreshToken,
