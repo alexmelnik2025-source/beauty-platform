@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { Calendar, StaffList, TimeBlockList } from '../api';
 import { blocksOfDay } from '../blocks';
-import { onlyMine, staffOfDay, visitsOfDay } from '../day';
+import { onlyMine, staffOfDay, visitsOfDay, type DayVisit } from '../day';
 
 export function useDayList(
   calendar: Calendar | null,
@@ -31,4 +31,8 @@ export function useDayList(
     [blocks, staff, date, timeZone, blockStaffId],
   );
   return { visits, working, dayBlocks };
+}
+
+export function dayVisitLabel(visit: DayVisit, walkIn: string) {
+  return `${visit.start} ${visit.waiting ? '⏳ ' : ''}${visit.birthday ? '🎂 ' : ''}${visit.customer ?? walkIn} · ${visit.service}`;
 }

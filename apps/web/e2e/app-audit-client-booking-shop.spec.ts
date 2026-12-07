@@ -73,9 +73,13 @@ async function doubleSubmit(page: Page, button: Locator, endpoint: string, json:
 
 async function signedIn(page: Page, locale: string) {
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'test-client'));
+  await page.route('**/v1/client/me/contact', (r) =>
+    r.fulfill({ json: { name: null, phone: null } }),
+  );
   await page.route('**/v1/client/me', (r) =>
     r.fulfill({ json: { email: 'client@example.com', locale } }),
   );
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await page.route('**/v1/client/waitlist', (r) => r.fulfill({ json: { items: [] } }));
   await page.route('**/v1/client/appointments?scope=*', (r) => r.fulfill({ json: { items: [] } }));
 }
@@ -86,10 +90,11 @@ for (const locale of auditLocales) {
     const t = DICTIONARIES[locale];
     const b = t.book;
 
-    test('shop search recovers offline and one pickup follows one guest booking', async ({
+    test('shop search recovers offline and one pickup follows one signed-in booking', async ({
       page,
     }) => {
       const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
+      await signedIn(page, locale);
       await recentMarketSalons(page, salon);
       let reads = 0;
       await page.route(shopUrl, (route) => {
@@ -163,10 +168,7 @@ for (const locale of auditLocales) {
       const holds = await doubleSubmit(page, discountedTime, locationUrl + '/holds', hold);
       await page.getByRole('textbox', { name: b.name, exact: true }).fill('Alex Nowak');
       await page.getByRole('textbox', { name: b.phone, exact: true }).fill('600100200');
-      await page.getByRole('textbox', { name: b.email, exact: true }).fill('guest@example.com');
-      await page.getByRole('checkbox', { name: b.acceptTerms, exact: true }).click();
-      const codes = await doubleSubmit(page, button(b.sendCode), heldUrl + '/code', {});
-      await expect(button(b.confirm)).toBeDisabled();
+      await expect(page.getByRole('checkbox', { name: b.acceptTerms })).toHaveCount(0);
       await button(t.wishStep.add).click();
       const photos = page.getByRole('region', { name: t.wishStep.photosQ });
       await expect(photos.getByRole('alert')).toHaveText(t.error.network);
@@ -175,20 +177,25 @@ for (const locale of auditLocales) {
       await expectFits(photos.getByRole('heading'));
       const note = page.getByRole('textbox', { name: t.wishStep.noteQ });
       await note.fill('Bez lakieru');
-      await page.getByRole('textbox', { name: b.codeTitle }).fill('246810');
-      const confirmations = await doubleSubmit(page, button(b.confirm), heldUrl + '/confirm', {
-        manageToken: 'test-visit',
-        appointment: { ...slot, service: { name: service.name }, staff: { displayName: 'Kaja' } },
-      });
+      const confirmations = await doubleSubmit(
+        page,
+        button(b.reserve),
+        '**/v1/client/holds/' + hold.holdId + '/confirm',
+        {
+          manageToken: 'test-visit',
+          appointment: { ...slot, service: { name: service.name }, staff: { displayName: 'Kaja' } },
+        },
+      );
       await expectFits(heading(b.doneTitle));
       await expect(page.getByRole('status')).toContainText(
         fill(t.visitProducts.brought, { n: '1' }),
       );
       expect(holds).toEqual([expect.objectContaining({ serviceId: service.id, staffId: 'Kaja' })]);
-      expect(codes).toEqual([expect.objectContaining({ email: 'guest@example.com', locale })]);
       expect(confirmations).toEqual([
         expect.objectContaining({
-          code: '246810',
+          name: 'Alex Nowak',
+          phone: '+48600100200',
+          locale,
           wishes: { mood: null, drink: null, note: 'Bez lakieru' },
         }),
       ]);
@@ -200,7 +207,6 @@ for (const locale of auditLocales) {
       page,
     }) => {
       await recentMarketSalons(page, salon);
-      await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
       await signedIn(page, locale);
       await page.route(shopUrl, (r) => r.fulfill({ json: salonStock([product]) }));
       await page.goto(app.url);
@@ -284,6 +290,7 @@ for (const locale of auditLocales) {
     });
 
     test('empty services and empty availability explain the next step', async ({ page }) => {
+      await signedIn(page, locale);
       let acceptingBookings = false;
       await page.route(locationUrl, (r) =>
         r.fulfill({
@@ -304,7 +311,7 @@ for (const locale of auditLocales) {
       await enlargeText(page.getByRole('heading', { name: b.pickTime, exact: true }));
       await expectFits(page.getByText(b.noSlotsAtAll, { exact: true }));
       await page.getByRole('button', { name: t.waitlist.open }).click();
-      await expectFits(page.getByText(t.waitlist.signInFirst, { exact: true }));
+      await expectFits(page.getByRole('heading', { name: t.waitlist.title, exact: true }));
     });
   });
 }

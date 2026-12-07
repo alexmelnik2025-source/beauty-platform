@@ -219,6 +219,15 @@ export const tr: Dictionary = {
     photosKeptUntil: 'Fotoğrafları {date} tarihinde sileriz.',
   },
   book: {
+    signInToBook:
+      'Kodla giriş yapmak ve rezervasyonunuzu tamamlamak için e-posta adresinizi girin.',
+    bookingFor: 'Rezervasyon sahibi: {contact}',
+    editContact: 'Değiştir',
+    reserve: 'Rezervasyon yap',
+    agreementLead: 'Onayladığınızda şu koşulları kabul edersiniz:',
+    rulesInline: 'salon kuralları',
+    and: 've',
+    privacyInline: 'gizlilik politikası',
     holdingTime: '{time} saati sizin için ayrılıyor…',
     doneTitleWaiting: 'Rezervasyon gönderildi',
     doneLeadWaiting:
@@ -414,6 +423,17 @@ export const tr: Dictionary = {
     payAtSalon: 'Çekle ödemeyi salonda, randevunuzda yaparsınız.',
   },
   salon: {
+    servicesTab: 'Hizmetler',
+    teamTab: 'Ekip',
+    allServices: 'Tüm hizmetler',
+    serviceAction: 'Randevu al',
+    reserve: 'Rezervasyon yap',
+    countOne: 'hizmet',
+    countFew: 'hizmet',
+    countMany: 'hizmet',
+    shareSalon: 'Salonu paylaş',
+    withStaff: '{name} ile',
+
     uncategorized: 'Diğer',
     specialistPrices: 'Uzman fiyatları',
     back: '‹ Geri',

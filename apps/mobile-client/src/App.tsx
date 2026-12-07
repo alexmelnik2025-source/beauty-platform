@@ -49,9 +49,9 @@ export default function App() {
   const back = () => setFinderPath(finderPath.slice(0, -1));
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
-  // A new key reloads "My visits" (after booking) or prefills the sign-in email.
+  // A new key reloads "My visits" (after booking).
   const [visitsKey, setVisitsKey] = useState(0);
-  const [signInEmail, setSignInEmail] = useState('');
+
   // Grows when a salon is saved to or removed from "Favourites" on its page.
   const [favoritesVersion, setFavoritesVersion] = useState(0);
   const favoriteChanged = useCallback(() => setFavoritesVersion((v) => v + 1), []);
@@ -176,7 +176,14 @@ export default function App() {
         <StatusBar style="dark" />
         <View style={styles.content}>
           {/* Sign-in / "My visits" and the catalogue stay mounted: going back keeps what was typed. */}
-          <View style={finder ? styles.hidden : styles.fill}>
+          <View
+            style={
+              finder &&
+              !(finder.kind === 'book' && (stage.kind === 'loading' || stage.kind === 'failed'))
+                ? styles.hidden
+                : styles.fill
+            }
+          >
             {stage.kind === 'loading' ? (
               <View style={{ padding: 20 }}>
                 <LoadingCards label={t.loading} />
@@ -188,8 +195,6 @@ export default function App() {
               </View>
             ) : stage.kind === 'signIn' ? (
               <SignInScreen
-                key={signInEmail}
-                initialEmail={signInEmail}
                 api={api}
                 t={t}
                 locale={locale}
@@ -280,21 +285,21 @@ export default function App() {
               }
             />
           ) : null}
-          {finder?.kind === 'book' ? (
+          {finder?.kind === 'book' && (stage.kind === 'signIn' || stage.kind === 'visits') ? (
             <BookingScreen
               key={finder.salon.slug}
               api={api}
               t={t}
               locale={locale}
               salon={finder.salon}
-              email={stage.kind === 'visits' ? stage.person.email : undefined}
-              signedIn={stage.kind === 'visits'}
+              person={stage.kind === 'visits' ? stage.person : undefined}
+              onSignedIn={signedIn}
+              onSessionEnded={sessionEnded}
               preset={finder.preset}
               onBack={back}
-              onFinished={(email) => {
+              onFinished={() => {
                 setFinderPath([]);
-                if (stage.kind === 'visits') setVisitsKey((k) => k + 1);
-                else setSignInEmail(email);
+                setVisitsKey((k) => k + 1);
               }}
             />
           ) : null}

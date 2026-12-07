@@ -213,6 +213,14 @@ export const en: Dictionary = {
     photosKeptUntil: 'We delete the photos on {date}.',
   },
   book: {
+    signInToBook: 'Enter your email to sign in with a code and finish your booking.',
+    bookingFor: 'Booking for: {contact}',
+    editContact: 'Change',
+    reserve: 'Book',
+    agreementLead: 'By confirming, you accept the',
+    rulesInline: 'salon rules',
+    and: 'and',
+    privacyInline: 'privacy policy',
     holdingTime: 'Reserving {time}…',
     doneTitleWaiting: 'Booking sent',
     doneLeadWaiting:
@@ -406,6 +414,17 @@ export const en: Dictionary = {
     payAtSalon: 'You pay with the voucher at the salon, at your visit.',
   },
   salon: {
+    servicesTab: 'Services',
+    teamTab: 'Team',
+    allServices: 'All services',
+    serviceAction: 'Book now',
+    reserve: 'Book',
+    countOne: 'service',
+    countFew: 'services',
+    countMany: 'services',
+    shareSalon: 'Share salon',
+    withStaff: 'with {name}',
+
     uncategorized: 'Other',
     specialistPrices: 'Specialist prices',
     back: '‹ Back',

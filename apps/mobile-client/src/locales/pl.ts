@@ -213,6 +213,14 @@ export const pl = {
     photosKeptUntil: 'Zdjęcia usuniemy {date}.',
   },
   book: {
+    signInToBook: 'Podaj e-mail, aby zalogować się kodem i dokończyć rezerwację.',
+    bookingFor: 'Rezerwujemy na: {contact}',
+    editContact: 'Zmień',
+    reserve: 'Zarezerwuj',
+    agreementLead: 'Potwierdzając, akceptujesz',
+    rulesInline: 'regulamin salonu',
+    and: 'i',
+    privacyInline: 'politykę prywatności',
     holdingTime: 'Rezerwujemy godzinę {time}…',
     doneTitleWaiting: 'Rezerwacja wysłana',
     doneLeadWaiting:
@@ -407,6 +415,17 @@ export const pl = {
     payAtSalon: 'Bonem płacisz w salonie, przy wizycie.',
   },
   salon: {
+    servicesTab: 'Usługi',
+    teamTab: 'Zespół',
+    allServices: 'Wszystkie usługi',
+    serviceAction: 'Zapisz się',
+    reserve: 'Zarezerwuj',
+    countOne: 'usługa',
+    countFew: 'usługi',
+    countMany: 'usług',
+    shareSalon: 'Udostępnij salon',
+    withStaff: 'u {name}',
+
     uncategorized: 'Inne',
     specialistPrices: 'Ceny specjalistów',
     back: '‹ Wróć',

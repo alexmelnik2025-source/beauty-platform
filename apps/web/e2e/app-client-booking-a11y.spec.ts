@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -102,6 +103,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     test.use({ locale, viewport: { width: 320, height: 700 }, isMobile: true });
     test('booking choices, discount and touch targets at 130% text size', async ({ page }) => {
       const t = DICTIONARIES[locale];
+      await mockBookingAccount(page, locale);
       const base = '**/v1/public/locations/studio-ap';
       await page.route(base, (route) => route.fulfill({ json: salon }));
       await page.route(base, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });

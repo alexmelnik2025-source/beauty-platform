@@ -219,6 +219,14 @@ export const sq: Dictionary = {
     photosKeptUntil: 'Fotot do t’i fshijmë më {date}.',
   },
   book: {
+    signInToBook: 'Shkruani emailin për të hyrë me kod dhe për të përfunduar rezervimin.',
+    bookingFor: 'Rezervimi për: {contact}',
+    editContact: 'Ndrysho',
+    reserve: 'Rezervo',
+    agreementLead: 'Duke konfirmuar, pranoni',
+    rulesInline: 'rregullat e sallonit',
+    and: 'dhe',
+    privacyInline: 'politikën e privatësisë',
     holdingTime: 'Po rezervojmë orën {time}…',
     doneTitleWaiting: 'Rezervimi u dërgua',
     doneLeadWaiting:
@@ -414,6 +422,17 @@ export const sq: Dictionary = {
     payAtSalon: 'Me kuponin paguani në sallon, në vizitë.',
   },
   salon: {
+    servicesTab: 'Shërbime',
+    teamTab: 'Ekipi',
+    allServices: 'Të gjitha shërbimet',
+    serviceAction: 'Rezervo tani',
+    reserve: 'Rezervo',
+    countOne: 'shërbim',
+    countFew: 'shërbime',
+    countMany: 'shërbime',
+    shareSalon: 'Ndaj sallonin',
+    withStaff: 'me {name}',
+
     uncategorized: 'Të tjera',
     specialistPrices: 'Çmimet e specialistëve',
     back: '‹ Kthehu',

@@ -96,11 +96,16 @@ export function ShopSettingsScreen({
     }
   }
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={{ padding: 16, gap: 12 }}
+    >
       {header ?? <Button kind="link" label={t.shop.back} onPress={onBack} />}
       <Heading>{m.shopSettings}</Heading>
       <Card>
-        <Text>{m.reservationDays}</Text>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: colors.ink }}>
+          {m.reservationDays}
+        </Text>
         {location ? (
           canEdit ? (
             <>
@@ -116,7 +121,13 @@ export function ShopSettingsScreen({
                   setFieldError('');
                   setSaved(false);
                 }}
-                style={{ padding: 8, borderWidth: 1, borderColor: colors.line }}
+                style={{
+                  padding: 12,
+                  minHeight: 44,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: colors.line,
+                }}
               />
               <Button
                 label={t.salon.save}

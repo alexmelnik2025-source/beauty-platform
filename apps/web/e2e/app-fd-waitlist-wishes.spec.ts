@@ -47,6 +47,7 @@ function reply(page: Page, path: string, json: unknown) {
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-30T10:00:00Z'));
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'e2e-client'));
+  await reply(page, '**/v1/client/me/contact', { name: null, phone: null });
   await reply(page, '**/v1/client/me', { email: 'anna@example.com', locale: 'pl' });
   await reply(page, '**/v1/client/appointments?scope=*', { items: [] });
   await reply(page, list, { items: [] });

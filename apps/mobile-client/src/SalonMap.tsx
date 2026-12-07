@@ -39,6 +39,8 @@ export function SalonMap(props: {
   /** Task 192: the languages chosen in the catalogue (any of them). */
   languages: SpokenLanguage[];
   onOpen: (salon: DirectorySalon) => void;
+  /** A salon detail page already identifies its pin. Tapping it opens directions. */
+  directionsOnly?: boolean;
 }) {
   const { t } = props;
   const heading = useRef<ComponentRef<typeof View>>(null);
@@ -108,7 +110,8 @@ export function SalonMap(props: {
               accessibilityState={{ selected: on }}
               aria-pressed={on}
               onPress={() => {
-                if (on) focusSalonHeading(heading.current);
+                if (props.directionsOnly) props.onOpen(item);
+                else if (on) focusSalonHeading(heading.current);
                 else setSelected(item.slug);
               }}
               style={[styles.marker, { left: x - MARKER_SIZE / 2, top: y - MARKER_SIZE / 2 }]}
@@ -121,7 +124,10 @@ export function SalonMap(props: {
         })}
         {width > 0 && (!hasMarkers || tiles.failed) ? (
           <View style={styles.empty} pointerEvents="none">
-            <Text role={tiles.failed ? 'alert' : 'status'} style={styles.emptyText}>
+            <Text
+              role={tiles.failed && !props.directionsOnly ? 'alert' : 'status'}
+              style={styles.emptyText}
+            >
               {tiles.failed ? t.catalog.mapOffline : t.catalog.mapEmpty}
             </Text>
           </View>
@@ -184,13 +190,14 @@ export function SalonMap(props: {
             </View>
           </View>
         </View>
-      ) : hasMarkers ? (
+      ) : hasMarkers && !props.directionsOnly ? (
         <Text style={styles.small}>{t.catalog.mapHint}</Text>
       ) : null}
       {tiles.failed ? (
         <Button
           kind="secondary"
           label={t.retry}
+          a11yLabel={props.directionsOnly ? t.catalog.mapTitle + ', ' + t.retry : t.retry}
           onPress={() => {
             setTiles((current) => ({ attempt: current.attempt + 1, failed: false }));
           }}

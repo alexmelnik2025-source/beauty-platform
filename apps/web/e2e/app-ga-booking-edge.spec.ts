@@ -1,3 +1,4 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test, type Page } from '@playwright/test';
 import { formatDay } from '../../mobile-client/src/format';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -5,7 +6,7 @@ import { serveApp } from './mobile-app';
 
 const t = DICTIONARIES.pl;
 const base = '**/v1/public/locations/studio-ga';
-const held = '**/v1/public/holds/ga';
+const held = '**/v1/client/holds/ga';
 const service = {
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Strzyżenie',
@@ -43,6 +44,9 @@ const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true });
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true });
 
+test.beforeEach(async ({ page, locale }) => {
+  await mockBookingAccount(page, locale?.split('-')[0]);
+});
 test.use({
   viewport: { width: 320, height: 700 },
   isMobile: true,
@@ -71,7 +75,6 @@ test.beforeEach(async ({ page }) => {
   );
   await page.route(base + '/availability?*', (r) => r.fulfill({ json: { slots: [original] } }));
   await page.route(base + '/holds', (r) => r.fulfill({ json: hold }));
-  await page.route(held + '/code', (r) => r.fulfill({ json: { codeExpiresAt: hold.expiresAt } }));
 });
 
 async function selectStaff(page: Page) {
@@ -81,8 +84,6 @@ async function selectStaff(page: Page) {
 async function fillDetails(page: Page) {
   await field(page, t.book.name).fill('Anna Nowak');
   await field(page, t.book.phone).fill('600 100 200');
-  await field(page, t.book.email).fill('anna@example.com');
-  await page.getByRole('checkbox', { name: t.book.acceptTerms }).click();
 }
 
 for (const error of ['SLOT_TAKEN', 'HOLD_EXPIRED'] as const) {
@@ -92,8 +93,6 @@ for (const error of ['SLOT_TAKEN', 'HOLD_EXPIRED'] as const) {
       await selectStaff(page);
       await button(page, original.time).click();
       await fillDetails(page);
-      await button(page, t.book.sendCode).click();
-      await field(page, t.book.codeTitle).fill('123456');
       const queries: URLSearchParams[] = [];
       await page.route(base + '/availability?*', (r) => {
         queries.push(new URL(r.request().url()).searchParams);
@@ -105,7 +104,7 @@ for (const error of ['SLOT_TAKEN', 'HOLD_EXPIRED'] as const) {
           json: { error: { code: error } },
         }),
       );
-      await button(page, t.book.confirm).click();
+      await button(page, t.book.reserve).click();
       await expect(page.getByRole('alert')).toHaveText(
         error === 'SLOT_TAKEN' ? t.visit.slotTaken : t.book.HOLD_EXPIRED,
       );
@@ -126,7 +125,7 @@ for (const error of ['SLOT_TAKEN', 'HOLD_EXPIRED'] as const) {
       });
       await button(page, replacement.time).click();
       await expect(field(page, t.book.name)).toHaveValue('Anna Nowak');
-      await expect(page.getByRole('checkbox', { name: t.book.acceptTerms })).toBeChecked();
+      await expect(page.getByRole('checkbox', { name: t.book.acceptTerms })).toHaveCount(0);
     },
   );
 }
@@ -140,9 +139,7 @@ test('back reopens the same hold and the local countdown releases it', async ({ 
   await selectStaff(page);
   await button(page, original.time).click();
   await fillDetails(page);
-  await button(page, t.book.sendCode).click();
-  await button(page, t.book.back).click();
-  await expect(field(page, t.book.email)).toHaveValue('anna@example.com');
+  await expect(page.getByText(/anna@example.com/).filter({ visible: true })).toBeVisible();
   // Availability no longer includes a slot held by this client.
   const nextDay = '2027-01-14';
   await page.route(base + '/availability?*', (r) =>
@@ -175,7 +172,6 @@ test('retry after lost replies replays the same hold and confirmation, even past
     holdKeys.push(r.request().headers()['idempotency-key']!);
     return holdKeys.length === 1 ? r.abort('connectionreset') : r.fulfill({ json: hold });
   });
-  await page.route(held + '/code', (r) => r.abort('connectionreset'), { times: 1 });
   const confirmKeys: string[] = [];
   await page.route(held + '/confirm', (r) => {
     confirmKeys.push(r.request().headers()['idempotency-key']!);
@@ -192,11 +188,7 @@ test('retry after lost replies replays the same hold and confirmation, even past
   await fillDetails(page);
   expect(holdKeys[0]).toBeTruthy();
   expect(holdKeys).toEqual([holdKeys[0], holdKeys[0]]);
-  await button(page, t.book.sendCode).click();
-  await expect(page.getByRole('alert')).toHaveText(t.error.network);
-  await button(page, t.retry).click();
-  await field(page, t.book.codeTitle).fill('123456');
-  await button(page, t.book.confirm).click();
+  await button(page, t.book.reserve).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
   await page.clock.fastForward(601_000);
   await button(page, t.retry).click();

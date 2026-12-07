@@ -225,6 +225,14 @@ export const ru: Dictionary = {
     photosKeptUntil: 'Фото удалим {date}.',
   },
   book: {
+    signInToBook: 'Введите почту, чтобы войти по коду и завершить запись.',
+    bookingFor: 'Записываем на: {contact}',
+    editContact: 'Изменить',
+    reserve: 'Записаться',
+    agreementLead: 'Подтверждая запись, вы принимаете',
+    rulesInline: 'правила салона',
+    and: 'и',
+    privacyInline: 'политику конфиденциальности',
     holdingTime: 'Бронируем время на {time}…',
     doneTitleWaiting: 'Запись отправлена',
     doneLeadWaiting:
@@ -419,6 +427,17 @@ export const ru: Dictionary = {
     payAtSalon: 'Сертификатом платите в салоне, на визите.',
   },
   salon: {
+    servicesTab: 'Услуги',
+    teamTab: 'Команда',
+    allServices: 'Все услуги',
+    serviceAction: 'Записаться',
+    reserve: 'Забронировать',
+    countOne: 'услуга',
+    countFew: 'услуги',
+    countMany: 'услуг',
+    shareSalon: 'Поделиться салоном',
+    withStaff: 'у {name}',
+
     uncategorized: 'Другое',
     specialistPrices: 'Цены мастеров',
     back: '‹ Назад',

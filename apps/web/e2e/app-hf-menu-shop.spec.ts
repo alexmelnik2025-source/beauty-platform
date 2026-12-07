@@ -19,7 +19,7 @@ for (const language of ['pl', 'en', 'uk', 'ru'] as const) {
         await page.goto(app.url);
         await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
         const salon = page.getByRole('heading', {
-          name: t.businessMenu.salon.toLocaleUpperCase(language),
+          name: t.appTitle,
           exact: true,
         });
         const fontSize = () => salon.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -29,7 +29,7 @@ for (const language of ['pl', 'en', 'uk', 'ru'] as const) {
         await expectAuditTextFits(salon);
         await expectAuditTextFits(
           page.getByRole('heading', {
-            name: t.businessMenu.shop.toLocaleUpperCase(language),
+            name: t.businessMenu.clientsAndSales,
             exact: true,
           }),
         );

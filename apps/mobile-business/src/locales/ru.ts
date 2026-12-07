@@ -30,6 +30,9 @@ export const ru: Dictionary = {
     missingTracking: 'Введите номер отправления.',
   },
   businessMenu: {
+    booking: 'Ссылка для записи',
+    share: 'Поделиться',
+    clientsAndSales: 'Клиенты и продажи',
     salon: 'Мой салон',
     shop: 'Мой магазин',
     teamAndHours: 'Команда и график',

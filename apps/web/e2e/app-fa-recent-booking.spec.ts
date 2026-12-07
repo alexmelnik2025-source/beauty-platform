@@ -1,8 +1,12 @@
+import { mockBookingAccount } from './booking-account';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
 
 const t = DICTIONARIES.pl;
+test.beforeEach(async ({ page, locale }) => {
+  await mockBookingAccount(page, locale?.split('-')[0]);
+});
 test.use({ viewport: { width: 320, height: 640 }, isMobile: true, locale: 'pl-PL' });
 
 test('starts another booking from the same recent salon after reopening the app', async ({

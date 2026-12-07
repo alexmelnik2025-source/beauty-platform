@@ -1,3 +1,4 @@
+import { signInForBooking } from './booking-account';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { freshAddress } from './addresses';
@@ -99,7 +100,7 @@ test.use({
   timezoneId: 'Europe/Warsaw',
 });
 
-test('guest books a discounted time with a specialist and corrects a wrong code', async ({
+test('a client signs in and books a discounted time with a specialist and corrects a wrong code', async ({
   page,
   request,
 }) => {
@@ -113,6 +114,7 @@ test('guest books a discounted time with a specialist and corrects a wrong code'
     );
     await page.goto(`${app.url}/pl/b/${slug}`);
     await page.getByRole('button', { name: 'Umów wizytę', exact: true }).click();
+    await signInForBooking(page, email, true);
     const availability: URL[] = [];
     page.on('request', (request) => {
       const url = new URL(request.url());
@@ -140,22 +142,8 @@ test('guest books a discounted time with a specialist and corrects a wrong code'
     await expect(countdown).not.toHaveText(previousTime);
     await expect(phone).toBeFocused();
     await expect(phone).toHaveValue('600 300 400');
-    await page.getByRole('textbox', { name: 'E-mail', exact: true }).fill(email);
-    await page.getByRole('checkbox', { name: /Akceptuję regulamin/ }).click();
-    await page.getByRole('button', { name: 'Wyślij kod' }).click();
-    const mail = await waitForEmail(email, /Kod potwierdzenia/);
-    const validCode = /\b(\d{6})\b/.exec(mail.text)?.[1];
-    expect(validCode).toBeTruthy();
-    const code = page.getByLabel('Kod z e-maila');
-    const confirm = page.getByRole('button', { name: 'Potwierdź wizytę', exact: true });
-    await code.fill(validCode === '000000' ? '111111' : '000000');
-    await confirm.click();
-    const fieldError = code.locator('..').getByRole('alert');
-    await expect(fieldError).toContainText('Kod jest nieprawidłowy');
-    await expect(code).toHaveAttribute('aria-invalid', 'true');
-    await code.fill(validCode!);
-    await expect(fieldError).toHaveCount(0);
-    await confirm.click();
+    await expect(page.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Zarezerwuj', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
   } finally {
     app.server.close();

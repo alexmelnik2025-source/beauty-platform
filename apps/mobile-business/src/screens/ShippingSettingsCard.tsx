@@ -168,7 +168,13 @@ function ShippingField({
         keyboardType={note ? 'default' : 'decimal-pad'}
         multiline={note}
         maxLength={note ? 250 : undefined}
-        style={{ padding: 8, borderWidth: 1, borderColor: colors.line }}
+        style={{
+          padding: 12,
+          minHeight: 44,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: colors.line,
+        }}
         error={error}
       />
     </>

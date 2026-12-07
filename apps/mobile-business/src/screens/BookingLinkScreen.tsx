@@ -39,6 +39,70 @@ interface Props {
   onBack: () => void;
 }
 
+function shareBooking(t: Dictionary, name: string, url: string) {
+  return shareLink(
+    { message: fill(t.bookingLink.message, { name, url }), url, title: name },
+    shareTools(),
+  );
+}
+
+export function MenuBookingLink({ api, t, salon }: Omit<Props, 'onBack'>) {
+  const request = useRef<AbortController | null>(null);
+  const [pending, setPending] = useState(false);
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<ShareResult | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function share() {
+    if (request.current) return;
+    const scope = new AbortController();
+    request.current = scope;
+    setPending(true);
+    setError('');
+    setResult(null);
+    try {
+      const location = await readWhileOpen(
+        locationCache,
+        salon,
+        scope.signal,
+        () => api.location(salon.orgId, salon.locationId),
+        salonSelectionKey(salon),
+      );
+      if (scope.signal.aborted) return;
+      const link = bookingLinks(WEB_URL, location)?.booking;
+      if (!link) {
+        setError(fill(t.salon.missing, { list: t.businessMenu.booking }));
+        return;
+      }
+      setUrl(link);
+      const outcome = await shareBooking(t, location.name, link);
+      if (!scope.signal.aborted) setResult(outcome);
+    } catch (cause) {
+      if (!scope.signal.aborted) setError(errorText(cause, t));
+    } finally {
+      request.current = null;
+      if (!scope.signal.aborted) setPending(false);
+    }
+  }
+
+  return (
+    <Card>
+      <Text accessibilityRole="header" style={styles.qrTitle}>
+        {t.businessMenu.booking}
+      </Text>
+      {url ? (
+        <Text selectable style={styles.link}>
+          {url}
+        </Text>
+      ) : null}
+      <Button label={t.businessMenu.share} disabled={pending} onPress={() => void share()} />
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      <ShareFeedback result={result} copied={t.bookingLink.copied} failed={t.bookingLink.failed} />
+    </Card>
+  );
+}
+
 /**
  * Task 152: "Link do rezerwacji" — the owner or a manager sees the salon's booking link and
  * sends it on (Instagram bio, WhatsApp…). When online booking is off, a hint says so.
@@ -151,13 +215,8 @@ function BookingLinks(props: Props) {
 
   const share = async () => {
     if (!location || !links) return;
-    const content = {
-      message: fill(b.message, { name: location.name, url: links.booking }),
-      url: links.booking,
-      title: location.name,
-    };
     setInfo(null);
-    const result = await shareLink(content, shareTools());
+    const result = await shareBooking(t, location.name, links.booking);
     setInfo(result);
   };
 
