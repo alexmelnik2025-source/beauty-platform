@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
 import { ru } from '../../mobile-business/src/locales/ru';
@@ -117,6 +118,7 @@ for (const [locale, t] of [
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const heading = (name: string) => page.getByRole('heading', { name, exact: true });
       try {
+        await seedBusinessLocale(page);
         await page.addInitScript(
           (token) => localStorage.setItem('beauty.business.refreshToken', token),
           refresh,

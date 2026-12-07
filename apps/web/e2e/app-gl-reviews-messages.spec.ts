@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -42,6 +43,7 @@ for (const [locale, t] of [
     test('keeps pasted values intact and follows the cursor through overlapping pages', async ({
       page,
     }) => {
+      await seedBusinessLocale(page);
       await page.addInitScript(() =>
         localStorage.setItem('beauty.business.refreshToken', 'gl-session'),
       );

@@ -6,12 +6,12 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BusinessApi, type Locale } from './api';
 import { API_URL } from './config';
 import { errorText } from './errors';
-import { DICTIONARIES, pickLocale } from './i18n';
+import { DICTIONARIES } from './i18n';
 import { DayScreen } from './screens/DayScreen';
 import { NewSalonScreen, type PendingOrganization } from './screens/NewSalonScreen';
 import { SalonsScreen, type SalonChoice } from './screens/SalonsScreen';
 import { SignInScreen } from './screens/SignInScreen';
-import { tokenStore } from './storage';
+import { readLocale, saveLocale, tokenStore } from './storage';
 import { Button, colors, ErrorText } from './ui';
 
 type Salon = SalonChoice & {
@@ -27,22 +27,33 @@ type Stage =
   | { kind: 'newSalon'; choices: Salon[] }
   | { kind: 'day'; choices: Salon[]; salon: Salon };
 
-const deviceLocale = pickLocale(Intl.DateTimeFormat().resolvedOptions().locale);
 const deviceName = `Business app (${Platform.OS})`;
 
 /** Business app: sign-in with a code → choose the salon → the day calendar. */
 export default function App() {
   const api = useMemo(() => new BusinessApi(API_URL, tokenStore, undefined, deviceName), []);
-  const [locale, setLocale] = useState<Locale>(deviceLocale);
+  const [locale, setLocale] = useState<Locale>('pl');
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [pendingOrganization, setPendingOrganization] = useState<PendingOrganization | null>(null);
   const salonDrafts = useRef(new Map<string, Salon['drafts']>());
   const starting = useRef<Promise<void> | null>(null);
   const t = DICTIONARIES[locale];
 
-  useEffect(() => {
-    if (typeof document !== 'undefined') document.documentElement.lang = locale;
-  }, [locale]);
+  const applyLocale = useCallback(
+    (locale: Locale) => {
+      api.setRequestLocale(locale);
+      setLocale(locale);
+      if (typeof document !== 'undefined') document.documentElement.lang = locale;
+    },
+    [api],
+  );
+  const chooseLocale = useCallback(
+    (language: Locale) => {
+      applyLocale(language);
+      void saveLocale(language);
+    },
+    [applyLocale],
+  );
   const start = useCallback(() => {
     if (starting.current) return starting.current;
 
@@ -93,8 +104,17 @@ export default function App() {
   }, [api]);
 
   useEffect(() => {
-    void start();
-  }, [start]);
+    let active = true;
+    void readLocale().then((language) => {
+      if (active) {
+        applyLocale(language);
+        void start();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [applyLocale, start]);
 
   const signOut = useCallback(async () => {
     await Promise.all([
@@ -133,7 +153,7 @@ export default function App() {
               api={api}
               t={t}
               locale={locale}
-              onLocale={setLocale}
+              onLocale={chooseLocale}
               onSignedIn={openFreshSalonList}
             />
           ) : stage.kind === 'salons' ? (
@@ -168,7 +188,7 @@ export default function App() {
                 canChangeSalon={stage.choices.length > 1}
                 onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
                 onSignOut={signOut}
-                onLocale={setLocale}
+                onLocale={chooseLocale}
               />
             </FormDrafts>
           )}

@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { PAYMENT_METHODS } from '../../mobile-business/src/payment';
 import {
   expect,
@@ -170,6 +171,7 @@ for (const [locale, t] of [
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const app = await serveApp('mobile-business');
       try {
+        await seedBusinessLocale(page);
         await page.addInitScript(
           (token) => localStorage.setItem('beauty.business.refreshToken', token),
           refresh,

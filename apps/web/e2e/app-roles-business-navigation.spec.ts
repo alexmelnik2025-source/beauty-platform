@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
@@ -29,6 +30,7 @@ for (const locale of ['pl', 'en'] as const) {
       test(role + ' navigates the salon with its assigned rights', async ({ page }) => {
         const management = role !== 'staff';
         const tokens = await salon.login(role);
+        await seedBusinessLocale(page);
         await page.addInitScript(
           (token) => localStorage.setItem('beauty.business.refreshToken', token),
           tokens.refreshToken,
