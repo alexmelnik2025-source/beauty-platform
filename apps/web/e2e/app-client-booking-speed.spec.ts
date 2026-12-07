@@ -171,6 +171,7 @@ test('a failed day can be retried and rapid confirmation sends one request', asy
   await page.getByLabel(t.book.name, { exact: true }).fill('Ola Nowak');
   await page.getByLabel(t.book.phone, { exact: true }).fill('600 300 400');
 
+  await button(t.book.next).click();
   const confirm = button(t.book.reserve);
   // Dispatch both presses in the same JS turn, before React can disable the control.
   await confirm.evaluate((element) => {

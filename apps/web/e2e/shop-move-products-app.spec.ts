@@ -286,6 +286,7 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
     await expect(app.getByText(/^Rezerwujemy na:/)).toContainText(CLIENT);
     await expect(app.getByRole('button', { name: 'Zmień', exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: 'Wyślij kod' })).toHaveCount(0);
+    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
     await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await expect(

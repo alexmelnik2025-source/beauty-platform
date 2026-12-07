@@ -75,7 +75,7 @@ for (const width of [320, 390]) {
       await expect(high).toHaveCount(0);
       for (const name of [cut.name, solo.name]) {
         await page.getByRole('button', { name, exact: true }).click();
-        await expect(page.getByRole('heading', { name: pl.book.pickStaff })).toBeVisible();
+        await expect(page.getByRole('heading', { name: pl.book.chooseMaster })).toBeVisible();
         await expect(page.getByText(name, { exact: true })).toBeVisible();
         await page.getByRole('button', { name: pl.book.back, exact: true }).click();
         await expect(book).toBeVisible();

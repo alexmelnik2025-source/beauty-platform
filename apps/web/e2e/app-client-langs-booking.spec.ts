@@ -216,7 +216,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       await expect(choice).toBeVisible();
       await expectTextFits(page);
       await choice.click();
-      await expect(page.getByRole('heading', { name: b.pickStaff, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: b.chooseMaster, exact: true })).toBeVisible();
       const person = button(new RegExp('^' + specialist + ',.*10:00'));
       await expect(person).toBeVisible();
       await expectTextFits(page);
@@ -238,11 +238,12 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       const phone = field(b.phone);
       await field(b.name).fill('Alex Nowak');
       await phone.fill('12');
-      await button(b.reserve).click();
-      await expectFieldError(phone, b.badPhone, button(b.reserve));
+      await button(b.next).click();
+      await expectFieldError(phone, b.badPhone, button(b.next));
       await expectTextFits(page);
       await phone.fill('600 100 200');
       await expect(phone.locator('..').getByRole('alert')).toHaveCount(0);
+      await button(b.next).click();
       await button(b.reserve).click();
       await expect(page.getByRole('heading', { name: b.doneTitle, exact: true })).toBeVisible();
       await expect(page.getByText(service + ' · ' + specialist, { exact: true })).toBeVisible();

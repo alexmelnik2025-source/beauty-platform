@@ -395,6 +395,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     const inApp = app.getByRole('img', { name: 'Twoje zdjęcie 1' }).first();
     await expect(inApp).toBeVisible();
     await shot(app, '05q-client-app-wish-photos');
+    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
     await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     const ewaMail = await waitForEmail(CLIENT3, /Wizyta potwierdzona/);

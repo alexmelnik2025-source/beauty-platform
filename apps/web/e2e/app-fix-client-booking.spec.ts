@@ -237,6 +237,7 @@ for (const [locale, reserved] of [
             expect.objectContaining({ serviceId: service.id, staffId: staff.id }),
           ]);
           await field(b.phone).fill('600100200');
+          await button(b.next).click();
           await button(b.reserve).click();
           const confirmedVisit = page.getByRole('heading', { name: b.doneTitle, exact: true });
           await expect(confirmedVisit).toBeVisible();

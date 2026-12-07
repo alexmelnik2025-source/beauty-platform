@@ -119,6 +119,7 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
           ).toBeVisible();
           await expect(phone).toHaveCount(0);
         }
+        await button(t.book.next).click();
         const terms = page.getByRole('checkbox', { name: t.book.acceptTerms });
         await expect(terms).toHaveCount(0);
         await expect(page.getByRole('link', { name: t.book.rulesInline })).toBeVisible();
@@ -133,6 +134,7 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
             (r) => r.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED' } } }),
             { times: 1 },
           );
+          await button(t.book.next).click();
           await button(t.book.reserve).click();
           await signIn();
           await expect(page.getByText('Cut · Ola ·', { exact: false })).toBeVisible();

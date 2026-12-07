@@ -395,6 +395,7 @@ for (const locale of auditLocales) {
       await expect(
         page.getByRole('checkbox', { name: t.book.acceptTerms, exact: true }),
       ).toHaveCount(0);
+      await button(page, t.book.next).click();
       await button(page, t.book.reserve).click();
       await expect(page.getByRole('status')).toContainText(
         fill(t.visitProducts.brought, { n: String(reservation.quantity) }),

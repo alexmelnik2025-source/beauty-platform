@@ -237,6 +237,7 @@ test('moving products keeps every reserved piece through booking confirmation', 
   await page.getByRole('textbox', { name: pl.book.name, exact: true }).fill('Anna Nowak');
   await page.getByRole('textbox', { name: pl.book.phone, exact: true }).fill('600100200');
   await expect(page.getByRole('checkbox', { name: pl.book.acceptTerms })).toHaveCount(0);
+  await page.getByRole('button', { name: pl.book.next, exact: true }).click();
   await doublePress(page.getByRole('button', { name: pl.book.reserve, exact: true }));
   await expect(page.getByRole('status')).toContainText(fill(pl.visitProducts.brought, { n: '3' }));
   expect(pickups).toEqual(Array(3).fill({ productId: 'oil', quantity: 1 }));

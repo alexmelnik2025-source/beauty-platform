@@ -184,7 +184,7 @@ test('the salon page needs no sign-in and shows the specialists’ languages eve
     await shot(app, '163b-client-app-team-languages');
     await app.getByRole('button', { name: 'Strzyżenie', exact: true }).click();
     await signInForBooking(app, 'nk-team-' + Date.now() + '@example.com');
-    await expect(app.getByRole('heading', { name: 'Wybierz specjalistę' })).toBeVisible();
+    await expect(app.getByRole('heading', { name: 'Wybierz mistrza' })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Piotr/ })).toContainText('Mówi po: polski');
     await app.getByRole('button', { name: /^Mówi po/ }).click();
     await app.getByRole('button', { name: 'ukraiński', exact: true }).click();

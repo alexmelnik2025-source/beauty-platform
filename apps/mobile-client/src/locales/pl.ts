@@ -213,6 +213,13 @@ export const pl = {
     photosKeptUntil: 'Zdjęcia usuniemy {date}.',
   },
   book: {
+    progress: 'Krok {n} z 4',
+    chooseMaster: 'Wybierz mistrza',
+    anyMaster: 'Dowolny mistrz',
+    earliest: 'Najszybszy wolny termin',
+    yourVisit: 'Twoja wizyta',
+    summary: 'Podsumowanie',
+    next: 'Dalej',
     signInToBook: 'Podaj e-mail, aby zalogować się kodem i dokończyć rezerwację.',
     bookingFor: 'Rezerwujemy na: {contact}',
     editContact: 'Zmień',

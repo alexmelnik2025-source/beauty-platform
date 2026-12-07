@@ -1,0 +1,81 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { Button, colors } from '../../ui';
+
+export function StepHeader(props: {
+  title: string;
+  progress?: string;
+  back: string;
+  close: string;
+  busy: boolean;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <View style={styles.header}>
+      <View style={styles.nav}>
+        <Button kind="link" label={props.back} disabled={props.busy} onPress={props.onBack} />
+        {props.progress && <Text style={styles.progress}>{props.progress}</Text>}
+        <Button
+          kind="link"
+          label="×"
+          a11yLabel={props.close}
+          disabled={props.busy}
+          onPress={props.onClose}
+        />
+      </View>
+      <Text role="heading" aria-level={1} style={styles.title}>
+        {props.title}
+      </Text>
+    </View>
+  );
+}
+
+export function StepFooter(props: {
+  service?: string;
+  price: string;
+  details: string;
+  label: string;
+  disabled?: boolean;
+  busy?: boolean;
+  onNext: () => void;
+}) {
+  return (
+    <View style={styles.footer} testID="booking-step-footer">
+      <View style={styles.total}>
+        <Text style={styles.price}>{props.price}</Text>
+        <Text style={styles.service}>{props.service}</Text>
+      </View>
+      <Text style={styles.details}>{props.details}</Text>
+      <Button
+        label={props.label}
+        disabled={props.disabled}
+        busy={props.busy}
+        onPress={props.onNext}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { gap: 8 },
+  nav: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  title: { fontSize: 30, fontWeight: '800', color: colors.ink },
+  progress: { fontSize: 14, color: colors.muted, fontWeight: '600' },
+  footer: {
+    backgroundColor: colors.card,
+    borderTopWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  total: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  price: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  service: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
+  details: { flexShrink: 1, fontSize: 14, color: colors.muted },
+});

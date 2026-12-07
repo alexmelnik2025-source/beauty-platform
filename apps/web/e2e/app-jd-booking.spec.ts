@@ -50,7 +50,7 @@ test('a service without specialists explains why booking stops', async ({ page }
   });
   await page.goto(app.url + '/pl/b/studio-jd?service=' + service.id);
   await expect(page.getByText(t.book.noStaffForService)).toBeVisible();
-  await expect(page.getByRole('button', { name: new RegExp(t.book.anyStaff) })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: new RegExp(t.book.anyMaster) })).toHaveCount(0);
   expect(queries).toBe(0);
 });
 
