@@ -341,14 +341,18 @@ export function ProductListSection(props: {
       <View style={styles.controls}>
         {error && error !== p.barcodeTaken ? <ErrorText>{error}</ErrorText> : null}
         {!adding ? (
-          <Button
-            label={p.add}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={p.add}
+            style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.7 }]}
             onPress={() => {
               setNameMissing(false);
               setFreshPriceTouched(false);
               setAdding(true);
             }}
-          />
+          >
+            <Text style={styles.addLabel}>{p.add}</Text>
+          </Pressable>
         ) : (
           <Card>
             <FormField
@@ -511,194 +515,200 @@ export function ProductListSection(props: {
             </View>
           </Card>
         )}
-        {summary && <Text style={styles.muted}>{summary}</Text>}
-        {products && products.length > 0 && (
-          <View style={styles.row}>
-            <Button
-              expanded={deliveryOpen}
-              kind="secondary"
-              label={p.delivery}
-              onPress={() => {
-                setDeliveryOpen(!deliveryOpen);
-                setDeliveryDone('');
-              }}
-            />
-            <Button
-              kind="secondary"
-              label={p.stocktake}
-              expanded={stocktake}
-              onPress={() => {
-                setStocktake(!stocktake);
-                setStocktakeDone('');
-              }}
-            />
-            <Button
-              kind="secondary"
-              label={p.toOrderFilter}
-              selected={filter === 'low'}
-              onPress={() => setFilter(filter === 'low' ? 'all' : 'low')}
-            />
-          </View>
-        )}
-        {stocktakeDone ? (
-          <Text style={styles.text} role="status" testID="stocktake-done">
-            {stocktakeDone}
-          </Text>
-        ) : null}
-        {deliveryDone ? (
-          <Text style={styles.text} role="status" testID="delivery-done">
-            {deliveryDone}
-          </Text>
-        ) : null}
-        {deliveryOpen && products && products.length > 0 ? (
-          <DeliveryCard
-            api={api}
-            t={t}
-            salon={salon}
-            products={products}
-            sold30={sold30}
-            onSaved={(result) => {
-              onProductsChanged(result.list);
-              setDeliveryOpen(false);
-              setHistory(null);
-              setDeliveryDone(
-                fill(p.deliveryDone, {
-                  pieces: String(result.pieces),
-                  products: String(result.products),
-                }),
-              );
-            }}
-          />
-        ) : null}
-        {stocktake && products && products.length > 0 ? (
-          <StocktakeCard
-            api={api}
-            t={t}
-            salon={salon}
-            products={products}
-            onSaved={(result) => {
-              onProductsChanged(result.products);
-              setStocktake(false);
-              setHistory(null);
-              setStocktakeDone(
-                fill(p.stocktakeDone, {
-                  changed: String(result.changed),
-                  missing: String(result.missingPieces),
-                  extra: String(result.extraPieces),
-                }),
-              );
-            }}
-          />
-        ) : null}
-        {filter === 'low' && toOrder.length > 0 ? (
-          <Text style={styles.warn} role="status" testID="products-to-order">
-            {fill(p.toOrder, {
-              names: toOrderNames(
-                toOrder,
-                (x) =>
-                  x.stockQuantity === 0
-                    ? p.stockNone
-                    : fill(p.stockLeft, { n: String(x.stockQuantity) }),
-                p.toOrderNoSupplier,
-              ),
-            })}
-          </Text>
-        ) : null}
-        {filter === 'low' && toOrder.length > 0 ? (
-          <View style={{ gap: 4 }} testID="products-order">
-            <Button
-              kind="secondary"
-              label={p.orderSend}
-              onPress={() => {
-                setOrderInfo('');
-                const message = orderText(toOrder, sold30, {
-                  title: p.orderTitle,
-                  noSupplier: p.toOrderNoSupplier,
-                  pieces: p.orderPieces,
-                });
-                void shareText({ title: p.orderTitle, message }, orderShareTools()).then(
-                  (result) => {
-                    if (result === 'copied') setOrderInfo(p.orderCopied);
-                    if (result === 'failed') setOrderInfo(p.orderFailed);
-                  },
+        <View style={styles.operations}>
+          {summary && <Text style={styles.summary}>{summary}</Text>}
+          {products && products.length > 0 && (
+            <View style={styles.row}>
+              <Button
+                expanded={deliveryOpen}
+                kind="secondary"
+                label={p.delivery}
+                onPress={() => {
+                  setDeliveryOpen(!deliveryOpen);
+                  setDeliveryDone('');
+                }}
+              />
+              <Button
+                kind="secondary"
+                label={p.stocktake}
+                expanded={stocktake}
+                onPress={() => {
+                  setStocktake(!stocktake);
+                  setStocktakeDone('');
+                }}
+              />
+              <Button
+                kind="secondary"
+                label={p.toOrderFilter}
+                selected={filter === 'low'}
+                onPress={() => setFilter(filter === 'low' ? 'all' : 'low')}
+              />
+            </View>
+          )}
+          {stocktakeDone ? (
+            <Text style={styles.text} role="status" testID="stocktake-done">
+              {stocktakeDone}
+            </Text>
+          ) : null}
+          {deliveryDone ? (
+            <Text style={styles.text} role="status" testID="delivery-done">
+              {deliveryDone}
+            </Text>
+          ) : null}
+          {deliveryOpen && products && products.length > 0 ? (
+            <DeliveryCard
+              api={api}
+              t={t}
+              salon={salon}
+              products={products}
+              sold30={sold30}
+              onSaved={(result) => {
+                onProductsChanged(result.list);
+                setDeliveryOpen(false);
+                setHistory(null);
+                setDeliveryDone(
+                  fill(p.deliveryDone, {
+                    pieces: String(result.pieces),
+                    products: String(result.products),
+                  }),
                 );
               }}
             />
-            <Text style={styles.muted}>{p.orderHint}</Text>
-            {orderInfo ? (
-              <Text style={styles.text} role="status">
-                {orderInfo}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-        <Button
-          kind="link"
-          label={`${t.navigation.more} ${moreOpen ? '▾' : '▸'}`}
-          a11yLabel={p.moreStockActions}
-          expanded={moreOpen}
-          onPress={() => setMoreOpen(!moreOpen)}
-        />
-        {moreOpen && (
-          <View style={styles.controls}>
-            {countedSize > 0 ? (
-              <Text style={styles.text} testID="products-stock-value">
-                {fill(p.stockValue, { amount: money(stockValue), n: String(stockPieces) })}
-                {stockCost !== null
-                  ? ` ${fill(p.stockCostValue, { amount: money(stockCost) })}`
-                  : ''}
-              </Text>
-            ) : null}
+          ) : null}
+          {stocktake && products && products.length > 0 ? (
+            <StocktakeCard
+              api={api}
+              t={t}
+              salon={salon}
+              products={products}
+              onSaved={(result) => {
+                onProductsChanged(result.products);
+                setStocktake(false);
+                setHistory(null);
+                setStocktakeDone(
+                  fill(p.stocktakeDone, {
+                    changed: String(result.changed),
+                    missing: String(result.missingPieces),
+                    extra: String(result.extraPieces),
+                  }),
+                );
+              }}
+            />
+          ) : null}
+          {filter === 'low' && toOrder.length > 0 ? (
+            <Text style={styles.warn} role="status" testID="products-to-order">
+              {fill(p.toOrder, {
+                names: toOrderNames(
+                  toOrder,
+                  (x) =>
+                    x.stockQuantity === 0
+                      ? p.stockNone
+                      : fill(p.stockLeft, { n: String(x.stockQuantity) }),
+                  p.toOrderNoSupplier,
+                ),
+              })}
+            </Text>
+          ) : null}
+          {filter === 'low' && toOrder.length > 0 ? (
+            <View style={{ gap: 4 }} testID="products-order">
+              <Button
+                kind="secondary"
+                label={p.orderSend}
+                onPress={() => {
+                  setOrderInfo('');
+                  const message = orderText(toOrder, sold30, {
+                    title: p.orderTitle,
+                    noSupplier: p.toOrderNoSupplier,
+                    pieces: p.orderPieces,
+                  });
+                  void shareText({ title: p.orderTitle, message }, orderShareTools()).then(
+                    (result) => {
+                      if (result === 'copied') setOrderInfo(p.orderCopied);
+                      if (result === 'failed') setOrderInfo(p.orderFailed);
+                    },
+                  );
+                }}
+              />
+              <Text style={styles.muted}>{p.orderHint}</Text>
+              {orderInfo ? (
+                <Text style={styles.text} role="status">
+                  {orderInfo}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          <Button
+            kind="link"
+            label={`${t.navigation.more} ${moreOpen ? '▾' : '▸'}`}
+            a11yLabel={p.moreStockActions}
+            expanded={moreOpen}
+            onPress={() => setMoreOpen(!moreOpen)}
+          />
+          {moreOpen && (
+            <View style={styles.controls}>
+              {countedSize > 0 ? (
+                <Text style={styles.text} testID="products-stock-value">
+                  {fill(p.stockValue, { amount: money(stockValue), n: String(stockPieces) })}
+                  {stockCost !== null
+                    ? ` ${fill(p.stockCostValue, { amount: money(stockCost) })}`
+                    : ''}
+                </Text>
+              ) : null}
 
-            {products && products.length > 0 ? (
-              <View style={{ gap: 4 }}>
-                <Button
-                  kind="secondary"
-                  label={p.stockCsv}
-                  disabled={csvBusy}
-                  onPress={() => downloadCsv('stock')}
-                />
-                <Text style={styles.muted}>{p.stockCsvHint}</Text>
-                <View style={styles.row} testID="stock-csv-to-order">
-                  {[false, true].map((only) => (
-                    <Button
-                      key={String(only)}
-                      kind={csvToOrder === only ? 'primary' : 'secondary'}
-                      label={only ? p.csvToOrder : p.csvAll}
-                      onPress={() => setCsvToOrder(only)}
-                    />
-                  ))}
-                </View>
-                {suppliers.length > 0 ? (
-                  <View style={styles.row} testID="stock-csv-supplier">
-                    <Text style={styles.muted}>{`${p.supplierCsv}:`}</Text>
-                    {['', ...suppliers].map((name) => (
+              {products && products.length > 0 ? (
+                <View style={{ gap: 4 }}>
+                  <Button
+                    kind="secondary"
+                    label={p.stockCsv}
+                    disabled={csvBusy}
+                    onPress={() => downloadCsv('stock')}
+                  />
+                  <Text style={styles.muted}>{p.stockCsvHint}</Text>
+                  <View style={styles.row} testID="stock-csv-to-order">
+                    {[false, true].map((only) => (
                       <Button
-                        key={name || '*'}
-                        kind={csvFor === name ? 'primary' : 'secondary'}
-                        label={name || p.supplierAll}
-                        a11yLabel={`${p.supplierCsv}: ${name || p.supplierAll}`}
-                        onPress={() => setCsvSupplier(name)}
+                        key={String(only)}
+                        kind={csvToOrder === only ? 'primary' : 'secondary'}
+                        label={only ? p.csvToOrder : p.csvAll}
+                        onPress={() => setCsvToOrder(only)}
                       />
                     ))}
                   </View>
-                ) : null}
-              </View>
-            ) : null}
-            {(salon.role !== 'staff' || staffCanExportHistory) && (
-              <Button
-                kind="secondary"
-                label={`${t.reports.stockHistoryCsv} · ${t.reports.last30}`}
-                disabled={csvBusy}
-                onPress={() => downloadCsv('history')}
-              />
-            )}
-            {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
-            {canSeeBase(salon.role) && (
-              <Button kind="link" label={p.importSettings} onPress={() => setSettingsOpen(true)} />
-            )}
-          </View>
-        )}
+                  {suppliers.length > 0 ? (
+                    <View style={styles.row} testID="stock-csv-supplier">
+                      <Text style={styles.muted}>{`${p.supplierCsv}:`}</Text>
+                      {['', ...suppliers].map((name) => (
+                        <Button
+                          key={name || '*'}
+                          kind={csvFor === name ? 'primary' : 'secondary'}
+                          label={name || p.supplierAll}
+                          a11yLabel={`${p.supplierCsv}: ${name || p.supplierAll}`}
+                          onPress={() => setCsvSupplier(name)}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+              {(salon.role !== 'staff' || staffCanExportHistory) && (
+                <Button
+                  kind="secondary"
+                  label={`${t.reports.stockHistoryCsv} · ${t.reports.last30}`}
+                  disabled={csvBusy}
+                  onPress={() => downloadCsv('history')}
+                />
+              )}
+              {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
+              {canSeeBase(salon.role) && (
+                <Button
+                  kind="link"
+                  label={p.importSettings}
+                  onPress={() => setSettingsOpen(true)}
+                />
+              )}
+            </View>
+          )}
+        </View>
         {products && products.length === 0 ? (
           <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
             {p.empty}
@@ -1305,20 +1315,32 @@ function ProductPhoto({
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 16 },
+  screen: { padding: 16, flexGrow: 1, backgroundColor: colors.background },
+  addButton: {
+    backgroundColor: colors.ink,
+    minHeight: 48,
+    borderRadius: 28,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addLabel: { color: colors.card, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  operations: { gap: 8, padding: 14, borderRadius: 16, backgroundColor: colors.card },
+  summary: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   headerSpacing: { paddingBottom: 8 },
   separator: { height: 8 },
   header: { gap: 12 },
   controls: { gap: 8 },
   invalid: { borderColor: colors.danger },
-  productRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  productRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
   productAmounts: { maxWidth: '40%', alignItems: 'flex-end' },
   productName: { flex: 1, minWidth: 0 },
-  photo: { width: 36, height: 36, borderRadius: 6, backgroundColor: colors.soft },
+  photo: { width: 42, height: 50, borderRadius: 10, backgroundColor: colors.soft },
   placeholder: { alignItems: 'center', justifyContent: 'center' },
   top: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 },
-  name: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
+  name: { fontSize: 16, fontWeight: '700', color: colors.ink, flexShrink: 1 },
   text: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
   warn: { color: colors.danger, fontSize: 14 },
