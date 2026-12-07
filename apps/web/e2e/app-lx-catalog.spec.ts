@@ -118,14 +118,31 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       }) => {
         const t = DICTIONARIES[locale];
         const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
+        const person = { id: 'lx', email: 'lx@example.test', locale };
         await page.addInitScript((s) => {
-          localStorage.setItem('beauty.client.session', 'lx-client');
+          if (!localStorage.getItem('beauty.client.session'))
+            localStorage.setItem('beauty.client.session', 'lx-client');
           if (localStorage.getItem('beauty.catalog.recent') === null)
             localStorage.setItem('beauty.catalog.recent', JSON.stringify([s]));
         }, salon);
-        await page.route('**/v1/client/me', (r) =>
-          r.fulfill({ json: { email: 'lx@example.test', locale } }),
+        await page.route('**/v1/client/me', (r) => r.fulfill({ json: person }));
+        await page.route('**/v1/client/me/contact', (r) => {
+          if (r.request().headers().authorization === 'Bearer lx-client')
+            return r.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED' } } });
+          expect(r.request().headers().authorization).toBe('Bearer lx-renewed');
+          return r.fulfill({ json: { email: person.email, name: null, phone: null } });
+        });
+        await page.route('**/v1/client/auth/code', (r) =>
+          r.fulfill({ json: { codeExpiresAt: new Date(Date.now() + 600000).toISOString() } }),
         );
+        await page.route('**/v1/client/auth/verify', (r) => {
+          expect(r.request().postDataJSON()).toMatchObject({
+            email: person.email,
+            code: '123456',
+            locale,
+          });
+          return r.fulfill({ json: { person, token: 'lx-renewed' } });
+        });
         await page.route('**/v1/client/appointments?*', (r) => r.fulfill({ json: { items: [] } }));
         await page.route('**/v1/client/waitlist', (r) => r.fulfill({ json: { items: [] } }));
         const mutations: string[] = [];
@@ -212,6 +229,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect(page.getByText(t.favorites.empty)).toBeVisible();
         await recent.getByRole('button', { name: salon.name }).click();
         await button(t.salon.book).click();
+        await page.getByRole('textbox', { name: t.signIn.email, exact: true }).fill(person.email);
+        await button(t.signIn.sendCode).click();
+        await page.getByLabel(t.signIn.code, { exact: true }).fill('123456');
+        await button(t.signIn.confirm).click();
         await button(/^Cięcie LX,/).click();
         const slot = button(/^10:00.*90.*−20%$/);
         await target(slot);

@@ -90,6 +90,7 @@ async function openStart(page: Page, t: Dictionary) {
 async function bookFromSearch(page: Page, locale: keyof typeof DICTIONARIES) {
   const t = DICTIONARIES[locale];
   await mockBookingAccount(page, locale);
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await recentMarketSalons(page, salon);
   await page.route(locationUrl + '/products', (r) =>
     r.fulfill({

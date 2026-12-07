@@ -79,6 +79,7 @@ async function signedIn(page: Page, locale: string) {
   await page.route('**/v1/client/me', (r) =>
     r.fulfill({ json: { email: 'client@example.com', locale } }),
   );
+  await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await page.route('**/v1/client/waitlist', (r) => r.fulfill({ json: { items: [] } }));
   await page.route('**/v1/client/appointments?scope=*', (r) => r.fulfill({ json: { items: [] } }));
 }
@@ -206,7 +207,6 @@ for (const locale of auditLocales) {
       page,
     }) => {
       await recentMarketSalons(page, salon);
-      await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
       await signedIn(page, locale);
       await page.route(shopUrl, (r) => r.fulfill({ json: salonStock([product]) }));
       await page.goto(app.url);
