@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { ProductList } from '../../mobile-business/src/api';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
@@ -28,6 +29,9 @@ for (const width of [320, 390]) {
                 stockQuantity: 2,
                 lowStockAt: 3,
                 lowStock: true,
+                supplier: null,
+                barcode: null,
+                purchasePriceGrosze: null,
                 catalogProductId: null,
                 inSalonShop: true,
                 inMarketplace: false,
@@ -35,7 +39,7 @@ for (const width of [320, 390]) {
             ],
             reserved: [],
             sold30Days: [],
-          },
+          } satisfies ProductList,
         }),
       );
       await page.goto(app.url);
