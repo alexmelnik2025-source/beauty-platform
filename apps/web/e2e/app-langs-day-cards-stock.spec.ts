@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
@@ -218,6 +219,7 @@ for (const [locale, tag] of [
       );
       const app = await serveApp('mobile-business');
       try {
+        await seedBusinessLocale(page);
         await page.addInitScript(
           (token) => localStorage.setItem('beauty.business.refreshToken', token),
           session.refreshToken,

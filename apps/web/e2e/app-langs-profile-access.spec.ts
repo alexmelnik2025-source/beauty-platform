@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
 import { uk } from '../../mobile-business/src/locales/uk';
@@ -130,10 +131,12 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
       });
       const more = (p: Page) => p.getByRole('tab', { name: t.navigation.more, exact: true });
       try {
+        await seedBusinessLocale(staff);
         const [owner] = await Promise.all([
           registerOwner(request, 'ay-owner-' + run + '@example.com'),
           staff.goto(app.url),
         ]);
+        await seedBusinessLocale(page);
         await page.addInitScript(
           (token) => localStorage.setItem('beauty.business.refreshToken', token),
           owner.refreshToken,

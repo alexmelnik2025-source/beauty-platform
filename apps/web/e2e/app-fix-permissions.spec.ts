@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
 import { serveApp } from './mobile-app';
@@ -49,6 +50,7 @@ test('a new permission category survives a failed save and a return to the team'
       ? route.fulfill({ json: reads[path] })
       : route.fulfill({ status: 404, json: {} });
   });
+  await seedBusinessLocale(page);
   await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'session'));
   await page.goto(app.url);
   const button = (name: string) => page.getByRole('button', { name, exact: true });

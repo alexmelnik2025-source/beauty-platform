@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -162,6 +163,7 @@ for (const locale of locales) {
           await expect(row).toContainText(money(price));
           await expect(row).toContainText(fill(t.shop.pieces, { n: String(quantity) }));
         };
+        await seedBusinessLocale(page);
         await page.addInitScript((token) => {
           if (!localStorage.getItem('beauty.business.refreshToken'))
             localStorage.setItem('beauty.business.refreshToken', token);

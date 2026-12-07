@@ -34,12 +34,12 @@ describe('translations', () => {
     }
   });
 
-  it('shows UA on the language switcher for a Ukrainian phone locale', async () => {
+  it('shows UA on the language switcher for a saved Ukrainian preference', async () => {
     const { LanguagePicker } = await import('../src/screens/LanguagePicker');
     const { renderToStaticMarkup } = await vi.importActual<{
       renderToStaticMarkup: (element: ReactElement) => string;
     }>('react-dom/server');
-    const locale = pickLocale('UK_ua');
+    const locale = pickLocale('uk');
     const markup = renderToStaticMarkup(
       createElement(LanguagePicker, {
         locale,
@@ -52,14 +52,12 @@ describe('translations', () => {
     expect(markup).toContain('>UA ▾<');
   });
 
-  it('opens in the phone’s language, Polish otherwise', () => {
-    expect(pickLocale('uk-UA')).toBe('uk');
-    expect(pickLocale('ru_RU')).toBe('ru');
-    expect(pickLocale('en-US')).toBe('en');
-    expect(pickLocale('be-BY')).toBe('ru');
-    expect(pickLocale('')).toBe('pl');
-    expect(pickLocale('xx-UA')).toBe('pl');
-    expect(pickLocale('de-DE')).toBe('pl');
-    expect(pickLocale(undefined)).toBe('pl');
+  it.each(LOCALES)('restores a saved %s selection', (locale) => {
+    expect(pickLocale(locale)).toBe(locale);
   });
+
+  it.each(['uk-UA', 'ru_RU', 'en-US', 'be-BY', '', 'de-DE', undefined])(
+    'defaults to Polish without a valid saved choice (%s)',
+    (value) => expect(pickLocale(value)).toBe('pl'),
+  );
 });

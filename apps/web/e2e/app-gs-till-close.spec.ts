@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Route } from '@playwright/test';
 import type { TillClose } from '../../mobile-business/src/api';
 import { formatPrice } from '../../mobile-business/src/day';
@@ -42,6 +43,7 @@ for (const [locale, t] of [
         unclosedDay: null,
       };
       await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'));
+      await seedBusinessLocale(page);
       await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'gs'));
       const replies: Record<string, unknown> = {
         '/v1/auth/refresh': { accessToken: 'access' },

@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
@@ -181,6 +182,7 @@ for (const [index, [lang, locale]] of languages.entries()) {
       const { day, week, visit, blocks, navigation } = DICTIONARIES[lang];
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const text = (value: string) => page.getByText(value, { exact: true });
+      await seedBusinessLocale(page);
       await page.addInitScript(
         (token) => localStorage.setItem('beauty.business.refreshToken', token),
         refreshToken,

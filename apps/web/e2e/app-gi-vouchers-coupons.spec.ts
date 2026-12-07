@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import type { GiftVoucherList, VisitVoucherPayments } from '../../mobile-business/src/api';
 import { formatPrice } from '../../mobile-business/src/day';
@@ -108,6 +109,7 @@ for (const [index, locale] of locales.entries()) {
       const list = async (): Promise<GiftVoucherList> =>
         (await request.get(collection, { headers })).json();
 
+      await seedBusinessLocale(page);
       await page.addInitScript(
         (token) => localStorage.setItem('beauty.business.refreshToken', token),
         refresh,

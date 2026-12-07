@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill, type Dictionary } from '../../mobile-business/src/i18n';
 import { serveApp } from './mobile-app';
@@ -19,6 +20,7 @@ test.beforeAll(async () => {
 test.afterAll(() => app?.server.close());
 
 test.beforeEach(async ({ page }) => {
+  await seedBusinessLocale(page);
   await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'refresh'));
   await page.route('**/v1/**', (route) => route.fulfill({ status: 404, json: {} }));
   await reply(page, '**/v1/auth/refresh', { accessToken: 'access', refreshToken: 'refresh' });

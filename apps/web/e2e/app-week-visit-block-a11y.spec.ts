@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { addDays, dayTitle } from '../../mobile-business/src/day';
 import { DICTIONARIES, fill, LOCALES } from '../../mobile-business/src/i18n';
@@ -45,6 +46,7 @@ async function salonCalendar(page: Page) {
     paymentMethod: 'card',
   };
   await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
+  await seedBusinessLocale(page);
   await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'test'));
   await page.route('**/v1/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
