@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -6,7 +7,15 @@ import {
   type ComponentRef,
   type RefObject,
 } from 'react';
-import { StyleSheet, Text, View, type ScrollView, useWindowDimensions } from 'react-native';
+import {
+  ImageBackground,
+  Modal,
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  useWindowDimensions,
+} from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -14,6 +23,7 @@ import {
   type PermissionCatalog,
   type TimeBlock,
 } from './api';
+import { timeIn, todayIn } from './day';
 import { canRemoveBlock } from './blocks';
 import { CalendarGesture } from './CalendarGesture';
 import {
@@ -44,6 +54,7 @@ import type { SalonChoice } from './screens/SalonsScreen';
 export type CalendarViewport = RefObject<ComponentRef<typeof ScrollView> | null>;
 
 type Props = {
+  detailed?: boolean;
   viewport: CalendarViewport;
   calendar: Calendar;
   date: string;
@@ -67,63 +78,163 @@ const label = (s: Span) => clock(s.start) + '–' + clock(s.end);
 
 export function CalendarGrid(props: Props) {
   const { calendar, salon, filter, mine, date } = props;
-  const staff = calendar.staff.filter(
-    (s) => (salon.role !== 'staff' || s.id === mine) && (!filter || s.id === filter),
+  const { t } = props;
+  const dimensions = useWindowDimensions();
+  const [width, setWidth] = useState(dimensions.width);
+  const [locked, setLocked] = useState(false);
+  const lock = props.lock;
+  const lockScroll = useCallback(
+    (value: boolean) => {
+      setLocked(value);
+      lock(value);
+    },
+    [lock],
+  );
+  const columns = useMemo(
+    () =>
+      calendar.staff
+        .filter((s) => (salon.role !== 'staff' || s.id === mine) && (!filter || s.id === filter))
+        .map((person) => ({
+          person,
+          items: gridItems(calendar, date, person.id, t.blocks.title, t.touch.absence),
+          shifts: (person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
+            start: minutes(i.start),
+            end: minutes(i.end),
+          })),
+        })),
+    [calendar, date, salon.role, mine, filter, t],
   );
   const [picked, setPicked] = useState<string>();
-  const person = staff.find((s) => s.id === picked) ?? staff[0];
-  if (!person) return null;
+  const focused = columns.find((c) => c.person.id === picked) ?? columns[0];
+  const visible = props.detailed && focused ? [focused] : columns;
+  const spans = visible.flatMap((c) => [...c.shifts, ...c.items]);
+  const begin = Math.floor(Math.min(...spans.map((s) => s.start)) / 60) * 60;
+  const finish = Math.ceil(Math.max(...spans.map((s) => s.end)) / 60) * 60;
+  const { fontScale } = dimensions;
+  const scale =
+    props.detailed || fontScale > 1.15
+      ? Math.max(
+          2,
+          Math.ceil(20 * Math.max(1, fontScale)) / salonStep(calendar.location.slotStepMinutes),
+        )
+      : 1.2;
+  const axis = Math.ceil(39 * Math.max(1, fontScale));
+  const now = new Date();
+  const minute =
+    date === todayIn(calendar.location.timezone, now)
+      ? minutes(timeIn(now.toISOString(), calendar.location.timezone))
+      : NaN;
+  if (!columns.length || !spans.length) return <Text>{t.day.nobodyWorks}</Text>;
   return (
-    <View style={styles.group}>
-      {staff.length > 1 && (
-        <View style={styles.row}>
-          {staff.map((s) => (
+    <View>
+      {props.detailed && columns.length > 1 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+          {columns.map(({ person }) => (
             <Button
-              key={s.id}
-              kind="secondary"
+              key={person.id}
               compact
-              label={s.displayName}
-              selected={s.id === person.id}
-              onPress={() => setPicked(s.id)}
+              kind="secondary"
+              label={person.displayName}
+              selected={person.id === focused?.person.id}
+              onPress={() => setPicked(person.id)}
             />
           ))}
         </View>
       )}
-      <Text style={styles.name}>{person.displayName}</Text>
-      <StaffGrid key={date + person.id} {...props} person={person} />
+      <View style={styles.group} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <View style={{ width: axis, marginTop: 72 }}>
+          {Array.from({ length: (finish - begin) / 60 }, (_, i) => (
+            <Text key={i} style={[styles.tick, { top: i * 60 * scale }]}>
+              {clock(begin + i * 60)}
+            </Text>
+          ))}
+        </View>
+        <ScrollView horizontal scrollEnabled={!locked} style={{ flex: 1 }} nestedScrollEnabled>
+          {width > 0 &&
+            visible.map(({ person, items, shifts }) => (
+              <View
+                key={date + person.id}
+                style={{
+                  width: (width - axis) / Math.min(3, visible.length),
+                  borderLeftWidth: 1,
+                  borderColor: colors.line,
+                }}
+              >
+                <View style={styles.columnHeader}>
+                  <Text style={styles.avatar}>
+                    {person.displayName
+                      .trim()
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((n) => n[0])
+                      .join('')}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.name}>
+                    {person.displayName}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.hours}>
+                    {shifts.map(label).join(', ') || '—'}
+                  </Text>
+                </View>
+                <StaffGrid
+                  {...props}
+                  lock={lockScroll}
+                  person={person}
+                  items={items}
+                  shifts={shifts}
+                  begin={begin}
+                  finish={finish}
+                  scale={scale}
+                  minute={minute}
+                />
+              </View>
+            ))}
+        </ScrollView>
+      </View>
     </View>
   );
 }
 
-function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
-  const { api, t, person, calendar, date, salon, rights, targets, lock } = props;
+function StaffGrid(
+  props: Props & {
+    person: Calendar['staff'][number];
+    shifts: Span[];
+    items: GridItem[];
+    begin: number;
+    finish: number;
+    scale: number;
+    minute: number;
+  },
+) {
+  const {
+    api,
+    t,
+    person,
+    calendar,
+    date,
+    salon,
+    rights,
+    targets,
+    lock,
+    shifts,
+    items,
+    begin,
+    finish,
+    scale,
+    minute,
+  } = props;
   const step = salonStep(calendar.location.slotStepMinutes);
-  const items = useMemo(
-    () => gridItems(calendar, date, person.id, t.blocks.title, t.touch.absence),
-    [calendar, date, person.id, t],
-  );
   const timezone = calendar.location.timezone;
   const skipped = useMemo(() => skippedMinutes(date, timezone), [date, timezone]);
-  const { gaps, begin, finish } = useMemo(() => {
-    const shifts = (person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
-      start: minutes(i.start),
-      end: minutes(i.end),
-    }));
-    const extents = [...shifts, ...items];
-    return {
-      gaps: freeRanges(shifts, skipped ? [...items, skipped] : items, step),
-      begin: Math.floor(Math.min(...extents.map((s) => s.start)) / 60) * 60,
-      finish: Math.ceil(Math.max(...extents.map((s) => s.end)) / 60) * 60,
-    };
-  }, [person.days, date, items, skipped, step]);
+  const gaps = useMemo(
+    () => freeRanges(shifts, skipped ? [...items, skipped] : items, step),
+    [shifts, items, skipped, step],
+  );
   const [preview, setPreview] = useState<(Span & { menuAt?: number; id?: string }) | null>(null);
   const track = useRef<ComponentRef<typeof View>>(null);
   const [menuHeight, setMenuHeight] = useState(0);
   const [menuTop, setMenuTop] = useState<number>();
   const { height, width, fontScale } = useWindowDimensions();
-  const textScale = Math.max(1, fontScale);
-  const scale = Math.max(2, Math.ceil(20 * textScale) / step);
-  const laneLeft = Math.ceil(48 * textScale);
   const menuAt = preview?.menuAt;
   const { viewport } = props;
   useLayoutEffect(() => {
@@ -265,6 +376,44 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
       setPending(false);
     }
   }
+  const menu = preview?.menuAt !== undefined && (
+    <>
+      {canVisit && (
+        <Button
+          compact
+          kind="link"
+          label={t.touch.visit}
+          disabled={pending}
+          onPress={() => act('visit', preview)}
+        />
+      )}
+      {canBlock && (
+        <Button
+          compact
+          kind="link"
+          label={t.blocks.add}
+          disabled={pending}
+          onPress={() => act('block', preview)}
+        />
+      )}
+      {salon.role !== 'staff' && (
+        <Button
+          compact
+          kind="link"
+          label={t.touch.absence}
+          disabled={pending}
+          onPress={() => act('absence', preview)}
+        />
+      )}
+      <Button
+        compact
+        kind="link"
+        label={t.blocks.cancel}
+        disabled={pending}
+        onPress={() => setPreview(null)}
+      />
+    </>
+  );
   if (finish < begin) return <Text>{t.day.nobodyWorks}</Text>;
   return (
     <View
@@ -273,10 +422,30 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
       style={[styles.track, { height: (finish - begin) * scale }]}
       accessibilityLabel={t.touch.grid}
     >
-      {Array.from({ length: (finish - begin) / 60 }, (_, i) => (
-        <Text key={i} style={[styles.tick, { top: i * 60 * scale }]}>
-          {clock(begin + i * 60)}
-        </Text>
+      <Hatching />
+      {shifts.map((shift, i) => (
+        <View
+          key={i}
+          pointerEvents="none"
+          style={[
+            styles.lane,
+            {
+              backgroundColor: colors.card,
+              top: (shift.start - begin) * scale,
+              height: (shift.end - shift.start) * scale,
+            },
+          ]}
+        />
+      ))}
+      {Array.from({ length: (finish - begin) / 15 }, (_, i) => (
+        <View
+          key={i}
+          pointerEvents="none"
+          style={[
+            styles.gridLine,
+            { top: i * 15 * scale, backgroundColor: i % 4 === 0 ? '#d5d4ce' : '#eeede9' },
+          ]}
+        />
       ))}
       {gaps.map((gap) => (
         <View
@@ -285,7 +454,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
             styles.lane,
             styles.free,
             {
-              left: laneLeft,
+              left: 0,
               top: (gap.start - begin) * scale,
               height: (gap.end - gap.start) * scale,
             },
@@ -299,7 +468,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
             onTap={(y) => mark(gap, y, 0, true)}
             onDrag={(y, dy, end) => mark(gap, y, dy, end)}
           >
-            <Text style={styles.hint}>{t.touch.free}</Text>
+            <View />
           </CalendarGesture>
         </View>
       ))}
@@ -328,10 +497,44 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
             : item.title;
         const description =
           (category === item.title ? category : category + ' · ' + item.title) + ' ' + label(item);
+        const visit = item.visit;
+        const waiting = visit?.awaitingApproval || visit?.status === 'held';
+        const current =
+          visit?.status === 'confirmed' &&
+          !waiting &&
+          minute >= item.start &&
+          minute < item.end &&
+          !visit.paidAt;
+        const wishes = visit?.wishes;
+        const note = [
+          waiting && t.visit.awaitingApproval,
+          wishes?.drinkName || (wishes?.drink && t.visit.drink[wishes.drink]),
+          wishes?.mood && t.visit.mood[wishes.mood],
+          ...(visit?.reservedProducts ?? []).map(
+            (product) => t.businessMenu.orders.reserved + ' · ' + product.name,
+          ),
+          wishes?.note || visit?.note,
+        ]
+          .filter(Boolean)
+          .join(' · ');
         const itemText = (
-          <Text numberOfLines={2} style={styles.itemText}>
-            {item.visit ? label(item) : clock(item.start)} · {item.title}
-          </Text>
+          <View pointerEvents="none">
+            <Text style={[styles.itemText, current && styles.light]} numberOfLines={1}>
+              {visit ? label(item) : clock(item.start) + ' · ' + item.title}
+            </Text>
+            {visit && (
+              <>
+                <Text numberOfLines={2} style={[styles.client, current && styles.light]}>
+                  {(visit.customer?.name || t.day.walkIn) + '\n' + item.title}
+                </Text>
+                {!!note && (
+                  <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
+                    {note}
+                  </Text>
+                )}
+              </>
+            )}
+          </View>
         );
         return (
           <View
@@ -339,13 +542,25 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
             style={[
               styles.lane,
               styles.item,
+              visit && {
+                backgroundColor: visit.paidAt
+                  ? '#ecebe7'
+                  : waiting
+                    ? '#fff0df'
+                    : current
+                      ? '#191919'
+                      : '#fff',
+                borderLeftColor: waiting ? '#d78339' : visit.paidAt ? '#bcbab2' : '#191919',
+                borderLeftWidth: 3,
+              },
               {
-                left: laneLeft,
+                left: 0,
                 top: (item.start - begin) * scale,
                 height: Math.max(2, (item.end - item.start) * scale),
               },
             ]}
           >
+            {!visit && <Hatching />}
             {item.kind === 'visit' || mayEditBlock ? (
               <CalendarGesture
                 label={description}
@@ -365,7 +580,10 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
             )}
             {editable && (
               <View
-                style={[styles.handle, { height: Math.min(32, (item.end - item.start) * scale) }]}
+                style={[
+                  styles.handle,
+                  { height: Math.min(14, ((item.end - item.start) * scale) / 3) },
+                ]}
               >
                 <CalendarGesture
                   label={t.touch.resize + ' · ' + item.title}
@@ -375,13 +593,22 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
                   onTap={tap}
                   onDrag={(_, dy, end) => drag(item, true, dy, end)}
                 >
-                  <Text style={styles.handleText}>↕</Text>
+                  <View />
                 </CalendarGesture>
               </View>
             )}
           </View>
         );
       })}
+      {minute >= begin && minute < finish && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.gridLine,
+            { top: (minute - begin) * scale, height: 2, backgroundColor: '#d74639' },
+          ]}
+        />
+      )}
       {preview && (
         <View
           pointerEvents="none"
@@ -389,7 +616,7 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
             styles.lane,
             styles.preview,
             {
-              left: laneLeft,
+              left: 0,
               top: (preview.start - begin) * scale,
               height: (preview.end - preview.start) * scale,
             },
@@ -398,51 +625,31 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
           <Text style={styles.range}>{label(preview)}</Text>
         </View>
       )}
-      {preview?.menuAt !== undefined && (
-        <View
-          onLayout={(event) => setMenuHeight(event.nativeEvent.layout.height)}
-          style={[
-            styles.popup,
-            { top: menuTop ?? preview.menuAt, opacity: menuTop === undefined ? 0 : 1 },
-          ]}
-          accessibilityLabel={t.touch.free}
-        >
-          {canVisit && (
-            <Button
-              compact
-              kind="link"
-              label={t.touch.visit}
-              disabled={pending}
-              onPress={() => act('visit', preview)}
-            />
-          )}
-          {canBlock && (
-            <Button
-              compact
-              kind="link"
-              label={t.blocks.add}
-              disabled={pending}
-              onPress={() => act('block', preview)}
-            />
-          )}
-          {salon.role !== 'staff' && (
-            <Button
-              compact
-              kind="link"
-              label={t.touch.absence}
-              disabled={pending}
-              onPress={() => act('absence', preview)}
-            />
-          )}
-          <Button
-            compact
-            kind="link"
-            label={t.blocks.cancel}
-            disabled={pending}
-            onPress={() => setPreview(null)}
-          />
-        </View>
-      )}
+      {menu &&
+        (props.detailed ? (
+          <View
+            onLayout={(event) => setMenuHeight(event.nativeEvent.layout.height)}
+            style={[
+              styles.popup,
+              { top: menuTop ?? menuAt, opacity: menuTop === undefined ? 0 : 1 },
+            ]}
+            accessibilityLabel={t.touch.free}
+          >
+            {menu}
+          </View>
+        ) : (
+          <Modal transparent onRequestClose={() => setPreview(null)}>
+            <View style={styles.backdrop}>
+              <View style={styles.sheet}>
+                <Text style={styles.name}>
+                  {person.displayName} · {preview && label(preview)}
+                </Text>
+                {menu}
+                {failure && <ErrorText>{failure.message}</ErrorText>}
+              </View>
+            </View>
+          </Modal>
+        ))}
       {failure && (
         <View style={[styles.popup, { top: (failure.at - begin) * scale }]}>
           <ErrorText>{failure.message}</ErrorText>
@@ -452,24 +659,63 @@ function StaffGrid(props: Props & { person: Calendar['staff'][number] }) {
     </View>
   );
 }
+// An 8 px diagonal tile repeats without adding a view for every stripe.
+const hatch = {
+  uri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAKklEQVR4nGMI8HeTA2IGXBinBBTL4ZXEZ4IcPivk8LkBw8F4JZEV4PQqACFCOjGPHgU9AAAAAElFTkSuQmCC',
+};
+function Hatching() {
+  return (
+    <ImageBackground
+      accessible={false}
+      pointerEvents="none"
+      resizeMode="repeat"
+      source={hatch}
+      style={StyleSheet.absoluteFill}
+    />
+  );
+}
 const styles = StyleSheet.create({
-  group: { gap: 6 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  name: { fontWeight: '700' },
-  track: { position: 'relative', backgroundColor: colors.soft, marginBottom: 8 },
-  tick: { position: 'absolute', left: 2, fontSize: 12, color: colors.muted },
-  lane: { position: 'absolute', right: 2 },
-  free: { backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.line },
-  hint: { paddingLeft: 6, fontSize: 12, color: colors.muted },
+  group: {
+    flexDirection: 'row',
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  columnHeader: { height: 72, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  avatar: {
+    borderRadius: 13,
+    overflow: 'hidden',
+    textAlign: 'center',
+    width: 26,
+    lineHeight: 26,
+    backgroundColor: '#ecebe7',
+    fontWeight: '700',
+    fontSize: 11,
+  },
+  name: { fontWeight: '700', fontSize: 12 },
+  hours: { fontSize: 10, color: colors.muted },
+  track: { position: 'relative', backgroundColor: '#f4f4f2' },
+  tick: { position: 'absolute', fontSize: 10, color: colors.muted, left: 3 },
+  lane: { position: 'absolute', left: 0, right: 0 },
+  gridLine: { position: 'absolute', left: 0, right: 0, height: 1 },
+  free: { backgroundColor: 'transparent' },
   item: {
     overflow: 'hidden',
-    backgroundColor: colors.ink,
-    borderBottomWidth: 1,
-    borderColor: colors.line,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#d9d8d2',
+    backgroundColor: '#ecebe7',
   },
-  itemText: { color: colors.card, fontWeight: '600', paddingHorizontal: 6, paddingRight: 48 },
-  handle: { position: 'absolute', bottom: 0, right: 0, width: 46, backgroundColor: colors.muted },
-  handleText: { color: colors.card, textAlign: 'center', fontSize: 14 },
+  itemText: { color: colors.ink, fontSize: 10, lineHeight: 12, paddingHorizontal: 3 },
+  client: {
+    color: colors.ink,
+    fontSize: 12,
+    lineHeight: 14,
+    fontWeight: '700',
+    paddingHorizontal: 3,
+  },
+  light: { color: '#fff' },
+  handle: { position: 'absolute', bottom: 0, left: 0, right: 0 },
   preview: {
     borderStyle: 'dashed',
     borderWidth: 2,
@@ -477,10 +723,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(120,120,120,0.12)',
   },
   range: { alignSelf: 'flex-start', backgroundColor: colors.card, fontWeight: '700' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
+  sheet: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    padding: 16,
+    gap: 4,
+  },
   popup: {
     position: 'absolute',
     zIndex: 5,
-    left: 44,
+    left: 1,
     right: 3,
     backgroundColor: colors.card,
     borderWidth: 1,

@@ -26,6 +26,7 @@ import { clock, type CalendarAction, type CalendarSelection } from '../calendarT
 import { activeServices } from '../newVisit';
 import { blockTargets, canRemoveBlock } from '../blocks';
 import { addDays, dayTitle, calendarDate, formatPrice, myStaffId, todayIn } from '../day';
+import { weekStart } from '../week';
 import { useDayList } from './useDayList';
 import { DaySummaryPanel } from './DaySummaryPanel';
 import { tillOf } from '../till';
@@ -81,6 +82,13 @@ import { MenuDetail, type DetailPage } from './MenuDetail';
 
 type MainTab = 'calendar' | 'clients' | 'shop' | 'more';
 
+const listLabels: Record<Locale, string> = {
+  pl: 'Lista dnia',
+  en: 'Day list',
+  uk: 'Список дня',
+  ru: 'Список дня',
+};
+
 const REFRESH_MS = 30_000;
 
 /** One day of the salon's calendar; a specialist sees their own visits (the server decides). */
@@ -115,6 +123,7 @@ export function DayScreen(props: {
   const [servicesOpen, setServicesOpen] = useState(false);
   const [happyOpen, setHappyOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
   const [locked, setLocked] = useState(false);
@@ -346,6 +355,7 @@ export function DayScreen(props: {
     return (
       <CalendarGrid
         key={day}
+        detailed={weekOpen || gridOpen}
         viewport={calendarViewport}
         calendar={cal}
         date={day}
@@ -814,6 +824,54 @@ export function DayScreen(props: {
     );
   }
 
+  const visitCards = visits && (
+    <>
+      {visits.length === 0 ? <Text style={styles.muted}>{t.day.empty}</Text> : null}
+      {visits.map((v) => (
+        <Pressable
+          key={v.id}
+          accessibilityRole="button"
+          accessibilityLabel={`${v.start} ${v.waiting ? '⏳ ' : ''}${v.birthday ? '🎂 ' : ''}${v.customer ?? t.day.walkIn} · ${v.service}`}
+          onPress={() => setOpenId(v.id)}
+          style={({ pressed }) => pressed && { opacity: 0.7 }}
+        >
+          <Card>
+            <View style={styles.cardTop}>
+              <Text style={styles.time}>
+                {v.start}–{v.end}
+              </Text>
+              <Text style={[styles.badge, v.status === 'no_show' && styles.badgeBad]}>
+                {t.day.status[v.status as keyof Dictionary['day']['status']] ?? v.status}
+              </Text>
+            </View>
+            <Text style={styles.customer}>
+              {v.waiting ? '⏳ ' : ''}
+              {v.birthday ? '🎂 ' : ''}
+              {v.customer ?? t.day.walkIn}
+            </Text>
+            <Text style={styles.muted}>
+              {v.service} · {v.staff}
+            </Text>
+            {v.phone ? <Text style={styles.muted}>{v.phone}</Text> : null}
+          </Card>
+        </Pressable>
+      ))}
+    </>
+  );
+  const monday = weekStart(date);
+  const weekday = new Intl.DateTimeFormat(props.locale, { timeZone: 'UTC', weekday: 'short' });
+  // Combine the salon's shifts, retaining breaks when nobody is scheduled.
+  const intervals = (calendar?.from === date ? calendar.staff : [])
+    .flatMap((person) => person.days.find((d) => d.date === date)?.intervals ?? [])
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const open: { start: string; end: string }[] = [];
+  for (const interval of intervals) {
+    const last = open[open.length - 1];
+    if (last && interval.start <= last.end) {
+      if (interval.end > last.end) last.end = interval.end;
+    } else open.push({ ...interval });
+  }
+  const hours = open.map((i) => i.start + '–' + i.end).join(', ');
   return withNavigation(
     <ScrollView
       ref={calendarViewport}
@@ -822,6 +880,18 @@ export function DayScreen(props: {
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
     >
       <View style={styles.top}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            date === today ? t.day.today : t.week.open + ' · ' + calendarDate(date, props.locale)
+          }
+          onPress={() => setWeekOpen(true)}
+          style={styles.compactButton}
+        >
+          <Text style={styles.title}>
+            {date === today ? t.day.today : calendarDate(date, props.locale)} ⌄
+          </Text>
+        </Pressable>
         <Text style={styles.salon}>{salonName}</Text>
         <Pressable
           accessibilityRole="button"
@@ -834,6 +904,14 @@ export function DayScreen(props: {
           <Text style={styles.menuText}>🔔{unread > 0 ? ` ${badge(unread)}` : ''}</Text>
         </Pressable>
       </View>
+      <Text
+        accessibilityRole="header"
+        accessibilityLabel={dayTitle(date, props.locale)}
+        style={styles.subtitle}
+      >
+        {dayTitle(date, props.locale)}
+        {hours ? ' · ' + hours : ''}
+      </Text>
       <View style={styles.dateBar}>
         <Pressable
           accessibilityRole="button"
@@ -843,13 +921,6 @@ export function DayScreen(props: {
         >
           <Text style={styles.menuText}>‹</Text>
         </Pressable>
-        <Text
-          accessibilityRole="header"
-          accessibilityLabel={dayTitle(date, props.locale)}
-          style={styles.dateLabel}
-        >
-          {calendarDate(date, props.locale)}
-        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t.day.next}
@@ -858,16 +929,9 @@ export function DayScreen(props: {
         >
           <Text style={styles.menuText}>›</Text>
         </Pressable>
-        <Pressable
-          accessibilityLabel={t.day.today}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: date === today }}
-          onPress={() => setDate(today)}
-          disabled={date === today}
-          style={styles.compactButton}
-        >
-          <Text style={[styles.menuText, date === today && styles.muted]}>{t.day.today}</Text>
-        </Pressable>
+        {date !== today && (
+          <Button kind="link" compact label={t.day.today} onPress={() => setDate(today)} />
+        )}
         {canBrowseSalon && staffList.length > 0 ? (
           <Pressable
             accessibilityRole="button"
@@ -882,6 +946,33 @@ export function DayScreen(props: {
         ) : (
           <Text style={[styles.menuText, styles.staffButton]}>{staffLabel}</Text>
         )}
+      </View>
+      <View style={styles.weekStrip}>
+        {Array.from({ length: 7 }, (_, i) => {
+          const day = addDays(monday, i);
+          return (
+            <Pressable
+              key={day}
+              accessibilityRole="button"
+              accessibilityState={{ selected: day === date }}
+              accessibilityLabel={dayTitle(day, props.locale)}
+              style={styles.weekDay}
+              onPress={() => setDate(day)}
+            >
+              <Text style={styles.weekLabel}>{weekday.format(new Date(day))}</Text>
+              <Text
+                style={[
+                  styles.dayNumber,
+                  day < today && styles.past,
+                  day === date && styles.selected,
+                  day === today && styles.today,
+                ]}
+              >
+                {Number(day.slice(-2))}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
       {staffPicker ? (
         <Card>
@@ -903,6 +994,36 @@ export function DayScreen(props: {
           ))}
         </Card>
       ) : null}
+      {calendar?.from === date && calendar.staff.length > 0 && (
+        <View style={styles.modeBar}>
+          <Button
+            kind="secondary"
+            compact
+            label={listLabels[props.locale]}
+            selected={listOpen}
+            onPress={() => {
+              setListOpen(!listOpen);
+              setLocked(false);
+            }}
+          />
+          <Button
+            kind="secondary"
+            compact
+            label={t.touch.grid}
+            expanded={gridOpen && !listOpen}
+            onPress={() => {
+              setGridOpen(listOpen || !gridOpen);
+              setListOpen(false);
+              setLocked(false);
+            }}
+          />
+        </View>
+      )}
+      {!listOpen &&
+        calendar?.from === date &&
+        calendar.staff.length > 0 &&
+        renderGrid(calendar, date, load, setLocked)}
+      {listOpen && visitCards}
       <View style={styles.row}>
         <Button kind="link" label={t.week.open} onPress={() => setWeekOpen(true)} />
         <Button kind="link" label={t.day.refresh} onPress={load} />
@@ -910,18 +1031,6 @@ export function DayScreen(props: {
           <Button kind="link" label={t.day.sharePlan} onPress={() => void sharePlan()} />
         ) : null}
       </View>
-      {calendar?.from === date && calendar.staff.length > 0 && (
-        <Button
-          kind="secondary"
-          label={t.touch.grid}
-          expanded={gridOpen}
-          onPress={() => {
-            setGridOpen(!gridOpen);
-            setLocked(false);
-          }}
-        />
-      )}
-      {gridOpen && calendar?.from === date && renderGrid(calendar, date, load, setLocked)}
       {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? <Text style={styles.info}>{info}</Text> : null}
 
@@ -1091,37 +1200,7 @@ export function DayScreen(props: {
               refresh={reloads}
             />
           ) : null}
-          {visits.length === 0 ? <Text style={styles.muted}>{t.day.empty}</Text> : null}
-          {visits.map((v) => (
-            <Pressable
-              key={v.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${v.start} ${v.waiting ? '⏳ ' : ''}${v.birthday ? '🎂 ' : ''}${v.customer ?? t.day.walkIn} · ${v.service}`}
-              onPress={() => setOpenId(v.id)}
-              style={({ pressed }) => pressed && { opacity: 0.7 }}
-            >
-              <Card>
-                <View style={styles.cardTop}>
-                  <Text style={styles.time}>
-                    {v.start}–{v.end}
-                  </Text>
-                  <Text style={[styles.badge, v.status === 'no_show' && styles.badgeBad]}>
-                    {t.day.status[v.status as keyof Dictionary['day']['status']] ?? v.status}
-                  </Text>
-                </View>
-                <Text style={styles.customer}>
-                  {v.waiting ? '⏳ ' : ''}
-                  {v.birthday ? '🎂 ' : ''}
-                  {v.customer ?? t.day.walkIn}
-                </Text>
-                <Text style={styles.muted}>
-                  {v.service} · {v.staff}
-                </Text>
-                {v.phone ? <Text style={styles.muted}>{v.phone}</Text> : null}
-              </Card>
-            </Pressable>
-          ))}
-
+          {!listOpen && visitCards}
           {salon.role !== 'staff' && rights ? (
             <WaitlistSection
               api={api}
@@ -1159,7 +1238,32 @@ function textShareTools(): TextShareTools {
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
-  screen: { padding: 16, gap: 12 },
+  screen: { padding: 12, gap: 8, backgroundColor: '#f4f4f2' },
+  title: { fontSize: 26, fontWeight: '800', color: colors.ink },
+  subtitle: { fontSize: 14, color: colors.muted },
+  modeBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  weekStrip: {
+    flexDirection: 'row',
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    paddingVertical: 4,
+  },
+  weekDay: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
+  weekLabel: { fontSize: 11, color: colors.muted },
+  dayNumber: {
+    color: colors.ink,
+    width: 28,
+    lineHeight: 26,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: 14,
+    overflow: 'hidden',
+    textAlign: 'center',
+    fontWeight: '700',
+  },
+  today: { color: '#fff', backgroundColor: '#171717' },
+  past: { color: '#888780' },
+  selected: { borderColor: '#171717' },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1187,15 +1291,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  dateLabel: {
-    color: colors.ink,
-    fontWeight: '700',
-    fontSize: 14,
-    flexShrink: 1,
-    minWidth: 50,
-    paddingHorizontal: 2,
-    textAlign: 'center',
   },
   staffButton: { flexGrow: 1, flexShrink: 1, minWidth: 44, maxWidth: '100%' },
 
