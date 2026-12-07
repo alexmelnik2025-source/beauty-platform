@@ -23,7 +23,8 @@ import {
   type PermissionCatalog,
   type TimeBlock,
 } from './api';
-import { timeIn, todayIn } from './day';
+import { dayVisitLabel } from './screens/useDayList';
+import { timeIn, todayIn, type DayVisit } from './day';
 import { canRemoveBlock } from './blocks';
 import { CalendarGesture } from './CalendarGesture';
 import {
@@ -55,6 +56,7 @@ export type CalendarViewport = RefObject<ComponentRef<typeof ScrollView> | null>
 
 type Props = {
   detailed?: boolean;
+  dayVisits?: ReadonlyMap<string, DayVisit>;
   viewport: CalendarViewport;
   calendar: Calendar;
   date: string;
@@ -498,6 +500,7 @@ function StaffGrid(
         const description =
           (category === item.title ? category : category + ' · ' + item.title) + ' ' + label(item);
         const visit = item.visit;
+        const dayVisit = props.dayVisits?.get(item.id);
         const waiting = visit?.awaitingApproval || visit?.status === 'held';
         const current =
           visit?.status === 'confirmed' &&
@@ -520,16 +523,31 @@ function StaffGrid(
         const itemText = (
           <View pointerEvents="none">
             <Text style={[styles.itemText, current && styles.light]} numberOfLines={1}>
-              {visit ? label(item) : clock(item.start) + ' · ' + item.title}
+              {visit
+                ? label(item)
+                : clock(item.start) +
+                  ' · ' +
+                  (item.block && props.dayVisits ? t.blocks.title : item.title)}
             </Text>
             {visit && (
               <>
-                <Text numberOfLines={2} style={[styles.client, current && styles.light]}>
-                  {(visit.customer?.name || t.day.walkIn) + '\n' + item.title}
+                <Text numberOfLines={1} style={[styles.client, current && styles.light]}>
+                  {dayVisit?.waiting ? '⏳ ' : ''}
+                  {dayVisit?.birthday ? '🎂 ' : ''}
+                  {visit.customer?.name || t.day.walkIn}
+                </Text>
+                <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
+                  {dayVisit ? item.title + ' · ' + person.displayName : item.title}
                 </Text>
                 {!!note && (
                   <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
                     {note}
+                  </Text>
+                )}
+                {dayVisit && (
+                  <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
+                    {t.day.status[dayVisit.status as keyof Dictionary['day']['status']] ??
+                      dayVisit.status}
                   </Text>
                 )}
               </>
@@ -563,7 +581,7 @@ function StaffGrid(
             {!visit && <Hatching />}
             {item.kind === 'visit' || mayEditBlock ? (
               <CalendarGesture
-                label={description}
+                label={dayVisit ? dayVisitLabel(dayVisit, t.day.walkIn) : description}
                 onLock={lock}
                 onCancel={() => setPreview(null)}
                 onTap={tap}

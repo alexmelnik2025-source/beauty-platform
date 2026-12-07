@@ -1,5 +1,5 @@
 import type { ComponentRef, ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -27,7 +27,7 @@ import { activeServices } from '../newVisit';
 import { blockTargets, canRemoveBlock } from '../blocks';
 import { addDays, dayTitle, calendarDate, formatPrice, myStaffId, todayIn } from '../day';
 import { weekStart } from '../week';
-import { useDayList } from './useDayList';
+import { dayVisitLabel, useDayList } from './useDayList';
 import { DaySummaryPanel } from './DaySummaryPanel';
 import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
@@ -271,6 +271,8 @@ export function DayScreen(props: {
     staffId,
   );
 
+  const dayVisitsById = useMemo(() => new Map(visits?.map((visit) => [visit.id, visit])), [visits]);
+
   useEffect(() => {
     if (tab !== 'more' || detail) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -356,6 +358,7 @@ export function DayScreen(props: {
       <CalendarGrid
         key={day}
         detailed={weekOpen || gridOpen}
+        dayVisits={weekOpen || gridOpen ? undefined : dayVisitsById}
         viewport={calendarViewport}
         calendar={cal}
         date={day}
@@ -824,38 +827,46 @@ export function DayScreen(props: {
     );
   }
 
+  // Keep unassigned visits and visits returned without a matching staff column reachable.
+  const gridStaff = new Set(
+    (!listOpen && !gridOpen && calendar?.from === date ? calendar.staff : [])
+      .filter((person) => canBrowseSalon || person.id === mineId)
+      .map((person) => person.id),
+  );
   const visitCards = visits && (
     <>
       {visits.length === 0 ? <Text style={styles.muted}>{t.day.empty}</Text> : null}
-      {visits.map((v) => (
-        <Pressable
-          key={v.id}
-          accessibilityRole="button"
-          accessibilityLabel={`${v.start} ${v.waiting ? '⏳ ' : ''}${v.birthday ? '🎂 ' : ''}${v.customer ?? t.day.walkIn} · ${v.service}`}
-          onPress={() => setOpenId(v.id)}
-          style={({ pressed }) => pressed && { opacity: 0.7 }}
-        >
-          <Card>
-            <View style={styles.cardTop}>
-              <Text style={styles.time}>
-                {v.start}–{v.end}
+      {visits.map((v) =>
+        v.staffId && gridStaff.has(v.staffId) ? null : (
+          <Pressable
+            key={v.id}
+            accessibilityRole="button"
+            accessibilityLabel={dayVisitLabel(v, t.day.walkIn)}
+            onPress={() => setOpenId(v.id)}
+            style={({ pressed }) => pressed && { opacity: 0.7 }}
+          >
+            <Card>
+              <View style={styles.cardTop}>
+                <Text style={styles.time}>
+                  {v.start}–{v.end}
+                </Text>
+                <Text style={[styles.badge, v.status === 'no_show' && styles.badgeBad]}>
+                  {t.day.status[v.status as keyof Dictionary['day']['status']] ?? v.status}
+                </Text>
+              </View>
+              <Text style={styles.customer}>
+                {v.waiting ? '⏳ ' : ''}
+                {v.birthday ? '🎂 ' : ''}
+                {v.customer ?? t.day.walkIn}
               </Text>
-              <Text style={[styles.badge, v.status === 'no_show' && styles.badgeBad]}>
-                {t.day.status[v.status as keyof Dictionary['day']['status']] ?? v.status}
+              <Text style={styles.muted}>
+                {v.service} · {v.staff}
               </Text>
-            </View>
-            <Text style={styles.customer}>
-              {v.waiting ? '⏳ ' : ''}
-              {v.birthday ? '🎂 ' : ''}
-              {v.customer ?? t.day.walkIn}
-            </Text>
-            <Text style={styles.muted}>
-              {v.service} · {v.staff}
-            </Text>
-            {v.phone ? <Text style={styles.muted}>{v.phone}</Text> : null}
-          </Card>
-        </Pressable>
-      ))}
+              {v.phone ? <Text style={styles.muted}>{v.phone}</Text> : null}
+            </Card>
+          </Pressable>
+        ),
+      )}
     </>
   );
   const monday = weekStart(date);
