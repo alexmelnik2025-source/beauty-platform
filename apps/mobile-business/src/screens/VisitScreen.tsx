@@ -376,8 +376,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {detailError}
 
       <Card>
-        <Text style={styles.label}>{v.client}</Text>
-        <Text style={styles.value}>{visit.customer?.name ?? t.day.walkIn}</Text>
+        <Text style={styles.section}>{v.client}</Text>
+        <Text style={styles.name}>{visit.customer?.name ?? t.day.walkIn}</Text>
         {phone ? (
           <View style={styles.row}>
             <Button
@@ -411,8 +411,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             ) : null}
           </View>
         ) : null}
+      </Card>
 
-        <Text style={styles.label}>{v.service}</Text>
+      <Card>
+        <Text style={styles.section}>{v.service}</Text>
         <Text style={styles.value}>
           {visit.service.name}
           <Text style={styles.muted}>
@@ -545,42 +547,48 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           }}
         />
       ) : null}
-      {actions.pay ? (
-        <>
-          <PaymentMethodPicker t={t} value={method} onChange={setMethod} disabled={busy} />
-          {(visit.availableBonusGrosze ?? 0) > 0 && (
+      {actions.pay || actions.unpay ? (
+        <Card>
+          {actions.pay ? (
+            <View style={styles.sectionBody}>
+              <PaymentMethodPicker t={t} value={method} onChange={setMethod} disabled={busy} />
+              {(visit.availableBonusGrosze ?? 0) > 0 && (
+                <Button
+                  kind="secondary"
+                  label={fill(t.loyalty.payBonus, {
+                    amount: formatPrice(visit.availableBonusGrosze!, 'PLN', props.locale),
+                  })}
+                  busy={busy}
+                  onPress={() => void setPaid(true, method, visit.availableBonusGrosze)}
+                />
+              )}
+              <View style={styles.primaryAction}>
+                <Button
+                  label={v.markPaid}
+                  busy={busy}
+                  onPress={() => void setPaid(true, method ?? undefined)}
+                />
+              </View>
+            </View>
+          ) : null}
+          {actions.unpay ? (
+            // Task 227: on a paid visit a tap changes only how it was paid.
+            <PaymentMethodPicker
+              t={t}
+              value={visit.paymentMethod}
+              onChange={(next) => void setPaid(true, next)}
+              disabled={busy}
+            />
+          ) : null}
+          {actions.unpay ? (
             <Button
               kind="secondary"
-              label={fill(t.loyalty.payBonus, {
-                amount: formatPrice(visit.availableBonusGrosze!, 'PLN', props.locale),
-              })}
+              label={v.unmarkPaid}
               busy={busy}
-              onPress={() => void setPaid(true, method, visit.availableBonusGrosze)}
+              onPress={() => void setPaid(false)}
             />
-          )}
-          <Button
-            label={v.markPaid}
-            busy={busy}
-            onPress={() => void setPaid(true, method ?? undefined)}
-          />
-        </>
-      ) : null}
-      {actions.unpay ? (
-        // Task 227: on a paid visit a tap changes only how it was paid.
-        <PaymentMethodPicker
-          t={t}
-          value={visit.paymentMethod}
-          onChange={(next) => void setPaid(true, next)}
-          disabled={busy}
-        />
-      ) : null}
-      {actions.unpay ? (
-        <Button
-          kind="secondary"
-          label={v.unmarkPaid}
-          busy={busy}
-          onPress={() => void setPaid(false)}
-        />
+          ) : null}
+        </Card>
       ) : null}
       {inlineError('payment')}
       {props.canChange && visit.status === 'completed' ? (
@@ -935,7 +943,7 @@ const VisitHeader = memo(function VisitHeader({
   locale: Locale;
 }) {
   return (
-    <>
+    <View style={styles.summary}>
       <Heading>
         {visit.time}–{timeIn(visit.end, timeZone)}
       </Heading>
@@ -962,14 +970,19 @@ const VisitHeader = memo(function VisitHeader({
           <Text style={styles.chip}>🎂 {v.birthdayToday}</Text>
         ) : null}
       </View>
-    </>
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   photo: { width: 88, height: 88, borderRadius: 10, backgroundColor: colors.line },
-  screen: { padding: 20, gap: 12 },
+  screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },
+  summary: { backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 8 },
+  section: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  name: { fontSize: 21, fontWeight: '700', color: colors.ink },
+  sectionBody: { gap: 10 },
+  primaryAction: { borderRadius: 999, overflow: 'hidden' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: {
@@ -978,7 +991,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.soft,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 8,
+    borderRadius: 999,
     maxWidth: '100%',
   },
   chipBad: { backgroundColor: '#f6dcd9', color: colors.danger },
@@ -994,7 +1007,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.card,
