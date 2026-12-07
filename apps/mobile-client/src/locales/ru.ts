@@ -427,6 +427,17 @@ export const ru: Dictionary = {
     payAtSalon: 'Сертификатом платите в салоне, на визите.',
   },
   salon: {
+    servicesTab: 'Услуги',
+    teamTab: 'Команда',
+    allServices: 'Все услуги',
+    serviceAction: 'Записаться',
+    reserve: 'Забронировать',
+    countOne: 'услуга',
+    countFew: 'услуги',
+    countMany: 'услуг',
+    shareSalon: 'Поделиться салоном',
+    withStaff: 'у {name}',
+
     uncategorized: 'Другое',
     specialistPrices: 'Цены мастеров',
     back: '‹ Назад',

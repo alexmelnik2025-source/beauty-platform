@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -7,6 +16,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -46,6 +56,8 @@ import { NearbySalons } from './NearbySalons';
 import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import { SalonReviews } from './SalonReviews';
 import { VoucherCheck } from './VoucherCheck';
+import { SalonMap } from '../SalonMap';
+import { hasCoordinates } from '../location';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 
 /**
@@ -87,6 +99,35 @@ export function SalonScreen(props: {
   const visitReads = useMemo(() => recentReads<ClientAppointmentList>(), [api, signedIn]);
   const [expandedService, setExpandedService] = useState<string | null>(null);
   const serviceListId = useId();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const tabs = ['services', 'team', 'reviews', 'about'] as const;
+  type Tab = (typeof tabs)[number];
+  const positions = useRef<Partial<Record<Tab, number>>>({});
+  const sections = useRef<Partial<Record<Tab, ComponentRef<typeof View> | null>>>({});
+  const offset = (tab: Tab) => {
+    // Web layout callbacks report size changes, but a preceding section may move this one.
+    if (Platform.OS === 'web') return (sections.current[tab] as HTMLElement | null)?.offsetTop;
+    return positions.current[tab];
+  };
+  const tabHeight = useRef(0);
+  const [activeTab, setActiveTab] = useState<Tab>('services');
+  const [category, setCategory] = useState<string | null | undefined>(undefined);
+  const [allServices, setAllServices] = useState(false);
+  const [directorySalon, setDirectorySalon] = useState<DirectorySalon | null>(null);
+  useEffect(() => {
+    setDirectorySalon(null);
+    if (!salon) return;
+    const controller = new AbortController();
+    void api
+      .directory({ q: salon.name }, { locale, signal: controller.signal })
+      .then((page) => {
+        if (!controller.signal.aborted)
+          setDirectorySalon(page.items.find((s) => s.slug === salon.slug) ?? null);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [api, salon, locale]);
+
   // null = not known yet (or not signed in): no button.
   const [saved, setSaved] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
@@ -97,6 +138,9 @@ export function SalonScreen(props: {
   const [qrOpen, setQrOpen] = useState(false);
   useEffect(() => {
     setExpandedService(null);
+    setCategory(undefined);
+    setAllServices(false);
+    setActiveTab('services');
     setAboutOpen(false);
     setQrOpen(false);
   }, [props.slug]);
@@ -250,225 +294,458 @@ export function SalonScreen(props: {
 
   const groups = serviceGroups(salon);
   const address = addressText(salon);
+  const labels = {
+    services: t.salon.servicesTab,
+    team: t.salon.teamTab,
+    reviews: t.salonReviews.title,
+    about: t.salon.about,
+  };
+  const count = salon.services.length;
+  const plural = new Intl.PluralRules(locale).select(count);
+  const countLabel =
+    plural === 'one' ? t.salon.countOne : plural === 'few' ? t.salon.countFew : t.salon.countMany;
+  const matching = groups.filter((g) => category === undefined || category === g.id);
+  const shown = new Set(
+    matching
+      .flatMap((g) => g.services)
+      .slice(0, allServices ? undefined : 9)
+      .map((s) => s.id),
+  );
+  const selectTab = (tab: Tab) => {
+    if (tab === 'about') setAboutOpen(true);
+    setActiveTab(tab);
+    scroll.current?.scrollTo({
+      y: Math.max(0, (offset(tab) ?? 0) - tabHeight.current),
+      animated: false,
+    });
+  };
+  const sectionLayout =
+    (tab: Tab) =>
+    ({ nativeEvent }: import('react-native').LayoutChangeEvent) => {
+      positions.current[tab] = nativeEvent.layout.y;
+    };
+  const icon = (label: string, symbol: string, press: () => void, disabled = false) => (
+    <Pressable
+      role="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={press}
+      style={styles.circle}
+    >
+      <Text style={styles.icon}>{symbol}</Text>
+    </Pressable>
+  );
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <View style={styles.top}>{back}</View>
-      <Heading>{salon.name}</Heading>
-      <Button label={t.salon.book} onPress={() => props.onBook(salon)} />
-      <Section title={t.salon.services}>
-        {groups.length === 0 ? <Text style={styles.text}>{t.salon.noServices}</Text> : null}
-        {groups.map((g) => (
-          <View key={g.id ?? 'other'} style={{ gap: 6 }}>
-            {salon.categories.length > 0 ? (
-              <Text style={styles.group}>{g.name ?? t.salon.uncategorized}</Text>
-            ) : null}
-            {g.services.map((s) => {
-              // Task 70c: who does it for how much, when the specialists' prices or lengths differ.
-              const rows = priceRows(salon, s.id);
-              const duration = durationText(s.durationMinutes, t.units);
-              const price = servicePriceText(s, salon.currency, locale, t.book.priceFrom);
-              const detailId = `${serviceListId}-${s.id}`;
-              return (
-                <View key={s.id} style={{ gap: 2 }}>
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        ref={scroll}
+        style={{ flex: 1 }}
+        stickyHeaderIndices={[1]}
+        scrollEventThrottle={32}
+        onScroll={(e) => {
+          const y = e.nativeEvent.contentOffset.y + tabHeight.current + 2;
+          setActiveTab(tabs.filter((tab) => (offset(tab) ?? Infinity) <= y).pop() ?? 'services');
+        }}
+      >
+        <View>
+          <View style={{ minHeight: 66, backgroundColor: colors.soft }}>
+            <SalonGallery key={salon.slug} salon={salon} unavailable={t.salon.photoUnavailable} />
+            <View pointerEvents="box-none" style={styles.actions}>
+              {icon(t.salon.back, '‹', props.onBack)}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {icon(t.salon.shareSalon, '↗', share)}
+                {saved === true ? (
                   <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={s.name}
-                    accessibilityHint={`${duration}, ${price}`}
-                    aria-describedby={`${detailId}-duration ${detailId}-price`}
-                    onPress={() => props.onBook(salon, { serviceId: s.id, chooseStaff: true })}
-                    style={[styles.row, { minHeight: 44, gap: 8 }]}
+                    role="button"
+                    aria-pressed
+                    accessibilityLabel={t.favorites.remove}
+                    disabled={saving}
+                    onPress={toggleFavorite}
+                    style={styles.saved}
                   >
-                    {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
-                    <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 120 }}>
-                      <Text style={styles.body}>{s.name}</Text>
-                      <Text nativeID={detailId + '-duration'} style={styles.small}>
-                        {duration}
-                      </Text>
-                    </View>
-                    <Text nativeID={detailId + '-price'} style={styles.price}>
-                      {price}
-                    </Text>
+                    <Text style={styles.small}>{t.favorites.saved}</Text>
                   </Pressable>
-                  {rows.length > 1 ? (
-                    <Button
-                      kind="link"
-                      label={t.salon.specialistPrices}
-                      a11yLabel={t.salon.specialistPrices + ', ' + s.name}
-                      expanded={expandedService === s.id}
-                      onPress={() =>
-                        setExpandedService((current) => (current === s.id ? null : s.id))
-                      }
-                    />
-                  ) : null}
-                  {rows.length > 1 && expandedService === s.id
-                    ? rows.map((r) => (
-                        <View key={`${r.priceGrosze}|${r.durationMinutes}`} style={styles.row}>
-                          <Text style={[styles.small, { flex: 1 }]}>
-                            {r.staff.map((x) => x.displayName).join(', ')}
-                          </Text>
-                          <Text style={styles.small}>
-                            {formatPrice(r.priceGrosze, salon.currency, locale)} ·{' '}
-                            {durationText(r.durationMinutes, t.units)}
-                          </Text>
-                        </View>
-                      ))
-                    : null}
-                </View>
-              );
-            })}
-          </View>
-        ))}
-      </Section>
-
-      {saved !== null ? (
-        <Button
-          kind="secondary"
-          label={saved ? t.favorites.saved : t.favorites.add}
-          a11yLabel={saved ? t.favorites.remove : t.favorites.add}
-          busy={saving}
-          onPress={() => void toggleFavorite()}
-        />
-      ) : null}
-      {favoriteError ? <ErrorText>{favoriteError}</ErrorText> : null}
-      <Button
-        kind="secondary"
-        label={`${t.salon.about} ${aboutOpen ? '▾' : '▸'}`}
-        expanded={aboutOpen}
-        onPress={() => setAboutOpen(!aboutOpen)}
-      />
-      {aboutOpen ? (
-        <View style={{ gap: 10 }}>
-          {address ? <Text style={styles.text}>{address}</Text> : null}
-          {salon.languages.length > 0 ? (
-            <Text style={styles.small}>
-              {t.salon.speaks}: {salon.languages.map((l) => t.spoken[l]).join(', ')}
-            </Text>
-          ) : null}
-          <SalonGallery salon={salon} />
-          <Button kind="secondary" label={t.salon.share} onPress={() => void share()} />
-          {shareInfo ? (
-            <Text role="status" style={styles.small}>
-              {shareInfo}
-            </Text>
-          ) : null}
-          <Button
-            kind="secondary"
-            label={qrOpen ? t.salon.qrHide : t.salon.qrShow}
-            expanded={qrOpen}
-            onPress={() => setQrOpen(!qrOpen)}
-          />
-          {qrOpen ? (
-            <View style={styles.qrCard}>
-              <QrView text={bookingUrl(WEB_URL, locale, salon.slug)} label={t.salon.qrAlt} />
-              <Text style={styles.qrName}>{salon.name}</Text>
-              <Text style={styles.small}>{t.salon.qrHint}</Text>
-            </View>
-          ) : null}
-          {salon.phone ? (
-            <Button
-              kind="secondary"
-              label={`${t.salon.call} ${salon.phone}`}
-              onPress={() => void Linking.openURL(`tel:${salon.phone}`)}
-            />
-          ) : null}
-          <Button
-            kind="secondary"
-            label={t.salon.directions}
-            onPress={() => void Linking.openURL(directionsUrl(salon, Platform.OS))}
-          />
-
-          {salon.description?.trim() ? <Text style={styles.body}>{salon.description}</Text> : null}
-
-          <SalonHours salon={salon} t={t} locale={locale} />
-        </View>
-      ) : null}
-
-      {salon.staff.length > 0 ? (
-        <Section title={t.salon.team}>
-          {salon.staff.map((m) => (
-            <View key={m.id} style={{ gap: 6 }}>
-              <View style={styles.person}>
-                {m.photoUrl ? (
-                  <Image
-                    source={{ uri: `${API_URL}${m.photoUrl}` }}
-                    accessibilityLabel={m.displayName}
-                    style={styles.avatar}
-                  />
-                ) : (
-                  <View style={[styles.avatar, styles.initial]}>
-                    <Text style={styles.initialText}>
-                      {m.displayName.slice(0, 1).toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.body}>{m.displayName}</Text>
-                  {freeToday.has(m.id) ? (
-                    <Text role="note" style={styles.freeToday}>
-                      ● {t.salon.freeToday}
-                    </Text>
-                  ) : null}
-                  {specialtyText(m, t.specialty) ? (
-                    <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
-                  ) : null}
-                  {/* Task 384: the specialist's stars. */}
-                  {ratingText(m, t.catalog.rating, locale) ? (
-                    <Text style={styles.small}>{ratingText(m, t.catalog.rating, locale)}</Text>
-                  ) : null}
-                  {m.languages.length > 0 ? (
-                    <Text style={styles.small}>
-                      {t.salon.speaks}: {m.languages.map((l) => t.spoken[l]).join(', ')}
-                    </Text>
-                  ) : null}
-                </View>
+                ) : saved === false ? (
+                  icon(t.favorites.add, '♡', toggleFavorite, saving)
+                ) : null}
               </View>
-              <StaffPortfolio staff={m} t={t.salon} />
             </View>
-          ))}
-        </Section>
-      ) : null}
-
-      <Button
-        kind="secondary"
-        label={t.shop.title}
-        expanded={shopOpen}
-        onPress={() => setShopOpen(!shopOpen)}
-      />
-      {shopOpen &&
-        (shopError ? (
-          <View>
-            <ErrorText>{shopError}</ErrorText>
-            <Button label={t.retry} onPress={() => setShopAttempt((n) => n + 1)} />
           </View>
-        ) : !products ? (
-          <ActivityIndicator accessibilityLabel={t.shop.title} />
-        ) : products.products.length === 0 ? (
-          <Text role="status">{t.shop.empty}</Text>
-        ) : (
-          products.products.map((item) => (
-            <Button
-              key={item.id}
-              kind="secondary"
-              label={[
-                item.name,
-                formatPrice(item.priceGrosze, products.currency, locale),
-                !item.available && t.shop.soldOut,
+          <View style={styles.header}>
+            <Heading>{salon.name}</Heading>
+            <Text style={styles.small}>
+              {[
+                (
+                  directorySalon?.specialties ??
+                  Array.from(new Set(salon.staff.flatMap((member) => member.specialties)))
+                )
+                  .map((kind) => t.specialty[kind])
+                  .join(', '),
+                salon.city,
               ]
                 .filter(Boolean)
-                .join(', ')}
-              onPress={() => setProductId(item.id)}
-            />
-          ))
-        ))}
-      {/* Task 538: "Sprawdź bon". */}
-      <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
-      <SalonReviews api={api} t={t} locale={locale} slug={salon.slug} />
-      <NearbySalons api={api} t={t} locale={locale} slug={salon.slug} onOpen={props.onOpenSalon} />
-    </ScrollView>
+                .join(' · ')}
+            </Text>
+            {directorySalon?.rating != null && (
+              <Text style={styles.body}>
+                {ratingText(directorySalon, t.catalog.rating, locale)}
+              </Text>
+            )}
+            {salon.todayHours && <SalonStatus salon={salon} t={t} locale={locale} />}
+            {favoriteError && <ErrorText>{favoriteError}</ErrorText>}
+            {shareInfo && !aboutOpen && <Text role="status">{shareInfo}</Text>}
+          </View>
+        </View>
+        <View
+          role="tablist"
+          style={styles.tabs}
+          onLayout={(e) => {
+            tabHeight.current = e.nativeEvent.layout.height;
+          }}
+        >
+          {tabs.map((tab) => (
+            <Pressable
+              key={tab}
+              role="tab"
+              accessibilityState={{ selected: activeTab === tab }}
+              onPress={() => selectTab(tab)}
+              style={[styles.tab, activeTab === tab && styles.selected]}
+            >
+              <Text style={styles.tabLabel}>{labels[tab]}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View
+          style={styles.block}
+          ref={(node) => {
+            sections.current.services = node;
+          }}
+          onLayout={sectionLayout('services')}
+        >
+          <Section title={t.salon.services}>
+            {groups.length === 0 ? <Text style={styles.text}>{t.salon.noServices}</Text> : null}
+            {salon.categories.length > 0 && (
+              <View style={styles.chips}>
+                {groups.map((g) => (
+                  <Pressable
+                    key={g.id ?? 'other'}
+                    role="button"
+                    aria-pressed={category === g.id}
+                    style={[styles.chip, category === g.id && styles.selected]}
+                    onPress={() => {
+                      setCategory(category === g.id ? undefined : g.id);
+                      setAllServices(false);
+                    }}
+                  >
+                    <Text style={styles.body}>{g.name ?? t.salon.uncategorized}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {matching.map((g) => (
+              <View key={g.id ?? 'other'} style={{ gap: 6 }}>
+                {g.services
+                  .filter((s) => shown.has(s.id))
+                  .map((s) => {
+                    // Task 70c: who does it for how much, when the specialists' prices or lengths differ.
+                    const rows = priceRows(salon, s.id);
+                    const duration = durationText(s.durationMinutes, t.units);
+                    const price = servicePriceText(s, salon.currency, locale, t.book.priceFrom);
+                    const detailId = `${serviceListId}-${s.id}`;
+                    return (
+                      <View key={s.id} style={styles.serviceCard}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={s.name}
+                          accessibilityHint={`${duration}, ${price}`}
+                          aria-describedby={`${detailId}-duration ${detailId}-price`}
+                          onPress={() =>
+                            props.onBook(salon, { serviceId: s.id, chooseStaff: true })
+                          }
+                          style={[styles.row, { minHeight: 44, gap: 8 }]}
+                        >
+                          {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
+                          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 120 }}>
+                            <Text style={styles.body}>{s.name}</Text>
+                            <Text nativeID={detailId + '-duration'} style={styles.small}>
+                              {duration}
+                            </Text>
+                          </View>
+                          <Text nativeID={detailId + '-price'} style={styles.price}>
+                            {price}
+                          </Text>
+                          <Text style={styles.actionText}>{t.salon.serviceAction}</Text>
+                        </Pressable>
+                        {rows.length > 1 ? (
+                          <Button
+                            kind="link"
+                            label={t.salon.specialistPrices}
+                            a11yLabel={t.salon.specialistPrices + ', ' + s.name}
+                            expanded={expandedService === s.id}
+                            onPress={() =>
+                              setExpandedService((current) => (current === s.id ? null : s.id))
+                            }
+                          />
+                        ) : null}
+                        {rows.length > 1 && expandedService === s.id
+                          ? rows.map((r) => (
+                              <View
+                                key={`${r.priceGrosze}|${r.durationMinutes}`}
+                                style={styles.row}
+                              >
+                                <Text style={[styles.small, { flex: 1 }]}>
+                                  {r.staff.map((x) => x.displayName).join(', ')}
+                                </Text>
+                                <Text style={styles.small}>
+                                  {formatPrice(r.priceGrosze, salon.currency, locale)} ·{' '}
+                                  {durationText(r.durationMinutes, t.units)}
+                                </Text>
+                              </View>
+                            ))
+                          : null}
+                      </View>
+                    );
+                  })}
+              </View>
+            ))}
+            {!allServices && matching.some((g) => g.services.some((s) => !shown.has(s.id))) && (
+              <Button
+                kind="secondary"
+                label={
+                  t.salon.allServices +
+                  ' (' +
+                  matching.reduce((n, g) => n + g.services.length, 0) +
+                  ')'
+                }
+                onPress={() => setAllServices(true)}
+              />
+            )}
+          </Section>
+        </View>
+        <View
+          style={styles.block}
+          ref={(node) => {
+            sections.current.team = node;
+          }}
+          onLayout={sectionLayout('team')}
+        >
+          {salon.staff.length > 0 ? (
+            <Section title={t.salon.team}>
+              {salon.staff.map((m) => (
+                <View key={m.id} style={{ gap: 6 }}>
+                  <Pressable
+                    role="button"
+                    accessibilityLabel={m.displayName}
+                    onPress={() => props.onBook(salon, { staffId: m.id })}
+                    style={styles.person}
+                  >
+                    <View style={{ alignItems: 'center' }}>
+                      {m.photoUrl ? (
+                        <Image
+                          source={{ uri: `${API_URL}${m.photoUrl}` }}
+                          accessibilityLabel={m.displayName}
+                          style={styles.avatar}
+                        />
+                      ) : (
+                        <View style={[styles.avatar, styles.initial]}>
+                          <Text style={styles.initialText}>
+                            {m.displayName.slice(0, 1).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                      {m.rating != null && m.reviewCount > 0 && (
+                        <Text style={styles.ratingBadge}>
+                          {ratingText(m, t.catalog.rating, locale)}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.body}>{m.displayName}</Text>
+                      {freeToday.has(m.id) ? (
+                        <Text role="note" style={styles.freeToday}>
+                          ● {t.salon.freeToday}
+                        </Text>
+                      ) : null}
+                      {specialtyText(m, t.specialty) ? (
+                        <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
+                      ) : null}
+                      {m.languages.length > 0 ? (
+                        <Text style={styles.small}>
+                          {t.salon.speaks}: {m.languages.map((l) => t.spoken[l]).join(', ')}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                  <StaffPortfolio staff={m} t={t.salon} />
+                </View>
+              ))}
+            </Section>
+          ) : null}
+        </View>
+        <View
+          style={styles.block}
+          ref={(node) => {
+            sections.current.reviews = node;
+          }}
+          onLayout={sectionLayout('reviews')}
+        >
+          <SalonReviews api={api} t={t} locale={locale} slug={salon.slug} />
+        </View>
+        <View
+          style={styles.block}
+          ref={(node) => {
+            sections.current.about = node;
+          }}
+          onLayout={sectionLayout('about')}
+        >
+          <Button
+            kind="secondary"
+            label={`${t.salon.about} ${aboutOpen ? '▾' : '▸'}`}
+            expanded={aboutOpen}
+            onPress={() => setAboutOpen(!aboutOpen)}
+          />
+          {aboutOpen ? (
+            <View style={{ gap: 10 }}>
+              {address ? <Text style={styles.text}>{address}</Text> : null}
+              {salon.languages.length > 0 ? (
+                <Text style={styles.small}>
+                  {t.salon.speaks}: {salon.languages.map((l) => t.spoken[l]).join(', ')}
+                </Text>
+              ) : null}
+
+              <Button kind="secondary" label={t.salon.share} onPress={() => void share()} />
+              {shareInfo ? (
+                <Text role="status" style={styles.small}>
+                  {shareInfo}
+                </Text>
+              ) : null}
+              <Button
+                kind="secondary"
+                label={qrOpen ? t.salon.qrHide : t.salon.qrShow}
+                expanded={qrOpen}
+                onPress={() => setQrOpen(!qrOpen)}
+              />
+              {qrOpen ? (
+                <View style={styles.qrCard}>
+                  <QrView text={bookingUrl(WEB_URL, locale, salon.slug)} label={t.salon.qrAlt} />
+                  <Text style={styles.qrName}>{salon.name}</Text>
+                  <Text style={styles.small}>{t.salon.qrHint}</Text>
+                </View>
+              ) : null}
+              {salon.phone ? (
+                <Button
+                  kind="secondary"
+                  label={`${t.salon.call} ${salon.phone}`}
+                  onPress={() => void Linking.openURL(`tel:${salon.phone}`)}
+                />
+              ) : null}
+              <Button
+                kind="secondary"
+                label={t.salon.directions}
+                onPress={() => void Linking.openURL(directionsUrl(salon, Platform.OS))}
+              />
+
+              {salon.description?.trim() ? (
+                <Text style={styles.body}>{salon.description}</Text>
+              ) : null}
+
+              {directorySalon && hasCoordinates(directorySalon) && (
+                <SalonMap
+                  api={api}
+                  t={t}
+                  locale={locale}
+                  directionsOnly
+                  salons={[directorySalon]}
+                  visible
+                  languages={[]}
+                  onOpen={() => void Linking.openURL(directionsUrl(salon, Platform.OS))}
+                />
+              )}
+              <SalonHours salon={salon} t={t} locale={locale} />
+            </View>
+          ) : null}
+
+          <Button
+            kind="secondary"
+            label={t.shop.title}
+            expanded={shopOpen}
+            onPress={() => setShopOpen(!shopOpen)}
+          />
+          {shopOpen &&
+            (shopError ? (
+              <View>
+                <ErrorText>{shopError}</ErrorText>
+                <Button label={t.retry} onPress={() => setShopAttempt((n) => n + 1)} />
+              </View>
+            ) : !products ? (
+              <ActivityIndicator accessibilityLabel={t.shop.title} />
+            ) : products.products.length === 0 ? (
+              <Text role="status">{t.shop.empty}</Text>
+            ) : (
+              products.products.map((item) => (
+                <Button
+                  key={item.id}
+                  kind="secondary"
+                  label={[
+                    item.name,
+                    formatPrice(item.priceGrosze, products.currency, locale),
+                    !item.available && t.shop.soldOut,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                  onPress={() => setProductId(item.id)}
+                />
+              ))
+            ))}
+          {/* Task 538: "Sprawdź bon". */}
+          <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
+          <NearbySalons
+            api={api}
+            t={t}
+            locale={locale}
+            slug={salon.slug}
+            onOpen={props.onOpenSalon}
+          />
+        </View>
+      </ScrollView>
+      <View style={styles.footer}>
+        <Text style={styles.body}>
+          {count} {countLabel}
+        </Text>
+        <Button
+          label={t.salon.reserve}
+          a11yLabel={t.salon.book}
+          onPress={() => props.onBook(salon)}
+        />
+      </View>
+    </View>
   );
 }
 
 function SalonHours({
+  salon,
+  t,
+  locale,
+}: {
+  salon: PublicLocation;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  return (
+    <Section title={t.salon.hours}>
+      {openingRows(salon, locale).map((row) => (
+        <View key={row.weekday} style={styles.row}>
+          <Text style={styles.body}>{row.name}</Text>
+          <Text style={[styles.body, !row.hours && { color: colors.muted }]}>
+            {row.hours ?? t.salon.closed}
+          </Text>
+        </View>
+      ))}
+    </Section>
+  );
+}
+
+function SalonStatus({
   salon,
   t,
   locale,
@@ -482,43 +759,64 @@ function SalonHours({
   const status = openStatus(salon, salonNow(minute * 60_000, salon.timezone));
   const label = openStatusText(status, t.salon, locale);
   return (
-    <Section title={t.salon.hours}>
-      <Text
-        style={[styles.body, styles.openStatus]}
-        testID="salon-open-status"
-        role="status"
-        aria-live="polite"
-        accessibilityLabel={label}
-      >
-        <Text style={{ color: status.kind === 'open' ? '#1f7a45' : colors.muted }}>● </Text>
-        {label}
-      </Text>
-
-      {openingRows(salon, locale).map((row) => (
-        <View key={row.weekday} style={styles.row}>
-          <Text style={styles.body}>{row.name}</Text>
-          <Text style={[styles.body, !row.hours && { color: colors.muted }]}>
-            {row.hours ?? t.salon.closed}
-          </Text>
-        </View>
-      ))}
-    </Section>
+    <Text
+      style={[styles.body, styles.openStatus]}
+      testID="salon-open-status"
+      role="status"
+      aria-live="polite"
+      accessibilityLabel={label}
+    >
+      <Text style={{ color: status.kind === 'open' ? '#1f7a45' : colors.muted }}>● </Text>
+      {label}
+    </Text>
   );
 }
 
-export function SalonGallery({ salon }: { salon: Pick<PublicLocation, 'name' | 'photos'> }) {
-  if (salon.photos.length === 0) return null;
+export function SalonGallery({
+  salon,
+  unavailable,
+}: {
+  salon: Pick<PublicLocation, 'name' | 'photos'>;
+  unavailable?: string;
+}) {
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(window.width);
+  const [index, setIndex] = useState(0);
+  if (!salon.photos?.length) return null;
   return (
-    <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
-      {salon.photos.map((p, index) => (
-        <PhotoThumbnail
-          key={p.id}
-          url={p.url}
-          label={index === 0 ? salon.name : `${salon.name}, ${index + 1}/${salon.photos.length}`}
-          size="salon"
-        />
-      ))}
-    </ScrollView>
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <ScrollView
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(e) =>
+          setIndex(
+            Math.max(
+              0,
+              Math.min(
+                salon.photos.length - 1,
+                Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width)),
+              ),
+            ),
+          )
+        }
+      >
+        {salon.photos.map((p, index) => (
+          <PhotoThumbnail
+            key={p.id}
+            url={p.url}
+            label={index === 0 ? salon.name : `${salon.name}, ${index + 1}/${salon.photos.length}`}
+            unavailable={unavailable}
+            width={width}
+            size="salon"
+          />
+        ))}
+      </ScrollView>
+      <Text pointerEvents="none" style={styles.counter}>
+        {index + 1}/{salon.photos.length}
+      </Text>
+    </View>
   );
 }
 
@@ -534,6 +832,82 @@ function Section(props: { title: string; children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  actions: {
+    position: 'absolute',
+    top: 10,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  saved: {
+    backgroundColor: 'white',
+    borderRadius: 22,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    maxWidth: 160,
+  },
+  circle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  icon: { fontSize: 24, color: colors.ink },
+  counter: {
+    position: 'absolute',
+    bottom: 22,
+    right: 14,
+    backgroundColor: colors.ink,
+    color: 'white',
+    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  header: {
+    backgroundColor: 'white',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    marginTop: -12,
+    padding: 16,
+    gap: 4,
+  },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: 'white', paddingHorizontal: 6 },
+  tab: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  tabLabel: { fontSize: 14, color: colors.ink, fontWeight: '600' },
+  selected: { borderBottomWidth: 2, borderBottomColor: colors.ink },
+  block: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
+  chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  chip: {
+    backgroundColor: colors.soft,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  serviceCard: { padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, gap: 2 },
+  actionText: { color: colors.ink, fontWeight: '700' },
+  footer: {
+    backgroundColor: 'white',
+    borderTopColor: colors.line,
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
   qrCard: { alignItems: 'center', gap: 6, paddingVertical: 8 },
   qrName: { fontSize: 17, fontWeight: '700', color: colors.ink },
   screen: { padding: 20, gap: 12 },
@@ -548,6 +922,14 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
   price: { maxWidth: '100%', flexShrink: 1, color: colors.ink, fontSize: 15, fontWeight: '600' },
   person: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  ratingBadge: {
+    backgroundColor: colors.soft,
+    marginTop: -4,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    fontSize: 12,
+    color: colors.ink,
+  },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.line },
   initial: { alignItems: 'center', justifyContent: 'center' },
   initialText: { color: colors.ink, fontSize: 18, fontWeight: '700' },

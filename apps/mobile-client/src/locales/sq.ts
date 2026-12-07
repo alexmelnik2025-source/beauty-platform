@@ -422,6 +422,17 @@ export const sq: Dictionary = {
     payAtSalon: 'Me kuponin paguani në sallon, në vizitë.',
   },
   salon: {
+    servicesTab: 'Shërbime',
+    teamTab: 'Ekipi',
+    allServices: 'Të gjitha shërbimet',
+    serviceAction: 'Rezervo tani',
+    reserve: 'Rezervo',
+    countOne: 'shërbim',
+    countFew: 'shërbime',
+    countMany: 'shërbime',
+    shareSalon: 'Ndaj sallonin',
+    withStaff: 'me {name}',
+
     uncategorized: 'Të tjera',
     specialistPrices: 'Çmimet e specialistëve',
     back: '‹ Kthehu',

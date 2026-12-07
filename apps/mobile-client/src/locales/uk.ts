@@ -424,6 +424,17 @@ export const uk: Dictionary = {
     payAtSalon: 'Сертифікатом платите в салоні, під час візиту.',
   },
   salon: {
+    servicesTab: 'Послуги',
+    teamTab: 'Команда',
+    allServices: 'Усі послуги',
+    serviceAction: 'Записатися',
+    reserve: 'Забронювати',
+    countOne: 'послуга',
+    countFew: 'послуги',
+    countMany: 'послуг',
+    shareSalon: 'Поділитися салоном',
+    withStaff: 'у {name}',
+
     uncategorized: 'Інше',
     specialistPrices: 'Ціни майстрів',
     back: '‹ Назад',

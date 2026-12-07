@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ClientApi, type Locale, type PublicReviews } from '../api';
+import { LOCALE_TAGS, parseInstant } from '../format';
 import { API_URL } from '../config';
 import { tokenStore } from '../storage';
 import { errorText, type FormFailure } from '../errors';
@@ -10,7 +11,6 @@ import {
   applyReviewPage,
   changedReviewFilter,
   oneDecimal,
-  salonReviewLine,
   salonReviewSummary,
   staffChip,
   starChips,
@@ -89,6 +89,12 @@ export const ReviewRow = memo(function ReviewRow({
   t: Dictionary;
   divided: boolean;
 }) {
+  const instant = parseInstant(review.createdAt);
+  const days = Math.min(0, Math.ceil((instant - Date.now()) / 86400000));
+  const when = Number.isFinite(days)
+    ? new Intl.RelativeTimeFormat(LOCALE_TAGS[locale], { numeric: 'auto' }).format(days, 'day')
+    : '—';
+  const staff = review.staffName?.trim();
   return (
     <View style={[styles.row, divided && styles.divider]}>
       <Text
@@ -100,7 +106,23 @@ export const ReviewRow = memo(function ReviewRow({
         {starText(review.rating)}
       </Text>
       {review.text ? <Text style={styles.text}>{review.text}</Text> : null}
-      <Text style={styles.muted}>{salonReviewLine(review, locale)}</Text>
+      <View style={styles.byline}>
+        {staff && (
+          <Text accessible={false} aria-hidden style={styles.initials}>
+            {staff
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((part) => part[0])
+              .join('')
+              .toLocaleUpperCase(locale)}
+          </Text>
+        )}
+        <Text style={[styles.muted, { flex: 1, minWidth: 0 }]}>
+          {[when, review.serviceName?.trim(), staff && fill(t.salon.withStaff, { name: staff })]
+            .filter(Boolean)
+            .join(' · ')}
+        </Text>
+      </View>
       {review.reply ? (
         <View
           style={styles.reply}
@@ -358,7 +380,17 @@ const styles = StyleSheet.create({
   stars: { fontSize: 16, color: colors.accent, letterSpacing: 2 },
   text: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 13 },
+  byline: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  initials: {
+    padding: 6,
+    borderRadius: 14,
+    backgroundColor: colors.soft,
+    color: colors.ink,
+    fontWeight: '600',
+  },
   reply: {
+    backgroundColor: colors.soft,
+    borderRadius: 8,
     gap: 2,
     paddingLeft: 12,
     paddingVertical: 4,

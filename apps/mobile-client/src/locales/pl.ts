@@ -415,6 +415,17 @@ export const pl = {
     payAtSalon: 'Bonem płacisz w salonie, przy wizycie.',
   },
   salon: {
+    servicesTab: 'Usługi',
+    teamTab: 'Zespół',
+    allServices: 'Wszystkie usługi',
+    serviceAction: 'Zapisz się',
+    reserve: 'Zarezerwuj',
+    countOne: 'usługa',
+    countFew: 'usługi',
+    countMany: 'usług',
+    shareSalon: 'Udostępnij salon',
+    withStaff: 'u {name}',
+
     uncategorized: 'Inne',
     specialistPrices: 'Ceny specjalistów',
     back: '‹ Wróć',

@@ -22,10 +22,14 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
   url,
   size,
   label,
+  width,
+  unavailable,
 }: {
   url: string;
   size: 'service' | 'work' | 'salon';
   label?: string;
+  width?: number;
+  unavailable?: string;
 }) {
   const container = useRef<ComponentRef<typeof View>>(null);
   const [visible, setVisible] = useState(false);
@@ -45,12 +49,18 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
     observer.observe(container.current as unknown as Element);
     return () => observer.disconnect();
   }, []);
-  if (failedUrl === url) return null;
+  if (failedUrl === url) {
+    return unavailable ? (
+      <View style={[styles.salon, { width, alignItems: 'center', justifyContent: 'center' }]}>
+        <Text>{unavailable}</Text>
+      </View>
+    ) : null;
+  }
   return (
     <View
       ref={container}
       collapsable={false}
-      style={styles[size]}
+      style={[styles[size], width !== undefined && { width }]}
       accessible={!!label}
       accessibilityRole={label ? 'image' : undefined}
       accessibilityLabel={label}
@@ -180,5 +190,5 @@ export const StaffPortfolio = memo(function StaffPortfolio({
 const styles = StyleSheet.create({
   service: { width: 44, height: 44, borderRadius: 6, overflow: 'hidden' },
   work: { width: 108, height: 108, borderRadius: 8, overflow: 'hidden' },
-  salon: { width: 220, height: 150, borderRadius: 12, overflow: 'hidden' },
+  salon: { width: '100%', height: 210, overflow: 'hidden' },
 });
