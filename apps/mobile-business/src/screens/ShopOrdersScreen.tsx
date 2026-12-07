@@ -12,7 +12,7 @@ import { ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
 import { formatPrice } from '../day';
 import type { Dictionary } from '../i18n';
-import { Button, Card, ErrorText, Heading } from '../ui';
+import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { invalidateVisitReservations } from './ToHandSection';
 import { invalidateSaleStock } from './ProductSalesSection';
@@ -125,22 +125,27 @@ export function ShopOrdersScreen({
   }
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={{ padding: 16, gap: 12 }}
+    >
       <Button label={t.shop.back} kind="link" onPress={onBack} />
       <Heading>{o.title}</Heading>
-      {(['open', 'done'] as const).map((mode) => (
-        <Button
-          key={mode}
-          kind="secondary"
-          selected={mode === status}
-          disabled={busy}
-          label={mode === 'open' ? o.tabOpen : o.tabDone}
-          onPress={() => {
-            setActionError(null);
-            setStatus(mode);
-          }}
-        />
-      ))}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(['open', 'done'] as const).map((mode) => (
+          <Button
+            key={mode}
+            kind="secondary"
+            selected={mode === status}
+            disabled={busy}
+            label={mode === 'open' ? o.tabOpen : o.tabDone}
+            onPress={() => {
+              setActionError(null);
+              setStatus(mode);
+            }}
+          />
+        ))}
+      </View>
       {actionError && data && !data.orders.some((order) => order.id === actionError.id) && (
         <ErrorText>{actionError.message}</ErrorText>
       )}
@@ -201,11 +206,11 @@ export function ShopOrdersScreen({
                 {order.clientName ?? t.day.walkIn} · {order.visitDate} {order.visitTime} ·{' '}
                 {order.staffName}
               </Text>
-              <Text>
+              <Text style={{ fontWeight: '700', fontSize: 16, color: colors.ink }}>
                 {order.name} × {order.quantity} ·{' '}
                 {formatPrice(order.totalGrosze, data.currency, locale)}
               </Text>
-              <Text>{o[order.status]}</Text>
+              <Text style={{ color: colors.muted }}>{o[order.status]}</Text>
               {order.canHandOver && (
                 <Button
                   disabled={busy}

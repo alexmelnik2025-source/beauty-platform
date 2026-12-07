@@ -78,7 +78,9 @@ export function MyShopScreen(props: {
             }}
             style={[styles.tab, tab === item && styles.tabOn]}
           >
-            <Text style={styles.tabText}>{t.navigation[item]}</Text>
+            <Text style={[styles.tabText, tab === item && styles.selectedText]}>
+              {t.navigation[item]}
+            </Text>
           </Pressable>
         ))}
       </View>
@@ -115,7 +117,7 @@ export function MyShopScreen(props: {
 
 const styles = StyleSheet.create({
   header: { gap: 12 },
-  tabs: { flexDirection: 'row', padding: 3, borderRadius: 10, backgroundColor: colors.soft },
+  tabs: { flexDirection: 'row', padding: 4, borderRadius: 28, backgroundColor: colors.card },
   tab: {
     flex: 1,
     paddingVertical: 6,
@@ -123,9 +125,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 24,
   },
-  tabOn: { backgroundColor: colors.card },
+  tabOn: { backgroundColor: colors.ink },
+  selectedText: { color: colors.card },
   tabText: {
     textAlign: 'center',
     maxWidth: '100%',
