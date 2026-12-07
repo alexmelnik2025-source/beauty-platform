@@ -406,6 +406,17 @@ export const en: Dictionary = {
     payAtSalon: 'You pay with the voucher at the salon, at your visit.',
   },
   salon: {
+    servicesTab: 'Services',
+    teamTab: 'Team',
+    allServices: 'All services',
+    serviceAction: 'Book now',
+    reserve: 'Book',
+    countOne: 'service',
+    countFew: 'services',
+    countMany: 'services',
+    shareSalon: 'Share salon',
+    withStaff: 'with {name}',
+
     uncategorized: 'Other',
     specialistPrices: 'Specialist prices',
     back: '‹ Back',

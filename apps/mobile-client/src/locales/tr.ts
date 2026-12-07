@@ -414,6 +414,17 @@ export const tr: Dictionary = {
     payAtSalon: 'Çekle ödemeyi salonda, randevunuzda yaparsınız.',
   },
   salon: {
+    servicesTab: 'Hizmetler',
+    teamTab: 'Ekip',
+    allServices: 'Tüm hizmetler',
+    serviceAction: 'Randevu al',
+    reserve: 'Rezervasyon yap',
+    countOne: 'hizmet',
+    countFew: 'hizmet',
+    countMany: 'hizmet',
+    shareSalon: 'Salonu paylaş',
+    withStaff: '{name} ile',
+
     uncategorized: 'Diğer',
     specialistPrices: 'Uzman fiyatları',
     back: '‹ Geri',

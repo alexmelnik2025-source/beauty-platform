@@ -84,7 +84,8 @@ for (const width of [320, 1280]) {
         }
     });
     await expect.poll(() => requests.includes('cut')).toBe(true);
-    expect(requests).not.toContain('cover');
+    await expect.poll(() => requests.includes('cover')).toBe(true);
+    await expect(page.getByRole('img', { name: salon.name, exact: true })).toBeInViewport();
     await page.getByRole('button', { name: pl.salon.about + ' ▸' }).click();
     const gallery = page.getByRole('img', { name: salon.name, exact: true });
     await gallery.first().scrollIntoViewIfNeeded();
