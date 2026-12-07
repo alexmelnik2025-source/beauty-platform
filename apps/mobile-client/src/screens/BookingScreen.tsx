@@ -769,6 +769,11 @@ export function BookingScreen(props: {
     return (
       <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
         <Button kind="link" label={b.back} onPress={props.onBack} />
+        {qrStaff && (
+          <View style={styles.qrStaff} testID="qr-staff">
+            <Text style={styles.qrStaffText}>{fill(b.qrStaff, { name: qrStaff.displayName })}</Text>
+          </View>
+        )}
         <SignInForm booking api={api} locale={locale} t={t} onSignedIn={props.onSignedIn} />
       </ScrollView>
     );
