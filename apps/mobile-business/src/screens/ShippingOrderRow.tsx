@@ -91,7 +91,7 @@ export function ShippingOrderRow({
   return (
     <View role="group" accessibilityLabel={order.name + ' · ' + s.title}>
       <Card>
-        <Text>
+        <Text style={{ fontWeight: '700', fontSize: 16, color: colors.ink }}>
           {order.name} · {s.title}
         </Text>
         {order.items.map((item, i) => (
@@ -161,7 +161,13 @@ export function ShippingOrderRow({
                 if (error?.field !== 'carrier') setError(null);
               }}
               error={error?.field === 'trackingNumber' ? error.text : undefined}
-              style={{ padding: 8, borderWidth: 1, borderColor: colors.line }}
+              style={{
+                padding: 12,
+                minHeight: 44,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: colors.line,
+              }}
             />
             <Button
               busy={busy}
