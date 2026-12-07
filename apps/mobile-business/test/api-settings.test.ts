@@ -590,7 +590,7 @@ checkRequests('business settings', 'ru', [
   },
 ]);
 
-it('requests the public hours in the device language before sign-in', async () => {
+it('requests the public hours in Polish before sign-in', async () => {
   using locale = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
   locale.mockReturnValue({ ...new Intl.DateTimeFormat().resolvedOptions(), locale: 'uk-UA' });
   const fetchFn = vi
@@ -602,31 +602,25 @@ it('requests the public hours in the device language before sign-in', async () =
     fetchFn,
   );
   await api.publicHours('salon');
-  expect(new Headers(fetchFn.mock.calls[0]?.[1]?.headers).get('accept-language')).toBe('uk');
+  expect(new Headers(fetchFn.mock.calls[0]?.[1]?.headers).get('accept-language')).toBe('pl');
 });
 
-it('uses the current web app language after the user switches it', async () => {
-  const element = { lang: 'pl' };
-  vi.stubGlobal('document', { documentElement: element });
-  try {
-    const languages: (string | null)[] = [];
-    const api = new BusinessApi(
-      'https://api.test',
-      { get: async () => null, set: async () => {} },
-      async (_url, init) => {
-        languages.push(new Headers(init?.headers).get('accept-language'));
-        return Response.json({});
-      },
-    );
-    const appLanguages = ['pl', 'en', 'uk', 'ru'];
-    for (const language of appLanguages) {
-      element.lang = language;
-      await api.publicHours('salon');
-    }
-    expect(languages).toEqual(appLanguages);
-  } finally {
-    vi.unstubAllGlobals();
+it('uses the current app language after the user switches it', async () => {
+  const languages: (string | null)[] = [];
+  const api = new BusinessApi(
+    'https://api.test',
+    { get: async () => null, set: async () => {} },
+    async (_url, init) => {
+      languages.push(new Headers(init?.headers).get('accept-language'));
+      return Response.json({});
+    },
+  );
+  const appLanguages = ['pl', 'en', 'uk', 'ru'] as const;
+  for (const language of appLanguages) {
+    api.setRequestLocale(language);
+    await api.publicHours('salon');
   }
+  expect(languages).toEqual(appLanguages);
 });
 
 it('rejects a response interrupted after the HTTP success headers', async () => {

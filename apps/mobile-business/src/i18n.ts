@@ -14,12 +14,9 @@ export const LANGUAGE_NAMES: Record<Locale, string> = {
   en: 'English',
 };
 
-/** The phone's language if we have it (e.g. "uk-UA" → uk, "be" → ru), otherwise Polish. */
-export function pickLocale(tag: string | undefined): Locale {
-  const lang = (tag ?? '').toLowerCase().split(/[-_]/)[0];
-  if (lang === 'uk' || lang === 'ru' || lang === 'en' || lang === 'pl') return lang;
-  if (lang === 'be') return 'ru';
-  return 'pl';
+/** Restore only a language explicitly selected in the salon app. */
+export function pickLocale(saved?: string | null): Locale {
+  return LOCALES.find((locale) => locale === saved) ?? 'pl';
 }
 
 /** "Wysłaliśmy kod na {to}." → fills in {to}. */

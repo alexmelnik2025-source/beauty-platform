@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { shortWeekday } from '../../mobile-business/src/happyHours';
@@ -32,6 +33,7 @@ for (const locale of ['pl', 'en'] as const) {
     test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale });
     const t = DICTIONARIES[locale];
     test.beforeEach(async ({ page }) => {
+      await seedBusinessLocale(page);
       await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'gj'));
       await page.route('**/v1/**', (route) => route.fulfill({ status: 404, json: {} }));
       await reply(page, '**/v1/auth/refresh', { accessToken: 'access', refreshToken: 'gj' });

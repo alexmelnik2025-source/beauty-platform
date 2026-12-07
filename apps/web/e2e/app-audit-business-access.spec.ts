@@ -49,17 +49,18 @@ for (const locale of LOCALES) {
       });
       await page.route('**/v1/me', (route) => route.fulfill({ json: { organizations: [] } }));
       await page.goto(auditUrl());
-      await scaleAuditText(page, title(page, t.signIn.title));
-      const contact = page.getByRole('textbox', { name: t.signIn.contact, exact: true });
-      const send = button(page, t.signIn.sendCode);
-      await expect(send).toBeDisabled();
-      await button(page, t.language + ': ' + LANGUAGE_NAMES[locale]).click();
+      await scaleAuditText(page, title(page, DICTIONARIES.pl.signIn.title));
+      await button(page, DICTIONARIES.pl.language + ': ' + LANGUAGE_NAMES.pl).click();
       const ukrainian = button(page, 'UA · ' + LANGUAGE_NAMES.uk);
       await expectAuditTextFits(ukrainian);
       await button(
         page,
         (locale === 'uk' ? 'UA' : locale.toUpperCase()) + ' · ' + LANGUAGE_NAMES[locale],
       ).click();
+      await expect(title(page, t.signIn.title)).toBeVisible();
+      const contact = page.getByRole('textbox', { name: t.signIn.contact, exact: true });
+      const send = button(page, t.signIn.sendCode);
+      await expect(send).toBeDisabled();
       await contact.fill('salon@example.org');
       try {
         await send.dblclick();

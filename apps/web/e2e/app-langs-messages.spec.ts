@@ -1,3 +1,4 @@
+import { seedBusinessLocale } from './business-locale';
 import {
   expect,
   test,
@@ -181,6 +182,7 @@ for (const { locale, t, service, reminder } of cases) {
       const salon = await createSalon(request, service);
       const app = await serveApp('mobile-business');
       try {
+        await seedBusinessLocale(page);
         await page.addInitScript((token) => {
           if (!localStorage.getItem('beauty.business.refreshToken'))
             localStorage.setItem('beauty.business.refreshToken', token);
