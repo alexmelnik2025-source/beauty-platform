@@ -122,7 +122,8 @@ test('business app: the owner sets and removes a specialist’s special day', as
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
-    await openBusinessMenu(phone, 'Grafik zespołu');
+    await openBusinessMenu(phone, 'Zespół i grafik');
+    await phone.getByRole('button', { name: 'Grafik zespołu', exact: true }).click();
     await phone.getByRole('button', { name: 'Kasia', exact: true }).click();
     await expect(phone.getByRole('heading', { name: 'Grafik: Kasia' })).toBeVisible();
     await expect(phone.getByText('Dni specjalne')).toBeVisible();

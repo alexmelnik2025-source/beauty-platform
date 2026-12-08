@@ -120,7 +120,7 @@ test('business app: permissions fit at 320 px with large text', async ({ browser
     const mail = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await page.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await page.getByRole('button', { name: 'Zaloguj się' }).click();
-    await openBusinessMenu(page, 'Zespół');
+    await openBusinessMenu(page, 'Zespół i grafik');
     await page.getByRole('button', { name: 'Więcej', exact: true }).click();
     await page.getByRole('button', { name: 'Uprawnienia', exact: true }).click();
     await page.addStyleTag({

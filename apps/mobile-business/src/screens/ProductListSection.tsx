@@ -10,16 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import {
-  BackHandler,
-  FlatList,
-  Image,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, Image, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type {
   BusinessApi,
   CatalogProduct,
@@ -48,8 +39,6 @@ function parseCost(text: string): number | null | undefined {
 }
 import { Button, Card, Disclosure, colors, ErrorText, Pressable, switchTouchTarget } from '../ui';
 import { csvTools, orderShareTools } from './csvTools';
-import { canSeeBase } from '../baseStatus';
-import { ShopSettingsScreen } from './ShopSettingsScreen';
 import { invalidateSaleStock } from './ProductSalesSection';
 import { ProductVisibility } from './ProductVisibility';
 import { productVisibilityLabel } from './productVisibilityLabel';
@@ -93,7 +82,6 @@ export function ProductListSection(props: {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'low'>('all');
   const [moreOpen, setMoreOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [adding, setAdding] = useFormDraft('products.adding', false);
   const [addOptions, setAddOptions] = useFormDraft('products.addOptions', false);
   const [showOnline, setShowOnline] = useFormDraft('products.showOnline', false);
@@ -308,14 +296,6 @@ export function ProductListSection(props: {
   }, [products]);
   const csvFor = suppliers.includes(csvSupplier) ? csvSupplier : '';
 
-  useEffect(() => {
-    if (!settingsOpen) return;
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      setSettingsOpen(false);
-      return true;
-    });
-    return () => listener.remove();
-  }, [settingsOpen]);
   const summary = useMemo(() => {
     if (!products) return null;
     const active = products.filter((x) => x.active);
@@ -324,17 +304,6 @@ export function ProductListSection(props: {
       all: String(active.length),
     });
   }, [products, t.shop.summary]);
-  if (settingsOpen)
-    return (
-      <ShopSettingsScreen
-        api={api}
-        t={t}
-        salon={salon}
-        canEdit
-        onBack={() => setSettingsOpen(false)}
-        onSynced={onReload}
-      />
-    );
   const header = (
     <View style={styles.header}>
       {props.header}
@@ -699,13 +668,6 @@ export function ProductListSection(props: {
                 />
               )}
               {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
-              {canSeeBase(salon.role) && (
-                <Button
-                  kind="link"
-                  label={p.importSettings}
-                  onPress={() => setSettingsOpen(true)}
-                />
-              )}
             </View>
           )}
         </View>
