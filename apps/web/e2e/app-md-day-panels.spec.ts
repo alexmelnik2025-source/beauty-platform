@@ -73,10 +73,12 @@ for (const width of [320, 1280]) {
       await expectAuditTextFits(page.getByText(/^Gotówka · 123,45/));
       await toggle.click();
       await toggle.click();
-      await expect(
-        toggle.locator('..').page().getByTestId('offline-banner').getByRole('alert'),
-      ).toHaveText(pl.offline.title);
-      const retry = toggle.locator('..').getByRole('button', { name: pl.retry, exact: true });
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+      const retry = page
+        .getByTestId('offline-banner')
+        .getByRole('button', { name: pl.offline.retry, exact: true });
       await expectTarget(retry);
       await retry.dblclick();
       await expectAuditTextFits(page.getByText(/^Karta · 0,01/));
@@ -127,10 +129,12 @@ for (const width of [320, 1280]) {
       await more.click();
       await expect(card).toContainText('00:00–24:00');
       await page.getByRole('button', { name: pl.day.refresh, exact: true }).click();
-      await expect(card.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
         pl.offline.title,
       );
-      const retry = card.getByRole('button', { name: pl.day.refresh + ': ' + pl.clientsNow.label });
+      const retry = page
+        .getByTestId('offline-banner')
+        .getByRole('button', { name: pl.offline.retry, exact: true });
       await expectTarget(retry);
       await retry.dblclick();
       await expect(more).toHaveAttribute('aria-expanded', 'true');

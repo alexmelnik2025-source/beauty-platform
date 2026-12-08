@@ -243,9 +243,9 @@ test('photo retry and failed conflict refresh preserve the open visit', async ({
     await openVisit(page, app.url);
     const header = page.getByRole('heading', { name: '12:00–12:30' });
     await expect(header).toBeVisible();
-    await expect(page.getByText(v.photos, { exact: false })).toBeVisible();
     await expect(networkError(page)).toBeVisible();
     await button(page, pl.offline.retry).click();
+    await expect(page.getByText(v.photos, { exact: false })).toBeVisible();
     await button(page, pl.day.refresh + ': Zdjęcie od klienta 1').click();
     await expect(page.getByRole('link', { name: 'Zdjęcie od klienta 1' })).toBeVisible();
     await expect(networkError(page)).toHaveCount(0);
