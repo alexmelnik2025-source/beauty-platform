@@ -244,6 +244,7 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
         await button(page, t.team.back).click();
         if ((await more(page).getAttribute('aria-selected')) !== 'true') await more(page).click();
         await button(page, t.bookingLink.open).click();
+        await page.getByRole('button', { name: t.navigation.more, exact: true }).click();
         await expect(page.getByText(new RegExp('/' + locale + '/b/' + slug + '$'))).toBeVisible();
         await expect(page.getByText(/^<script /)).toContainText(slug);
         await button(page, email).click();

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { auditBase, installAuditSession } from './audit-business';
+import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -58,6 +58,7 @@ for (const width of [320, 1280]) {
       await page.goto(app.url);
       await openBusinessMenu(page, pl.bookingLink.title);
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+      await page.getByRole('button', { name: pl.navigation.more, exact: true }).click();
       const qr = page.getByTestId('salon-qr');
       await expect.poll(async () => (await qr.boundingBox())?.width ?? 0).toBeGreaterThan(0);
       const box = (await qr.boundingBox())!;
@@ -75,6 +76,49 @@ for (const width of [320, 1280]) {
       expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toMatch(
         /\/pl\/b\/studio-dr$/,
       );
+    });
+  });
+}
+
+for (const width of [320, 390]) {
+  test.describe(`QF at ${width}px`, () => {
+    test.use({ viewport: { width, height: 800 }, isMobile: true });
+    test('keeps the short link selectable when copying fails', async ({ page }) => {
+      await installAuditSession(page, 'owner');
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, 'clipboard', {
+          value: {
+            writeText: async () => {
+              throw new Error('Denied');
+            },
+          },
+        }),
+      );
+      await page.goto(app.url);
+      await openBusinessMenu(page, pl.bookingLink.title);
+      await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+      const link = page.getByText(/^https?:.*\/s\/studio-dr$/);
+      await expectAuditTextFits(link);
+      const more = page.getByRole('button', { name: pl.navigation.more, exact: true });
+      const copy = page.getByRole('button', { name: 'Kopiuj', exact: true });
+      const share = page.getByRole('button', {
+        name: pl.businessMenu.share + ': Studio DR',
+        exact: true,
+      });
+      for (const action of [copy, share, more]) {
+        const box = await action.boundingBox();
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(box!.width).toBeGreaterThanOrEqual(44);
+      }
+      await copy.click();
+      await expectAuditTextFits(page.getByText('Zaznacz link powyżej i skopiuj go ręcznie.'));
+      await expect(link).toHaveCSS('user-select', 'text');
+      const full = page.getByText(/\/pl\/b\/studio-dr$/);
+      await expect(full).toBeHidden();
+      await more.click();
+      await expect(full).toBeVisible();
+      await more.click();
+      await expect(full).toBeHidden();
     });
   });
 }
@@ -132,11 +176,11 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         page.getByRole('heading', { name: t.bookingLink.title, exact: true }),
       ).toBeVisible();
       await page
-        .getByRole('button', { name: t.bookingLink.share + ': Studio DR', exact: true })
+        .getByRole('button', { name: t.businessMenu.share + ': Studio DR', exact: true })
         .click();
       await expect
         .poll(() => page.evaluate(() => sessionStorage.getItem('shared')))
-        .toMatch(/\/pl\/b\/studio-dr$/);
+        .toMatch(/\/s\/studio-dr$/);
     });
   });
 }

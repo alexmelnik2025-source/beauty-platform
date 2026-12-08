@@ -202,6 +202,7 @@ for (const locale of LOCALES) {
         await expect(page.getByRole('alert')).toContainText(t.error.network);
         await button(page, t.day.refresh).dblclick();
         await expectAuditTextFits(page.getByText(t.bookingLink.offline, { exact: true }));
+        await button(page, t.navigation.more).click();
         await expect(page.getByRole('img', { name: t.bookingLink.qrAlt })).toBeVisible();
         await expect(title(page, t.bookingLink.staffQrTitle)).toHaveCount(0);
         const dialog = gate();
@@ -219,7 +220,7 @@ for (const locale of LOCALES) {
         try {
           await share.dblclick();
           await expect(share).toBeDisabled();
-          await expect(button(page, t.bookingLink.shortShare + ': ' + studio.name)).toBeDisabled();
+          await expect(button(page, t.businessMenu.share + ': ' + studio.name)).toBeDisabled();
           await expect.poll(() => urls.length).toBe(1);
         } finally {
           dialog.release();

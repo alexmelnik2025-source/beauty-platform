@@ -107,6 +107,7 @@ test('a late copy confirmation belongs to the chosen specialist', async ({ page 
     });
   });
   await openBusinessMenu(page, pl.bookingLink.open);
+  await page.getByRole('button', { name: pl.navigation.more, exact: true }).click();
   await scaleAuditText(
     page,
     page.getByRole('heading', { name: pl.bookingLink.title, exact: true }),

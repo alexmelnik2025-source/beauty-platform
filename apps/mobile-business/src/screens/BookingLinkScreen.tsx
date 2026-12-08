@@ -1,5 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { BackHandler, Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import {
+  BackHandler,
+  Clipboard,
+  Platform,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { BusinessApi, Location, StaffList } from '../api';
 import { WEB_URL } from '../config';
 import { errorText } from '../errors';
@@ -14,6 +23,7 @@ import {
   type TextShareTools,
 } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { bookingLinkLabels } from './bookingLinkLabels';
 import { SalonReadCache } from './HistoryScreen';
 import { menuLocationCache } from './ClientsNowCard';
 import { locationCache } from './MessagesScreen';
@@ -143,6 +153,8 @@ export function BookingLinkScreen(props: Props) {
 function BookingLinks(props: Props) {
   const { api, t, salon, onBack } = props;
   const b = t.bookingLink;
+  const labels = bookingLinkLabels(t);
+  const [expanded, setExpanded] = useState(false);
   const [location, setLocation] = useState<Location | null>(null);
   const [staff, setStaff] = useState<StaffList>([]);
   const [qrStaff, setQrStaff] = useState('');
@@ -245,14 +257,19 @@ function BookingLinks(props: Props) {
 
   const shareShort = async () => {
     if (!location || !links) return;
-    const content = {
-      message: fill(b.message, { name: location.name, url: links.short }),
-      url: links.short,
-      title: location.name,
-    };
     setShortInfo(null);
-    const result = await shareLink(content, shareTools());
-    setShortInfo(result);
+    setShortInfo(await shareBooking(t, location.name, links.short));
+  };
+
+  const copyShort = async () => {
+    if (!links) return;
+    try {
+      if (Platform.OS === 'web') await navigator.clipboard.writeText(links.short);
+      else Clipboard.setString(links.short);
+      setShortInfo('copied');
+    } catch {
+      setShortInfo('failed');
+    }
   };
 
   /**
@@ -295,24 +312,6 @@ function BookingLinks(props: Props) {
       ) : (
         <>
           <Card>
-            <Text
-              selectable
-              style={styles.link}
-              accessibilityLabel={`${b.title}: ${links.booking}`}
-            >
-              {links.booking}
-            </Text>
-          </Card>
-          {!location.onlineBookingEnabled ? <Text style={styles.warn}>{b.offline}</Text> : null}
-          <Text style={styles.muted}>{b.hint}</Text>
-          <Button
-            label={b.share}
-            a11yLabel={`${b.share}: ${location.name}`}
-            disabled={sharePending}
-            onPress={() => void shareOnce(share)}
-          />
-          <ShareFeedback result={info} copied={b.copied} failed={b.failed} />
-          <Card>
             <Text role="heading" style={styles.qrTitle}>
               {b.shortTitle}
             </Text>
@@ -323,80 +322,111 @@ function BookingLinks(props: Props) {
             >
               {links.short}
             </Text>
-            <Text style={styles.muted}>{b.shortHint}</Text>
             <Button
-              kind="secondary"
-              label={b.shortShare}
-              a11yLabel={`${b.shortShare}: ${location.name}`}
+              label={t.businessMenu.share}
+              a11yLabel={`${t.businessMenu.share}: ${location.name}`}
               disabled={sharePending}
               onPress={() => void shareOnce(shareShort)}
             />
-            <ShareFeedback result={shortInfo} copied={b.copied} failed={b.failed} />
-          </Card>
-          <SalonQr link={links.qr} name={location.name} t={t} />
-          {staffFailure ? readError(staffFailure, () => retryStaff((n) => n + 1)) : null}
-          {staff.length > 0 ? (
-            <Card>
-              <Text role="heading" style={styles.qrTitle}>
-                {b.staffQrTitle}
-              </Text>
-              <View style={styles.chips} role="group" accessibilityLabel={b.staffQrTitle}>
-                {staff.map((s) => (
-                  <StaffChip
-                    key={s.id}
-                    id={s.id}
-                    name={s.displayName}
-                    selected={s.id === qrStaff}
-                    onSelect={selectStaff}
-                  />
-                ))}
-              </View>
-              {specialist && specialistLink ? (
-                <View
-                  key={specialist.id}
-                  style={styles.staffBlock}
-                  role="group"
-                  accessibilityLabel={specialist.displayName}
-                >
-                  <SalonQr
-                    link={specialistLink}
-                    name={location.name}
-                    staffName={specialist.displayName}
-                    t={t}
-                  />
-                  <Button
-                    kind="secondary"
-                    label={b.staffQrShare}
-                    disabled={sharePending}
-                    onPress={() => void shareOnce(shareStaff)}
-                  />
-                  <ShareFeedback
-                    result={staffInfo?.id === specialist.id ? staffInfo.result : null}
-                    copied={b.copied}
-                    failed={b.failed}
-                  />
-                </View>
-              ) : null}
-              <Text style={styles.muted}>{b.staffQrHint}</Text>
-            </Card>
-          ) : null}
-          <Card>
-            <Text role="heading" style={styles.qrTitle}>
-              {b.embedTitle}
-            </Text>
-            <Text selectable style={styles.code} accessibilityLabel={b.embedTitle}>
-              {links.embed}
-            </Text>
-            <Text style={styles.muted}>{b.embedHint}</Text>
             <Button
               kind="secondary"
-              label={b.embedCopy}
-              a11yLabel={`${b.embedCopy}: ${b.embedTitle}`}
+              label={labels.copy}
               disabled={sharePending}
-              onPress={() => void shareOnce(shareEmbed)}
+              onPress={() => void shareOnce(copyShort)}
             />
-            <ShareFeedback result={embedInfo} copied={b.codeCopied} failed={b.failed} />
+            <ShareFeedback result={shortInfo} copied={b.copied} failed={labels.manual} />
           </Card>
+          {!location.onlineBookingEnabled ? <Text style={styles.warn}>{b.offline}</Text> : null}
+          <Button
+            kind="link"
+            label={t.navigation.more}
+            expanded={expanded}
+            onPress={() => setExpanded(!expanded)}
+          />
+          {expanded ? (
+            <>
+              <Card>
+                <Text
+                  selectable
+                  style={styles.link}
+                  accessibilityLabel={`${b.title}: ${links.booking}`}
+                >
+                  {links.booking}
+                </Text>
+              </Card>
+              <Button
+                kind="secondary"
+                label={b.share}
+                a11yLabel={`${b.share}: ${location.name}`}
+                disabled={sharePending}
+                onPress={() => void shareOnce(share)}
+              />
+              <ShareFeedback result={info} copied={b.copied} failed={b.failed} />
+              <SalonQr link={links.qr} name={location.name} t={t} />
+              {staffFailure ? readError(staffFailure, () => retryStaff((n) => n + 1)) : null}
+              {staff.length > 0 ? (
+                <Card>
+                  <Text role="heading" style={styles.qrTitle}>
+                    {b.staffQrTitle}
+                  </Text>
+                  <View style={styles.chips} role="group" accessibilityLabel={b.staffQrTitle}>
+                    {staff.map((s) => (
+                      <StaffChip
+                        key={s.id}
+                        id={s.id}
+                        name={s.displayName}
+                        selected={s.id === qrStaff}
+                        onSelect={selectStaff}
+                      />
+                    ))}
+                  </View>
+                  {specialist && specialistLink ? (
+                    <View
+                      key={specialist.id}
+                      style={styles.staffBlock}
+                      role="group"
+                      accessibilityLabel={specialist.displayName}
+                    >
+                      <SalonQr
+                        link={specialistLink}
+                        name={location.name}
+                        staffName={specialist.displayName}
+                        t={t}
+                      />
+                      <Button
+                        kind="secondary"
+                        label={b.staffQrShare}
+                        disabled={sharePending}
+                        onPress={() => void shareOnce(shareStaff)}
+                      />
+                      <ShareFeedback
+                        result={staffInfo?.id === specialist.id ? staffInfo.result : null}
+                        copied={b.copied}
+                        failed={b.failed}
+                      />
+                    </View>
+                  ) : null}
+                </Card>
+              ) : null}
+              <Card>
+                <Text role="heading" style={styles.qrTitle}>
+                  {b.embedTitle}
+                </Text>
+                <Text selectable style={styles.code} accessibilityLabel={b.embedTitle}>
+                  {links.embed}
+                </Text>
+                <Text style={styles.muted}>{labels.embedHint}</Text>
+                <Button
+                  kind="secondary"
+                  label={b.embedCopy}
+                  a11yLabel={`${b.embedCopy}: ${b.embedTitle}`}
+                  disabled={sharePending}
+                  onPress={() => void shareOnce(shareEmbed)}
+                />
+                <ShareFeedback result={embedInfo} copied={b.codeCopied} failed={b.failed} />
+              </Card>
+            </>
+          ) : null}
         </>
       )}
     </ScrollView>
@@ -512,7 +542,6 @@ const SalonQr = memo(function SalonQr(props: {
         {b.qrTitle}
       </Text>
       {code}
-      <Text style={styles.muted}>{b.qrHint}</Text>
     </Card>
   );
 });
