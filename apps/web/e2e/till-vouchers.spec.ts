@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -282,7 +283,7 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const appTill = phone.getByTestId('till');
     for (let back = 0; back < 3 && !(await appTill.isVisible()); back++) {
-      await phone.getByRole('button', { name: 'Poprzedni dzień' }).click();
+      await stepCalendarDay(phone, -1);
       await phone.waitForTimeout(800);
     }
     await expect(appTill.getByTestId('till-diff')).toHaveText('Zgadza się');

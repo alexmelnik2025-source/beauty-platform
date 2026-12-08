@@ -49,7 +49,8 @@ import {
 import { errorText } from './errors';
 import type { Dictionary } from './i18n';
 import { createProblem, mayAddVisits, mayMoveOrCancel } from './newVisit';
-import { Button, colors, ErrorText } from './ui';
+import { calendarVisit } from './calendarVisit';
+import { Button, colors, ErrorText, Pressable } from './ui';
 import type { SalonChoice } from './screens/SalonsScreen';
 
 export type CalendarViewport = RefObject<ComponentRef<typeof ScrollView> | null>;
@@ -107,6 +108,8 @@ export function CalendarGrid(props: Props) {
     [calendar, date, salon.role, mine, filter, t],
   );
   const [picked, setPicked] = useState<string>();
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const headerHeight = expanded ? 72 : 44;
   const focused = columns.find((c) => c.person.id === picked) ?? columns[0];
   const visible = props.detailed && focused ? [focused] : columns;
   const spans = visible.flatMap((c) => [...c.shifts, ...c.items]);
@@ -144,7 +147,7 @@ export function CalendarGrid(props: Props) {
         </View>
       )}
       <View style={styles.group} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        <View style={{ width: axis, marginTop: 72 }}>
+        <View style={{ width: axis, marginTop: headerHeight }}>
           {Array.from({ length: (finish - begin) / 60 }, (_, i) => (
             <Text key={i} style={[styles.tick, { top: i * 60 * scale }]}>
               {clock(begin + i * 60)}
@@ -158,26 +161,36 @@ export function CalendarGrid(props: Props) {
                 key={date + person.id}
                 style={{
                   width: (width - axis) / Math.min(3, visible.length),
-                  borderLeftWidth: 1,
-                  borderColor: colors.line,
                 }}
               >
-                <View style={styles.columnHeader}>
-                  <Text style={styles.avatar}>
-                    {person.displayName
-                      .trim()
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((n) => n[0])
-                      .join('')}
-                  </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    person.displayName + (shifts.length ? ' · ' + shifts.map(label).join(', ') : '')
+                  }
+                  aria-expanded={expanded === person.id}
+                  onPress={() => setExpanded(expanded === person.id ? null : person.id)}
+                  style={[styles.columnHeader, { height: headerHeight }]}
+                >
+                  {expanded === person.id && (
+                    <Text style={styles.avatar}>
+                      {person.displayName
+                        .trim()
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((n) => n[0])
+                        .join('')}
+                    </Text>
+                  )}
                   <Text numberOfLines={1} style={styles.name}>
                     {person.displayName}
                   </Text>
-                  <Text numberOfLines={1} style={styles.hours}>
-                    {shifts.map(label).join(', ') || '—'}
-                  </Text>
-                </View>
+                  {expanded === person.id && (
+                    <Text numberOfLines={1} style={styles.hours}>
+                      {shifts.map(label).join(', ') || '—'}
+                    </Text>
+                  )}
+                </Pressable>
                 <StaffGrid
                   {...props}
                   lock={lockScroll}
@@ -501,25 +514,9 @@ function StaffGrid(
           (category === item.title ? category : category + ' · ' + item.title) + ' ' + label(item);
         const visit = item.visit;
         const dayVisit = props.dayVisits?.get(item.id);
-        const waiting = visit?.awaitingApproval || visit?.status === 'held';
-        const current =
-          visit?.status === 'confirmed' &&
-          !waiting &&
-          minute >= item.start &&
-          minute < item.end &&
-          !visit.paidAt;
-        const wishes = visit?.wishes;
-        const note = [
-          waiting && t.visit.awaitingApproval,
-          wishes?.drinkName || (wishes?.drink && t.visit.drink[wishes.drink]),
-          wishes?.mood && t.visit.mood[wishes.mood],
-          ...(visit?.reservedProducts ?? []).map(
-            (product) => t.businessMenu.orders.reserved + ' · ' + product.name,
-          ),
-          wishes?.note || visit?.note,
-        ]
-          .filter(Boolean)
-          .join(' · ');
+        const appearance = visit && calendarVisit(visit, t);
+        const current = appearance?.current;
+        const showService = (item.end - item.start) * scale >= 40 * fontScale;
         const itemText = (
           <View pointerEvents="none">
             <Text style={[styles.itemText, current && styles.light]} numberOfLines={1}>
@@ -532,27 +529,16 @@ function StaffGrid(
             {visit && (
               <>
                 <Text numberOfLines={1} style={[styles.client, current && styles.light]}>
-                  {dayVisit?.waiting ? '⏳ ' : ''}
-                  {dayVisit?.birthday ? '🎂 ' : ''}
                   {visit.customer?.name || t.day.walkIn}
                 </Text>
-                <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
-                  {dayVisit ? item.title + ' · ' + person.displayName : item.title}
-                </Text>
-                {!!note && (
+                {showService && (
                   <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
-                    {note}
+                    {item.title}
                   </Text>
                 )}
-                {!!dayVisit?.phone && (
+                {showService && !!appearance?.hint && (
                   <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
-                    {dayVisit.phone}
-                  </Text>
-                )}
-                {dayVisit && (
-                  <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
-                    {t.day.status[dayVisit.status as keyof Dictionary['day']['status']] ??
-                      dayVisit.status}
+                    {appearance.hint}
                   </Text>
                 )}
               </>
@@ -561,21 +547,12 @@ function StaffGrid(
         );
         return (
           <View
+            testID={visit ? 'calendar-visit-' + item.id : undefined}
             key={item.id + '/' + item.start}
             style={[
               styles.lane,
               styles.item,
-              visit && {
-                backgroundColor: visit.paidAt
-                  ? '#ecebe7'
-                  : waiting
-                    ? '#fff0df'
-                    : current
-                      ? '#191919'
-                      : '#fff',
-                borderLeftColor: waiting ? '#d78339' : visit.paidAt ? '#bcbab2' : '#191919',
-                borderLeftWidth: 3,
-              },
+              appearance?.style,
               {
                 left: 0,
                 top: (item.start - begin) * scale,

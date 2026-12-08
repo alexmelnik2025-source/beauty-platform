@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { addDays, calendarDate } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -154,7 +155,7 @@ for (const width of [320, 1280]) {
         );
         await expect(cards).toHaveCount(80);
         await expect(page.getByText(/^Blok KN \d+$/)).toHaveCount(15);
-        await button(page, pl.day.next).click();
+        await stepCalendarDay(page, 1);
         const first = page.getByText('Klient KN ' + next + '/0', { exact: true });
         await checkTime(first, next, next);
         await expect(cards).toHaveCount(80);

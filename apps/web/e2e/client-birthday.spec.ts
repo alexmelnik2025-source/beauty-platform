@@ -480,7 +480,9 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     await app.getByRole('tab', { name: 'Klienci', exact: true }).click();
     await expect(app.getByText('Ewa Wiśniewska')).toBeVisible();
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('switch', { name: /Urodziny w ciągu 7 dni/ }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(app.getByText('Ewa Wiśniewska')).toHaveCount(0);
     await expect(app.getByText('Piotr Zieliński')).toHaveCount(0);
     const cards = app.getByRole('button', { name: /^Karta klienta: / });
@@ -488,13 +490,19 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     await expect(cards.nth(0)).toContainText('Adam Nowak');
     await expect(cards.nth(1)).toContainText('Jan Kowalski');
     await shot(app, '240-b-business-app-birthdays');
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('switch', { name: /Urodziny w ciągu 7 dni/ }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     // Task 245 in the app: only Jan agreed to the salon messages (Piotr unsubscribed).
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('switch', { name: /Zgoda na wiadomości/ }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(cards).toHaveCount(1);
     await expect(cards.nth(0)).toContainText('Jan Kowalski');
     await shot(app, '245-a-business-app-consented');
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('switch', { name: /Zgoda na wiadomości/ }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     // Task 248 in the app: only Jan is a new client.
     await app.getByRole('switch', { name: /Nowi \(30 dni\)/ }).click();
     await expect(cards).toHaveCount(1);
@@ -517,10 +525,13 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     await shot(app, '262-a-business-app-overdue');
     await app.getByRole('switch', { name: /Pora wrócić/ }).click();
     // Task 264 in the app: only Adam did not come.
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('switch', { name: /Nie przyszli/ }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(cards).toHaveCount(1);
     await expect(cards.nth(0)).toContainText('Adam Nowak');
     await shot(app, '264-a-business-app-no-shows');
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('switch', { name: /Nie przyszli/ }).click();
     // Task 273 in the app: next to each filter — how many clients it would show.
     await expect(app.getByRole('switch', { name: /Byli tylko raz · 1/ })).toBeVisible();
@@ -528,10 +539,12 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     await shot(app, '274-business-app-segment-counts');
     // Task 270 in the app: only Ewa came once.
     await app.getByRole('switch', { name: /Byli tylko raz/ }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(cards).toHaveCount(1);
     await expect(cards.nth(0)).toContainText('Ewa Wiśniewska');
     await shot(app, '270-a-business-app-once');
     // Task 276: with a filter on — the CSV of this list only (Ewa, not Adam).
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     const listCsvButton = app.getByRole('button', { name: 'Pobierz CSV tej listy' });
     const [onceCsv] = await Promise.all([app.waitForEvent('download'), listCsvButton.click()]);
     const onceText = await readFile((await onceCsv.path())!, 'utf8');
@@ -550,6 +563,7 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     expect(clientsText).toContain('"Adam Nowak"');
     await csvButton.scrollIntoViewIfNeeded();
     await shot(app, '269-business-app-clients-csv');
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(app.getByRole('button', { name: 'Karta klienta: Ewa Wiśniewska' })).toBeVisible();
     await app.getByRole('button', { name: 'Karta klienta: Ewa Wiśniewska' }).click();
     await expect(app.getByText('🎂 Urodziny: 15 marca')).toBeVisible();
@@ -572,7 +586,6 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     // Task 263 in the app: "Pora wrócić: 1" in the report opens the list with Piotr.
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await expect(app.getByRole('button', { name: 'Karta klienta: Ewa Wiśniewska' })).toBeVisible();
-    await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await openBusinessMenu(app, 'Raporty');
     const appOverdue = app.getByTestId('report-overdue');
     await expect(appOverdue).toContainText('Pora wrócić: 1');
@@ -590,7 +603,7 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     await appNoShows.scrollIntoViewIfNeeded();
     await shot(app, '265-a-business-app-report-no-shows');
     await app.getByRole('button', { name: 'Pokaż, kto nie przyszedł' }).click();
-    await expect(app.getByRole('switch', { name: /Nie przyszli/ })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Nie przyszli ×', exact: true })).toBeVisible();
     await expect(cards).toHaveCount(1);
     await expect(cards.nth(0)).toContainText('Adam Nowak');
     // Task 271 in the app: "Byli tylko raz: 1" in the report opens the list with Ewa.
@@ -600,7 +613,7 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     await appOnce.scrollIntoViewIfNeeded();
     await shot(app, '271-a-business-app-report-once');
     await app.getByRole('button', { name: 'Pokaż, kto był tylko raz' }).click();
-    await expect(app.getByRole('switch', { name: /Byli tylko raz/ })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Byli tylko raz ×', exact: true })).toBeVisible();
     await expect(cards).toHaveCount(1);
     await expect(cards.nth(0)).toContainText('Ewa Wiśniewska');
     await phone.close();

@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -132,7 +133,7 @@ test('business app: the owner shares tomorrow’s day plan', async ({ browser, r
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     try {
-      await phone.getByRole('button', { name: 'Następny dzień' }).click();
+      await stepCalendarDay(phone, 1);
       await expect(phone.getByRole('button', { name: /Jan Kowalski/ }).first()).toBeVisible();
     } finally {
       releaseNotifications();

@@ -1,3 +1,4 @@
+import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1087,6 +1088,7 @@ const styles = StyleSheet.create({
   initials: { fontSize: 20, fontWeight: '700', color: colors.card },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   tagChip: {
+    ...chipStyles.button,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
@@ -1094,9 +1096,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  tagChipText: { color: colors.ink, fontSize: 14 },
+  tagChipText: { ...chipStyles.label, color: colors.ink, fontSize: 14 },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: {
+    textAlign: 'center',
     fontSize: 12,
     color: colors.ink,
     backgroundColor: colors.soft,

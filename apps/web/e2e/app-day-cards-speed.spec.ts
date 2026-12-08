@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { serveApp } from './mobile-app';
@@ -149,7 +150,7 @@ test('returning to today discards the old pending hours', async ({ page }) => {
   await page.goto(app.url);
   await expect.poll(() => !!first).toBe(true);
   const card = page.getByTestId('clients-now');
-  await page.getByRole('button', { name: t.day.next, exact: true }).click();
+  await stepCalendarDay(page, 1);
   await expect(card).toHaveCount(0);
   await page.getByRole('button', { name: t.day.today, exact: true }).click();
   await expect(card.getByRole('heading')).toHaveAccessibleDescription(t.clientsNow.closedNow);

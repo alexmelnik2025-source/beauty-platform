@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -202,7 +203,7 @@ test('the owner marks how the client paid; the report shows the payment methods'
     );
     const daysBack = (Date.parse(today) - Date.parse(visit.date)) / 86_400_000;
     for (let back = 0; back < daysBack; back++) {
-      await app.getByRole('button', { name: 'Poprzedni dzień' }).click();
+      await stepCalendarDay(app, -1);
     }
     await expect(appTill).toContainText(/Kasa dnia: 90,00\s*zł/);
     await expect(appTill).toContainText(/Gotówka 90,00\s*zł/);
