@@ -561,6 +561,7 @@ model Location {
   staffAlertSettings  StaffAlertSettings?
   reviews             VisitReview[]
   tillCloses          TillClose[]
+  tillCardCounts      TillCardCount[]
   tillMovements       TillMovement[]
   products            Product[]
   productSales        ProductSale[]
@@ -1614,6 +1615,15 @@ model StaffAlertSettings {
   /// AU-C9: an online booking waits for approval longer than awaitingApprovalHours.
   awaitingApproval      Boolean  @default(true) @map("awaiting_approval")
   awaitingApprovalHours Int      @default(2) @map("awaiting_approval_hours")
+  /// AU-C3: «Zamknij kasę» warns when counted cash or card differ from the visits by more than this.
+  tillDifferenceGrosze  Int      @default(1000) @map("till_difference_grosze")
+  /// AU-C4: on the 1st at 09:00 the owners get the month's summary (e-mail, push, feed).
+  monthlySummary        Boolean  @default(true) @map("monthly_summary")
+  /// AU-C10: on the 1st each specialist gets their own statement of the month.
+  masterStatement       Boolean  @default(true) @map("master_statement")
+  /// AU-C8: «Wyślij propozycję nowego terminu» after «Nie przyszedł». Off until the owner
+  /// approves the e-mail's words.
+  noShowRebookOffer     Boolean  @default(false) @map("no_show_rebook_offer")
   version               Int      @default(1)
   updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -2216,4 +2226,20 @@ model ShopOrderMail {
 
   @@index([nextAttemptAt])
   @@map("shop_order_mail")
+}
+
+/// AU-C3 (owner 08.12.2026): the card terminal's total of a day, typed at «Zamknij kasę» to be
+/// put beside what the card payments of that day brought. Only a check: it changes no money.
+model TillCardCount {
+  locationId        String   @map("location_id") @db.Uuid
+  /// Local date at the location.
+  date              DateTime @db.Date
+  countedCardGrosze Int      @map("counted_card_grosze")
+  countedByName     String   @map("counted_by_name")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, date])
+  @@map("till_card_count")
 }

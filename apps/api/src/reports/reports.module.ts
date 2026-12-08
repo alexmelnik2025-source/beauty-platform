@@ -9,5 +9,6 @@ import { TillCloseService } from './till-close.service';
   imports: [OrganizationsModule],
   controllers: [ReportsController],
   providers: [ReportsService, TillCloseService, CommissionsService],
+  exports: [ReportsService],
 })
 export class ReportsModule {}

@@ -4735,6 +4735,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/rebook-offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether «Umów nowy termin» can be sent to the client, or was sent */
+        get: operations["NoShowOfferController_get"];
+        put?: never;
+        /**
+         * Send the client of a «Nie przyszedł» visit one e-mail «Umów nowy termin»
+         * @description Transactional, with the booking link. 409 FEATURE_OFF (the salon has not switched it on), NOT_A_NO_SHOW, ALREADY_SENT (once per visit).
+         */
+        post: operations["NoShowOfferController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/my-statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A specialist’s statement of one month
+         * @description Without staffId: the caller’s own. staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.
+         */
+        get: operations["StatementController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/till-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cash and card differences of a day and of its week, with warnings */
+        get: operations["TillCheckController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/till-check/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The card terminal’s total of a day (null removes it); answers the check */
+        put: operations["TillCheckController_setCard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7306,10 +7381,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7375,6 +7450,41 @@ export interface components {
                 threshold?: number;
                 /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
                 waitingHours?: number;
+                /** @description summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only */
+                monthly?: {
+                    /** @description YYYY-MM */
+                    month: string;
+                    currency: string;
+                    revenueGrosze: number;
+                    ownerEarningsGrosze: number;
+                    /** @description Visits that took place */
+                    visits: number;
+                    noShows: number;
+                    payouts: {
+                        staffName: string;
+                        payoutGrosze: number;
+                    }[];
+                    topServices: {
+                        name: string;
+                        completed: number;
+                    }[];
+                };
+                /** @description statement.monthly (AU-C10): the specialist’s own numbers of the month before */
+                statement?: {
+                    /** @description YYYY-MM */
+                    month: string;
+                    currency: string;
+                    staffName: string;
+                    visits: number;
+                    revenueGrosze: number;
+                    commissionPercent: number | null;
+                    commissionGrosze: number;
+                    productsGrosze: number;
+                    productCommissionPercent: number;
+                    productCommissionGrosze: number;
+                    tipsGrosze: number;
+                    payoutGrosze: number;
+                };
             };
             read: boolean;
             createdAt: string;
@@ -7383,10 +7493,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7452,6 +7562,41 @@ export interface components {
                 threshold?: number;
                 /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
                 waitingHours?: number;
+                /** @description summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only */
+                monthly?: {
+                    /** @description YYYY-MM */
+                    month: string;
+                    currency: string;
+                    revenueGrosze: number;
+                    ownerEarningsGrosze: number;
+                    /** @description Visits that took place */
+                    visits: number;
+                    noShows: number;
+                    payouts: {
+                        staffName: string;
+                        payoutGrosze: number;
+                    }[];
+                    topServices: {
+                        name: string;
+                        completed: number;
+                    }[];
+                };
+                /** @description statement.monthly (AU-C10): the specialist’s own numbers of the month before */
+                statement?: {
+                    /** @description YYYY-MM */
+                    month: string;
+                    currency: string;
+                    staffName: string;
+                    visits: number;
+                    revenueGrosze: number;
+                    commissionPercent: number | null;
+                    commissionGrosze: number;
+                    productsGrosze: number;
+                    productCommissionPercent: number;
+                    productCommissionGrosze: number;
+                    tipsGrosze: number;
+                    payoutGrosze: number;
+                };
             };
             read: boolean;
             createdAt: string;
@@ -8034,6 +8179,14 @@ export interface components {
         PushPublicKey: {
             /** @description null: push messages are off on this server */
             publicKey: string | null;
+        };
+        RebookOffer: {
+            /** @description The salon switched «Wyślij propozycję nowego terminu» on (off by default) */
+            enabled: boolean;
+            /** @description The visit is «Nie przyszedł» and the client has an e-mail address */
+            available: boolean;
+            /** @description When it was sent; it goes at most once per visit */
+            sentAt: string | null;
         };
         ReviewSettings: {
             enabled: boolean;
@@ -9050,6 +9203,10 @@ export interface components {
             lowStock: boolean;
             awaitingApproval: boolean;
             awaitingApprovalHours: number;
+            tillDifferenceGrosze: number;
+            monthlySummary: boolean;
+            masterStatement: boolean;
+            noShowRebookOffer: boolean;
             /** @description 0 = never saved (defaults: everything on) */
             version: number;
         };
@@ -9137,6 +9294,21 @@ export interface components {
                 staffId: string;
                 durationMinutes: number;
             }[];
+        };
+        StaffStatement: {
+            /** @description YYYY-MM */
+            month: string;
+            currency: string;
+            staffName: string;
+            visits: number;
+            revenueGrosze: number;
+            commissionPercent: number | null;
+            commissionGrosze: number;
+            productsGrosze: number;
+            productCommissionPercent: number;
+            productCommissionGrosze: number;
+            tipsGrosze: number;
+            payoutGrosze: number;
         };
         StockDelivery: {
             /** @description Products that got pieces */
@@ -9230,6 +9402,49 @@ export interface components {
                 /** @description Task Q3: "Sprzedawaj też online w Sklepie" — every client of the platform sees it in the "Sklep" tab */
                 inMarketplace: boolean;
             }[];
+        };
+        TillCheck: {
+            date: string;
+            currency: string;
+            /** @description From what difference «Zamknij kasę» warns (salon setting), in hundredths */
+            thresholdGrosze: number;
+            /** @description From «Zamknij kasę» (counted cash vs what should be in the till) */
+            cash: {
+                /** @description What the cash payments of the day should be, in hundredths */
+                expectedGrosze: number | null;
+                /** @description What was counted (cash), in hundredths */
+                countedGrosze: number | null;
+                /** @description Counted minus expected; null — not counted yet */
+                differenceGrosze: number | null;
+                /** @description The difference is larger than the salon’s threshold */
+                warning: boolean;
+            };
+            /** @description The terminal’s total vs the card payments of the day */
+            card: {
+                /** @description What the card payments of the day should be, in hundredths */
+                expectedGrosze: number | null;
+                /** @description What was counted (card), in hundredths */
+                countedGrosze: number | null;
+                /** @description Counted minus expected; null — not counted yet */
+                differenceGrosze: number | null;
+                /** @description The difference is larger than the salon’s threshold */
+                warning: boolean;
+            };
+            /** @description The week so far: what the differences add up to */
+            week: {
+                /** @description Monday of the week of `date` */
+                from: string;
+                /** @description `date` (the week up to this day) */
+                to: string;
+                /** @description Sum of the cash differences */
+                cashDifferenceGrosze: number;
+                /** @description Sum of the card differences */
+                cardDifferenceGrosze: number;
+                /** @description Days whose till was counted */
+                countedDays: number;
+                /** @description Days with a difference over the threshold */
+                warningDays: number;
+            };
         };
         TillClose: {
             date: string;
@@ -17802,6 +18017,14 @@ export interface operations {
                     /** @description AU-C9: an online booking waits for approval longer than the hours below */
                     awaitingApproval?: boolean;
                     awaitingApprovalHours?: number;
+                    /** @description AU-C3: «Zamknij kasę» warns above this difference (hundredths; 1000 = 10 zł) */
+                    tillDifferenceGrosze?: number;
+                    /** @description AU-C4: on the 1st at 09:00 the owners get the summary of the month before */
+                    monthlySummary?: boolean;
+                    /** @description AU-C10: on the 1st each specialist gets their own statement of the month before */
+                    masterStatement?: boolean;
+                    /** @description AU-C8: the button «Wyślij propozycję nowego terminu» on a visit marked «Nie przyszedł» (off by default) */
+                    noShowRebookOffer?: boolean;
                 };
             };
         };
@@ -17812,6 +18035,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffAlertSettings"];
+                };
+            };
+        };
+    };
+    NoShowOfferController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebookOffer"];
+                };
+            };
+        };
+    };
+    NoShowOfferController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebookOffer"];
+                };
+            };
+        };
+    };
+    StatementController_get: {
+        parameters: {
+            query: {
+                /** @description YYYY-MM */
+                month: string;
+                staffId?: string;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffStatement"];
+                };
+            };
+        };
+    };
+    TillCheckController_get: {
+        parameters: {
+            query: {
+                /** @description YYYY-MM-DD */
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillCheck"];
+                };
+            };
+        };
+    };
+    TillCheckController_setCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    date: string;
+                    countedCardGrosze: number | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TillCheck"];
                 };
             };
         };

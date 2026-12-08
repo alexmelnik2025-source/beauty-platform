@@ -55,6 +55,8 @@ const PAGES: [string, (s: AccessSession) => boolean][] = [
   // A specialist's own hours (reception has no calendar of its own).
   ['schedule', (s) => s.role === 'staff' && s.permissions.frontDesk !== true],
   ['reports', (s) => can(s, 'viewReports') || s.permissions.viewOwnEarnings === true],
+  // AU-C10: a specialist's own month; whoever sees «Raporty» picks any specialist.
+  ['statement', (s) => can(s, 'viewReports') || s.permissions.frontDesk !== true],
   ['settings', (s) => can(s, 'manageSettings')],
   ['online-booking', (s) => can(s, 'manageSettings')],
   ['history', (s) => s.role === 'owner'],

@@ -78,10 +78,13 @@ export function navItems(t: Dict, locale: string, session: AccessSession): NavIt
       ],
       { shelf: 'salon' },
     ),
+    // AU-C10 (08.12.2026): «Moje rozliczenie» — a specialist's own month; for a specialist
+    // without «Raporty» it is the item itself.
     item(
-      t.reports.title,
+      mayOpen(session, at('reports')) ? t.reports.title : n.statement,
       [
         ['reports', t.reports.title],
+        ['statement', n.statement],
         ['history', n.history],
       ],
       { shelf: 'salon' },

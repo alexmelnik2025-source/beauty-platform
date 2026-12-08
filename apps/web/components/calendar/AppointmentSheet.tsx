@@ -15,6 +15,7 @@ import type {
 import { useSession } from '../Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '../ui';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
+import { RebookOffer } from './RebookOffer';
 import { ProductSales } from '../products/ProductSales';
 import { TipField } from './TipField';
 import { VisitVouchers } from '../vouchers/VisitVouchers';
@@ -433,6 +434,10 @@ export function AppointmentSheet({
       </div>
 
       <ErrorBox>{error}</ErrorBox>
+      {/* AU-C8: «Wyślij propozycję nowego terminu» (only when the salon switched it on). */}
+      {mode === 'view' && a.status === 'no_show' ? (
+        <RebookOffer base={base} appointmentId={a.id} />
+      ) : null}
       {mode === 'view' && canChange && a.awaitingApproval ? (
         <p className="small muted">{t.appointment.approveHint}</p>
       ) : null}

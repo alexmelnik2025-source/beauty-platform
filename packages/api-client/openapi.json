@@ -18197,6 +18197,24 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 48
+                  },
+                  "tillDifferenceGrosze": {
+                    "description": "AU-C3: «Zamknij kasę» warns above this difference (hundredths; 1000 = 10 zł)",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "monthlySummary": {
+                    "description": "AU-C4: on the 1st at 09:00 the owners get the summary of the month before",
+                    "type": "boolean"
+                  },
+                  "masterStatement": {
+                    "description": "AU-C10: on the 1st each specialist gets their own statement of the month before",
+                    "type": "boolean"
+                  },
+                  "noShowRebookOffer": {
+                    "description": "AU-C8: the button «Wyślij propozycję nowego terminu» on a visit marked «Nie przyszedł» (off by default)",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -18227,6 +18245,257 @@
         "summary": "Switch the salon alerts on or off",
         "tags": [
           "locations"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/rebook-offer": {
+      "get": {
+        "operationId": "NoShowOfferController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebookOffer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether «Umów nowy termin» can be sent to the client, or was sent",
+        "tags": [
+          "appointments"
+        ]
+      },
+      "post": {
+        "description": "Transactional, with the booking link. 409 FEATURE_OFF (the salon has not switched it on), NOT_A_NO_SHOW, ALREADY_SENT (once per visit).",
+        "operationId": "NoShowOfferController_send",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebookOffer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the client of a «Nie przyszedł» visit one e-mail «Umów nowy termin»",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/my-statement": {
+      "get": {
+        "description": "Without staffId: the caller’s own. staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.",
+        "operationId": "StatementController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffStatement"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A specialist’s statement of one month",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/till-check": {
+      "get": {
+        "operationId": "TillCheckController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM-DD",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TillCheck"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cash and card differences of a day and of its week, with warnings",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/till-check/card": {
+      "put": {
+        "operationId": "TillCheckController_setCard",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string"
+                  },
+                  "countedCardGrosze": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "date",
+                  "countedCardGrosze"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TillCheck"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The card terminal’s total of a day (null removes it); answers the check",
+        "tags": [
+          "reports"
         ]
       }
     }
@@ -28290,9 +28559,11 @@
               "visits.unclosed",
               "shop.sync_failed",
               "shop.low_stock",
-              "appointment.awaiting_approval"
+              "appointment.awaiting_approval",
+              "summary.monthly",
+              "statement.monthly"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
           },
           "appointmentId": {
             "nullable": true,
@@ -28498,6 +28769,166 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "monthly": {
+                "description": "summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only",
+                "type": "object",
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "description": "YYYY-MM"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "revenueGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "ownerEarningsGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "visits": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Visits that took place"
+                  },
+                  "noShows": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "payouts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "staffName": {
+                          "type": "string"
+                        },
+                        "payoutGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "staffName",
+                        "payoutGrosze"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "topServices": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "completed": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "completed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "month",
+                  "currency",
+                  "revenueGrosze",
+                  "ownerEarningsGrosze",
+                  "visits",
+                  "noShows",
+                  "payouts",
+                  "topServices"
+                ],
+                "additionalProperties": false
+              },
+              "statement": {
+                "description": "statement.monthly (AU-C10): the specialist’s own numbers of the month before",
+                "type": "object",
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "description": "YYYY-MM"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "staffName": {
+                    "type": "string"
+                  },
+                  "visits": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "revenueGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "commissionPercent": {
+                    "nullable": true,
+                    "type": "number"
+                  },
+                  "commissionGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "productsGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "productCommissionPercent": {
+                    "type": "number"
+                  },
+                  "productCommissionGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "tipsGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "payoutGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "month",
+                  "currency",
+                  "staffName",
+                  "visits",
+                  "revenueGrosze",
+                  "commissionPercent",
+                  "commissionGrosze",
+                  "productsGrosze",
+                  "productCommissionPercent",
+                  "productCommissionGrosze",
+                  "tipsGrosze",
+                  "payoutGrosze"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -28549,9 +28980,11 @@
                 "visits.unclosed",
                 "shop.sync_failed",
                 "shop.low_stock",
-                "appointment.awaiting_approval"
+                "appointment.awaiting_approval",
+                "summary.monthly",
+                "statement.monthly"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
             },
             "appointmentId": {
               "nullable": true,
@@ -28757,6 +29190,166 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "monthly": {
+                  "description": "summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only",
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string",
+                      "description": "YYYY-MM"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "revenueGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "ownerEarningsGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "visits": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Visits that took place"
+                    },
+                    "noShows": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "payouts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "staffName": {
+                            "type": "string"
+                          },
+                          "payoutGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "staffName",
+                          "payoutGrosze"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "topServices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "completed": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "completed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "currency",
+                    "revenueGrosze",
+                    "ownerEarningsGrosze",
+                    "visits",
+                    "noShows",
+                    "payouts",
+                    "topServices"
+                  ],
+                  "additionalProperties": false
+                },
+                "statement": {
+                  "description": "statement.monthly (AU-C10): the specialist’s own numbers of the month before",
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string",
+                      "description": "YYYY-MM"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "staffName": {
+                      "type": "string"
+                    },
+                    "visits": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "revenueGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "commissionPercent": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "commissionGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "productsGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "productCommissionPercent": {
+                      "type": "number"
+                    },
+                    "productCommissionGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "tipsGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "payoutGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "currency",
+                    "staffName",
+                    "visits",
+                    "revenueGrosze",
+                    "commissionPercent",
+                    "commissionGrosze",
+                    "productsGrosze",
+                    "productCommissionPercent",
+                    "productCommissionGrosze",
+                    "tipsGrosze",
+                    "payoutGrosze"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -31127,6 +31720,30 @@
         },
         "required": [
           "publicKey"
+        ],
+        "additionalProperties": false
+      },
+      "RebookOffer": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "The salon switched «Wyślij propozycję nowego terminu» on (off by default)"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "The visit is «Nie przyszedł» and the client has an e-mail address"
+          },
+          "sentAt": {
+            "nullable": true,
+            "description": "When it was sent; it goes at most once per visit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "available",
+          "sentAt"
         ],
         "additionalProperties": false
       },
@@ -35056,6 +35673,20 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "tillDifferenceGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "monthlySummary": {
+            "type": "boolean"
+          },
+          "masterStatement": {
+            "type": "boolean"
+          },
+          "noShowRebookOffer": {
+            "type": "boolean"
+          },
           "version": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -35070,6 +35701,10 @@
           "lowStock",
           "awaitingApproval",
           "awaitingApprovalHours",
+          "tillDifferenceGrosze",
+          "monthlySummary",
+          "masterStatement",
+          "noShowRebookOffer",
           "version"
         ],
         "additionalProperties": false
@@ -35424,6 +36059,78 @@
         ],
         "additionalProperties": false
       },
+      "StaffStatement": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "staffName": {
+            "type": "string"
+          },
+          "visits": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "revenueGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "commissionPercent": {
+            "nullable": true,
+            "type": "number"
+          },
+          "commissionGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "productsGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "productCommissionPercent": {
+            "type": "number"
+          },
+          "productCommissionGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tipsGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "payoutGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "month",
+          "currency",
+          "staffName",
+          "visits",
+          "revenueGrosze",
+          "commissionPercent",
+          "commissionGrosze",
+          "productsGrosze",
+          "productCommissionPercent",
+          "productCommissionGrosze",
+          "tipsGrosze",
+          "payoutGrosze"
+        ],
+        "additionalProperties": false
+      },
       "StockDelivery": {
         "type": "object",
         "properties": {
@@ -35733,6 +36440,155 @@
           "missingPieces",
           "extraPieces",
           "products"
+        ],
+        "additionalProperties": false
+      },
+      "TillCheck": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "thresholdGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "From what difference «Zamknij kasę» warns (salon setting), in hundredths"
+          },
+          "cash": {
+            "type": "object",
+            "properties": {
+              "expectedGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What the cash payments of the day should be, in hundredths"
+              },
+              "countedGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What was counted (cash), in hundredths"
+              },
+              "differenceGrosze": {
+                "nullable": true,
+                "description": "Counted minus expected; null — not counted yet",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "warning": {
+                "type": "boolean",
+                "description": "The difference is larger than the salon’s threshold"
+              }
+            },
+            "required": [
+              "expectedGrosze",
+              "countedGrosze",
+              "differenceGrosze",
+              "warning"
+            ],
+            "additionalProperties": false,
+            "description": "From «Zamknij kasę» (counted cash vs what should be in the till)"
+          },
+          "card": {
+            "type": "object",
+            "properties": {
+              "expectedGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What the card payments of the day should be, in hundredths"
+              },
+              "countedGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What was counted (card), in hundredths"
+              },
+              "differenceGrosze": {
+                "nullable": true,
+                "description": "Counted minus expected; null — not counted yet",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "warning": {
+                "type": "boolean",
+                "description": "The difference is larger than the salon’s threshold"
+              }
+            },
+            "required": [
+              "expectedGrosze",
+              "countedGrosze",
+              "differenceGrosze",
+              "warning"
+            ],
+            "additionalProperties": false,
+            "description": "The terminal’s total vs the card payments of the day"
+          },
+          "week": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "description": "Monday of the week of `date`"
+              },
+              "to": {
+                "type": "string",
+                "description": "`date` (the week up to this day)"
+              },
+              "cashDifferenceGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Sum of the cash differences"
+              },
+              "cardDifferenceGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Sum of the card differences"
+              },
+              "countedDays": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Days whose till was counted"
+              },
+              "warningDays": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Days with a difference over the threshold"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "cashDifferenceGrosze",
+              "cardDifferenceGrosze",
+              "countedDays",
+              "warningDays"
+            ],
+            "additionalProperties": false,
+            "description": "The week so far: what the differences add up to"
+          }
+        },
+        "required": [
+          "date",
+          "currency",
+          "thresholdGrosze",
+          "cash",
+          "card",
+          "week"
         ],
         "additionalProperties": false
       },
