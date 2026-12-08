@@ -216,17 +216,8 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
         )
         .toBe(main);
 
-      // Task 414: the directory response can insert "Otwarte teraz" above the clear button.
-      const directory = app.waitForResponse('**/v1/public/locations?page=1&pageSize=1');
       await app.reload();
-      const response = await directory;
-      expect(response.ok()).toBeTruthy();
-      const { openNowCount } = (await response.json()) as { openNowCount: number };
-      if (openNowCount > 0) {
-        await expect(
-          app.getByRole('button', { name: `Otwarte teraz (${openNowCount})`, exact: true }),
-        ).toBeVisible();
-      }
+      await expect(app.getByRole('button', { name: /^Otwarte teraz/ })).toHaveCount(0);
       await expect(recentApp.getByRole('button', { name: new RegExp(PREFIX) })).toHaveText([
         `${PREFIX} Główny`,
         `${PREFIX} Wrzeszcz`,
