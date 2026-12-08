@@ -706,6 +706,7 @@ export function BookingScreen(props: {
       : undefined;
   const heldPrice = hold && formatPrice(hold.priceGrosze, hold.currency, locale);
 
+  const contactTop = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -1200,7 +1201,12 @@ export function BookingScreen(props: {
           )
         ) : null}
         {(step === 'details' || step === 'summary') && ready && hold && !currentNotice ? (
-          <View style={{ gap: 12 }}>
+          <View
+            style={{ gap: 12 }}
+            onLayout={(event) => {
+              contactTop.current = event.nativeEvent.layout.y;
+            }}
+          >
             <Text style={styles.text}>
               {fill(b.bookingFor, {
                 contact: [form.name, editing && step !== 'summary' ? null : form.phone, form.email]
@@ -1220,7 +1226,15 @@ export function BookingScreen(props: {
               />
             ) : (
               <>
-                <Field label={b.name}>
+                <Field
+                  label={b.name}
+                  onInvalidLayout={
+                    invalidContact === 'name'
+                      ? (y) =>
+                          scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                      : undefined
+                  }
+                >
                   <FieldInput
                     accessibilityLabel={b.name}
                     error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
@@ -1232,7 +1246,15 @@ export function BookingScreen(props: {
                     style={styles.input}
                   />
                 </Field>
-                <Field label={b.phone}>
+                <Field
+                  label={b.phone}
+                  onInvalidLayout={
+                    invalidContact === 'phone'
+                      ? (y) =>
+                          scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                      : undefined
+                  }
+                >
                   <FieldInput
                     accessibilityLabel={b.phone}
                     error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
@@ -1499,9 +1521,17 @@ function Choice(props: {
   );
 }
 
-function Field(props: { label: string; hint?: string; children: ReactNode }) {
+function Field(props: {
+  label: string;
+  hint?: string;
+  onInvalidLayout?: (y: number) => void;
+  children: ReactNode;
+}) {
   return (
-    <View style={{ gap: 6 }}>
+    <View
+      style={{ gap: 6 }}
+      onLayout={(event) => props.onInvalidLayout?.(event.nativeEvent.layout.y)}
+    >
       <Text style={styles.label}>{props.label}</Text>
       {props.children}
       {props.hint ? <Text style={styles.muted}>{props.hint}</Text> : null}
