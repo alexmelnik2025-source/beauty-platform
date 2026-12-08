@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native';
 import {
-  myDataFileName,
   type ClientApi,
   type ClientAppointment,
   type ClientLoyaltyCard,
@@ -35,20 +34,10 @@ import {
 } from '../format';
 import { favoriteSpecialists, type FavoriteSpecialist } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
-import { LanguageRow } from '../LanguageRow';
+import { ProfileSettings } from './ProfileSettings';
 import { trackingLink, visitProductLists } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { saveMyData } from '../myData';
-import {
-  Button,
-  Card,
-  colors,
-  Disclosure,
-  ErrorText,
-  Heading,
-  LoadingCards,
-  Pressable,
-} from '../ui';
+import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
 import { FavoritesView } from './FavoritesView';
 import { VisitScreen, VisitQr, visitLabels, visitDrink } from './VisitScreen';
@@ -297,6 +286,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   onOpenSalon: (slug: string, name: string) => void;
   /** Grows when a salon is saved or removed elsewhere (its page): "Favourites" reloads. */
   favoritesVersion: number;
+  section?: 'home' | 'visits' | 'profile';
   visible?: boolean;
   /** Task 415: "Ostatnio oglądane" under "Znajdź salon", as on the start screen. */
   recent?: RecentSalon[];
@@ -306,9 +296,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   onSessionEnded: () => void;
 }) {
   const { api, t, locale, onSessionEnded, visible = true } = props;
-  const [tab, setTab] = useState<Tab>('upcoming');
+  const section = props.section ?? 'home';
+  const profile = section === 'profile';
+  const [previousSection, setPreviousSection] = useState(section);
+  const [tab, setTab] = useState<Tab>(profile ? 'bonuses' : 'upcoming');
+  const [profileOverview, setProfileOverview] = useState(profile);
   const [data, setData] = useState<TabData | null>(null);
-  const panel = data?.tab === tab ? data : null;
+  const panel = !profileOverview && data?.tab === tab ? data : null;
   // Task 298: the history of one salon only (its slug); null = every salon.
   const [salon, setSalon] = useState<string | null>(null);
   const [visitLimit, setVisitLimit] = useState(visitsPerPage);
@@ -338,6 +332,17 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const [leaveId, setLeaveId] = useState<string | null>(null);
   const upcomingTab = useRef<ComponentRef<typeof View>>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+
+  if (previousSection !== section) {
+    setPreviousSection(section);
+    setProfileOverview(profile);
+    setTab(profile ? 'bonuses' : 'upcoming');
+    setError(null);
+    setOpen(null);
+    setLeaveId(null);
+    setSalon(null);
+    setVisitLimit(visitsPerPage);
+  }
 
   const runAction = useCallback(async (key: string, action: () => Promise<void>) => {
     if (pending.current.has(key)) return;
@@ -393,15 +398,16 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   );
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || profileOverview) return;
     void load(false);
     return () => {
       latestLoad.current++;
     };
-  }, [load, visible]);
+  }, [load, visible, profileOverview]);
 
   function selectTab(next: Tab) {
-    if (tab === next) return;
+    if (tab === next && !profileOverview) return;
+    setProfileOverview(false);
     setLeaveId(null);
     setSalon(null);
     setVisitLimit(visitsPerPage);
@@ -434,32 +440,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     [api, onSessionEnded, runAction],
   );
   const removeFavorite = useCallback((id: string) => remove({ tab: 'favorites', id }), [remove]);
-
-  // Task 97: "Download my data" (GDPR), as on the site.
-  const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
-  const downloadData = useCallback(async () => {
-    try {
-      const data = await api.exportData();
-      await saveMyData(
-        JSON.stringify(data, null, 2),
-        myDataFileName(data),
-        t.visits.downloadDataTitle,
-      );
-      setDownloadError(null);
-    } catch (e) {
-      if (!api.signedIn) return onSessionEnded();
-      setDownloadError({ cause: e });
-    }
-  }, [api, t, onSessionEnded]);
-
-  const [signOutError, setSignOutError] = useState<{ cause: unknown } | null>(null);
-  async function signOut() {
-    try {
-      await props.onSignOut();
-    } catch (cause) {
-      setSignOutError({ cause });
-    }
-  }
 
   const closeVisit = useCallback(() => {
     setOpen(null);
@@ -517,28 +497,35 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     <ScrollView
       contentContainerStyle={styles.screen}
       refreshControl={
-        <RefreshControl
-          refreshing={loading}
-          onRefresh={() => {
-            if (tab === 'past' || tab === 'upcoming') visitProductLists.clear(api);
-            void load(true);
-          }}
-        />
+        profileOverview ? undefined : (
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => {
+              if (tab === 'past' || tab === 'upcoming') visitProductLists.clear(api);
+              void load(true);
+            }}
+          />
+        )
       }
     >
       <View style={styles.header}>
         <Heading>
-          {tab === 'bonuses'
-            ? t.bonuses.tab
-            : tab === 'favorites'
-              ? t.favorites.tab
-              : t.visits.title}
+          {profileOverview
+            ? t.visits.profile
+            : tab === 'bonuses'
+              ? t.bonuses.tab
+              : tab === 'favorites'
+                ? t.favorites.tab
+                : t.visits.title}
         </Heading>
         <Text style={styles.muted}>{fill(t.visits.signedInAs, { email: props.person.email })}</Text>
       </View>
 
       <View style={styles.tabs} accessibilityRole="tablist">
-        {(['upcoming', 'past', 'orders', 'bonuses', 'favorites'] as const).map((s) => {
+        {(profile
+          ? (['bonuses', 'favorites'] as const)
+          : (['upcoming', 'past', 'orders'] as const)
+        ).map((s) => {
           const label = {
             upcoming: t.visits.upcoming,
             past: visitTabs[locale].past,
@@ -554,12 +541,14 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 s === 'past' ? t.visits.past : s === 'orders' ? t.shipping.orders : label
               }
               accessibilityRole={s === 'orders' ? 'button' : 'tab'}
-              accessibilityState={{ selected: s === tab }}
-              aria-selected={s === tab}
+              accessibilityState={{ selected: !profileOverview && s === tab }}
+              aria-selected={!profileOverview && s === tab}
               onPress={() => selectTab(s)}
-              style={[styles.tab, s === tab && styles.tabActive]}
+              style={[styles.tab, !profileOverview && s === tab && styles.tabActive]}
             >
-              <Text style={[styles.tabText, s === tab && styles.tabTextActive]}>{label}</Text>
+              <Text style={[styles.tabText, !profileOverview && s === tab && styles.tabTextActive]}>
+                {label}
+              </Text>
             </Pressable>
           );
         })}
@@ -614,14 +603,16 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           <ErrorText>{errorText(error.cause, t)}</ErrorText>
           <Button
             kind="secondary"
-            label={retryRemoval || !data || tab === 'orders' ? t.retry : t.visits.refresh}
+            label={
+              retryRemoval || (!data && !profile) || tab === 'orders' ? t.retry : t.visits.refresh
+            }
             busy={retryRemoval ? busy.has(`${retryRemoval.tab}:${retryRemoval.id}`) : loading}
             onPress={() => (retryRemoval ? remove(retryRemoval) : load(true))}
           />
         </View>
       ) : null}
 
-      {!error && !panel ? <LoadingCards label={t.loading} /> : null}
+      {!profileOverview && !error && !panel ? <LoadingCards label={t.loading} /> : null}
 
       {panel?.tab === 'bonuses' ? (
         <BonusesView t={t} locale={locale} items={panel.items} onBook={props.onBook} />
@@ -773,33 +764,30 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         />
       ) : null}
 
-      <Button label={t.catalog.title} onPress={() => props.onFindSalon()} />
-      <Button kind="link" label={t.shop.entry} onPress={props.onShop} />
-      <RecentSalons
-        t={t}
-        recent={props.recent ?? []}
-        onOpen={(salon) => props.onOpenSalon(salon.slug, salon.name)}
-        onClear={() => props.onClearRecent?.()}
-      />
-      <Disclosure label={t.visits.profile}>
-        <Text style={styles.muted}>{t.visits.downloadDataHint}</Text>
-        {downloadError ? <ErrorText>{errorText(downloadError.cause, t)}</ErrorText> : null}
-        <Button
-          kind="link"
-          label={downloadError ? t.retry : t.visits.downloadData}
-          busy={busy.has('export')}
-          onPress={() => runAction('export', downloadData)}
+      {section === 'home' && (
+        <>
+          <Button label={t.catalog.title} onPress={() => props.onFindSalon()} />
+          <Button kind="link" label={t.shop.entry} onPress={props.onShop} />
+          <RecentSalons
+            t={t}
+            recent={props.recent ?? []}
+            onOpen={(salon) => props.onOpenSalon(salon.slug, salon.name)}
+            onClear={() => props.onClearRecent?.()}
+          />
+        </>
+      )}
+      {profile && (
+        <ProfileSettings
+          api={api}
+          t={t}
+          locale={locale}
+          onLocale={props.onLocale}
+          onSignOut={props.onSignOut}
+          onSessionEnded={onSessionEnded}
+          busy={busy}
+          runAction={runAction}
         />
-        {signOutError ? <ErrorText>{errorText(signOutError.cause, t)}</ErrorText> : null}
-        <Button
-          kind="link"
-          label={signOutError ? t.retry : t.visits.signOut}
-          a11yLabel={signOutError ? `${t.retry}: ${t.visits.signOut}` : t.visits.signOut}
-          busy={busy.has('signOut')}
-          onPress={() => runAction('signOut', signOut)}
-        />
-        <LanguageRow label={t.language} locale={locale} onLocale={props.onLocale} />
-      </Disclosure>
+      )}
     </ScrollView>
   );
 });

@@ -67,6 +67,7 @@ test('retries on the same tab and keeps PLN history and legacy coupons with thei
     );
     await page.goto(app.url);
     await expect(page.getByText(pl.visits.emptyUpcoming, { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: pl.visits.profile, exact: true }).click();
     const tab = page.getByRole('tab', { name: pl.bonuses.tab });
     await tab.click();
     await expect(page.getByRole('alert')).toHaveText(pl.error.network);
