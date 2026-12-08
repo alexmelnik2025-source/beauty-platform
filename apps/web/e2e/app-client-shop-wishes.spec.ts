@@ -151,14 +151,11 @@ test('a client books with wishes and photos, then reserves a shop product for th
       .click();
     await page.getByLabel('Imię i nazwisko').fill('Jan Kowalski');
     await page.getByLabel('Telefon', { exact: true }).fill('600 300 200');
-    await page.getByRole('button', { name: '+ Dodaj życzenie' }).click();
+    await page.getByRole('button', { name: 'Pokaż, co chcesz' }).click();
 
     const mood = page.getByRole('button', { name: /Wolę ciszę/ });
     const tea = page.getByRole('button', { name: /Herbata/ });
     const note = page.getByLabel('Coś, o czym specjalista powinien wiedzieć?');
-    await mood.click();
-    await tea.click();
-    await note.fill('Wrażliwa skóra głowy.');
 
     // The web gallery can return more files than the phone picker allows.
     const colors = ['red', 'blue', 'green', 'yellow'];
@@ -205,6 +202,9 @@ test('a client books with wishes and photos, then reserves a shop product for th
     expect(await photoPaths()).toEqual(remaining);
 
     await page.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await note.fill('Wrażliwa skóra głowy.');
+    await page.getByRole('button', { name: 'W ciszy', exact: true }).click();
+    await tea.click();
     await page.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await page.getByRole('button', { name: 'Moje wizyty', exact: true }).click();

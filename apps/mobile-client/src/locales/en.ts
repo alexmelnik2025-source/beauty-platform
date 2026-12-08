@@ -191,6 +191,9 @@ export const en: Dictionary = {
     coupon: { active: 'active', used: 'used', expired: 'expired' },
   },
   wishStep: {
+    bookingMood: { chat: 'Chat', quiet: 'Stay quiet', relax: 'Relax' },
+    skip: 'Skip',
+    bookingProgress: 'Step {n} of 5',
     badChoice: 'Choose one of the available answers.',
     badNote: 'Keep your note to 200 characters.',
     title: 'Your wishes',
