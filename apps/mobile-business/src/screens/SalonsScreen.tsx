@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { errorText } from '../errors';
+import { salonChoiceDetails } from './salonChoiceDetails';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 
 export type SalonChoice = {
@@ -74,7 +75,7 @@ export function SalonsScreen(props: {
       ) : null}
       {props.choices.length === 0 ? <Text style={styles.text}>{t.salons.none}</Text> : null}
       {props.choices.map((c) => {
-        const details = `${c.orgName} · ${c.city} · ${t.salons.role[c.role]}`;
+        const details = salonChoiceDetails(c, t.salons.role[c.role]);
         const detailsId = `salon-details-${encodeURIComponent(c.orgId)}/${encodeURIComponent(c.locationId)}`;
         return (
           <Pressable
