@@ -19,7 +19,7 @@ type Order = ShopOrders['orders'][number];
  * visit, in one list instead of visit by visit. "Do wydania": what still waits; "Wydane i
  * anulowane": the last 30 days. The actions are those of "Do wydania klientowi" in the visit card
  * (`VisitToHand`): "Wydaj i dolicz" once the visit is marked "came" (else a quiet "Otwórz wizytę"
- * to the calendar day), "Anuluj rezerwację". The server decides what each member sees and may do.
+ * to the calendar day), "Anuluj rezerwację" (after "Anulować rezerwację…?"). The server decides what each member sees and may do.
  */
 export function ShopOrdersSection({ base }: { base: string }) {
   const { t, locale } = useI18n();
@@ -214,7 +214,12 @@ export function ShopOrdersSection({ base }: { base: string }) {
                           disabled={busy}
                           aria-label={`${o.cancel} — ${r.name}`}
                           aria-describedby={described}
-                          onClick={() => void run(r, 'cancel')}
+                          onClick={() => {
+                            // Phone check 08.12 (W5): the same question as "Do wydania klientowi"
+                            // in the visit card — nothing is cancelled by a stray tap.
+                            if (window.confirm(fill(t.products.toHandCancelAsk, { name: r.name })))
+                              void run(r, 'cancel');
+                          }}
                         >
                           {o.cancel}
                         </button>

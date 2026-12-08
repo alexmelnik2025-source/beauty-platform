@@ -573,9 +573,29 @@ fieldset.field > legend {
   .bottom-nav a {
     display: grid;
     place-items: center;
+    min-width: 0;
     font-size: 0.72rem;
     text-decoration: none;
     color: var(--graphite);
+  }
+
+  /*
+   * Phone check 08.12 (W3): the label stays on one line; the unread count sits on its top-right
+   * corner, as on the bell on a computer, instead of wrapping under "Powiadomienia".
+   */
+  .bottom-nav a > span {
+    position: relative;
+    white-space: nowrap;
+  }
+
+  .bottom-nav .badge {
+    position: absolute;
+    right: -4px;
+    bottom: calc(100% + 2px);
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 0.68rem;
   }
 
   .bottom-nav a[aria-current='page'] {
@@ -830,6 +850,11 @@ fieldset.field > legend {
   transform: translateY(-0.55em);
 }
 
+/* The first hour opens the grid: its label sits just under the top edge, not cut by the header. */
+.rail div:first-child {
+  transform: none;
+}
+
 .col {
   position: relative;
   border-left: 1px solid var(--line);
@@ -1055,8 +1080,53 @@ fieldset.field > legend {
     font-size: 0.95rem;
   }
 
+  /* Phone check 08.12 (W1): on the narrowest phones the buttons give the date room ("8 gru"). */
+  @media (max-width: 360px) {
+    .cal-toolbar {
+      gap: 6px;
+      padding: 10px 8px;
+    }
+
+    .cal-toolbar .cal-mode {
+      padding: 3px;
+    }
+
+    .cal-toolbar .cal-mode button {
+      padding: 0 6px;
+    }
+
+    .cal-toolbar > .btn {
+      padding: 0 10px;
+    }
+  }
+
+  /*
+   * Phone check 08.12 (W1): the seven days and both arrows share the width — at 320 px nothing
+   * sticks out ("niedz. 13", "›") and the page never scrolls sideways.
+   */
   .week-strip {
+    grid-template-columns: 24px repeat(7, minmax(0, 1fr)) 24px;
+    gap: 2px;
     padding: 8px 12px;
+  }
+
+  .week-strip button {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .week-strip button > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+
+  /* Phone check 08.12 (W2): the hours fit their rail and keep clear of the first column's line. */
+  .rail div {
+    padding: 0 6px 0 4px;
+    font-size: 0.6rem;
+    text-align: right;
   }
 
   .cal-scroll {
@@ -1179,6 +1249,27 @@ fieldset.field > legend {
 .tabs button[aria-pressed='true'] {
   background: var(--paper);
   font-weight: 600;
+}
+
+/*
+ * Phone check 08.12 (W6): four tabs ("Nadchodzące · Historia · Moje bonusy · Ulubione") keep each
+ * label on one line; on a phone they stand two by two, all visible, never widening the page.
+ */
+.tabs--four button {
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .tabs--four {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tabs--four button {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .row {
@@ -1754,8 +1845,16 @@ fieldset.field > legend {
   padding: 10px 4px;
   border: 0;
   background: none;
+  color: inherit;
+  /* Phone check 08.12 (W4, W6): a row that is a link reads as a row, not as underlined text. */
+  text-decoration: none;
   text-align: left;
   cursor: pointer;
+}
+
+/* Phone check 08.12 (W6): a row with its own button ("Umów u: …") — the text is not clickable. */
+.list-row--static {
+  cursor: default;
 }
 
 .list-row:hover .grow strong {
@@ -4266,6 +4365,20 @@ ul.wish-photos {
   color: var(--ink);
   border-bottom-color: var(--ink);
   font-weight: 600;
+}
+
+/*
+ * Phone check 08.12 (W4): the "Więcej" rows in the body font at one weight, like the menu on a
+ * computer; the chevron is quiet.
+ */
+.more-list .list-row {
+  font-weight: 500;
+}
+
+.more-chevron {
+  flex: none;
+  font-size: 1.2rem;
+  color: var(--graphite);
 }
 
 .more-shelf {

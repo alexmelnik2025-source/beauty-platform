@@ -83,7 +83,9 @@ export function TillStrip({
       )}
     </>
   );
-  if (totals.paid === 0 && unpaid === 0 && !fromTill?.length) return summary;
+  // Phone check 08.12 (W2): alone, the button keeps the strip's margins instead of touching the edge.
+  if (totals.paid === 0 && unpaid === 0 && !fromTill?.length)
+    return <div className="till-strip">{summary}</div>;
   const money = (hundredths: number) => formatPrice(hundredths, currency, tag);
   // QA 30.11 (B6): one rule with "Zamknij kasę" — the visits' services and products and the gift
   // vouchers sold that day, without what was paid with vouchers. A specialist's own visits
