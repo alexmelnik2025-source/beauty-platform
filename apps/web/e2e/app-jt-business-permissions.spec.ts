@@ -71,7 +71,9 @@ for (const width of [320, 1280]) {
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await Promise.all([
           expect(button(page, t.guard.open)).toHaveCount(permissions.manageSettings ? 1 : 0),
-          expect(button(page, t.team.open)).toHaveCount(permissions.manageTeam ? 1 : 0),
+          expect(button(page, t.businessMenu.teamAndHours)).toHaveCount(
+            permissions.manageTeam ? 1 : 0,
+          ),
         ]);
         if (!permissions.manageSettings) return;
         await Promise.all([page.waitForResponse(guard), button(page, t.guard.open).click()]);
@@ -94,7 +96,7 @@ for (const width of [320, 1280]) {
         await button(page, t.guard.rulesSave).click();
         await expect(page.getByText(t.guard.rulesSaved, { exact: true })).toBeVisible();
         await button(page, t.guard.back).click();
-        await button(page, t.team.open).click();
+        await button(page, t.businessMenu.teamAndHours).click();
         if (level === 'specialist_pro') {
           await expect(
             page.getByRole('heading', { name: t.team.title, exact: true }),

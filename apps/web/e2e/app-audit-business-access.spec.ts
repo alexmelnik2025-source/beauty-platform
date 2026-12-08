@@ -165,7 +165,7 @@ for (const locale of LOCALES) {
 
         if (role === 'staff') {
           await Promise.all([
-            expect(button(page, t.team.open)).toHaveCount(0),
+            expect(button(page, t.businessMenu.teamAndHours)).toHaveCount(0),
             expect(button(page, t.bookingLink.open)).toHaveCount(0),
           ]);
           return;
@@ -175,7 +175,7 @@ for (const locale of LOCALES) {
         await page.route(org + '/invitations', (route) => route.fulfill({ json: [] }));
         await page.route(org + '/staff-categories', (route) => route.fulfill({ json: [] }));
         await page.route(org + '/staff-categories', (route) => route.abort(), { times: 1 });
-        await button(page, t.team.open).click();
+        await button(page, t.businessMenu.teamAndHours).click();
         // After PR #127 (DI) "Uprawnienia" sits under the team screen's "Więcej ▸".
         const teamMore = button(page, t.navigation.more);
         if ((await teamMore.getAttribute('aria-expanded')) !== 'true') await teamMore.click();

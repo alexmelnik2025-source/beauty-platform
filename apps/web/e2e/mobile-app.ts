@@ -73,6 +73,11 @@ export async function openBusinessMenu(page: Page, section: string): Promise<voi
   await page.getByRole('button', { name: section, exact: true }).click();
 }
 
+export async function openBusinessTeamHours(page: Page): Promise<void> {
+  await openBusinessMenu(page, 'Zespół i grafik');
+  await page.getByRole('button', { name: 'Grafik zespołu', exact: true }).click();
+}
+
 /** Opens the detail actions of a product or service without closing an already open row. */
 export async function expandBusinessRow(page: Page, name: string): Promise<void> {
   const row = page.getByRole('button').filter({ has: page.getByText(name, { exact: true }) });

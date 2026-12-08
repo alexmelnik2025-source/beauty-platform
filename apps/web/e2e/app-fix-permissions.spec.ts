@@ -59,7 +59,7 @@ test('a new permission category survives a failed save and a return to the team'
     await button(en.rights.open).click();
   };
   await page.getByRole('tab', { name: en.navigation.more, exact: true }).click();
-  await button(en.team.open).click();
+  await button(en.businessMenu.teamAndHours).click();
   await openPermissions();
   const heading = page.getByRole('heading', { name: en.rights.title, exact: true });
   const fontSize = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));

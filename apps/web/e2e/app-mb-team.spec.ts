@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -31,7 +31,7 @@ for (const width of [320, 1280]) {
           : route.fulfill({ status: 201, json: {} });
       });
       await page.goto(app.url);
-      await openBusinessMenu(page, z.open);
+      await openBusinessMenu(page, pl.businessMenu.teamAndHours);
       const empty = page.getByText(z.none, { exact: true });
       await expect(empty).toBeVisible();
       const fontSize = () => empty.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -109,7 +109,7 @@ for (const width of [320, 1280]) {
         return route.fulfill({ status: 204 });
       });
       await page.goto(app.url);
-      await openBusinessMenu(page, z.open);
+      await openBusinessMenu(page, pl.businessMenu.teamAndHours);
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await expectAuditTextFits(page.getByText(name, { exact: true }));
       const remove = button(page, z.remove + ': ' + name);
@@ -137,7 +137,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         await page.route(org + '/' + key, (route) => route.fulfill({ json: [] }));
       await page.goto(app.url);
       await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
-      await button(page, t.team.open).click();
+      await button(page, t.businessMenu.teamAndHours).click();
       await expect(page.getByText('Anna', { exact: true })).toBeVisible();
       await button(page, t.team.newPerson).click();
       await expect(page.getByRole('textbox', { name: t.team.email, exact: true })).toBeVisible();
@@ -155,7 +155,7 @@ test('staff with roster permission sees names without reading account data', asy
     return route.fulfill({ status: 403, json: {} });
   });
   await page.goto(app.url);
-  await openBusinessMenu(page, z.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await expect(page.getByText('Anna', { exact: true })).toBeVisible();
   await expect(button(page, z.newPerson)).toHaveCount(0);
   await expect(page.getByRole('button')).toHaveCount(1);
@@ -194,7 +194,7 @@ test('hiding a specialist requires saving the profile and updates the team roste
   for (const key of ['members', 'invitations'])
     await page.route(org + '/' + key, (route) => route.fulfill({ json: [] }));
   await page.goto(app.url);
-  await openBusinessMenu(page, pl.schedule.teamOpen);
+  await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
   const p = pl.staffProfile;
   const toggle = page.getByRole('switch', { name: p.active, exact: true });
@@ -209,7 +209,7 @@ test('hiding a specialist requires saving the profile and updates the team roste
   await expect(page.getByText(p.saved, { exact: true })).toBeVisible();
   expect(writes).toBe(1);
   await page.reload();
-  await openBusinessMenu(page, z.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await expect(page.getByText(z.none, { exact: true })).toBeVisible();
   await expect(page.getByText('Anna', { exact: true })).toHaveCount(0);
 });
@@ -223,7 +223,7 @@ test('cancelling a failed invitation clears its error and contact details', asyn
       : route.fulfill({ json: [] }),
   );
   await page.goto(app.url);
-  await openBusinessMenu(page, z.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await button(page, z.newPerson).click();
   const email = page.getByRole('textbox', { name: z.email, exact: true });
   await email.fill('cancel@example.test');

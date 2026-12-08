@@ -158,7 +158,10 @@ test('keeps the reservation period through validation and a failed save, then sa
     pending = route;
   });
   const m = pl.businessMenu;
-  await openSection(page, m.shopSettings);
+  await page.goto(app.url);
+  await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
+  await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
+  await scaleAuditText(page, page.getByRole('heading', { name: m.shopSettings, exact: true }));
   const field = page.getByRole('textbox', { name: m.reservationDays });
   const save = button(page, pl.salon.save);
   await expect(field).toHaveValue('7');

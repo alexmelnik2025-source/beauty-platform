@@ -6,7 +6,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { waitForEmail } from './mailpit';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessTeamHours, serveApp } from './mobile-app';
 
 /**
  * Tasks 326–329: specialists in "Grafik zespołu" of the business app (web preview of
@@ -150,8 +150,7 @@ test('business app: the owner orders, edits, switches off and adds specialists',
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     // ── 329: Kasia first ───────────────────────────────────────────────────
-    await openBusinessMenu(phone, 'Zespół i grafik');
-    await phone.getByRole('button', { name: 'Grafik zespołu', exact: true }).click();
+    await openBusinessTeamHours(phone);
     await expect(phone.getByRole('heading', { name: 'Grafik zespołu' })).toBeVisible();
     await expect(phone.getByRole('button', { name: 'Wyżej: Ilian' })).toBeDisabled();
     await phone.getByRole('button', { name: 'Niżej: Ilian' }).click();
