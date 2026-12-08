@@ -130,7 +130,9 @@ test('staff menu keeps management settings and audit history private', async ({ 
   }
 });
 
-test('history retries an older page below the last visible entry', async ({ page }) => {
+test('history retries an older page from the banner and keeps the last visible entry', async ({
+  page,
+}) => {
   await enter(page, 'owner');
   const cursors: (string | null)[] = [];
   const name = 'Strzyżenie'.repeat(30);
@@ -156,9 +158,11 @@ test('history retries an older page below the last visible entry', async ({ page
   const first = page.getByRole('listitem', { name: new RegExp(name) });
   await expect(first).toBeVisible();
   await page.getByRole('button', { name: pl.history.more }).click();
-  const retry = page.getByRole('button', { name: pl.day.refresh, exact: true });
+  const retry = page
+    .getByTestId('offline-banner')
+    .getByRole('button', { name: pl.offline.retry, exact: true });
   await expect(retry).toBeVisible();
-  expect((await retry.boundingBox())!.y).toBeGreaterThan((await first.boundingBox())!.y);
+  expect((await retry.boundingBox())!.y).toBeLessThan((await first.boundingBox())!.y);
   await retry.click();
   await expect(first).toBeVisible();
   await expect(page.getByRole('listitem', { name: /Starsza/ })).toBeVisible();

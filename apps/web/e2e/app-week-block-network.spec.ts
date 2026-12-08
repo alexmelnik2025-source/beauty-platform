@@ -113,21 +113,21 @@ test('week retries the selected range and keeps the last displayed days after a 
       await expect(page.getByRole('button', { name: new RegExp('^' + title) })).toBeVisible();
     }
   };
-  const alert = page.getByRole('alert');
+  const alert = page.getByTestId('offline-banner').getByRole('alert');
   await page.route(range(monday), (route) => route.abort(), { times: 1 });
   await button('Tydzień').click();
-  await expect(alert).toContainText('Brak połączenia');
-  await button('Odśwież').click();
+  await expect(alert).toHaveText('Brak połączenia z serwerem');
+  await button('Spróbuj ponownie').click();
   await expectWeek(monday);
 
   const next = addDays(monday, 7);
   await page.route(range(next), (route) => route.abort(), { times: 1 });
   await button('Następny tydzień').click();
-  await expect(alert).toContainText('Brak połączenia');
+  await expect(alert).toHaveText('Brak połączenia z serwerem');
   await expectWeek(monday);
 
   const slow = await holdNext(page, range(next));
-  await button('Odśwież').click();
+  await button('Spróbuj ponownie').click();
   const delayed = await slow.pending;
   await expectWeek(monday);
   await button('Następny tydzień').click();
@@ -178,7 +178,9 @@ for (const weekly of [false, true]) {
     const first = await failure.pending;
     await expect(save).toBeDisabled();
     await first.abort();
-    await expect(page.getByRole('alert')).toContainText('Brak połączenia');
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      'Brak połączenia z serwerem',
+    );
     await expect(save).toBeEnabled();
     await expect(reason).toHaveValue(note);
     await expect(page.getByLabel('Od 12:15')).toBeVisible();

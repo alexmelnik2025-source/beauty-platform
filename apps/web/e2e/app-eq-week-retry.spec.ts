@@ -56,9 +56,11 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
       const range = `**/calendar?from=${previous}&to=${addDays(previous, 6)}`;
       await page.route(range, (route) => route.abort(), { times: 1 });
       await button(pl.week.previous).click();
-      const error = page.getByRole('alert');
-      await expect(error).toContainText(pl.error.network);
-      await expect(error).toContainText(dayTitle(previous, 'pl'));
+      const error = page.getByTestId('offline-banner').getByRole('alert');
+      await expect(error).toHaveText(pl.offline.title);
+      await expect(
+        page.getByLabel(`${dayTitle(monday, 'pl')} – ${dayTitle(addDays(monday, 6), 'pl')}`),
+      ).toBeVisible();
       await expect(row).toContainText(visits);
 
       let capture!: (route: Route) => void;
@@ -66,13 +68,14 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
         capture = resolve;
       });
       await page.route(range, capture, { times: 1 });
-      await button(pl.day.refresh).click();
+      await button(pl.offline.retry).click();
       const delayed = await retry;
       await button(pl.week.next).click();
-      await expect(error).toHaveCount(0);
+      await expect(row).toContainText(visits);
       const finished = page.waitForEvent('requestfinished', (req) => req === delayed.request());
       await delayed.continue();
       await finished;
+      await expect(error).toHaveCount(0);
       await expect(row).toContainText(visits);
       await button(pl.week.previous).click();
       await expect(

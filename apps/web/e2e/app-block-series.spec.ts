@@ -142,7 +142,9 @@ test('business app: the owner blocks time every week and removes the whole serie
 
     await phone.route('**/time-blocks/series', (route) => route.abort(), { times: 1 });
     await save.click();
-    await expect(phone.getByRole('alert')).toContainText('Brak połączenia');
+    await expect(phone.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      'Brak połączenia z serwerem',
+    );
     await expect(reason).toHaveValue('Szkolenie');
     await expect(phone.getByLabel('Od 12:00')).toBeVisible();
     await expect(phone.getByLabel('Do 13:00')).toBeVisible();

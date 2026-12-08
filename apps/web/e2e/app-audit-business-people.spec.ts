@@ -59,7 +59,10 @@ async function failFirst(page: Page, path: string) {
 }
 
 async function expectReadError(page: Page, t: Dictionary) {
-  const error = page.getByRole('alert').filter({ hasText: t.error.network });
+  const error = page
+    .getByTestId('offline-banner')
+    .getByRole('alert')
+    .filter({ hasText: t.offline.title });
   await expect(error).toBeVisible();
   await expectAuditTextFits(error);
 }
@@ -103,7 +106,7 @@ for (const locale of LOCALES) {
         const t = DICTIONARIES[locale];
         const more = page.getByRole('tab', { name: t.navigation.more, exact: true });
         const clients = page.getByRole('tab', { name: t.clients.open, exact: true });
-        const refresh = button(page, t.day.refresh);
+        const refresh = button(page, t.offline.retry);
         await installAuditSession(page, role);
         await openAuditSalon(page, auditUrl());
         await more.click();
@@ -211,7 +214,7 @@ for (const locale of LOCALES) {
           await failFirst(page, path);
           await clients.click();
           await expectReadError(page, t);
-          await page.getByLabel(t.clients.search).press('Enter');
+          await refresh.click();
           await expectAuditTextFits(page.getByText(t.clients.none, { exact: true }));
           await button(page, t.clientCard.add).click();
           await tapTwice(button(page, t.clientCard.create));

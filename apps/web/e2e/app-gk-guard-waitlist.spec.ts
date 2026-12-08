@@ -140,12 +140,10 @@ for (const lang of ['pl', 'en'] as const) {
       const panel = page.getByLabel(t.waitlist.title, { exact: true });
       await expect(panel.getByRole('status')).toHaveText(t.error.generic);
       await expect(book).toHaveCount(0);
-      const finished = page.waitForEvent(
-        'requestfinished',
-        (request) => request === reads[0]!.request(),
-      );
+      const response = reads[0]!.request().response();
       await reads[0]!.fulfill({ json: list });
-      await finished;
+      // The denial may already have aborted this older request.
+      await (await response)?.finished();
       await expect(badge).toHaveCount(0);
       await expect(button(page, waiting.email)).toHaveCount(0);
       await reply(page, waitlist, { from: date, items: [] });

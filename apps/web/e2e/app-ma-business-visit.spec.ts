@@ -148,7 +148,10 @@ for (const width of [320, 1280]) {
         return r.fulfill({ json: visit });
       });
       await doubleTap(yes);
-      await expect(reason).toHaveAccessibleDescription(pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+      await expect(reason).not.toHaveAccessibleDescription(/Brak połączenia/);
       await expect(reason).toHaveValue('Na prośbę klientki');
       await doubleTap(yes);
       await expect(page.getByText(v.status.cancelled, { exact: true })).toBeVisible();
@@ -188,7 +191,10 @@ for (const width of [320, 1280]) {
         return r.fulfill({ json: visit });
       });
       await doubleTap(apply);
-      await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+      await expect(field).not.toHaveAccessibleDescription(/Brak połączenia/);
       await expect(field).toHaveValue('ab12 cd34');
       await doubleTap(apply);
       await expect(button(page, fill(c.removeOne, { code: offer.code }))).toBeVisible();

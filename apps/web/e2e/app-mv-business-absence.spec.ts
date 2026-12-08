@@ -66,7 +66,7 @@ test('keeps the calendar absence draft through overlap and a lost POST response'
   expect(posts).toBe(0);
   existing = [];
   await save.click();
-  await expect(page.getByText(pl.error.network, { exact: true })).toBeVisible();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(reason).toHaveValue('Urlop');
   await save.click();
   await expect(page.getByText(pl.touch.saved, { exact: true })).toBeVisible();

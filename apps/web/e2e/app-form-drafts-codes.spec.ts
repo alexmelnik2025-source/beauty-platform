@@ -161,10 +161,25 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       await forms.openVoucher.click();
       await forms.voucherCode.fill('abcd-1234');
       await forms.amount.fill('12,50');
+      // Keep the reconciliation read pending while observing the failed payment.
+      let resume!: () => void;
+      const resumeRead = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      await page.route(
+        '**/appointments/first/gift-voucher-payments',
+        async (route) => {
+          await resumeRead;
+          await route.fallback();
+        },
+        { times: 1 },
+      );
       await forms.pay.click();
       await expect(forms.amount.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
         pl.offline.title,
       );
+      resume();
+      await expect(forms.pay).toBeEnabled();
       await forms.barcode.fill('dm1234');
       await forms.sell.click();
       await expect(
