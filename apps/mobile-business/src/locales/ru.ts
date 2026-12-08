@@ -55,6 +55,7 @@ export const ru: Dictionary = {
       expired: 'Не забрали',
     },
   },
+  fieldHints: { contact: 'Почта / тел.', search: 'Поиск', email: 'Эл. почта' },
   signIn: {
     title: 'Войти',
     subtitle: 'Введите адрес почты или номер телефона из приглашения. Мы пришлём код — без пароля.',

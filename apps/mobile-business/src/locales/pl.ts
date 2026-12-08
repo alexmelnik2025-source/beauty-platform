@@ -54,6 +54,7 @@ export const pl = {
       expired: 'Nie odebrano',
     },
   },
+  fieldHints: { contact: 'E-mail / tel.', search: 'Szukaj', email: 'E-mail' },
   signIn: {
     title: 'Zaloguj się',
     subtitle: 'Wpisz e-mail lub numer telefonu z zaproszenia. Wyślemy kod — bez hasła.',

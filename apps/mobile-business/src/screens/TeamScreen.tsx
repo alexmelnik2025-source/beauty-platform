@@ -1,3 +1,4 @@
+import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -266,7 +267,7 @@ export function TeamScreen(props: {
               inviteProblem && inviteProblem !== 'phone' ? z.problem[inviteProblem] : undefined
             }
             accessibilityLabel={z.email}
-            placeholder={z.email}
+            placeholder={t.fieldHints.email}
             placeholderTextColor={colors.placeholder}
             value={email}
             editable={!busy}
@@ -465,6 +466,7 @@ const styles = StyleSheet.create({
   waiting: { color: colors.accent, fontSize: 15, fontWeight: '600' },
   info: { color: '#2e7d32', fontSize: 15 },
   chip: {
+    ...chipStyles.button,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
@@ -473,5 +475,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 15, color: colors.ink },
+  chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
 });

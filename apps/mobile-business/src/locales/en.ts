@@ -55,6 +55,7 @@ export const en: Dictionary = {
       expired: 'Not picked up',
     },
   },
+  fieldHints: { contact: 'Email / phone', search: 'Search', email: 'Email' },
   signIn: {
     title: 'Sign in',
     subtitle:
