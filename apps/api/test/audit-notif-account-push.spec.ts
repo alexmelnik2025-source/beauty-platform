@@ -34,7 +34,7 @@ beforeEach(async () => {
 });
 
 describe('N-ACC account e-mails (sent at once, not through the queue)', () => {
-  it('N-ACC-01/02: verification and password reset in the account language; the link has no language prefix (opens the Polish page — finding NB-5)', async () => {
+  it('N-ACC-01/02: verification and password reset in the account language; the link opens that language’s page (NB-5 fixed 08.12.2026)', async () => {
     await ctx
       .http()
       .post('/v1/auth/register')
@@ -42,8 +42,7 @@ describe('N-ACC account e-mails (sent at once, not through the queue)', () => {
       .expect(202);
     const verify = ctx.mail.lastTo('uk.user@example.com')!;
     expect(verify.lang).toBe('uk');
-    expect(verify.text).toMatch(/https?:\/\/\S+\/verify-email\?token=\S+/);
-    expect(verify.text).not.toMatch(/\/uk\/verify-email/);
+    expect(verify.text).toMatch(/https?:\/\/\S+\/uk\/verify-email\?token=\S+/);
     await ctx
       .http()
       .post('/v1/auth/forgot-password')
@@ -51,7 +50,7 @@ describe('N-ACC account e-mails (sent at once, not through the queue)', () => {
       .expect((res) => expect(res.status).toBeLessThan(300));
     const reset = ctx.mail.lastTo('uk.user@example.com')!;
     expect(reset.lang).toBe('uk');
-    expect(reset.text).toMatch(/\/reset-password\?token=\S+/);
+    expect(reset.text).toMatch(/\/uk\/reset-password\?token=\S+/);
     // Unknown address: same answer, no e-mail (no account enumeration).
     const before = ctx.mail.sent.length;
     await ctx
@@ -153,8 +152,8 @@ describe('N-PUSH staff web push edge cases', () => {
   });
 });
 
-describe('N-RES products put aside after the booking (finding NB-2: the salon is not told)', () => {
-  it('N-RES-01: a product added to an existing visit by the manage link creates no salon e-mail, feed row or push (characterisation)', async () => {
+describe('N-RES products put aside after the booking (NB-2 fixed 08.12.2026: the salon is told)', () => {
+  it('N-RES-01: a product added to an existing visit by the manage link: a feed row (and push) for the salon, no e-mail', async () => {
     await ctx.prisma.product.create({
       data: {
         locationId: salon.locationId,
@@ -184,10 +183,16 @@ describe('N-RES products put aside after the booking (finding NB-2: the salon is
     });
     expect(reserved).toBe(1);
     await drainNow(ctx);
-    expect(await ctx.prisma.notification.count()).toBe(feedBefore);
+    // The master, the owners and the managers each get one row (test/owner-rules-0812.spec.ts).
+    const added = await ctx.prisma.notification.findMany({
+      where: { type: 'appointment.product_added' },
+    });
+    expect(added.length).toBeGreaterThan(0);
+    expect(await ctx.prisma.notification.count()).toBe(feedBefore + added.length);
+    expect(added.every((n) => n.appointmentId === appointmentId)).toBe(true);
+    expect(added[0]!.data).toMatchObject({ by: 'client', products: ['Pomada ×1'] });
     expect((await outboxRows(ctx, appointmentId)).length).toBe(outboxBefore);
     expect(ctx.mail.sent).toEqual([]);
-    // The salon sees it only when it opens the visit card ("Do wydania klientowi").
   });
 
   it('N-RES-02: a product waiting on the visit is listed in the client reminder (salon e-mail and feed at online booking: test/booking-products.spec.ts)', async () => {
