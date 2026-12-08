@@ -95,13 +95,10 @@ async function doubleTapWithDisconnect(
   }
   await expect(networkError(page)).toBeVisible();
   await expect(control).toBeEnabled();
-  const alertBox = (await networkError(page).boundingBox())!;
-  const buttonBox = (await control.boundingBox())!;
-  const gap = Math.max(
-    alertBox.y - buttonBox.y - buttonBox.height,
-    buttonBox.y - alertBox.y - alertBox.height,
-  );
-  expect(gap, 'network error next to the action').toBeLessThan(100);
+  const banner = page.getByTestId('offline-banner');
+  await expect(banner.getByRole('alert')).toHaveText(pl.offline.title);
+  await expect(banner).toBeInViewport();
+  expect((await banner.boundingBox())!.y).toBeLessThan(30);
   return async () => {
     await control.click();
     await expect(networkError(page)).toHaveCount(0);
@@ -143,7 +140,7 @@ test('approve, move and cancel once, retaining the selected day and reason after
     await page.route('**/availability?*', (route) => route.abort(), { times: 1 });
     await button(page, v.nextDay).click();
     await expect(networkError(page)).toBeVisible();
-    await button(page, pl.day.refresh).click();
+    await button(page, pl.offline.retry).click();
     await button(page, '12:00').click();
     const question = page.getByText(/Przenieść na .*25.*12:00\?/);
     await expect(question).toBeVisible();
@@ -248,7 +245,7 @@ test('photo retry and failed conflict refresh preserve the open visit', async ({
     await expect(header).toBeVisible();
     await expect(page.getByText(v.photos, { exact: false })).toBeVisible();
     await expect(networkError(page)).toBeVisible();
-    await button(page, pl.day.refresh).click();
+    await button(page, pl.offline.retry).click();
     await button(page, pl.day.refresh + ': Zdjęcie od klienta 1').click();
     await expect(page.getByRole('link', { name: 'Zdjęcie od klienta 1' })).toBeVisible();
     await expect(networkError(page)).toHaveCount(0);
@@ -264,7 +261,7 @@ test('photo retry and failed conflict refresh preserve the open visit', async ({
     await expect(networkError(page)).toBeVisible();
     await expect(header).toBeVisible();
     await expect(page.getByText(visit.staff.displayName, { exact: true })).toBeVisible();
-    await button(page, pl.day.refresh).click();
+    await button(page, pl.offline.retry).click();
     await expect(button(page, v.approve)).toHaveCount(0);
     await expect(networkError(page)).toHaveCount(0);
     await expect(header).toBeVisible();

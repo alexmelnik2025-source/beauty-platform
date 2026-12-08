@@ -79,7 +79,7 @@ function PickPhoto({
 }) {
   const [pending, setPending] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const lifetime = useScreenLifetime(salon);
   const submitting = useRef(false);
   async function submit(asset: ImagePicker.ImagePickerAsset | null) {
@@ -87,7 +87,7 @@ function PickPhoto({
     submitting.current = true;
     const signal = lifetime.current!.signal;
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       if (!asset) {
         const picked = await ImagePicker.launchImageLibraryAsync({
@@ -130,7 +130,7 @@ function PickPhoto({
       {pending && confirm && <Thumbnail url={pending.uri} label={label} />}
       <Button
         kind="secondary"
-        label={pending && error ? t.retry : label}
+        label={pending && error !== null ? t.retry : label}
         disabled={disabled}
         busy={busy}
         onPress={() => submit(pending)}
@@ -141,7 +141,7 @@ function PickPhoto({
           label={t.staffProfile.cancel}
           onPress={() => {
             setPending(null);
-            setError('');
+            setError(null);
           }}
         />
       )}

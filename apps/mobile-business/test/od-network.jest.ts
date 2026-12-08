@@ -46,3 +46,26 @@ it('reports failed writes once without replaying them or hiding API validation e
   await network.send(async () => 'ok', true);
   expect(network.snapshot()).toBeNull();
 });
+
+it('keeps independent reads available after another resource succeeds and retries both once', async () => {
+  const network = new BusinessNetwork();
+  const first = jest
+    .fn<() => Promise<string>>()
+    .mockRejectedValueOnce(new TypeError())
+    .mockResolvedValue('first');
+  const second = jest
+    .fn<() => Promise<string>>()
+    .mockRejectedValueOnce(new TypeError())
+    .mockResolvedValue('second');
+  const a = network.send(first, true, undefined, '/first');
+  await Promise.resolve();
+  const stale = network.snapshot()?.retry;
+  const b = network.send(second, true, undefined, '/second');
+  await Promise.resolve();
+  await network.send(async () => 'third', true, undefined, '/third');
+  stale?.();
+  expect(first).toHaveBeenCalledTimes(1);
+  network.snapshot()?.retry?.();
+  await expect(Promise.all([a, b])).resolves.toEqual(['first', 'second']);
+  expect(network.snapshot()).toBeNull();
+});

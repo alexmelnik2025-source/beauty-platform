@@ -69,7 +69,7 @@ for (const section of sections) {
     await page.goto(app.url);
     await openBusinessMenu(page, l.open);
     const alert = page.getByRole('alert');
-    const refresh = page.getByRole('button', { name: pl.day.refresh, exact: true });
+    const refresh = page.getByRole('button', { name: pl.offline.retry, exact: true });
     await expect(alert).toHaveText(pl.offline.title);
     const fontSize = () => alert.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     const normal = await fontSize();

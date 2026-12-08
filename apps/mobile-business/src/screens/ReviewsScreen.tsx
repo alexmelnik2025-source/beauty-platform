@@ -1,3 +1,4 @@
+import { onReadRetry } from '../network';
 import {
   type ComponentRef,
   memo,
@@ -165,6 +166,7 @@ export function ReviewsScreen(props: {
     async (previous?: SalonReviews) => {
       const signal = lifetime.current!.signal;
       if (request.current === signal || (previous && !previous.nextBefore)) return;
+      onReadRetry(signal, () => void load(previous));
       request.current = signal;
       setBusy(true);
       setFailure(null);
@@ -346,7 +348,7 @@ export function ReviewsScreen(props: {
           <Button kind="link" label={r.back} onPress={onBack} />
           <Heading>{r.title}</Heading>
           <Text style={styles.muted}>{r.hint}</Text>
-          {failure ? (
+          {failure?.message ? (
             <>
               <ErrorText>{failure.message}</ErrorText>
               <Button

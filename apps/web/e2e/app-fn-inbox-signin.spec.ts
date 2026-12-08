@@ -70,7 +70,7 @@ test('retry repeats the failed inbox operation and keeps read receipts on a stal
   const retry = page.getByRole('button', { name: 'Spróbuj ponownie' });
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await expect(page.getByText(t.notifications.empty)).toHaveCount(0);
-  await refresh.click();
+  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   await scaleAuditText(page, page.getByRole('heading', { name: t.notifications.title }));
   await expect(page.getByText('niedziela, 29 marca, 00:15')).toBeVisible();
   await expect(page.getByText('niedziela, 25 października, 02:15')).toBeVisible();

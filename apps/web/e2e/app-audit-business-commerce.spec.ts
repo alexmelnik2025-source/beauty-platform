@@ -244,8 +244,8 @@ for (const locale of LOCALES) {
         await percent.fill('1e2');
         await button(t.loyalty.rulesSave).click();
         await expect(percent).toHaveAttribute('aria-invalid', 'true');
-        await expect(page.getByRole('alert')).toContainText(
-          t.loyalty.numberRange.replace('{min}', '0').replace('{max}', '50'),
+        await expect(percent).toHaveAccessibleDescription(
+          '! ' + t.loyalty.numberRange.replace('{min}', '0').replace('{max}', '50'),
         );
         await percent.fill('25');
         await button(t.loyalty.rulesSave).click();

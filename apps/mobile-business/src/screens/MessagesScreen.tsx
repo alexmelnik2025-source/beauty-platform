@@ -1,3 +1,4 @@
+import { onReadRetry, OfflineError } from '../network';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
@@ -64,14 +65,17 @@ export function useLocationForm<T>(
   dictionary.current = t;
   const [location, setLocation] = useState<Location | null>(null);
   const [form, setForm] = useState<T | null>(null);
+  const [offline, setOffline] = useState(false);
   const lifetime = useScreenLifetime(salon);
   const load = useCallback(async () => {
     const signal = lifetime.current!.signal;
     if (signal.aborted) return;
+    onReadRetry(signal, () => void load());
+    setOffline(false);
     try {
       const saved = await locationCache.read(
         salon,
-        () => api.location(salon.orgId, salon.locationId),
+        () => api.location(salon.orgId, salon.locationId, signal),
         undefined,
         signal,
       );
@@ -80,7 +84,10 @@ export function useLocationForm<T>(
       setForm(toForm(saved));
       return saved;
     } catch (e) {
-      if (!signal.aborted) setError(errorText(e, dictionary.current));
+      if (!signal.aborted) {
+        setOffline(e instanceof OfflineError);
+        setError(errorText(e, dictionary.current));
+      }
     }
   }, [api, salon, toForm, lifetime, setError]);
 
@@ -88,7 +95,7 @@ export function useLocationForm<T>(
     void load();
   }, [load]);
 
-  return { location, setLocation, form, setForm, lifetime, load };
+  return { location, setLocation, form, setForm, lifetime, load, offline };
 }
 
 /**
@@ -116,6 +123,7 @@ export function MessagesScreen(props: {
     location,
     setLocation,
     form: savedForm,
+    offline,
     setForm,
     lifetime,
     load,
@@ -513,7 +521,7 @@ export function MessagesScreen(props: {
           </Card>
           <Button label={m.save} busy={busy} onPress={() => void save()} />
         </>
-      ) : !error ? (
+      ) : !error && !offline ? (
         <LoadingSkeleton label={t.loading} />
       ) : null}
       {preview && (

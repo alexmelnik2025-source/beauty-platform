@@ -173,7 +173,7 @@ for (const width of [320, 1280]) {
       await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
         pl.offline.title,
       );
-      await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
+      await page.getByRole('button', { name: pl.day.refresh, exact: true }).click();
       const second = s.photo.replace('{n}', '2');
       let order: string[] = [];
       await page.route(path + '/photos/order', (route) => {

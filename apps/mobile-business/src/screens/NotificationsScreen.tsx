@@ -1,3 +1,4 @@
+import { OfflineError, onReadRetry } from '../network';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
@@ -72,12 +73,13 @@ export function NotificationsScreen(props: {
       const before = action === 'older' ? shown.current?.before : undefined;
       if (action === 'older' && !before) return;
       if (action === 'initial' && cached?.notices.length) return;
+      onReadRetry(signal, () => void load(action === 'older' ? 'older' : 'refresh'));
       reading.current = signal;
       setLoadError(null);
       setLoading(action);
       try {
         if (action === 'initial' && cached) {
-          const newest = await withNetworkTimeout(api.notifications(1), signal);
+          const newest = await withNetworkTimeout(api.notifications(1, signal), signal);
           if (signal.aborted || newest[0]?.id === cached.newestId) return;
         }
         const fetchPage = () => readInboxPage(api, salon, before, signal);
@@ -184,7 +186,7 @@ export function NotificationsScreen(props: {
         t={t}
         locale={locale}
         open={open}
-        error={!item.read && markErrors.has(item.id) ? errorText(markErrors.get(item.id), t) : ''}
+        error={!item.read && markErrors.has(item.id) ? errorText(markErrors.get(item.id), t) : null}
         retry={markRead}
         retryDisabled={markingAll}
       />
@@ -253,7 +255,9 @@ export function NotificationsScreen(props: {
           {loadError && loadError.action !== 'older' && (
             <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
           )}
-          {(loadError && loadError.action !== 'older') ||
+          {(loadError &&
+            !(loadError.cause instanceof OfflineError) &&
+            loadError.action !== 'older') ||
           (Platform.OS === 'web' && !!list?.length) ? (
             <Button
               kind="secondary"
@@ -308,7 +312,7 @@ const NoticeRow = memo(function NoticeRow({
   t: Dictionary;
   locale: Locale;
   open: (notice: Notice) => void;
-  error: string;
+  error: string | null;
   retry: (id: string) => Promise<void>;
   retryDisabled: boolean;
 }) {
@@ -353,7 +357,7 @@ const NoticeRow = memo(function NoticeRow({
       >
         {content}
       </Pressable>
-      {!!error && (
+      {error !== null && (
         <>
           <ErrorText>{error}</ErrorText>
           <Button

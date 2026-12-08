@@ -133,7 +133,7 @@ for (const resource of ['services', 'staff']) {
     });
     await openNewVisit(page);
     const failure = page.getByRole('alert').filter({ hasText: pl.offline.title });
-    const retry = button(page, pl.day.refresh);
+    const retry = button(page, pl.offline.retry);
     await expect(failure).toBeVisible();
     await retry.click();
     await chooseService(page);
@@ -167,7 +167,7 @@ test('client search distinguishes an empty result from an interrupted lookup and
   await expect(search).toHaveValue('Ew');
   await expect(noResults).toHaveCount(0);
 
-  await button(page, pl.day.refresh).click();
+  await button(page, pl.offline.retry).click();
   await button(page, 'Ewa Nowak').click();
   await expect(page.getByText('✓ Ewa Nowak', { exact: true })).toBeVisible();
   await expect(failure).toHaveCount(0);

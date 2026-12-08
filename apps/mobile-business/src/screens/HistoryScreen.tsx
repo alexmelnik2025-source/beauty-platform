@@ -1,3 +1,4 @@
+import { OfflineError, onReadRetry, readTimeout } from '../network';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import type { AuditLog, BusinessApi, Locale } from '../api';
@@ -27,7 +28,7 @@ export async function withNetworkTimeout<T>(request: Promise<T>, signal?: AbortS
           if (signal.aborted) return onAbort();
           signal.addEventListener('abort', onAbort);
         }
-        timer = setTimeout(() => reject(new Error('Request timed out')), 30_000);
+        timer = setTimeout(() => reject(readTimeout(signal)), 30_000);
       }),
     ]);
   } finally {
@@ -185,13 +186,17 @@ export function HistoryScreen(props: {
         setPage(cached);
         return;
       }
+      onReadRetry(signal, () => void load(previous));
       pending.current = true;
       setBusy(true);
       setFailure(null);
       try {
         let result: AuditLog;
         if (previous?.next) {
-          const older = await withNetworkTimeout(api.auditLog(salon.orgId, previous.next), signal);
+          const older = await withNetworkTimeout(
+            api.auditLog(salon.orgId, previous.next, undefined, signal),
+            signal,
+          );
           if (signal.aborted) return;
           result = {
             ...older,
@@ -203,7 +208,7 @@ export function HistoryScreen(props: {
           result = await historyCache.read(
             salon,
             async () => {
-              const first = await api.auditLog(salon.orgId);
+              const first = await api.auditLog(salon.orgId, undefined, undefined, signal);
               return { ...first, items: appendPage([], first.items) };
             },
             undefined,
@@ -246,12 +251,17 @@ export function HistoryScreen(props: {
     return () => sub.remove();
   }, [onBack]);
 
-  const retry = failure ? (
-    <>
-      <ErrorText>{errorText(failure, t)}</ErrorText>
-      <Button kind="secondary" label={t.day.refresh} onPress={() => void load(page ?? undefined)} />
-    </>
-  ) : null;
+  const retry =
+    failure && !(failure instanceof OfflineError) ? (
+      <>
+        <ErrorText>{errorText(failure, t)}</ErrorText>
+        <Button
+          kind="secondary"
+          label={t.day.refresh}
+          onPress={() => void load(page ?? undefined)}
+        />
+      </>
+    ) : null;
 
   return (
     <FlatList

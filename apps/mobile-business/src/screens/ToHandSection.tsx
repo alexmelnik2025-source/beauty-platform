@@ -1,3 +1,4 @@
+import { screenRead } from '../network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VisitReservations } from '../api';
@@ -57,7 +58,7 @@ export function ToHandSection(props: {
   const { api, t, salon, appointmentId, canChange, completed, onHanded } = props;
   const p = t.products;
   const [data, setData] = useState<VisitReservations | null>(null);
-  const [readError, setReadError] = useState('');
+  const [readError, setReadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -66,11 +67,13 @@ export function ToHandSection(props: {
 
   const lifetime = useScreenLifetime(salon, appointmentId);
   const load = useCallback(
-    () =>
+    (signal?: AbortSignal) =>
       reservationCache.read(
         salon,
         () =>
-          withNetworkTimeout(api.visitReservations(salon.orgId, salon.locationId, appointmentId)),
+          withNetworkTimeout(
+            api.visitReservations(salon.orgId, salon.locationId, appointmentId, signal),
+          ),
         appointmentId,
       ),
     [api, salon, appointmentId],
@@ -81,8 +84,9 @@ export function ToHandSection(props: {
     let reusable = false;
     setData(null);
     setError(null);
-    setReadError('');
-    void load().then(
+    setReadError(null);
+    const controller = screenRead(() => setAttempt((n) => n + 1));
+    void load(controller.signal).then(
       (result) => {
         if (!active) return;
         reusable = hasVisibleReservations(result);
@@ -94,6 +98,7 @@ export function ToHandSection(props: {
     );
     return () => {
       active = false;
+      controller.abort();
       // The client can reserve their first product while the visit is closed.
       if (!reusable) reservationCache.clear(salon);
     };
@@ -147,21 +152,25 @@ export function ToHandSection(props: {
     }
   };
 
-  if (readError) {
+  if (readError !== null) {
     return (
       <View style={styles.card} testID="visit-to-hand">
         <Text style={styles.title} accessibilityRole="header">
           {p.toHandTitle}
         </Text>
-        <Text role="status" accessibilityLiveRegion="polite" style={styles.error}>
-          {readError}
-        </Text>
-        <Button
-          kind="secondary"
-          label={t.day.refresh}
-          a11yLabel={`${t.day.refresh}: ${p.toHandTitle}`}
-          onPress={() => setAttempt((n) => n + 1)}
-        />
+        {readError ? (
+          <>
+            <Text role="status" accessibilityLiveRegion="polite" style={styles.error}>
+              {readError}
+            </Text>
+            <Button
+              kind="secondary"
+              label={t.day.refresh}
+              a11yLabel={`${t.day.refresh}: ${p.toHandTitle}`}
+              onPress={() => setAttempt((n) => n + 1)}
+            />
+          </>
+        ) : null}
       </View>
     );
   }

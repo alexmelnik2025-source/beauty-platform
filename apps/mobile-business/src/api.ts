@@ -331,7 +331,14 @@ export class BusinessApi {
   ): Promise<T> {
     const send = async () =>
       decode(await checkedResponse(await this.fetchFn(this.baseUrl + path, init)));
-    return this.network ? this.network.send(send, init.method === 'GET', init.signal) : send();
+    return this.network
+      ? this.network.send(
+          send,
+          init.method === 'GET',
+          init.signal,
+          init.method === 'GET' ? path : undefined,
+        )
+      : send();
   }
 
   get signedIn(): boolean {
@@ -402,10 +409,12 @@ export class BusinessApi {
   }
 
   /** Task 131: one salon with everything the owner or a manager may change. */
-  location(orgId: string, locationId: string): Promise<Location> {
+  location(orgId: string, locationId: string, signal?: AbortSignal): Promise<Location> {
     return this.authed<Location>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}`,
+      undefined,
+      signal,
     );
   }
 
@@ -1064,10 +1073,17 @@ export class BusinessApi {
   }
 
   /** Task Q3 (screen D): products the client put aside for this visit ("Do wydania klientowi"). */
-  visitReservations(orgId: string, locationId: string, id: string): Promise<VisitReservations> {
+  visitReservations(
+    orgId: string,
+    locationId: string,
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<VisitReservations> {
     return this.authed<VisitReservations>(
       'GET',
       `${appointmentPath(orgId, locationId, id)}/reservations`,
+      undefined,
+      signal,
     );
   }
 
@@ -1151,18 +1167,32 @@ export class BusinessApi {
   }
 
   /** Task 492: "Sprawdź bon" — everyone in the salon, by the code the client shows. */
-  giftVoucherByCode(orgId: string, locationId: string, code: string): Promise<GiftVoucherDetails> {
+  giftVoucherByCode(
+    orgId: string,
+    locationId: string,
+    code: string,
+    signal?: AbortSignal,
+  ): Promise<GiftVoucherDetails> {
     return this.authed<GiftVoucherDetails>(
       'GET',
       `${voucherPath(orgId, locationId)}/code/${encodeURIComponent(code.trim())}`,
+      undefined,
+      signal,
     );
   }
 
   /** Task 503: one voucher from the list, with its payments ("Pokaż"). */
-  giftVoucher(orgId: string, locationId: string, voucherId: string): Promise<GiftVoucherDetails> {
+  giftVoucher(
+    orgId: string,
+    locationId: string,
+    voucherId: string,
+    signal?: AbortSignal,
+  ): Promise<GiftVoucherDetails> {
     return this.authed<GiftVoucherDetails>(
       'GET',
       `${voucherPath(orgId, locationId)}/${enc(voucherId)}`,
+      undefined,
+      signal,
     );
   }
 
@@ -1319,8 +1349,13 @@ export class BusinessApi {
   }
 
   /** New, moved and cancelled visits for this person, newest first (every salon they belong to). */
-  notifications(limit = 50): Promise<NotificationList> {
-    return this.authed<NotificationList>('GET', `/v1/me/notifications?limit=${limit}`);
+  notifications(limit = 50, signal?: AbortSignal): Promise<NotificationList> {
+    return this.authed<NotificationList>(
+      'GET',
+      `/v1/me/notifications?limit=${limit}`,
+      undefined,
+      signal,
+    );
   }
 
   /** The number on the bell. */
@@ -1373,10 +1408,15 @@ export class BusinessApi {
   }
 
   /** Owner only (the server checks): the change log, newest first; `before` = the page's `next`. */
-  auditLog(orgId: string, before?: string, limit = 50): Promise<AuditLog> {
+  auditLog(orgId: string, before?: string, limit = 50, signal?: AbortSignal): Promise<AuditLog> {
     const query = new URLSearchParams({ limit: String(limit) });
     if (before) query.set('before', before);
-    return this.authed<AuditLog>('GET', `/v1/organizations/${enc(orgId)}/audit-log?${query}`);
+    return this.authed<AuditLog>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/audit-log?${query}`,
+      undefined,
+      signal,
+    );
   }
 
   /**
@@ -1845,9 +1885,19 @@ export class BusinessApi {
   }
 
   /** Owner or manager only (the server checks): who waits for a free time, from a day on. */
-  waitlist(orgId: string, locationId: string, from: string): Promise<SalonWaitlist> {
+  waitlist(
+    orgId: string,
+    locationId: string,
+    from: string,
+    signal?: AbortSignal,
+  ): Promise<SalonWaitlist> {
     const query = new URLSearchParams({ from }).toString();
-    return this.authed<SalonWaitlist>('GET', `${waitlistPath(orgId, locationId)}?${query}`);
+    return this.authed<SalonWaitlist>(
+      'GET',
+      `${waitlistPath(orgId, locationId)}?${query}`,
+      undefined,
+      signal,
+    );
   }
 
   /** "Usuń z listy": the client gets no message; removing twice is fine. */
