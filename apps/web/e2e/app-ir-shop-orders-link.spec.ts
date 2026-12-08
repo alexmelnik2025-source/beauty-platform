@@ -124,7 +124,7 @@ test('keeps an unconfirmed order actionable after a network error', async ({ pag
   );
   await openSection(page, o.title);
   await button(page, o.cancel).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await button(page, o.cancel).click();
   await expect(page.getByRole('status')).toHaveText(o.emptyOpen);
   expect(writes).toBe(2);
@@ -173,7 +173,9 @@ test('keeps the reservation period through validation and a failed save, then sa
   expect(writes).toEqual([]);
   await field.fill('90');
   await save.click();
-  await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
+  await expect(field.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    pl.offline.title,
+  );
   await expect(field).toHaveValue('90');
   await pressTwice(save);
   await expect.poll(() => Boolean(pending)).toBe(true);

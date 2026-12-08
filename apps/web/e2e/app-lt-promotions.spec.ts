@@ -77,7 +77,9 @@ for (const width of [320, 1280]) {
         el.click();
         el.click();
       });
-      await expect(page.getByRole('alert')).toHaveText(DICTIONARIES.pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        DICTIONARIES.pl.offline.title,
+      );
       expect(writes).toHaveLength(1);
       await expect(window).toHaveValue('12');
       await expect(percent).toHaveValue('30');

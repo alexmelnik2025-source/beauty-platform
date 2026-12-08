@@ -132,7 +132,7 @@ for (const resource of ['services', 'staff']) {
       times: 1,
     });
     await openNewVisit(page);
-    const failure = page.getByRole('alert').filter({ hasText: pl.error.network });
+    const failure = page.getByRole('alert').filter({ hasText: pl.offline.title });
     const retry = button(page, pl.day.refresh);
     await expect(failure).toBeVisible();
     await retry.click();
@@ -159,7 +159,7 @@ test('client search distinguishes an empty result from an interrupted lookup and
   });
   const search = page.getByRole('textbox', { name: pl.newVisit.search });
   const noResults = page.getByText(pl.newVisit.noResults, { exact: true });
-  const failure = page.getByRole('alert').filter({ hasText: pl.error.network });
+  const failure = page.getByRole('alert').filter({ hasText: pl.offline.title });
   await search.fill('Zo');
   await expect(noResults).toBeVisible();
   await search.fill('Ew');
@@ -217,7 +217,9 @@ test('two save presses submit one appointment and a retry keeps the selected sta
   } finally {
     release();
   }
-  await expect(page.getByRole('alert')).toContainText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+    pl.offline.title,
+  );
   expect(submittedStarts).toEqual([start]);
   await expect(time).toHaveAttribute('aria-pressed', 'true');
   await expect(time).toHaveCSS('background-color', selected);

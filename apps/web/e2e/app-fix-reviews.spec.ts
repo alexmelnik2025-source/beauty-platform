@@ -79,7 +79,9 @@ test('two review settings submissions send one PUT and a failed save can be retr
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]!.request().postDataJSON()).toEqual(changes);
     await writes[0]!.abort('connectionreset');
-    await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      pl.offline.title,
+    );
     await save.click();
     await expect.poll(() => writes.length).toBe(2);
     expect(writes[1]!.request().postDataJSON()).toEqual(changes);

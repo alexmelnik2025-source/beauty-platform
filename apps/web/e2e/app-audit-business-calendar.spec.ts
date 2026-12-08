@@ -138,12 +138,14 @@ for (const lang of LOCALES) {
         await expect(todayHeading).toBeVisible();
         if (role !== 'staff') {
           const waiting = page.getByLabel(t.waitlist.title, { exact: true });
-          await expect(waiting.getByRole('status')).toHaveText(t.error.network);
+          await expect(waiting.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+            t.offline.title,
+          );
           await expectAuditTextFits(waiting.getByRole('heading'));
           await page.route('**' + auditBase + '/waitlist?*', (r) =>
             r.fulfill({ json: { from: date, items: [] } }),
           );
-          await doubleTap(button(t.day.refresh + ': ' + t.waitlist.title));
+          await doubleTap(page.getByRole('button', { name: t.offline.retry, exact: true }));
           await expect(waiting.getByRole('heading')).toHaveText(t.waitlist.title + ' (0)');
           await expect(waiting.getByRole('status')).toHaveCount(0);
           await expectAuditTextFits(page.getByRole('heading', { name: t.clientsNow.label }));
@@ -161,10 +163,10 @@ for (const lang of LOCALES) {
           { times: 1 },
         );
         await button(t.day.refresh).click();
-        await expect(page.getByRole('alert').filter({ hasText: t.error.network })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toBeVisible();
         await expect(empty).toBeVisible();
-        await button(t.day.refresh).click();
-        await expect(page.getByRole('alert').filter({ hasText: t.error.network })).toHaveCount(0);
+        await doubleTap(page.getByRole('button', { name: t.offline.retry, exact: true }));
+        await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toHaveCount(0);
         await button(t.newVisit.open).click();
         await expectAuditTextFits(text(t.newVisit.noServices));
         await expect(button(t.newVisit.save)).toHaveCount(0);
@@ -173,7 +175,9 @@ for (const lang of LOCALES) {
           times: 1,
         });
         await button(t.newVisit.open).click();
-        await expect(page.getByRole('alert')).toHaveText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          t.offline.title,
+        );
         await button(t.newVisit.back).click();
 
         await page.route(
@@ -182,8 +186,10 @@ for (const lang of LOCALES) {
           { times: 1 },
         );
         await doubleTap(button(t.week.open));
-        await expect(page.getByRole('alert')).toHaveText(t.error.network);
-        await doubleTap(button(t.day.refresh));
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          t.offline.title,
+        );
+        await doubleTap(page.getByRole('button', { name: t.offline.retry, exact: true }));
         const days = page.getByRole('button').filter({ hasText: t.week.free });
         await expect(days).toHaveCount(6);
         await expectAuditTextFits(page.getByRole('heading', { name: t.week.title }));
@@ -202,23 +208,27 @@ for (const lang of LOCALES) {
         await expect(reason).toHaveAccessibleDescription('! ' + t.blocks.reasonRequired);
         await reason.fill('DR');
         await interruptDoubleTap(page, '**' + auditBase + '/time-blocks', save);
-        await expect(page.getByRole('alert')).toHaveText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          t.offline.title,
+        );
         await expect(reason).toHaveValue('DR');
         await button(t.blocks.cancel).click();
 
         await doubleTap(card);
         const hand = page.getByTestId('visit-to-hand');
-        await expect(hand.getByRole('status')).toHaveText(t.error.network);
+        await expect(hand.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          t.offline.title,
+        );
         await expectAuditTextFits(hand.getByRole('heading'));
         await page.route('**' + auditBase + '/appointments/v1/reservations', (r) =>
           r.fulfill({ json: { reservations: [], toHandGrosze: 0 } }),
         );
-        await doubleTap(button(t.day.refresh + ': ' + t.products.toHandTitle));
+        await doubleTap(page.getByRole('button', { name: t.offline.retry, exact: true }));
         await expect(hand).toHaveCount(0);
         const approve = button(t.visit.approve);
         await expectAuditTextFits(approve.getByText(t.visit.approve, { exact: true }));
         await interruptDoubleTap(page, '**' + auditBase + '/appointments/v1/approve', approve);
-        await expect(page.getByRole('alert').filter({ hasText: t.error.network })).toBeVisible();
+        await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toBeVisible();
         await expect(approve).toBeEnabled();
       });
     }
@@ -294,7 +304,9 @@ for (const lang of LOCALES) {
           route.abort('internetdisconnected'),
         );
         await button(n.save).click();
-        await expect(page.getByRole('alert')).toHaveText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          t.offline.title,
+        );
         await Promise.all([
           expect(field(n.name)).toHaveValue('Anna DR'),
           expect(field(n.phone)).toHaveValue('+48600100200'),

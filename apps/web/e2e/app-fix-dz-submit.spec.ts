@@ -135,7 +135,7 @@ test.describe('team invitation', () => {
       org + '/invitations',
       'POST',
       { id: 'invite' },
-      t.error.network,
+      t.offline.title,
     );
     await expect(email).toHaveValue('invite@example.com');
     await retry();
@@ -162,7 +162,7 @@ test.describe('loyalty tiers and extra rules', () => {
       loyalty + '/tiers',
       'PUT',
       { ...tiers, periodDays: 180 },
-      t.error.network,
+      t.offline.title,
     );
     await expect(period).toHaveValue('180');
     await retry();
@@ -179,7 +179,7 @@ test.describe('loyalty tiers and extra rules', () => {
       loyalty + '/bonus-rules',
       'PUT',
       { rules: [] },
-      t.error.network,
+      t.offline.title,
     );
     await expect(page.getByLabel(fill(l.bonusName, { n: '1' }), { exact: true })).toHaveCount(0);
     await retry();
@@ -218,7 +218,7 @@ test.describe('cashback settings', () => {
         earnRules: [],
         version: 2,
       },
-      t.error.network,
+      t.offline.title,
       saved,
     );
     await expect(rate).toHaveValue('10');

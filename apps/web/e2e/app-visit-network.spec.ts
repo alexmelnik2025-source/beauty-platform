@@ -54,7 +54,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const networkError = (page: Page) => page.getByRole('alert').filter({ hasText: pl.error.network });
+const networkError = (page: Page) => page.getByRole('alert').filter({ hasText: pl.offline.title });
 
 async function openVisit(page: Page, url: string) {
   await page.goto(url);
@@ -218,7 +218,9 @@ test('attendance, payment and tip survive a dropped request and can be retried o
       { ...paid, version: 4, tipGrosze: 1250 },
       { version: 3, tipGrosze: 1250 },
     );
-    await expect(page.getByTestId('tip-field').getByRole('alert')).toHaveText(pl.error.network);
+    await expect(
+      page.getByTestId('tip-field').page().getByTestId('offline-banner').getByRole('alert'),
+    ).toHaveText(pl.offline.title);
     await expect(tip).toHaveValue('12,5');
     await retryTip();
     await expect(tip).toHaveValue('12,50');

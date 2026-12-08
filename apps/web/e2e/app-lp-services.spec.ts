@@ -109,7 +109,9 @@ for (const width of [320, 1280]) {
       await page.getByRole('radio', { name: 'Włosy', exact: true }).click();
       await expect(page.getByRole('checkbox', { name: 'Anna', exact: true })).toBeChecked();
       await save.click();
-      await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       await expect(field(page, u.name)).toHaveValue(name);
       await expect(price).toHaveValue('0');
       await save.dblclick();
@@ -179,9 +181,9 @@ test('shows an empty catalog and its add action after retrying a failed read', a
     failed ? r.abort('failed') : r.fulfill({ json: [] }),
   );
   await open(page);
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   failed = false;
-  await button(page, pl.day.refresh).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(page.getByText(u.none, { exact: true })).toBeVisible();
   await expect(button(page, u.addService)).toBeEnabled();
 });
@@ -219,7 +221,7 @@ test('retries a partially created copy without creating another service or resen
   await button(page, source.name).click();
   await button(page, u.duplicate + ': ' + source.name).click();
   await button(page, u.save).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(field(page, fill(u.ownDuration, { name: 'Anna' }))).toHaveValue('45');
   await button(page, u.save).click();
   await expect(button(page, u.save)).toHaveCount(0);

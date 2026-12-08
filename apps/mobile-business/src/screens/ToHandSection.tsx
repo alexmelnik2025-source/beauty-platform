@@ -179,7 +179,7 @@ export function ToHandSection(props: {
   function actionButton(r: VisitReservations['reservations'][number], action: Action) {
     const give = action === 'hand-over';
     const label = fill(give ? p.toHandGiveFor : p.toHandCancelFor, { name: r.name });
-    const failed = error?.id === r.id && error.action === action;
+    const failed = error?.id === r.id && error.action === action && !!error.message;
     return (
       <View style={styles.feedback}>
         <View style={failed && styles.invalid}>

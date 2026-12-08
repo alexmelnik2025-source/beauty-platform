@@ -102,9 +102,11 @@ for (const width of [320, 1280]) {
       await search.fill('Brak');
       await expect(page.getByText(n.noResults, { exact: true })).toBeVisible();
       await search.fill('Łu');
-      await expect(search).toHaveAccessibleDescription('! ' + DICTIONARIES.pl.error.network);
+      await expect(search.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        DICTIONARIES.pl.offline.title,
+      );
       await expect(search).toHaveValue('Łu');
-      await button(DICTIONARIES.pl.day.refresh).click();
+      await page.getByRole('button', { name: DICTIONARIES.pl.offline.retry, exact: true }).click();
       await button('Łucja').click();
       const save = button(n.save);
       await save.click();

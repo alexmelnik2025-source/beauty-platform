@@ -50,12 +50,12 @@ test('a saved session recovers from network loss before and after token rotation
   await page.route('**/v1/organizations/org/locations', (route) => route.abort(), { times: 1 });
   await page.goto(app.url);
   const error = page.getByRole('alert');
-  await expect(error).toHaveText(pl.error.network);
+  await expect(error).toHaveText(pl.offline.title);
   expect(await page.evaluate((key) => localStorage.getItem(key), tokenKey)).toBe('saved');
-  await button(page, pl.day.refresh).click();
-  await expect(error).toHaveText(pl.error.network);
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
+  await expect(error).toHaveText(pl.offline.title);
   expect(await page.evaluate((key) => localStorage.getItem(key), tokenKey)).toBe('renewed');
-  await button(page, pl.day.refresh).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(button(page, 'Mokotów')).toBeVisible();
   expect(reads).toEqual({ refresh: 1, locations: 1 });
 });

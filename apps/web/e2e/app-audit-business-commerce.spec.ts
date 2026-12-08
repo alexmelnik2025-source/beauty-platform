@@ -155,7 +155,9 @@ for (const locale of LOCALES) {
           button(t.vouchers.check),
           atSalon + '/gift-vouchers/code/TESTCODE',
         );
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
         await expect(code).toHaveValue('TESTCODE');
         if (role === 'staff') {
           await Promise.all([
@@ -168,7 +170,7 @@ for (const locale of LOCALES) {
           await amount.fill('19,50');
           await doubleTapOffline(page, button(t.vouchers.sell), atSalon + '/gift-vouchers');
           await expect(amount).toHaveValue('19,50');
-          await expect(page.getByRole('alert').filter({ hasText: t.error.network })).toHaveCount(2);
+          await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toHaveCount(1);
         }
         await button(t.vouchers.back).click();
 
@@ -190,7 +192,9 @@ for (const locale of LOCALES) {
           return route.abort('internetdisconnected');
         });
         await button(t.reports.lastMonth).dblclick();
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
         expect(periodReads).toBe(1);
         await expect(text(t.reports.empty)).toHaveCount(0);
         await button(t.reports.back).click();
@@ -205,7 +209,9 @@ for (const locale of LOCALES) {
         await expectAuditTextFits(text(t.guard.none));
         await button(t.guard.rulesChange).click();
         await doubleTapOffline(page, button(t.guard.rulesSave), atSalon + '/cancellation-guard');
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
         await expect(page.getByLabel(t.guard.changes, { exact: true })).toHaveValue('3');
         await button(t.guard.back).click();
 
@@ -222,7 +228,9 @@ for (const locale of LOCALES) {
           await expectAuditTextFits(text(message));
         }
         await doubleTapOffline(page, button(t.loyalty.rulesSave), loyalty + '/program');
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
         for (const [edit, add] of [
           [t.loyalty.tiersChange, t.loyalty.tierAdd],
           [t.loyalty.bonusChange, t.loyalty.bonusAdd],
@@ -241,7 +249,9 @@ for (const locale of LOCALES) {
         );
         await percent.fill('25');
         await button(t.loyalty.rulesSave).click();
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
         await expect(percent).toHaveValue('25');
       });
     }

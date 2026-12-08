@@ -118,9 +118,7 @@ test('business app: a person without a salon sets one up', async ({ browser, req
 
     await phone.route('**/v1/organizations/*/locations', (route) => route.abort(), { times: 1 });
     await create.click();
-    await expect(phone.getByRole('alert')).toHaveText(
-      'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.',
-    );
+    await expect(phone.getByRole('alert')).toHaveText('Brak połączenia z serwerem');
     await expect(company).toHaveValue('GESTALT');
     for (const [label, , value] of fields.slice(1)) {
       await expect(phone.getByLabel(label)).toHaveValue(value);

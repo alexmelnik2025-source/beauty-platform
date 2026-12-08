@@ -69,7 +69,9 @@ for (const width of [320, 1280]) {
       const choose = page.waitForEvent('filechooser');
       await add.click();
       await (await choose).setFiles({ name: 'one.png', mimeType: 'image/png', buffer: png });
-      await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       await button(page, pl.day.refresh).click();
       const cover = page.getByRole('button', {
         name: p.setCover + ' · ' + pl.salon.photo.replace('{n}', '3'),

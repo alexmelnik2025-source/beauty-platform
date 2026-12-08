@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function readError(page: Page) {
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(page.getByRole('progressbar')).toHaveCount(0);
 }
 
@@ -80,7 +80,9 @@ async function failThenRetryWrite(
   await expect(save).toBeDisabled();
   await expect.poll(() => writes.length).toBe(1);
   await first.abort('connectionreset');
-  await expect(page.getByRole('alert')).toContainText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+    pl.offline.title,
+  );
   await expect(field).toHaveValue(draft);
   await expect(save).toBeEnabled();
   await save.click();

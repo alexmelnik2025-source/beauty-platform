@@ -1,6 +1,8 @@
+import { OfflineBanner } from './OfflineBanner';
+import { BusinessNetwork, OfflineError } from './network';
 import { restoreSalonDrafts, FormDrafts } from './formDrafts';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BusinessApi, type Locale } from './api';
@@ -12,7 +14,7 @@ import { NewSalonScreen, type PendingOrganization } from './screens/NewSalonScre
 import { SalonsScreen, type SalonChoice } from './screens/SalonsScreen';
 import { SignInScreen } from './screens/SignInScreen';
 import { readLocale, saveLocale, tokenStore } from './storage';
-import { Button, colors, ErrorText } from './ui';
+import { BusinessNetworkContext, Button, colors, ErrorText } from './ui';
 
 type Salon = SalonChoice & {
   timeZone: string;
@@ -31,7 +33,12 @@ const deviceName = `Business app (${Platform.OS})`;
 
 /** Business app: sign-in with a code → choose the salon → the day calendar. */
 export default function App() {
-  const api = useMemo(() => new BusinessApi(API_URL, tokenStore, undefined, deviceName), []);
+  const network = useMemo(() => new BusinessNetwork(), []);
+  const notice = useSyncExternalStore(network.subscribe, network.snapshot, network.snapshot);
+  const api = useMemo(
+    () => new BusinessApi(API_URL, tokenStore, undefined, deviceName, network),
+    [network],
+  );
   const [locale, setLocale] = useState<Locale>('pl');
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [pendingOrganization, setPendingOrganization] = useState<PendingOrganization | null>(null);
@@ -132,69 +139,83 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.root}>
-        <StatusBar style="dark" />
-        <View style={styles.content}>
-          {stage.kind === 'loading' ? (
-            <ActivityIndicator
-              style={{ marginTop: 80 }}
-              color={colors.ink}
-              accessibilityLabel={t.loading}
-              accessibilityState={{ busy: true }}
-            />
-          ) : stage.kind === 'failed' ? (
-            <View style={{ padding: 24, gap: 16 }}>
-              <ErrorText>{errorText(stage.error, t)}</ErrorText>
-              <Button label={t.day.refresh} onPress={start} />
-            </View>
-          ) : stage.kind === 'signIn' ? (
-            <SignInScreen
-              api={api}
+    <BusinessNetworkContext.Provider value={network}>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.root}>
+          <StatusBar style="dark" />
+          <View style={styles.content}>
+            <OfflineBanner
               t={t}
-              locale={locale}
-              onLocale={chooseLocale}
-              onSignedIn={openFreshSalonList}
+              notice={
+                stage.kind === 'failed' && stage.error instanceof OfflineError
+                  ? { retry: start }
+                  : notice
+              }
             />
-          ) : stage.kind === 'salons' ? (
-            <SalonsScreen
-              t={t}
-              choices={stage.choices}
-              onSignOut={signOut}
-              onCreate={() => setStage({ kind: 'newSalon', choices: stage.choices })}
-              onChoose={(choice) => {
-                const salon = stage.choices.find((item) => item === choice);
-                if (salon) setStage({ kind: 'day', choices: stage.choices, salon });
-              }}
-            />
-          ) : stage.kind === 'newSalon' ? (
-            <NewSalonScreen
-              api={api}
-              t={t}
-              locale={locale}
-              organization={pendingOrganization}
-              onOrganizationCreated={setPendingOrganization}
-              onCreated={openFreshSalonList}
-              onBack={() => setStage({ kind: 'salons', choices: stage.choices })}
-            />
-          ) : (
-            <FormDrafts store={stage.salon.drafts}>
-              <DayScreen
+            {stage.kind === 'loading' ? (
+              notice ? null : (
+                <ActivityIndicator
+                  style={{ marginTop: 80 }}
+                  color={colors.ink}
+                  accessibilityLabel={t.loading}
+                  accessibilityState={{ busy: true }}
+                />
+              )
+            ) : stage.kind === 'failed' ? (
+              stage.error instanceof OfflineError ? null : (
+                <View style={{ padding: 24, gap: 16 }}>
+                  <ErrorText>{errorText(stage.error, t)}</ErrorText>
+                  <Button label={t.day.refresh} onPress={start} />
+                </View>
+              )
+            ) : stage.kind === 'signIn' ? (
+              <SignInScreen
                 api={api}
                 t={t}
                 locale={locale}
-                salon={stage.salon}
-                timeZone={stage.salon.timeZone}
-                canChangeSalon={stage.choices.length > 1}
-                onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
-                onSignOut={signOut}
                 onLocale={chooseLocale}
+                onSignedIn={openFreshSalonList}
               />
-            </FormDrafts>
-          )}
-        </View>
-      </SafeAreaView>
-    </SafeAreaProvider>
+            ) : stage.kind === 'salons' ? (
+              <SalonsScreen
+                t={t}
+                choices={stage.choices}
+                onSignOut={signOut}
+                onCreate={() => setStage({ kind: 'newSalon', choices: stage.choices })}
+                onChoose={(choice) => {
+                  const salon = stage.choices.find((item) => item === choice);
+                  if (salon) setStage({ kind: 'day', choices: stage.choices, salon });
+                }}
+              />
+            ) : stage.kind === 'newSalon' ? (
+              <NewSalonScreen
+                api={api}
+                t={t}
+                locale={locale}
+                organization={pendingOrganization}
+                onOrganizationCreated={setPendingOrganization}
+                onCreated={openFreshSalonList}
+                onBack={() => setStage({ kind: 'salons', choices: stage.choices })}
+              />
+            ) : (
+              <FormDrafts store={stage.salon.drafts}>
+                <DayScreen
+                  api={api}
+                  t={t}
+                  locale={locale}
+                  salon={stage.salon}
+                  timeZone={stage.salon.timeZone}
+                  canChangeSalon={stage.choices.length > 1}
+                  onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
+                  onSignOut={signOut}
+                  onLocale={chooseLocale}
+                />
+              </FormDrafts>
+            )}
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </BusinessNetworkContext.Provider>
   );
 }
 

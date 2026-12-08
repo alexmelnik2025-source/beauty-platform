@@ -94,7 +94,7 @@ test('the owner can validate special hours and retry leave after a lost response
     node.click();
     node.click();
   });
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(note).toHaveValue(' Urlop ');
   expect(reads).toBe(2); // Initial load and one check for an existing absence.
   expect(posts).toBe(1);

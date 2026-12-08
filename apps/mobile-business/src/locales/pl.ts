@@ -2049,6 +2049,11 @@ export const pl = {
     expiringMark: 'Wkrótce wygasa',
     show: 'Pokaż',
   },
+  offline: {
+    title: 'Brak połączenia z serwerem',
+    retry: 'Spróbuj ponownie',
+    hint: 'Telefon i komputer muszą być w tej samej sieci Wi-Fi.',
+  },
   error: {
     network: 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.',
     generic: 'Coś poszło nie tak. Spróbuj ponownie.',

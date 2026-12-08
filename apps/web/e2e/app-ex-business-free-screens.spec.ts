@@ -70,7 +70,9 @@ test('reopening an empty inbox offline offers a retry that finds a new notice', 
   await expect(refresh).toHaveCount(0);
   await button(page, pl.notifications.back).click();
   await openBusinessMenu(page, pl.notifications.open);
-  await expect(page.getByRole('alert')).toContainText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+    pl.offline.title,
+  );
   await expect(page.getByText(pl.notifications.empty)).toHaveCount(0);
   await refresh.click();
   await expectAuditTextFits(button(page, pl.notifications.readAll));
@@ -194,7 +196,7 @@ test('staff profile retries independently and links the empty-name error to its 
   await expect(save).toBeDisabled();
   await expect.poll(() => writes).toBe(1);
   await pending!.abort('internetdisconnected');
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(name).toHaveValue('Alicja');
   await save.click();
   await expect.poll(() => writes).toBe(2);

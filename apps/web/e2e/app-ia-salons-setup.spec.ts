@@ -151,7 +151,7 @@ test('after restart only the owner resumes the saved company and a double press 
     el.click();
     el.click();
   });
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(street).toHaveValue(address);
   expect([companies, locations]).toEqual([1, 1]);
 
@@ -167,8 +167,8 @@ test('after restart only the owner resumes the saved company and a double press 
   await expect(button(page, pl.salons.create)).toBeVisible();
   await page.route('**/v1/me', (route) => route.abort('connectionreset'), { times: 1 });
   await button(page, pl.salons.create).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-  await button(page, pl.day.refresh).click();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(org).toHaveValue(company.name);
   await expect(org).not.toBeEditable();
   await expect(street).toHaveValue('');
@@ -227,7 +227,7 @@ test('salon contact errors identify the edited field and a fresh session reads t
     phone: '+48500600700',
     version: 1,
   });
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(address).toHaveValue('Rynek 12');
   await page.reload();
   await openDetails();

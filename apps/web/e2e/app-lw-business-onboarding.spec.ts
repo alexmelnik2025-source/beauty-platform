@@ -80,7 +80,9 @@ for (const width of [320, 1280]) {
         el.click();
         el.click();
       });
-      await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       await expect(company).toHaveValue(org.name);
       await expect(company).not.toBeEditable();
       await expect(address).toHaveValue('Rynek 2');

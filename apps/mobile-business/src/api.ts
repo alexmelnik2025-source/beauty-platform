@@ -1,3 +1,4 @@
+import type { BusinessNetwork } from './network';
 import type { BonusRulesSave } from './bonusRules';
 import type { EarnRulesSave } from './earnRules';
 import type { TiersSave } from './tiers';
@@ -320,7 +321,18 @@ export class BusinessApi {
     private readonly store: TokenStore,
     private readonly fetchFn: FetchFn = (input, init) => fetch(input, init),
     private readonly deviceName = 'Business app',
+    private readonly network?: BusinessNetwork,
   ) {}
+
+  private receive<T>(
+    path: string,
+    init: RequestInit,
+    decode: (response: Response) => T | Promise<T>,
+  ): Promise<T> {
+    const send = async () =>
+      decode(await checkedResponse(await this.fetchFn(this.baseUrl + path, init)));
+    return this.network ? this.network.send(send, init.method === 'GET', init.signal) : send();
+  }
 
   get signedIn(): boolean {
     return this.accessToken !== null;
@@ -365,6 +377,7 @@ export class BusinessApi {
     const logout = this.accessToken
       ? this.request('POST', '/v1/auth/logout', undefined, true).catch(() => {})
       : undefined;
+    this.network?.reset();
     this.session = {};
     await Promise.all([logout, this.writeRefreshToken(null)]);
   }
@@ -2312,24 +2325,26 @@ export class BusinessApi {
   }
 
   private async csvFile(path: string, fallbackName: string, locale: Locale): Promise<CsvFile> {
-    const res = await this.withSession(() => this.fetchCsv(path, locale));
-    const disposition = res.headers.get('content-disposition') ?? '';
-    const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
-    // Spreadsheet programs need the byte order mark to read UTF-8 (fetch may drop it).
-    const csv = await res.text();
-    return { fileName, csv: csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}` };
-  }
-
-  private async fetchCsv(path: string, locale: Locale): Promise<Response> {
-    const res = await this.fetchFn(`${this.baseUrl}${path}`, {
-      method: 'GET',
-      headers: {
-        accept: 'text/csv',
-        'accept-language': locale,
-        ...(this.accessToken ? { authorization: `Bearer ${this.accessToken}` } : {}),
-      },
-    });
-    return checkedResponse(res);
+    return this.withSession(() =>
+      this.receive(
+        path,
+        {
+          method: 'GET',
+          headers: {
+            accept: 'text/csv',
+            'accept-language': locale,
+            ...(this.accessToken ? { authorization: `Bearer ${this.accessToken}` } : {}),
+          },
+        },
+        async (res) => {
+          const disposition = res.headers.get('content-disposition') ?? '';
+          const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
+          // Spreadsheet programs need the byte order mark to read UTF-8 (fetch may drop it).
+          const csv = await res.text();
+          return { fileName, csv: csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}` };
+        },
+      ),
+    );
   }
 
   private writeRefreshToken(value: string | null): Promise<void> {
@@ -2429,15 +2444,18 @@ export class BusinessApi {
     body: unknown,
     locale = this.requestLocale,
   ): Promise<Tokens> {
-    const response = await this.request('POST', path, body, false, locale);
-    const tokens = await readJson<Tokens>(response);
+    const { status, tokens } = await this.receive(
+      path,
+      this.requestInit('POST', body, false, locale),
+      async (response) => ({ status: response.status, tokens: await readJson<Tokens>(response) }),
+    );
     if (
       typeof tokens.accessToken !== 'string' ||
       !tokens.accessToken.trim() ||
       (tokens.refreshToken !== undefined &&
         (typeof tokens.refreshToken !== 'string' || !tokens.refreshToken.trim()))
     ) {
-      throw new ApiError(response.status, 'Invalid session response');
+      throw new ApiError(status, 'Invalid session response');
     }
     return tokens;
   }
@@ -2450,17 +2468,20 @@ export class BusinessApi {
     locale = this.requestLocale,
     signal?: AbortSignal,
   ): Promise<T> {
-    return readJson<T>(await this.request(method, path, body, auth, locale, signal));
+    return this.receive(path, this.requestInit(method, body, auth, locale, signal), readJson<T>);
   }
 
-  private async request(
+  private request(method: string, path: string, body?: unknown, auth = false) {
+    return this.receive(path, this.requestInit(method, body, auth), (response) => response);
+  }
+
+  private requestInit(
     method: string,
-    path: string,
     body?: unknown,
     auth = false,
     locale = this.requestLocale,
     signal?: AbortSignal,
-  ): Promise<Response> {
+  ): RequestInit {
     const headers: Record<string, string> = {
       accept: 'application/json',
       'accept-language': locale,
@@ -2469,13 +2490,12 @@ export class BusinessApi {
     if (upload) headers['content-type'] = upload.contentType;
     else if (body !== undefined) headers['content-type'] = 'application/json';
     if (auth && this.accessToken) headers.authorization = `Bearer ${this.accessToken}`;
-    const res = await this.fetchFn(`${this.baseUrl}${path}`, {
+    return {
       method,
       headers,
       signal,
       body: upload ? upload.file : body === undefined ? undefined : JSON.stringify(body),
-    });
-    return checkedResponse(res);
+    };
   }
 }
 

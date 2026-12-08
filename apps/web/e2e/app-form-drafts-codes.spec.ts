@@ -155,15 +155,21 @@ test('visit code drafts survive failed writes and navigation, and clear after us
       await forms.openVisit('Ewa');
       await forms.couponCode.fill('dm25');
       await forms.applyCoupon.click();
-      await expect(forms.couponCode).toHaveAccessibleDescription('! ' + pl.error.network);
+      await expect(
+        forms.couponCode.page().getByTestId('offline-banner').getByRole('alert'),
+      ).toHaveText(pl.offline.title);
       await forms.openVoucher.click();
       await forms.voucherCode.fill('abcd-1234');
       await forms.amount.fill('12,50');
       await forms.pay.click();
-      await expect(forms.amount).toHaveAccessibleDescription('! ' + pl.error.network);
+      await expect(forms.amount.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       await forms.barcode.fill('dm1234');
       await forms.sell.click();
-      await expect(forms.barcode).toHaveAccessibleDescription('! ' + pl.error.network);
+      await expect(
+        forms.barcode.page().getByTestId('offline-banner').getByRole('alert'),
+      ).toHaveText(pl.offline.title);
       await forms.back.click();
     });
 

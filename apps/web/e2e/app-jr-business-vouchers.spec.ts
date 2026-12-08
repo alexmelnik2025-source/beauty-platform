@@ -57,7 +57,7 @@ for (const width of [320, 1280]) {
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
       await check.click();
-      await expect(page.getByRole('alert').filter({ hasText: t.error.network })).toBeVisible();
+      await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toBeVisible();
       await expect(code).toHaveValue(' abcd ‑ 1234 ');
       await check.click();
       await expect(page.getByText('ABCD1234 · ' + v.statusUsed, { exact: true })).toBeVisible();

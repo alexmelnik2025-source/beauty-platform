@@ -55,7 +55,9 @@ for (const [locale, t] of [
       await expect(currency).toBeDisabled();
       await expect(button(t.salon.choiceChange + ': ' + t.salon.timeZone)).toBeDisabled();
       await requests[0]!.abort('connectionreset');
-      await expect(page.getByRole('alert')).toHaveText(t.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        t.offline.title,
+      );
       await expect(currency).toBeEnabled();
       await expect(field(t.salon.postalCode)).toHaveValue('00123');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

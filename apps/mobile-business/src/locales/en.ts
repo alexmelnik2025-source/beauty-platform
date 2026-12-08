@@ -2053,6 +2053,11 @@ export const en: Dictionary = {
     expiringMark: 'Ends soon',
     show: 'Show',
   },
+  offline: {
+    title: 'No connection to the server',
+    retry: 'Try again',
+    hint: 'Your phone and computer must be on the same Wi-Fi network.',
+  },
   error: {
     network: 'No connection to the server. Check the internet and try again.',
     generic: 'Something went wrong. Please try again.',

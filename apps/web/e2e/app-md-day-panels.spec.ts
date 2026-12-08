@@ -73,7 +73,9 @@ for (const width of [320, 1280]) {
       await expectAuditTextFits(page.getByText(/^Gotówka · 123,45/));
       await toggle.click();
       await toggle.click();
-      await expect(toggle.locator('..').getByRole('alert')).toHaveText(pl.error.network);
+      await expect(
+        toggle.locator('..').page().getByTestId('offline-banner').getByRole('alert'),
+      ).toHaveText(pl.offline.title);
       const retry = toggle.locator('..').getByRole('button', { name: pl.retry, exact: true });
       await expectTarget(retry);
       await retry.dblclick();
@@ -125,7 +127,9 @@ for (const width of [320, 1280]) {
       await more.click();
       await expect(card).toContainText('00:00–24:00');
       await page.getByRole('button', { name: pl.day.refresh, exact: true }).click();
-      await expect(card.getByRole('alert')).toHaveText(pl.error.network);
+      await expect(card.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       const retry = card.getByRole('button', { name: pl.day.refresh + ': ' + pl.clientsNow.label });
       await expectTarget(retry);
       await retry.dblclick();

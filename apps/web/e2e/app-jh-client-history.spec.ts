@@ -147,7 +147,7 @@ test('long client history, purchases, coupons and note retry', async ({ page }) 
   const note = page.getByRole('textbox', { name: t.clients.note, exact: true });
   await note.fill('Po zmianie');
   await button(t.clients.save).click();
-  await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
+  await expect(page.getByText(t.offline.title, { exact: true })).toBeVisible();
   await expect(note).toHaveValue('Po zmianie');
   await button(t.clients.save).click();
   await expect(page.getByText(t.clients.saved, { exact: true })).toBeVisible();

@@ -1,8 +1,10 @@
+import { OfflineError } from './network';
 import { ApiError } from './api';
 import type { Dictionary } from './i18n';
 
 /** A message the person understands, in their language. */
 export function errorText(error: unknown, t: Dictionary): string {
+  if (error instanceof OfflineError) return '';
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'NO_INVITATION':

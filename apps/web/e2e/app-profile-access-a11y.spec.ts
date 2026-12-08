@@ -207,8 +207,12 @@ test('salon fields, permission and language checkboxes, and sharing at 320 px wi
     await specialist.route('**/staff/*/languages', (route) => route.abort(), { times: 1 });
     const save = button(specialist, t.profile.save);
     await save.click();
-    await expect(languages).toHaveAccessibleDescription('! ' + t.error.network);
-    await expect(specialist.getByRole('alert')).toHaveText('! ' + t.error.network);
+    await expect(languages.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      t.offline.title,
+    );
+    await expect(specialist.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      t.offline.title,
+    );
     await checkLayout(specialist);
     await save.click();
     await expect(specialist.getByRole('status')).toHaveText(t.profile.saved);

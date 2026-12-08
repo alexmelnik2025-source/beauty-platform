@@ -105,9 +105,9 @@ test('retry availability for the selected day and book a past visit at the first
   await page.route('**/availability?*', (route) => route.abort('connectionreset'), { times: 1 });
   await button(page, pl.newVisit.open).click();
   await button(page, /^Strzyżenie ·/).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(page.getByText(pl.newVisit.noTimes)).toHaveCount(0);
-  await button(page, pl.day.refresh + ': ' + pl.newVisit.time).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(page.getByText(pl.newVisit.noTimes)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 
@@ -144,9 +144,9 @@ test('a reopened visit can retry its saved client without choosing again', async
     times: 1,
   });
   await button(page, pl.newVisit.open).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(button(page, pl.newVisit.save)).toBeDisabled();
-  await button(page, pl.day.refresh + ': ' + pl.newVisit.client).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(page.getByText('✓ ' + customer.name + ' · ' + customer.phone)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -215,7 +215,9 @@ test('a cash movement keeps its draft on disconnect and blocks a concurrent coun
   await expect.poll(() => writes).toEqual([body]);
   await expect(button(page, pl.day.tillClose)).toBeDisabled();
   await pending!.abort('connectionreset');
-  await expect(form.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(form.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    pl.offline.title,
+  );
   await expect(amount).toHaveValue('12,50');
   await expect(note).toHaveValue(body.note);
   await twice();

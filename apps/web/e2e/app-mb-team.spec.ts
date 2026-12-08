@@ -60,7 +60,9 @@ for (const width of [320, 1280]) {
         node.click();
         node.click();
       });
-      await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       await expect(email).toHaveValue('mb@example.test');
       await expect(phone).toHaveValue('+48600100200');
       await expect(manager).toHaveAttribute('aria-pressed', 'true');
@@ -228,7 +230,7 @@ test('cancelling a failed invitation clears its error and contact details', asyn
   const email = page.getByRole('textbox', { name: z.email, exact: true });
   await email.fill('cancel@example.test');
   await button(page, z.send).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await button(page, z.cancel).click();
   await expect(button(page, z.newPerson)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);

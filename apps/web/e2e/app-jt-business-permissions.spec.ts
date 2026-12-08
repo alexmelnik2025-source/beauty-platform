@@ -140,7 +140,9 @@ for (const width of [320, 1280]) {
         });
         const save = button(page, t.rights.save);
         await save.click();
-        await expect(page.getByRole('alert')).toHaveText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          t.offline.title,
+        );
         await expect(allow).toBeChecked();
         await save.click();
         await expect(page.getByText(t.rights.saved, { exact: true })).toBeVisible();

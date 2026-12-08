@@ -106,9 +106,9 @@ test('one read per selection and one retry after losing the network', async ({ p
   await button(t.reports.last30).dblclick();
   expect((await cancelled).failure()?.errorText).toContain('ABORTED');
   await expectAuditTextFits(page.getByRole('alert'));
-  await expect(page.getByRole('alert')).toHaveText(t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await expect(empty).toHaveCount(0);
-  await button(t.day.refresh).click();
+  await page.getByRole('button', { name: t.offline.retry, exact: true }).click();
   await expect.poll(() => !!retry).toBe(true);
   await button(t.reports.last30).click();
   const url = new URL(retry!.request().url());
@@ -195,14 +195,18 @@ test('commission retry keeps the edited value and refreshes the report once afte
   const section = page.getByTestId('report-commissions');
   const button = (name: string) => section.getByRole('button', { name, exact: true });
   await button(t.reports.commissionsSet).click();
-  await expect(section.getByRole('alert')).toHaveText(t.error.network);
-  await button(t.day.refresh).click();
+  await expect(section.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    t.offline.title,
+  );
+  await section.page().getByRole('button', { name: t.offline.retry, exact: true }).click();
   const field = section.getByRole('textbox', { name: fill(t.reports.commissionLabel, { name }) });
   const save = button(fill(t.reports.commissionSaveFor, { name }));
   await expect(field).toHaveValue('50');
   await field.fill('45,5');
   await save.click();
-  await expect(section.getByRole('alert')).toContainText(t.error.network);
+  await expect(section.page().getByTestId('offline-banner').getByRole('alert')).toContainText(
+    t.offline.title,
+  );
   await expect(field).toHaveValue('45,5');
   expect(periodReads).toBe(1);
   await save.click();

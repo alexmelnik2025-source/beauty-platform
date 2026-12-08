@@ -84,7 +84,9 @@ test('a filtered delivery preserves other suppliers’ quantities through a fail
   await field.fill('3');
   const save = button(card, fill(p.deliverySave, { n: '3' }));
   await pressTwice(save);
-  await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
+  await expect(field.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    pl.offline.title,
+  );
   await expect(field).toHaveValue('3');
   await save.click();
   await expect(page.getByTestId('delivery-done')).toHaveText(
@@ -123,8 +125,10 @@ test('a zero shelf count survives a failed save and has feedback at its field', 
   await field.fill('0');
   await pressTwice(save);
   await expect(field).toHaveValue('0');
-  await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
-  await expectAuditTextFits(card.getByRole('alert'));
+  await expect(field.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    pl.offline.title,
+  );
+  await expectAuditTextFits(page.getByTestId('offline-banner').getByRole('alert'));
   await field.fill('1');
   await expect(card.getByRole('alert')).toHaveCount(0);
   await field.fill('0');
@@ -162,9 +166,11 @@ test('catalogue search keeps the query for retry and product visibility follows 
   const query = page.getByRole('textbox', { name: pl.shop.search, exact: true });
   await expect(page.getByText(pl.shop.nothingFound)).toBeVisible();
   await query.fill('Olejek');
-  await expect(query).toHaveAccessibleDescription('! ' + pl.error.network);
+  await expect(query.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    pl.offline.title,
+  );
   await expect(query).toHaveValue('Olejek');
-  await button(page, pl.day.refresh + ': ' + pl.shop.search).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(page.getByText(pl.shop.nothingFound)).toBeVisible();
   await expect(query).toHaveAccessibleDescription('');
   expect(queries).toEqual([wax.barcode, 'Olejek', 'Olejek']);

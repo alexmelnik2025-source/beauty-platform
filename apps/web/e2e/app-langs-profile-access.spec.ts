@@ -206,8 +206,12 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
         await staff.route('**/staff/*/languages', (route) => route.abort(), { times: 1 });
         const save = button(staff, t.profile.save);
         await save.click();
-        await expect(languages).toHaveAccessibleDescription('! ' + t.error.network);
-        await expect(staff.getByRole('alert')).toHaveText('! ' + t.error.network);
+        await expect(languages.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          t.offline.title,
+        );
+        await expect(staff.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          t.offline.title,
+        );
         await expect(english).toBeChecked();
         await expectLayout(staff);
         await save.click();

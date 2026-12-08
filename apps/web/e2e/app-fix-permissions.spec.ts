@@ -73,7 +73,7 @@ test('a new permission category survives a failed save and a return to the team'
   await name.fill(draft.name);
   await contacts.check();
   await button(en.rights.save).click();
-  await expect(page.getByRole('alert')).toHaveText(en.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(en.offline.title);
 
   await button(en.rights.back).click();
   await openPermissions();

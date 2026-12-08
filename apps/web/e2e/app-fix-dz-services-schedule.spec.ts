@@ -58,7 +58,7 @@ async function retryAfterOfflineOpen(
   await page.route(base + '/**', (route) => route.abort('internetdisconnected'));
   await open();
   const alert = page.getByRole('alert').first();
-  await expect(alert).toHaveText(pl.error.network);
+  await expect(alert).toHaveText(pl.offline.title);
   const retry = button(page, pl.day.refresh);
   const label = retry.getByText(pl.day.refresh, { exact: true });
   const size = () => label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));

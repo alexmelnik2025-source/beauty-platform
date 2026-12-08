@@ -149,7 +149,7 @@ for (const width of [320, 1280]) {
       return route.continue();
     });
     await save.click();
-    await expect(page.getByRole('alert').filter({ hasText: pl.error.network })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: pl.offline.title })).toBeVisible();
     await expect(price).toHaveValue('12,50');
     await expect(threshold).toHaveValue('50');
     await expect(page.getByLabel(pl.shipping.note)).toHaveValue('Pobranie u kuriera');
@@ -191,7 +191,7 @@ for (const width of [320, 1280]) {
       times: 1,
     });
     await openBusinessMenu(page, pl.businessMenu.orders.title);
-    await expect(page.getByRole('alert').filter({ hasText: pl.error.network })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: pl.offline.title })).toBeVisible();
     await expect(page.getByText(pl.businessMenu.orders.emptyOpen)).toHaveCount(0);
     await page.getByRole('button', { name: pl.retry, exact: true }).click();
     const row = (name: string) =>
@@ -228,7 +228,9 @@ for (const width of [320, 1280]) {
     await tracking.fill('123456789');
     await page.route('**/shop/orders/*/status', (route) => route.abort('failed'), { times: 1 });
     await ship.click();
-    await expect(anna.getByRole('alert')).toContainText(pl.error.network);
+    await expect(anna.page().getByTestId('offline-banner').getByRole('alert')).toContainText(
+      pl.offline.title,
+    );
     await expect(tracking).toHaveValue('123456789');
     await expect(anna.getByRole('button', { name: 'DPD', exact: true })).toHaveAttribute(
       'aria-pressed',
