@@ -1,6 +1,7 @@
 import { recentMarketSalons } from './market-fixture';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
+import { shippingSummary } from '../../mobile-client/src/locales/shippingSummary';
 import { formatPrice } from '../../mobile-client/src/format';
 import { serveApp } from './mobile-app';
 
@@ -43,6 +44,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
         await button(t.shop.entry).click();
         await button(/^Serum MZ,/).click();
         await button(fill(t.shipping.courier, { price: '0 zł' })).click();
+        await button(shippingSummary[locale].details).click();
         await expect(page.getByText(fill(t.shipping.free, { price: product }))).toBeVisible();
         await expect(
           page.getByText(fill(t.shipping.total, { product, fee, total: product })),
