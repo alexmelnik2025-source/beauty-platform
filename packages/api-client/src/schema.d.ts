@@ -4409,7 +4409,7 @@ export interface paths {
         get?: never;
         /**
          * Set or remove (null) a specialist's commission in percent
-         * @description Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list.
+         * @description Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.
          */
         put: operations["ReportsController_setCommission"];
         post?: never;
@@ -6478,7 +6478,11 @@ export interface components {
                 commissionPercent: number | null;
                 /** @description RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
-                /** @description RP (08.12): "Do wypłaty" = commission + tips, in hundredths of the salon currency */
+                /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
+                productCommissionPercent: number;
+                /** @description Owner 08.12.2026: products sold × product commission, rounded to whole hundredths, in hundredths of the salon currency */
+                productCommissionGrosze: number;
+                /** @description RP (08.12): "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
             /** @description Visit receipts across specialists, in hundredths of the salon currency */
@@ -8780,9 +8784,15 @@ export interface components {
                 commissionPercent: number | null;
                 /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
+                /** @description Owner 08.12.2026: products sold at their visits in the period, in hundredths of the salon currency */
+                productsGrosze: number;
+                /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
+                productCommissionPercent: number;
+                /** @description products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency */
+                productCommissionGrosze: number;
                 /** @description Tips of their visits that took place, in hundredths of the salon currency */
                 tipsGrosze: number;
-                /** @description "Do wypłaty" = commission + tips, in hundredths of the salon currency */
+                /** @description "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
             /** @description RP (08.12): "Najlepsze / Najsłabsze usługi" */
@@ -9257,6 +9267,8 @@ export interface components {
                 active: boolean;
                 /** @description 0–100 in steps of 0.1; null = not set (no commission in the report) */
                 commissionPercent: number | null;
+                /** @description Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none */
+                productCommissionPercent: number;
             }[];
         };
         StaffList: {
@@ -17553,7 +17565,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    commissionPercent: number | null;
+                    commissionPercent?: number | null;
+                    productCommissionPercent?: number;
                 };
             };
         };

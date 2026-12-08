@@ -257,22 +257,30 @@ test('the owner sorts the clients by the latest visit and by the number of visit
     const cards = app.getByRole('button', { name: /^Karta klienta: / });
     await expect(cards).toHaveCount(3);
     await expect(cards.nth(0)).toContainText('Adam Świeży');
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('radio', { name: 'Najwięcej wizyt' }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(cards.nth(0)).toContainText('Zenon Stały');
     await expect(cards.nth(1)).toContainText('Adam Świeży');
     await expect(cards.nth(2)).toContainText('Basia Bez Wizyt');
     await shot(app, '280-business-app-clients-sort');
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('radio', { name: 'Ostatnia wizyta' }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(cards.nth(0)).toContainText('Adam Świeży');
     await expect(cards.nth(1)).toContainText('Zenon Stały');
     // Task 282: the nearest booked visit first.
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('radio', { name: 'Najbliższa wizyta' }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(cards.nth(0)).toContainText('Basia Bez Wizyt');
     await expect(cards.nth(1)).toContainText('Zenon Stały');
     await expect(cards.nth(2)).toContainText('Adam Świeży');
     await shot(app, '282-business-app-clients-sort-next');
     // Task 283: who paid the most first.
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('radio', { name: 'Zapłacili najwięcej' }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(cards.nth(0)).toContainText('Adam Świeży');
     await expect(cards.nth(1)).toContainText('Basia Bez Wizyt');
     await expect(cards.nth(2)).toContainText('Zenon Stały');

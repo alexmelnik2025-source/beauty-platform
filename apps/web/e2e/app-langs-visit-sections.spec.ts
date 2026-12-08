@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import {
   expect,
@@ -256,9 +257,11 @@ for (const [locale, t] of [
           w.removed.replace('{name}', ownerName),
         );
 
-        await button(t.day.previous).click();
+        await stepCalendarDay(page, -1);
+        const emptyCoupons = page.waitForResponse('**/appointments/*/coupons');
         await page.getByRole('button', { name: new RegExp(customerWithoutCoupons) }).click();
-        await expect(page.getByText(`${t.clients.coupons} (0)`, { exact: true })).toBeVisible();
+        await (await emptyCoupons).finished();
+        await expect(page.getByText(`${t.clients.coupons} (0)`, { exact: true })).toHaveCount(0);
         await button(t.visit.back).click();
         await page.getByRole('button', { name: new RegExp(customerWithCoupon) }).click();
         const coupons = page.getByRole('heading', { name: c.title }).locator('..');

@@ -105,9 +105,8 @@ test('business app: the owner adds a client and changes their details', async ({
     await phone
       .getByRole('textbox', { name: 'Szukaj: imię, telefon, e-mail lub tag' })
       .fill('Jan Kowalski');
-    const search = phone.getByRole('button', { name: 'Szukaj', exact: true });
+    const search = phone.getByRole('textbox', { name: 'Szukaj: imię, telefon, e-mail lub tag' });
     await expect(search).toBeInViewport({ ratio: 1 });
-    await search.click();
     await expect(phone.getByRole('button', { name: /Jan Kowalski/ })).toBeVisible();
     await phone.getByRole('button', { name: '+ Dodaj klienta' }).click();
     await phone.getByRole('button', { name: 'Zapisz klienta' }).click();

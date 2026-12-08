@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test, type APIRequestContext, type Route } from '@playwright/test';
 import { addDays, dayTitle } from '../../mobile-business/src/day';
 import { fill } from '../../mobile-business/src/i18n';
@@ -46,7 +47,7 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
       const date = addDays(salon.today, 1);
       const monday = weekStart(date);
       const previous = addDays(monday, -7);
-      await button(pl.day.next).click();
+      await stepCalendarDay(page, 1);
       await button(pl.week.open).click();
       const row = page.getByRole('button', { name: new RegExp('^' + dayTitle(date, 'pl')) });
       const visits = fill(pl.week.visits, { n: role === 'staff' ? '1' : '2' });

@@ -112,7 +112,7 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     await app.getByLabel('Szukaj produktu lub marki').fill(PRODUCT);
     const item = app.getByRole('button', { name: new RegExp('^' + PRODUCT) });
     await expect(item).toBeVisible();
-    await expect(item).toContainText('od 49,00');
+    await expect(item).toContainText('od 49 zł');
     await expect(item).toContainText(NAME);
     await shot(app, 'Q3-app-shop');
 
@@ -121,7 +121,10 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     const prefix = PRODUCT.slice(0, -1);
     await search.fill(prefix);
     await expect(item).toBeVisible();
-    await app.getByRole('button', { name: 'Broda', exact: true }).click();
+    await expect(app.getByRole('button', { name: 'Broda', exact: true })).toHaveCount(0);
+    await app.getByRole('button', { name: 'Stylizacja', exact: true }).click();
+    await expect(item).toBeVisible();
+    await search.fill(PRODUCT + 'xxx');
     await expect(app.getByText('Nic nie znaleziono. Zmień wyszukiwanie.')).toBeVisible();
     await expect(item).toHaveCount(0);
     await search.fill(PRODUCT);

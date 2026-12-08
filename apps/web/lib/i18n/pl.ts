@@ -31,6 +31,7 @@ export const pl = {
     voucher: 'Bon',
     none: 'Brak opłaconych wizyt.',
     commission: 'Prowizja {percent}',
+    productCommission: 'Prowizja od produktów {percent}',
     payout: 'Do wypłaty',
     ownerShare: 'Zostaje w salonie',
     ownerShareHint: 'Usługi i produkty minus prowizje. Napiwki są dla specjalistów.',
@@ -2195,7 +2196,7 @@ export const pl = {
     teamPayouts: 'Wypłaty dla zespołu',
     teamPayoutsNote: 'prowizje {commissions} · napiwki {tips}',
     earningsHint:
-      'Zarobek właściciela = usługi po rabatach + produkty − prowizje specjalistów. Od produktów nie ma prowizji. Napiwki należą do specjalistów i są w wypłatach.',
+      'Zarobek właściciela = usługi po rabatach + produkty − prowizje specjalistów (od usług i od produktów). Napiwki należą do specjalistów i są w wypłatach.',
     payoutRow: 'usługi: {n} · przychód {revenue} · prowizja {commission} · napiwki {tips}',
     chartDays: 'Przychód dzień po dniu',
     chartMonths: 'Przychód miesiąc po miesiącu',
@@ -2383,19 +2384,22 @@ export const pl = {
     vouchersHint:
       'Bony sprzedane w tym okresie (bez anulowanych) i płatności bonami w tym okresie. Pieniądze za bon salon dostaje przy sprzedaży — płatność bonem nie jest nowym przychodem.',
     productsHint:
-      'Produkty sprzedane przy wizytach z tego okresu. Nie wchodzą do przychodu z wizyt ani do prowizji.',
+      'Produkty sprzedane przy wizytach z tego okresu. Nie wchodzą do przychodu z wizyt; prowizja od produktów liczy się osobno.',
     tipsVisits: 'wizyty z napiwkiem: {n}',
     commissions: 'Prowizje',
     colCommission: 'Prowizja',
     colCommissionAmount: 'Kwota prowizji',
     commissionsHint:
-      'Procent od tego, co przyniosły opłacone wizyty specjalisty (cena po rabatach). Napiwki nie wchodzą — są osobno.',
+      'Usługi — procent od tego, co przyniosły opłacone wizyty specjalisty (cena po rabatach). Produkty — procent od produktów sprzedanych przy jego wizytach. Napiwki nie wchodzą. Kwoty są w „Wypłaty dla zespołu”.',
+    commissionServices: 'Usługi',
+    commissionProducts: 'Produkty',
+    payoutRowProducts: ' · produkty {products} · prowizja od produktów {commission}',
     colPayoutTips: 'Napiwki',
     colPayout: 'Do wypłaty',
     payoutTotal: 'Razem do wypłaty (prowizje i napiwki): {amount}',
     commissionsSet: 'Ustaw prowizje',
     commissionsSetHint:
-      'Procent od 0 do 100, np. 40 albo 42,5. Puste pole — bez prowizji. Widzą to tylko właściciel i menedżerowie; specjalista z wglądem we własne wyniki widzi tylko swoją.',
+      'Procent od 0 do 100, np. 40 albo 42,5. Puste pole przy usługach — bez prowizji; 0 przy produktach — bez prowizji od produktów. Widzą to tylko właściciel i menedżerowie.',
     commissionNone: 'brak',
     commissionInactive: 'nie przyjmuje klientów',
     commissionSave: 'Zapisz',

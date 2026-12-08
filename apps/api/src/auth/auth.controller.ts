@@ -38,6 +38,10 @@ import { clearRefreshCookie, readRefreshCookie, setRefreshCookie } from './refre
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const ACCEPTED = { message: 'If the address can receive email, a message has been sent' };
+/** AU-B7: session renewals in 15 minutes — per session, per IP, and refused tokens per IP. */
+export const REFRESH_PER_SESSION = 120;
+export const REFRESH_PER_IP = 1000;
+export const REFRESH_FAILED_PER_IP = 120;
 
 @ApiTags('auth')
 @Controller('auth')
@@ -173,7 +177,12 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
     @Body(new ZodValidationPipe(refreshSchema)) body: { refreshToken?: string },
   ): Promise<TokenResponse> {
-    this.limiter.hit(`refresh:ip:${req.ip}`, 120, 15 * MINUTE);
+    // AU-B7 (owner 08.12.2026): several salon devices share one Wi-Fi (one IP), and every page
+    // load of the web panel renews the session — so the limit is kept per session (120 renewals
+    // in 15 minutes) with a much higher cap per IP (1000). Guessing tokens stays limited: an IP
+    // with 120 refused tokens in 15 minutes is refused before any token is checked.
+    this.limiter.hit(`refresh:ip:${req.ip}`, REFRESH_PER_IP, 15 * MINUTE);
+    this.limiter.check(`refresh:failed:ip:${req.ip}`, REFRESH_FAILED_PER_IP);
     const fromBody = body.refreshToken;
     const token = fromBody ?? readRefreshCookie(req);
     if (!token) {
@@ -183,10 +192,17 @@ export class AuthController {
         'Session expired, sign in again',
       );
     }
+    const sessionId = await this.auth.sessionOfRefreshToken(token);
+    if (sessionId) {
+      this.limiter.hit(`refresh:session:${sessionId}`, REFRESH_PER_SESSION, 15 * MINUTE);
+    }
     try {
       const tokens = await this.auth.refresh(token);
       return this.tokenResponse(res, tokens, fromBody ? 'mobile' : 'web');
     } catch (error) {
+      if (error instanceof AppException && error.getStatus() === HttpStatus.UNAUTHORIZED) {
+        this.limiter.note(`refresh:failed:ip:${req.ip}`, 15 * MINUTE);
+      }
       if (!fromBody) clearRefreshCookie(res, this.secureCookies);
       throw error;
     }

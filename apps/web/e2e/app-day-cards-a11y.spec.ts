@@ -173,7 +173,7 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
     await checkLayout(now);
 
     await tab(t.shop.open).click();
-    await tab(t.navigation.integrations).click();
+    await tab(t.navigation.shopSettingsTab).click();
     const base = group(t.shop.base.title);
     await expect(base.getByRole('heading')).toHaveAccessibleDescription(t.shop.base.off);
     await checkLayout(base);
@@ -205,7 +205,7 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
     await expect(save).toBeEnabled();
     await checkLayout(stock);
 
-    await button(t.shop.back).click();
+    await expect(button(t.shop.back)).toHaveCount(0);
     await openBusinessMenu(page, t.reports.open);
     await button(t.reports.last30).click();
     const section = page.getByTestId('report-commissions');

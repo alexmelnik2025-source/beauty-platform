@@ -99,7 +99,7 @@ for (const language of ['pl', 'en'] as const) {
         await page.getByRole('textbox', { name: atWax(p.restockFor) }).fill('3');
         await button(p.restockAdd).click();
         await expect(page.getByTestId('products-search-none')).toHaveText(p.nothingToOrder);
-        await button(t.navigation.all).click();
+        await button(p.toOrderFilter).click();
         await expect(button(other.name)).toBeVisible();
         await button(atWax(p.writeOffFor)).click();
         await page.getByRole('textbox', { name: atWax(p.writeOffFor) }).fill('1');

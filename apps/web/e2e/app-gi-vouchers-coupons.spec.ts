@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import type { GiftVoucherList, VisitVoucherPayments } from '../../mobile-business/src/api';
@@ -126,7 +127,7 @@ for (const [index, locale] of locales.entries()) {
       expect(voucher.balanceGrosze).toBe(2001);
       await button(v.back).click();
       await tab(t.navigation.calendar).click();
-      await button(t.day.previous).click();
+      await stepCalendarDay(page, -1);
       await openVisit();
       await button(v.visitOpen).click();
       await field(v.code).fill(voucher.code);

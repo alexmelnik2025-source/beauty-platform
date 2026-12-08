@@ -644,26 +644,29 @@ model ServiceCategory {
 
 /// A person who performs services at a location. May or may not have a user account.
 model StaffMember {
-  id                 String      @id @default(uuid(7)) @db.Uuid
-  locationId         String      @map("location_id") @db.Uuid
-  userId             String?     @map("user_id") @db.Uuid
+  id                        String      @id @default(uuid(7)) @db.Uuid
+  locationId                String      @map("location_id") @db.Uuid
+  userId                    String?     @map("user_id") @db.Uuid
   /// Shown to clients, e.g. "Kasia".
-  displayName        String      @map("display_name")
-  bio                String?
+  displayName               String      @map("display_name")
+  bio                       String?
   /// Languages this staff member speaks with clients.
-  languages          Language[]  @default([])
+  languages                 Language[]  @default([])
   /// What this specialist does, in the order the salon chose (task 11a, part 3).
-  specialties        Specialty[] @default([])
+  specialties               Specialty[] @default([])
   /// The salon's own words when the list has nothing that fits, e.g. "Trycholog".
-  customSpecialty    String?     @map("custom_specialty")
+  customSpecialty           String?     @map("custom_specialty")
   /// Task 373: "Prowizja" — the specialist's share of what their paid visits brought, in tenths
   /// of a percent (455 = 45.5%); null = the salon has not set it. Set by owners and managers only.
-  commissionPermille Int?        @map("commission_permille")
-  active             Boolean     @default(true)
-  sortOrder          Int         @default(0) @map("sort_order")
-  version            Int         @default(1)
-  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  commissionPermille        Int?        @map("commission_permille")
+  /// Owner's decision 08.12.2026: "% od sprzedaży produktów" — the specialist's share of the
+  /// products sold at their visits, in tenths of a percent; 0 = none (the default).
+  productCommissionPermille Int         @default(0) @map("product_commission_permille")
+  active                    Boolean     @default(true)
+  sortOrder                 Int         @default(0) @map("sort_order")
+  version                   Int         @default(1)
+  createdAt                 DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   location     Location               @relation(fields: [locationId], references: [id], onDelete: Cascade)
   user         User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)

@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
@@ -50,7 +51,7 @@ for (const locale of ['pl', 'en'] as const) {
           await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
         }
-        await button(t.day.next).click();
+        await stepCalendarDay(page, 1);
         const ownVisit = page.getByRole('button', { name: /EJ Own Client · EJ Cut$/ });
         const otherVisit = page.getByRole('button', { name: /EJ Other Client · EJ Cut$/ });
         await expect(ownVisit).toBeVisible();
@@ -93,10 +94,14 @@ for (const locale of ['pl', 'en'] as const) {
               await button(t.clients.back).click();
             }
             if (section === t.shop) {
-              await tab(t.navigation.integrations).click();
-              await expect(tab(t.navigation.integrations)).toHaveAttribute('aria-selected', 'true');
+              await tab(t.navigation.shopSettingsTab).click();
+              await expect(tab(t.navigation.shopSettingsTab)).toHaveAttribute(
+                'aria-selected',
+                'true',
+              );
             }
-            await button(section.back).click();
+            await expect(button(section.back)).toHaveCount(0);
+            await tab(t.navigation.calendar).click();
           } else {
             await expect(tab(section.open)).toHaveCount(0);
           }

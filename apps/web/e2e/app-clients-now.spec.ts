@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -162,7 +163,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
     await shot(phone, '366-business-app-clients-now');
 
     // Not on other days: it is about now.
-    await phone.getByRole('button', { name: 'Następny dzień' }).click();
+    await stepCalendarDay(phone, 1);
     await expect(card).toHaveCount(0);
     await phone.getByRole('button', { name: 'Dziś' }).click();
     await expect(open).toBeVisible();

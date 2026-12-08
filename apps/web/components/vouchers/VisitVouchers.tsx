@@ -38,6 +38,7 @@ export function VisitVouchers({
   currency,
   toPayGrosze,
   serviceName,
+  canPay = true,
 }: {
   /** …/organizations/:orgId/locations/:locationId */
   base: string;
@@ -46,6 +47,12 @@ export function VisitVouchers({
   /** The visit price after discounts; null when the service has no price. */
   toPayGrosze: number | null;
   serviceName: string;
+  /**
+   * D-02 (owner 08.12.2026): whoever may change the visit takes its payment — a specialist on
+   * their own visits; on someone else's visit only with "manageAllAppointments". Others see the
+   * payments made, without "Zapłać bonem".
+   */
+  canPay?: boolean;
 }) {
   const { t, locale } = useI18n();
   const v = t.vouchers;
@@ -263,7 +270,7 @@ export function VisitVouchers({
       ) : null}
       {open ? (
         <FieldError id={payErrorId} text={payError || undefined} />
-      ) : (
+      ) : !canPay ? null : (
         <button
           type="button"
           className="link-btn small"

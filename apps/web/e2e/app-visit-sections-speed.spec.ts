@@ -106,7 +106,7 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
     await expect(
       page.getByRole('button', { name: fill(pl.visit.coupons.useOne, { code: coupon.code }) }),
     ).toBeVisible();
-    await page.getByRole('button', { name: pl.visit.markCame, exact: true }).click();
+    await page.getByRole('button', { name: pl.visit.clientHere, exact: true }).click();
     const code = page.getByTestId('visit-products-code');
     await expect(code).toBeVisible();
     await expect(page.getByTestId('visit-vouchers')).toBeVisible();
@@ -161,7 +161,7 @@ test('reopening checks for newly issued coupons and newly reserved products afte
     const firstReservationRead = page.waitForResponse('**' + path + '/reservations');
     await open.click();
     await (await firstReservationRead).finished();
-    await expect(page.getByText(pl.clients.coupons + ' (0)')).toBeVisible();
+    await expect(page.getByText(pl.clients.coupons + ' (0)')).toHaveCount(0);
     await expect(page.getByTestId('visit-to-hand')).toHaveCount(0);
     await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
     await open.click();

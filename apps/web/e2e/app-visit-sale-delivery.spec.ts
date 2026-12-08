@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -122,7 +123,7 @@ test('business app records a visit sale, payment and stock delivery at 320 px', 
     const mail = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await page.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await page.getByRole('button', { name: 'Zaloguj się' }).click();
-    await page.getByRole('button', { name: 'Poprzedni dzień' }).click();
+    await stepCalendarDay(page, -1);
     await page.getByRole('button', { name: /Jan Nowak/ }).click();
 
     const products = page.getByTestId('visit-products');
