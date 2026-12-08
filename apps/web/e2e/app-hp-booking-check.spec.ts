@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { randomUUID } from 'node:crypto';
 import type { BookingConfirmed, Location, Staff } from '@beauty/api-client';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
@@ -122,7 +123,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
         await business.goto(businessApp.url);
         await expect(button(business, 'Dziś')).toBeVisible();
         for (let date = todayIn(location!.timezone); date < day; date = addDays(date, 1)) {
-          await button(business, 'Następny dzień').click();
+          await stepCalendarDay(business, 1);
         }
         await expect(businessVisit).toContainText('10:00');
       })(),

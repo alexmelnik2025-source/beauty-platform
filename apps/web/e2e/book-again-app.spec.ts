@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -139,7 +140,7 @@ test('the owner books a client again from the visit card in the business app (ta
     });
     const app = await context.newPage();
     await signInToApp(app, businessApp.url, OWNER);
-    await app.getByRole('button', { name: 'Następny dzień' }).click();
+    await stepCalendarDay(app, 1);
     await app.getByRole('button', { name: /Jan Kowalski · Strzyżenie męskie/ }).click();
     await app.getByRole('button', { name: 'Umów ponownie' }).click();
 

@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { execFileSync } from 'node:child_process';
 import {
   expect,
@@ -194,7 +195,7 @@ test('business app: the owner uses a client’s coupon on a visit, from the list
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
-    await phone.getByRole('button', { name: 'Poprzedni dzień' }).click();
+    await stepCalendarDay(phone, -1);
     const emptyCoupons = phone.waitForResponse('**/appointments/*/coupons');
     await phone
       .getByRole('button', { name: /Jan Kowalski/ })

@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { PAYMENT_METHODS } from '../../mobile-business/src/payment';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -195,7 +196,7 @@ for (const locale of LOCALES) {
       fits(choice),
     ]);
     await choice.click();
-    await button(t.day.previous).click();
+    await stepCalendarDay(page, -1);
     const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie$/ });
     await expect(visit).toBeVisible();
     // The till loads above yesterday's visits and moves the row under the pointer.

@@ -144,6 +144,12 @@ export const en: Dictionary = {
     closedNow: 'Closed',
   },
   day: {
+    list: 'List',
+    grid: 'Grid',
+    newVisitHint: 'New · confirm',
+    reserveHint: 'Set aside',
+    previousMonth: 'Previous month',
+    nextMonth: 'Next month',
     summary: 'Day summary',
     summaryTotal: 'Total',
     voucher: 'Voucher',
