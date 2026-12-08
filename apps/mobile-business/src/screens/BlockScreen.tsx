@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type TimeBlock } from '../api';
 import {
   blockRange,
@@ -93,6 +93,25 @@ export function BlockScreen(props: {
         props.targets[0]?.staffId ??
         null),
   );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const staff = props.targets.filter((target) => target.staffId !== null);
+  const searchable = staff.length >= 4;
+  const salonOption = props.targets.some((target) => target.staffId === null);
+  const currentTarget = props.targets.find((target) => target.staffId === staffId);
+  const targetLabel = touch ? t.touch.employee : b.who;
+
+  const pickerLabel =
+    currentTarget?.name ?? (searchable && staffId === null ? b.wholeSalon : t.touch.employee);
+  function chooseTarget(id: string | null) {
+    setStaffId(id);
+    clearField('staffId');
+    setPickerOpen(false);
+  }
+  function openPicker() {
+    setQuery('');
+    setPickerOpen(true);
+  }
   const [from, setFrom] = useState(() =>
     edit
       ? timeIn(edit.start, props.timeZone)
@@ -353,38 +372,102 @@ export function BlockScreen(props: {
 
       {props.targets.length > 1 ? (
         <>
-          <Text style={styles.label}>{touch ? t.touch.employee : b.who}</Text>
+          <Text style={styles.label}>{targetLabel}</Text>
           <View
             role="group"
-            accessibilityLabel={b.who}
+            accessibilityLabel={targetLabel}
             aria-invalid={!!fields.staffId}
             aria-describedby={fields.staffId ? 'block-staffId-error' : undefined}
-            style={[styles.row, fields.staffId && styles.invalidRange]}
+            style={[styles.targetRow, fields.staffId && styles.invalidRange]}
           >
-            {props.targets.map((target) => (
-              <ChoiceButton
-                key={target.staffId ?? 'salon'}
-                selected={target.staffId === staffId}
-                label={target.name ?? b.wholeSalon}
-                disabled={busy}
-                onPress={() => {
-                  setStaffId(target.staffId);
-                  clearField('staffId');
-                }}
-              />
-            ))}
+            {!searchable && salonOption && (
+              <View style={styles.segment}>
+                <ChoiceButton
+                  label={b.wholeSalon}
+                  selected={staffId === null}
+                  disabled={busy}
+                  onPress={() => chooseTarget(null)}
+                />
+              </View>
+            )}
+            <View style={styles.segment}>
+              {staff.length === 1 ? (
+                <ChoiceButton
+                  label={staff[0]!.name ?? t.touch.employee}
+                  selected={staffId !== null}
+                  disabled={busy}
+                  onPress={() => chooseTarget(staff[0]!.staffId)}
+                />
+              ) : (
+                <Button
+                  kind="secondary"
+                  label={pickerLabel + ' ▾'}
+                  a11yLabel={targetLabel + ' · ' + pickerLabel}
+                  expanded={pickerOpen}
+                  disabled={busy}
+                  onPress={openPicker}
+                />
+              )}
+            </View>
           </View>
+          {pickerOpen && (
+            <Modal
+              visible
+              transparent
+              animationType="slide"
+              onRequestClose={() => setPickerOpen(false)}
+            >
+              <View style={styles.overlay}>
+                <View style={styles.sheet}>
+                  <Text accessibilityRole="header" style={styles.label}>
+                    {targetLabel}
+                  </Text>
+                  {searchable && (
+                    <TextInput
+                      value={query}
+                      onChangeText={setQuery}
+                      accessibilityLabel={t.fieldHints.search}
+                      placeholder={t.fieldHints.search}
+                      style={styles.input}
+                      autoCorrect={false}
+                    />
+                  )}
+                  <ScrollView
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={styles.stepper}
+                  >
+                    {(searchable ? props.targets : staff)
+                      .filter((target) =>
+                        (target.name ?? b.wholeSalon)
+                          .toLocaleLowerCase(props.locale)
+                          .includes(query.trim().toLocaleLowerCase(props.locale)),
+                      )
+                      .map((target) => (
+                        <ChoiceButton
+                          key={target.staffId ?? 'salon'}
+                          label={target.name ?? b.wholeSalon}
+                          selected={staffId === target.staffId}
+                          disabled={busy}
+                          onPress={() => chooseTarget(target.staffId)}
+                        />
+                      ))}
+                  </ScrollView>
+                  <Button kind="link" label={t.visit.close} onPress={() => setPickerOpen(false)} />
+                </View>
+              </View>
+            </Modal>
+          )}
           {fieldError('staffId', fields.staffId)}
         </>
       ) : null}
 
+      {props.targets.length === 1 && (
+        <Text>
+          {targetLabel} · {props.targets[0]?.name ?? b.wholeSalon}
+        </Text>
+      )}
       {touch && (
         <>
-          {props.targets.length === 1 && (
-            <Text>
-              {t.touch.employee} · {props.targets[0]?.name ?? b.wholeSalon}
-            </Text>
-          )}
           {absence && (
             <ChoiceButton
               label={t.touch.wholeDay}
@@ -460,15 +543,17 @@ export function BlockScreen(props: {
 
       {!absence && !edit && (
         <View style={styles.row}>
-          <ChoiceButton
-            selected={!weekly}
-            label={b.once}
-            disabled={busy}
-            onPress={() => {
-              setWeekly(false);
-              clearField('weeks');
-            }}
-          />
+          {weekly && (
+            <ChoiceButton
+              selected={!weekly}
+              label={b.once}
+              disabled={busy}
+              onPress={() => {
+                setWeekly(false);
+                clearField('weeks');
+              }}
+            />
+          )}
           <ChoiceButton
             selected={weekly}
             label={b.repeat}
@@ -577,6 +662,17 @@ const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   stepper: { gap: 6 },
+  targetRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  segment: { flex: 1, minWidth: 0 },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  sheet: {
+    maxHeight: '85%',
+    padding: 20,
+    gap: 12,
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
   choice: {
     maxWidth: '100%',
     minHeight: 48,
