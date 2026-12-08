@@ -39,6 +39,7 @@ export function ShippingSettingsCard({
 }) {
   const s = t.shipping;
   const [enabled, setEnabled] = useState(location.shopFulfillment?.includes('shipping') ?? false);
+  const [expanded, setExpanded] = useState(false);
   const [price, setPrice] = useState(String((location.shippingPriceGrosze ?? 0) / 100));
   const [threshold, setThreshold] = useState(
     location.freeShippingFromGrosze == null ? '' : String(location.freeShippingFromGrosze / 100),
@@ -49,6 +50,8 @@ export function ShippingSettingsCard({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const editable = canEdit && !busy;
+  const hasErrors = Object.values(errors).some(Boolean);
+  const showDetails = enabled && expanded;
   function edit(field?: string) {
     setErrors((previous) => (field ? { ...previous, [field]: undefined, form: undefined } : {}));
     setSaved(false);
@@ -61,6 +64,7 @@ export function ShippingSettingsCard({
     if (enabled) {
       const invalid = shippingAmountErrors(price, threshold, s.invalidAmount);
       if (invalid.shippingPriceGrosze || invalid.freeShippingFromGrosze) {
+        setExpanded(true);
         setErrors(invalid);
         return;
       }
@@ -80,6 +84,7 @@ export function ShippingSettingsCard({
       onSaved(updated);
       setSaved(true);
     } catch (cause) {
+      setExpanded(enabled);
       setErrors(shippingSaveErrors(cause, enabled, t));
       if (cause instanceof ApiError && cause.status === 409) onRefresh();
     } finally {
@@ -89,7 +94,18 @@ export function ShippingSettingsCard({
   }
   return (
     <Card>
-      <Heading>{s.title}</Heading>
+      {enabled ? (
+        <Button
+          kind="secondary"
+          label={s.title + (showDetails ? ' ▾' : ' ▸')}
+          a11yLabel={s.title}
+          expanded={showDetails}
+          disabled={hasErrors || busy}
+          onPress={() => setExpanded(!showDetails)}
+        />
+      ) : (
+        <Heading>{s.title}</Heading>
+      )}
       <Text>{s.enable}</Text>
       <Switch
         style={switchTouchTarget}
@@ -99,9 +115,10 @@ export function ShippingSettingsCard({
         onValueChange={(value) => {
           edit();
           setEnabled(value);
+          setExpanded(value);
         }}
       />
-      {enabled && (
+      {showDetails && (
         <>
           {(
             [
