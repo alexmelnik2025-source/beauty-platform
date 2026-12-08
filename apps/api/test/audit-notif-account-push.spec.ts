@@ -153,8 +153,8 @@ describe('N-PUSH staff web push edge cases', () => {
   });
 });
 
-describe('N-RES products put aside after the booking (finding NB-2: the salon is not told)', () => {
-  it('N-RES-01: a product added to an existing visit by the manage link creates no salon e-mail, feed row or push (characterisation)', async () => {
+describe('N-RES products put aside after the booking (finding NB-2: the salon is told, owner 08.12)', () => {
+  it('N-RES-01: a product added to an existing visit by the manage link gives the salon a feed row, and the client no e-mail', async () => {
     await ctx.prisma.product.create({
       data: {
         locationId: salon.locationId,
@@ -184,10 +184,9 @@ describe('N-RES products put aside after the booking (finding NB-2: the salon is
     });
     expect(reserved).toBe(1);
     await drainNow(ctx);
-    expect(await ctx.prisma.notification.count()).toBe(feedBefore);
+    expect(await ctx.prisma.notification.count()).toBeGreaterThan(feedBefore);
     expect((await outboxRows(ctx, appointmentId)).length).toBe(outboxBefore);
     expect(ctx.mail.sent).toEqual([]);
-    // The salon sees it only when it opens the visit card ("Do wydania klientowi").
   });
 
   it('N-RES-02: a product waiting on the visit is listed in the client reminder (salon e-mail and feed at online booking: test/booking-products.spec.ts)', async () => {
