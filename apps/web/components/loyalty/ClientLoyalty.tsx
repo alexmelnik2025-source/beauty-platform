@@ -210,7 +210,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
         <h4>{t.loyalty.adjustTitle}</h4>
         <div className="row">
           <label className="field" style={{ flex: '0 1 140px' }}>
-            <span>{t.loyalty.adjustPoints} (zł)</span>
+            <span>{t.loyalty.adjustPoints}</span>
             <input
               type="number"
               required

@@ -1358,7 +1358,7 @@ export const en: Dict = {
     release: 'Lift the block',
     releaseOne: 'Lift the block: {name}',
     releaseAsk: 'Lift the block? Counting starts again; the history stays.',
-    note: 'Note (e.g. “paid 150 zł”)',
+    note: 'Note (e.g. “paid PLN 150”)',
     releaseYes: 'Yes, lift it',
     cancel: 'Cancel',
     released: 'Block lifted.',
@@ -1900,7 +1900,7 @@ export const en: Dict = {
     validUntil: 'valid until {date}',
     cancelCoupon: 'Cancel coupon',
     adjustTitle: 'Manual change',
-    adjustPoints: 'How many (+ add, − take away)',
+    adjustPoints: 'How many (+ add, − take away) (PLN)',
     adjustReason: 'Reason (shown in the history)',
     adjust: 'Save change',
     /** Task 692: under the fields of a manual change. */

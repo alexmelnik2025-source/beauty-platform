@@ -1897,7 +1897,7 @@ export const pl = {
     validUntil: 'ważny do {date}',
     cancelCoupon: 'Anuluj kupon',
     adjustTitle: 'Ręczna zmiana',
-    adjustPoints: 'Ile (+ dodaj, − odejmij)',
+    adjustPoints: 'Ile (+ dodaj, − odejmij) (zł)',
     adjustReason: 'Powód (widoczny w historii)',
     adjust: 'Zapisz zmianę',
     /** Task 692: under the fields of a manual change. */
