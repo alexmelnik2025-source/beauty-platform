@@ -14,7 +14,12 @@ const SWITCHES = [
   'awaitingApproval',
   'lowStock',
   'syncFailure',
+  'monthlySummary',
+  'masterStatement',
+  'noShowRebookOffer',
 ] as const;
+/** AU-C3: «Zamknij kasę» warns from this difference on (zł). */
+const TILL_LIMITS = [5, 10, 20, 50, 100];
 const HOURS = [1, 2, 3, 4, 6, 8, 12, 24];
 
 /**
@@ -55,6 +60,10 @@ export function StaffAlertSettings() {
             lowStock: current.lowStock,
             awaitingApproval: current.awaitingApproval,
             awaitingApprovalHours: current.awaitingApprovalHours,
+            tillDifferenceGrosze: current.tillDifferenceGrosze,
+            monthlySummary: current.monthlySummary,
+            masterStatement: current.masterStatement,
+            noShowRebookOffer: current.noShowRebookOffer,
           },
         }),
       );
@@ -115,8 +124,27 @@ export function StaffAlertSettings() {
                   </select>
                 </label>
               ) : null}
+              {key === 'noShowRebookOffer' ? (
+                <span className="small muted">{words.noShowRebookOfferHint}</span>
+              ) : null}
             </div>
           ))}
+          <label className="field">
+            <span>{words.tillDifference}</span>
+            <select
+              value={form.tillDifferenceGrosze}
+              onChange={(e) => {
+                setForm({ ...form, tillDifferenceGrosze: Number(e.target.value) });
+                setSaved(false);
+              }}
+            >
+              {TILL_LIMITS.map((zl) => (
+                <option key={zl} value={zl * 100}>
+                  {fill(words.tillDifferenceValue, { amount: String(zl) })}
+                </option>
+              ))}
+            </select>
+          </label>
           {saved ? (
             <p className="note" role="status">
               {words.saved}

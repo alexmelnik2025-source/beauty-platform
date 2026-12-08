@@ -1,7 +1,8 @@
 import type { Locale } from '../generated/prisma/client';
 import type { NotificationData } from '../common/system.responses';
 import type { PushMessage } from '../push/push.sender';
-import { ALERT_WORDS, fill } from './staff-alert-texts';
+import { formatMoney } from '../common/currency';
+import { ALERT_WORDS, fill, MONTHLY_WORDS } from './staff-alert-texts';
 
 /** The automation kinds (owner 08.12.2026); see NOTIFICATION_TYPES. */
 export const ALERT_TYPES = [
@@ -10,6 +11,8 @@ export const ALERT_TYPES = [
   'shop.sync_failed',
   'shop.low_stock',
   'appointment.awaiting_approval',
+  'summary.monthly',
+  'statement.monthly',
 ] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 
@@ -79,6 +82,35 @@ export function alertPushMessage(
         url: `/${locale}/app/shop`,
         tag: `${notification.type}:${data.productId ?? ''}`,
       };
+    case 'summary.monthly': {
+      const m = MONTHLY_WORDS[locale];
+      const s = data.monthly;
+      const money = (g: number) => formatMoney(g, s?.currency ?? 'PLN', locale);
+      return {
+        title: fill(m.summaryTitle, { month: monthLabel(s?.month ?? '') }),
+        body: s
+          ? [
+              `${m.revenue}: ${money(s.revenueGrosze)}`,
+              `${m.ownerEarnings}: ${money(s.ownerEarningsGrosze)}`,
+              `${m.noShows}: ${s.noShows}`,
+            ].join(' · ')
+          : '',
+        url: s ? reportsUrl(locale, s.month) : `/${locale}/app/reports`,
+        tag: `${notification.type}:${data.locationId ?? ''}:${s?.month ?? ''}`,
+      };
+    }
+    case 'statement.monthly': {
+      const m = MONTHLY_WORDS[locale];
+      const s = data.statement;
+      return {
+        title: fill(m.statementTitle, { month: monthLabel(s?.month ?? '') }),
+        body: s
+          ? `${m.visits}: ${s.visits} · ${m.payout}: ${formatMoney(s.payoutGrosze, s.currency, locale)}`
+          : '',
+        url: `/${locale}/app/statement${s ? `?month=${s.month}` : ''}`,
+        tag: `${notification.type}:${data.locationId ?? ''}:${s?.month ?? ''}`,
+      };
+    }
     case 'appointment.awaiting_approval': {
       const when = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
       return {
@@ -97,4 +129,16 @@ export function alertPushMessage(
       };
     }
   }
+}
+
+/** 2026-11 → 11.2026 */
+export const monthLabel = (month: string) =>
+  month ? `${month.slice(5, 7)}.${month.slice(0, 4)}` : '';
+
+/** «Raporty» of that month (the month before the 1st it was sent on). */
+export function reportsUrl(locale: string, month: string): string {
+  const from = `${month}-01`;
+  const [y, mo] = [Number(month.slice(0, 4)), Number(month.slice(5, 7))];
+  const last = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+  return `/${locale}/app/reports?from=${from}&to=${last}`;
 }

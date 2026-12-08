@@ -96,21 +96,26 @@ export function ReportOverview({
       )}
       {report.payouts.length > 0 && (
         <Card>
-          <Text style={styles.title}>{r.byStaff}</Text>
+          <Text style={styles.title}>{report.scope === 'own' ? r.ownPayout : r.teamPayout}</Text>
           {report.payouts.map((row) => (
-            <View key={row.staffId}>
+            <View key={row.staffId} testID={`report-payout-${row.staffId}`}>
               <Text style={styles.title}>{row.name}</Text>
-              <Text>
+              <Text style={styles.payoutDetail}>
                 {fill(r.payoutDetail, {
                   count: String(row.servicesCount),
                   revenue: money(row.revenueGrosze),
                   percent:
                     row.commissionPercent === null
                       ? r.commissionNone
-                      : percentText(row.commissionPercent, locale),
+                      : `${percentText(row.commissionPercent, locale)} = ${money(row.commissionGrosze)}`,
                   payout: money(row.payoutGrosze),
                   tips: money(row.tipsGrosze),
                 })}
+                {row.productCommissionPercent > 0 &&
+                  fill(r.payoutRowProducts, {
+                    products: money(row.productsGrosze),
+                    commission: `${percentText(row.productCommissionPercent, locale)} = ${money(row.productCommissionGrosze)}`,
+                  })}
               </Text>
             </View>
           ))}
@@ -121,6 +126,7 @@ export function ReportOverview({
 }
 
 const styles = StyleSheet.create({
+  payoutDetail: { paddingEnd: 8 },
   group: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   metric: {
     flexBasis: 120,
