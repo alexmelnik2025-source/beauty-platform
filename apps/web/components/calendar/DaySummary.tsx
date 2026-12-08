@@ -83,6 +83,19 @@ export function DaySummary({
                   {fill(t.daySummary.commission, { percent: percent(person.commissionPercent) })}
                 </dt>
                 <dd data-testid="day-summary-commission">{money(person.commissionGrosze)}</dd>
+                {person.productCommissionPercent > 0 ? (
+                  // Owner 08.12.2026: the commission on the products sold at the visits.
+                  <>
+                    <dt>
+                      {fill(t.daySummary.productCommission, {
+                        percent: percent(person.productCommissionPercent),
+                      })}
+                    </dt>
+                    <dd data-testid="day-summary-product-commission">
+                      {money(person.productCommissionGrosze)}
+                    </dd>
+                  </>
+                ) : null}
                 <dt>
                   <strong>{t.daySummary.payout}</strong>
                 </dt>

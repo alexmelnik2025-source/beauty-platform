@@ -381,9 +381,11 @@ export class VouchersService {
       where: { id: voucherId, locationId },
     });
     if (!voucher) throw notFound('Gift voucher');
-    // Task 540: paid in the card of a visit this member may see (another salon's visit → 404).
+    // Task 540: paid in the card of a visit (another salon's visit → 404). D-02 (owner
+    // 08.12.2026): whoever takes the payment of the visit — a specialist on their own visits,
+    // someone else's visit needs "manageAllAppointments" (403).
     if (input.appointmentId) {
-      const visit = await this.appointments.visible(m, userId, locationId, input.appointmentId);
+      const visit = await this.appointments.changeable(m, userId, locationId, input.appointmentId);
       // Task 611: only a booked or "came" visit can be paid; a cancelled, no-show or still-held
       // one would keep the money as income of a visit that did not happen.
       if (visit.status !== 'confirmed' && visit.status !== 'completed') {

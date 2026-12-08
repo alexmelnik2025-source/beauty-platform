@@ -9,8 +9,9 @@ import type { SalonReport } from './reports.responses';
  *   discounts), rounded once to whole hundredths for the whole period (as in "Prowizje" and the
  *   payout CSV). No commission set → 0, everything stays with the owner.
  * - Tips are the specialist's: they are added to the payout and never to the owner.
- * - Products have no commission (none is set anywhere for them), so product sales stay with the
- *   owner.
+ * - Owner's decision 08.12.2026: a separate "% od sprzedaży produktów" per specialist — the
+ *   products sold at their visits in the period × that percent, rounded once for the period
+ *   like the services' commission. 0 (the default) = none, the products stay with the owner.
  */
 export function payouts(
   staff: {
@@ -19,11 +20,15 @@ export function payouts(
     completed: number;
     revenueGrosze: number;
     commissionPermille: number | null;
+    productCommissionPermille: number;
   }[],
   tipsByStaff: Map<string, number>,
+  productsByStaff: Map<string, number> = new Map(),
 ): SalonReport['payouts'] {
   return staff.map((s) => {
     const commission = commissionGrosze(s.revenueGrosze, s.commissionPermille) ?? 0;
+    const products = productsByStaff.get(s.id) ?? 0;
+    const productCommission = commissionGrosze(products, s.productCommissionPermille) ?? 0;
     const tips = tipsByStaff.get(s.id) ?? 0;
     return {
       staffId: s.id,
@@ -32,19 +37,30 @@ export function payouts(
       revenueGrosze: s.revenueGrosze,
       commissionPercent: permilleToPercent(s.commissionPermille),
       commissionGrosze: commission,
+      productsGrosze: products,
+      productCommissionPercent: s.productCommissionPermille / 10,
+      productCommissionGrosze: productCommission,
       tipsGrosze: tips,
-      payoutGrosze: commission + tips,
+      payoutGrosze: commission + productCommission + tips,
     };
   });
 }
 
-/** RP (08.12): revenue of paid visits − commissions + products sold. */
+/**
+ * RP (08.12): revenue of paid visits − commissions on services + products sold − commissions on
+ * products (owner 08.12.2026). Tips are the specialists'.
+ */
 export function ownerEarnings(
   revenueGrosze: number,
   productsGrosze: number,
-  rows: { commissionGrosze: number }[],
+  rows: { commissionGrosze: number; productCommissionGrosze?: number }[],
 ): number {
-  return revenueGrosze - rows.reduce((sum, r) => sum + r.commissionGrosze, 0) + productsGrosze;
+  return (
+    revenueGrosze -
+    rows.reduce((sum, r) => sum + r.commissionGrosze, 0) +
+    productsGrosze -
+    rows.reduce((sum, r) => sum + (r.productCommissionGrosze ?? 0), 0)
+  );
 }
 
 type Ranked = SalonReport['servicesRanking']['best'][number];

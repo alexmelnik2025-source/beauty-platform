@@ -54,17 +54,25 @@ export const tillMovementSchema = z.object({
 
 export type TillMovementInput = z.infer<typeof tillMovementSchema>;
 
+const percentSchema = z
+  .number()
+  .min(0)
+  .max(100)
+  .refine((v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9, 'at most one decimal place');
+
 /**
  * Task 373: the specialist's commission in percent, at most one decimal place (45 or 45.5);
- * null removes it.
+ * null removes it. Owner's decision 08.12.2026: "productCommissionPercent" — the separate percent
+ * of the products sold at their visits (0 = none). Either field may be left out (unchanged).
  */
-export const staffCommissionSchema = z.object({
-  commissionPercent: z
-    .number()
-    .min(0)
-    .max(100)
-    .refine((v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9, 'at most one decimal place')
-    .nullable(),
-});
+export const staffCommissionSchema = z
+  .object({
+    commissionPercent: percentSchema.nullable().optional(),
+    productCommissionPercent: percentSchema.optional(),
+  })
+  .refine(
+    (v) => v.commissionPercent !== undefined || v.productCommissionPercent !== undefined,
+    'commissionPercent or productCommissionPercent is required',
+  );
 
 export type StaffCommissionInput = z.infer<typeof staffCommissionSchema>;

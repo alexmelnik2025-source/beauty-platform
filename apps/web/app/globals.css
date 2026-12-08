@@ -3730,8 +3730,13 @@ ul.wish-photos {
   border-bottom: 1px solid var(--steel);
 }
 
-.commission-row > label {
+.commission-row__name {
   flex: 1 1 10rem;
+}
+
+/* Owner 08.12.2026: "Usługi" and "Produkty" — the two percents line up in a row. */
+.commission-row__input label {
+  min-width: 4.5rem;
 }
 
 .commission-row__input {

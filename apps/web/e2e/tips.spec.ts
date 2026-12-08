@@ -203,16 +203,14 @@ test('the owner notes a tip; the till and the report show it apart from the reve
   );
   await expect(discounts.getByRole('listitem').nth(2)).toContainText('Happy hours');
   await shot(page, '304-report-discounts');
-  // Task 390: "Do wypłaty" — 40% of 75 zł (90 zł minus 15 zł of discounts) plus the tip.
-  const payout = page.getByTestId('report-commissions');
+  // Task 390: "Do wypłaty" — 40% of 75 zł (90 zł minus 15 zł of discounts) plus the tip. Owner
+  // 08.12.2026: the amounts are in "Wypłaty dla zespołu" ("Prowizje" holds only the percents).
+  const payout = page.getByTestId('report-payouts');
   await payout.scrollIntoViewIfNeeded();
-  const ilianPayout = payout.getByRole('row').filter({ hasText: 'Ilian' });
-  await expect(ilianPayout).toContainText(/30,00\s*zł/);
-  await expect(ilianPayout).toContainText(/15,50\s*zł/);
+  const ilianPayout = payout.getByRole('listitem').filter({ hasText: 'Ilian' });
+  await expect(ilianPayout).toContainText(/40% = 30,00\s*zł/);
+  await expect(ilianPayout).toContainText(/napiwki 15,50\s*zł/);
   await expect(ilianPayout).toContainText(/45,50\s*zł/);
-  await expect(payout.getByTestId('report-payout')).toHaveText(
-    /Razem do wypłaty \(prowizje i napiwki\): 45,50\s*zł/,
-  );
   await shot(page, '390-report-payout');
   await context.close();
 

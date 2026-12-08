@@ -942,6 +942,8 @@ describe('day summary', () => {
         name: 'Kasia',
         commissionPercent: 45.5,
         commissionGrosze: 7255,
+        productCommissionPercent: 0,
+        productCommissionGrosze: 0,
         tipsGrosze: 500,
         payoutGrosze: 7755,
       },
@@ -949,6 +951,8 @@ describe('day summary', () => {
         name: 'Ola',
         commissionPercent: null,
         commissionGrosze: 0,
+        productCommissionPercent: 0,
+        productCommissionGrosze: 0,
         tipsGrosze: 200,
         payoutGrosze: 200,
       },
@@ -956,9 +960,22 @@ describe('day summary', () => {
     // Services 159,45 + 80 + pomade 45 − commission 72,55 = 211,90 zł; tips not in it.
     expect(report.ownerShareGrosze).toBe(15945 + 8000 + 4500 - 7255);
 
+    // Owner 08.12.2026: 10% on products — the 45 zł pomade gives Kasia 4,50 zł more.
+    await ctx.prisma.staffMember.update({
+      where: { id: kasiaStaffId },
+      data: { productCommissionPermille: 100 },
+    });
+    const withProducts = (await summary().expect(200)).body;
+    expect(withProducts.staff[0]).toMatchObject({
+      productCommissionPercent: 10,
+      productCommissionGrosze: 450,
+      payoutGrosze: 7255 + 450 + 500,
+    });
+    expect(withProducts.ownerShareGrosze).toBe(15945 + 8000 + 4500 - 7255 - 450);
+
     // A specialist sees her own payout, not what stays in the salon.
     const mine = (await summary(kasia.auth).expect(200)).body;
-    expect(mine.staff).toEqual([report.staff[0]]);
+    expect(mine.staff).toEqual([withProducts.staff[0]]);
     expect(mine.ownerShareGrosze).toBeNull();
   });
 });

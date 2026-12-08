@@ -222,7 +222,11 @@ export default function ReportsPage() {
   const labelStep = report?.granularity === 'month' ? 1 : Math.max(1, Math.ceil(series.length / 8));
   const payouts = report?.payouts ?? [];
   const payoutsTotal = payouts.reduce((sum, p) => sum + p.payoutGrosze, 0);
-  const commissionsTotal = payouts.reduce((sum, p) => sum + p.commissionGrosze, 0);
+  // Owner 08.12.2026: the commissions on services and on products.
+  const commissionsTotal = payouts.reduce(
+    (sum, p) => sum + p.commissionGrosze + p.productCommissionGrosze,
+    0,
+  );
   const percentText = (value: number | null) =>
     value === null
       ? t.reports.commissionNone
@@ -584,6 +588,13 @@ export default function ReportsPage() {
                               : `${percentText(p.commissionPercent)} = ${money(p.commissionGrosze)}`,
                           tips: money(p.tipsGrosze),
                         })}
+                        {/* Owner 08.12.2026: the commission on the products sold at the visits. */}
+                        {p.productCommissionPercent > 0
+                          ? fill(t.reports.payoutRowProducts, {
+                              products: money(p.productsGrosze),
+                              commission: `${percentText(p.productCommissionPercent)} = ${money(p.productCommissionGrosze)}`,
+                            })
+                          : null}
                       </span>
                     </li>
                   ))}
@@ -1406,7 +1417,6 @@ export default function ReportsPage() {
                 <Commissions
                   report={report}
                   localeTag={tag}
-                  money={money}
                   onSaved={() => setReloads((n) => n + 1)}
                 />
               </>
@@ -1476,11 +1486,10 @@ export default function ReportsPage() {
                     </section>
                   ))}
 
-                {/* Task 374: "Prowizje" — after the specialists' revenue. */}
+                {/* Task 374: "Prowizje" — the percents' setting, after the specialists' revenue. */}
                 <Commissions
                   report={report}
                   localeTag={tag}
-                  money={money}
                   onSaved={() => setReloads((n) => n + 1)}
                 />
 
