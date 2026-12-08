@@ -220,7 +220,7 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
     );
     await section.getByRole('button', { name: t.reports.commissionsSet, expanded: false }).click();
     await expect(
-      section.getByRole('textbox', { name: fill(t.reports.commissionLabel, { name: specialist }) }),
+      section.getByRole('textbox', { name: `${t.reports.commissionServices} % — ${specialist}` }),
     ).toHaveValue('62,5');
     await checkLayout(section);
   } finally {

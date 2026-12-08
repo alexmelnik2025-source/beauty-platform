@@ -173,6 +173,7 @@ export const uk: Dictionary = {
     tillUnpaid: 'прийшли, не оплачено: {n}',
     tillUnclosed: 'Касу за {day} не закрито.',
     tillUnclosedOpen: 'Показати цей день',
+    productCommission: 'Комісія з товарів {percent}',
     summaryCommission: 'Комісія',
     summaryPayout: 'До виплати',
     summaryOwnerShare: 'Залишається в салоні',
@@ -941,6 +942,7 @@ export const uk: Dictionary = {
     unsold: 'Послуги без продажів',
     chartDays: 'Виторг від послуг за днями',
     chartMonths: 'Виторг від послуг за місяцями',
+    payoutRowProducts: ' · товари {products} · комісія з товарів {commission}',
     payoutDetail:
       'Послуги: {count} · Виторг: {revenue} · Комісія: {percent} · До виплати: {payout} · Чайові: {tips}',
     details: 'Докладний звіт',
@@ -1141,6 +1143,8 @@ export const uk: Dictionary = {
     commissionsHide: 'Згорнути відсотки',
     commissionsSetHint:
       'Від 0 до 100, наприклад 40 або 42,5. Порожнє поле — без відсотка. Бачать лише власник і менеджери; майстер із доступом до своїх результатів бачить лише свій.',
+    commissionServices: 'Послуги',
+    commissionProducts: 'Товари',
     commissionLabel: 'Відсоток — {name}',
     commissionNone: 'немає',
     commissionInactive: 'не приймає клієнтів',

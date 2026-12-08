@@ -197,7 +197,9 @@ test('commission retry keeps the edited value and refreshes the report once afte
   await button(t.reports.commissionsSet).click();
   await expect(section.getByRole('alert')).toHaveText(t.error.network);
   await button(t.day.refresh).click();
-  const field = section.getByRole('textbox', { name: fill(t.reports.commissionLabel, { name }) });
+  const field = section.getByRole('textbox', {
+    name: `${t.reports.commissionServices} % — ${name}`,
+  });
   const save = button(fill(t.reports.commissionSaveFor, { name }));
   await expect(field).toHaveValue('50');
   await field.fill('45,5');

@@ -318,7 +318,7 @@ for (const [locale, tag] of [
           .click();
         await expect(
           section.getByRole('textbox', {
-            name: fill(t.reports.commissionLabel, { name: specialist }),
+            name: `${t.reports.commissionServices} % — ${specialist}`,
           }),
         ).toHaveValue(percent);
         await expectLayout(section);
