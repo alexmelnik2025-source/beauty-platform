@@ -101,6 +101,7 @@ export type TimeBlock = components['schemas']['TimeBlock'];
 export type TimeBlockList = components['schemas']['TimeBlockList'];
 export type TimeBlockSeries = components['schemas']['TimeBlockSeries'];
 export type NotificationList = components['schemas']['NotificationList'];
+export type RebookOffer = components['schemas']['RebookOffer'];
 /** Task 80b: the client's example photos for a visit (signed links, valid for an hour). */
 export type VisitPhotoList = components['schemas']['VisitPhotoList'];
 /** Task 325: the salon's photos on the booking page. */
@@ -728,6 +729,20 @@ export class BusinessApi {
 
   removeTimeOff(orgId: string, locationId: string, staffId: string, id: string): Promise<void> {
     return this.remove(`${staffPath(orgId, locationId, staffId)}/time-off/${enc(id)}`);
+  }
+
+  rebookOffer(orgId: string, locationId: string, id: string): Promise<RebookOffer> {
+    return this.authed<RebookOffer>(
+      'GET',
+      `${appointmentPath(orgId, locationId, id)}/rebook-offer`,
+    );
+  }
+
+  sendRebookOffer(orgId: string, locationId: string, id: string): Promise<RebookOffer> {
+    return this.authed<RebookOffer>(
+      'POST',
+      `${appointmentPath(orgId, locationId, id)}/rebook-offer`,
+    );
   }
 
   /** One visit with its history; client contacts only when the person may see them. */

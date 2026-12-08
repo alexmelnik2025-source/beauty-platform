@@ -237,6 +237,13 @@ export const en: Dictionary = {
     hint: 'Tap a day to open its visits.',
   },
   visit: {
+    rebookOffer: {
+      send: 'Send a new date proposal',
+      hint: 'The client gets an e-mail “Book a new date” with the booking link.',
+      sent: 'The new date proposal was sent.',
+      featureOff: 'The salon has turned off these offers.',
+      unavailable: 'A missed visit and a client email address are required.',
+    },
     back: '‹ Back',
     coupons: {
       title: 'Client’s coupons and discount',
