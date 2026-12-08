@@ -35,12 +35,12 @@ export function ClientWaitlist({
   const load = useCallback(async () => {
     try {
       const list = await api<ClientWaitlistList>('/v1/client/waitlist', { auth: false });
-      setItems(list.items);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) onSignedOut();
-      // Not loaded: the visits still show; the list comes with the next visit to the page.
+      setItems(Array.isArray(list?.items) ? list.items : []);
+    } catch {
+      // Not loaded: the visits still show (and say themselves when the session is over); the
+      // list comes with the next visit to the page.
     }
-  }, [onSignedOut]);
+  }, []);
 
   useEffect(() => {
     void load();

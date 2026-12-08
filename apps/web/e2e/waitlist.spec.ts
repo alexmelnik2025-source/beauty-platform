@@ -168,7 +168,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
   await shot(page, '688-waitlist-field-errors');
   await form.getByLabel('Imię i nazwisko').fill('Anna Kowalska');
   await form.getByLabel('E-mail').fill(ANNA);
-  await form.getByRole('checkbox').check();
+  await form.getByLabel(/^Akceptuję/).check();
   await shot(page, '80-client-waitlist-form');
   // Task 762 (owner's rule: errors where the action is): a refusal that is not about one field is
   // said right under "Zapisz mnie na listę", not above the form; what was typed stays.
