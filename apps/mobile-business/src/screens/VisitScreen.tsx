@@ -2,6 +2,7 @@ import { CANCEL_WINDOW_MS, cancelRequiresOwner } from '../visitCancelRule';
 import { visitPrimaryAction, visitBadge } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { RebookOfferSection } from './RebookOfferSection';
 import { ProductSalesSection } from './ProductSalesSection';
 import { ToHandSection } from './ToHandSection';
 import { VisitVoucherSection } from './VisitVoucherSection';
@@ -581,6 +582,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </>
       ) : null}
       {inlineError('status')}
+      {visit.status === 'no_show' && (
+        <RebookOfferSection api={api} orgId={orgId} locationId={locationId} id={id} t={t} />
+      )}
       {mayUseCoupons(visit, props.canChange) ? (
         <VisitCouponsSection
           api={api}

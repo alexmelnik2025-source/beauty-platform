@@ -235,6 +235,13 @@ export const pl = {
     hint: 'Dotknij dnia, aby otworzyć jego wizyty.',
   },
   visit: {
+    rebookOffer: {
+      send: 'Wyślij propozycję nowego terminu',
+      hint: 'Klient dostanie e-mail „Umów nowy termin” z linkiem do rezerwacji.',
+      sent: 'Propozycja nowego terminu została wysłana.',
+      featureOff: 'Salon ma wyłączoną wysyłkę propozycji.',
+      unavailable: 'Wymagana jest nieobecność klienta i jego adres e-mail.',
+    },
     back: '‹ Wróć',
     coupons: {
       title: 'Kupony i rabat klienta',
