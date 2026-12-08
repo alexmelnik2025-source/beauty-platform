@@ -141,6 +141,14 @@ export const pl = {
     tomorrow: 'jutro',
     closedNow: 'Zamknięte',
   },
+  tillCheck: {
+    card: 'Terminal kartowy — suma dnia (nieobowiązkowo)',
+    cardLine: 'Terminal: {counted}, płatności kartą: {expected}',
+    cashWarning: 'Uwaga: różnica w gotówce {sum} — więcej niż {limit}. Sprawdź kasę.',
+    cardWarning: 'Uwaga: terminal różni się o {sum} — więcej niż {limit}. Sprawdź płatności kartą.',
+    week: 'Ten tydzień ({from} – {to}): różnica w gotówce {cash}, na karcie {card}',
+    hint: 'To tylko ostrzeżenie — kasa i wizyty się nie zmieniają.',
+  },
   day: {
     list: 'Lista',
     grid: 'Siatka',

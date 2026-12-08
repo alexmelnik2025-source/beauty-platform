@@ -19,6 +19,7 @@ import type {
   Stocktake,
   StockDelivery,
   StaffCommissions,
+  TillCheck,
   TillClose,
   Tokens,
   VisitProductSales,
@@ -211,6 +212,7 @@ export type {
   Stocktake,
   StockDelivery,
   StaffCommissions,
+  TillCheck,
   TillClose,
   Tokens,
   VisitProductSales,
@@ -2126,6 +2128,26 @@ export class BusinessApi {
       'PUT',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/commissions/${enc(staffId)}`,
       typeof change === 'object' && change !== null ? change : { commissionPercent: change },
+    );
+  }
+
+  tillCheck(orgId: string, locationId: string, date: string): Promise<TillCheck> {
+    return this.authed<TillCheck>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/till-check?${new URLSearchParams({ date })}`,
+    );
+  }
+
+  setTillCheckCard(
+    orgId: string,
+    locationId: string,
+    date: string,
+    countedCardGrosze: number | null,
+  ): Promise<TillCheck> {
+    return this.authed<TillCheck>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/till-check/card`,
+      { date, countedCardGrosze },
     );
   }
 
