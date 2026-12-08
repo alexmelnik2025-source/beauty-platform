@@ -629,8 +629,9 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     ]);
     expect(appPayout.suggestedFilename()).toMatch(/^payout-.+\.csv$/);
     const appPayoutFile = readFileSync((await appPayout.path())!, 'utf8');
-    expect(appPayoutFile).toContain('Ilian;2;2;150,00;40;60,00;0,00;60,00');
-    expect(appPayoutFile).toContain('Marek;1;1;90,00;25;22,50;0,00;22,50');
+    // Owner 08.12.2026: with the products and the commission on them (0 until set).
+    expect(appPayoutFile).toContain('Ilian;2;2;150,00;40;60,00;0,00;0;0,00;0,00;60,00');
+    expect(appPayoutFile).toContain('Marek;1;1;90,00;25;22,50;0,00;0;0,00;0,00;22,50');
     // Monday to Sunday in the app too (task 32).
     await app.getByText('Dni tygodnia').scrollIntoViewIfNeeded();
     await expect(app.getByText('poniedziałek', { exact: true })).toBeVisible();
