@@ -1160,7 +1160,6 @@
 
 ## В работе у Codex
 
-- **OX · В работе у Codex** — обновление PR #451 (OL, «Więcej») и исправление проверок доступа по ролям и входа в товары, пункт 105. Ветка `codex/ol-business-more-header`.
 - **OM · В работе у Codex** — Market и Koszyk клиентского приложения, пункт 102. Ветка `codex/om-client-market-cart`. Запросы к API: нужен самовывоз произвольного товара салона без визита.
 - **OG · В работе у Codex** — поиск и выбор товаров в карточке визита, пункт 101. Ветка `codex/og-business-visit-products-search`.
 - **OV · В работе у Codex** — шаг пожеланий при записи, пункт 105. Ветка `codex/ov-client-booking-mood-step`.
