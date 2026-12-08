@@ -817,6 +817,7 @@ export function DayScreen(props: {
     return withNavigation(
       <BusinessMenu
         {...props}
+        salonName={salonName}
         access={access}
         hasProfile={!!mineId}
         unread={unread}

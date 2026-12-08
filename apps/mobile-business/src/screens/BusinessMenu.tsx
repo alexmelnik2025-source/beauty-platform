@@ -41,6 +41,7 @@ export function BusinessMenu({
   onLocale,
   api,
   salon,
+  salonName,
   access,
   hasProfile,
   canChangeSalon,
@@ -51,6 +52,7 @@ export function BusinessMenu({
   t: Dictionary;
   api: BusinessApi;
   salon: SalonChoice;
+  salonName: string;
   locale: Locale;
   onLocale: (locale: Locale) => void;
   access: ReturnType<typeof businessMenuAccess>;
@@ -82,11 +84,11 @@ export function BusinessMenu({
       </Text>
       <View style={styles.header}>
         <View style={styles.avatar} aria-hidden>
-          <Text style={styles.initials}>{clientInitials(salon.locationName)}</Text>
+          <Text style={styles.initials}>{clientInitials(salonName)}</Text>
         </View>
         <View style={styles.identity}>
           <Text accessibilityRole="header" style={styles.name}>
-            {salon.locationName}
+            {salonName}
           </Text>
           <Text style={styles.role}>{t.salons.role[salon.role]}</Text>
         </View>
