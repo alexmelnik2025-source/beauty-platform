@@ -73,7 +73,7 @@ for (const locale of ['pl', 'uk'] as const) {
       await page.keyboard.press('Tab');
       await expect(share).toBeFocused();
       const reviews = page.getByRole('region', { name: t.salonReviews.title });
-      await expect(reviews.getByRole('status')).toHaveText(t.salonReviews.title + ': 0');
+      await expect(reviews.getByRole('status')).toHaveText(t.salonReviews.empty);
       await expect(reviews.getByRole('button')).toHaveCount(0);
       await expect(page.getByRole('img')).toHaveCount(0);
     });

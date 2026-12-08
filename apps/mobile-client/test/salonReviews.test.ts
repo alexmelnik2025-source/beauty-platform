@@ -27,6 +27,17 @@ const review = (id: string, patch: Partial<SalonReview> = {}): SalonReview => ({
 describe('reviews on the salon page of the client app (task 212)', () => {
   const pl = DICTIONARIES.pl;
 
+  it.each([
+    ['pl', 'Brak opinii'],
+    ['en', 'No reviews'],
+    ['uk', 'Немає відгуків'],
+    ['ru', 'Нет отзывов'],
+  ] as const)('uses a localized empty message without a rating summary in %s', (locale, empty) => {
+    const t = DICTIONARIES[locale];
+    expect(t.salonReviews.empty).toBe(empty);
+    expect(salonReviewSummary({ enabled: true, count: 0, average: null }, t, locale)).toBeNull();
+  });
+
   it('sums up the reviews only when there are some', () => {
     expect(salonReviewSummary({ enabled: true, count: 3, average: 4.7 }, pl, 'pl')).toBe(
       '★ 4,7 · opinie: 3',

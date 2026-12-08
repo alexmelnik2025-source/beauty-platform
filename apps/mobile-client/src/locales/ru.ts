@@ -496,6 +496,7 @@ export const ru: Dictionary = {
       'Пусть знакомый отсканирует его камерой — откроется страница салона, и он запишется сам.',
   },
   salonReviews: {
+    empty: 'Нет отзывов',
     title: 'Отзывы',
     summary: '★ {average} · отзывов: {count}',
     bySpecialist: 'Отзывы о мастерах',
