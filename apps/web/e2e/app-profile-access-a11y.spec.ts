@@ -198,6 +198,7 @@ test('salon fields, permission and language checkboxes, and sharing at 320 px wi
     await button(specialist, t.signIn.confirm).click();
     await openBusinessMenu(specialist, t.profile.open);
     await specialist.addStyleTag(largeText);
+    await button(specialist, t.newVisit.change).click();
     const languages = specialist.getByRole('group', { name: t.profile.languages });
     await expect(languages).toHaveAccessibleDescription(t.profile.languagesHint);
     await expect(languages.getByRole('checkbox', { name: 'Polski' })).toBeChecked();

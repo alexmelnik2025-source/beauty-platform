@@ -112,6 +112,7 @@ test('a specialist keeps language edits on exit and retries with the current pro
   await expect(button(page, pl.history.open)).toHaveCount(0);
   await button(page, pl.profile.open).click();
   await scaleAuditText(page, page.getByRole('heading', { name: pl.profile.title }));
+  await button(page, pl.newVisit.change).click();
   const polish = page.getByRole('checkbox', { name: 'Polski' });
   const english = page.getByRole('checkbox', { name: 'English' });
   const ukrainian = page.getByRole('checkbox', { name: 'UA · Українська' });
@@ -122,6 +123,7 @@ test('a specialist keeps language edits on exit and retries with the current pro
   await english.check();
   await button(page, pl.profile.back).click();
   await openBusinessMenu(page, pl.profile.open);
+  await button(page, pl.newVisit.change).click();
   await expect(english).toBeChecked();
   await expect(polish).not.toBeChecked();
   await expect(page.getByRole('status')).toHaveText(pl.navigation.unsaved);
@@ -147,6 +149,7 @@ test('a specialist keeps language edits on exit and retries with the current pro
   await expectAuditTextFits(page.getByRole('alert'));
   await button(page, pl.profile.back).click();
   await openBusinessMenu(page, pl.profile.open);
+  await button(page, pl.newVisit.change).click();
   await expect(ukrainian).toBeChecked();
   await expect(english).toBeChecked();
   await expect(polish).not.toBeChecked();

@@ -6,7 +6,6 @@ import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import type { Dictionary } from '../i18n';
 import {
-  flags,
   languagesChanged,
   selectedLanguages,
   SPOKEN,
@@ -51,6 +50,10 @@ function StaffProfile(props: ProfileProps) {
     noEdits,
   );
   const chosen = selectedLanguages(me?.languages ?? [], edits);
+  const [expanded, setExpanded] = useState(false);
+  const languageSummary = SPOKEN.filter(({ code }) => chosen.includes(code))
+    .map(({ name }) => name)
+    .join(', ');
   const dirty = !!me && languagesChanged(me.languages, chosen);
   const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
   const [saveFailure, setSaveFailure] = useState<{ cause: unknown } | null>(null);
@@ -140,51 +143,67 @@ function StaffProfile(props: ProfileProps) {
         <>
           <Card>
             <Text style={styles.name}>{me.displayName}</Text>
-            <Text style={styles.muted}>
-              {salon.locationName}
-              {me.languages.length ? ` · ${flags(me.languages)}` : ''}
-            </Text>
+            <Text style={styles.muted}>{salon.locationName}</Text>
           </Card>
           <Text nativeID="profile-languages-label" style={styles.section}>
             {p.languages}
           </Text>
-          <Text nativeID="profile-languages-hint" style={styles.muted}>
-            {p.languagesHint}
-          </Text>
-          <View
-            role="group"
-            accessibilityLabel={p.languages}
-            aria-labelledby="profile-languages-label"
-            aria-invalid={!!saveError}
-            aria-describedby={saveError ? 'profile-languages-error' : 'profile-languages-hint'}
-            style={[styles.choices, !!saveError && styles.invalid]}
-          >
-            {SPOKEN.map((l) => {
-              const on = chosen.includes(l.code);
-              return (
-                <Pressable
-                  key={l.code}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={l.name}
-                  accessibilityHint={saveError || undefined}
-                  disabled={busy}
-                  accessibilityState={{ checked: on, disabled: busy }}
-                  aria-checked={on}
-                  onPress={() => {
-                    setSaved(false);
-                    setSaveFailure(null);
-                    setEdits((current) => toggleLanguageEdit(me.languages, current, l.code));
-                  }}
-                  style={[styles.option, on && styles.optionOn]}
-                >
-                  <Text style={styles.flag}>{l.flag}</Text>
-                  <Text style={styles.optionText}>{l.name}</Text>
-                  <Text style={styles.tick}>{on ? '✓' : ''}</Text>
-                </Pressable>
-              );
-            })}
-            {chosen.length === 0 ? <Text style={styles.muted}>{p.none}</Text> : null}
+          <View style={styles.summary}>
+            <Text
+              numberOfLines={chosen.length ? 1 : undefined}
+              accessibilityLabel={languageSummary || p.none}
+              style={styles.summaryText}
+            >
+              {languageSummary || p.none}
+            </Text>
+            <Button
+              kind="link"
+              compact
+              label={t.newVisit.change}
+              expanded={expanded}
+              disabled={busy}
+              onPress={() => setExpanded(!expanded)}
+            />
           </View>
+          {expanded && (
+            <>
+              <Text nativeID="profile-languages-hint" style={styles.muted}>
+                {p.languagesHint}
+              </Text>
+              <View
+                role="group"
+                accessibilityLabel={p.languages}
+                aria-labelledby="profile-languages-label"
+                aria-invalid={!!saveError}
+                aria-describedby={saveError ? 'profile-languages-error' : 'profile-languages-hint'}
+                style={[styles.choices, !!saveError && styles.invalid]}
+              >
+                {SPOKEN.map((l) => {
+                  const on = chosen.includes(l.code);
+                  return (
+                    <Pressable
+                      key={l.code}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={l.name}
+                      accessibilityHint={saveError || undefined}
+                      disabled={busy}
+                      accessibilityState={{ checked: on, disabled: busy }}
+                      aria-checked={on}
+                      onPress={() => {
+                        setSaved(false);
+                        setSaveFailure(null);
+                        setEdits((current) => toggleLanguageEdit(me.languages, current, l.code));
+                      }}
+                      style={[styles.option, on && styles.optionOn]}
+                    >
+                      <Text style={styles.optionText}>{l.name}</Text>
+                      <Text style={styles.tick}>{on ? '✓' : ''}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          )}
           {saveError ? (
             <Text
               nativeID="profile-languages-error"
@@ -204,7 +223,9 @@ function StaffProfile(props: ProfileProps) {
               {dirty ? t.navigation.unsaved : p.saved}
             </Text>
           ) : null}
-          <Button label={p.save} busy={busy} disabled={!dirty} onPress={() => void save()} />
+          {(expanded || dirty) && (
+            <Button label={p.save} busy={busy} disabled={!dirty} onPress={() => void save()} />
+          )}
         </>
       ) : !loadError ? (
         <Text style={styles.muted}>{t.loading}</Text>
@@ -241,7 +262,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   optionOn: { borderColor: colors.accent, borderWidth: 2 },
-  flag: { fontSize: 20 },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  summaryText: { flex: 1, color: colors.ink, fontSize: 16 },
   optionText: { fontSize: 16, fontWeight: '600', color: colors.ink, flex: 1 },
   tick: { fontSize: 18, fontWeight: '700', color: colors.ink, minWidth: 20, textAlign: 'center' },
 });
