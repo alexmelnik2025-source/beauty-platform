@@ -190,6 +190,13 @@ for (const locale of auditLocales) {
         await page.route(path, read);
         now += 31_000;
         await page.clock.setFixedTime(now);
+        await page
+          .getByRole('tab', {
+            name:
+              name === t.bonuses.tab || name === t.favorites.tab ? t.visits.profile : t.appTitle,
+            exact: true,
+          })
+          .click();
         const tab = page.getByRole('tab', { name, exact: true });
         await doubleTap(tab);
         await expect(tab).toHaveAttribute('aria-selected', 'true');
@@ -204,6 +211,7 @@ for (const locale of auditLocales) {
       }
 
       // After PR #127 (DI) "Pobierz moje dane" sits under the collapsed profile section.
+      await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
       const profile = button(t.visits.profile);
       if ((await profile.getAttribute('aria-expanded')) !== 'true') await profile.click();
       const [download] = await Promise.all([
@@ -269,6 +277,7 @@ for (const locale of auditLocales) {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const tab = (name: string) => page.getByRole('tab', { name, exact: true });
       await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
+      await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
       await tab(t.bonuses.tab).click();
       await button(t.bonuses.showHistory).click();
       const history = page.getByRole('list', { name: t.bonuses.history });

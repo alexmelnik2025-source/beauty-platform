@@ -19,33 +19,41 @@ const { renderToStaticMarkup } = await vi.importActual<{
 it.each(['pl', 'en', 'uk', 'ru'] as const)(
   'exposes the selected visits tab to native screen readers in %s',
   (locale) => {
-    vi.mocked(Pressable).mockClear();
-    const t = DICTIONARIES[locale];
-    renderToStaticMarkup(
-      createElement(VisitsScreen, {
-        api: new ClientApi('', { get: vi.fn(), set: vi.fn() }),
-        t,
-        locale,
-        person: { id: 'ek', email: 'ek@example.com', locale, receiveVisitSummary: true },
-        favoritesVersion: 0,
-        onFindSalon: vi.fn(),
-        onBook: vi.fn(),
-        onLocale: vi.fn(),
-        onOpenSalon: vi.fn(),
-        onSessionEnded: vi.fn(),
-        onShop: vi.fn(),
-        onSignOut: vi.fn(),
-      }),
-    );
-    const tabs = vi
-      .mocked(Pressable)
-      .mock.calls.map(([props]) => props)
-      .filter((props) => props.accessibilityRole === 'tab');
-    expect(tabs.map((tab) => [tab.accessibilityLabel, tab.accessibilityState?.selected])).toEqual([
-      [t.visits.upcoming, true],
-      [t.visits.past, false],
-      [t.bonuses.tab, false],
-      [t.favorites.tab, false],
-    ]);
+    for (const section of ['visits', 'profile'] as const) {
+      vi.mocked(Pressable).mockClear();
+      const t = DICTIONARIES[locale];
+      renderToStaticMarkup(
+        createElement(VisitsScreen, {
+          api: new ClientApi('', { get: vi.fn(), set: vi.fn() }),
+          t,
+          locale,
+          person: { id: 'ek', email: 'ek@example.com', locale, receiveVisitSummary: true },
+          section,
+          favoritesVersion: 0,
+          onFindSalon: vi.fn(),
+          onBook: vi.fn(),
+          onLocale: vi.fn(),
+          onOpenSalon: vi.fn(),
+          onSessionEnded: vi.fn(),
+          onShop: vi.fn(),
+          onSignOut: vi.fn(),
+        }),
+      );
+      const tabs = vi
+        .mocked(Pressable)
+        .mock.calls.map(([props]) => props)
+        .filter((props) => props.accessibilityRole === 'tab');
+      expect(tabs.map((tab) => [tab.accessibilityLabel, tab.accessibilityState?.selected])).toEqual(
+        section === 'visits'
+          ? [
+              [t.visits.upcoming, true],
+              [t.visits.past, false],
+            ]
+          : [
+              [t.bonuses.tab, false],
+              [t.favorites.tab, false],
+            ],
+      );
+    }
   },
 );

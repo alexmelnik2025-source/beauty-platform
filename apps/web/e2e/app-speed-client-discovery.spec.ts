@@ -54,6 +54,7 @@ test('booking reuses a pending salon load, allows a retry and ignores a reply af
     });
     await page.goto(app.url);
     await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
     await page.getByRole('tab', { name: t.favorites.tab }).click();
     const book = page.getByRole('button', { name: new RegExp('^' + t.salon.book) });
     const back = page.getByRole('button', { name: t.book.back, exact: true });
