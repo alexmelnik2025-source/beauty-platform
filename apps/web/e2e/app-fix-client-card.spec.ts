@@ -94,9 +94,26 @@ test('one bonus adjustment per confirmation, including after a failed attempt', 
   await confirmTwice();
   await expect(save).toBeDisabled();
   await expect.poll(() => writes).toEqual([{ points: 10, reason }]);
+  // Observe the failed write before the successful balance refresh restores connectivity.
+  const balanceRefresh = page.waitForRequest((req) => req.url().endsWith('/loyalty/accounts/anna'));
+  let releaseBalance!: () => void;
+  const resume = new Promise<void>((resolve) => {
+    releaseBalance = resolve;
+  });
+  await page.route(
+    accountPath,
+    async (route) => {
+      await resume;
+      await route.fulfill({ json: account });
+    },
+    { times: 1 },
+  );
   await pending!.abort('internetdisconnected');
+  await balanceRefresh;
 
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  releaseBalance();
+  await expect(page.getByTestId('offline-banner')).toHaveCount(0);
   await expect(save).toBeEnabled();
   await expect(page.getByLabel(b.adjustPoints)).toHaveValue('10');
   await expect(page.getByLabel(b.adjustReason)).toHaveValue(reason);

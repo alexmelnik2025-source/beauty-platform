@@ -84,7 +84,9 @@ for (const width of [320, 390]) {
     await page.route('**' + auditBase, (route) => route.abort('failed'), { times: 1 });
     await save.click();
     await expect(shipping).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('alert').filter({ hasText: pl.error.network })).toBeVisible();
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      pl.offline.title,
+    );
     await expect(price).toHaveValue('13');
     await price.fill('14');
     await expect(price).toBeVisible();
