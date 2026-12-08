@@ -52,6 +52,17 @@ import {
 } from '../reviews/review-request';
 import { REBOOK_REMINDER, rebookMail, type RebookReminderNotification } from './rebook-reminder';
 import {
+  monthlyMail,
+  STAFF_MONTHLY_STATEMENT,
+  STAFF_MONTHLY_SUMMARY,
+  type MonthlyMailPayload,
+} from '../staff-alerts/monthly';
+import {
+  CLIENT_NO_SHOW_REBOOK,
+  noShowRebookMail,
+  type NoShowRebookPayload,
+} from '../staff-alerts/no-show-offer';
+import {
   STAFF_SYNC_FAILED,
   syncFailedMail,
   type SyncFailedPayload,
@@ -566,6 +577,21 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   /** Builds the emails from current data; null = nothing to send any more. */
   private async render(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
+    if (row.type === STAFF_MONTHLY_SUMMARY || row.type === STAFF_MONTHLY_STATEMENT) {
+      return monthlyMail(
+        this.prisma,
+        this.config,
+        row.type,
+        row.payload as unknown as MonthlyMailPayload,
+      );
+    }
+    if (row.type === CLIENT_NO_SHOW_REBOOK) {
+      return noShowRebookMail(
+        this.prisma,
+        this.config,
+        row.payload as unknown as NoShowRebookPayload,
+      );
+    }
     if (row.type === STAFF_SYNC_FAILED) {
       return syncFailedMail(this.prisma, this.config, row.payload as unknown as SyncFailedPayload);
     }

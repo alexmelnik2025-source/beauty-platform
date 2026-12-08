@@ -5111,3 +5111,21 @@ Zainstaluj aplikację»). **Мелочи**: в переключателе язы
   (`/app/calendar?date=…&visit=…`); «Kończy się» — «Mój sklep»; Base — «Ustawienia sklepu».
 - Тесты: `apps/api/test/staff-alerts.spec.ts` (время, летнее время, повтор, параллельные серверы, получатели,
   выключатели, письмо), e2e `staff-alerts` (лента и настройки).
+
+## Автоматизация, часть 2 (одобрено владельцем 08.12.2026, AU-C3, C4, C8, C10)
+
+| Что                                                    | Когда / где                                                                                                                          | Кому                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| «Podsumowanie miesiąca» (`summary.monthly`, AU-C4)     | 1-го числа в 09:00 по часам салона (если сервер был выключен — до 12:00), за прошлый месяц; месяц без визитов — нет                  | владельцы: лента, push и письмо; ссылка открывает «Raporty» за этот месяц              |
+| «Twoje rozliczenie» (`statement.monthly`, AU-C10)      | там же, 1-го в 09:00                                                                                                                 | каждый мастер с аккаунтом, у кого были визиты: только его строка «Wypłaty dla zespołu» |
+| «Moje rozliczenie» (страница `/app/statement`, AU-C10) | «Raporty» → вкладка «Moje rozliczenie» (у мастера без «Raporty» — отдельный пункт меню)                                              | мастер — только своё (чужое → 403); владелец/менеджер — любой мастер                   |
+| «Wyślij propozycję nowego terminu» (AU-C8)             | кнопка в карточке визита «Nie przyszedł»; одно письмо «Umów nowy termin» со ссылкой на запись, один раз на визит                     | клиенту; **по умолчанию выключено** — включает владелец в «Ustawienia powiadomień»     |
+| Проверка кассы (AU-C3)                                 | «Zamknij kasę»: предупреждение, если наличные или карта расходятся больше порога (по умолчанию 10 zł), и сумма расхождений за неделю | владелец и менеджеры; только предупреждение, деньги и записи не меняются               |
+
+- Все переключатели и порог кассы — «Powiadomienia» → «Ustawienia powiadomień» (`…/staff-alert-settings`, поля
+  `monthlySummary`, `masterStatement`, `noShowRebookOffer`, `tillDifferenceGrosze`).
+- API: `GET …/locations/:id/my-statement?month=YYYY-MM[&staffId=]`, `GET/POST …/appointments/:id/rebook-offer`
+  (409 `FEATURE_OFF`, `NOT_A_NO_SHOW`, `ALREADY_SENT`).
+- Письма: `staff_monthly_summary`, `staff_monthly_statement`, `client_no_show_rebook` (очередь писем, ключ — один раз).
+- Тесты: `apps/api/test/monthly-reports.spec.ts` (время, повтор, выключатели, мастер видит только своё),
+  `no-show-offer.spec.ts`, `till-check.spec.ts`.

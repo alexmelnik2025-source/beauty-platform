@@ -229,6 +229,8 @@ function validBody(route: Route): object {
   if (p.endsWith('/notification-preview')) return { kind: 'days' };
   if (p.endsWith('/review-settings')) return { version: 0, enabled: true, requestHours: 2 };
   if (p.endsWith('/staff-alert-settings')) return { version: 0, morningSummary: false };
+  if (p.endsWith('/rebook-offer')) return {};
+  if (p.endsWith('/till-check/card')) return { date: DATE, countedCardGrosze: 100 };
   if (p.endsWith('/reviews/:reviewId/reply')) return { text: 'Hacked' };
   if (p.endsWith('/cancellation-guard/clients/:customerId/release')) return { note: 'Hacked' };
   if (p.endsWith('/cancellation-guard/clients/:customerId/rule')) return { rule: 'trusted' };
@@ -285,8 +287,13 @@ function urlFor(route: Route, ids: Ids): string {
   if (path.endsWith('/availability')) {
     return `${path}?serviceId=${ids.serviceId}&from=${DATE}&to=${DATE}`;
   }
-  if (path.endsWith('/till-close') || path.endsWith('/reports/day-summary'))
+  if (
+    path.endsWith('/till-close') ||
+    path.endsWith('/reports/day-summary') ||
+    path.endsWith('/till-check')
+  )
     return `${path}?date=${DATE}`;
+  if (path.endsWith('/my-statement')) return `${path}?month=2027-01`;
   if (
     [
       '/appointments',
@@ -905,12 +912,16 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
+    // AU-C8: whether «Umów nowy termin» can be sent for a visit they may see.
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations',
     'GET /v1/organizations/:orgId/locations/:locationId/availability',
     'GET /v1/organizations/:orgId/locations/:locationId/calendar',
     'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId',
     'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/code/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/happy-hours',
+    // AU-C10: one's own statement only (another specialist's → 403, monthly-reports.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/my-statement',
     'GET /v1/organizations/:orgId/locations/:locationId/photos',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/profile',
@@ -938,6 +949,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/status',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment',
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tip',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons/:couponId/remove',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tier-discount',
