@@ -10,9 +10,9 @@ import { waitForEmail } from './mailpit';
 
 /**
  * Task 62, part 3: each specialist's own price as the client sees it. Kasia cuts for 75 zł,
- * Marek for the service's 90 zł: the price list says "od 75,00 zł", the specialist step shows
- * each one's price ("Dowolny specjalista — od 75,00 zł"), and the held visit costs Kasia's
- * price. A service with one price stays "90,00 zł". Screenshots 82, 82a.
+ * Marek for the service's 90 zł: the price list says "od 75 zł", the specialist step shows
+ * each one's price ("Dowolny specjalista — od 75 zł"), and the held visit costs Kasia's
+ * price. A service with one price stays "90 zł". Screenshots 82, 82a.
  */
 
 const PASSWORD = 'e2e-password-123';
@@ -121,25 +121,26 @@ test("the client sees 'od' on the price list and each specialist's price", async
   const client = await phone.newPage();
   await client.goto(`/pl/b/${slug}`);
   const haircut = client.getByRole('button', { name: /Strzyżenie męskie/ });
-  await expect(haircut).toContainText('od 75,00');
+  // Phone check 08.12: "od 75 zł" — the sign, no ",00" on whole amounts.
+  await expect(haircut).toContainText(/od 75\s*zł/);
   // One price for everyone: no "od".
   const beard = client.getByRole('button', { name: /Broda/ });
-  await expect(beard).toContainText('60,00');
+  await expect(beard).toContainText(/60\s*zł/);
   await expect(beard).not.toContainText(/od \d/);
   await shot(client, '82-booking-price-from');
 
   await haircut.click();
   await expect(client.getByRole('button', { name: /Dowolny specjalista/ })).toContainText(
-    'od 75,00',
+    /od 75\s*zł/,
   );
-  await expect(client.getByRole('button', { name: /Kasia/ })).toContainText('75,00');
-  await expect(client.getByRole('button', { name: /Marek/ })).toContainText('90,00');
+  await expect(client.getByRole('button', { name: /Kasia/ })).toContainText(/75\s*zł/);
+  await expect(client.getByRole('button', { name: /Marek/ })).toContainText(/90\s*zł/);
   await shot(client, '82a-booking-staff-prices');
 
   // Kasia's visit costs her price.
   await client.getByRole('button', { name: /Kasia/ }).click();
   await client.locator('.day-strip button').nth(1).click();
   await client.locator('.times button').first().click();
-  await expect(client.locator('.summary')).toContainText('75,00');
+  await expect(client.locator('.summary')).toContainText(/75\s*zł/);
   await phone.close();
 });

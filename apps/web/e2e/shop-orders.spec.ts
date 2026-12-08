@@ -184,11 +184,30 @@ test('"Zamówienia": the owner hands over and cancels products put aside for vis
     /\/pl\/app\/calendar\?date=\d{4}-\d{2}-\d{2}$/,
   );
 
+  // Phone check 08.12 (W5): "Anuluj rezerwację" asks first, as in the visit card; "Anuluj" in
+  // the question keeps the reservation and sends nothing.
+  const cancelWax = waxRow.getByRole('button', { name: 'Anuluj rezerwację — Wosk matowy' });
+  const cancelCalls: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/cancel')) cancelCalls.push(r.url());
+  });
+  page.once('dialog', (dialog) => {
+    expect(dialog.type()).toBe('confirm');
+    expect(dialog.message()).toBe(
+      'Anulować rezerwację „Wosk matowy”? Produkt przestanie czekać na klienta.',
+    );
+    void dialog.dismiss();
+  });
+  await cancelWax.click();
+  await expect(rows).toHaveCount(2);
+  await expect(waxRow.getByText('Czeka')).toBeVisible();
+  expect(cancelCalls).toEqual([]);
+  page.on('dialog', (dialog) => void dialog.accept());
+
   // A refused cancel is said under its own row.
   await page.route('**/reservations/*/cancel', (route) =>
     route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'slow down' } } }),
   );
-  const cancelWax = waxRow.getByRole('button', { name: 'Anuluj rezerwację — Wosk matowy' });
   await cancelWax.click();
   await expect(waxRow.locator('.field-error')).toHaveText('Zbyt wiele prób. Odczekaj chwilę.');
   await expect(page.locator('.field-error')).toHaveCount(1);

@@ -50,14 +50,14 @@ export default function MorePage() {
           return (
             <section key={shelf ?? 'other'} aria-label={shelf ? t.navGroups[shelf] : undefined}>
               {shelf ? <h2 className="more-shelf">{t.navGroups[shelf]}</h2> : null}
-              <ul className="list">
+              <ul className="list more-list">
                 {shelfItems.map((i) => (
                   <li key={i.href}>
                     <Link className="list-row" href={i.href}>
-                      <span className="grow">
-                        <strong>{i.label}</strong>
+                      <span className="grow">{i.label}</span>
+                      <span className="more-chevron" aria-hidden="true">
+                        ›
                       </span>
-                      ›
                     </Link>
                   </li>
                 ))}

@@ -240,7 +240,9 @@ export function Calendar() {
       first = 9 * 60;
       last = 18 * 60;
     }
-    const startMin = Math.max(0, Math.floor(first / 60) * 60 - 60);
+    // Phone check 08.12 (W2): the grid starts at the first hour with work or a visit — no empty
+    // grey hour above it; one spare hour stays at the end.
+    const startMin = Math.max(0, Math.floor(first / 60) * 60);
     const endMin = Math.min(24 * 60, Math.ceil(last / 60) * 60 + 60);
     return { columns, appointments, blocks, startMin, endMin };
   }, [data, date, showCancelled, mode, week, weekStaff, tz]);
@@ -637,7 +639,7 @@ export function Calendar() {
 
             <div className="rail" aria-hidden="true">
               {Array.from({ length: (view.endMin - view.startMin) / 60 }, (_, i) => (
-                <div key={i}>{i === 0 ? '' : minutesToClock(view.startMin + i * 60)}</div>
+                <div key={i}>{minutesToClock(view.startMin + i * 60)}</div>
               ))}
             </div>
 

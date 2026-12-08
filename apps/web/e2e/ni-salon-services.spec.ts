@@ -41,14 +41,15 @@ for (const width of [320, 390, 1280]) {
     await expect(list.getByRole('heading')).toHaveText(['Włosy', 'Inne']);
     const card = list.locator('.service-card').filter({ hasText: cut.name });
     const select = card.getByRole('button', { name: /Strzyżenie krótkie/ });
-    await expect(select).toHaveText(/45 min.*od 80,00\s*PLN/);
+    // Phone check 08.12: "od 80 zł" — the currency's sign, no ",00" on whole amounts.
+    await expect(select).toHaveText(/45 min.*od 80\s*zł/);
     await expect(list.getByRole('button', { name: /Broda/ })).not.toContainText(/od \d/);
     await expect(list.getByText('Wszyscy specjaliści')).toHaveCount(0);
     const prices = card.locator('.price-rows');
     await expect(prices).toBeHidden();
     await card.getByText('Ceny specjalistów', { exact: true }).click();
-    await expect(prices.getByRole('listitem').nth(0)).toContainText(/Anna.*80,00/);
-    await expect(prices.getByRole('listitem').nth(1)).toContainText(/Ewa.*95,00/);
+    await expect(prices.getByRole('listitem').nth(0)).toContainText(/Anna\D*80\s*zł/);
+    await expect(prices.getByRole('listitem').nth(1)).toContainText(/Ewa\D*95\s*zł/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
@@ -56,7 +57,7 @@ for (const width of [320, 390, 1280]) {
     await page.keyboard.press('Enter');
     await expect(page.locator('[aria-current="step"]')).toHaveText('Specjalista');
     await expect(page.getByRole('heading', { name: cut.name })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Ewa/ })).toContainText('95,00');
+    await expect(page.getByRole('button', { name: /Ewa/ })).toContainText(/95\s*zł/);
     await page.getByRole('button', { name: 'Wstecz' }).click();
     await expect(select).toBeVisible();
     categorized = false;
