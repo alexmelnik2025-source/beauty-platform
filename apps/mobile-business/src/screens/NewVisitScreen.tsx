@@ -1,7 +1,9 @@
+import { saveVisitLabel } from './visitPrimaryAction';
+import { VisitActionLayout } from './VisitActionLayout';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { FieldError, FormField } from '../formFields';
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   AppointmentDetail,
   Availability,
@@ -449,7 +451,20 @@ export function NewVisitScreen(props: {
     );
   }
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <VisitActionLayout
+      contentStyle={styles.screen}
+      action={
+        specialist ? (
+          <Button
+            label={saveVisitLabel(n.save, service.priceGrosze, salon.currency, props.locale)}
+            busy={busy}
+            disabled={!!restoreClientId || (!walkIn && !times)}
+            onPress={() => void save()}
+          />
+        ) : null
+      }
+      error={error ? <ErrorText>{error}</ErrorText> : null}
+    >
       {header}
       {specialist ? (
         <Chosen
@@ -734,18 +749,9 @@ export function NewVisitScreen(props: {
             onChangeText={setNote}
             style={[styles.input, { minHeight: 64 }]}
           />
-          {error ? <ErrorText>{error}</ErrorText> : null}
-          <View style={styles.primaryAction}>
-            <Button
-              label={n.save}
-              busy={busy}
-              disabled={!!restoreClientId || (!walkIn && !times)}
-              onPress={() => void save()}
-            />
-          </View>
         </>
       ) : null}
-    </ScrollView>
+    </VisitActionLayout>
   );
 }
 
@@ -828,7 +834,6 @@ const styles = StyleSheet.create({
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 10 },
   panel: { padding: 14, gap: 10, backgroundColor: colors.card, borderRadius: 16 },
   clientFields: { gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
-  primaryAction: { borderRadius: 999, overflow: 'hidden' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: {
     marginTop: 4,

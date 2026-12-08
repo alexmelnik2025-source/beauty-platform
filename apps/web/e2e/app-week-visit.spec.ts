@@ -178,7 +178,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByText('Potwierdzona', { exact: true })).toBeVisible();
     const priceError = page.getByText('Cena', { exact: true }).locator('..').getByRole('alert');
     await expect(priceError).toContainText('! Cena to liczba');
-    await button('Przyszedł').click();
+    await button('Klient jest').click();
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     await expect(priceError).toHaveCount(0);
     const tipField = page.getByTestId('tip-field');

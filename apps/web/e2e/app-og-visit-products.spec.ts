@@ -85,7 +85,7 @@ for (const width of [320, 390]) {
       await page.getByRole('button', { name: /Ewa · Strzyżenie/ }).click();
       await (await coupons).finished();
       await expect(page.getByText('Aktywne kupony (0)')).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Przyszedł', exact: true })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Klient jest', exact: true })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Nie przyszedł', exact: true })).toBeDisabled();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       const section = page.getByTestId('visit-used-products');

@@ -167,7 +167,7 @@ for (const lang of LOCALES) {
         await expect(page.getByRole('alert').filter({ hasText: t.error.network })).toHaveCount(0);
         await button(t.newVisit.open).click();
         await expectAuditTextFits(text(t.newVisit.noServices));
-        await expect(button(t.newVisit.save)).toHaveCount(0);
+        await expect(page.getByRole('button', { name: t.newVisit.save })).toHaveCount(0);
         await button(t.newVisit.back).click();
         await page.route('**' + auditBase + '/services', (r) => r.abort('internetdisconnected'), {
           times: 1,
@@ -280,6 +280,15 @@ for (const lang of LOCALES) {
         });
         await openAuditSalon(page, auditUrl());
         await button(n.open).click();
+        const save = button(
+          n.save +
+            ' · ' +
+            new Intl.NumberFormat(lang, {
+              style: 'currency',
+              currency: 'PLN',
+              minimumFractionDigits: 0,
+            }).format(20),
+        );
         const title = page.getByRole('heading', { name: n.title });
         await scaleAuditText(page, title);
         await page.getByRole('button', { name: /^Cut ·/ }).click();
@@ -293,7 +302,7 @@ for (const lang of LOCALES) {
         await page.route('**' + auditBase + '/appointments', (route) =>
           route.abort('internetdisconnected'),
         );
-        await button(n.save).click();
+        await save.click();
         await expect(page.getByRole('alert')).toHaveText(t.error.network);
         await Promise.all([
           expect(field(n.name)).toHaveValue('Anna DR'),
@@ -305,7 +314,7 @@ for (const lang of LOCALES) {
             request.method() === 'POST' &&
             new URL(request.url()).pathname === auditBase + '/appointments',
         );
-        await button(n.save).click();
+        await save.click();
         expect((await retry).postDataJSON()).toMatchObject({
           serviceId: 'cut',
           staffId: 'staff',

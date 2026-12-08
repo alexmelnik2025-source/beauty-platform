@@ -298,6 +298,7 @@ export const uk: Dictionary = {
     call: 'Подзвонити',
     sms: 'SMS',
     attendanceFromStart: 'Доступно з початку візиту.',
+    clientHere: 'Клієнт на місці',
     markCame: 'Прийшов',
     markNoShow: 'Не прийшов',
     markPaid: 'Оплачено',

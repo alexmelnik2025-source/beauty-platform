@@ -2060,7 +2060,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       ownerApp.getByRole('button', { name: `Zadzwoń ${annaVisit.customer!.phone!}` }),
     ).toBeVisible();
     await expect(ownerApp.getByText('Usługa', { exact: true })).toBeVisible();
-    await expect(ownerApp.getByRole('button', { name: 'Przyszedł', exact: true })).toBeDisabled();
+    await expect(ownerApp.getByRole('button', { name: 'Klient jest', exact: true })).toBeDisabled();
     await expect(
       ownerApp.getByRole('button', { name: 'Nie przyszedł', exact: true }),
     ).toBeDisabled();
