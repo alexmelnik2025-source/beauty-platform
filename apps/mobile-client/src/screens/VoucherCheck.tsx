@@ -109,6 +109,7 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
   const errorId = useId();
   const statusId = useId();
   const [open, setOpen] = useState(false);
+  const [showHint, setShowHint] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [invalidCode, setInvalidCode] = useState(false);
@@ -156,13 +157,19 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
 
   return (
     <Card>
-      <Text role="heading" aria-level={2} style={styles.section}>
-        {t.voucherCheck.title}
-      </Text>
-      <Text style={styles.small}>{t.voucherCheck.hint}</Text>
-      <Text nativeID={labelId} style={styles.body}>
-        {t.voucherCheck.code}
-      </Text>
+      <View style={styles.labelRow}>
+        <Text nativeID={labelId} style={[styles.body, styles.label]}>
+          {t.voucherCheck.code}
+        </Text>
+        <Button
+          kind="link"
+          label="?"
+          a11yLabel={t.voucherCheck.title}
+          expanded={showHint}
+          onPress={() => setShowHint((shown) => !shown)}
+        />
+      </View>
+      {showHint ? <Text style={styles.small}>{t.voucherCheck.hint}</Text> : null}
       <TextInput
         ref={field}
         autoFocus
@@ -192,21 +199,25 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
           <ErrorText>{invalidCode ? `! ${message}` : message}</ErrorText>
         </View>
       ) : null}
+      {error ? <Button label={t.retry} onPress={() => void check()} /> : null}
       {voucher ? (
         <VoucherResult voucher={voucher} t={t} locale={locale} statusId={statusId} />
       ) : null}
-      <Button
-        label={error ? t.retry : t.voucherCheck.check}
-        onPress={() => void check()}
-        busy={busy}
-        disabled={!code.trim()}
-      />
+      {error ? null : (
+        <Button
+          label={t.voucherCheck.check}
+          onPress={() => void check()}
+          busy={busy}
+          disabled={!code.trim()}
+        />
+      )}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  label: { flexShrink: 1 },
   small: { color: colors.muted, fontSize: 14, marginVertical: 6 },
   body: { color: colors.ink, fontSize: 15 },
   strong: { color: colors.ink, fontSize: 17, fontWeight: '700' },
