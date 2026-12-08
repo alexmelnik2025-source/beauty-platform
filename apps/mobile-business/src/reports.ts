@@ -1,12 +1,18 @@
+import type { SalonReport } from './api';
 import { addDays } from './day';
 
 /** Periods of the "Raporty" screen (task 15), in the salon's own dates. */
-export const REPORT_PERIODS = ['thisMonth', 'lastMonth', 'last30'] as const;
-export type ReportPeriod = (typeof REPORT_PERIODS)[number];
+export const REPORT_PERIODS = ['today', 'thisMonth', 'year', 'custom'] as const;
+export type ReportPeriod = (typeof REPORT_PERIODS)[number] | 'lastMonth' | 'last30';
 
 /** The first and last day of a period; "today" is the salon's local date. */
-export function reportRange(period: ReportPeriod, today: string): { from: string; to: string } {
+export function reportRange(
+  period: Exclude<ReportPeriod, 'custom'>,
+  today: string,
+): { from: string; to: string } {
   const monthStart = `${today.slice(0, 8)}01`;
+  if (period === 'today') return { from: today, to: today };
+  if (period === 'year') return { from: today.slice(0, 4) + '-01-01', to: today };
   if (period === 'lastMonth') {
     const lastEnd = addDays(monthStart, -1);
     return { from: `${lastEnd.slice(0, 8)}01`, to: lastEnd };
@@ -118,4 +124,26 @@ export function peakHours<T extends { weekday: number; hour: number; visits: num
   return [...cells]
     .sort((a, b) => b.visits - a.visits || a.weekday - b.weekday || a.hour - b.hour)
     .slice(0, count);
+}
+
+export function reportDays(from: string, to: string) {
+  return 1 + (Date.parse(to) - Date.parse(from)) / 86_400_000;
+}
+
+export function reportGranularity(period: ReportPeriod, from: string, to: string) {
+  return period === 'year' || reportDays(from, to) > 62 ? 'month' : 'day';
+}
+
+export function reportAmounts(
+  report: Pick<SalonReport, 'scope' | 'ownerEarningsGrosze'> & {
+    totals: Pick<SalonReport['totals'], 'revenueGrosze'>;
+    products: Pick<SalonReport['products'], 'totalGrosze'>;
+    payouts: Pick<SalonReport['payouts'][number], 'payoutGrosze'>[];
+  },
+) {
+  return {
+    turnover: report.totals.revenueGrosze + report.products.totalGrosze,
+    owner: report.scope === 'own' ? null : report.ownerEarningsGrosze,
+    payout: report.payouts.reduce((sum, row) => sum + row.payoutGrosze, 0),
+  };
 }
