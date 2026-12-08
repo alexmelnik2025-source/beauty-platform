@@ -266,7 +266,7 @@ test('"Twoi specjaliści" in the client app books the usual specialist in one ta
     await expect(
       summary.getByText(/^Odbyte wizyty: 4 · w salonach: 2 · od \d{1,2} \S+ \d{4}/),
     ).toBeVisible();
-    await expect(summary.getByText(/^Zapłacono łącznie: 180\s?zł$/)).toBeVisible();
+    await expect(summary.getByText(/^Zapłacono łącznie: 180,00\s?zł$/)).toBeVisible();
     await shot(page, '292-site-visit-summary');
     // Task 297: only the second salon's visit.
     const salons = page.getByRole('group', { name: 'Salony' });

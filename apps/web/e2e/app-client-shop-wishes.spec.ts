@@ -226,7 +226,7 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await page.getByRole('button', { name: /Pielęgnacja włosów, Pracownia/ }).click();
     const pickup = page.getByRole('region', { name: 'Produkty do odbioru' });
     await expectNameFits(pickup.getByText(product, { exact: true }));
-    await expect(pickup).toContainText(/Razem za produkty: 49,00\s*zł/);
+    await expect(pickup).toContainText(/Razem za produkty: 49\s*zł/);
     await expect(mood).toHaveAttribute('aria-pressed', 'true');
     await expect(tea).toHaveAttribute('aria-pressed', 'true');
     await expect(note).toHaveValue('Wrażliwa skóra głowy.');
