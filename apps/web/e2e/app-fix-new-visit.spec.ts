@@ -203,7 +203,7 @@ test('two save presses submit one appointment and a retry keeps the selected sta
   const selected = await background();
   await page.getByLabel(pl.newVisit.name, { exact: true }).fill('Jan Kowalski');
   await page.getByLabel(pl.newVisit.phone, { exact: true }).fill('600100200');
-  const save = button(page, pl.newVisit.save);
+  const save = button(page, pl.newVisit.save + ' · 80 zł');
   try {
     await Promise.all([
       page.waitForRequest(appointments),

@@ -6,6 +6,7 @@ import {
   checkContact,
   countdown,
   dayParts,
+  bookingProgress,
   filterLanguages,
   legalUrl,
   manageUrl,
@@ -114,11 +115,22 @@ describe('booking steps', () => {
     expect(speakersFirst(staff, []).map((s) => s.id)).toEqual(['kasia', 'ola', 'alex']);
   });
 
+  it('marks only the active booking step, from specialist through summary', () => {
+    for (const step of ['staff', 'time', 'details', 'summary', 'service', 'done'] as const) {
+      expect(
+        bookingProgress(step)
+          .filter((item) => item.current)
+          .map((item) => item.key),
+      ).toEqual(step === 'service' || step === 'done' ? [] : [step]);
+    }
+  });
+
   it('times by part of the day, without empty parts', () => {
     const parts = dayParts([slot('09:00'), slot('11:45'), slot('17:00'), slot('18:30')]);
     expect(parts.map((p) => [p.part, p.slots.map((s) => s.time)])).toEqual([
       ['morning', ['09:00', '11:45']],
-      ['evening', ['17:00', '18:30']],
+      ['afternoon', ['17:00']],
+      ['evening', ['18:30']],
     ]);
   });
 

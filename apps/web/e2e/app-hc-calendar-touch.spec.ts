@@ -11,6 +11,7 @@ async function installCalendar(page: Page, getBlocks: () => unknown[] = () => []
   await page.clock.setFixedTime(new Date(date + 'T07:00:00Z'));
   const staff = {
     id: 'staff',
+    active: true,
     displayName: 'Anna',
     days: [
       {
@@ -22,6 +23,9 @@ async function installCalendar(page: Page, getBlocks: () => unknown[] = () => []
       },
     ],
   };
+  await page.route('**' + auditBase + '/staff', (r) =>
+    r.fulfill({ json: [staff, { ...staff, id: 'other', displayName: 'Ola' }] }),
+  );
   const visit = {
     id: 'visit',
     staff,
@@ -120,10 +124,11 @@ for (const locale of ['pl', 'en'] as const)
         const app = await serveApp('mobile-business');
         try {
           await page.goto(app.url);
-          const toggle = button(t.touch.grid);
+          const toggle = button(t.navigation.specialist + ': ' + t.navigation.allStaff);
           await expect(toggle).toBeVisible();
           await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
           await toggle.click();
+          await page.getByTestId('calendar-filter').getByRole('button', { name: 'Anna' }).click();
           const free = page.getByTestId('free-09:00');
           await free.click({ position: { x: 10, y: 20 } });
           await expect(button(t.touch.visit)).toBeVisible();
@@ -188,7 +193,10 @@ test.describe('calendar gesture boundaries', () => {
     try {
       await page.goto(app.url);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      await button(t.touch.grid).click();
+      await page
+        .getByRole('button', { name: t.navigation.specialist + ': ' + t.navigation.allStaff })
+        .click();
+      await page.getByTestId('calendar-filter').getByRole('button', { name: 'Anna' }).click();
       const last = page.getByTestId('free-12:30');
       // Keep the tap near the bottom of the visible scroll area. Enlarge the actual
       // menu text even on Chromium builds that ignore mobile text autosizing.
@@ -229,7 +237,10 @@ test.describe('calendar gesture boundaries', () => {
     const input = await page.context().newCDPSession(page);
     try {
       await page.goto(app.url);
-      await page.getByRole('button', { name: t.touch.grid, exact: true }).click();
+      await page
+        .getByRole('button', { name: t.navigation.specialist + ': ' + t.navigation.allStaff })
+        .click();
+      await page.getByTestId('calendar-filter').getByRole('button', { name: 'Anna' }).click();
       const free = page.getByTestId('free-09:00');
       await free.scrollIntoViewIfNeeded();
       const box = (await free.boundingBox())!;
@@ -251,10 +262,15 @@ test.describe('calendar gesture boundaries', () => {
       });
       await expect(page.getByText('09:20–10:20', { exact: true })).toBeVisible();
       // Activate the staff switch independently of the finger held on Anna's grid.
-      const other = page.getByRole('button', { name: 'Ola', exact: true });
+      await page.getByRole('button', { name: t.navigation.specialist + ': Anna' }).press('Enter');
+      const other = page
+        .getByTestId('calendar-filter')
+        .getByRole('button', { name: 'Ola', exact: true });
       await other.press('Enter');
       await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await expect(other).toHaveAttribute('aria-pressed', 'true');
+      await expect(
+        page.getByRole('button', { name: t.navigation.specialist + ': Ola' }),
+      ).toBeVisible();
       await expect(page.getByText('09:20–10:20', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: t.touch.visit, exact: true })).toHaveCount(0);
       await expect(free).toHaveAccessibleName(t.touch.free + ' 09:00–12:00');

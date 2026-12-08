@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { signInForBooking } from './booking-account';
 import {
   expect,
@@ -258,7 +259,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     );
     const daysAhead = Math.round((Date.parse(slot.date) - Date.parse(today)) / 86_400_000);
     for (let i = 0; i < daysAhead; i++) {
-      await phone.getByRole('button', { name: 'Następny dzień' }).click();
+      await stepCalendarDay(phone, 1);
     }
     await phone.getByText('Piotr Zieliński').first().click();
     await expect(phone.getByText('📷 Zdjęcia od klienta')).toBeVisible();
@@ -384,7 +385,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     await expect(app.getByText(/^Rezerwujemy na:/)).toBeVisible();
     await app.getByRole('textbox', { name: 'Imię i nazwisko' }).fill('Ewa Kowalska');
     await app.getByRole('textbox', { name: 'Telefon' }).fill('600 300 200');
-    await app.getByRole('button', { name: '+ Dodaj życzenie' }).click();
+    await app.getByRole('button', { name: 'Pokaż, co chcesz' }).click();
     await expect(app.getByRole('heading', { name: '📷 Pokaż, co chcesz' })).toBeVisible();
     // The gallery on a phone; in the web preview the picker opens the browser's file chooser
     // (waited for first, so the browser does not cancel it at once).
@@ -396,6 +397,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     await expect(inApp).toBeVisible();
     await shot(app, '05q-client-app-wish-photos');
     await app.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
     await app.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     const ewaMail = await waitForEmail(CLIENT3, /Wizyta potwierdzona/);

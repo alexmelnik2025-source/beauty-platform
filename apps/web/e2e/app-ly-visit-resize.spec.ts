@@ -55,7 +55,6 @@ for (const width of [390, 1280]) {
         return r.fulfill({ json: visit });
       });
       const app = await serveApp('mobile-business');
-      const grid = page.getByRole('button', { name: t.touch.grid, exact: true });
       const handle = page.getByTestId('resize-visit');
       async function resize(delta: number, preview: string) {
         await handle.scrollIntoViewIfNeeded();
@@ -71,21 +70,19 @@ for (const width of [390, 1280]) {
       }
       try {
         await page.goto(app.url);
-        await grid.click();
         await resize(30, '12:00–13:15');
         const saved = page.getByRole('button', {
-          name: t.visit.title + ' · Cut 12:00–13:15',
+          name: '12:00 ' + t.day.walkIn + ' · Cut',
           exact: true,
         });
-        await expect(saved).toBeVisible();
+        await expect(saved).toContainText('12:00–13:15');
         expect(writes).toEqual([{ start, version: 3, durationMinutes: 75 }]);
         await page.reload();
-        await grid.click();
-        await expect(saved).toBeVisible();
+        await expect(saved).toContainText('12:00–13:15');
         await resize(-30, '12:00–13:00');
         await expect(page.getByText(t.newVisit.problem.taken, { exact: true })).toBeVisible();
         await expect(page.getByText('12:00–13:00', { exact: true })).toHaveCount(0);
-        await expect(saved).toBeVisible();
+        await expect(saved).toContainText('12:00–13:15');
         expect(writes).toEqual([
           { start, version: 3, durationMinutes: 75 },
           { start, version: 4, durationMinutes: 60 },

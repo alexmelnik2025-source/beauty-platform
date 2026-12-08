@@ -2091,8 +2091,10 @@ export class BusinessApi {
     from: string,
     to: string,
     signal?: AbortSignal,
+    granularity?: SalonReport['granularity'],
   ): Promise<SalonReport> {
-    const query = new URLSearchParams({ from, to }).toString();
+    const query = new URLSearchParams({ from, to });
+    if (granularity) query.set('granularity', granularity);
     return this.authed<SalonReport>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports?${query}`,

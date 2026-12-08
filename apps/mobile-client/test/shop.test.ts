@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ClientApi, type ClientAppointment, type ShopProduct, type TokenStore } from '../src/api';
 import {
+  basketTotals,
+  marketCategories,
+  marketPrice,
   availableOffers,
   recentReads,
   searchShop,
@@ -203,4 +206,20 @@ describe('returning to the shop', () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+it('only lists populated categories in display order and totals the basket per currency', () => {
+  const items = [
+    product([offer('a', 10000)]),
+    product([offer('b', 2350)]),
+    { ...product([{ ...offer('c', 901), currency: 'EUR' }]), category: 'hair_care' as const },
+  ];
+  expect(marketCategories([])).toEqual([]);
+  expect(marketCategories(items)).toEqual(['hair_care', 'styling']);
+  expect([...basketTotals(items)]).toEqual([
+    ['PLN', 12350],
+    ['EUR', 901],
+  ]);
+  expect(marketPrice(10000, 'PLN', 'pl')).toBe('100 zł');
+  expect(marketPrice(12350, 'PLN', 'pl')).toBe('123,50 zł');
 });

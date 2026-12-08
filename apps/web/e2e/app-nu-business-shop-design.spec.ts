@@ -57,7 +57,7 @@ for (const width of [320, 390]) {
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
       await row.click();
       await expect(row).toHaveAttribute('aria-expanded', 'true');
-      await tab(t.navigation.integrations).click();
+      await tab(t.navigation.shopSettingsTab).click();
       await expect(
         page.getByRole('heading', { name: t.businessMenu.shopSettings, exact: true }),
       ).toBeVisible();

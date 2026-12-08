@@ -33,6 +33,12 @@ export function drinkChoices(q: WishQuestions): VisitDrink[] {
   return q.drinks.length > 0 ? [...new Set(q.drinks), 'none'] : [];
 }
 
+/** After a tap, continue once every choice offered by this salon has an answer. */
+export function answeredWishChoices(w: VisitWishes, q: WishQuestions): boolean {
+  const hasDrink = !drinkChoices(q).length || Boolean(w.drink || w.drinkId);
+  return (!q.mood || Boolean(w.mood)) && hasDrink;
+}
+
 /** What is sent: only the questions asked, the note trimmed (empty → null, at most 200). */
 export function wishesToSend(w: VisitWishes, q: WishQuestions): VisitWishes {
   // The API counts UTF-16 units. Drop the leading half of an emoji if the cut splits it.

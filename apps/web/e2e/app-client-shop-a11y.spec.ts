@@ -13,6 +13,7 @@ test.afterAll(() => app?.server.close());
 const shopEntry = /Sklep — kosmetyki z salonów/;
 const product = {
   id: 'mask',
+  category: 'beard',
   name: 'Maska IntensywnieRegenerującaDoWłosówWysokoporowatych',
   brand: 'Pracownia Kosmetyczna',
   photoId: 'mask-photo',

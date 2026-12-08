@@ -20,8 +20,8 @@ it('groups a full day in order and reads each slot time once', () => {
   expect(reads).toBe(slots.length);
   expect(groups.map(({ part, slots }) => [part, slots.length])).toEqual([
     ['morning', 144],
-    ['afternoon', 60],
-    ['evening', 84],
+    ['afternoon', 72],
+    ['evening', 72],
   ]);
   expect(groups.flatMap((group) => group.slots)).toEqual(slots);
 });

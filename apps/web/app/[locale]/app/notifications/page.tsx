@@ -3,14 +3,130 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { PushToggle } from '@/components/PushToggle';
+import { useSession } from '@/components/Session';
+import { StaffAlertSettings } from '@/components/StaffAlertSettings';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
+import { can } from '@/lib/access';
 import { api } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import type { Dict } from '@/lib/i18n/pl';
 import { formatDay } from '@/lib/time';
 import type { Notification as Notice } from '@/lib/types';
 
+/**
+ * Automation (owner 08.12.2026): the salon's own alerts in the feed — what the push said, and a
+ * link to where to act (the day or the visit in the calendar, the shop, its Base settings).
+ */
+function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
+  const w = t.notifications;
+  const d = n.data;
+  const day = formatDay(d.date, LOCALE_TAGS[locale as keyof typeof LOCALE_TAGS], { short: true });
+  const calendar = `/${locale}/app/calendar?date=${d.date}`;
+  const moods = t.wishes.mood as Record<string, string>;
+  const drinks = t.wishes.drink as Record<string, string>;
+  if (n.type === 'summary.morning' && d.summary) {
+    const s = d.summary;
+    return (
+      <>
+        <span>
+          {day} · {fill(w.visitsCount, { n: String(s.visits) })}
+          {d.staffName ? '' : ` (${s.byStaff.map((r) => `${r.staffName} ${r.visits}`).join(', ')})`}
+          {s.newClients ? ` · ${fill(w.newClients, { n: String(s.newClients) })}` : ''}
+        </span>
+        {s.wishes.map((wish) => (
+          <span key={`${wish.time}-${wish.staffName}`} className="small">
+            {wish.time} {wish.customerName ?? ''} ({wish.staffName}):{' '}
+            {[
+              wish.mood ? moods[wish.mood] : null,
+              wish.drink ? (drinks[wish.drink] ?? wish.drink) : null,
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          </span>
+        ))}
+        {d.products?.length ? (
+          <span className="small">{fill(w.prepare, { list: d.products.join(', ') })}</span>
+        ) : null}
+        <Link className="small" href={calendar}>
+          {w.open}
+        </Link>
+      </>
+    );
+  }
+  if (n.type === 'visits.unclosed' && d.visits) {
+    return (
+      <>
+        <span>{day}</span>
+        {d.visits.map((v) => (
+          <Link
+            key={v.appointmentId}
+            className="small"
+            href={`${calendar}&visit=${v.appointmentId}`}
+          >
+            {v.time} · {v.customerName ?? ''} · {v.serviceName} · {v.staffName}
+          </Link>
+        ))}
+        <span className="small muted">{w.unclosedHint}</span>
+      </>
+    );
+  }
+  if (n.type === 'shop.sync_failed') {
+    return (
+      <>
+        <span>
+          {fill(w.syncFailed, {
+            failures: String(d.failures ?? 2),
+            code: d.errorCode ?? '',
+          })}
+        </span>
+        <Link className="small" href={`/${locale}/app/shop/settings`}>
+          {w.openShopSettings}
+        </Link>
+      </>
+    );
+  }
+  if (n.type === 'shop.low_stock') {
+    return (
+      <>
+        <span>
+          {d.productName} ·{' '}
+          {fill(w.lowStock, { stock: String(d.stock ?? 0), threshold: String(d.threshold ?? 0) })}
+        </span>
+        <Link className="small" href={`/${locale}/app/shop`}>
+          {w.openShop}
+        </Link>
+      </>
+    );
+  }
+  // appointment.awaiting_approval
+  return (
+    <>
+      <span>
+        {d.time} · {day} · {d.serviceName} · {d.staffName}
+        {d.customerName ? ` · ${d.customerName}` : ''} ·{' '}
+        {fill(w.waiting, { hours: String(d.waitingHours ?? 0) })}
+      </span>
+      <Link
+        className="small"
+        href={`${calendar}${n.appointmentId ? `&visit=${n.appointmentId}` : ''}`}
+      >
+        {w.openVisit}
+      </Link>
+    </>
+  );
+}
+
+const ALERT_TYPES = new Set([
+  'summary.morning',
+  'visits.unclosed',
+  'shop.sync_failed',
+  'shop.low_stock',
+  'appointment.awaiting_approval',
+]);
+
 export default function NotificationsPage() {
   const { t, locale } = useI18n();
+  const session = useSession();
   const tag = LOCALE_TAGS[locale];
   const [items, setItems] = useState<Notice[] | null>(null);
   const [error, setError] = useState('');
@@ -76,6 +192,7 @@ export default function NotificationsPage() {
       </div>
       <div className="page">
         <PushToggle />
+        {can(session, 'manageSettings') ? <StaffAlertSettings /> : null}
         <ErrorBox>{error}</ErrorBox>
         {items === null ? (
           <Spinner />
@@ -87,20 +204,36 @@ export default function NotificationsPage() {
               <li key={n.id} className={`notice-row${n.read ? ' is-read' : ''}`}>
                 <span className="dot" aria-hidden="true" />
                 <span style={{ display: 'grid', gap: 2 }}>
-                  <strong>
-                    {types[n.type] ?? n.type}
-                    {n.data.by === 'client' ? (
-                      <span className="muted small"> · {t.notifications.byClient}</span>
-                    ) : null}
-                  </strong>
-                  <span>
-                    {n.data.time} · {formatDay(n.data.date, tag, { short: true })} ·{' '}
-                    {n.data.serviceName} · {n.data.staffName}
-                    {n.data.customerName ? ` · ${n.data.customerName}` : ''}
-                  </span>
-                  <Link className="small" href={`/${locale}/app/calendar?date=${n.data.date}`}>
-                    {t.notifications.open}
-                  </Link>
+                  {ALERT_TYPES.has(n.type) ? (
+                    <>
+                      <strong>
+                        {n.type === 'summary.morning' && n.data.staffName
+                          ? t.notifications.mineSummary
+                          : (types[n.type] ?? n.type)}
+                        {n.type === 'visits.unclosed' && n.data.visits
+                          ? `: ${n.data.visits.length}`
+                          : ''}
+                      </strong>
+                      <AlertBody n={n} t={t} locale={locale} />
+                    </>
+                  ) : (
+                    <>
+                      <strong>
+                        {types[n.type] ?? n.type}
+                        {n.data.by === 'client' ? (
+                          <span className="muted small"> · {t.notifications.byClient}</span>
+                        ) : null}
+                      </strong>
+                      <span>
+                        {n.data.time} · {formatDay(n.data.date, tag, { short: true })} ·{' '}
+                        {n.data.serviceName} · {n.data.staffName}
+                        {n.data.customerName ? ` · ${n.data.customerName}` : ''}
+                      </span>
+                      <Link className="small" href={`/${locale}/app/calendar?date=${n.data.date}`}>
+                        {t.notifications.open}
+                      </Link>
+                    </>
+                  )}
                 </span>
               </li>
             ))}

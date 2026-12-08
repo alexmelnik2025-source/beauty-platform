@@ -271,7 +271,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await tab(t.shop.open).click();
           await expectAuditTextFits(heading(t.shop.title));
           await expect(text(t.products.empty)).toBeVisible();
-          await tab(t.navigation.integrations).click();
+          await tab(t.navigation.shopSettingsTab).click();
           await expect(text(t.shop.base.off)).toBeVisible();
           await tab(t.navigation.products).click();
           await Promise.all([
@@ -289,7 +289,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           );
           await expect(input(t.products.newName)).toHaveValue('Pomade');
           await button(t.products.cancel).click();
-          await tab(t.navigation.integrations).click();
+          await tab(t.navigation.shopSettingsTab).click();
           empty[auditBase + '/products'] = {
             products: [
               {

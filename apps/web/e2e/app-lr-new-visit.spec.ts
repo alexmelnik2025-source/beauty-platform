@@ -95,7 +95,7 @@ for (const width of [320, 1280]) {
       await button('10:00').click();
       await field(n.note).fill('LR');
       await field(n.name).fill('Łucja');
-      await button(n.save).click();
+      await button(n.save + ' · 90 zł').click();
       await expect(field(n.phone)).toHaveAccessibleDescription('! ' + n.badPhone);
       expect(writes).toHaveLength(0);
       const search = field(n.search);
@@ -106,7 +106,7 @@ for (const width of [320, 1280]) {
       await expect(search).toHaveValue('Łu');
       await button(DICTIONARIES.pl.day.refresh).click();
       await button('Łucja').click();
-      const save = button(n.save);
+      const save = button(n.save + ' · 90 zł');
       await save.click();
       const group = page.getByRole('group', { name: n.time, exact: true });
       await expect(group).toHaveAccessibleDescription('! ' + n.problem.taken);

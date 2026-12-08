@@ -108,6 +108,7 @@ export type {
   VisitPhoto,
   VisitPhotoList,
   ReviewSettings,
+  StaffAlertSettings,
   VisitReview,
   PublicReviews,
   SalonReviews,

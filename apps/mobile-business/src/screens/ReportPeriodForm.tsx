@@ -1,0 +1,62 @@
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+import { isScheduleDate } from '../day';
+import { FormField } from '../formFields';
+import type { Dictionary } from '../i18n';
+import { reportDays } from '../reports';
+import { Button, colors } from '../ui';
+
+type Range = { from: string; to: string };
+
+export function ReportPeriodForm({
+  initial,
+  t,
+  apply,
+}: {
+  initial: Range;
+  t: Dictionary;
+  apply: (range: Range) => void;
+}) {
+  const [draft, setDraft] = useState(initial);
+  const [submitted, setSubmitted] = useState(false);
+  const length = reportDays(draft.from, draft.to);
+  const error = (key: keyof Range) =>
+    !isScheduleDate(draft[key])
+      ? t.reports.badDate
+      : key === 'to' && isScheduleDate(draft.from) && (length < 1 || length > 366)
+        ? t.reports.badRange
+        : undefined;
+  return (
+    <View style={{ gap: 8 }}>
+      {(['from', 'to'] as const).map((key) => (
+        <View key={key}>
+          <Text>{t.schedule[key]}</Text>
+          <FormField
+            accessibilityLabel={t.schedule[key]}
+            value={draft[key]}
+            placeholder="YYYY-MM-DD"
+            maxLength={10}
+            autoCorrect={false}
+            onChangeText={(value) => setDraft({ ...draft, [key]: value })}
+            error={submitted ? error(key) : undefined}
+            style={{
+              paddingHorizontal: 12,
+              borderRadius: 12,
+              borderColor: colors.line,
+              borderWidth: 1,
+              backgroundColor: colors.card,
+              color: colors.ink,
+            }}
+          />
+        </View>
+      ))}
+      <Button
+        label={t.reports.showReport}
+        onPress={() => {
+          setSubmitted(true);
+          if (!error('from') && !error('to')) apply(draft);
+        }}
+      />
+    </View>
+  );
+}

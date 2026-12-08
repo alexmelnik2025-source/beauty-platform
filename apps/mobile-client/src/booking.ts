@@ -7,6 +7,12 @@ import { normalizePhone } from './phone';
  * as the web booking page. No React Native here — tested in Vitest (test/booking.test.ts).
  */
 
+export const BOOKING_STEPS = ['staff', 'time', 'details', 'summary'] as const;
+
+export function bookingProgress(step: BookingStep | 'summary') {
+  return BOOKING_STEPS.map((key) => ({ key, current: key === step }));
+}
+
 export type BookingStep = 'service' | 'staff' | 'time' | 'details' | 'code' | 'done';
 
 /** The booking shows free times this many days ahead (as on the web). */
@@ -173,7 +179,7 @@ export function bookingStart(
   return { step: 'staff', serviceId: preset.serviceId, ...(gone && { gone }) };
 }
 
-/** Morning (before 12), afternoon (12–17) and evening, without empty parts. */
+/** Group the salon’s local slot times, omitting empty parts. */
 export function dayParts(
   slots: Slot[],
 ): { part: 'morning' | 'afternoon' | 'evening'; slots: Slot[] }[] {
@@ -182,7 +188,7 @@ export function dayParts(
   const evening: Slot[] = [];
   for (const slot of slots) {
     const hour = Number.parseInt(slot.time, 10);
-    const group = hour < 12 ? morning : hour < 17 ? afternoon : evening;
+    const group = hour < 12 ? morning : hour < 18 ? afternoon : evening;
     group.push(slot);
   }
   return [

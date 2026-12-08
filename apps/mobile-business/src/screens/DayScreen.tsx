@@ -25,8 +25,9 @@ import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
 import { activeServices } from '../newVisit';
 import { blockTargets, canRemoveBlock } from '../blocks';
-import { addDays, dayTitle, calendarDate, formatPrice, myStaffId, todayIn } from '../day';
-import { weekStart } from '../week';
+import { dayTitle, formatPrice, myStaffId, todayIn } from '../day';
+import { CalendarHeader } from './CalendarHeader';
+import { calendarVisit } from '../calendarVisit';
 import { dayVisitLabel, useDayList } from './useDayList';
 import { DaySummaryPanel } from './DaySummaryPanel';
 import { tillOf } from '../till';
@@ -82,13 +83,6 @@ import { MenuDetail, type DetailPage } from './MenuDetail';
 
 type MainTab = 'calendar' | 'clients' | 'shop' | 'more';
 
-const listLabels: Record<Locale, string> = {
-  pl: 'Lista dnia',
-  en: 'Day list',
-  uk: 'Список дня',
-  ru: 'Список дня',
-};
-
 const REFRESH_MS = 30_000;
 
 /** One day of the salon's calendar; a specialist sees their own visits (the server decides). */
@@ -124,7 +118,6 @@ export function DayScreen(props: {
   const [happyOpen, setHappyOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const [gridOpen, setGridOpen] = useState(false);
   const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
   const [locked, setLocked] = useState(false);
   const [slot, setSlot] = useState<{
@@ -271,6 +264,11 @@ export function DayScreen(props: {
     staffId,
   );
 
+  const appointments = useMemo(() => {
+    const byId = new Map<string, Calendar['appointments'][number]>();
+    for (const visit of calendar?.appointments ?? []) byId.set(visit.id, visit);
+    return byId;
+  }, [calendar]);
   const dayVisitsById = useMemo(() => new Map(visits?.map((visit) => [visit.id, visit])), [visits]);
 
   useEffect(() => {
@@ -357,8 +355,8 @@ export function DayScreen(props: {
     return (
       <CalendarGrid
         key={day}
-        detailed={weekOpen || gridOpen}
-        dayVisits={weekOpen || gridOpen ? undefined : dayVisitsById}
+        detailed={weekOpen || !!staffId || !canBrowseSalon || cal.staff.length === 1}
+        dayVisits={weekOpen ? undefined : dayVisitsById}
         viewport={calendarViewport}
         calendar={cal}
         date={day}
@@ -817,27 +815,35 @@ export function DayScreen(props: {
       bell: () => setBellOpen(true),
     };
     return withNavigation(
-      <BusinessMenu
-        {...props}
-        access={access}
-        hasProfile={!!mineId}
-        unread={unread}
-        open={(destination) => destinations[destination]()}
-      />,
+      <>
+        <Text style={{ paddingHorizontal: 16, paddingTop: 8, color: colors.muted }}>
+          {salonName}
+        </Text>
+        <BusinessMenu
+          {...props}
+          access={access}
+          hasProfile={!!mineId}
+          unread={unread}
+          open={(destination) => destinations[destination]()}
+        />
+      </>,
     );
   }
 
   // Keep unassigned visits and visits returned without a matching staff column reachable.
   const gridStaff = new Set(
-    (!listOpen && !gridOpen && calendar?.from === date ? calendar.staff : [])
+    (!listOpen && calendar?.from === date ? calendar.staff : [])
       .filter((person) => canBrowseSalon || person.id === mineId)
       .map((person) => person.id),
   );
   const visitCards = visits && (
     <>
       {visits.length === 0 ? <Text style={styles.muted}>{t.day.empty}</Text> : null}
-      {visits.map((v) =>
-        v.staffId && gridStaff.has(v.staffId) ? null : (
+      {visits.map((v) => {
+        if (v.staffId && gridStaff.has(v.staffId)) return null;
+        const { current, hint, style } = calendarVisit(appointments.get(v.id)!, t);
+        const ink = current && styles.light;
+        return (
           <Pressable
             key={v.id}
             accessibilityRole="button"
@@ -845,32 +851,27 @@ export function DayScreen(props: {
             onPress={() => setOpenId(v.id)}
             style={({ pressed }) => pressed && { opacity: 0.7 }}
           >
-            <Card>
-              <View style={styles.cardTop}>
-                <Text style={styles.time}>
-                  {v.start}–{v.end}
-                </Text>
-                <Text style={[styles.badge, v.status === 'no_show' && styles.badgeBad]}>
-                  {t.day.status[v.status as keyof Dictionary['day']['status']] ?? v.status}
-                </Text>
-              </View>
-              <Text style={styles.customer}>
-                {v.waiting ? '⏳ ' : ''}
-                {v.birthday ? '🎂 ' : ''}
+            <View style={[styles.visit, style]}>
+              <Text numberOfLines={1} style={[styles.time, ink]}>
+                {v.start}–{v.end}
+              </Text>
+              <Text numberOfLines={1} style={[styles.customer, ink]}>
                 {v.customer ?? t.day.walkIn}
               </Text>
-              <Text style={styles.muted}>
-                {v.service} · {v.staff}
+              <Text numberOfLines={1} style={[styles.muted, ink]}>
+                {v.service}
               </Text>
-              {v.phone ? <Text style={styles.muted}>{v.phone}</Text> : null}
-            </Card>
+              {!!hint && (
+                <Text numberOfLines={1} style={[styles.muted, ink]}>
+                  {hint}
+                </Text>
+              )}
+            </View>
           </Pressable>
-        ),
-      )}
+        );
+      })}
     </>
   );
-  const monday = weekStart(date);
-  const weekday = new Intl.DateTimeFormat(props.locale, { timeZone: 'UTC', weekday: 'short' });
   // Combine the salon's shifts, retaining breaks when nobody is scheduled.
   const intervals = (calendar?.from === date ? calendar.staff : [])
     .flatMap((person) => person.days.find((d) => d.date === date)?.intervals ?? [])
@@ -890,152 +891,57 @@ export function DayScreen(props: {
       contentContainerStyle={styles.screen}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
     >
-      <View style={styles.top}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            date === today ? t.day.today : t.week.open + ' · ' + calendarDate(date, props.locale)
-          }
-          onPress={() => setWeekOpen(true)}
-          style={styles.compactButton}
-        >
-          <Text style={styles.title}>
-            {date === today ? t.day.today : calendarDate(date, props.locale)} ⌄
-          </Text>
-        </Pressable>
-        <Text style={styles.salon}>{salonName}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            unread > 0 ? `${t.notifications.open} (${badge(unread)})` : t.notifications.open
-          }
-          onPress={() => setBellOpen(true)}
-          style={styles.compactButton}
-        >
-          <Text style={styles.menuText}>🔔{unread > 0 ? ` ${badge(unread)}` : ''}</Text>
-        </Pressable>
-      </View>
-      <Text
-        accessibilityRole="header"
-        accessibilityLabel={dayTitle(date, props.locale)}
-        style={styles.subtitle}
-      >
-        {dayTitle(date, props.locale)}
-        {hours ? ' · ' + hours : ''}
-      </Text>
-      <View style={styles.dateBar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.day.previous}
-          onPress={() => setDate((current) => addDays(current, -1))}
-          style={styles.compactButton}
-        >
-          <Text style={styles.menuText}>‹</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.day.next}
-          onPress={() => setDate((current) => addDays(current, 1))}
-          style={styles.compactButton}
-        >
-          <Text style={styles.menuText}>›</Text>
-        </Pressable>
-        {date !== today && (
-          <Button kind="link" compact label={t.day.today} onPress={() => setDate(today)} />
-        )}
-        {canBrowseSalon && staffList.length > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${t.navigation.specialist}: ${staffLabel}`}
-            accessibilityState={{ expanded: staffPicker }}
-            aria-expanded={staffPicker}
-            onPress={() => setStaffPicker(!staffPicker)}
-            style={[styles.compactButton, styles.staffButton]}
-          >
-            <Text style={styles.menuText}>{staffLabel} ▾</Text>
-          </Pressable>
-        ) : (
-          <Text style={[styles.menuText, styles.staffButton]}>{staffLabel}</Text>
-        )}
-      </View>
-      <View style={styles.weekStrip}>
-        {Array.from({ length: 7 }, (_, i) => {
-          const day = addDays(monday, i);
-          return (
-            <Pressable
-              key={day}
-              accessibilityRole="button"
-              accessibilityState={{ selected: day === date }}
-              accessibilityLabel={dayTitle(day, props.locale)}
-              style={styles.weekDay}
-              onPress={() => setDate(day)}
-            >
-              <Text style={styles.weekLabel}>{weekday.format(new Date(day))}</Text>
-              <Text
-                style={[
-                  styles.dayNumber,
-                  day < today && styles.past,
-                  day === date && styles.selected,
-                  day === today && styles.today,
-                ]}
-              >
-                {Number(day.slice(-2))}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <CalendarHeader
+        date={date}
+        today={today}
+        locale={props.locale}
+        t={t}
+        hours={hours}
+        onDate={setDate}
+        staffLabel={staffLabel}
+        canFilter={canBrowseSalon}
+        filtered={!!staffId}
+        filtering={staffPicker}
+        onFilter={() => setStaffPicker(!staffPicker)}
+        list={listOpen}
+        onToggle={() => {
+          setListOpen(!listOpen);
+          setLocked(false);
+        }}
+      />
       {staffPicker ? (
-        <Card>
-          {[{ id: null, displayName: t.navigation.allStaff }, ...staffList].map((staff) => (
-            <Pressable
-              accessibilityLabel={staff.displayName}
-              key={staff.id ?? 'all'}
-              accessibilityRole="button"
-              accessibilityState={{ selected: staffId === staff.id }}
-              onPress={() => {
-                setStaffId(staff.id);
-                setStaffPicker(false);
-              }}
-              style={styles.menuItem}
-            >
-              <Text style={styles.menuText}>{staff.displayName}</Text>
-              {staffId === staff.id ? <Text aria-hidden>✓</Text> : null}
-            </Pressable>
-          ))}
-        </Card>
-      ) : null}
-      {calendar?.from === date && calendar.staff.length > 0 && (
-        <View style={styles.modeBar}>
-          <Button
-            kind="secondary"
-            compact
-            label={listLabels[props.locale]}
-            selected={listOpen}
-            onPress={() => {
-              setListOpen(!listOpen);
-              setLocked(false);
-            }}
-          />
-          <Button
-            kind="secondary"
-            compact
-            label={t.touch.grid}
-            expanded={gridOpen && !listOpen}
-            onPress={() => {
-              setGridOpen(listOpen || !gridOpen);
-              setListOpen(false);
-              setLocked(false);
-            }}
-          />
+        <View testID="calendar-filter">
+          <Card>
+            {[{ id: null, displayName: t.navigation.allStaff }, ...staffList].map((staff) => (
+              <Pressable
+                accessibilityLabel={staff.displayName}
+                key={staff.id ?? 'all'}
+                accessibilityRole="button"
+                accessibilityState={{ selected: staffId === staff.id }}
+                onPress={() => {
+                  setStaffId(staff.id);
+                  setStaffPicker(false);
+                }}
+                style={styles.menuItem}
+              >
+                <Text style={styles.menuText}>{staff.displayName}</Text>
+                {staffId === staff.id ? <Text aria-hidden>✓</Text> : null}
+              </Pressable>
+            ))}
+          </Card>
         </View>
-      )}
+      ) : null}
       {!listOpen &&
         calendar?.from === date &&
         calendar.staff.length > 0 &&
         renderGrid(calendar, date, load, setLocked)}
       {listOpen && visitCards}
       <View style={styles.row}>
+        <Button
+          kind="link"
+          label={unread ? t.notifications.open + ' (' + badge(unread) + ')' : t.notifications.open}
+          onPress={() => setBellOpen(true)}
+        />
         <Button kind="link" label={t.week.open} onPress={() => setWeekOpen(true)} />
         <Button kind="link" label={t.day.refresh} onPress={load} />
         {visits ? (
@@ -1250,31 +1156,6 @@ function textShareTools(): TextShareTools {
 const styles = StyleSheet.create({
   shell: { flex: 1 },
   screen: { padding: 12, gap: 8, backgroundColor: '#f4f4f2' },
-  title: { fontSize: 26, fontWeight: '800', color: colors.ink },
-  subtitle: { fontSize: 14, color: colors.muted },
-  modeBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  weekStrip: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    paddingVertical: 4,
-  },
-  weekDay: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
-  weekLabel: { fontSize: 11, color: colors.muted },
-  dayNumber: {
-    color: colors.ink,
-    width: 28,
-    lineHeight: 26,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    borderRadius: 14,
-    overflow: 'hidden',
-    textAlign: 'center',
-    fontWeight: '700',
-  },
-  today: { color: '#fff', backgroundColor: '#171717' },
-  past: { color: '#888780' },
-  selected: { borderColor: '#171717' },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1285,28 +1166,6 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   menuText: { color: colors.ink, fontSize: 14, flexShrink: 1 },
-  dateBar: {
-    flexWrap: 'wrap',
-    flexDirection: 'row',
-    gap: 2,
-    alignItems: 'center',
-    paddingHorizontal: 2,
-    borderRadius: 12,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  compactButton: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  staffButton: { flexGrow: 1, flexShrink: 1, minWidth: 44, maxWidth: '100%' },
-
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  salon: { color: colors.accent, fontWeight: '700', fontSize: 15, flexShrink: 1 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   sectionRow: { justifyContent: 'space-between', marginTop: 8 },
   till: {
@@ -1321,18 +1180,9 @@ const styles = StyleSheet.create({
   tillUnpaid: { fontSize: 14, fontWeight: '600', color: colors.ink },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   muted: { color: colors.muted, fontSize: 15 },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  time: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  badge: {
-    fontSize: 12,
-    color: colors.ink,
-    backgroundColor: colors.soft,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  badgeBad: { backgroundColor: '#f6dcd9', color: colors.danger },
+  light: { color: '#fff' },
+  visit: { padding: 12, borderRadius: 14, overflow: 'hidden' },
+  time: { fontSize: 16, fontWeight: '700', color: colors.ink },
   customer: { fontSize: 17, fontWeight: '600', color: colors.ink },
   info: { color: '#2e7d32', fontSize: 15 },
   block: {

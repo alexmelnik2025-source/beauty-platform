@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -239,7 +240,7 @@ test('the client pays a part of the visit with a gift voucher in the visit card'
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const jan = app.getByRole('button', { name: /Jan Kowalski/ }).first();
     for (let back = 0; back < 3 && !(await jan.isVisible()); back++) {
-      await app.getByRole('button', { name: 'Poprzedni dzień' }).click();
+      await stepCalendarDay(app, -1);
       await app.waitForTimeout(800);
     }
     await jan.click();

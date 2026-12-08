@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import {
   expect,
@@ -256,7 +257,7 @@ for (const [locale, t] of [
           w.removed.replace('{name}', ownerName),
         );
 
-        await button(t.day.previous).click();
+        await stepCalendarDay(page, -1);
         const emptyCoupons = page.waitForResponse('**/appointments/*/coupons');
         await page.getByRole('button', { name: new RegExp(customerWithoutCoupons) }).click();
         await (await emptyCoupons).finished();
