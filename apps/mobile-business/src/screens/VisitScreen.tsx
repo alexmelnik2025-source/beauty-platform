@@ -442,10 +442,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         ) : null}
 
         {visit.note ? (
-          <>
+          <View style={styles.visitNote}>
             <Text style={styles.label}>{v.note}</Text>
             <Text style={styles.value}>{visit.note}</Text>
-          </>
+          </View>
         ) : null}
 
         {/* Task 80: what the client asked for when booking (the server shows them by permission). */}
@@ -520,18 +520,24 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </>
       ) : null}
       {inlineError('approve')}
-      {actions.came ? (
-        <View style={styles.row}>
-          <Button label={v.markCame} busy={busy} onPress={() => void setStatus('completed')} />
-          <Button
-            kind="secondary"
-            label={v.markNoShow}
-            disabled={busy}
-            onPress={() => void setStatus('no_show')}
-          />
-        </View>
-      ) : props.canChange && visit.status === 'confirmed' ? (
-        <Text style={styles.muted}>{v.notStarted}</Text>
+      {props.canChange && visit.status === 'confirmed' ? (
+        <>
+          <View style={styles.row}>
+            <Button
+              label={v.markCame}
+              disabled={!actions.came}
+              busy={busy}
+              onPress={() => void setStatus('completed')}
+            />
+            <Button
+              kind="secondary"
+              label={v.markNoShow}
+              disabled={busy || !actions.noShow}
+              onPress={() => void setStatus('no_show')}
+            />
+          </View>
+          {!actions.came && <Text style={styles.muted}>{v.attendanceFromStart}</Text>}
+        </>
       ) : null}
       {inlineError('status')}
       {mayUseCoupons(visit, props.canChange) ? (
@@ -975,6 +981,7 @@ const VisitHeader = memo(function VisitHeader({
 });
 
 const styles = StyleSheet.create({
+  visitNote: { backgroundColor: '#f4f4f2', borderRadius: 14, padding: 12, gap: 4 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   photo: { width: 88, height: 88, borderRadius: 10, backgroundColor: colors.line },
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },

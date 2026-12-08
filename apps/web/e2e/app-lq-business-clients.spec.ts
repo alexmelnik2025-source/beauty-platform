@@ -81,8 +81,7 @@ for (const width of [320, 1280]) {
         });
       });
       const search = page.getByLabel(c.search, { exact: true });
-      const find = button(page, c.find);
-      await find.click();
+      await search.press('Enter');
       for (const count of [50, 100]) {
         await expect(page.getByText(fill(c.first, { count: String(count) }))).toBeVisible();
         await button(page, c.more).click();
@@ -123,13 +122,9 @@ for (const width of [320, 1280]) {
       await expect(button(page, c.more)).toHaveCount(0);
       expect(offsets).toEqual([0, 50, 100]);
       await search.fill('Brak wyniku');
-      await find.click();
       await expect(page.getByText(c.none, { exact: true })).toBeVisible();
       await search.fill(client.name);
-      await find.evaluate((el: HTMLElement) => {
-        el.click();
-        el.click();
-      });
+      await search.press('Enter');
       await button(page, c.card + ': ' + client.name).click();
       await expect(page.getByText(visit.serviceName + ' · Anna')).toBeVisible();
       expect(searches).toEqual(['Brak wyniku', client.name]);
