@@ -149,11 +149,12 @@ test('the price list shows a line per price and books the specialists of that li
   const rows = haircut.locator('.price-rows li');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Kasia');
-  await expect(rows.nth(0)).toContainText(/75,00\s*zł · 45min/);
+  // Phone check 08.12: "75 zł" — no ",00" on whole amounts in the booking.
+  await expect(rows.nth(0)).toContainText(/(^|\D)75\s*zł · 45min/);
   await expect(rows.nth(1)).toContainText('Marek, Tomek');
-  await expect(rows.nth(1)).toContainText(/90,00\s*zł · 45min/);
+  await expect(rows.nth(1)).toContainText(/(^|\D)90\s*zł · 45min/);
   await expect(rows.nth(2)).toContainText('Ola');
-  await expect(rows.nth(2)).toContainText(/90,00\s*zł · 1g/);
+  await expect(rows.nth(2)).toContainText(/(^|\D)90\s*zł · 1g/);
   // The specialists' circles under the service.
   await expect(haircut.locator('.service-team .avatar')).toHaveCount(4);
   // The same price with everyone: one line.
@@ -165,7 +166,7 @@ test('the price list shows a line per price and books the specialists of that li
     await expect(beard.locator('.pr-who')).toContainText(name);
   }
   await expect(beard.locator('.price-rows li')).not.toContainText('Wszyscy specjaliści');
-  await expect(beard.locator('.price-rows li')).toContainText(/60,00\s*zł · 30min/);
+  await expect(beard.locator('.price-rows li')).toContainText(/(^|\D)60\s*zł · 30min/);
   await shot(client, '83-booking-price-rows');
 
   // "Mówi po: angielski" leaves only Ola's line (task Q5: the filter is folded).
@@ -191,7 +192,7 @@ test('the price list shows a line per price and books the specialists of that li
   await client.locator('.times button').first().click();
   await expect(client.locator('.summary')).toContainText(/Marek|Tomek/);
   await expect(client.locator('.summary')).not.toContainText('Kasia');
-  await expect(client.locator('.summary')).toContainText('90,00');
+  await expect(client.locator('.summary')).toContainText(/(^|\D)90\s*zł/);
 
   // Only Tomek: his circle over the calendar.
   await client.goto(`/pl/b/${slug}`);
@@ -215,7 +216,7 @@ test('the price list shows a line per price and books the specialists of that li
   await shot(client, '83c-booking-one-specialist-times');
   await client.locator('.times button').first().click();
   await expect(client.locator('.summary')).toContainText('Kasia');
-  await expect(client.locator('.summary')).toContainText('75,00');
+  await expect(client.locator('.summary')).toContainText(/(^|\D)75\s*zł/);
 
   // Task 91: the catalogue card says what the salon costs at least (Broda, 60 zł).
   await client.goto('/pl/salons');
