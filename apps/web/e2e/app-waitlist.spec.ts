@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -179,7 +180,7 @@ test('business app: the day’s waiting list — remove one client, book the oth
     );
     const daysAhead = Math.round((Date.parse(taken.date) - Date.parse(today)) / 86_400_000);
     for (let i = 0; i < daysAhead; i++) {
-      await phone.getByRole('button', { name: 'Następny dzień' }).click();
+      await stepCalendarDay(phone, 1);
     }
 
     // ── The full day: both waiting clients with their contacts ─────────────

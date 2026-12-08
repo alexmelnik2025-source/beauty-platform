@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
@@ -192,7 +193,7 @@ for (const locale of locales) {
         await checkpoint(9, 0, 0);
 
         await tab(t.navigation.calendar).click();
-        await button(t.day.previous).click();
+        await stepCalendarDay(page, -1);
         const openVisit = () => page.getByRole('button', { name: /Ewa JJ · JJ Cut/ }).click();
         await openVisit();
         const sales = page.getByTestId('visit-products');
@@ -229,7 +230,7 @@ for (const locale of locales) {
           expect(warm).not.toContain(held);
           test.info().annotations.push({ type: 'JJ-1', description: warm });
           await page.reload();
-          await button(t.day.previous).click();
+          await stepCalendarDay(page, -1);
           await openVisit();
         }
         await expect(saleControl).toContainText(free);

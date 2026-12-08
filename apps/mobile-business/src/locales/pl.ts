@@ -141,6 +141,12 @@ export const pl = {
     closedNow: 'Zamknięte',
   },
   day: {
+    list: 'Lista',
+    grid: 'Siatka',
+    newVisitHint: 'Nowa · potwierdź',
+    reserveHint: 'Odłożyć',
+    previousMonth: 'Poprzedni miesiąc',
+    nextMonth: 'Następny miesiąc',
     summary: 'Podsumowanie dnia',
     summaryTotal: 'Razem',
     voucher: 'Bon',

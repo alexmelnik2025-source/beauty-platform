@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -220,7 +221,7 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
     await expectLayout(waitlist);
     await button(waitlist, w.removeNo).click();
 
-    await page.getByRole('button', { name: pl.day.previous, exact: true }).click();
+    await stepCalendarDay(page, -1);
     // The day report inserts the till above the visit and can move the row during a click.
     await expect(page.getByRole('button', { name: pl.day.tillClose, exact: true })).toBeVisible();
     await page.getByRole('button', { name: `${customer} · ${service}` }).click();

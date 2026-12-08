@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -240,7 +241,7 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     );
     const daysBack = (Date.parse(today) - Date.parse(visit.date)) / 86_400_000;
     for (let back = 0; back < daysBack; back++) {
-      await app.getByRole('button', { name: 'Poprzedni dzień' }).click();
+      await stepCalendarDay(app, -1);
     }
     await expect(appTill.getByTestId('till-tips')).toHaveText(/Napiwki 15,50\s*zł/);
     await app

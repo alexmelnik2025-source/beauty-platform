@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { execFileSync } from 'node:child_process';
 import {
   expect,
@@ -214,7 +215,7 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     const localDate = (date: Date) =>
       new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(date);
     if (localDate(new Date(free.slots[0]!.start)) !== localDate(new Date()))
-      await phone.getByRole('button', { name: 'Następny dzień' }).click();
+      await stepCalendarDay(phone, 1);
     await phone
       .getByRole('button', { name: /Anna Kowalska/ })
       .first()

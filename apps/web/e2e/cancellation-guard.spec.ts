@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -216,7 +217,7 @@ test('a client marked for approval books online and waits until the salon accept
     );
     // The first free time can be after midnight.
     if (waiting!.date !== salonToday) {
-      await app.getByRole('button', { name: 'Następny dzień' }).first().click();
+      await stepCalendarDay(app, 1);
     }
     const row = app.getByRole('button', { name: /⏳ Ola Nowak/ });
     await expect(row).toBeVisible();

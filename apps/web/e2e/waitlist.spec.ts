@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -453,7 +454,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
         }).format(new Date());
         const daysAhead = (Date.parse(taken.date) - Date.parse(now)) / 86400000;
         for (let i = 0; i < daysAhead; i++) {
-          await app.getByRole('button', { name: 'Następny dzień' }).click();
+          await stepCalendarDay(app, 1);
         }
         await expect(app.getByText('Dana Lis', { exact: true })).toBeVisible();
         await expect(app.getByText('Zapis automatyczny', { exact: true })).toHaveCount(1);
