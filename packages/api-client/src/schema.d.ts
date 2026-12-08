@@ -2670,7 +2670,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change the language of the client app and emails */
+        /**
+         * Change the language of the client app and emails, and the visit summary setting
+         * @description `receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.
+         */
         patch: operations["ClientController_updateMe"];
         trace?: never;
     };
@@ -6032,6 +6035,8 @@ export interface components {
             email: string;
             /** @enum {string} */
             locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
+            receiveVisitSummary: boolean;
         };
         ClientSignIn: {
             person: {
@@ -6039,6 +6044,8 @@ export interface components {
                 email: string;
                 /** @enum {string} */
                 locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
+                receiveVisitSummary: boolean;
             };
             expiresAt: string;
             /** @description Mobile only: keep it in the Keychain/Keystore and send as `Authorization: Bearer` */
@@ -9565,6 +9572,8 @@ export interface operations {
             content: {
                 "application/json": {
                     email: string;
+                    /** @enum {string} */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                 };
             };
         };
@@ -9734,6 +9743,8 @@ export interface operations {
             content: {
                 "application/json": {
                     email: string;
+                    /** @enum {string} */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                 };
             };
         };
@@ -14479,7 +14490,8 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    receiveVisitSummary?: boolean;
                 };
             };
         };

@@ -8,7 +8,6 @@ import { RateLimiterService } from '../common/rate-limiter.service';
 import type {
   AppointmentStatus,
   ClientType,
-  Locale,
   LoyaltyCoupon,
   Person,
   Prisma,
@@ -35,6 +34,7 @@ import type {
   ClientApplyCouponInput,
   ListClientAppointmentsInput,
   RequestClientCodeInput,
+  UpdatePersonInput,
   VerifyClientCodeInput,
 } from './client.schemas';
 
@@ -202,9 +202,17 @@ export class ClientService {
     return { email: auth.email, name: card?.name ?? null, phone: card?.phone ?? null };
   }
 
-  async updateMe(auth: ClientAuth, locale: Locale): Promise<PersonResponse> {
+  async updateMe(auth: ClientAuth, input: UpdatePersonInput): Promise<PersonResponse> {
     return this.toPerson(
-      await this.prisma.person.update({ where: { id: auth.personId }, data: { locale } }),
+      await this.prisma.person.update({
+        where: { id: auth.personId },
+        data: {
+          ...(input.locale ? { locale: input.locale } : {}),
+          ...(input.receiveVisitSummary !== undefined
+            ? { receiveVisitSummary: input.receiveVisitSummary }
+            : {}),
+        },
+      }),
     );
   }
 
@@ -450,7 +458,12 @@ export class ClientService {
   }
 
   private toPerson(person: Person): PersonResponse {
-    return { id: person.id, email: person.email, locale: person.locale };
+    return {
+      id: person.id,
+      email: person.email,
+      locale: person.locale,
+      receiveVisitSummary: person.receiveVisitSummary,
+    };
   }
 
   private codeHash(email: string, code: string): string {

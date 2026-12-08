@@ -50,7 +50,7 @@ export default function ForgotPasswordPage() {
       await api('/v1/auth/forgot-password', {
         method: 'POST',
         auth: false,
-        body: { email: typed },
+        body: { email: typed, locale },
       });
       setSent(true);
     } catch (err) {

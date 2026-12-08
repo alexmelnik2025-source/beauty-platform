@@ -1127,12 +1127,15 @@ model AuditLog {
 /// A client across all salons, identified by a confirmed email ("My visits" app).
 /// Appointments are found through salon customer cards with the same email.
 model Person {
-  id         String   @id @default(uuid(7)) @db.Uuid
+  id                  String   @id @default(uuid(7)) @db.Uuid
   /// Lower-cased; confirmed by a one-time code at every sign-in.
-  email      String   @unique
-  locale     Locale   @default(pl)
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  email               String   @unique
+  locale              Locale   @default(pl)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt          DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  /// «Czym Cię stylizowaliśmy» (owner 08.12.2026): false = no list of the products used at a
+  /// visit, neither by email nor by push ("Otrzymuj listę produktów użytych podczas wizyty").
+  receiveVisitSummary Boolean  @default(true) @map("receive_visit_summary")
 
   shopOrders  ShopOrder[]
   sessions    ClientSession[]

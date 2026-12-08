@@ -461,6 +461,7 @@ export const tr: Dict = {
     downloadData: 'Verilerimi indir',
     downloadDataHint:
       'Salonların sizinle ilgili sakladığı verileri içeren dosya: müşteri kartı, onaylar, randevular ve bonuslar (KVKK/GDPR).',
+    receiveVisitSummary: 'Randevuda kullanılan ürünlerin listesini al',
     installLead:
       'Randevularınız hep elinizin altında — telefonunuzda bir simge, e-postalarda bağlantı aramaya gerek yok.',
     appName: 'Randevular',

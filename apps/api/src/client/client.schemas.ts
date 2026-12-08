@@ -27,9 +27,15 @@ export const listClientAppointmentsSchema = z.object({
   scope: z.enum(['upcoming', 'past']).default('upcoming'),
 });
 
-export const updatePersonSchema = z.object({
-  locale: z.enum(LOCALES),
-});
+export const updatePersonSchema = z
+  .object({
+    locale: z.enum(LOCALES).optional(),
+    /** «Czym Cię stylizowaliśmy»: false = no list of the products used at a visit (email, push). */
+    receiveVisitSummary: z.boolean().optional(),
+  })
+  .refine((v) => v.locale !== undefined || v.receiveVisitSummary !== undefined, {
+    message: 'send locale or receiveVisitSummary',
+  });
 
 export type RequestClientCodeInput = z.infer<typeof requestClientCodeSchema>;
 export type VerifyClientCodeInput = z.infer<typeof verifyClientCodeSchema>;

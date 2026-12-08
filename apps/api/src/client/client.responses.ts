@@ -5,7 +5,16 @@ import { responseSchema } from '../common/openapi';
 
 export const clientPersonSchema = responseSchema(
   'ClientPerson',
-  z.strictObject({ id: z.string(), email: z.string(), locale: localeSchema }),
+  z.strictObject({
+    id: z.string(),
+    email: z.string(),
+    locale: localeSchema,
+    receiveVisitSummary: z
+      .boolean()
+      .describe(
+        '«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)',
+      ),
+  }),
 );
 export type PersonResponse = z.infer<typeof clientPersonSchema>;
 

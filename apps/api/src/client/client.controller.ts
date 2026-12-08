@@ -192,14 +192,18 @@ export class ClientController {
   @Patch('me')
   @UseGuards(ClientGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Change the language of the client app and emails' })
+  @ApiOperation({
+    summary: 'Change the language of the client app and emails, and the visit summary setting',
+    description:
+      '`receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.',
+  })
   @ApiZodBody(updatePersonSchema)
   @ApiZodResponse(clientPersonSchema)
   updateMe(
     @CurrentClient() client: ClientAuth,
     @Body(new ZodValidationPipe(updatePersonSchema)) body: UpdatePersonInput,
   ): Promise<PersonResponse> {
-    return this.clients.updateMe(client, body.locale);
+    return this.clients.updateMe(client, body);
   }
 
   @Post('holds/:holdId/confirm')

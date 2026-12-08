@@ -816,6 +816,7 @@ export const en: Dict = {
     downloadData: 'Download my data',
     downloadDataHint:
       'A file with the data the salons keep about you: client card, consents, visits and bonuses (GDPR).',
+    receiveVisitSummary: 'Receive the list of products used during the visit',
     installLead:
       'Your appointments always at hand — an icon on your phone, no hunting for links in emails.',
     appName: 'Visits',

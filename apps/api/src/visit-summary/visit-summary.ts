@@ -37,7 +37,7 @@ export interface VisitSummaryNotification {
 
 type Db = Pick<
   PrismaService,
-  'appointment' | 'consentRecord' | 'reviewSettings' | 'appointmentAccessToken'
+  'appointment' | 'consentRecord' | 'reviewSettings' | 'appointmentAccessToken' | 'person'
 >;
 
 /** Hours after the visit's end when the summary goes (the "How was it?" delay of the salon). */
@@ -57,6 +57,22 @@ export async function optedOut(db: Pick<Db, 'consentRecord'>, customerId: string
     select: { granted: true },
   });
   return last?.granted === false;
+}
+
+/**
+ * Whether the client turned off "Otrzymuj listę produktów użytych podczas wizyty" in their account
+ * (the web "Moje wizyty" or the client app): then no list of used products, by email or push.
+ */
+export async function productListDeclined(
+  db: Pick<Db, 'person'>,
+  email: string | null,
+): Promise<boolean> {
+  if (!email) return false;
+  const person = await db.person.findUnique({
+    where: { email: email.toLowerCase() },
+    select: { receiveVisitSummary: true },
+  });
+  return person?.receiveVisitSummary === false;
 }
 
 /** The visit with what the summary needs, when it may (still) go; else null. */
@@ -98,6 +114,7 @@ export async function visitSummaryCandidate(
     if (due > now.getTime() || due + REQUEST_WINDOW_HOURS * HOUR_MS <= now.getTime()) return null;
   }
   if (await optedOut(db, customer.id)) return null;
+  if (await productListDeclined(db, customer.email)) return null;
   return visit;
 }
 
