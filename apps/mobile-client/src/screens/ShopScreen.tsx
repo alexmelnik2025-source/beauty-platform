@@ -21,7 +21,7 @@ import type {
 import { ApiError } from '../api';
 import { API_URL } from '../config';
 import { errorText } from '../errors';
-import { formatMoment, formatPrice } from '../format';
+import { formatMoment } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { recentSalonsStore } from '../storage';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -33,11 +33,15 @@ import {
   recentReads,
   fromCurrency,
   nextVisitAt,
-  SHOP_CATEGORIES,
+  marketCategories,
+  basketTotals,
+  marketPrice,
+  cartText,
 } from '../shop';
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
 
+import { CartPickup, PickupButton } from './CartPickup';
 import { ShippingCheckout } from './ShippingCheckout';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
@@ -64,6 +68,7 @@ export function ShopScreen(props: {
   const [failure, setFailure] = useState<unknown>(null);
   const [basket, setBasket] = useState<string[]>([]);
   const [showBasket, setShowBasket] = useState(false);
+  const [checkout, setCheckout] = useState<ShopProduct[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = openId ? items.find((product) => product.id === openId) : null;
   const markSoldOut = useCallback((productId: string, offerId: string) => {
@@ -111,6 +116,21 @@ export function ShopScreen(props: {
         ),
   );
 
+  if (checkout) {
+    return (
+      <CartPickup
+        api={api}
+        signedIn={props.signedIn}
+        items={checkout}
+        t={t}
+        locale={locale}
+        onReserved={(id) => setBasket((ids) => ids.filter((other) => other !== id))}
+        onSoldOut={markSoldOut}
+        onBookWith={props.onBookWith}
+        onBack={() => setCheckout(null)}
+      />
+    );
+  }
   if (open) {
     return (
       <ProductView
@@ -174,7 +194,7 @@ export function ShopScreen(props: {
             {!showBasket && (
               <Button
                 kind="secondary"
-                label={`🛒 ${basket.length}`}
+                label={`${labels.cart} · ${basket.length}`}
                 a11yLabel={`${labels.cart}, ${basket.length}`}
                 onPress={() => setShowBasket(true)}
               />
@@ -203,7 +223,7 @@ export function ShopScreen(props: {
                   pressed={category === null}
                   onPress={() => setCategory(null)}
                 />
-                {SHOP_CATEGORIES.map((c) => (
+                {marketCategories(items).map((c) => (
                   <Chip
                     key={c}
                     label={t.shop.categories[c]}
@@ -216,6 +236,25 @@ export function ShopScreen(props: {
                 <Text style={styles.bannerText}>{labels.banner}</Text>
               </View>
             </>
+          )}
+          {showBasket && visible.length > 0 && (
+            <Card>
+              <Text style={styles.name}>
+                {fill(t.visitProducts.total, {
+                  amount: Array.from(basketTotals(visible), ([currency, sum]) =>
+                    marketPrice(sum, currency, locale),
+                  ).join(' + '),
+                })}
+              </Text>
+              <Text style={styles.text}>
+                {cartText[locale].count}: {visible.length}
+              </Text>
+              <PickupButton
+                label={cartText[locale].pickup}
+                disabled={busy}
+                onPress={() => setCheckout(visible)}
+              />
+            </Card>
           )}
           {failure && !busy ? (
             <View>
@@ -280,7 +319,7 @@ const ProductRow = memo(function ProductRow({
   const offer = p.offers[0];
   const labels = marketText[locale];
   const from = p.offers.length
-    ? fill(t.shop.from, { price: formatPrice(p.fromPriceGrosze, fromCurrency(p), locale) })
+    ? fill(t.shop.from, { price: marketPrice(p.fromPriceGrosze, fromCurrency(p), locale) })
     : null;
   return (
     <View style={styles.tile}>
@@ -488,7 +527,7 @@ const OfferRow = memo(function OfferRow({
     <Card>
       <View style={styles.offerTop}>
         <Text style={[styles.name, styles.offerSalon]}>{o.salon.name}</Text>
-        <Text style={styles.price}>{formatPrice(o.priceGrosze, o.currency, locale)}</Text>
+        <Text style={styles.price}>{marketPrice(o.priceGrosze, o.currency, locale)}</Text>
       </View>
       <Text style={styles.small}>
         {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ') || address}
@@ -503,7 +542,7 @@ const OfferRow = memo(function OfferRow({
           <Chip label={t.shipping.pickup} pressed onPress={() => {}} />
           <Chip
             label={fill(t.shipping.courier, {
-              price: formatPrice(deliveryFee(o), o.currency, locale),
+              price: marketPrice(deliveryFee(o), o.currency, locale),
             })}
             pressed={false}
             onPress={() => onDelivery(o)}
@@ -511,7 +550,7 @@ const OfferRow = memo(function OfferRow({
           {o.freeShippingFromGrosze != null && (
             <Text>
               {fill(t.shipping.free, {
-                price: formatPrice(o.freeShippingFromGrosze, o.currency, locale),
+                price: marketPrice(o.freeShippingFromGrosze, o.currency, locale),
               })}
             </Text>
           )}

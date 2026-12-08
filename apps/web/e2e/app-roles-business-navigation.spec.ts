@@ -94,11 +94,14 @@ for (const locale of ['pl', 'en'] as const) {
               await button(t.clients.back).click();
             }
             if (section === t.shop) {
-              await tab(t.navigation.integrations).click();
-              await expect(tab(t.navigation.integrations)).toHaveAttribute('aria-selected', 'true');
+              await tab(t.navigation.shopSettingsTab).click();
+              await expect(tab(t.navigation.shopSettingsTab)).toHaveAttribute(
+                'aria-selected',
+                'true',
+              );
             }
-            if (section === t.clients) await expect(button(section.back)).toHaveCount(0);
-            else await button(section.back).click();
+            await expect(button(section.back)).toHaveCount(0);
+            await tab(t.navigation.calendar).click();
           } else {
             await expect(tab(section.open)).toHaveCount(0);
           }

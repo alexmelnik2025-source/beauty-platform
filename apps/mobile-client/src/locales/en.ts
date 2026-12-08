@@ -32,6 +32,11 @@ export const en: Dictionary = {
     refresh: 'Refresh',
     signOut: 'Sign out',
     downloadData: 'Download my data',
+    receiveVisitSummary: 'Receive the list of products used during your visit',
+    pushTitle: 'Visit notifications',
+    pushMessage: 'Would you like reminders and updates about your visits?',
+    pushLater: 'Not now',
+    pushAllow: 'Allow',
     downloadDataHint:
       'A file with the data the salons keep about you: client card, consents, visits and bonuses (GDPR).',
     downloadDataTitle: 'My data from the salons',

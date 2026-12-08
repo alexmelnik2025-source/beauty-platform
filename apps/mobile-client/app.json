@@ -11,6 +11,7 @@
     "web": { "output": "single", "bundler": "metro" },
     "plugins": [
       "expo-secure-store",
+      "expo-notifications",
       [
         "expo-image-picker",
         {

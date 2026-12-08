@@ -1,3 +1,4 @@
+import { formatPrice } from './format';
 import {
   ApiError,
   ClientApi,
@@ -275,3 +276,72 @@ export const marketText = {
   Locale,
   Record<'title' | 'cart' | 'banner' | 'add' | 'remove' | 'empty', string>
 >;
+
+export function marketCategories(items: Pick<ShopProduct, 'category'>[]) {
+  const present = new Set(items.map((item) => item.category));
+  return SHOP_CATEGORIES.filter((category) => present.has(category));
+}
+
+export function marketPrice(amount: number, currency: string, locale: Locale) {
+  if (currency !== 'PLN') return formatPrice(amount, currency, locale);
+  return (
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: amount % 100 ? 2 : 0,
+      maximumFractionDigits: 2,
+    }).format(amount / 100) + ' zł'
+  );
+}
+
+export function basketTotals(items: ShopProduct[]) {
+  const totals = new Map<string, number>();
+  for (const product of items) {
+    const offer = product.offers[0];
+    if (offer) totals.set(offer.currency, (totals.get(offer.currency) ?? 0) + offer.priceGrosze);
+  }
+  return totals;
+}
+
+export const cartText = {
+  pl: {
+    count: 'Liczba produktów',
+    pickup: 'Odbiorę w salonie',
+    visit: 'Dodaj do wizyty',
+    hold: 'Odłóż do odbioru',
+    booking: 'Ten produkt wymaga rezerwacji wizyty.',
+  },
+  en: {
+    count: 'Items',
+    pickup: 'Pick up at the salon',
+    visit: 'Add to visit',
+    hold: 'Set aside for pickup',
+    booking: 'This product requires a booked visit.',
+  },
+  uk: {
+    count: 'Кількість товарів',
+    pickup: 'Заберу в салоні',
+    visit: 'Додати до візиту',
+    hold: 'Відкласти для самовивозу',
+    booking: 'Для цього товару потрібен запис на візит.',
+  },
+  ru: {
+    count: 'Количество товаров',
+    pickup: 'Заберу в салоне',
+    visit: 'Добавить к визиту',
+    hold: 'Отложить для самовывоза',
+    booking: 'Для этого товара нужна запись на визит.',
+  },
+  tr: {
+    count: 'Ürün sayısı',
+    pickup: 'Salondan teslim alacağım',
+    visit: 'Randevuya ekle',
+    hold: 'Teslim almak için ayır',
+    booking: 'Bu ürün için randevu almanız gerekiyor.',
+  },
+  sq: {
+    count: 'Numri i produkteve',
+    pickup: 'Do ta marr në sallon',
+    visit: 'Shto te vizita',
+    hold: 'Rezervo për tërheqje',
+    booking: 'Për këtë produkt duhet të rezervoni një vizitë.',
+  },
+} satisfies Record<Locale, Record<'count' | 'pickup' | 'visit' | 'hold' | 'booking', string>>;

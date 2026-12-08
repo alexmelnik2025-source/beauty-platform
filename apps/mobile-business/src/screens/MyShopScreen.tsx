@@ -3,6 +3,9 @@ import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale, Product, ProductList } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
+import { ShopOrdersScreen } from './ShopOrdersScreen';
+import { pickupQuantity } from './pickupQuantity';
+import { fill } from '../i18n';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import { canSeeBase } from '../baseStatus';
 import { ProductListSection } from './ProductListSection';
@@ -18,7 +21,7 @@ export function MyShopScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const s = t.shop;
-  const [tab, setTab] = useState<'products' | 'integrations'>('products');
+  const [tab, setTab] = useState<'products' | 'shopSettingsTab' | 'orders'>('products');
   const [inventory, setInventory] = useState<ProductList | null>(null);
   const inventoryRevision = useRef(0);
   const updateProducts = (products: Product[]) => {
@@ -42,7 +45,7 @@ export function MyShopScreen(props: {
   }, [api, salon.orgId, salon.locationId, t]);
 
   useEffect(() => {
-    if (tab === 'integrations') return;
+    if (tab !== 'products') return;
     void load();
     return () => {
       inventoryRevision.current++;
@@ -52,18 +55,31 @@ export function MyShopScreen(props: {
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
+      if (tab === 'orders') setTab('products');
+      else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [onBack, tab]);
 
+  if (tab === 'orders') return <ShopOrdersScreen {...props} onBack={() => setTab('products')} />;
+  const pending = pickupQuantity(inventory?.reserved);
   const header = (
     <View style={styles.header}>
-      <Button kind="link" label={s.back} onPress={onBack} />
       <Heading>{s.title}</Heading>
+      {tab === 'products' && pending > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setTab('orders')}
+          style={styles.pickup}
+        >
+          <Text style={styles.pickupLabel}>
+            {t.businessMenu.orders.tabOpen} · {fill(s.pieces, { n: String(pending) })}
+          </Text>
+        </Pressable>
+      )}
       <View style={styles.tabs} accessibilityRole="tablist">
-        {(['products', 'integrations'] as const).map((item) => (
+        {(['products', 'shopSettingsTab'] as const).map((item) => (
           <Pressable
             accessibilityLabel={t.navigation[item]}
             key={item}
@@ -93,7 +109,7 @@ export function MyShopScreen(props: {
     </View>
   );
 
-  if (tab === 'integrations') {
+  if (tab === 'shopSettingsTab') {
     return canSeeBase(salon.role) ? (
       <ShopSettingsScreen {...props} canEdit header={header} />
     ) : (
@@ -117,6 +133,14 @@ export function MyShopScreen(props: {
 
 const styles = StyleSheet.create({
   header: { gap: 12 },
+  pickup: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    minHeight: 48,
+    padding: 14,
+    justifyContent: 'center',
+  },
+  pickupLabel: { fontWeight: '700', fontSize: 16, color: colors.ink },
   tabs: { flexDirection: 'row', padding: 4, borderRadius: 28, backgroundColor: colors.card },
   tab: {
     flex: 1,

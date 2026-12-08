@@ -33,6 +33,11 @@ export const tr: Dictionary = {
     refresh: 'Yenile',
     signOut: 'Çıkış yap',
     downloadData: 'Verilerimi indir',
+    receiveVisitSummary: 'Ziyaret sırasında kullanılan ürünlerin listesini al',
+    pushTitle: 'Randevu bildirimleri',
+    pushMessage: 'Randevu hatırlatmalarını ve değişiklik bildirimlerini almak ister misiniz?',
+    pushLater: 'Şimdi değil',
+    pushAllow: 'İzin ver',
     downloadDataHint:
       'Salonların sizinle ilgili sakladığı verileri içeren dosya: müşteri kartı, onaylar, randevular ve bonuslar (KVKK/GDPR).',
     downloadDataTitle: 'Salonlardaki verilerim',

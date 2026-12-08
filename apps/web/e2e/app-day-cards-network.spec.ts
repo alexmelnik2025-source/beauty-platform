@@ -110,7 +110,7 @@ test('Base retries locally and a failed stocktake keeps both counts for the next
   await page.route(`**${base}/shop/integrations/base`, (route) => route.abort(), { times: 1 });
   await page.goto(app.url);
   await tab(t.shop.open).click();
-  await tab(t.navigation.integrations).click();
+  await tab(t.navigation.shopSettingsTab).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
   await page.getByRole('button', { name: `${t.day.refresh}: ${t.shop.base.title}` }).click();
   await expect(page.getByRole('heading', { name: t.shop.base.title })).toHaveAccessibleDescription(

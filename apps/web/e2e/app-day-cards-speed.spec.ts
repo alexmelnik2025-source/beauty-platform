@@ -217,13 +217,13 @@ test('returning to Base reuses its status and typing a count renders one stockta
   await tab(t.shop.open).click();
   const offOnce = '**' + base + '/shop/integrations/base';
   await page.route(offOnce, (route) => route.fulfill({ json: { connected: false } }), { times: 1 });
-  await tab(t.navigation.integrations).click();
+  await tab(t.navigation.shopSettingsTab).click();
   const heading = page.getByRole('heading', { name: t.shop.base.title });
   await expect(heading).toHaveAccessibleDescription(t.shop.base.off);
   await tab(t.navigation.products).click();
   // Connecting Base in the cabinet must be visible on the next visit to Integrations.
   for (let i = 0; i < 2; i++) {
-    await tab(t.navigation.integrations).click();
+    await tab(t.navigation.shopSettingsTab).click();
     await expect(heading).toHaveAccessibleDescription(
       fill(t.shop.base.connected, { hint: '1234', n: '1' }),
     );

@@ -31,6 +31,11 @@ export const pl = {
     refresh: 'Odśwież',
     signOut: 'Wyloguj się',
     downloadData: 'Pobierz moje dane',
+    receiveVisitSummary: 'Otrzymuj listę produktów użytych podczas wizyty',
+    pushTitle: 'Powiadomienia o wizytach',
+    pushMessage: 'Chcesz otrzymywać przypomnienia i informacje o zmianach wizyt?',
+    pushLater: 'Nie teraz',
+    pushAllow: 'Zezwól',
     downloadDataHint:
       'Plik z danymi, które salony przechowują o Tobie: karta klienta, zgody, wizyty i bonusy (RODO).',
     downloadDataTitle: 'Moje dane z salonów',
