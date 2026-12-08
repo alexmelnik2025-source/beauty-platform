@@ -1,0 +1,110 @@
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Alert, Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import type { NotificationResponse } from 'expo-notifications';
+import type { ClientApi, Locale } from './api';
+import { DICTIONARIES } from './i18n';
+
+export function appointmentFromPush(data: unknown): string | null {
+  if (!data || typeof data !== 'object' || !('appointmentId' in data)) return null;
+  return typeof data.appointmentId === 'string' ? data.appointmentId.trim() || null : null;
+}
+
+export function useClientPush(
+  api: ClientApi,
+  personId: string | null,
+  locale: Locale,
+  open: (id: string) => void,
+) {
+  const [device, setDevice] = useState<{ personId: string; token: string } | null>(null);
+  const writes = useRef(Promise.resolve());
+  const openVisit = useEffectEvent(open);
+  const labels = useEffectEvent(() => DICTIONARIES[locale].visits);
+
+  useEffect(() => {
+    if (!personId || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return;
+    let active = true;
+    let stopPresentation: (() => void) | undefined;
+    let subscription: { remove(): void } | undefined;
+    async function start(id: string) {
+      const notifications = await import('expo-notifications');
+      if (!active) return;
+      notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: true,
+          shouldSetBadge: false,
+        }),
+      });
+      stopPresentation = () => notifications.setNotificationHandler(null);
+      let handled: string | undefined;
+      function tapped(response: NotificationResponse | null) {
+        if (!active || !response) return;
+        const request = response.notification.request;
+        if (handled === request.identifier) return;
+        handled = request.identifier;
+        const appointment = appointmentFromPush(request.content.data);
+        notifications.clearLastNotificationResponse();
+        if (appointment) openVisit(appointment);
+      }
+      subscription = notifications.addNotificationResponseReceivedListener(tapped);
+      tapped(notifications.getLastNotificationResponse());
+
+      const copy = labels();
+      const permission = await notifications.getPermissionsAsync();
+      if (!permission.granted) {
+        const key = 'beauty.client.push.prompted';
+        if (!permission.canAskAgain || (await SecureStore.getItemAsync(key)) || !active) return;
+        await SecureStore.setItemAsync(key, '1');
+        if (!active) return;
+        const accepted = await new Promise<boolean>((resolve) =>
+          Alert.alert(copy.pushTitle, copy.pushMessage, [
+            { text: copy.pushLater, style: 'cancel', onPress: () => resolve(false) },
+            { text: copy.pushAllow, onPress: () => resolve(true) },
+          ]),
+        );
+        if (!active || !accepted) return;
+      }
+      if (!active) return;
+      if (Platform.OS === 'android') {
+        await notifications.setNotificationChannelAsync('default', {
+          name: copy.pushTitle,
+          importance: notifications.AndroidImportance.DEFAULT,
+        });
+      }
+      if (
+        !active ||
+        (!permission.granted && !(await notifications.requestPermissionsAsync()).granted)
+      )
+        return;
+      if (!active) return;
+      const { data: token } = await notifications.getExpoPushTokenAsync({
+        projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID,
+      });
+      if (active) setDevice({ personId: id, token });
+    }
+    void start(personId).catch(() => undefined);
+    return () => {
+      active = false;
+      subscription?.remove();
+      stopPresentation?.();
+      setDevice(null);
+    };
+  }, [personId]);
+
+  useEffect(() => {
+    const platform = Platform.OS;
+    if (!device || device.personId !== personId || (platform !== 'ios' && platform !== 'android'))
+      return;
+    let active = true;
+    writes.current = writes.current
+      .then(async () => {
+        if (active && api.signedIn) await api.registerPushDevice(device.token, platform, locale);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [api, device, locale, personId]);
+}

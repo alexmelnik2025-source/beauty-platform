@@ -33,6 +33,11 @@ export const sq: Dictionary = {
     refresh: 'Rifresko',
     signOut: 'Dil',
     downloadData: 'Shkarko të dhënat e mia',
+    receiveVisitSummary: 'Merr listën e produkteve të përdorura gjatë vizitës',
+    pushTitle: 'Njoftimet për vizitat',
+    pushMessage: 'Dëshiron të marrësh rikujtime dhe njoftime për ndryshimet e vizitave?',
+    pushLater: 'Jo tani',
+    pushAllow: 'Lejo',
     downloadDataHint:
       'Skedar me të dhënat që sallonet ruajnë për ju: kartela e klientit, pëlqimet, vizitat dhe bonuset (GDPR).',
     downloadDataTitle: 'Të dhënat e mia nga sallonet',

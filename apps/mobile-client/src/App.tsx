@@ -8,6 +8,8 @@ import { API_URL } from './config';
 import { parseDeepLink } from './deepLink';
 import { errorText } from './errors';
 import { appLocale, DICTIONARIES, pickLocale } from './i18n';
+import { useClientPush } from './push';
+import { PushVisit } from './screens/PushVisit';
 import { TabBar, type ClientTab } from './TabBar';
 import { BookingScreen } from './screens/BookingScreen';
 import { CatalogScreen } from './screens/CatalogScreen';
@@ -29,6 +31,7 @@ type Stage =
 /** Screens opened over sign-in or "My visits". Back reveals the preceding screen. */
 type Finder =
   | { kind: 'catalog'; query?: string; openNow?: boolean; bestRated?: boolean }
+  | { kind: 'pushVisit'; id: string }
   | { kind: 'shop' }
   | { kind: 'salon'; slug: string; name: string }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
@@ -48,6 +51,10 @@ export default function App() {
   const finder = finderPath.at(-1);
   const catalog = finderPath.find((screen) => screen.kind === 'catalog');
   const [baseTab, setBaseTab] = useState<'home' | 'visits' | 'profile'>('home');
+  useClientPush(api, stage.kind === 'visits' ? stage.person.id : null, locale, (id) => {
+    setBaseTab('visits');
+    setFinderPath([{ kind: 'pushVisit', id }]);
+  });
   const selectedTab = catalog ? 'search' : finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
   const back = useCallback(() => setFinderPath((path) => path.slice(0, -1)), []);
   const selectTab = (next: ClientTab) => {
@@ -182,7 +189,10 @@ export default function App() {
     setStage({ kind: 'signIn' });
   }, [api]);
 
-  const sessionEnded = useCallback(() => setStage({ kind: 'signIn' }), []);
+  const sessionEnded = useCallback(() => {
+    setFinderPath((path) => path.filter((screen) => screen.kind !== 'pushVisit'));
+    setStage({ kind: 'signIn' });
+  }, []);
 
   const changeLocale = useCallback(
     (next: Locale) => {
@@ -291,6 +301,19 @@ export default function App() {
               />
             </View>
           ) : null}
+          {finder?.kind === 'pushVisit' && stage.kind === 'visits' && (
+            <PushVisit
+              key={finder.id}
+              id={finder.id}
+              api={api}
+              t={t}
+              locale={locale}
+              onBack={back}
+              onBook={openBooking}
+              onSessionEnded={sessionEnded}
+              onChanged={() => setVisitsKey((k) => k + 1)}
+            />
+          )}
           {finder?.kind === 'open' ? (
             <OpenBooking
               key={finder.slug}
