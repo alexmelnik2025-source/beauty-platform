@@ -25,6 +25,7 @@ import {
 } from '../hours';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { groupScheduleDays, scheduleSummaryCopy } from './scheduleSummary';
 import { StaffProfileSection } from './StaffProfileSection';
 
 /**
@@ -56,6 +57,9 @@ export function ScheduleScreen(props: {
 }) {
   const { api, t, salon, staffId, onBack } = props;
   const s = t.schedule;
+  const copy = scheduleSummaryCopy[props.locale];
+  const [allSpecial, setAllSpecial] = useState(false);
+  const [allOffs, setAllOffs] = useState(false);
   const canEdit = salon.role !== 'staff' || props.manageTeam === true;
   const [hours, setHours] = useState<WorkingHours | null>(null);
   const [offs, setOffs] = useState<TimeOffList>([]);
@@ -315,9 +319,13 @@ export function ScheduleScreen(props: {
             </Card>
           ) : (
             <Card>
-              {weekRows(hours, props.locale).map((d) => (
-                <View key={d.weekday} style={styles.dayRow}>
-                  <Text style={styles.dayName}>{d.name}</Text>
+              {groupScheduleDays(weekRows(hours, props.locale)).map((d) => (
+                <View key={d.first} style={styles.dayRow}>
+                  <Text style={styles.dayName}>
+                    {d.first === d.last
+                      ? copy.days[d.first - 1]
+                      : `${copy.days[d.first - 1]}–${copy.days[d.last - 1]}`}
+                  </Text>
                   <Text style={d.hours ? styles.value : styles.muted}>{d.hours ?? s.dayOff}</Text>
                 </View>
               ))}
@@ -341,7 +349,7 @@ export function ScheduleScreen(props: {
           ) : null}
           {hours.overrides.length > 0 ? (
             <Card>
-              {hours.overrides.map((o) => (
+              {(allSpecial ? hours.overrides : hours.overrides.slice(0, 2)).map((o) => (
                 <View key={o.date} style={styles.specialRow}>
                   <View style={styles.dayRow}>
                     <Text style={styles.dayName}>{dayTitle(o.date, props.locale)}</Text>
@@ -398,6 +406,14 @@ export function ScheduleScreen(props: {
                 </View>
               ))}
             </Card>
+          ) : null}
+          {hours.overrides.length > 2 ? (
+            <Button
+              kind="link"
+              label={allSpecial ? copy.less : copy.all}
+              expanded={allSpecial}
+              onPress={() => setAllSpecial(!allSpecial)}
+            />
           ) : null}
           {canEdit && !special ? (
             <Button
@@ -476,7 +492,7 @@ export function ScheduleScreen(props: {
               {s.noTimeOff}
             </Text>
           ) : null}
-          {offs.map((o) => (
+          {(allOffs ? offs : offs.slice(0, 2)).map((o) => (
             <Card key={o.id}>
               <Text style={styles.value}>{timeOffText(o, props.locale)}</Text>
               {o.note ? <Text style={styles.muted}>{o.note}</Text> : null}
@@ -507,6 +523,14 @@ export function ScheduleScreen(props: {
             </Card>
           ))}
 
+          {offs.length > 2 ? (
+            <Button
+              kind="link"
+              label={allOffs ? copy.less : copy.all}
+              expanded={allOffs}
+              onPress={() => setAllOffs(!allOffs)}
+            />
+          ) : null}
           {canEdit && !form ? (
             <Button
               kind="secondary"
