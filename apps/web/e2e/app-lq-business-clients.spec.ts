@@ -51,7 +51,7 @@ test.beforeEach(async ({ page }) => {
 for (const width of [320, 1280]) {
   test.describe('PL ' + width, () => {
     test.use({ viewport: { width, height: 800 }, isMobile: true, locale: 'pl-PL' });
-    test.beforeEach(async ({ page }) => {
+    async function openClients(page: Page) {
       await page.goto(app.url);
       await page.getByRole('tab', { name: pl.clients.open, exact: true }).click();
       const heading = page.getByRole('heading', { name: pl.clients.title, exact: true });
@@ -59,7 +59,7 @@ for (const width of [320, 1280]) {
       const initial = await size();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       expect(await size()).toBeCloseTo(initial * 1.3, 1);
-    });
+    }
 
     test('search, paginate and open the visit history and bonus balance', async ({ page }) => {
       const c = pl.clients;
@@ -80,8 +80,8 @@ for (const width of [320, 1280]) {
           json: query === client.name ? [client] : query ? [] : entries.slice(offset, offset + 50),
         });
       });
+      await openClients(page);
       const search = page.getByLabel(c.search, { exact: true });
-      await search.press('Enter');
       for (const count of [50, 100]) {
         await expect(page.getByText(fill(c.first, { count: String(count) }))).toBeVisible();
         await button(page, c.more).click();
@@ -138,7 +138,6 @@ for (const width of [320, 1280]) {
       await search.fill('Brak wyniku');
       await expect(page.getByText(c.none, { exact: true })).toBeVisible();
       await search.fill(client.name);
-      await search.press('Enter');
       await button(page, c.card + ': ' + client.name).click();
       await expect(page.getByText(visit.serviceName + ' · Anna')).toBeVisible();
       expect(searches).toEqual(['Brak wyniku', client.name]);
@@ -153,6 +152,7 @@ for (const width of [320, 1280]) {
     test('validate contacts, preserve them offline and submit once per attempt', async ({
       page,
     }) => {
+      await openClients(page);
       const k = pl.clientCard;
       await button(page, k.add).click();
       const field = (name: string) => page.getByRole('textbox', { name, exact: true });
