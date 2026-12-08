@@ -1666,6 +1666,7 @@ export const en: Dictionary = {
     specialist: 'Specialist',
     products: 'Products',
     online: 'Online sales',
+    shopSettingsTab: 'Settings',
     integrations: 'Integrations',
     noIntegrations: 'No integrations available.',
     inventory: 'Inventory',

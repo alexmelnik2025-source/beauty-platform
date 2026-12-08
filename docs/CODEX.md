@@ -1134,6 +1134,7 @@
 - **OF · В работе у Codex** — фильтры, черновик и инициалы на экране клиентов салона. Ветка `codex/of-business-clients-filters`.
 - **OC · В работе у Codex** — выбор языка в сценариях входа и проверки ролей приложения салона, пункт 99, PR #428. Ветка `codex/nq-business-default-polish`.
 - **OA · В работе у Codex** — проверка выбора мастера со страницы салона после входа, пункт 99. Ветка `codex/oa-fix-np-salon-page-e2e`.
+- **OK · В работе у Codex** — вкладка Sklep приложения салона, пункт 102. Ветка `codex/ok-business-shop-tab`.
 
 - **NP · В работе у Codex** — новый дизайн страницы салона, пункт 97. Ветка `codex/np-client-salon-page-design`.
 
