@@ -169,12 +169,13 @@ for (const locale of auditLocales) {
       await page.getByRole('textbox', { name: b.name, exact: true }).fill('Alex Nowak');
       await page.getByRole('textbox', { name: b.phone, exact: true }).fill('600100200');
       await expect(page.getByRole('checkbox', { name: b.acceptTerms })).toHaveCount(0);
-      await button(t.wishStep.add).click();
+      await button(t.wishStep.photosQ).click();
       const photos = page.getByRole('region', { name: t.wishStep.photosQ });
       await expect(photos.getByRole('alert')).toHaveText(t.error.network);
       await photos.getByRole('button', { name: t.retry }).click();
       await expect(photos.getByRole('button', { name: t.wishStep.photosAdd })).toBeEnabled();
       await expectFits(photos.getByRole('heading'));
+      await button(b.next).click();
       const note = page.getByRole('textbox', { name: t.wishStep.noteQ });
       await note.fill('Bez lakieru');
       await button(b.next).click();

@@ -12,7 +12,11 @@ test.afterAll(() => app?.server.close());
 for (const width of [320, 390]) {
   test('four Polish booking steps at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 750 });
-    const { path } = await mockBookingSteps(page);
+    const { path } = await mockBookingSteps(page, '11:00', {
+      mood: false,
+      note: false,
+      drinks: [],
+    });
     let released = false;
     await page.route('**/v1/public/holds/nz/release', (r) => {
       expect(r.request().postDataJSON()).toEqual({ holdToken: 'token' });

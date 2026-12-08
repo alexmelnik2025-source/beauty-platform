@@ -148,7 +148,7 @@ for (const width of [320, 1280]) {
       await expect(field(t.book.name).locator('..').getByRole('alert')).toBeVisible();
       await field(t.book.name).fill('Anna Nowak');
       await field(t.book.phone).fill('600 100 200');
-      await button(t.wishStep.add).click();
+      await button(t.book.next).click();
       const latte = button(/Latte/);
       const box = await latte.boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(44);
@@ -161,8 +161,8 @@ for (const width of [320, 1280]) {
         (el as HTMLElement).click();
         (el as HTMLElement).click();
       });
-      await expect(latte).toBeDisabled();
-      await expect(note).not.toBeEditable();
+      await expect(button(t.book.back)).toBeDisabled();
+      await expect(page.getByText('Bez cukru', { exact: true })).toBeVisible();
       await expect.poll(() => confirmations.length).toBe(1);
       const first = confirmations[0]!;
       expect(first.request().postDataJSON()).toMatchObject({
@@ -171,9 +171,9 @@ for (const width of [320, 1280]) {
         wishes: { drinkId: 'latte', note: 'Bez cukru' },
       });
       await first.abort('connectionreset');
-      await expect(latte).toHaveAttribute('aria-pressed', 'true');
-      await expect(note).toHaveValue('Bez cukru');
-      await expect(note).toBeEditable();
+      await expect(page.getByText('Latte', { exact: true })).toBeVisible();
+      await expect(page.getByText('Bez cukru', { exact: true })).toBeVisible();
+      await expect(button(t.book.back)).toBeEnabled();
       await button(t.retry).click();
       await expect.poll(() => confirmations.length).toBe(2);
       const retry = confirmations[1]!;
