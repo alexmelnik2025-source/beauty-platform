@@ -374,6 +374,11 @@ export const en: Dictionary = {
     find: 'Search',
     none: 'No clients found.',
     inactive: "Who hasn't been for a while",
+    filters: 'Filters',
+    showResults: 'Show results',
+    clearFilters: 'Clear',
+    addShort: '+ Add',
+    newShort: 'New',
     inactiveAll: 'Everyone',
     inactiveDays: '{days} days',
     inactiveHint:

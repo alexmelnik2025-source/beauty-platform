@@ -24,6 +24,7 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { shareCsv } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { ClientFiltersSheet, FilterChip } from './ClientFiltersSheet';
 import { ClientContactsFields } from './ClientContactsFields';
 import { ClientScreen } from './ClientScreen';
 import { csvTools } from './csvTools';
@@ -75,6 +76,8 @@ export function ClientsScreen(props: {
   const [openId, setOpenId] = useState<string | null>(null);
   /** Task 332: the new client being written, what to fix, and a client already there. */
   const [adding, setAdding] = useFormDraft<ContactsForm | null>('clients.adding', null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [addProblem, setAddProblem] = useState<ClientProblem | null>(null);
   const [exists, setExists] = useState<{ field: 'phone' | 'email'; id: string | null } | null>(
     null,
@@ -255,6 +258,15 @@ export function ClientsScreen(props: {
     };
   }, [search]);
 
+  useEffect(() => {
+    const term = clientSearchText(query);
+    if (submitted.current === term) return;
+    const timer = setTimeout(() => {
+      if (term !== submitted.current) void search(term);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, search]);
+
   const loadSegments = useCallback(async () => {
     try {
       setSegments(await api.customerSegments(salon.orgId));
@@ -294,6 +306,7 @@ export function ClientsScreen(props: {
         ...checked.body,
         ...(allowDuplicatePhone ? { allowDuplicatePhone: true } : {}),
       });
+      setFormOpen(false);
       setAdding(null);
       setExists(null);
       setNotice(t.clientCard.created);
@@ -372,24 +385,93 @@ export function ClientsScreen(props: {
   }
 
   const pageHint = clientPageHint(c.first, list?.length ?? 0, hasMore, searched);
+  const sortNames = {
+    name: c.sortName,
+    recent: c.sortRecent,
+    visits: c.sortVisits,
+    next: c.sortNext,
+    paid: c.sortPaid,
+  };
+  const segmentOptions = [
+    {
+      label: c.birthdays,
+      active: birthdays,
+      toggle: () => setBirthdays(!birthdays),
+      count: segments?.birthdays,
+    },
+    {
+      label: c.consented,
+      active: consented,
+      toggle: () => setConsented(!consented),
+      count: segments?.consented,
+      hint: c.consentedHint,
+    },
+    {
+      label: c.missed,
+      active: noShows,
+      toggle: () => setNoShows(!noShows),
+      count: segments?.noShows,
+      hint: c.missedHint,
+    },
+    {
+      label: c.once,
+      active: once,
+      toggle: () => setOnce(!once),
+      count: segments?.once,
+      hint: c.onceHint,
+    },
+  ];
+  const activeFilters = [
+    ...segmentOptions
+      .filter((option) => option.active)
+      .map((option) => ({ label: option.label, remove: option.toggle })),
+    ...(inactiveDays
+      ? [
+          {
+            label: fill(c.inactiveDays, { days: String(inactiveDays) }),
+            remove: () => setInactiveDays(0),
+          },
+        ]
+      : []),
+    ...(tag ? [{ label: tag, remove: () => setTag('') }] : []),
+    ...(order !== 'name' ? [{ label: sortNames[order], remove: () => setSort('name') }] : []),
+  ];
+  const count = activeFilters.length + Number(newcomers) + Number(overdue);
+  function clearFilters() {
+    setInactiveDays(0);
+    setTag('');
+    setSort('name');
+    setBirthdays(false);
+    setConsented(false);
+    setNoShows(false);
+    setOnce(false);
+    setNewcomers(false);
+    setOverdue(false);
+  }
   const header = (
     <View style={styles.header}>
-      <View style={styles.row}>
-        <Button kind="link" label={c.back} onPress={onBack} />
-      </View>
+      {(props.newcomers || props.overdue || props.once || props.noShows) && (
+        <View style={styles.row}>
+          <Button kind="link" label={c.back} onPress={onBack} />
+        </View>
+      )}
       <View style={styles.titleRow}>
         <Heading>{c.title}</Heading>
-        {!adding && (
+        {!formOpen && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => setAdding(emptyContacts(props.locale))}
+            accessibilityLabel={t.clientCard.add}
+            onPress={() => {
+              if (!adding) setAdding(emptyContacts(props.locale));
+              setFormOpen(true);
+            }}
             style={styles.primary}
           >
-            <Text style={styles.primaryText}>{t.clientCard.add}</Text>
+            <Text style={styles.primaryText}>{c.addShort}</Text>
           </Pressable>
         )}
       </View>
-      {adding ? (
+      {formOpen && adding ? (
         <Card>
           <Text role="heading" aria-level={2} style={styles.addTitle}>
             {t.clientCard.addTitle}
@@ -440,6 +522,7 @@ export function ClientsScreen(props: {
               disabled={addBusy}
               label={t.clientCard.cancel}
               onPress={() => {
+                setFormOpen(false);
                 setAdding(null);
                 setExists(null);
                 setAddProblem(null);
@@ -462,202 +545,50 @@ export function ClientsScreen(props: {
           autoCorrect={false}
           style={styles.input}
         />
-        <Button label={c.find} onPress={() => void search(query)} />
-      </View>
-      <Text style={styles.muted}>{c.inactive}</Text>
-      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={c.inactive}>
-        {INACTIVE.map((days) => (
-          <Pressable
-            accessibilityLabel={
-              days === 0 ? c.inactiveAll : fill(c.inactiveDays, { days: String(days) })
-            }
-            key={days}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: days === inactiveDays }}
-            onPress={() => {
-              if (days === inactiveDays) return;
-              submitted.current = '';
-              setQuery('');
-              setInactiveDays(days);
-            }}
-            style={[styles.chip, days === inactiveDays && styles.chipOn]}
-          >
-            <Text style={[styles.chipText, days === inactiveDays && styles.chipTextOn]}>
-              {days === 0 ? c.inactiveAll : fill(c.inactiveDays, { days: String(days) })}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      {inactiveDays ? <Text style={styles.muted}>{c.inactiveHint}</Text> : null}
-      {ownOrder ? null : (
-        <>
-          <Text style={styles.muted}>{c.sort}</Text>
-          <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={c.sort}>
-            {SORTS.filter((value) => value !== 'paid' || salon.role !== 'staff').map((value) => (
-              <Pressable
-                accessibilityLabel={
-                  {
-                    name: c.sortName,
-                    recent: c.sortRecent,
-                    visits: c.sortVisits,
-                    next: c.sortNext,
-                    paid: c.sortPaid,
-                  }[value]
-                }
-                key={value}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: value === sort }}
-                onPress={() => {
-                  if (value === sort) return;
-                  submitted.current = '';
-                  setQuery('');
-                  setSort(value);
-                }}
-                style={[styles.chip, value === sort && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, value === sort && styles.chipTextOn]}>
-                  {
-                    {
-                      name: c.sortName,
-                      recent: c.sortRecent,
-                      visits: c.sortVisits,
-                      next: c.sortNext,
-                      paid: c.sortPaid,
-                    }[value]
-                  }
-                </Text>
-              </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={c.filters + ' (' + count + ')'}
+          onPress={() => setSheetOpen(true)}
+          style={styles.filterButton}
+        >
+          <View style={{ alignItems: 'center', gap: 3 }}>
+            {[16, 11, 6].map((width) => (
+              <View key={width} style={{ width, height: 2, backgroundColor: colors.ink }} />
             ))}
           </View>
-        </>
-      )}
+          {count > 0 && <Text style={styles.badge}>{count}</Text>}
+        </Pressable>
+      </View>
       <View style={styles.row}>
-        <Pressable
-          accessibilityLabel={`${c.birthdays} ${segmentCount(segments?.birthdays)}`}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: birthdays }}
-          onPress={() => setBirthdays(!birthdays)}
-          style={[styles.chip, birthdays && styles.chipOn]}
-        >
-          <Text style={[styles.chipText, birthdays && styles.chipTextOn]}>
-            🎂 {c.birthdays}
-            {segmentCount(segments?.birthdays)}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel={`${c.consented} ${segmentCount(segments?.consented)}`}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: consented }}
-          accessibilityHint={c.consentedHint}
-          onPress={() => setConsented(!consented)}
-          style={[styles.chip, consented && styles.chipOn]}
-        >
-          <Text style={[styles.chipText, consented && styles.chipTextOn]}>
-            ✉️ {c.consented}
-            {segmentCount(segments?.consented)}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel={`${c.newcomers} ${segmentCount(segments?.newcomers)}`}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: newcomers }}
-          accessibilityHint={c.newcomersHint}
-          onPress={() => setNewcomers(!newcomers)}
-          style={[styles.chip, newcomers && styles.chipOn]}
-        >
-          <Text style={[styles.chipText, newcomers && styles.chipTextOn]}>
-            🌱 {c.newcomers}
-            {segmentCount(segments?.newcomers)}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel={`${c.overdue} ${segmentCount(segments?.overdue)}`}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: overdue }}
-          accessibilityHint={c.overdueHint}
+        <FilterChip label={c.inactiveAll} checked={!count} onPress={clearFilters} />
+        <FilterChip
+          label={c.overdue + segmentCount(segments?.overdue) + (overdue ? ' ×' : '')}
+          checked={overdue}
+          hint={c.overdueHint}
           onPress={() => setOverdue(!overdue)}
-          style={[styles.chip, overdue && styles.chipOn]}
-        >
-          <Text style={[styles.chipText, overdue && styles.chipTextOn]}>
-            ⏰ {c.overdue}
-            {segmentCount(segments?.overdue)}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel={`${c.missed} ${segmentCount(segments?.noShows)}`}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: noShows }}
-          accessibilityHint={c.missedHint}
-          onPress={() => setNoShows(!noShows)}
-          style={[styles.chip, noShows && styles.chipOn]}
-        >
-          <Text style={[styles.chipText, noShows && styles.chipTextOn]}>
-            🚫 {c.missed}
-            {segmentCount(segments?.noShows)}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel={`${c.once} ${segmentCount(segments?.once)}`}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: once }}
-          accessibilityHint={c.onceHint}
-          onPress={() => setOnce(!once)}
-          style={[styles.chip, once && styles.chipOn]}
-        >
-          <Text style={[styles.chipText, once && styles.chipTextOn]}>
-            👋 {c.once}
-            {segmentCount(segments?.once)}
-          </Text>
-        </Pressable>
+        />
+        <FilterChip
+          label={c.newShort + segmentCount(segments?.newcomers) + (newcomers ? ' ×' : '')}
+          accessibilityLabel={c.newcomers + segmentCount(segments?.newcomers)}
+          checked={newcomers}
+          hint={c.newcomersHint}
+          onPress={() => setNewcomers(!newcomers)}
+        />
       </View>
-      {newcomers ? <Text style={styles.muted}>{c.newcomersHint}</Text> : null}
-      {overdue ? <Text style={styles.muted}>{c.overdueHint}</Text> : null}
-      {noShows ? <Text style={styles.muted}>{c.missedHint}</Text> : null}
-      {once ? <Text style={styles.muted}>{c.onceHint}</Text> : null}
-      {tags.length > 0 ? (
-        <>
-          <Text style={styles.muted}>{c.tagFilter}</Text>
-          <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={c.tagFilter}>
-            {[{ tag: '', clients: 0 }, ...tags].map((item) => (
-              <Pressable
-                accessibilityLabel={item.tag ? `${item.tag} · ${item.clients}` : c.allTags}
-                key={item.tag || '*'}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: item.tag === tag }}
-                onPress={() => {
-                  if (!item.tag && !tag) return;
-                  submitted.current = '';
-                  setQuery('');
-                  setTag(item.tag === tag ? '' : item.tag);
-                }}
-                style={[styles.chip, item.tag === tag && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, item.tag === tag && styles.chipTextOn]}>
-                  {item.tag ? `${item.tag} · ${item.clients}` : c.allTags}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </>
-      ) : null}
-      {error ? <ErrorText>{error}</ErrorText> : null}
-      {salon.role === 'owner' ? (
-        <View style={styles.csv}>
-          <View style={styles.row}>
-            <Button
-              kind="secondary"
-              label={filtered ? c.csvList : c.csv}
-              busy={csvBusy}
-              onPress={() => void downloadCsv()}
+      {activeFilters.length > 0 && (
+        <View style={styles.row}>
+          {activeFilters.map((filter, i) => (
+            <FilterChip
+              key={i}
+              label={filter.label + ' ×'}
+              role="button"
+              checked
+              onPress={filter.remove}
             />
-          </View>
-          <Text style={styles.small}>
-            {filtered ? c.csvListHint : Platform.OS === 'web' ? c.csvHint : c.csvHintPhone}
-          </Text>
-          {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
+          ))}
         </View>
-      ) : null}
-
+      )}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {list === null ? (
         !error ? (
           <Text accessibilityLiveRegion="polite" style={styles.muted}>
@@ -689,23 +620,122 @@ export function ClientsScreen(props: {
   );
 
   return (
-    <FlatList
-      contentContainerStyle={styles.screen}
-      keyboardShouldPersistTaps="handled"
-      onViewableItemsChanged={onViewableItemsChanged}
-      viewabilityConfig={viewabilityConfig}
-      data={list ?? undefined}
-      keyExtractor={clientKey}
-      renderItem={renderClient}
-      ListHeaderComponent={header}
-      ListFooterComponent={
-        list?.length && hasMore ? (
-          <View style={styles.row}>
-            <Button kind="secondary" label={c.more} busy={moreBusy} onPress={loadMore} />
+    <>
+      <FlatList
+        contentContainerStyle={styles.screen}
+        keyboardShouldPersistTaps="handled"
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={viewabilityConfig}
+        data={list ?? undefined}
+        keyExtractor={clientKey}
+        renderItem={renderClient}
+        ListHeaderComponent={header}
+        ListFooterComponent={
+          list?.length && hasMore ? (
+            <View style={styles.row}>
+              <Button kind="secondary" label={c.more} busy={moreBusy} onPress={loadMore} />
+            </View>
+          ) : undefined
+        }
+      />
+      {sheetOpen && (
+        <ClientFiltersSheet
+          title={c.filters}
+          onClose={() => setSheetOpen(false)}
+          closeLabel={t.clientCard.cancel}
+        >
+          <Text style={styles.addTitle}>{c.inactive}</Text>
+          <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={c.inactive}>
+            {INACTIVE.map((days) => (
+              <FilterChip
+                key={days}
+                role="radio"
+                label={days ? fill(c.inactiveDays, { days: String(days) }) : c.inactiveAll}
+                checked={inactiveDays === days}
+                onPress={() => setInactiveDays(days)}
+              />
+            ))}
           </View>
-        ) : undefined
-      }
-    />
+          {inactiveDays > 0 && <Text style={styles.muted}>{c.inactiveHint}</Text>}
+          {!ownOrder && (
+            <>
+              <Text style={styles.addTitle}>{c.sort}</Text>
+              <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={c.sort}>
+                {SORTS.filter((value) => value !== 'paid' || salon.role !== 'staff').map(
+                  (value) => (
+                    <FilterChip
+                      key={value}
+                      role="radio"
+                      label={sortNames[value]}
+                      checked={sort === value}
+                      onPress={() => setSort(value)}
+                    />
+                  ),
+                )}
+              </View>
+            </>
+          )}
+          <View style={styles.row}>
+            {segmentOptions.map((option) => (
+              <FilterChip
+                key={option.label}
+                label={option.label + segmentCount(option.count)}
+                checked={option.active}
+                onPress={option.toggle}
+                hint={option.hint}
+              />
+            ))}
+          </View>
+          {tags.length > 0 && (
+            <>
+              <Text style={styles.addTitle}>{c.tagFilter}</Text>
+              <View
+                style={styles.row}
+                accessibilityRole="radiogroup"
+                accessibilityLabel={c.tagFilter}
+              >
+                <FilterChip
+                  role="radio"
+                  label={c.allTags}
+                  checked={!tag}
+                  onPress={() => setTag('')}
+                />
+                {tags.map((item) => (
+                  <FilterChip
+                    role="radio"
+                    key={item.tag}
+                    label={item.tag + ' · ' + item.clients}
+                    checked={tag === item.tag}
+                    onPress={() => setTag(tag === item.tag ? '' : item.tag)}
+                  />
+                ))}
+              </View>
+            </>
+          )}
+          <Button
+            label={c.showResults + (list ? ' (' + list.length + (hasMore ? '+' : '') + ')' : '')}
+            onPress={() => setSheetOpen(false)}
+          />
+          <Button kind="link" label={c.clearFilters} onPress={clearFilters} />
+          {salon.role === 'owner' ? (
+            <View style={styles.csv}>
+              <View style={styles.row}>
+                <Button
+                  kind="secondary"
+                  label={filtered ? c.csvList : c.csv}
+                  busy={csvBusy}
+                  onPress={() => void downloadCsv()}
+                />
+              </View>
+              <Text style={styles.small}>
+                {filtered ? c.csvListHint : Platform.OS === 'web' ? c.csvHint : c.csvHintPhone}
+              </Text>
+              {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
+            </View>
+          ) : null}
+        </ClientFiltersSheet>
+      )}
+    </>
   );
 }
 
@@ -832,16 +862,25 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 13 },
   csv: { gap: 6 },
   tags: { color: colors.accent, fontSize: 14, fontWeight: '600' },
-  chip: {
-    maxWidth: '100%',
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  filterButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderWidth: 1,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { color: colors.ink, fontSize: 14 },
-  chipTextOn: { color: '#fff', fontWeight: '600' },
+  badge: {
+    position: 'absolute',
+    right: -2,
+    top: -3,
+    backgroundColor: colors.ink,
+    color: colors.card,
+    borderRadius: 10,
+    minWidth: 18,
+    textAlign: 'center',
+    fontSize: 12,
+  },
 });

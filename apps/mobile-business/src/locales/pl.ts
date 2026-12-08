@@ -370,6 +370,11 @@ export const pl = {
     find: 'Szukaj',
     none: 'Nie znaleziono klientów.',
     inactive: 'Kto dawno nie był',
+    filters: 'Filtry',
+    showResults: 'Pokaż wyniki',
+    clearFilters: 'Wyczyść',
+    addShort: '+ Dodaj',
+    newShort: 'Nowi',
     inactiveAll: 'Wszyscy',
     inactiveDays: '{days} dni',
     inactiveHint:

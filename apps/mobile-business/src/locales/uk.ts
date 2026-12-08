@@ -371,6 +371,11 @@ export const uk: Dictionary = {
     find: 'Шукати',
     none: 'Клієнтів не знайдено.',
     inactive: 'Хто давно не був',
+    filters: 'Фільтри',
+    showResults: 'Показати результати',
+    clearFilters: 'Очистити',
+    addShort: '+ Додати',
+    newShort: 'Нові',
     inactiveAll: 'Усі',
     inactiveDays: '{days} днів',
     inactiveHint:
