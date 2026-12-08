@@ -62,13 +62,13 @@ export function MenuBookingLink({
   useEffect(() => {
     const scope = new AbortController();
     setFailure(null);
-    readWhileOpen(
-      menuLocationCache,
-      salon,
-      scope.signal,
-      () => api.location(salon.orgId, salon.locationId),
-      salonSelectionKey(salon),
-    ).then(
+    const calendarLocation = menuLocationCache.peek(salon, salonSelectionKey(salon));
+    const request = calendarLocation
+      ? Promise.resolve(calendarLocation)
+      : readWhileOpen(locationCache, salon, scope.signal, () =>
+          api.location(salon.orgId, salon.locationId),
+        );
+    request.then(
       (value) => {
         if (!scope.signal.aborted) setLocation(value);
       },
