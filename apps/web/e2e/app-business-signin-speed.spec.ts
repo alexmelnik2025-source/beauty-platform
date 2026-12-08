@@ -103,6 +103,7 @@ test('returning to salons and profile reuses the list and the saved languages', 
   await back.click();
   await profile.click();
   await expect(page.getByText(staff.displayName, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: t.newVisit.change, exact: true }).click();
   const english = page.getByRole('checkbox', { name: 'English' });
   await english.click();
 
@@ -117,10 +118,12 @@ test('returning to salons and profile reuses the list and the saved languages', 
   await write!.fulfill({
     json: { ...staff, languages: write!.request().postDataJSON().languages },
   });
+  await page.getByRole('button', { name: t.newVisit.change, exact: true }).click();
   await expect(english).toBeChecked();
   await back.click();
   await profile.click();
   await expect(page.getByText(staff.displayName, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: t.newVisit.change, exact: true }).click();
   await expect(english).toBeChecked();
   expect(staffReads - dayReads).toBe(2);
   expect(lists).toBe(1);

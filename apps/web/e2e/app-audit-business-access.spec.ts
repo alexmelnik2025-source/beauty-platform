@@ -137,6 +137,7 @@ for (const locale of LOCALES) {
         await expect(page.getByRole('alert')).toContainText(t.error.network);
         await button(page, t.day.refresh).dblclick();
         await expectAuditTextFits(page.getByText(t.profile.none, { exact: true }));
+        await button(page, t.newVisit.change).click();
         await page.getByRole('checkbox', { name: 'UA · Українська' }).click();
         const save = button(page, t.profile.save);
         const write = gate();

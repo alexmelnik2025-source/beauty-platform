@@ -200,6 +200,7 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
         await button(staff, t.profile.open).click();
         await enlargeText(staff, t.profile.title);
         await expect(staff.getByText(email, { exact: true })).toBeVisible();
+        await button(staff, t.newVisit.change).click();
         const languages = staff.getByRole('group', { name: t.profile.languages });
         const english = languages.getByRole('checkbox', { name: 'English' });
         await english.click();

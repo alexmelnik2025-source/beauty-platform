@@ -184,6 +184,7 @@ test('the profile retries a failed load and keeps the selected languages after a
   await openBusinessMenu(page, 'Mój profil');
   await expect(page.getByRole('alert')).toContainText(networkError);
   await page.getByRole('button', { name: 'Odśwież' }).click();
+  await page.getByRole('button', { name: 'Zmień', exact: true }).click();
   const english = page.getByRole('checkbox', { name: 'English' });
   const save = page.getByRole('button', { name: 'Zapisz języki' });
   await english.click();
@@ -198,6 +199,7 @@ test('the profile retries a failed load and keeps the selected languages after a
   await save.click();
   await expect(page.getByRole('status')).toContainText('Języki zapisane');
   await expect(save).toBeDisabled();
-  await expect(page.getByText('Centrum · 🇵🇱 🇬🇧')).toBeVisible();
+  await expect(page.getByText('Centrum', { exact: true })).toBeVisible();
+  await expect(page.getByText('Polski, English', { exact: true })).toBeVisible();
   expect(saveRequest.calls()).toBe(2);
 });
