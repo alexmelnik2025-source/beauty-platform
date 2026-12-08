@@ -15,6 +15,7 @@ const KINDS = {
   created: 'appointment.created',
   rescheduled: 'appointment.rescheduled',
   cancelled: 'appointment.cancelled',
+  product_added: 'appointment.product_added',
 } as const satisfies Record<string, (typeof NOTIFICATION_TYPES)[number]>;
 
 export const listNotificationsSchema = z.object({
@@ -44,6 +45,9 @@ export type { NotificationResponse } from '../common/system.responses';
  * - for changes made by the client (online booking, cancel or move by link): also the
  *   owners and the managers of the location;
  * - never the person who made the change.
+ * NB-2: a client who adds a product to a visit already booked ("Dodaj produkt do wizyty" in
+ * "Moje wizyty" or on the visit link) is a change by the client too: the staff member, the owners
+ * and the managers see what to put aside (`onClientProductAdded`).
  */
 @Injectable()
 export class NotificationsService {
@@ -55,6 +59,7 @@ export class NotificationsService {
     event: string,
     actorUserId: string | null,
     previousStaffId?: string,
+    added?: string[],
   ): Promise<void> {
     const type = KINDS[event as keyof typeof KINDS];
     if (!type) return;
@@ -103,13 +108,16 @@ export class NotificationsService {
     const local = instantToLocal(appointment.startAt.getTime(), appointment.location.timezone);
     // "Dodaj produkt do wizyty": products the client chose while booking online, to put aside.
     const products =
-      type === 'appointment.booked'
-        ? await tx.productReservation.findMany({
-            where: { appointmentId, status: 'reserved', afterVisitPickup: false },
-            select: { name: true, quantity: true },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          })
-        : [];
+      added ??
+      (type === 'appointment.booked'
+        ? (
+            await tx.productReservation.findMany({
+              where: { appointmentId, status: 'reserved', afterVisitPickup: false },
+              select: { name: true, quantity: true },
+              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            })
+          ).map((p) => `${p.name} ×${p.quantity}`)
+        : []);
     const data: NotificationData = {
       locationId: appointment.locationId,
       start: appointment.startAt.toISOString(),
@@ -119,7 +127,7 @@ export class NotificationsService {
       staffName: appointment.staff.displayName,
       customerName: appointment.customer?.name ?? null,
       by: byClient ? 'client' : 'salon',
-      ...(products.length ? { products: products.map((p) => `${p.name} ×${p.quantity}`) } : {}),
+      ...(products.length ? { products } : {}),
     };
     await tx.notification.createMany({
       data: recipients.map((userId) => ({
@@ -130,6 +138,18 @@ export class NotificationsService {
         data,
       })),
     });
+  }
+
+  /** NB-2: the client put `quantity` of `productName` aside for a visit already booked. */
+  async onClientProductAdded(
+    tx: Prisma.TransactionClient,
+    appointmentId: string,
+    productName: string,
+    quantity: number,
+  ): Promise<void> {
+    await this.onAppointmentEvent(tx, appointmentId, 'product_added', null, undefined, [
+      `${productName} ×${quantity}`,
+    ]);
   }
 
   async list(userId: string, query: ListNotificationsQuery): Promise<NotificationResponse[]> {

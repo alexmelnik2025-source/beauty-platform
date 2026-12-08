@@ -79,6 +79,7 @@ export class ReportsController {
   })
   @ApiQuery({ name: 'from', example: '2026-11-01' })
   @ApiQuery({ name: 'to', example: '2026-11-30' })
+  @ApiQuery({ name: 'granularity', required: false, enum: ['day', 'month'] })
   @ApiZodResponse(salonReportSchema)
   get(
     @CurrentAuth() auth: AuthContext,
