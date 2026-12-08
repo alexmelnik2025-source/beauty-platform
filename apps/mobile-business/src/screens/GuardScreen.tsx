@@ -50,6 +50,7 @@ export function GuardScreen(props: {
   const [error, setError] = useState('');
   const [accessDenied, setAccessDenied] = useState(false);
   const [info, setInfo] = useState('');
+  const [showHint, setShowHint] = useState(false);
   const [askOff, setAskOff] = useState(false);
   const draftKey = `guard.${salon.orgId}.${salon.locationId}`;
   const [releaseId, setReleaseId] = useFormDraft<string | null>(`${draftKey}.releaseId`, null);
@@ -247,13 +248,22 @@ export function GuardScreen(props: {
         <View style={styles.header}>
           <View style={styles.row}>
             <Button kind="link" label={g.back} disabled={phase === 'saving'} onPress={back} />
+            {settings ? (
+              <Button
+                kind="link"
+                label="ⓘ"
+                a11yLabel={`${t.navigation.more}: ${g.title}`}
+                expanded={showHint}
+                onPress={() => setShowHint((open) => !open)}
+              />
+            ) : null}
           </View>
           <Heading>{g.title}</Heading>
-          <Text style={styles.muted}>
-            {accessDenied
-              ? `${t.rights.title} · ${g.title}: ${t.rights.deny}. ${t.rights.ownerOnly}`
-              : g.hint}
-          </Text>
+          {accessDenied ? (
+            <Text style={styles.muted}>
+              {`${t.rights.title} · ${g.title}: ${t.rights.deny}. ${t.rights.ownerOnly}`}
+            </Text>
+          ) : null}
           {info ? (
             <Text role="status" style={styles.info}>
               {info}
@@ -281,17 +291,6 @@ export function GuardScreen(props: {
                 <Text role="status" style={styles.name}>
                   {settings.enabled ? g.on : g.off}
                 </Text>
-                <Text style={styles.label}>{g.rules}</Text>
-                {rules.length === 0 ? (
-                  <Text style={styles.muted}>{g.noRules}</Text>
-                ) : (
-                  rules.map((line) => (
-                    <Text key={line} style={styles.text}>
-                      {`• ${line}`}
-                    </Text>
-                  ))
-                )}
-                <Text style={styles.text}>{actionLine(settings.action, t)}</Text>
                 {askOff ? (
                   <View role="group" accessibilityLabel={g.offAsk} style={{ gap: 8 }}>
                     <Text style={styles.text}>{g.offAsk}</Text>
@@ -315,6 +314,22 @@ export function GuardScreen(props: {
                 ) : (
                   <Button label={g.turnOn} busy={busy} onPress={() => switchTo(true)} />
                 )}
+                {showHint ? <Text style={styles.muted}>{g.hint}</Text> : null}
+                {settings.enabled && !form ? (
+                  <>
+                    <Text style={styles.label}>{g.rules}</Text>
+                    {rules.length === 0 ? (
+                      <Text style={styles.muted}>{g.noRules}</Text>
+                    ) : (
+                      rules.map((line) => (
+                        <Text key={line} style={styles.text}>
+                          {`• ${line}`}
+                        </Text>
+                      ))
+                    )}
+                    <Text style={styles.text}>{actionLine(settings.action, t)}</Text>
+                  </>
+                ) : null}
                 {!form ? (
                   <Button
                     kind="secondary"
