@@ -225,13 +225,13 @@ test('cancelled visit reuses reserved products on return', async ({ page }) => {
     });
   });
   await page.goto(app.url);
-  await page.getByRole('tab', { name: t.visits.past, exact: true }).click();
+  await page.getByRole('tab', { name: 'Minione', exact: true }).click();
   await page.getByRole('button', { name: '12:00 Classic, ' + salon.name }).click();
   const products = page.getByRole('region', { name: t.visitProducts.moveTitle });
   await expect(products.getByText('Pomada')).toBeVisible();
   await expect(products.getByRole('button', { name: t.visitProducts.moveBook })).toBeEnabled();
   await page.getByRole('button', { name: t.visit.back }).click();
-  await page.getByRole('tab', { name: t.visits.past, exact: true }).click();
+  await page.getByRole('tab', { name: 'Minione', exact: true }).click();
   await page.getByRole('button', { name: '12:00 Classic, ' + salon.name }).click();
   await expect(products.getByText('Pomada')).toBeVisible();
   expect(attempts).toBe(1);
@@ -319,7 +319,7 @@ test('reopening a visit waits for the save and then fetches the salon reply', as
     });
   });
   await page.goto(app.url);
-  const past = page.getByRole('tab', { name: t.visits.past, exact: true });
+  const past = page.getByRole('tab', { name: 'Minione', exact: true });
   const open = page.getByRole('button', { name: '12:00 Classic, ' + salon.name });
   await past.click();
   await open.click();
@@ -366,7 +366,7 @@ test('a late product list cannot replace the reopened visit', async ({ page }) =
     return route.fulfill({ json: list('Nowa pomada') });
   });
   await page.goto(app.url);
-  const past = page.getByRole('tab', { name: t.visits.past, exact: true });
+  const past = page.getByRole('tab', { name: 'Minione', exact: true });
   const open = page.getByRole('button', { name: '12:00 Classic, ' + salon.name });
   await past.click();
   await open.click();

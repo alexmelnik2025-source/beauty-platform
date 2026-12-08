@@ -238,7 +238,7 @@ test('cancelled visit recovers its products after a disconnect', async ({ page }
     });
   });
   await page.goto(app.url);
-  await page.getByRole('tab', { name: t.visits.past, exact: true }).click();
+  await page.getByRole('tab', { name: 'Minione', exact: true }).click();
   await page.getByRole('button', { name: '12:00 Classic, ' + salon.name }).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
   await page.getByRole('button', { name: t.retry }).click();

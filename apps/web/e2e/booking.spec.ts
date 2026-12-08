@@ -2333,8 +2333,8 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await shot(phone, '59b-client-app-cancelled');
     await phone.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(phone.getByText(`Zalogowano jako ${CLIENT}`)).toBeVisible();
-    await phone.getByRole('tab', { name: 'Historia' }).click();
-    await expect(phone.getByRole('tab', { name: 'Historia', selected: true })).toBeVisible();
+    await phone.getByRole('tab', { name: 'Minione' }).click();
+    await expect(phone.getByRole('tab', { name: 'Minione', selected: true })).toBeVisible();
     await phone.waitForLoadState('networkidle');
     await shot(phone, '58c-client-app-history');
     // Task 61: a signed-in client saves a salon to "Favourites" on its page and books from there.

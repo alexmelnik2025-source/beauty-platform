@@ -41,7 +41,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
 import { FavoritesView } from './FavoritesView';
-import { VisitScreen, VisitQr, visitLabels, visitDrink } from './VisitScreen';
+import { VisitScreen, visitLabels, visitDrink } from './VisitScreen';
 import { RecentSalons } from './RecentSalons';
 import type { RecentSalon } from '../recent';
 
@@ -805,7 +805,7 @@ function SummaryCard({
   );
 }
 
-const VisitCard = memo(function VisitCard({
+export const VisitCard = memo(function VisitCard({
   api,
   visit,
   purchased,
@@ -880,7 +880,6 @@ const VisitCard = memo(function VisitCard({
           {visit.canChange && (
             <Button kind="secondary" label={t.visit.move} onPress={() => onOpen(visit, 'move')} />
           )}
-          <VisitQr visit={visit} locale={locale} />
         </>
       ) : null}
       {visit.canRate && (

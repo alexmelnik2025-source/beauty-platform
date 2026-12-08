@@ -253,7 +253,7 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);
     await app.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(signIn.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    await app.getByRole('tab', { name: 'Historia', exact: true }).click();
+    await app.getByRole('tab', { name: 'Minione', exact: true }).click();
     const visit = app.getByRole('button', { name: /Strzyżenie, Przenosiny Apka/ });
     const productsUrl = `**/v1/client/appointments/${first.appointment.id}/products`;
     await app.route(productsUrl, (route) =>

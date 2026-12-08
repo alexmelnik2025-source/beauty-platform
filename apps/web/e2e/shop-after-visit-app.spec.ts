@@ -253,7 +253,7 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);
     await app.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(signIn.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    const history = app.getByRole('tab', { name: 'Historia', exact: true });
+    const history = app.getByRole('tab', { name: 'Minione', exact: true });
     const completedVisit = app.getByRole('button', { name: /Strzyżenie, Po Wizycie Apka/ });
     await history.click();
     await completedVisit.click();

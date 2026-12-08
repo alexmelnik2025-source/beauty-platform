@@ -282,7 +282,7 @@ test('a used product has a named photo and a readable next-visit reservation but
     }),
   );
   await page.goto(app.url);
-  await page.getByRole('tab', { name: 'Historia' }).click();
+  await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Strzyżenie, Pracownia/ }).click();
   const used = page.getByRole('region', { name: 'Na wizycie użyto' });
   await expect(used.getByRole('img', { name: product.name })).toBeVisible();

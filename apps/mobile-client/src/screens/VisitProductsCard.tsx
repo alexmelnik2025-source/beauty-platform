@@ -317,8 +317,7 @@ const ProductDetails = memo(function ProductDetails({
       ) : null}
       <View style={styles.grow}>
         <Text style={styles.name}>
-          <Text>{name}</Text>
-          {quantity !== undefined ? ` × ${quantity}` : null}
+          {quantity && quantity > 1 ? `${name} × ${quantity}` : name}
           {brand ? <Text style={styles.muted}> · {brand}</Text> : null}
         </Text>
         {available === undefined ? (

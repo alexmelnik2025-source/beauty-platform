@@ -209,7 +209,7 @@ test('moving products keeps every reserved piece through booking confirmation', 
   });
   await page.goto(app.url);
   await enlargeText(page.getByRole('heading', { name: pl.visits.title, exact: true }));
-  await page.getByRole('tab', { name: pl.visits.past }).click();
+  await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Strzyżenie, Studio EY/ }).click();
   await expect.poll(() => reads.length).toBe(1);
   await reads[0]!.abort('internetdisconnected');

@@ -174,7 +174,7 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
     await button('Zaloguj się').click();
 
     await test.step('Review a completed visit and correct an empty submission', async () => {
-      await page.getByRole('tab', { name: 'Historia' }).click();
+      await page.getByRole('tab', { name: 'Minione' }).click();
       await expect(visitRow).toContainText('Odbyła się');
       await visitRow.click();
       const review = page.getByRole('region', { name: 'Twoja opinia' });
