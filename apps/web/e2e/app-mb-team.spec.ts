@@ -233,7 +233,8 @@ test('cancelling a failed invitation clears its error and contact details', asyn
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await button(page, z.cancel).click();
   await expect(button(page, z.newPerson)).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(email).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveText([pl.offline.title]);
   expect(
     await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('.team.'))),
   ).toEqual([]);

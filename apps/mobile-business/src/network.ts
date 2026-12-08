@@ -34,11 +34,23 @@ export class BusinessNetwork {
   private scope = 0;
   private headings = 0;
 
-  // Screen loads start in effects. Release the previous screen's reads before those run.
-  enterScreen = () => {
+  private previousHeading?: { title: unknown };
+
+  // A list may remount its heading as the same screen switches from loading to content.
+  enterScreen = (title: unknown) => {
+    if (this.previousHeading && this.previousHeading.title !== title) this.reset();
+    this.previousHeading = undefined;
     this.headings++;
     return () => {
-      if (--this.headings === 0) this.reset();
+      if (--this.headings > 0) return;
+      const previous = { title };
+      this.previousHeading = previous;
+      void Promise.resolve().then(() => {
+        if (this.previousHeading === previous) {
+          this.previousHeading = undefined;
+          this.reset();
+        }
+      });
     };
   };
 

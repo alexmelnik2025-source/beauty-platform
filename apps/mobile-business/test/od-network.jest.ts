@@ -69,3 +69,22 @@ it('keeps independent reads available after another resource succeeds and retrie
   await expect(Promise.all([a, b])).resolves.toEqual(['first', 'second']);
   expect(network.snapshot()).toBeNull();
 });
+
+it('preserves a read when the same heading remounts and discards it on navigation', async () => {
+  const network = new BusinessNetwork();
+  const leave = network.enterScreen('Customers');
+  const read = jest.fn<() => Promise<string>>().mockRejectedValue(new TypeError());
+  const pending = network.send(read, true);
+  await Promise.resolve();
+  leave();
+  const leaveAgain = network.enterScreen('Customers');
+  await Promise.resolve();
+  expect(network.snapshot()?.retry).toBeDefined();
+  const retry = network.snapshot()?.retry;
+  leaveAgain();
+  network.enterScreen('Calendar');
+  await expect(pending).rejects.toBeInstanceOf(OfflineError);
+  retry?.();
+  expect(network.snapshot()).toBeNull();
+  expect(read).toHaveBeenCalledTimes(1);
+});
