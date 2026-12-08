@@ -711,7 +711,7 @@ export const salonReportSchema = responseSchema(
         'RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period)',
       ),
     ownerEarningsGrosze: money(
-      'RP (08.12): "Zarobek właściciela" = revenue of paid visits − commissions of the specialists + products sold (no commission on products); tips go to the specialists and are not in it',
+      'RP (08.12): "Zarobek właściciela" = revenue of paid visits − commissions of the specialists + products sold − commissions on products (owner 08.12.2026; 0 until set); tips go to the specialists and are not in it',
     )
       .nullable()
       .describe('null in a specialist’s own report'),
@@ -726,8 +726,15 @@ export const salonReportSchema = responseSchema(
           commissionGrosze: money(
             'revenue × commission, rounded once to whole hundredths for the period; 0 when not set',
           ),
+          productsGrosze: money('Owner 08.12.2026: products sold at their visits in the period'),
+          productCommissionPercent: z
+            .number()
+            .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
+          productCommissionGrosze: money(
+            'products × product commission, rounded once to whole hundredths for the period',
+          ),
           tipsGrosze: money('Tips of their visits that took place'),
-          payoutGrosze: money('"Do wypłaty" = commission + tips'),
+          payoutGrosze: money('"Do wypłaty" = commission + product commission + tips'),
         }),
       )
       .describe(
@@ -864,6 +871,11 @@ export const staffCommissionsSchema = responseSchema(
             .number()
             .nullable()
             .describe('0–100 in steps of 0.1; null = not set (no commission in the report)'),
+          productCommissionPercent: z
+            .number()
+            .describe(
+              'Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none',
+            ),
         }),
       )
       .describe("Every specialist of the location, in the salon's order"),
@@ -899,12 +911,18 @@ export const daySummarySchema = responseSchema(
         commissionGrosze: money(
           'RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set',
         ),
-        payoutGrosze: money('RP (08.12): "Do wypłaty" = commission + tips'),
+        productCommissionPercent: z
+          .number()
+          .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
+        productCommissionGrosze: money(
+          'Owner 08.12.2026: products sold × product commission, rounded to whole hundredths',
+        ),
+        payoutGrosze: money('RP (08.12): "Do wypłaty" = commission + product commission + tips'),
       }),
     ),
     totalGrosze: money('Visit receipts across specialists'),
     ownerShareGrosze: money(
-      'RP (08.12): "Zostaje w salonie" = services after discounts + products − commissions (tips are the specialists\')',
+      'RP (08.12): "Zostaje w salonie" = services after discounts + products − commissions on services and products (tips are the specialists\')',
     )
       .nullable()
       .describe('null in a specialist’s own summary'),

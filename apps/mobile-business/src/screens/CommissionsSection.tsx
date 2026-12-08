@@ -25,54 +25,59 @@ type CommissionProps = {
   locale: Locale;
   salon: SalonChoice;
   report: SalonReport;
+  showSummary?: boolean;
   money: (hundredths: number) => string;
   onSaved: () => void;
 };
 
 export const CommissionsSection = memo(function CommissionsSection(props: CommissionProps) {
-  const { t, locale, salon, report, money } = props;
+  const { t, locale, salon, report, money, showSummary = true } = props;
   const r = t.reports;
   const canSet = report.scope === 'location' && salon.role !== 'staff';
   const { rows, total, payout } = commissionSummary(report.staff, report.tips.staff);
-  if (!canSet && !rows.length) return null;
+  if (!canSet && (!showSummary || !rows.length)) return null;
   return (
     <View style={{ gap: 6 }} testID="report-commissions">
-      <Text role="heading" aria-level={2} style={styles.section}>
-        {fill(r.commissionsTotal, { amount: rows.length ? money(total) : r.commissionNone })}
-      </Text>
-      {rows.map(({ id, displayName, percent, commission, tips }) => {
-        const detail = fill(r.commissionRow, {
-          percent: percentText(percent, locale),
-          amount: money(commission),
-        });
-        const withTips =
-          tips !== 0
-            ? fill(r.payoutRow, { tips: money(tips), total: money(commission + tips) })
-            : '';
-        return (
-          <View
-            key={id}
-            accessible
-            role="group"
-            accessibilityLabel={[displayName, detail, withTips].filter(Boolean).join(', ')}
-            style={styles.summaryRow}
-          >
-            <Text aria-hidden style={[styles.name, styles.summaryColumn]}>
-              {displayName}
+      {showSummary && (
+        <>
+          <Text role="heading" aria-level={2} style={styles.section}>
+            {fill(r.commissionsTotal, { amount: rows.length ? money(total) : r.commissionNone })}
+          </Text>
+          {rows.map(({ id, displayName, percent, commission, tips }) => {
+            const detail = fill(r.commissionRow, {
+              percent: percentText(percent, locale),
+              amount: money(commission),
+            });
+            const withTips =
+              tips !== 0
+                ? fill(r.payoutRow, { tips: money(tips), total: money(commission + tips) })
+                : '';
+            return (
+              <View
+                key={id}
+                accessible
+                role="group"
+                accessibilityLabel={[displayName, detail, withTips].filter(Boolean).join(', ')}
+                style={styles.summaryRow}
+              >
+                <Text aria-hidden style={[styles.name, styles.summaryColumn]}>
+                  {displayName}
+                </Text>
+                <View aria-hidden style={styles.summaryColumn}>
+                  <Text style={styles.muted}>{detail}</Text>
+                  {withTips ? <Text style={styles.small}>{withTips}</Text> : null}
+                </View>
+              </View>
+            );
+          })}
+          {rows.length > 0 ? (
+            <Text style={styles.name} testID="report-payout">
+              {fill(r.payoutTotal, { amount: money(payout) })}
             </Text>
-            <View aria-hidden style={styles.summaryColumn}>
-              <Text style={styles.muted}>{detail}</Text>
-              {withTips ? <Text style={styles.small}>{withTips}</Text> : null}
-            </View>
-          </View>
-        );
-      })}
-      {rows.length > 0 ? (
-        <Text style={styles.name} testID="report-payout">
-          {fill(r.payoutTotal, { amount: money(payout) })}
-        </Text>
-      ) : null}
-      {rows.length > 0 ? <Text style={styles.small}>{r.commissionsHint}</Text> : null}
+          ) : null}
+          {rows.length > 0 ? <Text style={styles.small}>{r.commissionsHint}</Text> : null}
+        </>
+      )}
       {canSet ? (
         <CommissionEditor
           api={props.api}
@@ -92,7 +97,7 @@ function CommissionEditor({
   locale,
   salon,
   onSaved,
-}: Omit<CommissionProps, 'report' | 'money'>) {
+}: Omit<CommissionProps, 'report' | 'money' | 'showSummary'>) {
   const r = t.reports;
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
   const [drafts, setDrafts] = useFormDraft(

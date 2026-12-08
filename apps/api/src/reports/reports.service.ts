@@ -407,17 +407,23 @@ export class ReportsService {
       (
         await this.prisma.staffMember.findMany({
           where: { locationId, id: { in: [...staff.keys()] } },
-          select: { id: true, commissionPermille: true },
+          select: { id: true, commissionPermille: true, productCommissionPermille: true },
         })
-      ).map((s) => [s.id, s.commissionPermille]),
+      ).map((s) => [s.id, s]),
     );
 
     const products = await this.products(locationId, staffIds, rangeStart, rangeEnd, own);
     const staffRows = [...staff.values()].sort(byRevenue);
-    // RP (08.12): what each specialist is paid out and what stays with the owner.
+    // RP (08.12): what each specialist is paid out and what stays with the owner; owner
+    // 08.12.2026: with the commission on the products sold at their visits.
     const payoutRows = payouts(
-      staffRows.map((s) => ({ ...s, commissionPermille: commissions.get(s.id) ?? null })),
+      staffRows.map((s) => ({
+        ...s,
+        commissionPermille: commissions.get(s.id)?.commissionPermille ?? null,
+        productCommissionPermille: commissions.get(s.id)?.productCommissionPermille ?? 0,
+      })),
       new Map([...tipsByStaff.values()].map((t) => [t.id, t.tipsGrosze])),
+      new Map(products.staff.map((s) => [s.id, s.totalGrosze])),
     );
     const granularity = query.granularity ?? 'day';
 
@@ -446,8 +452,11 @@ export class ReportsService {
           paid,
           cancelledByClient,
           cancelledBySalon,
-          commissionPercent: permilleToPercent(commissions.get(id) ?? null),
-          commissionGrosze: commissionGrosze(revenueGrosze, commissions.get(id) ?? null),
+          commissionPercent: permilleToPercent(commissions.get(id)?.commissionPermille ?? null),
+          commissionGrosze: commissionGrosze(
+            revenueGrosze,
+            commissions.get(id)?.commissionPermille ?? null,
+          ),
         }),
       ),
       services: [...services.values()]
@@ -1304,6 +1313,7 @@ export class ReportsService {
     const location = await this.access.writable(m, locationId, 'viewReports');
     const report = await this.get(m, userId, locationId, query);
     const tips = new Map(report.tips.staff.map((s) => [s.id, s.tipsGrosze]));
+    const payoutRows = new Map(report.payouts.map((p) => [p.staffId, p]));
     const csv = payoutCsv(
       report.staff.map((s) => ({
         staff: s.displayName,
@@ -1312,6 +1322,9 @@ export class ReportsService {
         revenueGrosze: s.revenueGrosze,
         commissionPercent: s.commissionPercent,
         commissionGrosze: s.commissionGrosze,
+        productsGrosze: payoutRows.get(s.id)?.productsGrosze ?? 0,
+        productCommissionPercent: payoutRows.get(s.id)?.productCommissionPercent ?? 0,
+        productCommissionGrosze: payoutRows.get(s.id)?.productCommissionGrosze ?? 0,
         tipsGrosze: tips.get(s.id) ?? 0,
       })),
       locale,
@@ -2020,7 +2033,14 @@ export class ReportsService {
         },
       },
       select: {
-        staff: { select: { id: true, displayName: true, commissionPermille: true } },
+        staff: {
+          select: {
+            id: true,
+            displayName: true,
+            commissionPermille: true,
+            productCommissionPermille: true,
+          },
+        },
         service: { select: { id: true, name: true } },
         priceGrosze: true,
         discountGrosze: true,
@@ -2047,6 +2067,8 @@ export class ReportsService {
         totalGrosze: 0,
         commissionPercent: permilleToPercent(visit.staff.commissionPermille),
         commissionGrosze: 0,
+        productCommissionPercent: visit.staff.productCommissionPermille / 10,
+        productCommissionGrosze: 0,
         payoutGrosze: 0,
       };
       let service = row.services.find((item) => item.id === visit.service.id);
@@ -2071,18 +2093,28 @@ export class ReportsService {
     }
     // RP (08.12): the commission of the day's services after discounts (as in the report), the
     // payout with the tips, and what stays in the salon (services + products − commissions).
-    const permille = new Map(visits.map((v) => [v.staff.id, v.staff.commissionPermille]));
+    // Owner 08.12.2026: plus the commission on the products sold at the specialist's visits.
+    const permille = new Map(visits.map((v) => [v.staff.id, v.staff]));
     const rows = [...staff.values()].map((row) => {
       const services = row.services.reduce((sum, item) => sum + item.amountGrosze, 0);
-      const commission = commissionGrosze(services, permille.get(row.id) ?? null) ?? 0;
-      return { ...row, commissionGrosze: commission, payoutGrosze: commission + row.tipsGrosze };
+      const rates = permille.get(row.id);
+      const commission = commissionGrosze(services, rates?.commissionPermille ?? null) ?? 0;
+      const productCommission =
+        commissionGrosze(row.productsGrosze, rates?.productCommissionPermille ?? 0) ?? 0;
+      return {
+        ...row,
+        commissionGrosze: commission,
+        productCommissionGrosze: productCommission,
+        payoutGrosze: commission + productCommission + row.tipsGrosze,
+      };
     });
     const ownerShare = rows.reduce(
       (sum, row) =>
         sum +
         row.services.reduce((s, item) => s + item.amountGrosze, 0) +
         row.productsGrosze -
-        row.commissionGrosze,
+        row.commissionGrosze -
+        row.productCommissionGrosze,
       0,
     );
     return {

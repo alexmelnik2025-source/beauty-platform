@@ -423,20 +423,21 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
   await shot(page, '74g-owner-reports-busy-hours');
 
   // "Prowizje" (task 374): the owner sets Ilian's commission; the report counts it from the
-  // revenue of his paid visits (150 zł × 40% = 60 zł). Marek has none — no line for him.
+  // revenue of his paid visits (150 zł × 40% = 60 zł). Marek has none. Owner 08.12.2026: the
+  // section holds only the percents (services and products); the amounts are in the payouts.
   const commissions = page.getByTestId('report-commissions');
   await commissions.scrollIntoViewIfNeeded();
-  await commissions.getByText('Ustaw prowizje').click();
   const list = commissions.getByTestId('commission-list');
   await expect(list.getByRole('listitem')).toHaveCount(2);
   const ilian = list.getByRole('listitem').filter({ hasText: 'Ilian' });
-  await ilian.getByRole('textbox').fill('42,55');
+  const ilianServices = ilian.getByRole('textbox', { name: 'Ilian Usługi' });
+  await ilianServices.fill('42,55');
   await ilian.getByRole('button', { name: 'Zapisz' }).click();
   // Task 666: the error is under Ilian's field (red frame, "!"), not above the list.
   await expect(ilian.getByText(/najwyżej jedno miejsce po przecinku/)).toBeVisible();
-  await expect(ilian.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+  await expect(ilianServices).toHaveAttribute('aria-invalid', 'true');
   await shot(page, '666-commission-field-error');
-  await ilian.getByRole('textbox').fill('40');
+  await ilianServices.fill('40');
   await expect(commissions.getByText(/najwyżej jedno miejsce po przecinku/)).toHaveCount(0);
   // Task 750 (owner's rule: errors where the action is): a refused "Zapisz" is said under
   // Ilian's row, not above the list.
@@ -453,17 +454,16 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
   await expect(ilian.locator('.field-error')).toHaveText('Zbyt wiele prób. Odczekaj chwilę.');
   await expect(saveIlian).toHaveAccessibleDescription(/Zbyt wiele prób\. Odczekaj chwilę\.$/);
   await expect(commissions.locator('.alert')).toHaveCount(0);
-  await expect(ilian.getByRole('textbox')).toHaveValue('40');
+  await expect(ilianServices).toHaveValue('40');
   await shot(page, '750-commission-save-error');
   await page.unrouteAll({ behavior: 'wait' });
   await saveIlian.click();
   await expect(ilian.getByRole('status')).toHaveText('Zapisano.');
   await expect(ilian.locator('.field-error')).toHaveCount(0);
-  await expect(commissions.getByRole('heading', { name: /^Prowizje: 60,00\s*zł$/ })).toBeVisible();
-  const ilianRow = commissions.getByRole('row').filter({ hasText: 'Ilian' });
-  await expect(ilianRow).toContainText('40%');
-  await expect(ilianRow).toContainText(/60,00\s*zł/);
-  await expect(commissions.getByRole('row').filter({ hasText: 'Marek' })).toHaveCount(0);
+  await expect(commissions.getByRole('table')).toHaveCount(0);
+  const payouts = page.getByTestId('report-payouts');
+  const ilianPayout = payouts.getByRole('listitem').filter({ hasText: 'Ilian' });
+  await expect(ilianPayout).toContainText(/prowizja 40% = 60,00\s*zł/);
   await shot(page, '374-owner-reports-commissions');
 
   // Task 793 (owner's rule: errors where the action is): a refused CSV file is said right under the
@@ -493,12 +493,13 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
   expect(payoutCsv.suggestedFilename()).toMatch(/^payout-.+\.csv$/);
   await expect(page.locator('#report-csv-error')).toHaveCount(0);
   const payoutFile = readFileSync((await payoutCsv.path())!, 'utf8');
+  // Owner 08.12.2026: the products sold at the visits and the commission on them (0 until set).
   expect(payoutFile).toContain(
-    'Specjalista;Odbyte wizyty;Opłacone wizyty;Przychód;Prowizja %;Prowizja;Napiwki;Do wypłaty',
+    'Specjalista;Odbyte wizyty;Opłacone wizyty;Przychód;Prowizja %;Prowizja;Produkty;Prowizja od produktów %;Prowizja od produktów;Napiwki;Do wypłaty',
   );
-  expect(payoutFile).toContain('Ilian;2;2;150,00;40;60,00;0,00;60,00');
-  expect(payoutFile).toContain('Marek;1;1;90,00;;;0,00;0,00');
-  expect(payoutFile).toContain('Razem;3;3;240,00;;60,00;0,00;60,00');
+  expect(payoutFile).toContain('Ilian;2;2;150,00;40;60,00;0,00;0;0,00;0,00;60,00');
+  expect(payoutFile).toContain('Marek;1;1;90,00;;;0,00;0;0,00;0,00;0,00');
+  expect(payoutFile).toContain('Razem;3;3;240,00;;60,00;0,00;;0,00;0,00;60,00');
 
   // "Pobierz CSV": every visit of the period for the accountant, no client contacts (task 30).
   const [download] = await Promise.all([
@@ -628,8 +629,9 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     ]);
     expect(appPayout.suggestedFilename()).toMatch(/^payout-.+\.csv$/);
     const appPayoutFile = readFileSync((await appPayout.path())!, 'utf8');
-    expect(appPayoutFile).toContain('Ilian;2;2;150,00;40;60,00;0,00;60,00');
-    expect(appPayoutFile).toContain('Marek;1;1;90,00;25;22,50;0,00;22,50');
+    // Owner 08.12.2026: with the products and the commission on them (0 until set).
+    expect(appPayoutFile).toContain('Ilian;2;2;150,00;40;60,00;0,00;0;0,00;0,00;60,00');
+    expect(appPayoutFile).toContain('Marek;1;1;90,00;25;22,50;0,00;0;0,00;0,00;22,50');
     // Monday to Sunday in the app too (task 32).
     await app.getByText('Dni tygodnia').scrollIntoViewIfNeeded();
     await expect(app.getByText('poniedziałek', { exact: true })).toBeVisible();

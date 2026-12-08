@@ -145,7 +145,8 @@ export class AppointmentsService {
     });
     const firsts = await this.firstCompleted(rows);
     const coupons = await this.visitCoupons.usedOn(this.prisma, rows);
-    return rows.map((row) => this.toResponse(row, m, firsts, coupons));
+    const mayChange = await this.mayChangeRule(m, userId, locationId);
+    return rows.map((row) => this.toResponse(row, m, firsts, coupons, mayChange));
   }
 
   async get(
@@ -161,12 +162,13 @@ export class AppointmentsService {
     });
     const firsts = await this.firstCompleted([appointment]);
     const coupons = await this.visitCoupons.usedOn(this.prisma, [appointment]);
+    const mayChange = await this.mayChangeRule(m, userId, locationId);
     return {
-      ...this.toResponse(appointment, m, firsts, coupons),
+      ...this.toResponse(appointment, m, firsts, coupons, mayChange),
       availableBonusGrosze:
         appointment.status === 'completed' &&
         !appointment.paidAt &&
-        (m.permissions.viewOwnEarnings || m.permissions.frontDesk)
+        showsPrices(m, appointment, mayChange)
           ? await this.ledger.availableForVisit(this.prisma, appointment)
           : 0,
       history: events.map(toHistory),
@@ -575,6 +577,9 @@ export class AppointmentsService {
    * "Paid" / "not paid (refund)" on a visit marked as "came". Until payments exist, this
    * mark is the payment confirmation that loyalty needs: paid → cashback by the
    * salon's rules, not paid → taken back. The visit's version makes double clicks harmless.
+   * D-02 (owner 08.12.2026): whoever may change the visit takes the payment, also with the
+   * client's bonuses — a specialist on their own visits, others' visits need
+   * "manageAllAppointments".
    */
   async setPaid(
     m: MembershipContext,
@@ -585,8 +590,6 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
-    if (input.bonusGrosze && !(m.permissions.viewOwnEarnings || m.permissions.frontDesk))
-      throw forbidden();
     if (input.paid && appointment.status !== 'completed') {
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -728,10 +731,11 @@ export class AppointmentsService {
   ): Promise<VisitCouponsResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    // D-02: the amounts for whoever takes the payment of a visit that took place.
     return this.visitCoupons.overview(
       this.prisma,
       toCouponVisit(appointment, appointment.version),
-      m.permissions.viewOwnEarnings || m.permissions.frontDesk,
+      showsPrices(m, appointment, () => true),
     );
   }
 
@@ -932,13 +936,16 @@ export class AppointmentsService {
     await this.access.readable(m, locationId);
     const own = await this.ownStaffIds(m, userId, locationId);
     const staffIds = m.permissions.viewAllAppointments ? null : own;
-    return {
-      staffIds,
-      mayChange: (staffId) =>
-        own === null || own.includes(staffId)
-          ? m.permissions.changeOwnAppointments
-          : m.permissions.manageAllAppointments,
-    };
+    return { staffIds, mayChange: mayChangeOf(m, own) };
+  }
+
+  /** Whether this member may change a visit of a given specialist (the rule of `changeable`). */
+  private async mayChangeRule(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+  ): Promise<(staffId: string) => boolean> {
+    return mayChangeOf(m, await this.ownStaffIds(m, userId, locationId));
   }
 
   /** Task 80b: the visit if this member may see it (same rule as the visit card), else 404. */
@@ -1075,9 +1082,9 @@ export class AppointmentsService {
     m: MembershipContext,
     firstCompleted: Map<string, number>,
     coupons: Map<string, LoyaltyCoupon[]>,
+    mayChange: (staffId: string) => boolean,
   ): AppointmentResponse {
-    // Reception sees the price to take the payment (not the earnings: no reports for it).
-    const prices = m.permissions.viewOwnEarnings || m.permissions.frontDesk;
+    const prices = showsPrices(m, a, mayChange);
     const local = instantToLocal(a.startAt.getTime(), a.location.timezone);
     const contacts = m.permissions.viewClientContacts;
     return {
@@ -1147,6 +1154,31 @@ export class AppointmentsService {
       createdAt: a.createdAt.toISOString(),
     };
   }
+}
+
+/** Own visits with "changeOwnAppointments", others' with "manageAllAppointments"; own = null: all. */
+function mayChangeOf(m: MembershipContext, own: string[] | null): (staffId: string) => boolean {
+  return (staffId) =>
+    own === null || own.includes(staffId)
+      ? m.permissions.changeOwnAppointments
+      : m.permissions.manageAllAppointments;
+}
+
+/**
+ * Whether the visit's price and discounts are shown. Reception sees them to take the payment (not
+ * the earnings: no reports for it). D-02 (owner 08.12.2026): a specialist takes the payment of a
+ * visit that took place ("came") when they may change it, so they see what the client pays then.
+ */
+function showsPrices(
+  m: MembershipContext,
+  a: { status: string; staffId: string },
+  mayChange: (staffId: string) => boolean,
+): boolean {
+  return (
+    m.permissions.viewOwnEarnings ||
+    m.permissions.frontDesk ||
+    (a.status === 'completed' && mayChange(a.staffId))
+  );
 }
 
 function toHistory(e: AppointmentEvent): AppointmentDetailResponse['history'][number] {

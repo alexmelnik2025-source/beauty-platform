@@ -68,8 +68,9 @@ function toService(service: ServiceWithStaff): ServiceResponse {
 }
 
 function toStaff(staff: StaffWithServices): StaffResponse {
-  // Task 373: the commission is pay — only owners and managers read it, from the reports API.
-  const { services, photo, commissionPermille, ...rest } = staff;
+  // Task 373: the commission is pay — only owners and managers read it, from the reports API
+  // (also the commission on products, owner 08.12.2026).
+  const { services, photo, commissionPermille, productCommissionPermille, ...rest } = staff;
   return {
     ...rest,
     serviceIds: services.map((s) => s.serviceId).sort(),

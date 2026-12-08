@@ -32,6 +32,7 @@ export const en: Dict = {
     voucher: 'Voucher',
     none: 'No paid visits.',
     commission: 'Commission {percent}',
+    productCommission: 'Product commission {percent}',
     payout: 'To pay out',
     ownerShare: 'Stays in the salon',
     ownerShareHint: 'Services and products minus commissions. Tips are for the specialists.',
@@ -2153,7 +2154,7 @@ export const en: Dict = {
     teamPayouts: 'Team payouts',
     teamPayoutsNote: 'commissions {commissions} · tips {tips}',
     earningsHint:
-      'Owner’s earnings = services after discounts + products − the specialists’ commissions. Products have no commission. Tips belong to the specialists and are in their payouts.',
+      'Owner’s earnings = services after discounts + products − the specialists’ commissions (on services and on products). Tips belong to the specialists and are in their payouts.',
     payoutRow: 'services: {n} · revenue {revenue} · commission {commission} · tips {tips}',
     chartDays: 'Revenue day by day',
     chartMonths: 'Revenue month by month',
@@ -2341,19 +2342,22 @@ export const en: Dict = {
     vouchersHint:
       'Vouchers sold in this period (cancelled ones left out) and payments with vouchers in this period. The salon gets the money for a voucher when it is sold — paying with a voucher is not new income.',
     productsHint:
-      'Products sold at the visits of the period. Not part of the visit revenue or the commissions.',
+      'Products sold at the visits of the period. Not part of the visit revenue; the commission on products is counted separately.',
     tipsVisits: 'visits with a tip: {n}',
     commissions: 'Commissions',
     colCommission: 'Commission',
     colCommissionAmount: 'Commission amount',
     commissionsHint:
-      "A percentage of what the specialist's paid visits brought (price after discounts). Tips are not included — they are separate.",
+      "Services — a percentage of what the specialist's paid visits brought (price after discounts). Products — a percentage of the products sold at their visits. Tips are not included. The amounts are in “Team payouts”.",
+    commissionServices: 'Services',
+    commissionProducts: 'Products',
+    payoutRowProducts: ' · products {products} · product commission {commission}',
     colPayoutTips: 'Tips',
     colPayout: 'To pay out',
     payoutTotal: 'Total to pay out (commissions and tips): {amount}',
     commissionsSet: 'Set commissions',
     commissionsSetHint:
-      'A percentage from 0 to 100, e.g. 40 or 42.5. Empty — no commission. Only the owner and managers see this; a specialist who can see their own results sees only theirs.',
+      'A percentage from 0 to 100, e.g. 40 or 42.5. Empty for services — no commission; 0 for products — no commission on products. Only the owner and managers see this.',
     commissionNone: 'none',
     commissionInactive: 'not taking clients',
     commissionSave: 'Save',
