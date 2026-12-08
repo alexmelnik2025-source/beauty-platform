@@ -245,12 +245,26 @@ test.describe('calendar gesture boundaries', () => {
       await free.scrollIntoViewIfNeeded();
       const box = (await free.boundingBox())!;
       const point = { x: box.x + 10, y: box.y + 100 };
+      // A fling can keep moving the grid after touchEnd. Arm the listener before
+      // the swipe so even a short scroll finishes before the next hold is aimed.
+      const swipe = await free.evaluateHandle((slot) => ({
+        ended: new Promise<void>((resolve) => {
+          function onEnd(event: Event) {
+            if (event.target instanceof Element && event.target.contains(slot)) {
+              document.removeEventListener('scrollend', onEnd, true);
+              resolve();
+            }
+          }
+          document.addEventListener('scrollend', onEnd, true);
+        }),
+      }));
       await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
       await input.send('Input.dispatchTouchEvent', {
         type: 'touchMove',
         touchPoints: [{ x: point.x, y: point.y - 80 }],
       });
       await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await swipe.evaluate(({ ended }) => ended);
       await expect.poll(async () => (await free.boundingBox())!.y).toBeLessThan(box.y);
       await expect(page.getByRole('button', { name: t.touch.visit, exact: true })).toHaveCount(0);
 

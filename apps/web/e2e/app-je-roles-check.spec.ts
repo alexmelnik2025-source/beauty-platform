@@ -194,7 +194,13 @@ for (const level of levels) {
             await page.goto(app.url);
             const salonChoice = page.getByRole('button', { name: /^Studio EJ / });
             if (level === 'owner') await salonChoice.click();
+            // Staff permissions arrive after the initial calendar. The extra tabs
+            // shift More, so wait for the role's navigation before clicking it.
+            if (level === 'reception')
+              await expect(tab(DICTIONARIES.pl.businessMenu.orders.title)).toBeVisible();
+            if (pro) await expect(tab(DICTIONARIES.pl.shop.open)).toBeVisible();
             await tab(DICTIONARIES.pl.navigation.more).click();
+            await expect(heading(DICTIONARIES.pl.navigation.more)).toBeVisible();
             if (locale === 'uk') {
               await button(DICTIONARIES.pl.language + ': ' + LANGUAGE_NAMES.pl).click();
               await button('UA · ' + LANGUAGE_NAMES.uk).click();
