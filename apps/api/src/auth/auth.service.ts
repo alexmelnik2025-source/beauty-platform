@@ -172,6 +172,15 @@ export class AuthService {
    * Rotates the refresh token. Presenting an already-rotated token means it was
    * copied by someone else, so the whole session is revoked.
    */
+  /** AU-B7: the session a current refresh token belongs to (for its rate limit); null if none. */
+  async sessionOfRefreshToken(refreshToken: string): Promise<string | null> {
+    const session = await this.prisma.session.findUnique({
+      where: { refreshTokenHash: hashToken(refreshToken) },
+      select: { id: true },
+    });
+    return session?.id ?? null;
+  }
+
   async refresh(refreshToken: string): Promise<IssuedTokens> {
     const tokenHash = hashToken(refreshToken);
     const now = new Date();

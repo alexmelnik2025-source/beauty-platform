@@ -1,6 +1,13 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from './app-exception';
 
+const limited = (msLeft: number) =>
+  new AppException(
+    HttpStatus.TOO_MANY_REQUESTS,
+    'RATE_LIMITED',
+    `Too many attempts. Try again in ${Math.ceil(msLeft / 1000)} seconds`,
+  );
+
 interface Window {
   count: number;
   resetAt: number;
@@ -20,21 +27,39 @@ export class RateLimiterService {
   hit(key: string, limit: number, windowMs: number): void {
     if (!this.enabled) return;
     const now = Date.now();
+    const current = this.count(key, windowMs, now);
+    if (current.count > limit) throw limited(current.resetAt - now);
+  }
+
+  /**
+   * AU-B7: counts a hit without refusing it (e.g. a failed attempt); `check` then refuses the
+   * next attempts once there were `limit` of them in the window.
+   */
+  note(key: string, windowMs: number): void {
+    if (!this.enabled) return;
+    this.count(key, windowMs, Date.now());
+  }
+
+  /** Throws 429 RATE_LIMITED when `key` already has `limit` hits in its window (not counted). */
+  check(key: string, limit: number): void {
+    if (!this.enabled) return;
+    const now = Date.now();
+    const current = this.windows.get(key);
+    if (current && current.resetAt > now && current.count >= limit) {
+      throw limited(current.resetAt - now);
+    }
+  }
+
+  private count(key: string, windowMs: number, now: number): Window {
     const current = this.windows.get(key);
     if (!current || current.resetAt <= now) {
-      this.windows.set(key, { count: 1, resetAt: now + windowMs });
+      const fresh = { count: 1, resetAt: now + windowMs };
+      this.windows.set(key, fresh);
       this.cleanup(now);
-      return;
+      return fresh;
     }
     current.count += 1;
-    if (current.count > limit) {
-      const retryAfterSeconds = Math.ceil((current.resetAt - now) / 1000);
-      throw new AppException(
-        HttpStatus.TOO_MANY_REQUESTS,
-        'RATE_LIMITED',
-        `Too many attempts. Try again in ${retryAfterSeconds} seconds`,
-      );
-    }
+    return current;
   }
 
   reset(): void {

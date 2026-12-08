@@ -14,9 +14,17 @@ describe('payouts and owner earnings', () => {
           completed: 3,
           revenueGrosze: 10005,
           commissionPermille: 455,
+          productCommissionPermille: 0,
         },
         // 0,10 zł × 45% = 0,045 zł → 0,05 zł (half up)
-        { id: 'b', displayName: 'Ola', completed: 1, revenueGrosze: 10, commissionPermille: 450 },
+        {
+          id: 'b',
+          displayName: 'Ola',
+          completed: 1,
+          revenueGrosze: 10,
+          commissionPermille: 450,
+          productCommissionPermille: 0,
+        },
         // No commission set: everything stays with the owner, the tips are still hers.
         {
           id: 'c',
@@ -24,6 +32,7 @@ describe('payouts and owner earnings', () => {
           completed: 2,
           revenueGrosze: 9000,
           commissionPermille: null,
+          productCommissionPermille: 0,
         },
         // 100% and 0%
         {
@@ -32,8 +41,16 @@ describe('payouts and owner earnings', () => {
           completed: 1,
           revenueGrosze: 5000,
           commissionPermille: 1000,
+          productCommissionPermille: 0,
         },
-        { id: 'e', displayName: 'Zoe', completed: 1, revenueGrosze: 5000, commissionPermille: 0 },
+        {
+          id: 'e',
+          displayName: 'Zoe',
+          completed: 1,
+          revenueGrosze: 5000,
+          commissionPermille: 0,
+          productCommissionPermille: 0,
+        },
       ],
       new Map([
         ['a', 1000],
@@ -56,6 +73,9 @@ describe('payouts and owner earnings', () => {
       revenueGrosze: 10005,
       commissionPercent: 45.5,
       commissionGrosze: 4552,
+      productsGrosze: 0,
+      productCommissionPercent: 0,
+      productCommissionGrosze: 0,
       tipsGrosze: 1000,
       payoutGrosze: 5552,
     });
@@ -64,6 +84,64 @@ describe('payouts and owner earnings', () => {
       29015 - (4552 + 5 + 5000) + 3000,
     );
     expect(ownerEarnings(0, 0, [])).toBe(0);
+  });
+
+  it('owner 08.12.2026: a separate commission on the products sold at the specialist’s visits', () => {
+    const rows = payouts(
+      [
+        // Services 100 zł × 40% = 40 zł; products 59,99 zł × 12,5% = 7,49875 zł → 7,50 zł.
+        {
+          id: 'a',
+          displayName: 'Kasia',
+          completed: 2,
+          revenueGrosze: 10000,
+          commissionPermille: 400,
+          productCommissionPermille: 125,
+        },
+        // Product percent not set (0): her products stay with the owner.
+        {
+          id: 'b',
+          displayName: 'Ola',
+          completed: 1,
+          revenueGrosze: 5000,
+          commissionPermille: 500,
+          productCommissionPermille: 0,
+        },
+        // Only a product commission, no service commission set.
+        {
+          id: 'c',
+          displayName: 'Ewa',
+          completed: 1,
+          revenueGrosze: 3000,
+          commissionPermille: null,
+          productCommissionPermille: 100,
+        },
+      ],
+      new Map([['a', 500]]),
+      new Map([
+        ['a', 5999],
+        ['b', 4000],
+        ['c', 1005],
+      ]),
+    );
+    expect(
+      rows.map((r) => [
+        r.productsGrosze,
+        r.productCommissionPercent,
+        r.productCommissionGrosze,
+        r.payoutGrosze,
+      ]),
+    ).toEqual([
+      [5999, 12.5, 750, 4000 + 750 + 500],
+      [4000, 0, 0, 2500],
+      // 10,05 zł × 10% = 1,005 zł → 1,01 zł (half up)
+      [1005, 10, 101, 101],
+    ]);
+    // Services 180 zł − service commissions 65 zł + products (with one sold without a visit,
+    // 20 zł) 130,04 zł − product commissions 8,51 zł; tips not in it.
+    expect(ownerEarnings(18000, 5999 + 4000 + 1005 + 2000, rows)).toBe(
+      18000 - (4000 + 2500) + (5999 + 4000 + 1005 + 2000) - (750 + 101),
+    );
   });
 });
 

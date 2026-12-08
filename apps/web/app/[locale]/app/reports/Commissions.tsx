@@ -1,16 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSession } from '@/components/Session';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, useI18n } from '@/lib/i18n';
+import { errorText, useI18n } from '@/lib/i18n';
 import type { SalonReport, StaffCommissions } from '@/lib/types';
-
-/** "45,5%" in the reader's language. */
-function percentText(percent: number, localeTag: string): string {
-  return `${new Intl.NumberFormat(localeTag, { maximumFractionDigits: 1 }).format(percent)}%`;
-}
 
 /** What the owner typed, "45,5" or "45.5" → 45.5; '' → null; anything else → undefined. */
 function parsePercent(text: string): number | null | undefined {
@@ -21,52 +16,49 @@ function parsePercent(text: string): number | null | undefined {
   return percent <= 100 ? percent : undefined;
 }
 
+type Field = 'services' | 'products';
+type Draft = Record<Field, string>;
+
 /**
- * Task 374: "Prowizje" — what each specialist gets of what their paid visits brought, by the
- * percent the salon set. Owners and managers (scope "location") also set the percents here;
- * a specialist with own results sees only their own line. Nothing is shown when no
- * commission is set and the reader cannot set one.
+ * Task 374: "Prowizje" — owners and managers (scope "location") set each specialist's percents.
+ * Owner 08.12.2026: only the settings are left here (the old table of amounts is gone — the
+ * amounts are in "Wypłaty dla zespołu"), and besides the percent of the services there is a
+ * separate percent of the products sold at the specialist's visits (0 = none).
  */
 export function Commissions({
   report,
   localeTag,
-  money,
   onSaved,
 }: {
   report: SalonReport;
   localeTag: string;
-  money: (hundredths: number) => string;
   onSaved: () => void;
 }) {
   const { t } = useI18n();
   const session = useSession();
   // A "Specjalista Pro" with "Raporty" sees the salon's figures, not the percents' setting.
   const canSet = report.scope === 'location' && session.role !== 'staff';
-  const rows = report.staff.filter((s) => s.commissionPercent !== null);
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [saving, setSaving] = useState('');
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
   /**
-   * Task 666 (owner's rule: errors at the field): the specialist whose percent is wrong — the
-   * error is said under that row's field, not above the list; editing the field takes it away.
+   * Task 666 (owner's rule: errors at the field): the field whose percent is wrong — the error is
+   * said under that row, the field gets the red frame; editing it takes the error away.
    */
-  const [badRow, setBadRow] = useState('');
+  const [bad, setBad] = useState<{ staffId: string; field: Field } | null>(null);
   /**
    * Task 750 (owner's rule: errors where the action is): a refused "Zapisz" of a specialist's
-   * commission is said under that specialist's row, not as a box above the whole list. The box
-   * stays only for a list that failed to load.
+   * percents is said under that specialist's row. The box stays only for a list that failed to load.
    */
   const [rowError, setRowError] = useState<{ staffId: string; text: string } | null>(null);
   const base = `/v1/organizations/${session.orgId}/locations/${session.location.id}/reports/commissions`;
 
-  if (!canSet && rows.length === 0) return null;
-  const total = rows.reduce((sum, r) => sum + (r.commissionGrosze ?? 0), 0);
-  // Task 390: "Do wypłaty" — the commission plus the tips the specialist got in the period.
-  const tipsOf = (id: string) => report.tips.staff.find((s) => s.id === id)?.tipsGrosze ?? 0;
-  const withTips = rows.some((r) => tipsOf(r.id) > 0);
-  const payout = rows.reduce((sum, r) => sum + (r.commissionGrosze ?? 0) + tipsOf(r.id), 0);
+  const typed = (percent: number) =>
+    new Intl.NumberFormat(localeTag, { maximumFractionDigits: 1, useGrouping: false }).format(
+      percent,
+    );
 
   function show(next: StaffCommissions) {
     setList(next.staff);
@@ -74,177 +66,140 @@ export function Commissions({
       Object.fromEntries(
         next.staff.map((s) => [
           s.staffId,
-          s.commissionPercent === null
-            ? ''
-            : new Intl.NumberFormat(localeTag, {
-                maximumFractionDigits: 1,
-                useGrouping: false,
-              }).format(s.commissionPercent),
+          {
+            services: s.commissionPercent === null ? '' : typed(s.commissionPercent),
+            products: typed(s.productCommissionPercent),
+          },
         ]),
       ),
     );
   }
 
-  async function open() {
-    if (list) return;
-    setError('');
-    try {
-      show(await api<StaffCommissions>(base));
-    } catch (err) {
-      setError(errorText(t, err));
-    }
-  }
+  useEffect(() => {
+    if (!canSet) return;
+    let live = true;
+    api<StaffCommissions>(base)
+      .then((next) => {
+        if (live) show(next);
+      })
+      .catch((err: unknown) => {
+        if (live) setError(errorText(t, err));
+      });
+    return () => {
+      live = false;
+    };
+    // `show` only formats what came; the list is read again when the salon changes.
+  }, [base, canSet]);
+
+  if (!canSet) return null;
 
   async function save(staffId: string) {
-    const commissionPercent = parsePercent(drafts[staffId] ?? '');
-    if (commissionPercent === undefined) {
-      setError('');
-      setRowError(null);
-      setSaved('');
-      setBadRow(staffId);
-      return;
-    }
-    setSaving(staffId);
-    setSaved('');
+    const draft = drafts[staffId] ?? { services: '', products: '' };
+    const commissionPercent = parsePercent(draft.services);
+    const productCommissionPercent = parsePercent(draft.products);
     setError('');
     setRowError(null);
-    setBadRow('');
+    setSaved('');
+    if (commissionPercent === undefined) return setBad({ staffId, field: 'services' });
+    if (productCommissionPercent === undefined) return setBad({ staffId, field: 'products' });
+    setBad(null);
+    setSaving(staffId);
     try {
       show(
         await api<StaffCommissions>(`${base}/${staffId}`, {
           method: 'PUT',
-          body: { commissionPercent },
+          // An empty products' field is 0 — no commission on products.
+          body: { commissionPercent, productCommissionPercent: productCommissionPercent ?? 0 },
         }),
       );
       setSaved(staffId);
       onSaved();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') setBadRow(staffId);
-      else setRowError({ staffId, text: errorText(t, err) });
+      if (err instanceof ApiError && err.code === 'VALIDATION_ERROR') {
+        setBad({ staffId, field: 'services' });
+      } else setRowError({ staffId, text: errorText(t, err) });
     } finally {
       setSaving('');
     }
   }
 
-  return (
-    <section className="section" data-testid="report-commissions">
-      <h2>
-        {t.reports.commissions}
-        {rows.length > 0 ? `: ${money(total)}` : null}
-      </h2>
-      {rows.length > 0 ? (
-        <div className="report-table-wrap">
-          <table className="report-table">
-            <thead>
-              <tr>
-                <th scope="col">{t.reports.colName}</th>
-                <th scope="col">{t.reports.colRevenue}</th>
-                <th scope="col">{t.reports.colCommission}</th>
-                <th scope="col">{t.reports.colCommissionAmount}</th>
-                {withTips ? (
-                  <>
-                    <th scope="col">{t.reports.colPayoutTips}</th>
-                    <th scope="col">{t.reports.colPayout}</th>
-                  </>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <th scope="row">{r.displayName}</th>
-                  <td>{money(r.revenueGrosze)}</td>
-                  <td>{percentText(r.commissionPercent!, localeTag)}</td>
-                  <td>{money(r.commissionGrosze ?? 0)}</td>
-                  {withTips ? (
-                    <>
-                      <td>{money(tipsOf(r.id))}</td>
-                      <td>
-                        <strong>{money((r.commissionGrosze ?? 0) + tipsOf(r.id))}</strong>
-                      </td>
-                    </>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-      {withTips ? (
-        <p data-testid="report-payout">{fill(t.reports.payoutTotal, { amount: money(payout) })}</p>
-      ) : null}
-      <p className="small muted">{t.reports.commissionsHint}</p>
-      {canSet ? (
-        <details
-          className="print-hide"
-          onToggle={(e) => {
-            if ((e.currentTarget as HTMLDetailsElement).open) void open();
+  function field(s: StaffCommissions['staff'][number], key: Field) {
+    const id = `${key === 'services' ? 'commission' : 'product-commission'}-${s.staffId}`;
+    const wrong = bad?.staffId === s.staffId && bad.field === key;
+    return (
+      <span className="commission-row__input">
+        <label id={`${id}-label`} htmlFor={id}>
+          {key === 'services' ? t.reports.commissionServices : t.reports.commissionProducts}
+        </label>
+        <input
+          id={id}
+          inputMode="decimal"
+          placeholder={key === 'services' ? t.reports.commissionNone : '0'}
+          value={drafts[s.staffId]?.[key] ?? ''}
+          aria-labelledby={`commission-name-${s.staffId} ${id}-label`}
+          aria-invalid={wrong || undefined}
+          aria-describedby={wrong ? `commission-${s.staffId}-error` : undefined}
+          onChange={(e) => {
+            setSaved('');
+            if (bad?.staffId === s.staffId) setBad(null);
+            if (rowError?.staffId === s.staffId) setRowError(null);
+            const draft = drafts[s.staffId] ?? { services: '', products: '' };
+            setDrafts({ ...drafts, [s.staffId]: { ...draft, [key]: e.target.value } });
           }}
-        >
-          <summary>{t.reports.commissionsSet}</summary>
-          {error ? <ErrorBox>{error}</ErrorBox> : null}
-          {list ? (
-            <ul className="commission-list" data-testid="commission-list">
-              {list.map((s) => (
-                <li key={s.staffId} className="commission-row">
-                  <label htmlFor={`commission-${s.staffId}`}>
-                    {s.displayName}
-                    {s.active ? null : (
-                      <span className="small muted"> · {t.reports.commissionInactive}</span>
-                    )}
-                  </label>
-                  <span className="commission-row__input">
-                    <input
-                      id={`commission-${s.staffId}`}
-                      inputMode="decimal"
-                      placeholder={t.reports.commissionNone}
-                      value={drafts[s.staffId] ?? ''}
-                      aria-invalid={badRow === s.staffId || undefined}
-                      aria-describedby={
-                        badRow === s.staffId ? `commission-${s.staffId}-error` : undefined
-                      }
-                      onChange={(e) => {
-                        setSaved('');
-                        if (badRow === s.staffId) setBadRow('');
-                        if (rowError?.staffId === s.staffId) setRowError(null);
-                        setDrafts({ ...drafts, [s.staffId]: e.target.value });
-                      }}
-                    />
-                    <span aria-hidden="true">%</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn--small"
-                    disabled={saving !== ''}
-                    aria-describedby={
-                      rowError?.staffId === s.staffId ? `commission-${s.staffId}-error` : undefined
-                    }
-                    onClick={() => void save(s.staffId)}
-                  >
-                    {saving === s.staffId ? t.reports.commissionSaving : t.reports.commissionSave}
-                  </button>
-                  {saved === s.staffId ? (
-                    <span className="small" role="status">
-                      {t.reports.commissionSaved}
-                    </span>
-                  ) : null}
-                  <FieldError
-                    id={`commission-${s.staffId}-error`}
-                    text={
-                      badRow === s.staffId
-                        ? t.reports.commissionInvalid
-                        : rowError?.staffId === s.staffId
-                          ? rowError.text
-                          : undefined
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p className="small muted">{t.reports.commissionsSetHint}</p>
-        </details>
+        />
+        <span aria-hidden="true">%</span>
+      </span>
+    );
+  }
+
+  return (
+    <section className="section print-hide" data-testid="report-commissions">
+      <h2>{t.reports.commissions}</h2>
+      <p className="small muted">{t.reports.commissionsHint}</p>
+      {error ? <ErrorBox>{error}</ErrorBox> : null}
+      {list ? (
+        <ul className="commission-list" data-testid="commission-list">
+          {list.map((s) => (
+            <li key={s.staffId} className="commission-row">
+              <span className="commission-row__name" id={`commission-name-${s.staffId}`}>
+                {s.displayName}
+                {s.active ? null : (
+                  <span className="small muted"> · {t.reports.commissionInactive}</span>
+                )}
+              </span>
+              {field(s, 'services')}
+              {field(s, 'products')}
+              <button
+                type="button"
+                className="btn btn--small"
+                disabled={saving !== ''}
+                aria-describedby={
+                  rowError?.staffId === s.staffId ? `commission-${s.staffId}-error` : undefined
+                }
+                onClick={() => void save(s.staffId)}
+              >
+                {saving === s.staffId ? t.reports.commissionSaving : t.reports.commissionSave}
+              </button>
+              {saved === s.staffId ? (
+                <span className="small" role="status">
+                  {t.reports.commissionSaved}
+                </span>
+              ) : null}
+              <FieldError
+                id={`commission-${s.staffId}-error`}
+                text={
+                  bad?.staffId === s.staffId
+                    ? t.reports.commissionInvalid
+                    : rowError?.staffId === s.staffId
+                      ? rowError.text
+                      : undefined
+                }
+              />
+            </li>
+          ))}
+        </ul>
       ) : null}
+      <p className="small muted">{t.reports.commissionsSetHint}</p>
     </section>
   );
 }
