@@ -1101,6 +1101,7 @@
 
 ## В работе у Codex
 
+- **OL · В работе у Codex** — экран «Więcej» приложения салона, пункт 102. Ветка `codex/ol-business-more-header`.
 - **OE · В работе у Codex** — совместимость нижней панели NY+OB с шагами записи NZ, пункт 101, PR #430. Ветка `codex/ny-client-tab-bar`.
 - **NZ · В работе у Codex** — шаги записи в клиентском приложении, пункт 98. Ветка `codex/nz-client-booking-steps`.
 - **OC · В работе у Codex** — выбор языка в сценариях входа и проверки ролей приложения салона, пункт 99, PR #428. Ветка `codex/nq-business-default-polish`.

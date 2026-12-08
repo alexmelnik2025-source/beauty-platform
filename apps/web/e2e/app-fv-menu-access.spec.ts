@@ -36,24 +36,27 @@ for (const language of ['pl', 'en'] as const) {
           const tab = (name: string) => page.getByRole('tab', { name, exact: true });
           const button = (name: string) => page.getByRole('button', { name, exact: true });
           await tab(t.navigation.more).click();
-          await expect(page.getByRole('heading', { name: t.appTitle, exact: true })).toBeVisible();
+          await expect(page.getByRole('heading', { name: 'Studio DR', exact: true })).toBeVisible();
+          await expect(page.getByRole('heading', { name: t.appTitle, exact: true })).toHaveCount(
+            level === 'reception' ? 0 : 1,
+          );
           await expect(button(`${t.notifications.open} (3)`)).toBeVisible();
           await expect(tab(t.clients.open)).toHaveCount(level === 'specialist' ? 0 : 1);
           await expect(button(t.schedule.open)).toHaveCount(level === 'specialist' ? 1 : 0);
           await expect(button(t.services.open)).toHaveCount(level === 'owner' ? 1 : 0);
           await expect(button(t.navigation.inventory)).toHaveCount(0);
-          await expect(button(t.navigation.products)).toHaveCount(level === 'owner' ? 1 : 0);
+          await expect(button(t.navigation.products)).toHaveCount(0);
           await expect(
             page.getByRole('heading', { name: m.clientsAndSales, exact: true }),
           ).toBeVisible();
-          await expect(button(m.orders.title)).toHaveCount(level === 'specialist' ? 0 : 1);
+          await expect(button(m.orders.title)).toHaveCount(level === 'owner' ? 1 : 0);
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth),
           ).toBeLessThanOrEqual(width);
           if (level !== 'specialist') {
             await Promise.all([
               page.waitForResponse('**/shop/reservations?status=*'),
-              button(m.orders.title).click(),
+              (level === 'owner' ? button(m.orders.title) : tab(m.orders.title)).click(),
             ]);
             await expect(page.getByText(m.orders.emptyOpen)).toBeVisible();
             await Promise.all([
@@ -67,7 +70,7 @@ for (const language of ['pl', 'en'] as const) {
             await page.route('**/locations/loc/products', (route) =>
               route.fulfill({ json: { products: [], sold30Days: [] } }),
             );
-            await button(t.navigation.products).click();
+            await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
             await Promise.all([
               expect(tab(t.navigation.products)).toHaveAttribute('aria-selected', 'true'),
               expect(page.getByText(t.products.empty, { exact: true })).toBeVisible(),

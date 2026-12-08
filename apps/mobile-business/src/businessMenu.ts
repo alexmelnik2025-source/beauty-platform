@@ -1,3 +1,4 @@
+import type { Dictionary } from './i18n';
 import type { PermissionCatalog } from './api';
 
 type Me = PermissionCatalog['me'];
@@ -26,4 +27,34 @@ export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
 export function reservationDaysValue(input: string): number | null {
   const days = Number(input);
   return /^\d{1,2}$/.test(input.trim()) && days >= 1 && days <= 90 ? days : null;
+}
+
+export function businessMenuSections(
+  t: Dictionary,
+  access: ReturnType<typeof businessMenuAccess>,
+  hasProfile: boolean,
+) {
+  const sections = [
+    [
+      { id: 'team', label: t.team.open, visible: access.team },
+      { id: 'teamHours', label: t.schedule.teamOpen, visible: access.team },
+      { id: 'schedule', label: t.schedule.open, visible: hasProfile && access.schedule },
+      { id: 'services', label: t.services.open, visible: access.services },
+      { id: 'guard', label: t.guard.open, visible: access.settings },
+      { id: 'history', label: t.history.open, visible: access.history },
+      { id: 'settings', label: t.navigation.settings, visible: access.settings },
+    ],
+    [
+      { id: 'messages', label: t.messages.open, visible: access.messages },
+      { id: 'waitlist', label: t.waitlist.title, visible: access.waitlist },
+      { id: 'reviews', label: t.reviews.open, visible: true },
+      { id: 'happy', label: t.happyHours.open, visible: access.settings },
+      { id: 'vouchers', label: t.vouchers.open, visible: true },
+      { id: 'loyalty', label: t.loyalty.open, visible: access.settings },
+      { id: 'reports', label: t.reports.open, visible: access.reports },
+      { id: 'orders', label: t.businessMenu.orders.title, visible: access.shop },
+      { id: 'shopSettings', label: t.businessMenu.shopSettings, visible: access.shop },
+    ],
+  ] as const;
+  return sections.map((rows) => rows.filter((row) => row.visible));
 }
