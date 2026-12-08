@@ -85,9 +85,10 @@ test('reception can retry orders and a double press sends one action', async ({ 
     page.getByRole('button', { name: t.businessMenu.shopSettings, exact: true }),
   ).toHaveCount(0);
   await page.getByRole('tab', { name: o.title, exact: true }).click();
-  await expect(page.getByText(t.error.network)).toBeVisible();
+  const banner = page.getByTestId('offline-banner');
+  await expect(banner.getByRole('alert')).toHaveText(t.offline.title);
   fail = false;
-  await page.getByRole('button', { name: t.day.refresh }).click();
+  await banner.getByRole('button', { name: t.offline.retry, exact: true }).click();
   await page.getByRole('button', { name: o.handOver, exact: true }).evaluate((el) => {
     (el as HTMLElement).click();
     (el as HTMLElement).click();
@@ -126,7 +127,8 @@ test('owner can correct a field and retry saving the draft after network and ver
   expect(attempts).toEqual([]);
   await field.fill('28');
   await save.click();
-  await expect(field).toHaveAccessibleDescription('! ' + t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
+  await expect(field).toHaveAccessibleDescription('');
   await expect(field).toHaveValue('28');
   await save.click();
   await expect(field).toHaveAccessibleDescription('! ' + t.error.generic);
