@@ -8,7 +8,7 @@ import { parseRecent, rememberViewed } from '../src/recent';
 describe('currency at the safe integer boundary', () => {
   it.each([
     [Number.MAX_SAFE_INTEGER, 'PLN', 'pl', '90 071 992 547 409,91 zł'],
-    [-Number.MAX_SAFE_INTEGER, 'PLN', 'en', '-PLN 90,071,992,547,409.91'],
+    [-Number.MAX_SAFE_INTEGER, 'PLN', 'en', '-90 071 992 547 409,91 zł'],
     [Number.MAX_SAFE_INTEGER - 1, 'KWD', 'en', 'KWD 90,071,992,547,409.900'],
     [9_007_199_254_740_949, 'JPY', 'en', 'JP¥90,071,992,547,409'],
     [-9_007_199_254_740_950, 'JPY', 'en', '-JP¥90,071,992,547,410'],

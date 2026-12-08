@@ -184,7 +184,7 @@ test('the owner adds and removes happy hours in the business app (task 99)', asy
       await signInForBooking(client, 'nk-hours-' + Date.now() + '@example.com');
       const offer = client.getByRole('button', { name: /−15%$/ }).first();
       await expect(offer).toBeVisible();
-      await expect(offer.getByText(/90,00\s*zł/)).toHaveCSS('text-decoration-line', 'line-through');
+      await expect(offer.getByText(/90\s*zł/)).toHaveCSS('text-decoration-line', 'line-through');
       await client.close();
     } finally {
       clientApp.server.close();

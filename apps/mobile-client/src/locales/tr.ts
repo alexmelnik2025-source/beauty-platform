@@ -434,6 +434,7 @@ export const tr: Dictionary = {
     servicesTab: 'Hizmetler',
     teamTab: 'Ekip',
     allServices: 'Tüm hizmetler',
+    bookService: 'Randevu al',
     serviceAction: 'Randevu al',
     reserve: 'Rezervasyon yap',
     countOne: 'hizmet',

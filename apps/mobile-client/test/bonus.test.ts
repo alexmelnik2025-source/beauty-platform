@@ -84,7 +84,7 @@ describe('tier at the salon (10e)', () => {
       'pl',
     );
     expect(spend?.title).toBe('Nie masz jeszcze poziomu');
-    expect(spend?.detail).toMatch(/^Do poziomu „VIP” brakuje: 500,00\s?zł$/);
+    expect(spend?.detail).toMatch(/^Do poziomu „VIP” brakuje: 500\s?zł$/);
   });
 });
 
@@ -107,7 +107,7 @@ describe('"My bonuses" texts', () => {
       rewardText(pl, reward('a', 3, 0, { kind: 'free_service', freeServiceName: 'Broda' })),
     ).toBe('Gratis: Broda');
     for (const [amount, expected] of [
-      [0, '0,00 zł'],
+      [0, '0 zł'],
       [0.05, '+0,05 zł'],
       [-3.42, '-3,42 zł'],
     ] as const) {
@@ -178,8 +178,8 @@ describe('the salon’s bonus rules (task 19)', () => {
 
   it('says what is added and when, in the client’s language', () => {
     expect(extraBadge(rule, 'pl')).toBe('×2');
-    expect(extraBadge({ ...rule, multiplier: 1, extraPoints: 5 }, 'pl')).toMatch(/^\+5,00\s?zł$/);
-    expect(extraBadge({ ...rule, extraPoints: 1 }, 'pl')).toMatch(/^×2 \+1,00\s?zł$/);
+    expect(extraBadge({ ...rule, multiplier: 1, extraPoints: 5 }, 'pl')).toMatch(/^\+5\s?zł$/);
+    expect(extraBadge({ ...rule, extraPoints: 1 }, 'pl')).toMatch(/^×2 \+1\s?zł$/);
     expect(extraText(pl, rule, 'pl')).toBe(
       'pon., wt., śr. · u: Kasia · gdy wracasz w ciągu 21 dni',
     );

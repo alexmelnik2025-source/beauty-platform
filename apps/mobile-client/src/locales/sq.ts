@@ -433,6 +433,7 @@ export const sq: Dictionary = {
     servicesTab: 'Shërbime',
     teamTab: 'Ekipi',
     allServices: 'Të gjitha shërbimet',
+    bookService: 'Rezervo',
     serviceAction: 'Rezervo tani',
     reserve: 'Rezervo',
     countOne: 'shërbim',

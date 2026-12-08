@@ -435,6 +435,7 @@ export const uk: Dictionary = {
     servicesTab: 'Послуги',
     teamTab: 'Команда',
     allServices: 'Усі послуги',
+    bookService: 'Записатися',
     serviceAction: 'Записатися',
     reserve: 'Забронювати',
     countOne: 'послуга',

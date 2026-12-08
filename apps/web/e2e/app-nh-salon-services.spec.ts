@@ -65,9 +65,9 @@ for (const width of [320, 390]) {
       const categories = page.getByText(/^(Włosy|Inne)$/);
       await expect(categories).toHaveText(['Włosy', 'Inne']);
       const service = page.getByRole('button', { name: cut.name, exact: true });
-      await expect(service).toContainText(/od 50,00\s*PLN/);
+      await expect(service).toContainText(/od 50\s*zł/);
       const toggle = page.getByRole('button', { name: 'Ceny specjalistów, Strzyżenie' });
-      const high = page.getByText(/65,00\s*zł ·/);
+      const high = page.getByText(/65\s*zł ·/);
       await expect(high).toHaveCount(0);
       await toggle.click();
       await expect(high).toBeVisible();
@@ -83,9 +83,7 @@ for (const width of [320, 390]) {
       await book.click();
       await expect(page.getByRole('heading', { name: pl.book.pickService })).toBeVisible();
       await expect(categories).toHaveText(['Włosy', 'Inne']);
-      await expect(page.getByRole('button', { name: /^Strzyżenie,/ })).toContainText(
-        /od 50,00\s*PLN/,
-      );
+      await expect(page.getByRole('button', { name: /^Strzyżenie,/ })).toContainText(/od 50\s*zł/);
       await expect(page.getByText(pl.book.allStaff, { exact: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     });

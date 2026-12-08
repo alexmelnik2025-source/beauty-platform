@@ -22,7 +22,7 @@ describe.each([
     newYear: '1 stycznia 2027',
     march: '29 marca',
     october: '25 października',
-    prices: ['0,00 zł', '0,01 zł', '-0,01 zł', '21 474 836,47 zł'],
+    prices: ['0 zł', '0,01 zł', '-0,01 zł', '21 474 836,47 zł'],
   },
   {
     locale: 'en',
@@ -30,7 +30,7 @@ describe.each([
     newYear: '1 January 2027',
     march: '29 March',
     october: '25 October',
-    prices: ['PLN 0.00', 'PLN 0.01', '-PLN 0.01', 'PLN 21,474,836.47'],
+    prices: ['0 zł', '0,01 zł', '-0,01 zł', '21 474 836,47 zł'],
   },
   {
     locale: 'uk',
@@ -38,7 +38,7 @@ describe.each([
     newYear: '1 січня 2027',
     march: '29 березня',
     october: '25 жовтня',
-    prices: ['0,00 PLN', '0,01 PLN', '-0,01 PLN', '21 474 836,47 PLN'],
+    prices: ['0 zł', '0,01 zł', '-0,01 zł', '21 474 836,47 zł'],
   },
   {
     locale: 'ru',
@@ -46,7 +46,7 @@ describe.each([
     newYear: '1 января 2027',
     march: '29 марта',
     october: '25 октября',
-    prices: ['0,00 PLN', '0,01 PLN', '-0,01 PLN', '21 474 836,47 PLN'],
+    prices: ['0 zł', '0,01 zł', '-0,01 zł', '21 474 836,47 zł'],
   },
 ] as const)(
   'dates, times and prices in $locale',

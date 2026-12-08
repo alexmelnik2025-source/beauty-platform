@@ -150,7 +150,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
   });
   await expect(
     page.getByRole('status').filter({ hasText: t.voucherCheck.payAtSalon }),
-  ).toContainText(/15,00/);
+  ).toContainText(/15\s*zł/);
   await expect(qr).toBeVisible();
   await button(t.salon.back).click();
   await open.click();

@@ -81,7 +81,7 @@ for (const width of [320, 390]) {
       await expect(page.getByText('Krok ' + n + ' z 4', { exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
       await expect(footer).toContainText('Strzyżenie');
-      await expect(footer).toContainText(/80,00/);
+      await expect(footer).toContainText(/80\s*zł/);
       await expect(
         footer.getByRole('button', { name: n === 4 ? 'Zarezerwuj' : 'Dalej', exact: true }),
       ).toBeInViewport();
@@ -92,7 +92,7 @@ for (const width of [320, 390]) {
     await checkStep(1, 'Wybierz mistrza');
     const cards = page.getByRole('button', { name: /^(Dowolny mistrz,|Ola,|Jan,)/ });
     await expect(cards.first()).toHaveAccessibleName(/Dowolny mistrz, Najszybszy wolny termin/);
-    await expect(cards.nth(1)).toHaveAccessibleName(/Ola,.*★ 4,8.*80,00/);
+    await expect(cards.nth(1)).toHaveAccessibleName(/Ola,.*★ 4,8.*80\s*zł/);
     await cards.first().click();
     await checkStep(2, 'Wybierz termin');
     await button('‹ Wróć').click();
