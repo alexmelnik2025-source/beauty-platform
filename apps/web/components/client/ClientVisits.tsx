@@ -473,6 +473,7 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
       )}
       <InstallApp lead={t.visits.installLead} />
       <p className="small muted">{fill(t.visits.signedInAs, { email: person.email })}</p>
+      <VisitSummaryToggle person={person} onSignedOut={onSignedOut} />
       <p className="small muted">{t.visits.downloadDataHint}</p>
       <button
         type="button"
@@ -487,6 +488,59 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
       <button type="button" className="link-btn small" onClick={() => void signOut()}>
         {t.common.signOut}
       </button>
+    </>
+  );
+}
+
+/**
+ * «Czym Cię stylizowaliśmy» (owner 08.12.2026): the client may turn off the list of products used
+ * at a visit (email and push). Saved at once; a failure puts the box back and says why under it.
+ */
+function VisitSummaryToggle({
+  person,
+  onSignedOut,
+}: {
+  person: ClientPerson;
+  onSignedOut: () => void;
+}) {
+  const { t } = useI18n();
+  const [on, setOn] = useState(person.receiveVisitSummary);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function change(next: boolean) {
+    setOn(next);
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await api<ClientPerson>('/v1/client/me', {
+        method: 'PATCH',
+        auth: false,
+        body: { receiveVisitSummary: next },
+      });
+      setOn(saved.receiveVisitSummary);
+    } catch (err) {
+      setOn(!next);
+      if (err instanceof ApiError && err.status === 401) onSignedOut();
+      else setError(errorText(t, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={busy}
+          aria-describedby={error ? 'visits-summary-error' : undefined}
+          onChange={(e) => void change(e.target.checked)}
+        />
+        <span>{t.visits.receiveVisitSummary}</span>
+      </label>
+      <FieldError id="visits-summary-error" text={error || undefined} />
     </>
   );
 }

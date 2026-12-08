@@ -3,7 +3,7 @@ import { AppException } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { generateToken, hashToken } from '../common/crypto';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { EmailTokenType, User } from '../generated/prisma/client';
+import type { EmailTokenType, Locale, User } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { templates } from '../mail/templates';
 import { PrismaService } from '../prisma/prisma.service';
@@ -93,10 +93,10 @@ export class AuthService {
     await this.sendEmailToken(user, 'verify_email');
   }
 
-  async resendVerification(email: string): Promise<void> {
+  async resendVerification(email: string, locale?: Locale): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user && !user.emailVerifiedAt) {
-      await this.sendEmailToken(user, 'verify_email');
+      await this.sendEmailToken(user, 'verify_email', locale);
     }
   }
 
@@ -229,10 +229,10 @@ export class AuthService {
     });
   }
 
-  async forgotPassword(email: string): Promise<void> {
+  async forgotPassword(email: string, locale?: Locale): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user) {
-      await this.sendEmailToken(user, 'reset_password');
+      await this.sendEmailToken(user, 'reset_password', locale);
     }
   }
 
@@ -260,7 +260,15 @@ export class AuthService {
     });
   }
 
-  private async sendEmailToken(user: User, type: EmailTokenType): Promise<void> {
+  /**
+   * NB-5: the email and its link are in the language of the request (or of the account), and the
+   * link opens that language's page of the web app — the platform works in several countries.
+   */
+  private async sendEmailToken(
+    user: User,
+    type: EmailTokenType,
+    locale: Locale = user.locale,
+  ): Promise<void> {
     const token = generateToken();
     const ttl = type === 'verify_email' ? VERIFY_EMAIL_TTL_MS : RESET_PASSWORD_TTL_MS;
     await this.prisma.$transaction([
@@ -280,15 +288,15 @@ export class AuthService {
     ]);
 
     const path = type === 'verify_email' ? 'verify-email' : 'reset-password';
-    const link = `${this.config.APP_WEB_URL}/${path}?token=${encodeURIComponent(token)}`;
+    const link = `${this.config.APP_WEB_URL}/${locale}/${path}?token=${encodeURIComponent(token)}`;
     const template = (type === 'verify_email' ? templates.verifyEmail : templates.resetPassword)[
-      user.locale
+      locale
     ];
     await this.mail.send({
       to: user.email,
       subject: template.subject,
       text: template.text(user.name, link, token),
-      lang: user.locale,
+      lang: locale,
     });
   }
 

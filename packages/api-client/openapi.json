@@ -122,6 +122,17 @@
                   "email": {
                     "type": "string",
                     "maxLength": 254
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq"
+                    ]
                   }
                 },
                 "required": [
@@ -415,6 +426,17 @@
                   "email": {
                     "type": "string",
                     "maxLength": 254
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq"
+                    ]
                   }
                 },
                 "required": [
@@ -11574,6 +11596,7 @@
         ]
       },
       "patch": {
+        "description": "`receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.",
         "operationId": "ClientController_updateMe",
         "parameters": [],
         "requestBody": {
@@ -11593,11 +11616,11 @@
                       "tr",
                       "sq"
                     ]
+                  },
+                  "receiveVisitSummary": {
+                    "type": "boolean"
                   }
-                },
-                "required": [
-                  "locale"
-                ]
+                }
               }
             }
           }
@@ -11619,7 +11642,7 @@
             "bearer": []
           }
         ],
-        "summary": "Change the language of the client app and emails",
+        "summary": "Change the language of the client app and emails, and the visit summary setting",
         "tags": [
           "client app"
         ]
@@ -23250,12 +23273,17 @@
               "tr",
               "sq"
             ]
+          },
+          "receiveVisitSummary": {
+            "type": "boolean",
+            "description": "«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)"
           }
         },
         "required": [
           "id",
           "email",
-          "locale"
+          "locale",
+          "receiveVisitSummary"
         ],
         "additionalProperties": false
       },
@@ -23281,12 +23309,17 @@
                   "tr",
                   "sq"
                 ]
+              },
+              "receiveVisitSummary": {
+                "type": "boolean",
+                "description": "«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)"
               }
             },
             "required": [
               "id",
               "email",
-              "locale"
+              "locale",
+              "receiveVisitSummary"
             ],
             "additionalProperties": false
           },

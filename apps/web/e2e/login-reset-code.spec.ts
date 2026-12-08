@@ -97,9 +97,9 @@ test('B1: a forgotten password is reset from the sign-in page', async ({ page, r
   await page.screenshot({ path: 'e2e/screenshots/b1-forgot-sent.png' });
   expect(await listTo(nobody)).toHaveLength(0);
 
-  // The link in the e-mail has no language: /reset-password?token=… → /pl/reset-password.
+  // NB-5: the link opens the page in the language the reset was asked in: /pl/reset-password.
   const mail = await waitForEmail(OWNER, /Reset hasła/);
-  const path = /https?:\/\/[^/\s]+(\/reset-password\?token=\S+)/.exec(mail.text)?.[1];
+  const path = /https?:\/\/[^/\s]+(\/pl\/reset-password\?token=\S+)/.exec(mail.text)?.[1];
   expect(path, 'reset link').toBeTruthy();
   await page.goto(path!);
   await page.waitForURL(/\/pl\/reset-password\?token=/);

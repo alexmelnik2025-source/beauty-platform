@@ -46,6 +46,13 @@ export const refreshSchema = z.object({
 
 export const emailOnlySchema = z.object({ email });
 
+/**
+ * NB-5: the language of the page the email was asked from; the email and its link (the web app's
+ * `/{locale}/…` page) are in it. Left out: the language stored on the account.
+ */
+export const emailWithLocaleSchema = z.object({ email, locale: z.enum(LOCALES).optional() });
+export type EmailWithLocaleInput = z.infer<typeof emailWithLocaleSchema>;
+
 export const tokenSchema = z.object({ token: z.string().min(20).max(200) });
 
 export const resetPasswordSchema = z.object({

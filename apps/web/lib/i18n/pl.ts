@@ -823,6 +823,7 @@ export const pl = {
     downloadData: 'Pobierz moje dane',
     downloadDataHint:
       'Plik z danymi, które salony przechowują o Tobie: karta klienta, zgody, wizyty i bonusy (RODO).',
+    receiveVisitSummary: 'Otrzymuj listę produktów użytych podczas wizyty',
     installLead:
       'Twoje wizyty zawsze pod ręką — z ikoną na ekranie telefonu, bez szukania linków w e-mailach.',
     appName: 'Wizyty',

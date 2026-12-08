@@ -34,7 +34,7 @@ beforeEach(async () => {
 });
 
 describe('N-ACC account e-mails (sent at once, not through the queue)', () => {
-  it('N-ACC-01/02: verification and password reset in the account language; the link has no language prefix (opens the Polish page — finding NB-5)', async () => {
+  it('N-ACC-01/02: verification and password reset in the account language; the link opens that language’s page (NB-5 fixed 08.12.2026)', async () => {
     await ctx
       .http()
       .post('/v1/auth/register')
@@ -42,8 +42,7 @@ describe('N-ACC account e-mails (sent at once, not through the queue)', () => {
       .expect(202);
     const verify = ctx.mail.lastTo('uk.user@example.com')!;
     expect(verify.lang).toBe('uk');
-    expect(verify.text).toMatch(/https?:\/\/\S+\/verify-email\?token=\S+/);
-    expect(verify.text).not.toMatch(/\/uk\/verify-email/);
+    expect(verify.text).toMatch(/https?:\/\/\S+\/uk\/verify-email\?token=\S+/);
     await ctx
       .http()
       .post('/v1/auth/forgot-password')
@@ -51,7 +50,7 @@ describe('N-ACC account e-mails (sent at once, not through the queue)', () => {
       .expect((res) => expect(res.status).toBeLessThan(300));
     const reset = ctx.mail.lastTo('uk.user@example.com')!;
     expect(reset.lang).toBe('uk');
-    expect(reset.text).toMatch(/\/reset-password\?token=\S+/);
+    expect(reset.text).toMatch(/\/uk\/reset-password\?token=\S+/);
     // Unknown address: same answer, no e-mail (no account enumeration).
     const before = ctx.mail.sent.length;
     await ctx

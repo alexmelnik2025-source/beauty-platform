@@ -1,6 +1,7 @@
 import { generateToken, hashToken } from '../common/crypto';
 import type { Locale } from '../generated/prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
+import { productListDeclined } from '../visit-summary/visit-summary';
 import type { MailMessage } from './mail.service';
 
 const words = {
@@ -22,7 +23,7 @@ export async function addUsedProducts(
     where: { id: appointmentId },
     select: {
       endAt: true,
-      customer: { select: { locale: true } },
+      customer: { select: { locale: true, email: true } },
       staff: { select: { displayName: true } },
       usedProducts: {
         select: { product: { select: { name: true } } },
@@ -31,6 +32,8 @@ export async function addUsedProducts(
     },
   });
   if (!visit.usedProducts.length || !visit.customer) return;
+  // The client turned off the list of used products in their account (owner 08.12.2026).
+  if (await productListDeclined(db, visit.customer.email)) return;
   const locale = visit.customer.locale;
   const token = generateToken();
   await db.appointmentAccessToken.create({
