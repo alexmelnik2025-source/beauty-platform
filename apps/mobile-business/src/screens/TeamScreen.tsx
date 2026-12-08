@@ -27,6 +27,7 @@ import {
   LoadingCards,
   Pressable,
 } from '../ui';
+import { StaffLanguagesField } from './StaffLanguagesField';
 import { PermissionsScreen } from './PermissionsScreen';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -343,6 +344,33 @@ export function TeamScreen(props: {
                   style={[styles.tableRow, index > 0 && styles.tableDivider]}
                 >
                   <Text style={styles.name}>{row.staff.displayName}</Text>
+                  <StaffLanguagesField
+                    staff={row.staff}
+                    t={t}
+                    editable={canManageAccess}
+                    onSave={async (languages) => {
+                      const updated = await api.setStaffLanguages(
+                        salon.orgId,
+                        salon.locationId,
+                        row.staff.id,
+                        languages,
+                      );
+                      setTeam(
+                        (current) =>
+                          current && {
+                            ...current,
+                            specialists: current.specialists.map((entry) =>
+                              entry.staff.id === updated.id
+                                ? {
+                                    ...entry,
+                                    staff: { ...entry.staff, languages: updated.languages },
+                                  }
+                                : entry,
+                            ),
+                          },
+                      );
+                    }}
+                  />
                   {!canManageAccess ? null : row.state === 'account' ? (
                     <>
                       <Text style={styles.ok}>
