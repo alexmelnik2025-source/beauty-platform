@@ -1,0 +1,561 @@
+{
+  "live": {
+    "run": "mxe0sdq1",
+    "org": "01a25343-be9b-7258-a0f3-593668e5f562",
+    "location": "01a25343-bef0-7791-9591-db4d3d4adfae",
+    "slug": "audit-salon-mxe0sdq1",
+    "results": [
+      {
+        "id": "N-ACC-01",
+        "event": "verify_email (register)",
+        "delivered": [
+          {
+            "to": "owner.mxe0sdq1@example.invalid",
+            "from": "Beauty Platform <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Potwierdź adres e-mail",
+            "lang": "pl",
+            "messageId": "<da488a33-43a3-a904-d815-1ab9778cf77a@localhost>"
+          }
+        ],
+        "link": "http://localhost:3201/verify-email?token=<token>"
+      },
+      {
+        "id": "N-ACC-04",
+        "event": "invitation",
+        "delivered": [
+          {
+            "to": "master.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Запрошення до команди — Audit Salon mxe0sdq1",
+            "lang": "uk",
+            "messageId": "<invitation-01a25343-c148-774f-853b-2e28e55912c4@beauty-platform>"
+          }
+        ],
+        "link": "http://localhost:3201/uk/invite/…"
+      },
+      {
+        "id": "N-ACC-05",
+        "event": "staff sign-in code (business app)",
+        "delivered": [
+          {
+            "to": "master.mxe0sdq1@example.invalid",
+            "from": "Beauty Platform <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Код входу до застосунку салону",
+            "lang": "uk",
+            "messageId": "<dd533245-2141-0ba2-8185-a85230bac756@localhost>"
+          }
+        ]
+      },
+      {
+        "id": "N-ACC-04b",
+        "event": "invitation accepted",
+        "membership": [["active", "t"]]
+      },
+      {
+        "id": "N-ACC-02",
+        "event": "reset_password",
+        "delivered": [
+          {
+            "to": "owner.mxe0sdq1@example.invalid",
+            "from": "Beauty Platform <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Reset hasła",
+            "lang": "pl",
+            "messageId": "<40375127-42a8-e03a-13ce-3cc36297d7a7@localhost>"
+          }
+        ],
+        "link": "http://localhost:3201/reset-password?token=<token>"
+      },
+      {
+        "id": "N-ACC-03",
+        "event": "client app sign-in code",
+        "delivered": [
+          {
+            "to": "client2.mxe0sdq1@example.invalid",
+            "from": "Beauty Platform <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Код входа в ваши визиты",
+            "lang": "ru",
+            "messageId": "<912f2ef5-a45c-317b-7af2-ad111907a594@localhost>"
+          }
+        ]
+      },
+      {
+        "id": "N-BOOK-00",
+        "event": "booking verification code (public page)",
+        "delivered": [
+          {
+            "to": "client.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Kod potwierdzenia rezerwacji",
+            "lang": "pl",
+            "messageId": "<7adc90ab-bd06-690f-7043-ab4b1062b5b9@localhost>"
+          }
+        ]
+      },
+      {
+        "id": "N-BOOK-01",
+        "event": "client_confirmation (online)",
+        "delivered": [
+          {
+            "to": "client.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Wizyta potwierdzona — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<01a25343-c560-7179-9b07-e551aaf387f8-0@beauty-platform>"
+          }
+        ],
+        "hasManage": true,
+        "hasIcs": true,
+        "when": "Termin: sobota, 12 grudnia 2026 10:00"
+      },
+      {
+        "id": "N-BOOK-02",
+        "event": "salon_new_booking (owner + master)",
+        "owner": [
+          {
+            "to": "owner.mxe0sdq1@example.invalid",
+            "from": "Beauty Platform <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Nowa rezerwacja online — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<01a25343-c562-7621-84a6-52dce0486c1e-0@beauty-platform>"
+          }
+        ],
+        "master": [
+          {
+            "to": "master.mxe0sdq1@example.invalid",
+            "from": "Beauty Platform <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Nowa rezerwacja online — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<01a25343-c562-7621-84a6-52dce0486c1e-1@beauty-platform>"
+          }
+        ]
+      },
+      {
+        "id": "N-BOOK-03",
+        "event": "outbox rows after online booking",
+        "outbox": [
+          {
+            "type": "client_reminder",
+            "status": "pending",
+            "attempts": 0,
+            "nextAt": "2026-12-12T06:00:00Z",
+            "key": "client_reminder:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797066000000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "pending",
+            "attempts": 0,
+            "nextAt": "2026-12-09T09:00:00Z",
+            "key": "client_reminder_days:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797066000000"
+          },
+          {
+            "type": "client_confirmation",
+            "status": "sent",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:00Z",
+            "key": "client_confirmation:01a25343-c46b-7482-8bfc-daa48a0d7b02:1"
+          },
+          {
+            "type": "salon_new_booking",
+            "status": "sent",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:00Z",
+            "key": "salon_new_booking:01a25343-c46b-7482-8bfc-daa48a0d7b02:1"
+          }
+        ]
+      },
+      {
+        "id": "N-FEED-01",
+        "event": "in-app feed appointment.booked",
+        "owner": ["appointment.booked"],
+        "master": ["appointment.booked"]
+      },
+      {
+        "id": "N-BOOK-04",
+        "event": "client_rescheduled + salon_client_rescheduled (by client link)",
+        "client": [
+          {
+            "to": "client.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Termin wizyty zmieniony — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<01a25343-d08d-7674-8686-b601955141e5-0@beauty-platform>"
+          }
+        ],
+        "salon": [
+          {
+            "to": "owner.mxe0sdq1@example.invalid",
+            "from": "Beauty Platform <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Klient zmienił termin wizyty — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<01a25343-d08f-7298-93c5-e68856043b2c-0@beauty-platform>"
+          }
+        ],
+        "outbox": [
+          {
+            "type": "client_reminder",
+            "status": "pending",
+            "attempts": 0,
+            "nextAt": "2026-12-12T06:00:00Z",
+            "key": "client_reminder:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797066000000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "pending",
+            "attempts": 0,
+            "nextAt": "2026-12-09T09:00:00Z",
+            "key": "client_reminder_days:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797066000000"
+          },
+          {
+            "type": "client_reminder",
+            "status": "pending",
+            "attempts": 0,
+            "nextAt": "2026-12-12T08:00:00Z",
+            "key": "client_reminder:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797073200000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "pending",
+            "attempts": 0,
+            "nextAt": "2026-12-09T11:00:00Z",
+            "key": "client_reminder_days:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797073200000"
+          },
+          {
+            "type": "client_rescheduled",
+            "status": "sent",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:02Z",
+            "key": "client_rescheduled:01a25343-c46b-7482-8bfc-daa48a0d7b02:2"
+          },
+          {
+            "type": "salon_client_rescheduled",
+            "status": "sent",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:02Z",
+            "key": "salon_client_rescheduled:01a25343-c46b-7482-8bfc-daa48a0d7b02:2"
+          }
+        ]
+      },
+      {
+        "id": "N-REM-01",
+        "event": "reminders after a client move (old time must be skipped)",
+        "delivered": [
+          {
+            "to": "client.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Przypomnienie o wizycie — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<995f7280-d998-4b51-910a-207a13719d38-0@beauty-platform>"
+          },
+          {
+            "to": "client.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Przypomnienie o wizycie — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<dfaaedf2-3614-4d1b-affb-668f45bfd843-0@beauty-platform>"
+          }
+        ],
+        "outbox": [
+          {
+            "type": "client_reminder",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:04Z",
+            "key": "client_reminder:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797066000000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:04Z",
+            "key": "client_reminder_days:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797066000000"
+          },
+          {
+            "type": "client_reminder",
+            "status": "sent",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:04Z",
+            "key": "client_reminder:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797073200000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "sent",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:04Z",
+            "key": "client_reminder_days:01a25343-c46b-7482-8bfc-daa48a0d7b02:at:1797073200000"
+          }
+        ]
+      },
+      {
+        "id": "N-BOOK-05",
+        "event": "client_cancelled + salon_client_cancelled (by client link)",
+        "client": [
+          {
+            "to": "client.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Wizyta odwołana — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<01a25343-e99d-7029-a817-110e76f7e61e-0@beauty-platform>"
+          }
+        ],
+        "salon": [
+          {
+            "to": "owner.mxe0sdq1@example.invalid",
+            "from": "Beauty Platform <no-reply@localhost>",
+            "replyTo": "",
+            "subject": "Klient odwołał wizytę — Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<01a25343-e9a2-751e-aaaa-3ea728485cdb-0@beauty-platform>"
+          }
+        ]
+      },
+      {
+        "id": "N-REM-02",
+        "event": "reminders of a cancelled visit",
+        "deliveredAfterCancel": [],
+        "outbox": [
+          {
+            "type": "client_reminder",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:16Z",
+            "key": "client_reminder:01a25343-f3ca-704f-9c16-3f3c74352726:at:1797084000000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:16Z",
+            "key": "client_reminder_days:01a25343-f3ca-704f-9c16-3f3c74352726:at:1797084000000"
+          }
+        ]
+      },
+      {
+        "id": "N-SAL-01",
+        "event": "client_confirmation (salon created, client locale en)",
+        "delivered": [
+          {
+            "to": "walkin.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Appointment confirmed — Audit Salon mxe0sdq1",
+            "lang": "en",
+            "messageId": "<01a25344-17a8-7174-a21d-591ce5ee4ea1-0@beauty-platform>"
+          }
+        ],
+        "masterFeedTop": "appointment.created",
+        "when": "When: Sunday, 13 December 2026 at 11:00"
+      },
+      {
+        "id": "N-SAL-02",
+        "event": "client_changed (two quick salon moves → one email)",
+        "delivered": [
+          {
+            "to": "walkin.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Your appointment has changed — Audit Salon mxe0sdq1",
+            "lang": "en",
+            "messageId": "<ea27232e-771f-4a38-b90a-d51733e56b8a-0@beauty-platform>"
+          }
+        ],
+        "text": [
+          "13 December 2026, 11:00–11:30, Mistrz Audyt, Strzyżenie",
+          "→ 13 December 2026, 14:00–14:30, Mistrz Audyt, Strzyżenie",
+          "",
+          "Works for me:",
+          "http://localhost:3201/en/m/<token>?action=confirm&start=2026-12-13T13%3A00%3A00.000Z",
+          ""
+        ],
+        "outbox": [
+          {
+            "type": "client_changed",
+            "status": "sent",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:25Z",
+            "key": "ea27232e-771f-4a38-b90a-d51733e56b8a"
+          }
+        ]
+      },
+      {
+        "id": "N-SAL-03",
+        "event": "client_cancelled (salon, with reason)",
+        "delivered": [
+          {
+            "to": "walkin.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Appointment cancelled — Audit Salon mxe0sdq1",
+            "lang": "en",
+            "messageId": "<01a25344-3494-77d4-9390-86e03a809080-0@beauty-platform>"
+          }
+        ],
+        "reasonShown": true
+      },
+      {
+        "id": "N-SAL-04",
+        "event": "reminders after salon cancel",
+        "outbox": [
+          {
+            "type": "client_reminder",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:30Z",
+            "key": "client_reminder:01a25344-178c-7029-8b5d-76188359a3ea:at:1797156000000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:30Z",
+            "key": "client_reminder_days:01a25344-178c-7029-8b5d-76188359a3ea:at:1797156000000"
+          },
+          {
+            "type": "client_reminder",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:30Z",
+            "key": "client_reminder:01a25344-178c-7029-8b5d-76188359a3ea:at:1797163200000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:30Z",
+            "key": "client_reminder_days:01a25344-178c-7029-8b5d-76188359a3ea:at:1797163200000"
+          },
+          {
+            "type": "client_reminder",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:30Z",
+            "key": "client_reminder:01a25344-178c-7029-8b5d-76188359a3ea:at:1797166800000"
+          },
+          {
+            "type": "client_reminder_days",
+            "status": "skipped",
+            "attempts": 1,
+            "nextAt": "2026-12-08T01:28:30Z",
+            "key": "client_reminder_days:01a25344-178c-7029-8b5d-76188359a3ea:at:1797166800000"
+          }
+        ],
+        "delivered": []
+      },
+      {
+        "id": "N-WAIT-01",
+        "event": "waitlist_joined",
+        "status": 201,
+        "delivered": [
+          {
+            "to": "wait.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Jesteś na liście oczekujących",
+            "lang": "pl",
+            "messageId": "<01a25344-4b34-767f-bc28-b55dc0fcbdf5-0@beauty-platform>"
+          }
+        ],
+        "link": "http://localhost:3201/pl/w/…"
+      },
+      {
+        "id": "N-WAIT-02",
+        "event": "waitlist_free (salon holds nothing; worker every 60 s)",
+        "delivered": [
+          {
+            "to": "wait.mxe0sdq1@example.invalid",
+            "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+            "replyTo": "salon.mxe0sdq1@example.invalid",
+            "subject": "Zwolnił się termin: Audit Salon mxe0sdq1",
+            "lang": "pl",
+            "messageId": "<01a25344-9cfb-71c9-9308-5422f70efbd2-0@beauty-platform>"
+          }
+        ],
+        "bookLink": "http://localhost:3201/pl/b/audit-salon-mxe0sdq1?service=01a25343-bf69-729e-865b-396dadbeaddc"
+      }
+    ]
+  },
+  "jobs": [
+    {
+      "id": "N-MKT-01",
+      "event": "review_request (\"jak było?\")",
+      "queued": 1,
+      "delivered": [
+        {
+          "to": "client.mxe0sdq1@example.invalid",
+          "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+          "subject": "Audit Salon mxe0sdq1: jak było?",
+          "lang": "pl"
+        }
+      ],
+      "link": "http://localhost:3201/pl/m/…#review",
+      "rerunQueued": 0
+    },
+    {
+      "id": "N-MKT-02",
+      "event": "rebook_reminder",
+      "queued": 1,
+      "delivered": [
+        {
+          "to": "client.mxe0sdq1@example.invalid",
+          "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+          "subject": "Audit Salon mxe0sdq1: pora na kolejną wizytę?",
+          "lang": "pl"
+        }
+      ],
+      "hasUnsubscribe": true,
+      "rerunQueued": 0
+    },
+    {
+      "id": "N-MKT-03",
+      "event": "rebook_follow_up (win-back)",
+      "queued": 1,
+      "delivered": [
+        {
+          "to": "client.mxe0sdq1@example.invalid",
+          "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+          "subject": "Audit Salon mxe0sdq1: Dawno Cię nie było",
+          "lang": "pl"
+        }
+      ]
+    },
+    {
+      "id": "N-MKT-04",
+      "event": "unsubscribe link (POST)",
+      "status": 200,
+      "afterQueued": 0,
+      "consent": [
+        ["t", "2026-10-draft"],
+        ["f", "unsubscribe-link"]
+      ]
+    },
+    {
+      "id": "N-MKT-05",
+      "event": "customer_birthday",
+      "queuedAt10": 1,
+      "row": [["pending", "2026-12-08"]],
+      "workerAtNightStatus": [["skipped"]],
+      "renderedAt10": "yes",
+      "delivered": [
+        {
+          "to": "client.mxe0sdq1@example.invalid",
+          "from": "Audit Salon mxe0sdq1 <no-reply@localhost>",
+          "subject": "Audit Salon mxe0sdq1: Wszystkiego najlepszego!",
+          "lang": "pl"
+        }
+      ]
+    }
+  ]
+}

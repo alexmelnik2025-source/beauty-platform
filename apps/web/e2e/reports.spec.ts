@@ -316,7 +316,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
   await expect(byStaff.getByRole('row').nth(2)).toContainText('1 (50%)');
   await expect(byStaff.getByRole('row').nth(2)).toContainText('klient: 1 · salon: 0');
   await expect(byStaff.getByRole('row').nth(1)).not.toContainText('klient:');
-  await expect(page.getByRole('heading', { name: 'Dzień po dniu' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dzień po dniu', exact: true })).toBeVisible();
   // Monday to Sunday, and the days before the period to compare with (task 31).
   await expect(page.getByRole('heading', { name: 'Dni tygodnia' })).toBeVisible();
   await expect(page.getByText(/w porównaniu z tyloma samymi dniami wcześniej/)).toBeVisible();

@@ -12,6 +12,7 @@ export const NOTIFICATION_TYPES = [
   'appointment.created',
   'appointment.rescheduled',
   'appointment.cancelled',
+  'appointment.product_added',
 ] as const;
 
 export const notificationDataSchema = z
@@ -28,7 +29,7 @@ export const notificationDataSchema = z
       .array(z.string())
       .optional()
       .describe(
-        '"Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none',
+        '"Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none',
       ),
   })
   .describe('What to show without another request. Never client contacts');
@@ -41,7 +42,9 @@ export const notificationSchema = responseSchema(
     organizationId: z.string(),
     type: z
       .enum(NOTIFICATION_TYPES)
-      .describe('booked = online by a client, created = by the salon, rescheduled, cancelled'),
+      .describe(
+        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)',
+      ),
     appointmentId: z.string().nullable(),
     data: notificationDataSchema,
     read: z.boolean(),

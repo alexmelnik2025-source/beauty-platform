@@ -11,7 +11,9 @@ import { addDays, formatDay, formatPrice, todayIn } from '@/lib/time';
 import type { SalonReport } from '@/lib/types';
 import { Commissions } from './Commissions';
 
-type Period = 'thisMonth' | 'lastMonth' | 'last30' | 'custom';
+type Period = 'today' | 'thisMonth' | 'lastMonth' | 'last30' | 'thisYear' | 'custom';
+/** RP (08.12): the presets in the order of the tabs. */
+const PERIODS = ['today', 'thisMonth', 'lastMonth', 'last30', 'thisYear', 'custom'] as const;
 /** The CSV files of "Raporty" (tasks 30, 238, 392, 422, 455). */
 type CsvFile = 'visits' | 'till' | 'payout' | 'products' | 'stock-history';
 
@@ -23,10 +25,16 @@ function rangeOf(period: Period, today: string): { from: string; to: string } {
     return { from: `${lastEnd.slice(0, 8)}01`, to: lastEnd };
   }
   if (period === 'last30') return { from: addDays(today, -29), to: today };
+  if (period === 'today') return { from: today, to: today };
+  if (period === 'thisYear') return { from: `${today.slice(0, 4)}-01-01`, to: today };
   return { from: monthStart, to: today };
 }
 
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+
+/** RP (08.12): a period longer than two months is drawn month by month, a shorter one by day. */
+const granularityOf = (from: string, to: string): 'day' | 'month' =>
+  daysBetween(from, to) > 62 ? 'month' : 'day';
 
 /** Task 31: "+12%" / "−5%" against the days before; nothing when there is nothing to compare. */
 function change(now: number, before: number): { text: string; up: boolean } | null {
@@ -104,6 +112,7 @@ export default function ReportsPage() {
   /** Task 374: read the report again after a commission is saved. */
   const [reloads, setReloads] = useState(0);
   const range = period === 'custom' ? custom : rangeOf(period, today);
+  const granularity = granularityOf(range.from, range.to);
   const invalid =
     !range.from || !range.to || range.from > range.to || daysBetween(range.from, range.to) >= 366;
   /**
@@ -133,14 +142,14 @@ export default function ReportsPage() {
     let live = true;
     setError('');
     api<SalonReport>(
-      `/v1/organizations/${session.orgId}/locations/${session.location.id}/reports?from=${range.from}&to=${range.to}`,
+      `/v1/organizations/${session.orgId}/locations/${session.location.id}/reports?from=${range.from}&to=${range.to}&granularity=${granularity}`,
     )
       .then((r) => live && setReport(r))
       .catch((err: unknown) => live && setError(errorText(t, err)));
     return () => {
       live = false;
     };
-  }, [session.orgId, session.location.id, range.from, range.to, invalid, t, reloads]);
+  }, [session.orgId, session.location.id, range.from, range.to, granularity, invalid, t, reloads]);
 
   /**
    * Task 30: every visit of the period as a CSV file the accountant opens in Excel.
@@ -197,7 +206,29 @@ export default function ReportsPage() {
   const notCancelled = totals
     ? totals.visits - totals.cancelledByClient - totals.cancelledBySalon
     : 0;
-  const maxDay = Math.max(1, ...(report?.days.map((d) => d.revenueGrosze) ?? [1]));
+  const maxDay = Math.max(1, ...(report?.series.map((d) => d.revenueGrosze) ?? [1]));
+  /** RP (08.12): "sty" / "Jan" under a month's column, the day of the month under a day's. */
+  const pointLabel = (key: string, short: boolean) => {
+    if (key.length === 7) {
+      const [y, m] = key.split('-').map(Number) as [number, number];
+      return new Intl.DateTimeFormat(tag, { timeZone: 'UTC', month: short ? 'short' : 'long' })
+        .format(new Date(Date.UTC(y, m - 1, 1)))
+        .concat(short ? '' : ` ${y}`);
+    }
+    return short ? String(Number(key.slice(8))) : formatDay(key, tag, { short: true });
+  };
+  const series = report?.series ?? [];
+  /** Every month under its column; day numbers under every few columns, so 31 fit a phone. */
+  const labelStep = report?.granularity === 'month' ? 1 : Math.max(1, Math.ceil(series.length / 8));
+  const payouts = report?.payouts ?? [];
+  const payoutsTotal = payouts.reduce((sum, p) => sum + p.payoutGrosze, 0);
+  const commissionsTotal = payouts.reduce((sum, p) => sum + p.commissionGrosze, 0);
+  const percentText = (value: number | null) =>
+    value === null
+      ? t.reports.commissionNone
+      : `${new Intl.NumberFormat(tag, { maximumFractionDigits: 1 }).format(value)}%`;
+  const ranking = report?.servicesRanking;
+  const maxRanked = Math.max(1, ...(ranking?.best.map((s) => s.completed) ?? [1]));
   const maxWeekday = Math.max(1, ...(report?.weekdays.map((d) => d.completed) ?? [1]));
   const previous = report?.previous;
   const occupancy = report?.occupancy;
@@ -316,8 +347,8 @@ export default function ReportsPage() {
             {t.reports.title} · {report.location.name}
           </h2>
         ) : null}
-        <div className="tabs print-hide" role="group" aria-label={t.reports.period}>
-          {(['thisMonth', 'lastMonth', 'last30', 'custom'] as const).map((p) => (
+        <div className="tabs tabs--wrap print-hide" role="group" aria-label={t.reports.period}>
+          {PERIODS.map((p) => (
             <button
               key={p}
               type="button"
@@ -376,6 +407,41 @@ export default function ReportsPage() {
               {formatDay(report.from, tag, { short: true })} –{' '}
               {formatDay(report.to, tag, { short: true })}
             </p>
+            {report.ownerEarningsGrosze !== null ? (
+              // RP (08.12): what came in, what the owner keeps and what goes to the team.
+              <div className="stats stats--earnings" data-testid="report-earnings">
+                <div className="stat">
+                  <span className="small muted">{t.reports.turnover}</span>
+                  <b data-testid="report-turnover">
+                    {money(totals.revenueGrosze + report.products.totalGrosze)}
+                  </b>
+                  <span className="small muted">
+                    {fill(t.reports.turnoverSplit, {
+                      services: money(totals.revenueGrosze),
+                      products: money(report.products.totalGrosze),
+                    })}
+                  </span>
+                </div>
+                <div className="stat stat--accent">
+                  <span className="small muted">{t.reports.ownerEarnings}</span>
+                  <b data-testid="report-owner-earnings">{money(report.ownerEarningsGrosze)}</b>
+                  <span className="small muted">{t.reports.ownerEarningsNote}</span>
+                </div>
+                <div className="stat">
+                  <span className="small muted">{t.reports.teamPayouts}</span>
+                  <b data-testid="report-team-payouts">{money(payoutsTotal)}</b>
+                  <span className="small muted">
+                    {fill(t.reports.teamPayoutsNote, {
+                      commissions: money(commissionsTotal),
+                      tips: money(report.tips.totalGrosze),
+                    })}
+                  </span>
+                </div>
+              </div>
+            ) : null}
+            {report.ownerEarningsGrosze !== null ? (
+              <p className="small muted">{t.reports.earningsHint}</p>
+            ) : null}
             <div className="stats" data-testid="report-totals">
               <div className="stat">
                 <span className="small muted">{t.reports.revenue}</span>
@@ -453,6 +519,117 @@ export default function ReportsPage() {
             ) : null}
             <p className="small muted">{t.reports.revenueNote}</p>
             <p className="small muted">{t.reports.csvHint}</p>
+
+            {series.length > 1 && totals.completed > 0 ? (
+              // RP (08.12): revenue as columns, by day or by month (a year → 12 columns).
+              <section className="section" data-testid="report-chart">
+                <h2>
+                  {report.granularity === 'month' ? t.reports.chartMonths : t.reports.chartDays}
+                </h2>
+                <div
+                  className="report-chart"
+                  role="img"
+                  aria-label={
+                    report.granularity === 'month' ? t.reports.chartMonths : t.reports.chartDays
+                  }
+                >
+                  {series.map((p) => (
+                    <span
+                      key={p.key}
+                      className="report-chart__col"
+                      title={`${pointLabel(p.key, false)}: ${money(p.revenueGrosze)} · ${fill(t.reports.dayVisits, { n: String(p.completed) })}`}
+                    >
+                      <span
+                        className="report-chart__bar"
+                        style={{ height: `${(p.revenueGrosze / maxDay) * 100}%` }}
+                      />
+                    </span>
+                  ))}
+                </div>
+                <div className="report-chart__labels" aria-hidden="true">
+                  {series
+                    .filter((_, i) => i % labelStep === 0)
+                    .map((p, i) => (
+                      <span
+                        key={p.key}
+                        style={{ flexGrow: Math.min(labelStep, series.length - i * labelStep) }}
+                      >
+                        {pointLabel(p.key, true)}
+                      </span>
+                    ))}
+                </div>
+              </section>
+            ) : null}
+
+            {payouts.length > 0 ? (
+              // RP (08.12): "Wypłaty dla zespołu" — commission and tips of each specialist.
+              <section className="section" data-testid="report-payouts">
+                <h2>
+                  {t.reports.teamPayouts}: {money(payoutsTotal)}
+                </h2>
+                <ol className="report-payouts">
+                  {payouts.map((p) => (
+                    <li key={p.staffId}>
+                      <span className="report-payouts__head">
+                        <strong>{p.name}</strong>
+                        <strong>{money(p.payoutGrosze)}</strong>
+                      </span>
+                      <span className="small muted">
+                        {fill(t.reports.payoutRow, {
+                          n: String(p.servicesCount),
+                          revenue: money(p.revenueGrosze),
+                          commission:
+                            p.commissionPercent === null
+                              ? t.reports.commissionNone
+                              : `${percentText(p.commissionPercent)} = ${money(p.commissionGrosze)}`,
+                          tips: money(p.tipsGrosze),
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+
+            {ranking && ranking.best.length > 0 ? (
+              // RP (08.12): "Najlepsze / Najsłabsze usługi" — by visits that took place.
+              <section className="section" data-testid="report-ranking">
+                {(
+                  [
+                    ['best', t.reports.bestServices, ranking.best],
+                    ['worst', t.reports.worstServices, ranking.worst],
+                  ] as const
+                )
+                  .filter(([, , rows]) => rows.length > 0)
+                  .map(([key, title, rows]) => (
+                    <div key={key} data-testid={`report-ranking-${key}`}>
+                      <h2>{title}</h2>
+                      <ol className="report-days">
+                        {rows.map((s) => (
+                          <li key={s.id}>
+                            <span className="small">{s.name}</span>
+                            <span className="report-bar" aria-hidden="true">
+                              <span style={{ width: `${(s.completed / maxRanked) * 100}%` }} />
+                            </span>
+                            <span className="small">
+                              {fill(t.reports.dayVisits, { n: String(s.completed) })}
+                              <span className="muted"> · {money(s.revenueGrosze)}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  ))}
+                {ranking.unsold.length > 0 ? (
+                  <p className="small" data-testid="report-ranking-unsold">
+                    {fill(t.reports.unsoldServices, {
+                      names: ranking.unsold.map((s) => s.name).join(', '),
+                    })}
+                  </p>
+                ) : null}
+                <p className="small muted">{t.reports.rankingHint}</p>
+              </section>
+            ) : null}
 
             {occupancy && occupancy.staff.length > 0 ? (
               <section className="section" data-testid="report-occupancy">
@@ -1537,11 +1714,11 @@ export default function ReportsPage() {
                 ) : null}
 
                 <section className="section">
-                  <h2>{t.reports.byDay}</h2>
+                  <h2>{report.granularity === 'month' ? t.reports.byMonth : t.reports.byDay}</h2>
                   <ol className="report-days">
-                    {report.days.map((d) => (
-                      <li key={d.date}>
-                        <span className="small">{formatDay(d.date, tag, { short: true })}</span>
+                    {report.series.map((d) => (
+                      <li key={d.key}>
+                        <span className="small">{pointLabel(d.key, false)}</span>
                         <span className="report-bar" aria-hidden="true">
                           <span style={{ width: `${(d.revenueGrosze / maxDay) * 100}%` }} />
                         </span>

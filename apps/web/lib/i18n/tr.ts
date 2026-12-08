@@ -38,6 +38,10 @@ export const tr: Dict = {
     receipts: 'Ziyaret tahsilatları',
     voucher: 'Hediye çeki',
     none: 'Ödenmiş ziyaret yok.',
+    commission: 'Komisyon {percent}',
+    payout: 'Ödenecek',
+    ownerShare: 'Salonda kalan',
+    ownerShareHint: 'Hizmetler ve ürünler eksi komisyonlar. Bahşişler uzmanlarındır.',
   },
   langName: 'Türkçe',
   reservation: {
