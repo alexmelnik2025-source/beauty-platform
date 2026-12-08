@@ -98,7 +98,7 @@ for (const status of ['completed', 'no_show'] as const) {
     await page.route('**' + path + '/status', (r) => {
       sent.push(r);
     });
-    const control = button(page, status === 'completed' ? v.markCame : v.markNoShow);
+    const control = button(page, status === 'completed' ? v.clientHere : v.markNoShow);
     await expectTarget(control);
     await doubleTap(control);
     await expect.poll(() => sent.length).toBe(1);

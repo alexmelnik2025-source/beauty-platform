@@ -309,7 +309,7 @@ async function performVisit(page: Page, outcome: Outcome) {
     await expect(page.getByText('Klient nie przyszedł', { exact: true })).toBeVisible();
     await expect(pickup).toHaveCount(0);
   } else {
-    await button(page, 'Przyszedł').click();
+    await button(page, 'Klient jest').click();
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     const sales = page.getByTestId('visit-products');
     await expectAuditTextFits(button(page, 'Wydaj i dolicz — ' + balm));

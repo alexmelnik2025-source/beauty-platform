@@ -292,6 +292,7 @@ export const ru: Dictionary = {
     call: 'Позвонить',
     sms: 'SMS',
     attendanceFromStart: 'Доступно с начала визита.',
+    clientHere: 'Клиент на месте',
     markCame: 'Пришёл',
     markNoShow: 'Не пришёл',
     markPaid: 'Оплачено',

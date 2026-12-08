@@ -293,6 +293,7 @@ export const en: Dictionary = {
     call: 'Call',
     sms: 'SMS',
     attendanceFromStart: 'Available when the visit starts.',
+    clientHere: 'Client is here',
     markCame: 'Came',
     markNoShow: 'Did not come',
     markPaid: 'Paid',

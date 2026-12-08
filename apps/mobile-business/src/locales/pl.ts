@@ -290,6 +290,7 @@ export const pl = {
     call: 'Zadzwoń',
     sms: 'SMS',
     attendanceFromStart: 'Dostępne od początku wizyty.',
+    clientHere: 'Klient jest',
     markCame: 'Przyszedł',
     markNoShow: 'Nie przyszedł',
     markPaid: 'Opłacono',
