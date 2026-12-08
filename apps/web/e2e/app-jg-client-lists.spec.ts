@@ -1,3 +1,4 @@
+import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -98,7 +99,7 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
   await page.clock.install();
   await page.goto(app.url);
   await page.getByRole('button', { name: pl.catalog.searchGo, exact: true }).click();
-  await page.getByRole('button', { name: pl.catalog.viewList, exact: true }).click();
+  await expect(page.getByRole('button', { name: pl.catalog.viewMap })).toBeVisible();
   for (let pageNumber = 1; pageNumber <= 6; pageNumber++) {
     const last = page.getByRole('article', {
       name: 'JG Salon ' + (pageNumber * 50 - 1),
@@ -122,7 +123,9 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
   }
   const mounted = await page.getByRole('article').count();
   expect(mounted).toBeLessThan(150);
+  await page.getByTestId('catalog-filters').click();
   await page.getByRole('button', { name: pl.catalog.openNow + ' (150)' }).click();
+  await page.getByRole('button', { name: catalogFilters['pl'].showResults }).click();
   await expect(page.getByRole('article', { name: 'JG Salon 2', exact: true })).toBeVisible();
   await expect(page.getByRole('article', { name: 'JG Salon 1', exact: true })).toHaveCount(0);
   await page.getByRole('searchbox', { name: pl.catalog.search }).fill('Salon 298');

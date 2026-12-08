@@ -5,6 +5,7 @@ import {
   Platform,
   FlatList,
   ScrollView,
+  Modal,
   StyleSheet,
   Text,
   TextInput,
@@ -13,15 +14,15 @@ import {
 import type { ClientApi, DirectorySalon, Locale, Specialty, SpokenLanguage } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
+import { catalogFilters } from '../locales/catalogFilters';
 import { LanguageRow } from '../LanguageRow';
-import { LANGUAGE_CHIP } from '../map';
 import { SalonMap } from '../SalonMap';
 import { catalogLanguagesStore } from '../storage';
 import { formatKm, formatPrice } from '../format';
 import { locate, type Place } from '../location';
 import { addressText, catalogSearch } from '../salon';
 import { OpenNow, SalonRating } from '../OpenNow';
-import { Button, Card, Chip, colors, ErrorText, Heading } from '../ui';
+import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
 
 const EMPTY_LANGUAGES: SpokenLanguage[] = [];
 const salonKey = (s: DirectorySalon) => s.slug;
@@ -79,6 +80,13 @@ export function useCatalogQuery(initial: string) {
   return { draft, search, typing, edit, submit };
 }
 
+export function availableOptions<T extends string>(
+  options: T[],
+  counts: Partial<Record<T, number>>,
+) {
+  return options.filter((option) => (counts[option] ?? 0) > 0);
+}
+
 export function catalogEmptyMessage(search: string, openNow: boolean, languages: SpokenLanguage[]) {
   if (search) return 'noMatch';
   if (openNow) return 'openNowEmpty';
@@ -108,10 +116,9 @@ export function CatalogScreen(props: {
 }) {
   const { api, t, locale } = props;
   // Task 192: several languages at once (any of them), remembered on the device; null until read.
-  const [filter, setFilter] = useState<'language' | 'kind' | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [languages, setLanguages] = useState<SpokenLanguage[] | null>(null);
-  // Task 160: the catalogue opens on the map; the kind of place is the second filter.
-  const [view, setView] = useState<'map' | 'list'>('map');
+  const [view, setView] = useState<'map' | 'list'>('list');
   const [specialty, setSpecialty] = useState<Specialty | null>(null);
   const [languageCounts, setLanguageCounts] = useState<Partial<Record<SpokenLanguage, number>>>({});
   const [specialtyCounts, setSpecialtyCounts] = useState<Partial<Record<Specialty, number>>>({});
@@ -228,8 +235,10 @@ export function CatalogScreen(props: {
     if (place) {
       setLocationState('idle');
       setNear(place);
-      setView('list');
-    } else setLocationState('failed');
+    } else {
+      setLocationState('failed');
+      setSheetOpen(false);
+    }
   };
 
   // Opening a salon hides the catalogue without unmounting it. Resume interrupted work
@@ -302,223 +311,262 @@ export function CatalogScreen(props: {
     ),
     [chosen, openSalon, t, locale],
   );
-  const filters = (
-    <>
-      <Chip
-        compact
-        label={`${t.catalog.openNow} (${openNowCount})`}
-        pressed={openNow}
-        onPress={() => {
-          leaveLocationLookup();
-          setOpenNow(!openNow);
-        }}
-      />
-      <Chip
-        compact
-        label={`${t.catalog.filterLanguage} ${filter === 'language' ? '▴' : '▾'}`}
-        a11yLabel={t.catalog.filterLanguage}
-        pressed={chosen.length > 0}
-        expanded={filter === 'language'}
-        onPress={() => setFilter(filter === 'language' ? null : 'language')}
-      />
-      <Chip
-        compact
-        label={`${t.catalog.filterKind} ${filter === 'kind' ? '▴' : '▾'}`}
-        a11yLabel={t.catalog.filterKind}
-        pressed={specialty !== null}
-        expanded={filter === 'kind'}
-        onPress={() => setFilter(filter === 'kind' ? null : 'kind')}
-      />
-      <Chip
-        compact
-        label={locating ? t.catalog.locating : t.catalog.near}
-        disabled={locating}
-        pressed={near !== null}
-        onPress={() => void toggleNear()}
-      />
-    </>
-  );
-
+  const selected = chosen.map((language) => ({
+    label: t.spoken[language],
+    remove: () => toggle(language),
+  }));
+  if (specialty) selected.push({ label: t.specialty[specialty], remove: () => setSpecialty(null) });
+  if (openNow) selected.push({ label: t.catalog.openNow, remove: () => setOpenNow(false) });
+  if (near) selected.push({ label: t.catalog.near, remove: () => setNear(null) });
+  if (bestRated) selected.push({ label: t.catalog.bestRated, remove: () => setBestRated(false) });
+  const clear = () => {
+    choose([]);
+    setSpecialty(null);
+    setOpenNow(false);
+    setNear(null);
+    setBestRated(false);
+  };
   return (
-    <FlatList
-      data={shown}
-      renderItem={renderSalon}
-      keyExtractor={salonKey}
-      windowSize={5}
-      contentContainerStyle={styles.screen}
-      keyboardShouldPersistTaps="handled"
-      onLayout={({ nativeEvent: { layout } }) => {
-        if (!covered.current || layout.width <= 0 || layout.height <= 0) return;
-        covered.current = false;
-        setMapVisible(true);
-        const interrupted = pending.current;
-        if (interrupted) void load(interrupted.nextPage, interrupted.append, interrupted.refresh);
-      }}
-      ListHeaderComponent={
-        <View style={styles.group}>
-          <View style={styles.top}>
-            <Button kind="link" label={t.salon.back} onPress={props.onBack} />
-          </View>
-          <Heading>{t.catalog.title}</Heading>
-          <Text style={styles.text}>{t.catalog.lead}</Text>
-          <TextInput
-            ref={searchField}
-            accessibilityLabel={t.catalog.search}
-            aria-describedby={locationFailed ? locationMessageId : undefined}
-            accessibilityHint={locationFailed ? t.catalog.locationFailed : undefined}
-            placeholder={t.catalog.search}
-            placeholderTextColor={colors.placeholder}
-            defaultValue={draft.current}
-            onChangeText={(text) => {
-              if (text.trim() !== search) request.current?.abort();
-              leaveLocationLookup();
-              edit(text);
-            }}
-            autoCorrect={false}
-            inputMode="search"
-            onSubmitEditing={() => {
-              leaveLocationLookup();
-              submit();
-            }}
-            style={styles.input}
-          />
-          <ScrollView
-            horizontal
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.filters}
-          >
-            {filters}
-          </ScrollView>
-          {locationFailed ? (
-            <View style={{ gap: 4 }}>
-              <Text nativeID={locationMessageId} role="alert" style={styles.small}>
-                {t.catalog.locationFailed}
-              </Text>
-              <Button
-                kind="secondary"
-                label={t.catalog.searchGo}
-                onPress={() => {
-                  const field = searchField.current;
-                  field?.focus();
-                  if (field && Platform.OS !== 'web')
-                    AccessibilityInfo.sendAccessibilityEvent(field, 'focus');
-                }}
-              />
+    <>
+      <FlatList
+        data={shown}
+        renderItem={renderSalon}
+        keyExtractor={salonKey}
+        windowSize={5}
+        contentContainerStyle={styles.screen}
+        keyboardShouldPersistTaps="handled"
+        onLayout={({ nativeEvent: { layout } }) => {
+          if (!covered.current || layout.width <= 0 || layout.height <= 0) return;
+          covered.current = false;
+          setMapVisible(true);
+          const interrupted = pending.current;
+          if (interrupted) void load(interrupted.nextPage, interrupted.append, interrupted.refresh);
+        }}
+        ListHeaderComponent={
+          <View style={styles.group}>
+            <View style={styles.top}>
+              <Button kind="link" label={t.salon.back} onPress={props.onBack} />
             </View>
-          ) : null}
-          {filter === 'language' ? (
-            <View style={styles.chips} accessibilityLabel={t.catalog.filterLanguage}>
-              <Chip
-                label={t.catalog.allLanguages}
-                pressed={chosen.length === 0}
-                onPress={() => choose([])}
-              />
-              {SPOKEN.map((l) => (
-                <Chip
-                  key={l}
-                  label={`${LANGUAGE_CHIP[l]} (${languageCounts[l] ?? 0})`}
-                  a11yLabel={`${t.spoken[l]} (${languageCounts[l] ?? 0})`}
-                  pressed={chosen.includes(l)}
-                  onPress={() => toggle(l)}
-                />
-              ))}
-              {chosen.length > 0 ? (
-                <Chip label={t.catalog.clearLanguages} pressed={false} onPress={() => choose([])} />
-              ) : null}
-            </View>
-          ) : null}
-          {filter === 'kind' ? (
-            <View style={styles.chips} accessibilityLabel={t.catalog.filterKind}>
-              <Chip
-                label={t.catalog.allKinds}
-                pressed={specialty === null}
-                onPress={() => {
+            <Heading>{t.catalog.title}</Heading>
+            <View style={styles.searchRow}>
+              <TextInput
+                ref={searchField}
+                accessibilityLabel={t.catalog.search}
+                aria-describedby={locationFailed ? locationMessageId : undefined}
+                accessibilityHint={locationFailed ? t.catalog.locationFailed : undefined}
+                placeholder={t.catalog.search}
+                placeholderTextColor={colors.placeholder}
+                defaultValue={draft.current}
+                onChangeText={(text) => {
+                  if (text.trim() !== search) request.current?.abort();
                   leaveLocationLookup();
-                  setSpecialty(null);
+                  edit(text);
                 }}
+                autoCorrect={false}
+                inputMode="search"
+                onSubmitEditing={() => {
+                  leaveLocationLookup();
+                  submit();
+                }}
+                style={styles.input}
               />
-              {KINDS.filter((k) => (specialtyCounts[k] ?? 0) > 0 || specialty === k).map((k) => (
+              <Pressable
+                testID="catalog-filters"
+                accessibilityRole="button"
+                accessibilityLabel={`${catalogFilters[locale].filters} (${selected.length})`}
+                aria-expanded={sheetOpen}
+                onPress={() => setSheetOpen(true)}
+                style={styles.filterButton}
+              >
+                <View accessible={false} style={{ gap: 3, alignItems: 'center' }}>
+                  {[18, 12, 6].map((width) => (
+                    <View key={width} style={{ width, height: 2, backgroundColor: colors.ink }} />
+                  ))}
+                </View>
+                {selected.length > 0 && <Text style={styles.count}>{selected.length}</Text>}
+              </Pressable>
+            </View>
+            {locationFailed ? (
+              <View style={{ gap: 4 }}>
+                <Text nativeID={locationMessageId} role="alert" style={styles.small}>
+                  {t.catalog.locationFailed}
+                </Text>
+                <Button
+                  kind="secondary"
+                  label={t.catalog.searchGo}
+                  onPress={() => {
+                    const field = searchField.current;
+                    field?.focus();
+                    if (field && Platform.OS !== 'web')
+                      AccessibilityInfo.sendAccessibilityEvent(field, 'focus');
+                  }}
+                />
+              </View>
+            ) : null}
+            <View style={styles.chips}>
+              {selected.map(({ label, remove }) => (
                 <Chip
-                  key={k}
-                  label={`${t.specialty[k]} (${specialtyCounts[k] ?? 0})`}
-                  pressed={specialty === k}
+                  key={label}
+                  compact
+                  label={`${label} ×`}
+                  pressed
                   onPress={() => {
                     leaveLocationLookup();
-                    setSpecialty(k);
+                    remove();
                   }}
                 />
               ))}
-            </View>
-          ) : null}
-          <View style={styles.chips} accessibilityLabel={t.catalog.view}>
-            <Chip
-              label={t.catalog.bestRated}
-              pressed={bestRated}
-              onPress={() => {
-                leaveLocationLookup();
-                setBestRated(!bestRated);
-              }}
-            />
-            <Chip
-              label={t.catalog.viewMap}
-              pressed={view === 'map'}
-              onPress={() => selectView('map')}
-            />
-            <Chip
-              label={t.catalog.viewList}
-              pressed={view === 'list'}
-              onPress={() => selectView('list')}
-            />
-          </View>
-          {view === 'map' && showResults && !error && (!busy || shown.length > 0) ? (
-            <SalonMap
-              api={api}
-              t={t}
-              locale={props.locale}
-              salons={shown}
-              languages={chosen}
-              visible={mapVisible}
-              onOpen={openSalon}
-            />
-          ) : null}
-          {showResults && error ? (
-            <View style={{ gap: 12 }}>
-              <ErrorText>{error}</ErrorText>
               <Button
-                kind="secondary"
-                label={t.retry}
-                onPress={() => load(failedPage.current, failedPage.current > 1, true)}
+                kind="link"
+                label={view === 'list' ? t.catalog.viewMap : t.catalog.viewList}
+                onPress={() => selectView(view === 'list' ? 'map' : 'list')}
               />
             </View>
-          ) : null}
-          {showResults && !error && !busy ? (
-            <Text role="status" aria-live="polite" style={styles.text}>
-              {fill(t.catalog.found, { n: String(total) })}
-            </Text>
-          ) : null}
-          {showResults && !error && !busy && total === 0 ? (
-            <Text style={styles.text}>
-              {t.catalog[catalogEmptyMessage(search, openNow, chosen)]}
-            </Text>
-          ) : null}
-        </View>
-      }
-      ListFooterComponent={
-        <View style={styles.group}>
-          {!locationFailed && (busy || typing) ? (
-            <ActivityIndicator
-              accessibilityLabel={t.loading}
-              style={{ marginTop: 16 }}
-              color={colors.ink}
+            {view === 'map' && showResults && !error && (!busy || shown.length > 0) ? (
+              <SalonMap
+                api={api}
+                t={t}
+                locale={props.locale}
+                salons={shown}
+                languages={chosen}
+                visible={mapVisible}
+                onOpen={openSalon}
+              />
+            ) : null}
+            {showResults && error ? (
+              <View style={{ gap: 12 }}>
+                <ErrorText>{error}</ErrorText>
+                <Button
+                  kind="secondary"
+                  label={t.retry}
+                  onPress={() => load(failedPage.current, failedPage.current > 1, true)}
+                />
+              </View>
+            ) : null}
+            {showResults && !error && !busy ? (
+              <Text role="status" aria-live="polite" style={styles.text}>
+                {fill(t.catalog.found, { n: String(total) })}
+              </Text>
+            ) : null}
+            {showResults && !error && !busy && total === 0 ? (
+              <Text style={styles.text}>
+                {t.catalog[catalogEmptyMessage(search, openNow, chosen)]}
+              </Text>
+            ) : null}
+          </View>
+        }
+        ListFooterComponent={
+          <View style={styles.group}>
+            {!locationFailed && (busy || typing) ? (
+              <ActivityIndicator
+                accessibilityLabel={t.loading}
+                style={{ marginTop: 16 }}
+                color={colors.ink}
+              />
+            ) : null}
+            {showResults && !busy && !error && page < pageCount ? (
+              <Button
+                kind="secondary"
+                label={t.catalog.more}
+                onPress={() => load(page + 1, true)}
+              />
+            ) : null}
+            <LanguageRow label={t.language} locale={props.locale} onLocale={props.onLocale} />
+          </View>
+        }
+      />
+      {sheetOpen && (
+        <Modal visible transparent onRequestClose={() => setSheetOpen(false)}>
+          <View style={styles.overlay}>
+            <Pressable
+              accessible={false}
+              importantForAccessibility="no"
+              style={StyleSheet.absoluteFill}
+              onPress={() => setSheetOpen(false)}
             />
-          ) : null}
-          {showResults && !busy && !error && page < pageCount ? (
-            <Button kind="secondary" label={t.catalog.more} onPress={() => load(page + 1, true)} />
-          ) : null}
-          <LanguageRow label={t.language} locale={props.locale} onLocale={props.onLocale} />
-        </View>
-      }
-    />
+            <View style={styles.sheet} accessibilityViewIsModal>
+              <Heading>{catalogFilters[locale].filters}</Heading>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.group}>
+                <Text style={styles.name}>{t.catalog.filterLanguage}</Text>
+                <View style={styles.chips}>
+                  <Chip
+                    label={t.catalog.allLanguages}
+                    pressed={!chosen.length}
+                    onPress={() => choose([])}
+                  />
+                  {availableOptions(SPOKEN, languageCounts).map((l) => (
+                    <Chip
+                      key={l}
+                      label={`${l === 'uk' ? 'UA' : l === 'be' ? 'BY' : l.toUpperCase()} (${languageCounts[l]})`}
+                      a11yLabel={`${t.spoken[l]} (${languageCounts[l]})`}
+                      pressed={chosen.includes(l)}
+                      onPress={() => toggle(l)}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.name}>{t.catalog.filterKind}</Text>
+                <View style={styles.chips}>
+                  <Chip
+                    label={t.catalog.allKinds}
+                    pressed={!specialty}
+                    onPress={() => {
+                      leaveLocationLookup();
+                      setSpecialty(null);
+                    }}
+                  />
+                  {availableOptions(KINDS, specialtyCounts).map((k) => (
+                    <Chip
+                      key={k}
+                      label={`${t.specialty[k]} (${specialtyCounts[k]})`}
+                      pressed={specialty === k}
+                      onPress={() => {
+                        leaveLocationLookup();
+                        setSpecialty(specialty === k ? null : k);
+                      }}
+                    />
+                  ))}
+                </View>
+                <View style={styles.chips}>
+                  {openNowCount > 0 && (
+                    <Chip
+                      label={`${t.catalog.openNow} (${openNowCount})`}
+                      pressed={openNow}
+                      onPress={() => {
+                        leaveLocationLookup();
+                        setOpenNow(!openNow);
+                      }}
+                    />
+                  )}
+                  <Chip
+                    label={t.catalog.bestRated}
+                    pressed={bestRated}
+                    onPress={() => {
+                      leaveLocationLookup();
+                      setBestRated(!bestRated);
+                    }}
+                  />
+                  <Chip
+                    label={locating ? t.catalog.locating : t.catalog.near}
+                    disabled={locating}
+                    pressed={near !== null}
+                    onPress={() => void toggleNear()}
+                  />
+                </View>
+              </ScrollView>
+              <Button kind="link" label={t.catalog.clearLanguages} onPress={clear} />
+              <Button
+                label={
+                  busy || typing || error
+                    ? catalogFilters[locale].showResults
+                    : `${catalogFilters[locale].showResults} (${total})`
+                }
+                onPress={() => setSheetOpen(false)}
+              />
+            </View>
+          </View>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -531,6 +579,8 @@ const styles = StyleSheet.create({
   price: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   name: { fontSize: 18, fontWeight: '700', color: colors.ink },
   input: {
+    flex: 1,
+    minWidth: 0,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,
@@ -540,6 +590,37 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-  filters: { flexDirection: 'row', gap: 5 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  count: {
+    position: 'absolute',
+    right: -2,
+    top: -3,
+    minWidth: 18,
+    textAlign: 'center',
+    backgroundColor: colors.ink,
+    color: colors.card,
+    borderRadius: 10,
+    fontSize: 12,
+  },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  sheet: {
+    maxHeight: '88%',
+    padding: 20,
+    paddingBottom: 32,
+    gap: 8,
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

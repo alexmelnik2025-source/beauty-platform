@@ -151,11 +151,13 @@ test('the app searches from the start screen and lists the nearest salons first'
     await expect(app.getByText('Znalezione salony: 2')).toBeVisible();
 
     // "W pobliżu": the list, nearest first, with the distance from the client.
+    await app.getByTestId('catalog-filters').click();
     await app.getByRole('button', { name: /W pobliżu/ }).click();
     await expect(app.getByRole('button', { name: /W pobliżu/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    await app.getByRole('button', { name: 'Pokaż wyniki' }).click();
     const cards = app.getByRole('article');
     await expect(cards.first()).toHaveAccessibleName(APP_CLOSE);
     await expect(cards.nth(1)).toHaveAccessibleName(APP_FAR);

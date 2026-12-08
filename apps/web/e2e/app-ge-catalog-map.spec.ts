@@ -1,3 +1,4 @@
+import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
@@ -89,15 +90,17 @@ for (const locale of ['pl', 'en'] as const) {
         if (width === 320) await enlargeText(page.getByText(t.catalog.startLead, { exact: true }));
         await button(t.catalog.searchGo).click();
         const near = button(t.catalog.near);
-        const firstFilter = button(t.catalog.filterLanguage);
-        const firstY = (await firstFilter.boundingBox())!.y;
-        await near.scrollIntoViewIfNeeded();
-        expect((await near.boundingBox())!.y).toBeCloseTo(firstY, 0);
+        const filters = page.getByTestId('catalog-filters');
+        const field = page.getByRole('searchbox', { name: t.catalog.search });
+        expect(
+          Math.abs((await filters.boundingBox())!.y - (await field.boundingBox())!.y),
+        ).toBeLessThan(8);
+        await filters.click();
         await near.click();
         await expect(
           page.getByRole('alert').filter({ hasText: t.catalog.locationFailed }),
         ).toBeVisible();
-        await expect(near).toHaveAttribute('aria-pressed', 'false');
+        await expect(filters).toHaveAccessibleName(catalogFilters[locale].filters + ' (0)');
         const search = page.getByRole('searchbox', { name: t.catalog.search });
         // Advance the typing debounce while the old response remains in flight.
         await page.clock.install();
@@ -111,6 +114,7 @@ for (const locale of ['pl', 'en'] as const) {
           first.getByRole('button', { name: `${t.catalog.open}, ${salon.name}`, exact: true }),
         ).toBeVisible();
         await late!.fulfill({ json: empty });
+        await button(t.catalog.viewMap).click();
         await button(fill(t.catalog.marker, { name: salon.name })).click();
         await expect(page.getByRole('region', { name: salon.name, exact: true })).toBeVisible();
         const map = page.getByRole('region', { name: t.catalog.mapTitle });
