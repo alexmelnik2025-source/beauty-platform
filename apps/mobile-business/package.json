@@ -41,11 +41,12 @@
       "<rootDir>/test/**/*.jest.ts"
     ],
     "transform": {
-      "^.+\\.ts$": [
+      "^.+\\.tsx?$": [
         "ts-jest",
         {
           "tsconfig": {
             "module": "CommonJS",
+            "jsx": "react-jsx",
             "moduleResolution": "node",
             "isolatedModules": true
           }
