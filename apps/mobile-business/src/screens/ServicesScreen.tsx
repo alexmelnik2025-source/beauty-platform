@@ -1,3 +1,4 @@
+import { disabledServiceLabel } from '../locales/serviceStatus';
 import { chipStyles } from './chipStyles';
 import { ServiceImage } from './ProfilePhotos';
 import { FormField } from '../formFields';
@@ -872,22 +873,24 @@ export function ServicesScreen(props: {
             onChangeText={setQuery}
             style={styles.input}
           />
-          <View style={styles.row}>
-            <Button
-              kind="secondary"
-              label={t.navigation.all}
-              compact
-              selected={!activeOnly}
-              onPress={() => setActiveOnly(false)}
-            />
-            <Button
-              kind="secondary"
-              label={t.navigation.active}
-              compact
-              selected={activeOnly}
-              onPress={() => setActiveOnly(true)}
-            />
-          </View>
+          {services?.some((service) => !service.active) ? (
+            <View style={styles.row}>
+              <Button
+                kind="secondary"
+                label={t.navigation.all}
+                compact
+                selected={!activeOnly}
+                onPress={() => setActiveOnly(false)}
+              />
+              <Button
+                kind="secondary"
+                label={t.navigation.active}
+                compact
+                selected={activeOnly}
+                onPress={() => setActiveOnly(true)}
+              />
+            </View>
+          ) : null}
         </>
       ) : null}
 
@@ -1269,7 +1272,7 @@ const ServiceCard = memo(function ServiceCard({
   const u = t.services;
   const problem = bookingProblem(service);
   const availability =
-    problem === 'hidden' ? u.hidden : problem === 'nobody' ? u.nobody : t.navigation.active;
+    problem === 'hidden' ? u.hidden : problem === 'nobody' ? u.nobody : undefined;
   const duration = durationText(service.durationMinutes, u.units);
   const amount = formatPrice(service.priceGrosze, currency, locale);
   const detailsId = `service-details-${service.id}`;
@@ -1277,8 +1280,8 @@ const ServiceCard = memo(function ServiceCard({
     <Card>
       <Pressable
         accessibilityLabel={service.name}
-        accessibilityHint={`${duration}, ${amount}. ${availability}`}
-        aria-describedby={`${detailsId}-duration ${detailsId}-price ${detailsId}-availability`}
+        accessibilityHint={[duration, amount, availability].filter(Boolean).join(', ')}
+        aria-describedby={`${detailsId}-duration ${detailsId}-price${availability ? ` ${detailsId}-availability` : ''}`}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         aria-expanded={expanded}
@@ -1289,9 +1292,15 @@ const ServiceCard = memo(function ServiceCard({
           <Text style={[styles.name, !service.active && { color: colors.muted }]}>
             {service.name}
           </Text>
-          <Text nativeID={problem ? undefined : `${detailsId}-availability`} style={styles.muted}>
-            {service.active ? t.navigation.active : u.hidden}
-          </Text>
+          {problem === 'hidden' ? (
+            <Text
+              nativeID={`${detailsId}-availability`}
+              accessibilityLabel={u.hidden}
+              style={styles.muted}
+            >
+              {disabledServiceLabel[locale]}
+            </Text>
+          ) : null}
         </View>
         <Text nativeID={`${detailsId}-duration`} style={styles.text}>
           {duration}
@@ -1303,7 +1312,7 @@ const ServiceCard = memo(function ServiceCard({
           {expanded ? '▾' : '›'}
         </Text>
       </Pressable>
-      {problem ? (
+      {problem === 'nobody' ? (
         <Text nativeID={`${detailsId}-availability`} style={styles.warn}>
           {availability}
         </Text>

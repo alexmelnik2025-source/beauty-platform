@@ -206,7 +206,7 @@ test('the owner changes prices, durations and online booking in the business app
     await app.getByRole('button', { name: 'Zmień: Strzyżenie męskie' }).click();
     await app.getByRole('checkbox', { name: 'Dostępna do rezerwacji online' }).click();
     await app.getByRole('button', { name: 'Zapisz' }).click();
-    await expect(haircutRow).toContainText('Niedostępna online');
+    await expect(haircutRow).toContainText('Wyłączona');
 
     // ── Task 253: the combo goes first in "Włosy" ────────────────────────
     await expect(app.getByRole('button', { name: 'Wyżej: Strzyżenie męskie' })).toHaveCount(0);
