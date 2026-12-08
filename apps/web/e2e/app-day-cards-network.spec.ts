@@ -87,9 +87,9 @@ test('a failed setup card retries independently and returning to the day reuses 
     } else await route.continue();
   });
   await page.goto(app.url);
-  await expect(setup.getByRole('alert')).toHaveText(t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await expect(calendar).toBeVisible();
-  await setup.getByRole('button', { name: `${t.day.refresh}: ${t.setup.title}` }).click();
+  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   const summary = fill(t.setup.lead, { n: '3' });
   await expect(setup.getByRole('heading')).toHaveAccessibleDescription(summary);
   expect(setupReads).toBe(2);
@@ -111,8 +111,8 @@ test('Base retries locally and a failed stocktake keeps both counts for the next
   await page.goto(app.url);
   await tab(t.shop.open).click();
   await tab(t.navigation.shopSettingsTab).click();
-  await expect(page.getByRole('alert')).toHaveText(t.error.network);
-  await page.getByRole('button', { name: `${t.day.refresh}: ${t.shop.base.title}` }).click();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
+  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   await expect(page.getByRole('heading', { name: t.shop.base.title })).toHaveAccessibleDescription(
     t.shop.base.off,
   );
@@ -135,7 +135,7 @@ test('Base retries locally and a failed stocktake keeps both counts for the next
     } else await route.continue();
   });
   await save.click();
-  await expect(stock.getByRole('alert')).toHaveText(t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await expect(count('Pomada')).toHaveValue('5');
   await expect(count('Wosk')).toHaveValue('10');
   expect(payloads).toHaveLength(1);
@@ -161,8 +161,8 @@ test('a slow commissions request can be retried from the report', async ({ page 
     } else await route.continue();
   });
   await open.click();
-  await expect(section.getByRole('alert')).toHaveText(t.error.network);
-  await section.getByRole('button', { name: t.day.refresh }).click();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
+  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   const field = section.getByRole('textbox', {
     name: fill(t.reports.commissionLabel, { name: 'Anna' }),
   });

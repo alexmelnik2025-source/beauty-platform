@@ -227,10 +227,29 @@ for (const width of [320, 1280]) {
     await expect(tracking).toHaveAccessibleDescription('! ' + pl.shipping.missingTracking);
     await tracking.fill('123456789');
     await page.route('**/shop/orders/*/status', (route) => route.abort('failed'), { times: 1 });
-    await ship.click();
-    await expect(anna.page().getByTestId('offline-banner').getByRole('alert')).toContainText(
-      pl.offline.title,
+    // The confirmation read can succeed immediately after the interrupted write.
+    // Hold it until the banner is observed, then check the recovered form.
+    let resume!: () => void;
+    const confirmation = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await page.route(
+      '**' + salon.base + '/shop/orders',
+      async (route) => {
+        await confirmation;
+        await route.fallback();
+      },
+      { times: 1 },
     );
+    try {
+      await ship.click();
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+    } finally {
+      resume();
+    }
+    await expect(ship).toBeEnabled();
     await expect(tracking).toHaveValue('123456789');
     await expect(anna.getByRole('button', { name: 'DPD', exact: true })).toHaveAttribute(
       'aria-pressed',

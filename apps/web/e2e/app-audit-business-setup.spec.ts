@@ -37,7 +37,9 @@ async function checkOfflineSave(page: Page, button: Locator, path: string, error
     release();
   }
   await failed;
-  await expect(page.getByRole('alert').filter({ hasText: error }).first()).toBeVisible();
+  await expect(
+    page.getByTestId('offline-banner').getByRole('alert').filter({ hasText: error }),
+  ).toBeVisible();
   await expect(button).toBeEnabled();
   expect(calls).toBe(1);
 }
@@ -77,7 +79,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         page,
         button(t.newSalon.create),
         '/v1/organizations/new/locations',
-        t.error.network,
+        t.offline.title,
       );
       await expect(page.getByLabel(t.newSalon.orgName, { exact: true })).not.toBeEditable();
       await expect(page.getByLabel(t.salon.city, { exact: true })).toHaveValue('Warszawa');
@@ -156,7 +158,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             // A read-only specialist can encounter the same transport failure on opening the schedule.
             await page.route('**/working-hours', (route) => route.abort('internetdisconnected'));
             await button(t.schedule.open).dblclick();
-            await expect(page.getByRole('alert')).toHaveText(t.error.network);
+            await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+              t.offline.title,
+            );
             return;
           }
 
@@ -166,7 +170,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(t.staffProfile.save),
             auditBase + '/staff/staff',
-            t.error.network,
+            t.offline.title,
           );
           await expect(input(t.staffProfile.name)).toHaveValue('Anna DR');
           await button(t.staffProfile.cancel).click();
@@ -177,7 +181,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(t.schedule.save),
             auditBase + '/staff/staff/time-off',
-            t.error.network,
+            t.offline.title,
           );
           await expect(input(t.schedule.note)).toHaveValue('DR');
           await button(t.schedule.back).click();
@@ -194,7 +198,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(t.services.save),
             auditBase + '/services',
-            t.error.network,
+            t.offline.title,
           );
           await expect(input(t.services.name)).toHaveValue('Consultation');
           await button(t.services.back).click();
@@ -208,7 +212,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(t.team.send),
             '/v1/organizations/org/invitations',
-            t.error.network,
+            t.offline.title,
           );
           await expect(input(t.team.email)).toHaveValue('audit@example.test');
           await button(t.team.back).click();
@@ -222,7 +226,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(t.staffProfile.create),
             auditBase + '/staff',
-            t.error.network,
+            t.offline.title,
           );
           await expect(input(t.staffProfile.newName)).toHaveValue('Alex');
           await button(t.schedule.back).click();
@@ -238,7 +242,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(t.happyHours.save),
             auditBase + '/happy-hours',
-            t.error.network,
+            t.offline.title,
           );
           await expect(input(t.happyHours.percent)).toHaveValue('20');
           await button(t.happyHours.back).click();
@@ -262,7 +266,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await button(t.navigation.salonDetails).click();
           await expectAuditTextFits(heading(t.navigation.salonDetails));
           await input(t.salon.name).fill('Studio DR 2');
-          await checkOfflineSave(page, button(t.salon.save), auditBase, t.error.network);
+          await checkOfflineSave(page, button(t.salon.save), auditBase, t.offline.title);
           await expect(input(t.salon.name)).toHaveValue('Studio DR 2');
           await button(t.navigation.discard).click();
           await button('‹ ' + t.navigation.settings).click();
@@ -285,7 +289,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(t.products.save),
             auditBase + '/products',
-            t.error.network,
+            t.offline.title,
           );
           await expect(input(t.products.newName)).toHaveValue('Pomade');
           await button(t.products.cancel).click();
@@ -315,7 +319,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(t.products.stocktakeSave),
             auditBase + '/products/stocktake',
-            t.error.network,
+            t.offline.title,
           );
           await expect(count).toHaveValue('2');
           await button(t.products.stocktake).click();
@@ -326,7 +330,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             page,
             button(fill(t.products.deliverySave, { n: '3' })),
             auditBase + '/products/delivery',
-            t.error.network,
+            t.offline.title,
           );
           await expect(arrived).toHaveValue('3');
         },

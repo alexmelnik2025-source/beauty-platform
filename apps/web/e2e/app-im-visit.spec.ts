@@ -135,7 +135,8 @@ test('cancellation keeps the reason offline and closes when another user has can
   await expect(yes).toBeDisabled();
   await expect.poll(() => sent.length).toBe(1);
   await sent[0]!.abort('connectionreset');
-  await expect(reason).toHaveAccessibleDescription(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  await expect(reason).not.toHaveAccessibleDescription(/Brak połączenia/);
   await expect(reason).toHaveValue('Na prośbę klientki');
   await doubleTap(yes);
   await expect.poll(() => sent.length).toBe(2);
@@ -165,7 +166,8 @@ test('a failed tip can be reopened and saved in exact grosze', async ({ page }) 
   await doubleTap(save);
   await expect.poll(() => sent.length).toBe(1);
   await sent[0]!.abort('connectionreset');
-  await expect(field).toHaveAccessibleDescription(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  await expect(field).not.toHaveAccessibleDescription(/Brak połączenia/);
   await button(page, v.back).click();
   await visitRow(page).press('Enter');
   await expect(field).toHaveValue('1\u202f000,01');
@@ -267,7 +269,8 @@ test('applying a listed coupon clears the matching unformatted draft after a ret
   expect(sent[0]!.request().postDataJSON()).toEqual({ version: 1, code: offer.code });
   await sent[0]!.abort('connectionreset');
   await expect(field).toHaveValue('ab12 cd34');
-  await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  await expect(field).not.toHaveAccessibleDescription(/Brak połączenia/);
   const useOffer = button(page, fill(c.useOne, { code: offer.code }));
   await expectTarget(useOffer);
   await doubleTap(useOffer);

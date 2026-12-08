@@ -13,7 +13,7 @@ import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 const waitlistCache = new SalonReadCache<SalonWaitlist>();
 
 function checkedWaitlist(list: SalonWaitlist) {
-  if (!Array.isArray(list?.items)) throw new Error('Missing waitlist entries');
+  if (!Array.isArray(list?.items)) throw new ApiError(200, 'Missing waitlist entries');
   return list;
 }
 

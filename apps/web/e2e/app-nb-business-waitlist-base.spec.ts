@@ -34,7 +34,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await scaleAuditText(page, page.getByRole('heading', { name: t.waitlist.title, level: 1 }));
       const list = page.getByLabel(t.waitlist.title, { exact: true });
       const retry = list.getByRole('button', { name: t.day.refresh + ': ' + t.waitlist.title });
-      await expect(list.getByRole('status')).toHaveText(t.error.network);
+      await expect(list.getByRole('status')).toHaveText(t.error.generic);
       const requests: Route[] = [];
       await page.route(path, (route) => {
         requests.push(route);
@@ -87,7 +87,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
       const title = page.getByRole('heading', { name: t.shop.base.title, exact: true });
       await scaleAuditText(page, title);
-      const retry = page.getByRole('button', { name: t.day.refresh + ': ' + t.shop.base.title });
+      const retry = page
+        .getByTestId('offline-banner')
+        .getByRole('button', { name: t.offline.retry });
       await expectAuditTextFits(retry);
       await retry.evaluate((el: HTMLElement) => {
         el.click();
