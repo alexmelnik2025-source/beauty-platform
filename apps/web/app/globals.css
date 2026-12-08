@@ -1511,7 +1511,8 @@ fieldset.field > legend {
 
 .progress {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* Audit 08.12: with large text (200 %) the four step names wrap inside their columns. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -1519,6 +1520,7 @@ fieldset.field > legend {
 }
 
 .progress li {
+  overflow-wrap: anywhere;
   padding-top: 8px;
   border-top: 3px solid var(--steel);
   font-size: 0.75rem;
@@ -2298,6 +2300,8 @@ fieldset.field > legend {
 /* Task Q2: "Install the app" — one small row above the salon's booking page, closes with one tap. */
 .install-banner {
   display: grid;
+  /* Audit 08.12: with large text the button goes under the words instead of past the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 10px 12px 10px 16px;
   border-bottom: 1px solid var(--line);
@@ -2305,6 +2309,7 @@ fieldset.field > legend {
 }
 .install-banner-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   width: 100%;

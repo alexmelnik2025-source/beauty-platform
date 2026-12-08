@@ -88,6 +88,9 @@ async function ownerWithSalon(api: APIRequestContext): Promise<string> {
         addressLine: 'ul. Testowa 1',
         city: 'Warszawa',
         postalCode: '02-515',
+        onlineBookingEnabled: true,
+        bookingTerms: 'Booking terms of the test salon.',
+        privacyPolicy: 'The salon is the data controller.',
       },
     }),
   );
@@ -164,6 +167,32 @@ test.describe.serial('responsive audit (stage 12)', () => {
         await checkWidths(page, `/${locale}${path}`);
       }
       await context.close();
+    }
+  });
+
+  test('the salon page fits a phone with text at 200 % in every language', async ({ browser }) => {
+    test.setTimeout(120_000);
+    expect(slug, 'the salon from the first test').not.toBe('');
+    for (const locale of LOCALES) {
+      for (const width of [320, 390]) {
+        // A phone: the "install the app" banner shows above the page.
+        const context = await browser.newContext({
+          viewport: { width, height: 800 },
+          isMobile: true,
+          hasTouch: true,
+          timezoneId: 'Europe/Warsaw',
+          extraHTTPHeaders: freshAddress(),
+        });
+        const page = await context.newPage();
+        await page.goto(`/${locale}/b/${slug}`);
+        await page.waitForLoadState('networkidle');
+        // The browser's "larger text" setting scales the root font size.
+        await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+        await expect(page.locator('.progress')).toBeVisible();
+        const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(scroll, `/${locale}/b/… at ${width}px, 200 % text`).toBeLessThanOrEqual(width);
+        await context.close();
+      }
     }
   });
 
