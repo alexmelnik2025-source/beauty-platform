@@ -248,6 +248,7 @@ for (const locale of locales) {
         await button(o.title).click();
         const order = page.getByRole('group', { name: /Pomada JJ · Ewa JJ/ });
         await expect(order).toContainText(money(3 * price));
+        await order.getByRole('button', { name: t.navigation.more, exact: true }).click();
         await expect(order).toContainText(o.reserved);
         await checkpoint(6, 3, 3 * price);
         const clientRows = async (id: string) =>
@@ -269,6 +270,8 @@ for (const locale of locales) {
         expect(orders.orders).toMatchObject([
           { id: waiting.reservations[0]!.id, totalGrosze: 3 * price },
         ]);
+        await order.getByRole('button', { name: o.cancel }).click();
+        await expect(order.getByRole('alert')).toHaveText(t.shipping.confirm);
         await order.getByRole('button', { name: o.cancel }).click();
         await expect(page.getByText(o.emptyOpen)).toBeVisible();
         expect(await clientRows(salon.next)).toMatchObject({

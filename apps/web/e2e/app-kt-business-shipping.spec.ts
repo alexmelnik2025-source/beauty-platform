@@ -239,10 +239,12 @@ for (const width of [320, 1280]) {
     await anna.getByRole('button', { name: 'Dostarczone' }).click();
     await expect(anna).toHaveCount(0);
     const ewa = row('Ewa');
+    await ewa.getByRole('button', { name: pl.navigation.more, exact: true }).click();
     await ewa.getByRole('button', { name: 'Anuluj' }).click();
     await expect(ewa).toContainText('Anulować to zamówienie?');
     await ewa.getByRole('button', { name: 'Wróć' }).click();
     await expect(ewa.getByRole('button', { name: 'Przyjmij' })).toBeVisible();
+    await ewa.getByRole('button', { name: pl.navigation.more, exact: true }).click();
     await ewa.getByRole('button', { name: 'Anuluj' }).click();
     expect(attempts).toBe(4);
     await doublePress(
