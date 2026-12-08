@@ -155,6 +155,7 @@ export const pl = {
     HAS_PRODUCT_SALES:
       'Przy tej wizycie sprzedano produkty — najpierw usuń je z listy „Produkty”, potem zmień status.',
     NOT_STARTED: 'Wizyta jeszcze się nie zaczęła.',
+    CANCEL_TOO_LATE: 'Minęło 12 godzin od początku wizyty — odwołać ją może już tylko właściciel.',
     TOO_LONG_AGO: 'Wizytę z przeszłości można dodać tylko z dziś lub wczoraj.',
     FORBIDDEN: 'Nie masz do tego uprawnień.',
     NOT_FOUND: 'Nie znaleziono.',
@@ -428,6 +429,7 @@ export const pl = {
     history: 'Historia',
     reschedule: 'Przenieś',
     cancelVisit: 'Odwołaj wizytę',
+    cancelOwnerOnly: 'Ponad 12 godzin od początku wizyty — odwołać ją może tylko właściciel.',
     cancelReason: 'Powód odwołania',
     confirmCancel: 'Odwołaj',
     markCame: 'Przyszedł',
@@ -1678,6 +1680,7 @@ export const pl = {
       'appointment.created': 'Nowa wizyta',
       'appointment.rescheduled': 'Wizyta przeniesiona',
       'appointment.cancelled': 'Wizyta odwołana',
+      'appointment.product_added': 'Klient dodał produkt do wizyty',
     },
     byClient: 'przez klienta',
     open: 'Pokaż w kalendarzu',

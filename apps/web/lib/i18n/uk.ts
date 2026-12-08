@@ -155,6 +155,7 @@ export const uk: Dict = {
     HAS_PRODUCT_SALES:
       'На цьому візиті продано товари — спочатку видаліть їх зі списку «Товари», потім змініть статус.',
     NOT_STARTED: 'Візит ще не почався.',
+    CANCEL_TOO_LATE: 'Від початку візиту минуло 12 годин — скасувати його може лише власник.',
     TOO_LONG_AGO: 'Минулий візит можна додати лише за сьогодні або вчора.',
     FORBIDDEN: 'У вас немає на це прав.',
     NOT_FOUND: 'Не знайдено.',
@@ -428,6 +429,7 @@ export const uk: Dict = {
     history: 'Історія',
     reschedule: 'Перенести',
     cancelVisit: 'Скасувати запис',
+    cancelOwnerOnly: 'Від початку візиту минуло понад 12 годин — скасувати може лише власник.',
     cancelReason: 'Причина скасування',
     confirmCancel: 'Скасувати',
     markCame: 'Прийшов',
@@ -1674,6 +1676,7 @@ export const uk: Dict = {
       'appointment.created': 'Новий запис',
       'appointment.rescheduled': 'Запис перенесено',
       'appointment.cancelled': 'Запис скасовано',
+      'appointment.product_added': 'Клієнт додав товар до запису',
     },
     byClient: 'клієнтом',
     open: 'Показати в календарі',

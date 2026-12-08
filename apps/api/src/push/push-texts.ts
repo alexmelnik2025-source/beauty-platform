@@ -7,36 +7,42 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.created': 'Nowa wizyta',
     'appointment.rescheduled': 'Wizyta przeniesiona',
     'appointment.cancelled': 'Wizyta odwołana',
+    'appointment.product_added': 'Klient dodał produkt do wizyty',
   },
   uk: {
     'appointment.booked': 'Новий онлайн-запис',
     'appointment.created': 'Новий запис',
     'appointment.rescheduled': 'Запис перенесено',
     'appointment.cancelled': 'Запис скасовано',
+    'appointment.product_added': 'Клієнт додав товар до запису',
   },
   ru: {
     'appointment.booked': 'Новая онлайн-запись',
     'appointment.created': 'Новая запись',
     'appointment.rescheduled': 'Запись перенесена',
     'appointment.cancelled': 'Запись отменена',
+    'appointment.product_added': 'Клиент добавил товар к записи',
   },
   en: {
     'appointment.booked': 'New online booking',
     'appointment.created': 'New appointment',
     'appointment.rescheduled': 'Appointment moved',
     'appointment.cancelled': 'Appointment cancelled',
+    'appointment.product_added': 'Client added a product to the visit',
   },
   tr: {
     'appointment.booked': 'Yeni online rezervasyon',
     'appointment.created': 'Yeni randevu',
     'appointment.rescheduled': 'Randevu taşındı',
     'appointment.cancelled': 'Randevu iptal edildi',
+    'appointment.product_added': 'Müşteri randevuya ürün ekledi',
   },
   sq: {
     'appointment.booked': 'Rezervim i ri online',
     'appointment.created': 'Takim i ri',
     'appointment.rescheduled': 'Takimi u zhvendos',
     'appointment.cancelled': 'Takimi u anulua',
+    'appointment.product_added': 'Klienti shtoi një produkt në takim',
   },
 };
 

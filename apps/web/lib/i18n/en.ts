@@ -155,6 +155,8 @@ export const en: Dict = {
     HAS_PRODUCT_SALES:
       'Products were sold at this visit — remove them from “Products” first, then change the status.',
     NOT_STARTED: 'The appointment has not started yet.',
+    CANCEL_TOO_LATE:
+      '12 hours have passed since the visit started — only the owner can cancel it now.',
     TOO_LONG_AGO: 'A past visit can be added for today or yesterday only.',
     FORBIDDEN: 'You are not allowed to do this.',
     NOT_FOUND: 'Not found.',
@@ -425,6 +427,7 @@ export const en: Dict = {
     history: 'History',
     reschedule: 'Move',
     cancelVisit: 'Cancel appointment',
+    cancelOwnerOnly: 'More than 12 hours since the visit started — only the owner can cancel it.',
     cancelReason: 'Reason for cancelling',
     confirmCancel: 'Cancel it',
     markCame: 'Came',
@@ -1681,6 +1684,7 @@ export const en: Dict = {
       'appointment.created': 'New appointment',
       'appointment.rescheduled': 'Appointment moved',
       'appointment.cancelled': 'Appointment cancelled',
+      'appointment.product_added': 'Client added a product to the visit',
     },
     byClient: 'by the client',
     open: 'Show in the calendar',
