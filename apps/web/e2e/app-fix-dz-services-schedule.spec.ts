@@ -72,6 +72,8 @@ async function retryAfterOfflineOpen(
       return route.fulfill({ json });
     });
   }
+  // Restore connectivity for background salon requests as well as the screen's reads.
+  await page.unroute(base + '/**');
   await retry.evaluate((button: HTMLElement) => {
     button.click();
     button.click();
