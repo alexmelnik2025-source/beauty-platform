@@ -224,7 +224,7 @@ test('used products stay visible after disconnection and can be put aside for th
     return r.fulfill({ json: used(true) });
   });
   await page.goto(app.url);
-  await page.getByRole('tab', { name: pl.visits.past }).click();
+  await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Strzyżenie, Studio/ }).click();
   const card = page.getByRole('region', { name: pl.visitProducts.usedTitle });
   await doubleTap(

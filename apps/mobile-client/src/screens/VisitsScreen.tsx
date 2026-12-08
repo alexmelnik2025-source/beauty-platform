@@ -1,3 +1,4 @@
+import { visitCopy } from '../locales/visitCopy';
 import { VisitProductsCard } from './VisitProductsCard';
 import { TrackingAction } from './ShippingOrders';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -43,16 +44,6 @@ import { FavoritesView } from './FavoritesView';
 import { VisitScreen, VisitQr, visitLabels, visitDrink } from './VisitScreen';
 import { RecentSalons } from './RecentSalons';
 import type { RecentSalon } from '../recent';
-
-/** The tabs of the screen: upcoming visits, history, bonuses, favourite salons. */
-const visitTabs = {
-  pl: { past: 'Minione', orders: 'Zamówienia' },
-  en: { past: 'Past', orders: 'Orders' },
-  uk: { past: 'Минулі', orders: 'Замовлення' },
-  ru: { past: 'Прошедшие', orders: 'Заказы' },
-  tr: { past: 'Geçmiş', orders: 'Siparişler' },
-  sq: { past: 'Të kaluara', orders: 'Porositë' },
-} satisfies Record<Locale, { past: string; orders: string }>;
 
 type Tab = Scope | 'orders' | 'bonuses' | 'favorites';
 
@@ -528,8 +519,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         ).map((s) => {
           const label = {
             upcoming: t.visits.upcoming,
-            past: visitTabs[locale].past,
-            orders: visitTabs[locale].orders,
+            past: visitCopy[locale].pastTab,
+            orders: visitCopy[locale].ordersTab,
             bonuses: t.bonuses.tab,
             favorites: t.favorites.tab,
           }[s];
@@ -537,10 +528,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             <Pressable
               key={s}
               ref={s === 'upcoming' ? upcomingTab : undefined}
-              accessibilityLabel={
-                s === 'past' ? t.visits.past : s === 'orders' ? t.shipping.orders : label
-              }
-              accessibilityRole={s === 'orders' ? 'button' : 'tab'}
+              accessibilityLabel={label}
+              accessibilityRole="tab"
               accessibilityState={{ selected: !profileOverview && s === tab }}
               aria-selected={!profileOverview && s === tab}
               onPress={() => selectTab(s)}
@@ -879,17 +868,18 @@ const VisitCard = memo(function VisitCard({
             expanded={productsOpen}
             onPress={() => setProductsOpen(!productsOpen)}
           />
-          {productsOpen && (
-            <VisitProductsCard
-              api={api}
-              t={t}
-              locale={locale}
-              visitId={visit.id}
-              completed={false}
-              showEmpty
-            />
+          <VisitProductsCard
+            api={api}
+            t={t}
+            locale={locale}
+            visitId={visit.id}
+            completed={false}
+            showEmpty
+            summaryOnly={!productsOpen}
+          />
+          {visit.canChange && (
+            <Button kind="secondary" label={t.visit.move} onPress={() => onOpen(visit, 'move')} />
           )}
-          {visit.canChange && <Button label={t.visit.move} onPress={() => onOpen(visit, 'move')} />}
           <VisitQr visit={visit} locale={locale} />
         </>
       ) : null}

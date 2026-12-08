@@ -180,7 +180,7 @@ test('a timed-out cancellation retries the same write and history offers product
   await reply(page, path, cancelled);
   await button(page, t.visit.back).click();
   await expect(page.getByText(t.visits.emptyUpcoming)).toBeVisible();
-  await page.getByRole('tab', { name: t.visits.past }).click();
+  await page.getByRole('tab', { name: 'Minione' }).click();
   await expectFits(row(page));
   await expect(row(page)).toContainText(t.visits.status.cancelled);
   const detailsRead = page.waitForResponse((response) =>

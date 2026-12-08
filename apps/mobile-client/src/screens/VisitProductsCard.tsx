@@ -144,6 +144,7 @@ type Props = {
   visitId: string;
   completed: boolean;
   showEmpty?: boolean;
+  summaryOnly?: boolean;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
   return <VisitProductsContent key={props.visitId} {...props} />;
@@ -161,6 +162,16 @@ function VisitProductsContent(props: Props) {
     visitProductLists,
     api.visitProducts,
   );
+  if (props.summaryOnly)
+    return (
+      data?.reservations
+        .filter((row) => row.status === 'reserved')
+        .map((row) => (
+          <Text key={row.id} style={styles.name}>
+            {row.name} × {row.quantity}
+          </Text>
+        )) ?? null
+    );
   if (!data && !feedback && props.showEmpty) return <Text role="status">{t.loading}</Text>;
   if (!data)
     return (
@@ -306,7 +317,8 @@ const ProductDetails = memo(function ProductDetails({
       ) : null}
       <View style={styles.grow}>
         <Text style={styles.name}>
-          {quantity && quantity > 1 ? `${name} × ${quantity}` : name}
+          <Text>{name}</Text>
+          {quantity !== undefined ? ` × ${quantity}` : null}
           {brand ? <Text style={styles.muted}> · {brand}</Text> : null}
         </Text>
         {available === undefined ? (

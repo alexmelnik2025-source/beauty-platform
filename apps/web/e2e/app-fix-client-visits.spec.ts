@@ -94,7 +94,7 @@ test('a late history response leaves upcoming visits empty', async ({ page }) =>
   );
   const summaries = await holdRequest(page, '**/v1/client/me/summary', 'GET');
   const t = await openVisits(page, 'pl');
-  const past = page.getByRole('tab', { name: t.visits.past, exact: true });
+  const past = page.getByRole('tab', { name: 'Minione', exact: true });
   const upcoming = page.getByRole('tab', { name: t.visits.upcoming, exact: true });
   const empty = page.getByText(t.visits.emptyUpcoming, { exact: true });
   const card = page.getByRole('button', {

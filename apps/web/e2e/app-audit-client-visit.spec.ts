@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot } from '../../mobile-client/src/api';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -78,7 +79,12 @@ async function doublePress(button: Locator) {
   });
 }
 
-async function prepare(page: Page, locale: (typeof auditLocales)[number], item = visit) {
+async function prepare(
+  page: Page,
+  locale: (typeof auditLocales)[number],
+  item = visit,
+  mockProducts = true,
+) {
   await page.clock.setFixedTime(new Date('2026-11-26T11:40:00Z'));
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'audit-test'));
   await reply(page, '**/v1/client/me/contact', { name: null, phone: null });
@@ -96,12 +102,12 @@ async function prepare(page: Page, locale: (typeof auditLocales)[number], item =
   await reply(page, base, item);
   await reply(page, base + '/photos', { items: [], deleteAfter: null });
   await reply(page, base + '/coupons', { applied: [], available: [], tier: null });
-  await reply(page, base + '/products', emptyProducts);
+  if (mockProducts) await reply(page, base + '/products', emptyProducts);
   await page.goto(app.url);
   const t = DICTIONARIES[locale];
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
   await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
-  if (past) await page.getByRole('tab', { name: t.visits.past, exact: true }).click();
+  if (past) await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
   return page.getByRole('button', {
     name: item.time + ' ' + item.service.name + ', ' + item.salon.name,
     exact: true,
@@ -212,14 +218,14 @@ for (const locale of auditLocales) {
     });
 
     test('optional coupons, products and photos recover independently', async ({ page }) => {
-      const open = await prepare(page, locale);
+      const products = await holdRequests(page, base + '/products');
+      const open = await prepare(page, locale, visit, false);
       const coupon = { id: 'special', name: 'Studio 10%', discountGrosze: 800, problem: null };
       await reply(page, base + '/coupons', { tier: null, applied: [], available: [coupon] });
       await page.route(base + '/coupons', (route) => route.abort('internetdisconnected'), {
         times: 1,
       });
       const photos = await holdRequests(page, base + '/photos');
-      const products = await holdRequests(page, base + '/products');
       await open.click();
       const coupons = page.getByRole('region', { name: t.visit.coupons, exact: true });
       await expect(coupons.getByRole('alert')).toHaveText(t.error.network);

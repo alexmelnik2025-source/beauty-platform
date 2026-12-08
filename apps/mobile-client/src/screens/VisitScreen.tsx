@@ -1,3 +1,4 @@
+import { visitCopy } from '../locales/visitCopy';
 import { WEB_URL } from '../config';
 import { QrView } from '../QrView';
 import { FormFeedback } from '../FormFeedback';
@@ -42,6 +43,7 @@ import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui
 import { WishesPicker } from '../WishesPicker';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
+import { VisitLinkButton } from './VisitLinkButton';
 import { VisitProductsCard } from './VisitProductsCard';
 import { MoveProductsCard } from './MoveProductsCard';
 import { UsedProductsCard } from './UsedProductsCard';
@@ -137,8 +139,7 @@ export function VisitScreen(props: {
   // Keep only fields edited on this screen. Untouched wishes follow the refreshed appointment.
   const [wishEdits, setWishEdits] = useState<Partial<VisitWishes>>({});
   const wishDraft = { ...visit.wishes, ...wishEdits };
-  const openingCalendar = useRef(false);
-  const [calendarBusy, setCalendarBusy] = useState(false);
+
   const [asking, setAsking] = useState(false);
   const changingVisit = useRef(false);
   const [changeFailure, setChangeFailure] = useState<ReturnType<typeof visitChangeRetry>>(null);
@@ -214,24 +215,6 @@ export function VisitScreen(props: {
       live = false;
     };
   }, [api, visitId]);
-
-  /** Task 22: the phone opens the visit's .ics file and offers to add it to its calendar. */
-  async function addToCalendar() {
-    if (openingCalendar.current) return;
-    openingCalendar.current = true;
-    setCalendarBusy(true);
-    setError('');
-    try {
-      const { url } = await api.calendarLink(visit.id);
-      await Linking.openURL(url);
-    } catch (e) {
-      if (!api.signedIn) return onSessionEnded();
-      setError(errorText(e, t));
-    } finally {
-      openingCalendar.current = false;
-      setCalendarBusy(false);
-    }
-  }
 
   /** Task 411: "Udostępnij wizytę" — when and where, with the route, for a friend or family. */
   const [shareInfo, setShareInfo] = useState('');
@@ -557,7 +540,9 @@ export function VisitScreen(props: {
         <Text style={styles.muted}>{v.tooLateHint}</Text>
       ) : null}
 
-      {actions.move && !moving && !asking ? <Button label={v.move} onPress={startMoving} /> : null}
+      {actions.move && !moving && !asking ? (
+        <Button kind="secondary" label={v.move} onPress={startMoving} />
+      ) : null}
       {visit.status === 'confirmed' && Date.parse(visit.end) > Date.now() && !moving && !asking && (
         <VisitQr locale={locale} visit={visit} />
       )}
@@ -851,12 +836,16 @@ export function VisitScreen(props: {
       ) : null}
 
       {visit.status === 'confirmed' && !moving ? (
-        <Button
-          kind="secondary"
+        <VisitLinkButton
           label={v.addToCalendar}
-          busy={calendarBusy}
+          success={visitCopy[locale].calendarOpened}
+          openError={visitCopy[locale].openLinkError}
           disabled={busy}
-          onPress={() => void addToCalendar()}
+          getUrl={async () => (await withNetworkTimeout(api.calendarLink(visit.id))).url}
+          requestError={(cause) => {
+            if (!api.signedIn) onSessionEnded();
+            return errorText(cause, t);
+          }}
         />
       ) : null}
       {visit.salon.phone ? (
@@ -875,10 +864,11 @@ export function VisitScreen(props: {
         </Text>
       ) : null}
       {visit.status === 'confirmed' ? (
-        <Button
-          kind="secondary"
+        <VisitLinkButton
           label={v.directions}
-          onPress={() => void Linking.openURL(directionsUrl(visit.salon, Platform.OS))}
+          success={visitCopy[locale].directionsOpened}
+          openError={visitCopy[locale].openLinkError}
+          getUrl={() => directionsUrl(visit.salon, Platform.OS)}
         />
       ) : null}
       {visit.status !== 'cancelled' && visit.status !== 'completed' ? rebook : null}

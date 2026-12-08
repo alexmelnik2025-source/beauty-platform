@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
@@ -399,7 +400,7 @@ for (const locale of auditLocales) {
       await button(t.visit.cancelYes).click();
       await screen('cancelled', page.getByRole('status').filter({ hasText: t.visit.cancelled }));
       await button(t.visit.back).click();
-      await page.getByRole('tab', { name: t.visits.past }).click();
+      await page.getByRole('tab', { name: visitCopy[locale].pastTab }).click();
       const previous = button('12:00 Classic, Studio JF');
       await screen('history', previous);
       await previous.click();

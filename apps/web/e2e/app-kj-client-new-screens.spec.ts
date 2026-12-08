@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { DICTIONARIES, LOCALES, fill } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -125,7 +126,7 @@ for (const locale of LOCALES) {
         await expect(bonuses).toHaveAttribute('aria-selected', 'true');
         await expect(page.getByText(t.bonuses.empty, { exact: true })).toBeVisible();
         await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
-        await page.getByRole('tab', { name: t.visits.past }).click();
+        await page.getByRole('tab', { name: visitCopy[locale].pastTab }).click();
         await page.getByRole('button', { name: /Strzyżenie, Studio KJ$/ }).click();
         const drink = page
           .getByRole('group', { name: t.wishStep.drinkQ })

@@ -63,7 +63,7 @@ test('quick tab switches reuse visits and history at 320 px and 130% text', asyn
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
   await expect(page.getByText(t.visits.emptyUpcoming)).toBeVisible();
   const upcoming = page.getByRole('tab', { name: t.visits.upcoming });
-  const past = page.getByRole('tab', { name: t.visits.past });
+  const past = page.getByRole('tab', { name: 'Minione' });
   for (const tab of await page.getByRole('tab').all()) {
     const box = await tab.boundingBox();
     expect(box!.width).toBeGreaterThanOrEqual(44);
