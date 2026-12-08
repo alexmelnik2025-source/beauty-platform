@@ -85,9 +85,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await page.goto(app.url);
         await scale(page, page.getByText(t.catalog.startLead), width);
         await button(t.catalog.searchGo).click();
-        await button(t.catalog.viewList).click();
+        await expect(button(t.catalog.viewMap)).toBeVisible();
         await expect(page.getByText(t.catalog.noMatch, { exact: true })).toBeVisible();
-        await button(t.catalog.filterKind).click();
+        await page.getByTestId('catalog-filters').click();
         const barber = button(t.specialty.barber + ' (1)');
         await barber.click();
         await button(t.catalog.near).click();
@@ -101,7 +101,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await button(t.retry).dblclick();
         await expect(page.getByText(t.catalog.noMatch, { exact: true })).toBeVisible();
         await expect(search).toHaveValue('Łódź');
-        await expect(barber).toHaveAttribute('aria-pressed', 'true');
+        await expect(button(t.specialty.barber + ' ×')).toHaveAttribute('aria-pressed', 'true');
         expect(reads).toBe(2);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       });
