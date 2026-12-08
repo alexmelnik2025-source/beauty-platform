@@ -32,6 +32,11 @@ export const uk: Dictionary = {
     refresh: 'Оновити',
     signOut: 'Вийти',
     downloadData: 'Завантажити мої дані',
+    receiveVisitSummary: 'Отримувати список засобів, використаних під час візиту',
+    pushTitle: 'Сповіщення про візити',
+    pushMessage: 'Отримувати нагадування та повідомлення про зміни у візитах?',
+    pushLater: 'Не зараз',
+    pushAllow: 'Дозволити',
     downloadDataHint:
       'Файл із даними, які салони зберігають про вас: картка клієнта, згоди, візити й бонуси (GDPR).',
     downloadDataTitle: 'Мої дані із салонів',

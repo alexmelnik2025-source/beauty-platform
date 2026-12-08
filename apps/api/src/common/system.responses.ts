@@ -13,24 +13,84 @@ export const NOTIFICATION_TYPES = [
   'appointment.rescheduled',
   'appointment.cancelled',
   'appointment.product_added',
+  // Automation (owner 08.12.2026): what the app tells the salon by itself.
+  'summary.morning',
+  'visits.unclosed',
+  'shop.sync_failed',
+  'shop.low_stock',
+  'appointment.awaiting_approval',
 ] as const;
+
+/** AU-C1: one visit of the day in the morning summary, with the client's wishes. */
+const summaryWishSchema = z.strictObject({
+  time: z.string().describe('HH:MM, location-local'),
+  staffName: z.string(),
+  customerName: z.string().nullable(),
+  mood: z.enum(['chat', 'quiet', 'relax']).nullable(),
+  drink: z
+    .string()
+    .nullable()
+    .describe('The drink the client chose: its name in the salon menu, or coffee / tea / water'),
+});
+
+/** AU-C2: a visit of the day not closed yet. */
+const openVisitSchema = z.strictObject({
+  appointmentId: z.string(),
+  time: z.string().describe('HH:MM, location-local'),
+  staffName: z.string(),
+  serviceName: z.string(),
+  customerName: z.string().nullable(),
+});
 
 export const notificationDataSchema = z
   .strictObject({
     locationId: z.string(),
-    start: z.string(),
-    date: z.string().describe('Location-local date, YYYY-MM-DD'),
-    time: z.string().describe('Location-local start time, HH:MM'),
-    serviceName: z.string(),
-    staffName: z.string(),
-    customerName: z.string().nullable(),
-    by: z.enum(['client', 'salon']).describe('Who made the change'),
+    start: z.string().optional().describe('Appointment kinds: the start (ISO instant)'),
+    date: z
+      .string()
+      .describe(
+        'Location-local date, YYYY-MM-DD: of the appointment, of the summarised day, or of the alert',
+      ),
+    time: z
+      .string()
+      .describe('Location-local time, HH:MM: the appointment start, or when the alert was made'),
+    serviceName: z.string().optional().describe('Appointment kinds only'),
+    staffName: z
+      .string()
+      .optional()
+      .describe('Appointment kinds; summary.morning / visits.unclosed: the one specialist'),
+    customerName: z.string().nullable().optional().describe('Appointment kinds only'),
+    by: z.enum(['client', 'salon']).optional().describe('Appointment kinds: who made the change'),
     products: z
       .array(z.string())
       .optional()
       .describe(
-        '"Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none',
+        '"Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; summary.morning: the products to prepare for the day; left out when none',
       ),
+    summary: z
+      .strictObject({
+        visits: z.number().int(),
+        byStaff: z.array(z.strictObject({ staffName: z.string(), visits: z.number().int() })),
+        newClients: z.number().int().describe('Clients on their first visit in the salon'),
+        wishes: z.array(summaryWishSchema),
+      })
+      .optional()
+      .describe('summary.morning (AU-C1): the day of the whole salon or of one specialist'),
+    visits: z
+      .array(openVisitSchema)
+      .optional()
+      .describe('visits.unclosed (AU-C2): visits that started and are not closed yet'),
+    errorCode: z.string().optional().describe('shop.sync_failed (AU-C6): the last error'),
+    failures: z.number().int().optional().describe('shop.sync_failed: failed renewals in a row'),
+    productId: z.string().optional().describe('shop.low_stock (AU-C7)'),
+    productName: z.string().optional(),
+    stock: z.number().int().optional().describe('shop.low_stock: pieces left'),
+    threshold: z.number().int().optional().describe('shop.low_stock: the «Kończy się» level'),
+    waitingHours: z
+      .number()
+      .int()
+      .optional()
+      .describe('appointment.awaiting_approval (AU-C9): hours the booking has waited'),
   })
   .describe('What to show without another request. Never client contacts');
 export type NotificationData = z.infer<typeof notificationDataSchema>;
@@ -43,7 +103,7 @@ export const notificationSchema = responseSchema(
     type: z
       .enum(NOTIFICATION_TYPES)
       .describe(
-        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)',
+        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)',
       ),
     appointmentId: z.string().nullable(),
     data: notificationDataSchema,

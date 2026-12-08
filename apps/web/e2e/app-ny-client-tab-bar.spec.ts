@@ -36,6 +36,11 @@ for (const width of [320, 390]) {
       const control = tab(label);
       await control.click();
       await expect(control).toHaveAttribute('aria-selected', 'true');
+      await expect(control.getByText(label, { exact: true })).toHaveCSS(
+        'color',
+        'rgb(47, 85, 212)',
+      );
+      await expect(bar.getByRole('tab', { selected: true })).toHaveCount(1);
       const fits = await control.evaluate((el) => {
         const range = document.createRange();
         range.selectNodeContents(el.lastElementChild!);

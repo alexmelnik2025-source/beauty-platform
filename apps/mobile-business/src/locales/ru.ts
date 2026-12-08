@@ -1666,6 +1666,7 @@ export const ru: Dictionary = {
     specialist: 'Мастер',
     products: 'Товары',
     online: 'Онлайн-продажи',
+    shopSettingsTab: 'Настройки',
     integrations: 'Интеграции',
     noIntegrations: 'Нет доступных интеграций.',
     inventory: 'Запасы',
