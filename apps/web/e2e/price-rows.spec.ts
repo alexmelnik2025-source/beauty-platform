@@ -244,7 +244,7 @@ test('the client app shows the price lines and books the specialists of a line',
     const app = await phone.newPage();
     await app.goto(clientApp.url);
     // The app opens on "My visits" sign-in; the catalogue needs no account.
-    await app.getByRole('button', { name: 'Znajdź salon' }).click();
+    await app.getByRole('button', { name: 'Szukaj' }).click();
     await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(salonName('app'));
     // Task 91: the card says what the salon costs at least (Broda, 60 zł).

@@ -574,6 +574,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
   try {
     const app = await appContext.newPage();
     await app.goto(clientApp.url);
+    await app.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await app.getByLabel('E-mail', { exact: true }).fill(ANNA);
     const loginCode = /Kod logowania/;
     const codesBefore = (await listTo(ANNA)).filter((m) => loginCode.test(m.Subject)).length;
@@ -723,6 +724,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
   try {
     const app = await couponContext.newPage();
     await app.goto(couponApp.url);
+    await app.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await app.getByLabel('E-mail', { exact: true }).fill(ANNA);
     const codesSent = (await listTo(ANNA)).filter((m) => loginSubject.test(m.Subject)).length;
     await app.getByRole('button', { name: 'Wyślij kod' }).click();

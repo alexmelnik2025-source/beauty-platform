@@ -49,13 +49,19 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
     const textbox = (name: string) => page.getByRole('textbox', { name, exact: true });
     const recent = (name: string) => page.getByRole('group', { name, exact: true });
     await expect(recent(pl.catalog.recent).getByRole('button', { name: salon.name })).toBeVisible();
-    await expect(button(pl.catalog.openNow + ' (3)')).toBeVisible();
+    await expect(button(pl.catalog.openNow + ' (3)')).toBeHidden();
+    await expect(textbox(pl.signIn.email)).toBeHidden();
+    await button(pl.signIn.title).click();
     await textbox(pl.signIn.email).pressSequentially(email);
     await button(pl.signIn.sendCode).click();
     await textbox(pl.signIn.code).pressSequentially('123456');
     await expect(button(pl.signIn.confirm)).toBeEnabled();
+    await button(pl.signIn.title).click();
+    await expect(textbox(pl.signIn.code)).toBeHidden();
+    await button(pl.signIn.title).click();
+    await expect(textbox(pl.signIn.code)).toHaveValue('123456');
 
-    await button(pl.catalog.title).click();
+    await button(pl.catalog.searchGo).click();
     await expect(page.getByText(pl.catalog.noMatch, { exact: true })).toBeVisible();
     await button(pl.salon.back).click();
     await expect(textbox(pl.signIn.code)).toHaveValue('123456');
@@ -64,13 +70,13 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
     await button(pl.language).click();
     await button('English').click();
     await expect(textbox(en.signIn.code)).toHaveValue('123456');
-    await expect(button(en.catalog.openNow + ' (3)')).toBeVisible();
+    await expect(button(en.catalog.openNow + ' (3)')).toBeHidden();
     const translated = recent(en.catalog.recent);
     await expect(translated.getByRole('button', { name: salon.name })).toBeVisible();
     await translated.getByRole('button', { name: en.catalog.recentClear }).click();
     await expect(translated).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-recent-reads', '1');
-    expect(requests).toEqual(['open count', '/v1/client/auth/code', 'catalogue']);
+    expect(requests).toEqual(['/v1/client/auth/code', 'catalogue']);
   } finally {
     app.server.close();
   }

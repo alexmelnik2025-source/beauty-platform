@@ -145,54 +145,44 @@ test('removing a favorite twice while its response is pending sends one request'
   }
 });
 
-test('sign-in works before the directory responds and moves keyboard focus between steps', async ({
+test('sign-in works without loading the directory and moves keyboard focus between steps', async ({
   page,
 }) => {
   let reads = 0;
   let sends = 0;
-  let release!: () => void;
-  const pending = new Promise<void>((done) => {
-    release = done;
-  });
-  await page.route('**/v1/public/locations?**', async (route) => {
+  await page.route('**/v1/public/locations?**', (route) => {
     reads++;
-    await pending;
-    await route.fulfill({ json: { openNowCount: 3 } });
+    return route.abort();
   });
   await page.route('**/v1/client/auth/code', (route) => {
     sends++;
     return route.fulfill({ json: { codeExpiresAt: '2026-11-27T10:00:00Z' } });
   });
-  try {
-    await page.goto(app.url);
-    const address = page.getByRole('textbox', { name: t.signIn.email, exact: true });
-    await expectTarget(address);
-    await address.fill(email);
-    await address.press('Enter');
-    const code = page.getByRole('textbox', { name: t.signIn.code, exact: true });
-    await expect(code).toBeFocused();
-    await expectTarget(code);
-    const contrast = await code.evaluate((node) => {
-      const luminance = (css: string) => {
-        const [r, g, b] = css.match(/\d+/g)!.map((channel) => {
-          const c = Number(channel) / 255;
-          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-      };
-      return (
-        (luminance(getComputedStyle(node).backgroundColor) + 0.05) /
-        (luminance(getComputedStyle(node, '::placeholder').color) + 0.05)
-      );
-    });
-    expect(contrast).toBeGreaterThanOrEqual(4.5);
-    await page.getByRole('button', { name: t.signIn.otherEmail }).click();
-    await expect(address).toBeFocused();
-    await expect(address).toHaveValue(email);
-    release();
-    await expect(page.getByRole('button', { name: t.catalog.openNow + ' (3)' })).toBeVisible();
-    expect([reads, sends]).toEqual([1, 1]);
-  } finally {
-    release();
-  }
+  await page.goto(app.url);
+  await page.getByRole('button', { name: t.signIn.title, exact: true }).click();
+  const address = page.getByRole('textbox', { name: t.signIn.email, exact: true });
+  await expectTarget(address);
+  await address.fill(email);
+  await address.press('Enter');
+  const code = page.getByRole('textbox', { name: t.signIn.code, exact: true });
+  await expect(code).toBeFocused();
+  await expectTarget(code);
+  const contrast = await code.evaluate((node) => {
+    const luminance = (css: string) => {
+      const [r, g, b] = css.match(/\d+/g)!.map((channel) => {
+        const c = Number(channel) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    return (
+      (luminance(getComputedStyle(node).backgroundColor) + 0.05) /
+      (luminance(getComputedStyle(node, '::placeholder').color) + 0.05)
+    );
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
+  await page.getByRole('button', { name: t.signIn.otherEmail }).click();
+  await expect(address).toBeFocused();
+  await expect(address).toHaveValue(email);
+  expect([reads, sends]).toEqual([0, 1]);
 });

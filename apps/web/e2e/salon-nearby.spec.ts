@@ -172,7 +172,7 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
     try {
       const app = await phone.newPage();
       await app.goto(clientApp.url);
-      await app.getByRole('button', { name: 'Znajdź salon' }).click();
+      await app.getByRole('button', { name: 'Szukaj' }).click();
       await app
         .getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica')
         .fill(`${PREFIX} Główny`);
@@ -237,7 +237,7 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
         .poll(() => app.evaluate(() => localStorage.getItem('beauty.catalog.recent')))
         .toBe('[]');
       await app.reload();
-      await expect(app.getByRole('button', { name: 'Znajdź salon' }).first()).toBeVisible();
+      await expect(app.getByRole('button', { name: 'Szukaj' }).first()).toBeVisible();
       await expect(recentApp).toHaveCount(0);
       await app.close();
     } finally {

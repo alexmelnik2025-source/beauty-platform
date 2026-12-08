@@ -77,6 +77,7 @@ for (const locale of ['pl', 'en'] as const) {
       );
       await reply(page, '**/v1/client/auth/verify', { error: { code: 'CODE_EXPIRED' } }, 410);
       await page.goto(app.url);
+      await page.getByRole('button', { name: t.signIn.title, exact: true }).click();
       const email = page.getByRole('textbox', { name: t.signIn.email });
       await enlargeText(email);
       await email.fill('anna@example.com');

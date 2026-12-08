@@ -121,6 +121,7 @@ for (const [locale, width] of [
         });
       });
       await page.goto(app.url);
+      await page.getByRole('button', { name: t.signIn.title, exact: true }).click();
       const email = page.getByRole('textbox', { name: t.signIn.email, exact: true });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await scale(email);
