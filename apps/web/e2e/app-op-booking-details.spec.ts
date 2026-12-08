@@ -32,15 +32,16 @@ for (const width of [320, 390]) {
       .click();
     await expect(current).toHaveText('Dane');
     await expect(page.getByText(/Strzyżenie/)).toHaveCount(1);
-    const wish = button('+ Dodaj życzenie');
+    await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
+    await page.getByLabel('Telefon', { exact: true }).fill('600100200');
+    await button('Dalej').click();
+    const wish = button('Pomiń');
     await wish.scrollIntoViewIfNeeded();
     const wishBox = await wish.boundingBox();
     expect(wishBox!.y + wishBox!.height).toBeLessThanOrEqual(
       (await button('Dalej').boundingBox())!.y,
     );
-    await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
-    await page.getByLabel('Telefon', { exact: true }).fill('600100200');
-    await button('Dalej').click();
+    await wish.click();
     await expect(current).toHaveText('Podsumowanie');
     await button('Zarezerwuj').click();
     for (const label of ['Dodaj do kalendarza', 'Jak dojechać']) {

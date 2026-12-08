@@ -2465,17 +2465,14 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await phone.getByRole('textbox', { name: 'Telefon' }).fill('600 700 800');
     await expect(phone.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
     await shot(phone, '64b-client-app-book-details');
-    await phone.getByRole('button', { name: '+ Dodaj życzenie' }).click();
-    await expect(phone.getByRole('heading', { name: 'Twoje życzenia' })).toBeVisible();
-    await phone.getByRole('button', { name: '😄 Chętnie pogadam' }).click();
-    await expect(phone.getByRole('button', { name: '😄 Chętnie pogadam' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await phone.getByRole('button', { name: '☕ Kawa' }).click();
-    await expect(phone.getByRole('button', { name: '💧 Woda' })).toHaveCount(0);
-    await shot(phone, '64w-client-app-book-wishes');
     await phone.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await expect(phone.getByRole('heading', { name: 'Jak chcesz spędzić wizytę?' })).toBeVisible();
+    const chat = phone.getByRole('button', { name: 'Porozmawiać', exact: true });
+    await chat.click();
+    await expect(chat).toHaveAttribute('aria-pressed', 'true');
+    await expect(phone.getByRole('button', { name: 'Woda', exact: true })).toHaveCount(0);
+    await shot(phone, '64w-client-app-book-wishes');
+    await phone.getByRole('button', { name: 'Kawa', exact: true }).click();
     await expect(phone.getByRole('link', { name: 'regulamin salonu' })).toBeVisible();
     await expect(phone.getByRole('link', { name: 'politykę prywatności' })).toBeVisible();
     await phone.getByRole('button', { name: 'Zarezerwuj' }).click();

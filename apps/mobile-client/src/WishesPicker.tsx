@@ -24,20 +24,23 @@ export function WishesPicker(props: {
   t: Dictionary;
   questions: WishQuestions;
   value: VisitWishes;
+  booking?: boolean;
+  onChoice?: (value: VisitWishes) => void;
   invalid?: WishField;
   disabled?: boolean;
   onChange: (value: VisitWishes) => void;
 }) {
-  const { t, questions, value, onChange, invalid, disabled } = props;
+  const { t, questions, value, onChange, onChoice, booking, invalid, disabled } = props;
   const w = t.wishStep;
-  const latest = useRef({ value, onChange });
+  const latest = useRef({ value, onChange, onChoice });
   useLayoutEffect(() => {
-    latest.current = { value, onChange };
-  }, [value, onChange]);
+    latest.current = { value, onChange, onChoice };
+  }, [value, onChange, onChoice]);
   const update = useCallback((changes: Partial<VisitWishes>) => {
     const draft = { ...latest.current.value, ...changes };
     latest.current.value = draft;
     latest.current.onChange(draft);
+    if (!('note' in changes)) latest.current.onChoice?.(draft);
   }, []);
   const toggle = useCallback(
     <K extends 'mood' | 'drink'>(field: K, choice: NonNullable<VisitWishes[K]>) => {
@@ -52,14 +55,16 @@ export function WishesPicker(props: {
   const drinks = drinkChoices(questions);
   return (
     <View role="region" style={styles.box} accessibilityLabel={w.title}>
-      <Text role="heading" aria-level={3} style={styles.title}>
-        {w.title}
-      </Text>
+      {!booking && (
+        <Text role="heading" aria-level={3} style={styles.title}>
+          {w.title}
+        </Text>
+      )}
       {questions.mood ? (
         <View role="group" style={styles.group} accessibilityLabel={w.moodQ}>
-          <Text style={styles.question}>{w.moodQ}</Text>
+          {!booking && <Text style={styles.question}>{w.moodQ}</Text>}
           <FieldGroup error={invalid === 'mood' ? w.badChoice : undefined}>
-            <View style={styles.chips}>
+            <View style={booking ? styles.group : styles.chips}>
               {MOODS.map((m) => (
                 <WishChoice
                   disabled={disabled}
@@ -67,7 +72,8 @@ export function WishesPicker(props: {
                   choice={m}
                   toggle={toggle}
                   key={m}
-                  label={`${MOOD_ICON[m]} ${w.mood[m]}`}
+                  card={booking}
+                  label={booking ? w.bookingMood[m] : `${MOOD_ICON[m]} ${w.mood[m]}`}
                   pressed={value.mood === m}
                 />
               ))}
@@ -88,7 +94,7 @@ export function WishesPicker(props: {
                   <Pressable
                     key={item.id}
                     accessibilityRole="button"
-                    accessibilityLabel={item.photoUrl ? item.name : `☕ ${item.name}`}
+                    accessibilityLabel={booking || item.photoUrl ? item.name : `☕ ${item.name}`}
                     disabled={disabled}
                     accessibilityState={{ selected, disabled }}
                     aria-pressed={selected}
@@ -106,7 +112,7 @@ export function WishesPicker(props: {
                         source={{ uri: API_URL + item.photoUrl }}
                         style={styles.photo}
                       />
-                    ) : (
+                    ) : booking ? null : (
                       <Text>☕</Text>
                     )}
                     <Text style={[styles.choiceText, selected && styles.choiceTextOn]}>
@@ -122,7 +128,7 @@ export function WishesPicker(props: {
                   choice={d}
                   toggle={toggle}
                   key={d}
-                  label={`${DRINK_ICON[d]} ${w.drink[d]}`}
+                  label={booking ? w.drink[d] : `${DRINK_ICON[d]} ${w.drink[d]}`}
                   pressed={value.drink === d}
                 />
               ))}
@@ -159,6 +165,7 @@ const WishChoice = memo(function WishChoice(props: {
   choice: NonNullable<VisitWishes['mood' | 'drink']>;
   label: string;
   pressed: boolean;
+  card?: boolean;
   disabled?: boolean;
   toggle: (field: 'mood' | 'drink', choice: NonNullable<VisitWishes['mood' | 'drink']>) => void;
 }) {
@@ -170,7 +177,7 @@ const WishChoice = memo(function WishChoice(props: {
       accessibilityState={{ selected: props.pressed, disabled: props.disabled }}
       aria-pressed={props.pressed}
       onPress={() => props.toggle(props.field, props.choice)}
-      style={[styles.choice, props.pressed && styles.choiceOn]}
+      style={[styles.choice, props.card && styles.card, props.pressed && styles.choiceOn]}
     >
       <Text style={[styles.choiceText, props.pressed && styles.choiceTextOn]}>{props.label}</Text>
     </Pressable>
@@ -200,6 +207,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 14,
   },
+  card: { borderRadius: 16, minHeight: 52 },
   tile: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   photo: { width: 32, height: 32, borderRadius: 4 },
   choiceOn: { borderColor: colors.ink, backgroundColor: colors.ink },
