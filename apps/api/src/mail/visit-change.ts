@@ -41,6 +41,11 @@ const words = {
   sq: ['Takimi juaj ka ndryshuar', 'Më përshtatet', 'Nuk më përshtatet'],
 } as const satisfies Record<Locale, readonly [string, string, string]>;
 
+/** "Your appointment has changed" — the email's subject, also the push title. */
+export function visitChangeTitle(locale: Locale): string {
+  return words[locale][0];
+}
+
 export function renderVisitChange(
   locale: Locale,
   before: VisitState,

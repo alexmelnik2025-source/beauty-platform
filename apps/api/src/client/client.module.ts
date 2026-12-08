@@ -10,6 +10,7 @@ import { ClientCalendarController } from './client-calendar.controller';
 import { ClientFavoritesController } from './client-favorites.controller';
 import { ClientFavoritesService } from './client-favorites.service';
 import { ClientReviewsController } from './client-reviews.controller';
+import { ClientPushController } from './client-push.controller';
 import { ClientShopController } from './client-shop.controller';
 import { ClientWaitlistController } from './client-waitlist.controller';
 import { ClientController } from './client.controller';
@@ -28,6 +29,7 @@ import { ClientService } from './client.service';
     ClientWaitlistController,
     ClientReviewsController,
     ClientShopController,
+    ClientPushController,
   ],
   providers: [
     ClientService,
