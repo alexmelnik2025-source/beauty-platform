@@ -55,6 +55,7 @@ export const uk: Dictionary = {
       expired: 'Не забрали',
     },
   },
+  fieldHints: { contact: 'Пошта / тел.', search: 'Пошук', email: 'Ел. пошта' },
   signIn: {
     title: 'Увійти',
     subtitle:

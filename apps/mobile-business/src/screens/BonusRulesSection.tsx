@@ -1,3 +1,4 @@
+import { chipStyles } from './chipStyles';
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { useEffect, useState } from 'react';
@@ -352,8 +353,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   chip: {
-    minHeight: 44,
-    justifyContent: 'center',
+    ...chipStyles.button,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
@@ -362,5 +362,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 15, color: colors.ink },
+  chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
 });
