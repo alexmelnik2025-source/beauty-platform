@@ -19,6 +19,8 @@ export function ClientVisit({ id, stores }: { id: string; stores: StoreLinks }) 
       stores={stores}
       endpoint={`/v1/client/appointments/${id}`}
       title={t.visits.title}
+      // Like the visit link (/m/[token]): "Na wizycie użyto" once the visit took place.
+      usedProducts
       top={
         <Link className="link-btn small" href={`/${locale}/c`}>
           ← {t.visits.allVisits}

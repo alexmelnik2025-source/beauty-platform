@@ -1259,6 +1259,16 @@ fieldset.field > legend {
   }
 }
 
+/* RP (08.12): many presets wrap instead of pushing the page sideways on a phone. */
+.tabs--wrap {
+  flex-wrap: wrap;
+}
+
+.tabs--wrap button {
+  flex: 1 1 auto;
+  padding: 0 10px;
+}
+
 /*
  * Phone check 08.12 (W6): four tabs ("Nadchodzące · Historia · Moje bonusy · Ulubione") keep each
  * label on one line; on a phone they stand two by two, all visible, never widening the page.
@@ -2054,6 +2064,74 @@ fieldset.field > legend {
 }
 
 /* Task 14: salon reports */
+/* RP (08.12): "Zarobek właściciela" stands out among the three earnings cards. */
+.stat--accent {
+  border-color: var(--ink);
+}
+
+.stats--earnings {
+  margin-bottom: 4px;
+}
+
+.report-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 140px;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-chart__col {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.report-chart__bar {
+  display: block;
+  background: var(--ink);
+  border-radius: 2px 2px 0 0;
+}
+
+.report-chart__labels {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 0.6875rem;
+  color: var(--graphite);
+}
+
+.report-chart__labels span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.report-payouts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report-payouts li {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-payouts__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .report-change {
   font-family: var(--font-body);
   font-size: 0.8125rem;

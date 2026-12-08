@@ -1,6 +1,7 @@
 'use client';
 import { PortfolioEditor } from '@/components/ProfileImages';
 import { ProfileSteps } from '@/components/ProfileSteps';
+import { DRINK_ICON, MOOD_ICON } from '@/components/wishes/wishes';
 
 import {
   useCallback,
@@ -1050,6 +1051,16 @@ function AppointmentBlock({
   if (a.status === 'no_show') classes.push('is-noshow');
   if (a.status === 'cancelled') classes.push('is-cancelled');
   if (dragging) classes.push('is-dragging');
+  // RP (08.12): the client's wishes as icons on the block, as in the visit sheet.
+  const w = a.wishes;
+  const wishIcons = [
+    w?.mood ? { key: 'mood', icon: MOOD_ICON[w.mood], label: t.wishes.mood[w.mood] } : null,
+    w?.drink
+      ? { key: 'drink', icon: DRINK_ICON[w.drink], label: w.drinkName ?? t.wishes.drink[w.drink] }
+      : w?.drinkName
+        ? { key: 'drink', icon: '🥤', label: w.drinkName }
+        : null,
+  ].filter((x) => x !== null);
   return (
     <button
       type="button"
@@ -1083,6 +1094,18 @@ function AppointmentBlock({
         {a.status === 'held'
           ? t.calendar.held
           : `${a.awaitingApproval ? '⏳ ' : ''}${a.customer?.birthdayToday ? '🎂 ' : ''}${a.customer?.name ?? '—'}`}
+        {wishIcons.map((wish) => (
+          <span
+            key={wish.key}
+            role="img"
+            aria-label={wish.label}
+            title={wish.label}
+            data-testid="event-wish"
+          >
+            {' '}
+            {wish.icon}
+          </span>
+        ))}
       </span>
       <span className="s">{a.service.name}</span>
     </button>

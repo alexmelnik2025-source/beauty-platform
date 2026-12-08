@@ -6371,9 +6371,17 @@ export interface components {
                 tipsGrosze: number;
                 /** @description Visit receipts excluding tips, vouchers and bonuses, in hundredths of the salon currency */
                 totalGrosze: number;
+                /** @description RP (08.12): the specialist's "Prowizja"; null = not set */
+                commissionPercent: number | null;
+                /** @description RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description RP (08.12): "Do wypłaty" = commission + tips, in hundredths of the salon currency */
+                payoutGrosze: number;
             }[];
             /** @description Visit receipts across specialists, in hundredths of the salon currency */
             totalGrosze: number;
+            /** @description null in a specialist’s own summary */
+            ownerShareGrosze: number | null;
             payments: {
                 method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
                 /** @description Amount by tender, in hundredths of the salon currency */
@@ -7270,10 +7278,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7291,7 +7299,7 @@ export interface components {
                  * @enum {string}
                  */
                 by: "client" | "salon";
-                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none */
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none */
                 products?: string[];
             };
             read: boolean;
@@ -7301,10 +7309,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7322,7 +7330,7 @@ export interface components {
                  * @enum {string}
                  */
                 by: "client" | "salon";
-                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none */
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none */
                 products?: string[];
             };
             read: boolean;
@@ -8465,6 +8473,72 @@ export interface components {
                     id: string;
                     name: string;
                     visits: number;
+                }[];
+            };
+            /**
+             * @description RP (08.12): the step of `series`, as asked with ?granularity= (default day)
+             * @enum {string}
+             */
+            granularity: "day" | "month";
+            /** @description RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period) */
+            series: {
+                /** @description "2026-12-08" for a day, "2026-12" for a month */
+                key: string;
+                /** @description First day of the point inside the period */
+                from: string;
+                /** @description Last day of the point inside the period */
+                to: string;
+                /** @description Visits that took place */
+                completed: number;
+                /** @description What paid visits brought (price minus discounts), in hundredths of the salon currency */
+                revenueGrosze: number;
+            }[];
+            /** @description null in a specialist’s own report */
+            ownerEarningsGrosze: number | null;
+            /** @description RP (08.12): "Wypłaty dla zespołu" — each specialist with a visit in the period, in the order of `staff`; only the own row in a specialist’s own report */
+            payouts: {
+                staffId: string;
+                name: string;
+                /** @description Visits that took place */
+                servicesCount: number;
+                /** @description What their paid visits brought (price minus discounts), in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description null = commission not set */
+                commissionPercent: number | null;
+                /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description Tips of their visits that took place, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description "Do wypłaty" = commission + tips, in hundredths of the salon currency */
+                payoutGrosze: number;
+            }[];
+            /** @description RP (08.12): "Najlepsze / Najsłabsze usługi" */
+            servicesRanking: {
+                /** @description Up to 5 services with the most visits that took place (then revenue) */
+                best: {
+                    id: string;
+                    name: string;
+                    /** @description Visits that took place */
+                    completed: number;
+                    /** @description What paid visits brought (price minus discounts), in hundredths of the salon currency */
+                    revenueGrosze: number;
+                }[];
+                /** @description Up to 5 services with at least one visit that took place and the fewest of them (then revenue), not repeated from best */
+                worst: {
+                    id: string;
+                    name: string;
+                    /** @description Visits that took place */
+                    completed: number;
+                    /** @description What paid visits brought (price minus discounts), in hundredths of the salon currency */
+                    revenueGrosze: number;
+                }[];
+                /** @description Bookable services (active, added before the period ended) with no visit that took place; empty in a specialist’s own report */
+                unsold: {
+                    id: string;
+                    name: string;
+                    categoryName: string | null;
+                    /** @description The price on the price list, in hundredths of the salon currency */
+                    priceGrosze: number;
                 }[];
             };
         };
@@ -16814,6 +16888,7 @@ export interface operations {
     ReportsController_get: {
         parameters: {
             query: {
+                granularity?: "day" | "month";
                 to: unknown;
                 from: unknown;
             };

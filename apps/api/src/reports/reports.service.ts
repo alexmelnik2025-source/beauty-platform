@@ -17,6 +17,7 @@ import type { Location, PaymentMethod } from '../generated/prisma/client';
 import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
 import { occupancy, occupancyPercent } from './occupancy';
+import { ownerEarnings, payouts, servicesRanking, timeSeries } from './earnings';
 import { visitTender } from './visit-tender';
 import type { DaySummary, SalonReport } from './reports.responses';
 import type { ReportQuery } from './reports.schemas';
@@ -411,37 +412,44 @@ export class ReportsService {
       ).map((s) => [s.id, s.commissionPermille]),
     );
 
+    const products = await this.products(locationId, staffIds, rangeStart, rangeEnd, own);
+    const staffRows = [...staff.values()].sort(byRevenue);
+    // RP (08.12): what each specialist is paid out and what stays with the owner.
+    const payoutRows = payouts(
+      staffRows.map((s) => ({ ...s, commissionPermille: commissions.get(s.id) ?? null })),
+      new Map([...tipsByStaff.values()].map((t) => [t.id, t.tipsGrosze])),
+    );
+    const granularity = query.granularity ?? 'day';
+
     return {
       location: { id: location.id, name: location.name, timezone: tz, currency: location.currency },
       from: query.from,
       to: query.to,
       scope: own ? 'own' : 'location',
       totals,
-      staff: [...staff.values()]
-        .sort(byRevenue)
-        .map(
-          ({
-            id,
-            displayName,
-            completed,
-            noShow,
-            revenueGrosze,
-            paid,
-            cancelledByClient,
-            cancelledBySalon,
-          }) => ({
-            id,
-            displayName,
-            completed,
-            noShow,
-            revenueGrosze,
-            paid,
-            cancelledByClient,
-            cancelledBySalon,
-            commissionPercent: permilleToPercent(commissions.get(id) ?? null),
-            commissionGrosze: commissionGrosze(revenueGrosze, commissions.get(id) ?? null),
-          }),
-        ),
+      staff: staffRows.map(
+        ({
+          id,
+          displayName,
+          completed,
+          noShow,
+          revenueGrosze,
+          paid,
+          cancelledByClient,
+          cancelledBySalon,
+        }) => ({
+          id,
+          displayName,
+          completed,
+          noShow,
+          revenueGrosze,
+          paid,
+          cancelledByClient,
+          cancelledBySalon,
+          commissionPercent: permilleToPercent(commissions.get(id) ?? null),
+          commissionGrosze: commissionGrosze(revenueGrosze, commissions.get(id) ?? null),
+        }),
+      ),
       services: [...services.values()]
         .sort(byRevenue)
         .map(
@@ -525,7 +533,7 @@ export class ReportsService {
         ),
       },
       weekdays,
-      products: await this.products(locationId, staffIds, rangeStart, rangeEnd, own),
+      products,
       writeOffs: own
         ? { quantity: 0, valueGrosze: 0, items: [] }
         : await this.writeOffs(locationId, rangeStart, rangeEnd),
@@ -596,7 +604,46 @@ export class ReportsService {
         ? 0
         : (await cameOnce(this.prisma, { locationId, customer: { anonymizedAt: null } })).size,
       channels: await this.channels(locationId, rows, rangeStart),
+      granularity,
+      series: timeSeries([...days.values()], granularity),
+      ownerEarningsGrosze: own
+        ? null
+        : ownerEarnings(totals.revenueGrosze, products.totalGrosze, payoutRows),
+      payouts: payoutRows,
+      servicesRanking: {
+        ...servicesRanking([...services.values()]),
+        unsold: own ? [] : await this.unsoldServices(locationId, services, rangeEnd),
+      },
     };
+  }
+
+  /**
+   * RP (08.12): bookable services (active, added before the period ended) with no visit that
+   * took place in the period, in price-list order — the bottom of "Najsłabsze usługi".
+   */
+  private async unsoldServices(
+    locationId: string,
+    services: Map<string, { completed: number }>,
+    rangeEnd: Date,
+  ): Promise<SalonReport['servicesRanking']['unsold']> {
+    const list = await this.prisma.service.findMany({
+      where: { locationId, active: true, createdAt: { lt: rangeEnd } },
+      select: {
+        id: true,
+        name: true,
+        priceGrosze: true,
+        category: { select: { name: true } },
+      },
+      orderBy: [{ category: { sortOrder: 'asc' } }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
+    });
+    return list
+      .filter((s) => !services.get(s.id)?.completed)
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        categoryName: s.category?.name ?? null,
+        priceGrosze: s.priceGrosze,
+      }));
   }
 
   /**
@@ -1973,7 +2020,7 @@ export class ReportsService {
         },
       },
       select: {
-        staff: { select: { id: true, displayName: true } },
+        staff: { select: { id: true, displayName: true, commissionPermille: true } },
         service: { select: { id: true, name: true } },
         priceGrosze: true,
         discountGrosze: true,
@@ -1998,6 +2045,9 @@ export class ReportsService {
         productsGrosze: 0,
         tipsGrosze: 0,
         totalGrosze: 0,
+        commissionPercent: permilleToPercent(visit.staff.commissionPermille),
+        commissionGrosze: 0,
+        payoutGrosze: 0,
       };
       let service = row.services.find((item) => item.id === visit.service.id);
       if (!service) {
@@ -2019,12 +2069,28 @@ export class ReportsService {
         if (amount) payments.set(method, (payments.get(method) ?? 0) + amount);
       }
     }
-    const rows = [...staff.values()];
+    // RP (08.12): the commission of the day's services after discounts (as in the report), the
+    // payout with the tips, and what stays in the salon (services + products − commissions).
+    const permille = new Map(visits.map((v) => [v.staff.id, v.staff.commissionPermille]));
+    const rows = [...staff.values()].map((row) => {
+      const services = row.services.reduce((sum, item) => sum + item.amountGrosze, 0);
+      const commission = commissionGrosze(services, permille.get(row.id) ?? null) ?? 0;
+      return { ...row, commissionGrosze: commission, payoutGrosze: commission + row.tipsGrosze };
+    });
+    const ownerShare = rows.reduce(
+      (sum, row) =>
+        sum +
+        row.services.reduce((s, item) => s + item.amountGrosze, 0) +
+        row.productsGrosze -
+        row.commissionGrosze,
+      0,
+    );
     return {
       date,
       scope: own ? 'own' : 'location',
       staff: rows,
       totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, 0),
+      ownerShareGrosze: own ? null : ownerShare,
       payments: [...payments].map(([method, amountGrosze]) => ({ method, amountGrosze })),
     };
   }

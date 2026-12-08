@@ -1470,6 +1470,29 @@
 
 (Что нужно экрану — какой запрос/поля — статус: «ждёт» / «готово: …».)
 
+- **«Raporty» — заработок владельца, выплаты мастерам, лучшие/слабые услуги, год по месяцам** — готово (Claude,
+  08.12.2026, ветка `claude/reports-payouts`; цель владельца 08.12). Всё — в существующих ответах, старые поля не
+  менялись.
+  `GET /v1/organizations/:org/locations/:loc/reports?from&to[&granularity=day|month]` (по умолчанию `day`; иное → 400)
+  — новые поля `SalonReport`:
+  `granularity: 'day'|'month'`;
+  `series: [{ key, from, to, completed, revenueGrosze }]` — `key` = `2026-12-08` (день) или `2026-12` (месяц);
+  месяц, обрезанный периодом, считает только свои дни периода (`from`/`to` точки); год (01-01…12-31) → 12 точек;
+  `ownerEarningsGrosze: number | null` = выручка оплаченных визитов (цена − скидки) − комиссии мастеров + продажи
+  товаров (с товаров комиссии нет); чаевые — мастерам, в нём их нет; `null` в отчёте мастера (`scope: 'own'`);
+  `payouts: [{ staffId, name, servicesCount, revenueGrosze, commissionPercent: number|null, commissionGrosze,
+  tipsGrosze, payoutGrosze }]` — каждый мастер с визитом в периоде, порядок как в `staff`;
+  `commissionGrosze` = round(revenue × процент) один раз за период (как «Prowizje»/CSV wypłat), 0 если процент не
+  задан; `payoutGrosze` = комиссия + чаевые; у мастера — только своя строка;
+  `servicesRanking: { best: [{ id, name, completed, revenueGrosze }] (до 5, больше всего состоявшихся визитов, затем
+  выручка), worst: [...] (до 5, ≥1 состоявшийся визит, меньше всего, без повторов из best), unsold: [{ id, name,
+  categoryName, priceGrosze }] (активные услуги без состоявшихся визитов; [] у мастера) }`.
+  `GET …/reports/day-summary?date` — у каждого мастера в `staff[]`: `commissionPercent: number|null`,
+  `commissionGrosze` (услуги после скидок за день × процент, округление до гроша; 0 без процента), `payoutGrosze`
+  (= комиссия + чаевые); в корне `ownerShareGrosze: number | null` («Zostaje w salonie» = услуги после скидок +
+  товары − комиссии; `null` для мастера). Экранам бизнес-приложения: карточки «Utarg» (= `totals.revenueGrosze` +
+  `products.totalGrosze`), «Zarobek właściciela» (`ownerEarningsGrosze`), «Wypłaty dla zespołu» (сумма
+  `payouts[].payoutGrosze`); для периода > 62 дней просить `granularity=month`. Веб уже так делает.
 - **Push клиенту (Expo) и «Czym Cię stylizowaliśmy» после визита** — готово (Claude, 08.12.2026, ветка
   `claude/api-client-push`). Сервер шлёт push в клиентское приложение через бесплатный Expo Push Service
   (на сервере включается `CLIENT_PUSH_TRANSPORT=expo`; без этого push выключен, письма идут как раньше).

@@ -89,6 +89,18 @@ const outsideHours = (): AppException =>
     'This time is outside working hours or during time off. Send allowOutsideHours=true to book anyway',
   );
 
+/** Owner decision 08.12.2026: 12 hours after a visit's start only the owner may still cancel it. */
+export const STAFF_CANCEL_LIMIT_MS = 12 * 60 * 60_000;
+
+function assertMayCancelLate(m: MembershipContext, startAt: Date): void {
+  if (m.role === 'owner' || Date.now() < startAt.getTime() + STAFF_CANCEL_LIMIT_MS) return;
+  throw new AppException(
+    HttpStatus.FORBIDDEN,
+    'CANCEL_TOO_LATE',
+    'Minęło 12 godzin od początku wizyty — odwołać ją może już tylko właściciel.',
+  );
+}
+
 /**
  * Appointments as the salon sees them. Owners and managers: every appointment of
  * their locations. Staff (masters): their own appointments, plus what their
@@ -396,6 +408,7 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    assertMayCancelLate(m, appointment.startAt);
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.appointment.updateMany({
         where: {
