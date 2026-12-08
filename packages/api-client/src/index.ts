@@ -42,7 +42,11 @@ export type ClientSignIn = Schemas['ClientSignIn'];
 export type ClientPushDeviceRegister = NonNullable<
   operations['ClientPushController_register']['requestBody']
 >['content']['application/json'];
-/** `data.type` of a push to the client app; `data.appointmentId` is the visit to open. */
+/**
+ * `data.type` of a push to the client app; `data.appointmentId` is the visit to open.
+ * `waitlist_offer` (owner 08.12.2026): `data.waitlistEntryId` — open the waiting list in
+ * "Moje wizyty" with the held time to confirm or decline.
+ */
 export type ClientPushType =
   | 'client_confirmation'
   | 'client_awaiting_approval'
@@ -51,12 +55,12 @@ export type ClientPushType =
   | 'client_rescheduled'
   | 'client_changed'
   | 'client_cancelled'
-  | 'visit_summary';
-/** What every push to the client app carries in `data`. */
-export interface ClientPushData {
-  type: ClientPushType;
-  appointmentId: string;
-}
+  | 'visit_summary'
+  | 'waitlist_offer';
+/** What a push to the client app carries in `data`. */
+export type ClientPushData =
+  | { type: Exclude<ClientPushType, 'waitlist_offer'>; appointmentId: string }
+  | { type: 'waitlist_offer'; waitlistEntryId: string };
 export type ClientCodeSent = Schemas['ClientCodeSent'];
 export type ClientAppointment = Schemas['ClientAppointment'];
 export type ClientAppointmentList = Schemas['ClientAppointmentList'];
@@ -69,6 +73,8 @@ export type FavoriteSalon = ClientFavorites['items'][number];
 /** "Lista oczekujących" in the client app (task 51). */
 export type ClientWaitlist = Schemas['ClientWaitlist'];
 export type ClientWaitlistEntry = Schemas['ClientWaitlistEntry'];
+/** Owner 08.12.2026: the time held for the client to confirm (`ClientWaitlistEntry.offer`). */
+export type ClientWaitlistOffer = NonNullable<ClientWaitlistEntry['offer']>;
 
 /** Salon account: sign-in, the signed-in user, devices. */
 export type User = Schemas['User'];

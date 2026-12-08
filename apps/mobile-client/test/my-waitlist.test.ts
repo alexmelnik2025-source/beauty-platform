@@ -12,6 +12,9 @@ const entry: ClientWaitlistEntry = {
   date: '2026-12-05',
   status: 'waiting',
   autoBook: false,
+  windowFrom: null,
+  windowTo: null,
+  offer: null,
   notifiedAt: null,
   createdAt: '2026-12-05T05:55:00Z',
 };

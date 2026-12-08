@@ -4,17 +4,24 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { errorText, useI18n } from '@/lib/i18n';
 import { CONTACT_ORDER, contactProblems, type ContactField } from '@/lib/contact-check';
-import { normalizePhone } from '@/lib/phone';
 import type { WaitlistJoined } from '@/lib/types';
 import { FieldError } from '../ui';
 
 /**
  * Task 50: on a full day — "Powiadom mnie, gdy zwolni się termin". Name and email (prefilled
  * from the booking form if typed), the salon's terms; one email when a time becomes free.
- * Task Q8: a client signed in to "My visits" can tick "Zapisz mnie automatycznie, gdy zwolni się
- * termin" (with a phone): the first time that frees up is booked for them at once.
+ * Owner 08.12.2026: "Tylko w wybranych godzinach" — od – do (whole day by default); a client
+ * signed in to "My visits" joins with their own email and confirms a held time there. No
+ * automatic booking any more (the former "Zapisz mnie automatycznie").
  */
-type Problems = Partial<Record<'name' | 'phone' | 'email' | 'terms', string>>;
+type Problems = Partial<Record<'name' | 'phone' | 'email' | 'terms' | 'window', string>>;
+
+/** Half hours for the "od – do" pickers. */
+const HOURS = Array.from({ length: 37 }, (_, i) => {
+  const minutes = 6 * 60 + i * 30;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${minutes % 60 ? '30' : '00'}`;
+});
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 /**
  * Task Q5 (errors at the field): the server's answer about the name, phone or e-mail as errors at
@@ -28,11 +35,20 @@ function fieldProblems(t: ReturnType<typeof useI18n>['t'], err: unknown): Proble
     phone: t.booking.phoneInvalid,
     email: t.booking.emailInvalid,
     acceptTerms: t.booking.termsRequired,
+    windowFrom: t.booking.waitlistWindowInvalid,
+    windowTo: t.booking.waitlistWindowInvalid,
   } as const;
   const found: Problems = {};
   for (const detail of err.details as { path?: string }[]) {
     const field = detail.path as keyof typeof texts;
-    if (field in texts) found[field === 'acceptTerms' ? 'terms' : field] = texts[field];
+    if (!(field in texts)) continue;
+    found[
+      field === 'acceptTerms'
+        ? 'terms'
+        : field === 'windowFrom' || field === 'windowTo'
+          ? 'window'
+          : field
+    ] = texts[field];
   }
   return Object.keys(found).length > 0 ? found : null;
 }
@@ -52,22 +68,20 @@ export function WaitlistForm(props: {
   date: string;
   name: string;
   email: string;
-  /** Task Q8: the signed-in client's email (their own list, automatic booking possible). */
+  /** Task Q8: the signed-in client's email (their own list; they confirm a held time there). */
   signedInAs?: string | null;
-  phone?: string;
-  /** The salon's country dialling code for a phone typed without it. */
-  dial?: string;
 }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(props.name);
   const [email, setEmail] = useState(props.email);
   const [accept, setAccept] = useState(false);
-  const [auto, setAuto] = useState(false);
-  const [phone, setPhone] = useState(props.phone ?? '');
+  /** Owner 08.12.2026: only free times between `from` and `to`; off = the whole day. */
+  const [hours, setHours] = useState(false);
+  const [from, setFrom] = useState('12:00');
+  const [to, setTo] = useState('19:00');
   /** Errors shown at their own field (task Q5); typing in the field takes its error away. */
   const [problems, setProblems] = useState<Problems>({});
-  const [doneAuto, setDoneAuto] = useState(false);
   const signedIn = Boolean(props.signedInAs);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -85,14 +99,13 @@ export function WaitlistForm(props: {
       name,
       locale,
       acceptTerms: accept,
+      ...(hours ? { windowFrom: from, windowTo: to } : {}),
     };
-    const typedPhone = phone.trim() ? normalizePhone(phone, props.dial) : '';
     // Task 688 (owner's rule: errors at the field): no browser checks (they showed a bubble) — an
     // empty or wrong field and the unticked terms are said under them; the cursor to the first.
     const found = contactProblems(
       {
         name,
-        phone: signedIn && auto && typedPhone ? typedPhone : undefined,
         email: signedIn ? undefined : email,
         acceptTerms: accept,
       },
@@ -103,11 +116,11 @@ export function WaitlistForm(props: {
         terms: t.booking.termsRequired,
       },
     );
-    if (signedIn && auto && !typedPhone) found.phone = t.booking.waitlistAutoPhone;
+    const badWindow = hours && minutesOf(to) - minutesOf(from) < 30;
     const first = CONTACT_ORDER.find((field) => found[field]);
-    if (first) {
-      setProblems(found);
-      form.querySelector<HTMLInputElement>(WAITLIST_FIELD[first])?.focus();
+    if (first || badWindow) {
+      setProblems(badWindow ? { ...found, window: t.booking.waitlistWindowInvalid } : found);
+      form.querySelector<HTMLElement>(first ? WAITLIST_FIELD[first] : '#waitlist-to')?.focus();
       return;
     }
     setBusy(true);
@@ -117,11 +130,7 @@ export function WaitlistForm(props: {
         await api<WaitlistJoined>(`/v1/client/waitlist/locations/${props.slug}`, {
           method: 'POST',
           auth: false,
-          body: {
-            ...common,
-            ...(typedPhone ? { phone: typedPhone } : {}),
-            autoBook: auto,
-          },
+          body: common,
         });
       } else {
         await api<WaitlistJoined>(`/v1/public/locations/${props.slug}/waitlist`, {
@@ -130,7 +139,6 @@ export function WaitlistForm(props: {
           body: { ...common, email },
         });
       }
-      setDoneAuto(signedIn && auto);
       setDone(true);
     } catch (err) {
       const found = fieldProblems(t, err);
@@ -151,7 +159,7 @@ export function WaitlistForm(props: {
   if (done) {
     return (
       <p className="note" role="status">
-        {doneAuto ? t.booking.waitlistAutoDone : t.booking.waitlistDone}
+        {signedIn ? t.booking.waitlistHoldDone : t.booking.waitlistDone}
       </p>
     );
   }
@@ -209,38 +217,58 @@ export function WaitlistForm(props: {
           <FieldError id="waitlist-email-error" text={problems.email} />
         </label>
       )}
-      {signedIn ? (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={auto}
-            onChange={(e) => {
-              fixed('phone');
-              setAuto(e.target.checked);
-            }}
-          />
-          <span>
-            {t.booking.waitlistAuto}
-            <small className="muted remember-hint">{t.booking.waitlistAutoHint}</small>
-          </span>
-        </label>
-      ) : null}
-      {signedIn && auto ? (
-        <label className="field">
-          <span>{t.booking.phone}</span>
-          <input
-            type="tel"
-            autoComplete="tel"
-            value={phone}
-            aria-invalid={problems.phone ? true : undefined}
-            aria-describedby={problems.phone ? 'waitlist-phone-error' : undefined}
-            onChange={(e) => {
-              fixed('phone');
-              setPhone(e.target.value);
-            }}
-          />
-          <FieldError id="waitlist-phone-error" text={problems.phone} />
-        </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={hours}
+          onChange={(e) => {
+            fixed('window');
+            setHours(e.target.checked);
+          }}
+        />
+        <span>{t.booking.waitlistWindow}</span>
+      </label>
+      {hours ? (
+        <div className="row" role="group" aria-label={t.booking.waitlistWindow}>
+          <label className="field">
+            <span>{t.booking.waitlistFrom}</span>
+            <select
+              id="waitlist-from"
+              value={from}
+              aria-invalid={problems.window ? true : undefined}
+              onChange={(e) => {
+                fixed('window');
+                setFrom(e.target.value);
+              }}
+            >
+              {HOURS.slice(0, -1).map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>{t.booking.waitlistTo}</span>
+            <select
+              id="waitlist-to"
+              value={to}
+              aria-invalid={problems.window ? true : undefined}
+              aria-describedby={problems.window ? 'waitlist-window-error' : undefined}
+              onChange={(e) => {
+                fixed('window');
+                setTo(e.target.value);
+              }}
+            >
+              {HOURS.slice(1).map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+            <FieldError id="waitlist-window-error" text={problems.window} />
+          </label>
+        </div>
       ) : null}
       <label className="check">
         <input

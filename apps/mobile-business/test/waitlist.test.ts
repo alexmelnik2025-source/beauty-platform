@@ -41,6 +41,10 @@ const entry = (over: Partial<WaitlistEntry>): WaitlistEntry => ({
   createdAt: '2026-11-05T08:12:00.000Z',
   notifiedAt: null,
   autoBook: false,
+  windowFrom: null,
+  windowTo: null,
+  offerTime: null,
+  offerExpiresAt: null,
   ...over,
 });
 

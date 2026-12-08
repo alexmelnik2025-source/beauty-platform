@@ -281,6 +281,10 @@ describe('one client cannot reach another client’s visit (SEC-CLI-01)', () => 
           .set(ewa),
       'POST /v1/client/waitlist/:id/cancel': () =>
         ctx.http().post(`/v1/client/waitlist/${visit.id}/cancel`).set(ewa).send({}),
+      'POST /v1/client/waitlist/:id/confirm': () =>
+        ctx.http().post(`/v1/client/waitlist/${visit.id}/confirm`).set(ewa).send({}),
+      'POST /v1/client/waitlist/:id/decline': () =>
+        ctx.http().post(`/v1/client/waitlist/${visit.id}/decline`).set(ewa).send({}),
     };
     // A new client route with a visit id must be added here (and so be checked).
     expect(clientVisitRoutes()).toEqual(Object.keys(calls).sort());

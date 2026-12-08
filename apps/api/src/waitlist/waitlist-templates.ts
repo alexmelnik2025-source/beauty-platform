@@ -9,13 +9,18 @@ export interface WaitlistDetails {
   staffName: string | null;
   /** YYYY-MM-DD in the salon's time zone. */
   date: string;
+  /** Owner 08.12.2026: "12:00–19:00" when the client waits only for those hours. */
+  window?: string | null;
 }
 
 interface Words {
   joinedSubject: string;
   joined: (what: string, day: string) => string;
-  /** Task Q8: said instead of "we will write" when the list books the time automatically. */
-  joinedAuto: string;
+  /**
+   * Owner 08.12.2026: said instead of "we will write" when a freed time is held for the client
+   * to confirm (no silent booking).
+   */
+  joinedHold: (minutes: number) => string;
   freeSubject: string;
   free: (what: string, day: string, times: string) => string;
   at: (name: string) => string;
@@ -33,8 +38,8 @@ interface Words {
 const WORDS: Record<Locale, Words> = {
   pl: {
     joinedSubject: 'Jesteś na liście oczekujących',
-    joinedAuto:
-      'Gdy zwolni się termin, od razu go dla Ciebie zarezerwujemy i wyślemy potwierdzenie.',
+    joinedHold: (m) =>
+      `Gdy zwolni się termin, przytrzymamy go dla Ciebie przez ${m} minut — wystarczy go potwierdzić w aplikacji lub w e-mailu.`,
     joined: (what, day) =>
       `Zapisaliśmy Cię na listę oczekujących: ${what}, ${day}. Gdy zwolni się termin, napiszemy do Ciebie.`,
     freeSubject: 'Zwolnił się termin',
@@ -52,8 +57,8 @@ const WORDS: Record<Locale, Words> = {
   },
   uk: {
     joinedSubject: 'Ви в листі очікування',
-    joinedAuto:
-      'Щойно звільниться час, ми одразу його для вас забронюємо й надішлемо підтвердження.',
+    joinedHold: (m) =>
+      `Щойно звільниться час, ми притримаємо його для вас ${m} хвилин — достатньо підтвердити його в застосунку або в листі.`,
     joined: (what, day) =>
       `Ми записали вас у лист очікування: ${what}, ${day}. Щойно звільниться час, ми вам напишемо.`,
     freeSubject: 'Звільнився час',
@@ -71,8 +76,8 @@ const WORDS: Record<Locale, Words> = {
   },
   ru: {
     joinedSubject: 'Вы в листе ожидания',
-    joinedAuto:
-      'Как только освободится время, мы сразу его для вас забронируем и пришлём подтверждение.',
+    joinedHold: (m) =>
+      `Как только освободится время, мы придержим его для вас ${m} минут — достаточно подтвердить его в приложении или в письме.`,
     joined: (what, day) =>
       `Мы записали вас в лист ожидания: ${what}, ${day}. Как только освободится время, мы вам напишем.`,
     freeSubject: 'Освободилось время',
@@ -90,7 +95,8 @@ const WORDS: Record<Locale, Words> = {
   },
   en: {
     joinedSubject: 'You are on the waiting list',
-    joinedAuto: 'When a time frees up, we will book it for you at once and send the confirmation.',
+    joinedHold: (m) =>
+      `When a time frees up, we will hold it for you for ${m} minutes — just confirm it in the app or the email.`,
     joined: (what, day) =>
       `You are on the waiting list: ${what}, ${day}. We will write to you when a time becomes free.`,
     freeSubject: 'A time has become free',
@@ -108,7 +114,8 @@ const WORDS: Record<Locale, Words> = {
   },
   tr: {
     joinedSubject: 'Bekleme listesindesiniz',
-    joinedAuto: 'Bir saat boşalınca sizin için hemen ayıracak ve onayı göndereceğiz.',
+    joinedHold: (m) =>
+      `Bir saat boşalınca onu ${m} dakika boyunca sizin için tutacağız — uygulamada veya e-postada onaylamanız yeterli.`,
     joined: (what, day) =>
       `Sizi bekleme listesine ekledik: ${what}, ${day}. Bir saat boşaldığında size yazacağız.`,
     freeSubject: 'Bir saat boşaldı',
@@ -126,8 +133,8 @@ const WORDS: Record<Locale, Words> = {
   },
   sq: {
     joinedSubject: 'Jeni në listën e pritjes',
-    joinedAuto:
-      'Kur të lirohet një orar, do ta rezervojmë menjëherë për ju dhe do t’ju dërgojmë konfirmimin.',
+    joinedHold: (m) =>
+      `Kur të lirohet një orar, do ta mbajmë për ju ${m} minuta — mjafton ta konfirmoni në aplikacion ose në email.`,
     joined: (what, day) =>
       `Ju shtuam në listën e pritjes: ${what}, ${day}. Kur të lirohet një orar, do t’ju shkruajmë.`,
     freeSubject: 'U lirua një orar',
@@ -159,18 +166,26 @@ function what(words: Words, d: WaitlistDetails): string {
   return `${d.serviceName}${d.staffName ? ` ${words.at(d.staffName)}` : ''} (${d.salonName})`;
 }
 
+/** The day, and the client's hours when they gave them: "środa, 10 grudnia, 12:00–19:00". */
+function whenText(d: WaitlistDetails, locale: Locale): string {
+  const day = dayText(d.date, locale);
+  return d.window ? `${day}, ${d.window}` : day;
+}
+
+/** `holdMinutes` > 0: a freed time will be held for the client to confirm (owner 08.12.2026). */
 export function renderWaitlistJoinedEmail(
   locale: Locale,
   d: WaitlistDetails,
   leaveLink: string,
-  autoBook = false,
+  holdMinutes = 0,
 ): { subject: string; text: string } {
   const words = WORDS[locale];
-  const joined = words.joined(what(words, d), dayText(d.date, locale));
-  // Task Q8: the first sentence stays; "we will write" becomes "we will book it at once".
-  const lead = autoBook
-    ? `${joined.slice(0, joined.lastIndexOf('. ') + 1)} ${words.joinedAuto}`
-    : joined;
+  const joined = words.joined(what(words, d), whenText(d, locale));
+  // The first sentence stays; "we will write" becomes "we will hold it for you to confirm".
+  const lead =
+    holdMinutes > 0
+      ? `${joined.slice(0, joined.lastIndexOf('. ') + 1)} ${words.joinedHold(holdMinutes)}`
+      : joined;
   return {
     subject: words.joinedSubject,
     text: `${lead}\n\n${words.leave}: ${leaveLink}`,
@@ -188,7 +203,7 @@ export function renderWaitlistFreeEmail(
   return {
     subject: `${words.freeSubject}: ${d.salonName}`,
     text:
-      `${words.free(what(words, d), dayText(d.date, locale), times.join(', '))}\n\n` +
+      `${words.free(what(words, d), whenText(d, locale), times.join(', '))}\n\n` +
       `${words.book}: ${bookLink}\n\n${words.once}`,
   };
 }

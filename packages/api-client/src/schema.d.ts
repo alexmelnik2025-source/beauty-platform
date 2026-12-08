@@ -3035,7 +3035,7 @@ export interface paths {
         put?: never;
         /**
          * Tell me when a time becomes free (a full day), with my email
-         * @description Same rules as the booking page: 409 SLOTS_AVAILABLE, 409 WAITLIST_LIMIT, 400 WAITLIST_DATE.
+         * @description Same rules as the booking page: 409 SLOTS_AVAILABLE, 409 WAITLIST_LIMIT, 400 WAITLIST_DATE. windowFrom/windowTo ("od – do"): only free times inside it count. Owner 08.12.2026: a freed time is held for you to confirm (push + email); `autoBook` is ignored.
          */
         post: operations["ClientWaitlistController_join"];
         delete?: never;
@@ -3055,6 +3055,46 @@ export interface paths {
         put?: never;
         /** Leave one of my waiting lists (404 for anyone else’s) */
         post: operations["ClientWaitlistController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/waitlist/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the time held for me: it becomes a booked visit (owner 08.12.2026)
+         * @description Own entries only (404 for anyone else’s). 410 OFFER_GONE: the time is no longer held (not answered in time, declined, left); 400 PHONE_REQUIRED: the list had no phone, send one. Confirming twice is fine.
+         */
+        post: operations["ClientWaitlistController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/waitlist/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say no to the time held for me; I stay on the list for other times
+         * @description Own entries only (404 for anyone else’s). The time goes to the next client in the queue. Twice is fine; leaving the list is POST …/cancel.
+         */
+        post: operations["ClientWaitlistController_decline"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5969,7 +6009,7 @@ export interface components {
                     name: string;
                     phone: string | null;
                     /**
-                     * @description notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time
+                     * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
                      * @enum {string}
                      */
                     status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
@@ -6179,15 +6219,33 @@ export interface components {
                 /** @description YYYY-MM-DD in the salon time zone */
                 date: string;
                 /**
-                 * @description notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time
+                 * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
                  * @enum {string}
                  */
                 status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
                 /** @description When the client was told a time became free */
                 notifiedAt: string | null;
                 createdAt: string;
-                /** @description Task Q8: the first free time is booked automatically */
+                /** @description Task Q8 (old entries only): asked to be booked automatically; now gets an offer */
                 autoBook: boolean;
+                /** @description HH:MM in the salon time zone; null = whole day */
+                windowFrom: string | null;
+                /** @description HH:MM in the salon time zone; null = whole day */
+                windowTo: string | null;
+                /** @description Owner 08.12.2026: status offered — a freed time held for the client to confirm (POST …/confirm) or decline (POST …/decline); null otherwise */
+                offer: {
+                    /** @description YYYY-MM-DD in the salon time zone */
+                    date: string;
+                    /** @description HH:MM in the salon time zone */
+                    time: string;
+                    /** @description The specialist of the held time */
+                    staffName: string;
+                    durationMinutes: number;
+                    /** @description Until when the time is held: confirm or decline before */
+                    expiresAt: string;
+                    /** @description The list has no phone: send one to confirm */
+                    needsPhone: boolean;
+                } | null;
             }[];
         };
         ClientWaitlistEntry: {
@@ -6205,15 +6263,33 @@ export interface components {
             /** @description YYYY-MM-DD in the salon time zone */
             date: string;
             /**
-             * @description notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time
+             * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
              * @enum {string}
              */
             status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
             /** @description When the client was told a time became free */
             notifiedAt: string | null;
             createdAt: string;
-            /** @description Task Q8: the first free time is booked automatically */
+            /** @description Task Q8 (old entries only): asked to be booked automatically; now gets an offer */
             autoBook: boolean;
+            /** @description HH:MM in the salon time zone; null = whole day */
+            windowFrom: string | null;
+            /** @description HH:MM in the salon time zone; null = whole day */
+            windowTo: string | null;
+            /** @description Owner 08.12.2026: status offered — a freed time held for the client to confirm (POST …/confirm) or decline (POST …/decline); null otherwise */
+            offer: {
+                /** @description YYYY-MM-DD in the salon time zone */
+                date: string;
+                /** @description HH:MM in the salon time zone */
+                time: string;
+                /** @description The specialist of the held time */
+                staffName: string;
+                durationMinutes: number;
+                /** @description Until when the time is held: confirm or decline before */
+                expiresAt: string;
+                /** @description The list has no phone: send one to confirm */
+                needsPhone: boolean;
+            } | null;
         };
         CodeSent: {
             codeExpiresAt: string;
@@ -6838,7 +6914,7 @@ export interface components {
             reminderDaysBefore?: number;
             /** @description The reminder email goes this many hours before the visit; 0 = none */
             reminderHoursBefore: number;
-            /** @description Task 164: a freed time is held this many minutes for the first client on the waiting list, then the next; 0 = everyone waiting gets one email with the free times */
+            /** @description Task 164: a freed time is held this many minutes for the first client on the waiting list to confirm, then the next (new salons: 30); 0 = everyone waiting gets one email with the free times, except signed-in clients and clients with a time window, whose time is still held 30 minutes (owner 08.12.2026) */
             waitlistHoldMinutes: number;
             /** @description Task 165c: "time for your next visit" email this many days after the last visit; 0 = off */
             rebookReminderDays: number;
@@ -6909,7 +6985,7 @@ export interface components {
             reminderDaysBefore?: number;
             /** @description The reminder email goes this many hours before the visit; 0 = none */
             reminderHoursBefore: number;
-            /** @description Task 164: a freed time is held this many minutes for the first client on the waiting list, then the next; 0 = everyone waiting gets one email with the free times */
+            /** @description Task 164: a freed time is held this many minutes for the first client on the waiting list to confirm, then the next (new salons: 30); 0 = everyone waiting gets one email with the free times, except signed-in clients and clients with a time window, whose time is still held 30 minutes (owner 08.12.2026) */
             waitlistHoldMinutes: number;
             /** @description Task 165c: "time for your next visit" email this many days after the last visit; 0 = off */
             rebookReminderDays: number;
@@ -8175,10 +8251,14 @@ export interface components {
             staffName: string | null;
             date: string;
             /**
-             * @description notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time
+             * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
              * @enum {string}
              */
             status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
+            /** @description HH:MM in the salon time zone; null = whole day */
+            windowFrom: string | null;
+            /** @description HH:MM in the salon time zone; null = whole day */
+            windowTo: string | null;
         };
         PushPublicKey: {
             /** @description null: push messages are off on this server */
@@ -8914,15 +8994,23 @@ export interface components {
                 email: string;
                 phone: string | null;
                 /**
-                 * @description notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time
+                 * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
                  * @enum {string}
                  */
                 status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
                 createdAt: string;
                 /** @description When the client was told a time became free */
                 notifiedAt: string | null;
-                /** @description Task Q8: the first free time is booked automatically */
+                /** @description Task Q8 (old entries only): asked to be booked automatically; now gets an offer */
                 autoBook: boolean;
+                /** @description HH:MM in the salon time zone; null = whole day */
+                windowFrom: string | null;
+                /** @description HH:MM in the salon time zone; null = whole day */
+                windowTo: string | null;
+                /** @description status offered: the held time, HH:MM in the salon time zone */
+                offerTime: string | null;
+                /** @description status offered: until when the time is held for the client */
+                offerExpiresAt: string | null;
             }[];
         };
         SalonWaitlistEntry: {
@@ -8938,15 +9026,23 @@ export interface components {
             email: string;
             phone: string | null;
             /**
-             * @description notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time
+             * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
              * @enum {string}
              */
             status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
             createdAt: string;
             /** @description When the client was told a time became free */
             notifiedAt: string | null;
-            /** @description Task Q8: the first free time is booked automatically */
+            /** @description Task Q8 (old entries only): asked to be booked automatically; now gets an offer */
             autoBook: boolean;
+            /** @description HH:MM in the salon time zone; null = whole day */
+            windowFrom: string | null;
+            /** @description HH:MM in the salon time zone; null = whole day */
+            windowTo: string | null;
+            /** @description status offered: the held time, HH:MM in the salon time zone */
+            offerTime: string | null;
+            /** @description status offered: until when the time is held for the client */
+            offerExpiresAt: string | null;
         };
         Service: {
             id: string;
@@ -9862,7 +9958,7 @@ export interface components {
             /** @description YYYY-MM-DD in the salon time zone */
             date: string;
             /**
-             * @description notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time
+             * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
              * @enum {string}
              */
             status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
@@ -9887,7 +9983,7 @@ export interface components {
             priceGrosze: number | null;
             currency: string;
             /**
-             * @description notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time
+             * @description notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)
              * @enum {string}
              */
             status: "waiting" | "notified" | "cancelled" | "offered" | "booked" | "declined" | "missed";
@@ -10418,7 +10514,7 @@ export interface operations {
                     reminderDaysBefore?: number;
                     /** @default 3 */
                     reminderHoursBefore?: 0 | 2 | 3 | 6 | 12 | 24 | 48;
-                    /** @default 0 */
+                    /** @default 30 */
                     waitlistHoldMinutes?: 0 | 10 | 15 | 30 | 60;
                     /** @default 0 */
                     rebookReminderDays?: number;
@@ -15420,10 +15516,11 @@ export interface operations {
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                     /** @constant */
                     acceptTerms: true;
-                    /**
-                     * @description Task Q8: book the first free time automatically (needs a phone)
-                     * @default false
-                     */
+                    /** @description Owner 08.12.2026: free times from this hour (HH:MM, salon time zone); omit = all day */
+                    windowFrom?: string;
+                    /** @description Owner 08.12.2026: free times that end by this hour (HH:MM, up to 24:00) */
+                    windowTo?: string;
+                    /** @description Deprecated (owner 08.12.2026): ignored — a freed time is held for you to confirm instead */
                     autoBook?: boolean;
                 };
             };
@@ -15440,6 +15537,54 @@ export interface operations {
         };
     };
     ClientWaitlistController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientWaitlistEntry"];
+                };
+            };
+        };
+    };
+    ClientWaitlistController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    phone?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientWaitlistEntry"];
+                };
+            };
+        };
+    };
+    ClientWaitlistController_decline: {
         parameters: {
             query?: never;
             header?: never;
@@ -15766,6 +15911,10 @@ export interface operations {
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                     /** @constant */
                     acceptTerms: true;
+                    /** @description Owner 08.12.2026: free times from this hour (HH:MM, salon time zone); omit = all day */
+                    windowFrom?: string;
+                    /** @description Owner 08.12.2026: free times that end by this hour (HH:MM, up to 24:00) */
+                    windowTo?: string;
                 };
             };
         };

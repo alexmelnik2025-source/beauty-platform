@@ -1110,8 +1110,6 @@ export function BookingFlow({
                         name={contact.name}
                         email={contact.email}
                         signedInAs={signedInAs}
-                        phone={contact.phone}
-                        dial={dial}
                       />
                     ) : null}
                   </>

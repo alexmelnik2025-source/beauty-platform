@@ -263,8 +263,10 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
           params: { from: full.date },
         }),
       );
+      // Owner 08.12.2026: the server no longer books automatically (the app's switch is ignored;
+      // a freed time is held for the client to confirm).
       expect(list.items).toContainEqual(
-        expect.objectContaining({ date: full.date, email, phone: '+48600111023', autoBook: true }),
+        expect.objectContaining({ date: full.date, email, phone: '+48600111023', autoBook: false }),
       );
     });
   } finally {

@@ -43,7 +43,10 @@ export interface ClientPushNotice {
   /** The client's email on the visit: the person signed in with it gets the push. */
   email: string;
   type: ClientPushType;
-  appointmentId: string;
+  /** The visit the app opens; a waiting-list offer has `waitlistEntryId` instead. */
+  appointmentId?: string;
+  /** Owner 08.12.2026: the waiting-list entry with a held time to confirm. */
+  waitlistEntryId?: string;
   /** Language of the email; a phone with its own app language uses that. */
   locale: Locale;
   text: (locale: Locale) => PushText;
@@ -163,7 +166,11 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
         to: device.token,
         title: text.title,
         body: text.body,
-        data: { type: notice.type, appointmentId: notice.appointmentId },
+        data: {
+          type: notice.type,
+          ...(notice.appointmentId ? { appointmentId: notice.appointmentId } : {}),
+          ...(notice.waitlistEntryId ? { waitlistEntryId: notice.waitlistEntryId } : {}),
+        },
       };
     });
     const tickets = await this.sender.send(messages);

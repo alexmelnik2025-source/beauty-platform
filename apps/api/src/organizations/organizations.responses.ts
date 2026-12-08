@@ -57,7 +57,9 @@ export const locationSchema = responseSchema(
       .int()
       .describe(
         'Task 164: a freed time is held this many minutes for the first client on the waiting ' +
-          'list, then the next; 0 = everyone waiting gets one email with the free times',
+          'list to confirm, then the next (new salons: 30); 0 = everyone waiting gets one email ' +
+          'with the free times, except signed-in clients and clients with a time window, whose ' +
+          'time is still held 30 minutes (owner 08.12.2026)',
       ),
     rebookReminderDays: z
       .number()

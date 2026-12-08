@@ -569,8 +569,10 @@ export const en: Dict = {
     book: 'See free times',
     offered: 'We are holding a free time for you — the link to take it is in the email.',
     booked: 'The time from the waiting list is booked.',
-    declined: 'You said no — the next person on the list got the time.',
-    missed: 'The time to answer has passed — the next person on the list got the time.',
+    declined:
+      'Declined — the next person on the list gets the time. You stay on the list for other times.',
+    missed:
+      'The time to answer has passed — the next person on the list gets it. You stay on the list for other times.',
     offerTitle: 'A time has become free',
     offerLead:
       'We are holding it for you until {time}. Then we offer it to the next person on the list.',
@@ -579,6 +581,15 @@ export const en: Dict = {
     offerDecline: 'No, thank you',
     offerBooked:
       'Done! Your visit is booked. We have emailed the confirmation with a link to change it.',
+    wholeDay: 'whole day',
+    waitingShort: 'Waiting for a free time',
+    offerCard: 'A time has freed up: {day}, {time} — confirm by {until}',
+    offerLeft: '{min} min left',
+    offerGone: 'The time to confirm has passed — the next person gets it. You stay on the list.',
+    confirm: 'Confirm',
+    decline: 'Decline',
+    declinedStay: 'Declined. You stay on the list — we will let you know about another time.',
+    leaveOne: 'Leave the list: {what}',
   },
   wishStep: {
     title: 'Your wishes',
@@ -608,11 +619,12 @@ export const en: Dict = {
     waitlistHint: 'If someone cancels on this day, we will email you.',
     waitlistSubmit: 'Put me on the list',
     waitlistDone: 'You are on the waiting list. We will email you when a time becomes free.',
-    waitlistAuto: 'Book me automatically when a time frees up',
-    waitlistAutoHint: 'We book the first free time at once and email you the confirmation.',
-    waitlistAutoPhone: 'A phone number is needed to book automatically.',
-    waitlistAutoDone:
-      'You are on the list. When a time frees up, we book it at once and email you the confirmation.',
+    waitlistWindow: 'Only at certain hours',
+    waitlistFrom: 'From',
+    waitlistTo: 'To',
+    waitlistWindowInvalid: '“To” must be at least 30 minutes after “From”.',
+    waitlistHoldDone:
+      'You are on the list. When a time frees up, we hold it for you for 30 minutes — confirm it in “My visits” or in the email.',
     bookVisit: 'Book a visit',
     qrStaff: 'Booking with: {name}',
     qrStaffChange: 'Another specialist',
@@ -1306,7 +1318,7 @@ export const en: Dict = {
   },
   waitingList: {
     title: 'Waiting list',
-    hint: 'Clients who want a visit on a full day. When a time becomes free they get one email and can book it themselves. Clients marked “Auto” are booked at once.',
+    hint: 'Clients waiting for a free time — the whole day or certain hours. When a time frees up, it is held for the first matching client to confirm, then offered to the next.',
     empty: 'Nobody is waiting for a free time.',
     anyStaff: 'any specialist',
     waiting: 'Waiting',
@@ -1319,7 +1331,9 @@ export const en: Dict = {
     removeYes: 'Yes, remove',
     removeNo: 'No',
     removed: '{name} removed from the waiting list.',
-    auto: 'Auto — booked at once',
+    wholeDay: 'whole day',
+    offeredUntil: '{time} held until {until}',
+    booked: 'Booked from the list',
   },
   guard: {
     /** Task Q9: "Zasady dla klienta" in the client card. */

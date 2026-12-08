@@ -570,8 +570,10 @@ export const pl = {
     book: 'Zobacz wolne terminy',
     offered: 'Trzymamy dla Ciebie wolny termin — link do potwierdzenia jest w e-mailu.',
     booked: 'Zarezerwowano termin z listy oczekujących.',
-    declined: 'Odmówiono — termin dostała następna osoba z listy.',
-    missed: 'Czas na odpowiedź minął — termin dostała następna osoba z listy.',
+    declined:
+      'Odmówiono — termin dostanie następna osoba z listy. Zostajesz na liście na inne terminy.',
+    missed:
+      'Czas na odpowiedź minął — termin dostanie następna osoba z listy. Zostajesz na liście na inne terminy.',
     offerTitle: 'Zwolnił się termin',
     offerLead: 'Trzymamy go dla Ciebie do {time}. Potem zaproponujemy go następnej osobie z listy.',
     offerPhone: 'Telefon',
@@ -579,6 +581,15 @@ export const pl = {
     offerDecline: 'Nie, dziękuję',
     offerBooked:
       'Gotowe! Wizyta zarezerwowana. Potwierdzenie z linkiem do zmiany wysłaliśmy na e-mail.',
+    wholeDay: 'cały dzień',
+    waitingShort: 'Czekasz na wolny termin',
+    offerCard: 'Zwolnił się termin {day}, {time} — potwierdź do {until}',
+    offerLeft: 'Zostało {min} min',
+    offerGone: 'Czas na potwierdzenie minął — termin dostanie następna osoba. Zostajesz na liście.',
+    confirm: 'Potwierdź',
+    decline: 'Odrzuć',
+    declinedStay: 'Odrzucono. Zostajesz na liście — damy znać o innym terminie.',
+    leaveOne: 'Wypisz się: {what}',
   },
   wishStep: {
     title: 'Twoje życzenia',
@@ -608,12 +619,12 @@ export const pl = {
     waitlistHint: 'Gdy ktoś odwoła wizytę tego dnia, napiszemy do Ciebie e-mail.',
     waitlistSubmit: 'Zapisz mnie na listę',
     waitlistDone: 'Jesteś na liście oczekujących. Gdy zwolni się termin, napiszemy na e-mail.',
-    waitlistAuto: 'Zapisz mnie automatycznie, gdy zwolni się termin',
-    waitlistAutoHint:
-      'Pierwszy wolny termin zarezerwujemy od razu i wyślemy potwierdzenie na e-mail.',
-    waitlistAutoPhone: 'Do automatycznej rezerwacji potrzebny jest telefon.',
-    waitlistAutoDone:
-      'Jesteś na liście. Gdy zwolni się termin, zarezerwujemy go od razu i wyślemy potwierdzenie na e-mail.',
+    waitlistWindow: 'Tylko w wybranych godzinach',
+    waitlistFrom: 'Od',
+    waitlistTo: 'Do',
+    waitlistWindowInvalid: '„Do” musi być co najmniej 30 minut po „Od”.',
+    waitlistHoldDone:
+      'Jesteś na liście. Gdy zwolni się termin, przytrzymamy go dla Ciebie 30 minut — potwierdzisz go w „Moje wizyty” lub w e-mailu.',
     bookVisit: 'Umów wizytę',
     qrStaff: 'Umawiasz się do: {name}',
     qrStaffChange: 'Inny specjalista',
@@ -1302,7 +1313,7 @@ export const pl = {
   },
   waitingList: {
     title: 'Lista oczekujących',
-    hint: 'Klienci, którzy chcą wizyty w pełny dzień. Gdy zwolni się termin, dostają jeden e-mail i mogą się zapisać sami. Klientów z „Auto” zapisujemy od razu.',
+    hint: 'Klienci, którzy czekają na wolny termin — cały dzień albo wybrane godziny. Gdy termin się zwolni, trzymamy go dla pierwszej pasującej osoby do potwierdzenia, potem proponujemy następnej.',
     empty: 'Nikt nie czeka na wolny termin.',
     anyStaff: 'dowolny specjalista',
     waiting: 'Czeka',
@@ -1315,7 +1326,9 @@ export const pl = {
     removeYes: 'Tak, usuń',
     removeNo: 'Nie',
     removed: 'Usunięto {name} z listy oczekujących.',
-    auto: 'Auto — zapiszemy od razu',
+    wholeDay: 'cały dzień',
+    offeredUntil: 'Termin {time} trzymany do {until}',
+    booked: 'Zarezerwowano z listy',
   },
   guard: {
     /** Task Q9: "Zasady dla klienta" in the client card. */

@@ -154,7 +154,8 @@ export const createLocationSchema = z.object({
   clientCancelDeadlineMinutes: locationFields.clientCancelDeadlineMinutes.default(120),
   reminderDaysBefore: locationFields.reminderDaysBefore.default(3),
   reminderHoursBefore: locationFields.reminderHoursBefore.default(3),
-  waitlistHoldMinutes: locationFields.waitlistHoldMinutes.default(0),
+  // Owner 08.12.2026: a freed time is held 30 minutes for the client to confirm.
+  waitlistHoldMinutes: locationFields.waitlistHoldMinutes.default(30),
   rebookReminderDays: locationFields.rebookReminderDays.default(0),
   rebookReminderText: locationFields.rebookReminderText.optional(),
   birthdayEnabled: locationFields.birthdayEnabled.optional(),
