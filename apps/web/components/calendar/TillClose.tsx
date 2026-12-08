@@ -5,7 +5,7 @@ import { FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
-import type { TillClose as TillCloseView } from '@/lib/types';
+import type { TillCheck as TillCheckView, TillClose as TillCloseView } from '@/lib/types';
 import { parseTip } from './TipField';
 
 /**
@@ -35,6 +35,7 @@ export function TillClose({
       <TillMovements base={base} view={view} currency={currency} onChange={onChange} />
       <TillCount base={base} view={view} currency={currency} onChange={onChange} />
       <OtherPayments view={view} currency={currency} />
+      {view.close ? <TillCheck base={base} view={view} currency={currency} /> : null}
     </>
   );
 }
@@ -384,10 +385,13 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
   const tag = LOCALE_TAGS[locale];
   const amountId = useId();
   const noteId = useId();
+  const cardId = useId();
   const date = view.date;
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  /** AU-C3: the card terminal's total of the day, put beside the card payments (optional). */
+  const [cardTotal, setCardTotal] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Task 669: as in "Wpłata / wypłata" — an empty amount and the server's field answer at the field. */
@@ -398,6 +402,8 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
 
   const money = (hundredths: number) => formatPrice(hundredths, currency, tag);
   const parsed = amount.trim() === '' ? null : parseTip(amount);
+  const parsedCard = cardTotal.trim() === '' ? null : parseTip(cardTotal);
+  const paidByCard = view.otherPayments.some((p) => p.method === 'card');
   const close = view.close;
   // Task 554: "Sprawdzono z terminalem i kontem" only when the day brought something not in cash.
   const nonCash = view.otherPayments.length > 0;
@@ -406,6 +412,7 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
   const start = () => {
     setAmount(close ? (close.countedCashGrosze / 100).toFixed(2).replace('.', ',') : '');
     setNote(close?.note ?? '');
+    setCardTotal('');
     setChecked(close?.nonCashChecked ?? false);
     setError(null);
     setProblems([]);
@@ -432,6 +439,13 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
           ...(nonCash ? { nonCashChecked: checked } : {}),
         },
       });
+      // AU-C3: only a check of the terminal — it changes no money.
+      if (parsedCard !== null) {
+        await api(`${base}/till-check/card`, {
+          method: 'PUT',
+          body: { date, countedCardGrosze: parsedCard },
+        });
+      }
       onChange(saved);
       setOpen(false);
     } catch (e) {
@@ -499,6 +513,30 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
             style={{ maxWidth: 260 }}
           />
         </TillInput>
+        {paidByCard ? (
+          <>
+            <label className="small" htmlFor={cardId}>
+              {t.tillCheck.card} ({currency})
+            </label>
+            <TillInput
+              errorId={`${cardId}-error`}
+              error={
+                cardTotal.trim() !== '' && parsedCard === null ? t.calendar.tillInvalid : undefined
+              }
+            >
+              <input
+                id={cardId}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0"
+                data-testid="till-card-total"
+                value={cardTotal}
+                onChange={(e) => setCardTotal(e.target.value)}
+                style={{ maxWidth: 140 }}
+              />
+            </TillInput>
+          </>
+        ) : null}
         {nonCash ? (
           <label className="small">
             <input
@@ -580,6 +618,77 @@ function TillCount({ base, view, currency, onChange }: TillPartProps) {
       <button type="button" className="btn btn--quiet btn--small" onClick={start}>
         {t.calendar.tillRecount}
       </button>
+    </span>
+  );
+}
+
+/**
+ * AU-C3 (owner 08.12.2026): «Kontrola kasy» — after «Zamknij kasę», a warning when the cash or
+ * the card terminal differ by more than the salon's threshold, and the differences of the week.
+ * Only a warning: nothing in the till or the visits changes.
+ */
+function TillCheck({
+  base,
+  view,
+  currency,
+}: {
+  base: string;
+  view: TillCloseView;
+  currency: string;
+}) {
+  const { t, locale } = useI18n();
+  const tag = LOCALE_TAGS[locale];
+  const [check, setCheck] = useState<TillCheckView | null>(null);
+  const closedAt = view.close?.closedAt;
+
+  useEffect(() => {
+    let live = true;
+    api<TillCheckView>(`${base}/till-check`, { query: { date: view.date } })
+      .then((c) => live && setCheck(c))
+      .catch(() => live && setCheck(null));
+    return () => {
+      live = false;
+    };
+  }, [base, view.date, closedAt]);
+
+  if (!check) return null;
+  const money = (hundredths: number) => formatPrice(hundredths, currency, tag);
+  const signed = (hundredths: number) => (hundredths > 0 ? '+' : '') + money(hundredths);
+  const limit = money(check.thresholdGrosze);
+  const day = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
+  return (
+    <span className="till-close small" data-testid="till-check">
+      {check.cash.warning && check.cash.differenceGrosze !== null ? (
+        <span className="till-close__missing" role="status" data-testid="till-check-cash">
+          ⚠{' '}
+          {fill(t.tillCheck.cashWarning, { sum: signed(check.cash.differenceGrosze), limit })}{' '}
+        </span>
+      ) : null}
+      {check.card.countedGrosze !== null ? (
+        <span data-testid="till-check-card">
+          {fill(t.tillCheck.cardLine, {
+            counted: money(check.card.countedGrosze),
+            expected: money(check.card.expectedGrosze ?? 0),
+          })}{' '}
+        </span>
+      ) : null}
+      {check.card.warning && check.card.differenceGrosze !== null ? (
+        <span className="till-close__missing" role="status" data-testid="till-check-card-warning">
+          ⚠{' '}
+          {fill(t.tillCheck.cardWarning, { sum: signed(check.card.differenceGrosze), limit })}{' '}
+        </span>
+      ) : null}
+      <span className="muted" data-testid="till-check-week">
+        {fill(t.tillCheck.week, {
+          from: day(check.week.from),
+          to: day(check.week.to),
+          cash: signed(check.week.cashDifferenceGrosze),
+          card: signed(check.week.cardDifferenceGrosze),
+        })}
+      </span>
+      {check.cash.warning || check.card.warning ? (
+        <span className="muted"> · {t.tillCheck.hint}</span>
+      ) : null}
     </span>
   );
 }

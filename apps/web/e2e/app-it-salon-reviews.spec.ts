@@ -119,9 +119,9 @@ test('service details fit and overlapping review pages stop at an earlier cursor
   await page.goto(app.url + '/pl/b/' + salon.slug);
   await enlargeText(page.getByRole('heading', { name: salon.name, exact: true }));
   const book = page.getByRole('button', { name: service.name, exact: true });
-  await expect(book).toHaveAccessibleDescription(/45 min.*90,00\s*zł/);
+  await expect(book).toHaveAccessibleDescription(/90\s*zł · 45 min/);
   await expectFits(book.getByText(service.name, { exact: true }));
-  await expectFits(book.getByText(/90,00/));
+  await expectFits(book.getByText(/90\s*zł/));
   const reviews = page.getByRole('region', { name: pl.salonReviews.title });
   const more = reviews.getByRole('button', { name: pl.salonReviews.more });
   for (const control of [book, more]) {

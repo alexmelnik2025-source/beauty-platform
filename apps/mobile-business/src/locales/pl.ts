@@ -172,6 +172,7 @@ export const pl = {
     tillUnpaid: 'przyszli, nieopłacone: {n}',
     tillUnclosed: 'Kasa z dnia {day} nie została zamknięta.',
     tillUnclosedOpen: 'Pokaż ten dzień',
+    productCommission: 'Prowizja od produktów {percent}',
     summaryCommission: 'Prowizja',
     summaryPayout: 'Do wypłaty',
     summaryOwnerShare: 'Zostaje w salonie',
@@ -334,6 +335,7 @@ export const pl = {
     reason: 'Powód (klient go zobaczy)',
     cancelAsk: 'Odwołać tę wizytę?',
     cancelYes: 'Tak, odwołaj',
+    cancelTooLate: 'Ponad 12 godzin od początku wizyty — odwołać ją może tylko właściciel.',
     badReason: 'Wpisz powód odwołania.',
     cancelled: 'Wizyta odwołana. Kupony wróciły do klienta.',
     cancelReasonLabel: 'Powód odwołania',
@@ -940,6 +942,7 @@ export const pl = {
     unsold: 'Usługi bez sprzedaży',
     chartDays: 'Przychód z usług według dni',
     chartMonths: 'Przychód z usług według miesięcy',
+    payoutRowProducts: ' · produkty {products} · prowizja od produktów {commission}',
     payoutDetail:
       'Usługi: {count} · Przychód: {revenue} · Prowizja: {percent} · Do wypłaty: {payout} · Napiwki: {tips}',
     details: 'Szczegóły raportu',
@@ -1140,6 +1143,8 @@ export const pl = {
     commissionsHide: 'Zwiń prowizje',
     commissionsSetHint:
       'Od 0 do 100, np. 40 albo 42,5. Puste pole — bez prowizji. Widzą to tylko właściciel i menedżerowie; specjalista z wglądem we własne wyniki widzi tylko swoją.',
+    commissionServices: 'Usługi',
+    commissionProducts: 'Produkty',
     commissionLabel: 'Prowizja, % — {name}',
     commissionNone: 'brak',
     commissionInactive: 'nie przyjmuje klientów',

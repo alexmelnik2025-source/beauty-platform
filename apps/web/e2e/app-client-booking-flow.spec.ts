@@ -129,9 +129,9 @@ test('a client signs in and books a discounted time with a specialist and correc
     await page.getByRole('button', { name: '‹ Wróć' }).click();
     await page.getByRole('button', { name: /^Kasia(?:,|$)/ }).click();
     const slot = page.getByRole('button', { name: /^\d{2}:\d{2} .*−20%/ }).first();
-    await expect(slot.getByText(/90,00\s*zł/)).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(slot.getByText(/90\s*zł/)).toHaveCSS('text-decoration-line', 'line-through');
     await slot.click();
-    await expect(page.getByText(/Strzyżenie · Kasia · .*72,00/)).toBeVisible();
+    await expect(page.getByText(/Strzyżenie · Kasia · .*72\s*zł/)).toBeVisible();
 
     await page.getByLabel('Imię i nazwisko').fill('Ola Nowak');
     const phone = page.getByLabel('Telefon', { exact: true });

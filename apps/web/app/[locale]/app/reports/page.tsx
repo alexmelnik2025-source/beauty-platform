@@ -112,6 +112,16 @@ export default function ReportsPage() {
   /** Task 374: read the report again after a commission is saved. */
   const [reloads, setReloads] = useState(0);
   const range = period === 'custom' ? custom : rangeOf(period, today);
+  // AU-C4: «Podsumowanie miesiąca» (feed, push, e-mail) opens «?from=YYYY-MM-DD&to=YYYY-MM-DD».
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const [from, to] = [query.get('from'), query.get('to')];
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    if (from && to && day.test(from) && day.test(to) && from <= to) {
+      setPeriod('custom');
+      setCustom({ from, to });
+    }
+  }, []);
   const granularity = granularityOf(range.from, range.to);
   const invalid =
     !range.from || !range.to || range.from > range.to || daysBetween(range.from, range.to) >= 366;

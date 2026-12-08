@@ -435,6 +435,7 @@ export const pl = {
     servicesTab: 'Usługi',
     teamTab: 'Zespół',
     allServices: 'Wszystkie usługi',
+    bookService: 'Zapisz',
     serviceAction: 'Zapisz się',
     reserve: 'Zarezerwuj',
     countOne: 'usługa',

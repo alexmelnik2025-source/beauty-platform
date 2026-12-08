@@ -271,13 +271,9 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     await expect(appDiscounts).toContainText(/5,00\s*zł · wizyty: 1/);
     await shot(app, '304-a-business-app-report-discounts');
     // Task 390: the same in the app — the tip is 20 zł now.
-    const appPayout = app.getByTestId('report-commissions');
-    await appPayout.scrollIntoViewIfNeeded();
-    await expect(appPayout).toContainText(/40% · 30,00\s*zł/);
-    await expect(appPayout).toContainText(/\+ napiwki 20,00\s*zł = 50,00\s*zł/);
-    await expect(app.getByTestId('report-payout')).toHaveText(
-      /Razem do wypłaty \(z napiwkami\): 50,00\s*zł/,
-    );
+    const appPayout = app.getByTestId(/^report-payout-/).filter({ hasText: 'Ilian' });
+    await expect(appPayout).toContainText(/40% = 30,00\s*zł/);
+    await expect(appPayout).toContainText(/Do wypłaty: 50,00\s*zł · Napiwki: 20,00\s*zł/);
     await shot(app, '390-a-business-app-report-payout');
   } finally {
     businessApp.server.close();

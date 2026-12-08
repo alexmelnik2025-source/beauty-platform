@@ -175,6 +175,7 @@ export const en: Dictionary = {
     tillUnpaid: 'came, not paid: {n}',
     tillUnclosed: 'The till of {day} was not closed.',
     tillUnclosedOpen: 'Show that day',
+    productCommission: 'Product commission {percent}',
     summaryCommission: 'Commission',
     summaryPayout: 'Payout',
     summaryOwnerShare: 'Stays in the salon',
@@ -338,6 +339,7 @@ export const en: Dictionary = {
     reason: 'Reason (the client will see it)',
     cancelAsk: 'Cancel this visit?',
     cancelYes: 'Yes, cancel',
+    cancelTooLate: 'It has been 12 hours since the visit started. Only the owner can cancel it.',
     badReason: 'Enter the reason for cancelling.',
     cancelled: 'The visit has been cancelled. Coupons went back to the client.',
     cancelReasonLabel: 'Reason for cancelling',
@@ -944,6 +946,7 @@ export const en: Dictionary = {
     unsold: 'Unsold services',
     chartDays: 'Service revenue by day',
     chartMonths: 'Service revenue by month',
+    payoutRowProducts: ' · products {products} · product commission {commission}',
     payoutDetail:
       'Services: {count} · Revenue: {revenue} · Commission: {percent} · Payout: {payout} · Tips: {tips}',
     details: 'Report details',
@@ -1142,6 +1145,8 @@ export const en: Dictionary = {
     commissionsHide: 'Hide commissions',
     commissionsSetHint:
       'From 0 to 100, e.g. 40 or 42.5. Empty — no commission. Only the owner and managers see this; a specialist who can see their own results sees only theirs.',
+    commissionServices: 'Services',
+    commissionProducts: 'Products',
     commissionLabel: 'Commission, % — {name}',
     commissionNone: 'none',
     commissionInactive: 'not taking clients',

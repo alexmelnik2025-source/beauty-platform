@@ -1,0 +1,164 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useSession } from '@/components/Session';
+import { ErrorBox, Spinner } from '@/components/ui';
+import { can } from '@/lib/access';
+import { api } from '@/lib/api';
+import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { formatPrice } from '@/lib/time';
+import type { Staff, StaffStatement } from '@/lib/types';
+
+/** The month before this one, "YYYY-MM" (the statement the 1st's push is about). */
+function lastMonth(): string {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * AU-C10 (owner 08.12.2026): «Moje rozliczenie» — a specialist's own numbers of a month, the
+ * same as their row of «Wypłaty dla zespołu». A specialist sees only their own; whoever sees
+ * «Raporty» may pick any specialist (the server checks it again).
+ */
+export default function StatementPage() {
+  const { t, locale } = useI18n();
+  const session = useSession();
+  const w = t.statement;
+  const tag = LOCALE_TAGS[locale];
+  const base = `/v1/organizations/${session.orgId}/locations/${session.location.id}`;
+  const seesAll = can(session, 'viewReports');
+  const [month, setMonth] = useState('');
+  const [staff, setStaff] = useState<Staff[]>([]);
+  const [staffId, setStaffId] = useState('');
+  const [row, setRow] = useState<StaffStatement | null>(null);
+  const [error, setError] = useState('');
+
+  // The 1st's push opens «?month=YYYY-MM»; otherwise the month before this one.
+  useEffect(() => {
+    setMonth(new URLSearchParams(window.location.search).get('month') ?? lastMonth());
+  }, []);
+
+  useEffect(() => {
+    if (!seesAll) return;
+    api<Staff[]>(`${base}/staff`)
+      .then((list) => {
+        setStaff(list);
+        setStaffId(
+          (current) =>
+            current || list.find((s) => s.userId === session.me.user.id)?.id || list[0]?.id || '',
+        );
+      })
+      .catch((err) => setError(errorText(t, err)));
+  }, [base, seesAll, session.me.user.id, t]);
+
+  useEffect(() => {
+    if (!/^\d{4}-\d{2}$/.test(month)) return;
+    if (seesAll && !staffId) return;
+    setRow(null);
+    setError('');
+    api<StaffStatement>(`${base}/my-statement`, {
+      query: { month, ...(seesAll ? { staffId } : {}) },
+    })
+      .then(setRow)
+      .catch((err) => setError(errorText(t, err)));
+  }, [base, month, seesAll, staffId, t]);
+
+  const money = (grosze: number) => formatPrice(grosze, row?.currency ?? 'PLN', tag);
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>{w.title}</h1>
+      </div>
+      <div className="page">
+        <p className="small muted">{w.hint}</p>
+        <div className="row">
+          <label className="field">
+            <span>{w.month}</span>
+            <input
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              data-testid="statement-month"
+            />
+          </label>
+          {seesAll ? (
+            <label className="field">
+              <span>{w.specialist}</span>
+              <select value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+                {staff.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+        <ErrorBox>{error}</ErrorBox>
+        {row === null ? (
+          error ? null : (
+            <Spinner />
+          )
+        ) : row.visits === 0 && row.payoutGrosze === 0 ? (
+          <p className="note">{w.empty}</p>
+        ) : (
+          <table className="report-table" data-testid="statement">
+            <tbody>
+              <tr>
+                <th scope="row">{w.specialist}</th>
+                <td>{row.staffName}</td>
+              </tr>
+              <tr>
+                <th scope="row">{w.visits}</th>
+                <td>{row.visits}</td>
+              </tr>
+              <tr>
+                <th scope="row">{w.revenue}</th>
+                <td>{money(row.revenueGrosze)}</td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  {row.commissionPercent === null
+                    ? w.commission
+                    : fill(w.commissionPercent, { percent: String(row.commissionPercent) })}
+                </th>
+                <td>{money(row.commissionGrosze)}</td>
+              </tr>
+              {row.productsGrosze > 0 ? (
+                <>
+                  <tr>
+                    <th scope="row">{w.products}</th>
+                    <td>{money(row.productsGrosze)}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      {fill(w.productCommission, {
+                        percent: String(row.productCommissionPercent),
+                      })}
+                    </th>
+                    <td>{money(row.productCommissionGrosze)}</td>
+                  </tr>
+                </>
+              ) : null}
+              <tr>
+                <th scope="row">{w.tips}</th>
+                <td>{money(row.tipsGrosze)}</td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  <strong>{w.payout}</strong>
+                </th>
+                <td>
+                  <strong data-testid="statement-payout">{money(row.payoutGrosze)}</strong>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}

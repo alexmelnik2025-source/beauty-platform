@@ -28,6 +28,11 @@ export function alertSwitches(row: StaffAlertSettings | null | undefined): Staff
     awaitingApproval: row?.awaitingApproval ?? DEFAULT_STAFF_ALERT_SETTINGS.awaitingApproval,
     awaitingApprovalHours:
       row?.awaitingApprovalHours ?? DEFAULT_STAFF_ALERT_SETTINGS.awaitingApprovalHours,
+    tillDifferenceGrosze:
+      row?.tillDifferenceGrosze ?? DEFAULT_STAFF_ALERT_SETTINGS.tillDifferenceGrosze,
+    monthlySummary: row?.monthlySummary ?? DEFAULT_STAFF_ALERT_SETTINGS.monthlySummary,
+    masterStatement: row?.masterStatement ?? DEFAULT_STAFF_ALERT_SETTINGS.masterStatement,
+    noShowRebookOffer: row?.noShowRebookOffer ?? DEFAULT_STAFF_ALERT_SETTINGS.noShowRebookOffer,
   };
 }
 

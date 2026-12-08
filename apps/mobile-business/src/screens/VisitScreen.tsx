@@ -1,3 +1,4 @@
+import { CANCEL_WINDOW_MS, cancelRequiresOwner } from '../visitCancelRule';
 import { visitPrimaryAction, visitBadge } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -120,13 +121,17 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const start = visit?.status === 'confirmed' ? Date.parse(visit.start) : NaN;
   const end = visit?.status === 'confirmed' ? Date.parse(visit.end) : NaN;
   const inProgress = start <= now && now < end;
-  const nextBoundary = start > now ? start : inProgress ? end : null;
+  const editableConfirmed = props.canChange && visit?.status === 'confirmed';
+  const cancelDeadline =
+    editableConfirmed && salon.role !== 'owner' ? start + CANCEL_WINDOW_MS : NaN;
+  const nextBoundary = Math.min(...[start, end, cancelDeadline].filter((time) => time > now));
   useEffect(() => {
-    if (nextBoundary !== null)
+    if (Number.isFinite(nextBoundary))
       return atVisitStart(nextBoundary, () => refreshClock((tick) => tick + 1));
   }, [nextBoundary]);
-  const canMoveOrCancel = visit && mayMoveOrCancel(visit, props.canChange);
-  const mode = canMoveOrCancel ? editor : null;
+  const canMove = !!visit && mayMoveOrCancel(visit, props.canChange, now);
+  const lateCancel = cancelRequiresOwner(start, salon.role, now);
+  const mode = (editor === 'move' ? canMove : editableConfirmed && !lateCancel) ? editor : null;
   const [moveDraft, setMoveDraft] = useFormDraft<MoveDraft | null>(`${draftKey}.move`, null);
   const clearMove = useClearFormDraft(`${draftKey}.move`);
   const today = mode === 'move' ? todayIn(props.timeZone) : '';
@@ -259,6 +264,13 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       if (signal.aborted) return false;
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         await loadDetail(signal, true);
+      } else if (
+        name === 'cancel' &&
+        e instanceof ApiError &&
+        e.status === 403 &&
+        e.code === 'CANCEL_TOO_LATE'
+      ) {
+        setActionError({ action: name, message: t.visit.cancelTooLate });
       } else if (name === 'payment' && e instanceof ApiError && e.code === 'LOYALTY_NOT_ENOUGH') {
         setActionError({ action: name, message: bonusErrorText(e, t) ?? errorText(e, t) });
         await loadDetail(signal);
@@ -695,7 +707,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           canChange={props.canChange}
         />
       ) : null}
-      {visit.status === 'completed' ? (
+      {props.canChange && visit.status === 'completed' ? (
         // Task 542: the client pays the visit (or a part) with a gift voucher.
         <VisitVoucherSection
           api={api}
@@ -722,29 +734,35 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </Card>
       ) : null}
 
-      {canMoveOrCancel && !mode ? (
+      {editableConfirmed && !mode ? (
         <View style={styles.row}>
-          <Button
-            kind="secondary"
-            label={v.move}
-            disabled={busy}
-            onPress={() => {
-              setActionError(null);
-              setTimes(null);
-              setEditor('move');
-            }}
-          />
-          <Button
-            kind="secondary"
-            label={v.cancel}
-            disabled={busy}
-            onPress={() => {
-              setActionError(null);
-              setEditor('cancel');
-              setReasonSubmitted(false);
-              setAskCancel(false);
-            }}
-          />
+          {canMove ? (
+            <Button
+              kind="secondary"
+              label={v.move}
+              disabled={busy}
+              onPress={() => {
+                setActionError(null);
+                setTimes(null);
+                setEditor('move');
+              }}
+            />
+          ) : null}
+          {lateCancel ? (
+            <Text style={styles.muted}>{v.cancelTooLate}</Text>
+          ) : (
+            <Button
+              kind="secondary"
+              label={v.cancel}
+              disabled={busy}
+              onPress={() => {
+                setActionError(null);
+                setEditor('cancel');
+                setReasonSubmitted(false);
+                setAskCancel(false);
+              }}
+            />
+          )}
         </View>
       ) : null}
 

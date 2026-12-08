@@ -102,6 +102,7 @@ export function SalonScreen(props: {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const tabs = ['services', 'team', 'reviews', 'about'] as const;
   type Tab = (typeof tabs)[number];
+  const selectedSection = useRef<Tab | null>(null);
   const positions = useRef<Partial<Record<Tab, number>>>({});
   const sections = useRef<Partial<Record<Tab, ComponentRef<typeof View> | null>>>({});
   const offset = (tab: Tab) => {
@@ -140,6 +141,7 @@ export function SalonScreen(props: {
     setExpandedService(null);
     setCategory(undefined);
     setAllServices(false);
+    selectedSection.current = null;
     setActiveTab('services');
     setAboutOpen(false);
     setQrOpen(false);
@@ -313,6 +315,7 @@ export function SalonScreen(props: {
   );
   const selectTab = (tab: Tab) => {
     if (tab === 'about') setAboutOpen(true);
+    selectedSection.current = tab;
     setActiveTab(tab);
     scroll.current?.scrollTo({
       y: Math.max(0, (offset(tab) ?? 0) - tabHeight.current),
@@ -343,7 +346,21 @@ export function SalonScreen(props: {
         stickyHeaderIndices={[1]}
         scrollEventThrottle={32}
         onScroll={(e) => {
-          const y = e.nativeEvent.contentOffset.y + tabHeight.current + 2;
+          const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+          const selected = selectedSection.current;
+          if (selected) {
+            // Short sections near the end cannot always reach the sticky tab bar.
+            const target = Math.max(
+              0,
+              Math.min(
+                (offset(selected) ?? 0) - tabHeight.current,
+                contentSize.height - layoutMeasurement.height,
+              ),
+            );
+            if (Math.abs(contentOffset.y - target) <= 2) return;
+            selectedSection.current = null;
+          }
+          const y = contentOffset.y + tabHeight.current + 2;
           setActiveTab(tabs.filter((tab) => (offset(tab) ?? Infinity) <= y).pop() ?? 'services');
         }}
       >
@@ -407,11 +424,13 @@ export function SalonScreen(props: {
             <Pressable
               key={tab}
               role="tab"
-              accessibilityState={{ selected: activeTab === tab }}
+              aria-selected={activeTab === tab}
               onPress={() => selectTab(tab)}
               style={[styles.tab, activeTab === tab && styles.selected]}
             >
-              <Text style={styles.tabLabel}>{labels[tab]}</Text>
+              <Text style={[styles.tabLabel, activeTab === tab && styles.activeTabLabel]}>
+                {labels[tab]}
+              </Text>
             </Pressable>
           ))}
         </View>
@@ -457,24 +476,23 @@ export function SalonScreen(props: {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={s.name}
-                          accessibilityHint={`${duration}, ${price}`}
-                          aria-describedby={`${detailId}-duration ${detailId}-price`}
+                          accessibilityHint={`${price} · ${duration}`}
+                          aria-describedby={detailId}
                           onPress={() =>
                             props.onBook(salon, { serviceId: s.id, chooseStaff: true })
                           }
-                          style={[styles.row, { minHeight: 44, gap: 8 }]}
+                          style={styles.serviceRow}
                         >
                           {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
-                          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 120 }}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={styles.body}>{s.name}</Text>
-                            <Text nativeID={detailId + '-duration'} style={styles.small}>
-                              {duration}
+                            <Text nativeID={detailId} style={styles.small}>
+                              {price} · {duration}
                             </Text>
                           </View>
-                          <Text nativeID={detailId + '-price'} style={styles.price}>
-                            {price}
-                          </Text>
-                          <Text style={styles.actionText}>{t.salon.serviceAction}</Text>
+                          <View style={styles.actionPill}>
+                            <Text style={styles.actionText}>{t.salon.bookService}</Text>
+                          </View>
                         </Pressable>
                         {rows.length > 1 ? (
                           <Button
@@ -885,6 +903,7 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   tabLabel: { fontSize: 14, color: colors.ink, fontWeight: '600' },
+  activeTabLabel: { fontWeight: '800' },
   selected: { borderBottomWidth: 2, borderBottomColor: colors.ink },
   block: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
@@ -895,7 +914,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   serviceCard: { padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.line, gap: 2 },
-  actionText: { color: colors.ink, fontWeight: '700' },
+  serviceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  actionPill: {
+    backgroundColor: colors.ink,
+    borderRadius: 22,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    maxWidth: '45%',
+  },
+  actionText: { textAlign: 'center', color: 'white', fontWeight: '700' },
   footer: {
     backgroundColor: 'white',
     borderTopColor: colors.line,
@@ -920,7 +947,6 @@ const styles = StyleSheet.create({
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   group: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
-  price: { maxWidth: '100%', flexShrink: 1, color: colors.ink, fontSize: 15, fontWeight: '600' },
   person: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   ratingBadge: {
     backgroundColor: colors.soft,

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { BusinessApi, DaySummary, Locale } from '../api';
 import { formatPrice } from '../day';
-import { salonShare, staffPayments } from '../daySummary';
+import { productCommissionLabel, salonShare, staffPayments } from '../daySummary';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, ErrorText } from '../ui';
@@ -87,43 +87,55 @@ export function DaySummaryPanel({
           </Text>
         ) : (
           <>
-            {report.staff.map((person) => (
-              <View
-                key={person.id}
-                style={{ gap: 6, backgroundColor: '#fff', borderRadius: 16, padding: 14 }}
-              >
-                <Text accessibilityRole="header" style={{ fontWeight: '700' }}>
-                  {person.name}
-                </Text>
-                {person.services.map((s) => (
-                  <Text key={s.id}>
-                    {s.name} × {s.quantity} · {money(s.amountGrosze)}
+            {report.staff.map((person) => {
+              const productLabel = productCommissionLabel(
+                person.productCommissionPercent,
+                locale,
+                t,
+              );
+              return (
+                <View
+                  key={person.id}
+                  style={{ gap: 6, backgroundColor: '#fff', borderRadius: 16, padding: 14 }}
+                >
+                  <Text accessibilityRole="header" style={{ fontWeight: '700' }}>
+                    {person.name}
                   </Text>
-                ))}
-                <Text>
-                  {t.products.title} × {person.productsQuantity} · {money(person.productsGrosze)}
-                </Text>
-                {paymentRows(staffPayments(report, person))}
-                <Text>{fill(t.day.tillTips, { amount: money(person.tipsGrosze) })}</Text>
-                <Text>
-                  {t.day.summaryTotal} · {money(person.totalGrosze)}
-                </Text>
-                {person.commissionGrosze != null && (
+                  {person.services.map((s) => (
+                    <Text key={s.id}>
+                      {s.name} × {s.quantity} · {money(s.amountGrosze)}
+                    </Text>
+                  ))}
                   <Text>
-                    {t.day.summaryCommission} (
-                    {person.commissionPercent == null
-                      ? t.reports.commissionNone
-                      : person.commissionPercent.toLocaleString(locale) + '%'}
-                    ) · {money(person.commissionGrosze)}
+                    {t.products.title} × {person.productsQuantity} · {money(person.productsGrosze)}
                   </Text>
-                )}
-                {person.payoutGrosze != null && (
-                  <Text style={{ fontWeight: '700' }}>
-                    {t.day.summaryPayout} · {money(person.payoutGrosze)}
+                  {paymentRows(staffPayments(report, person))}
+                  <Text>{fill(t.day.tillTips, { amount: money(person.tipsGrosze) })}</Text>
+                  <Text>
+                    {t.day.summaryTotal} · {money(person.totalGrosze)}
                   </Text>
-                )}
-              </View>
-            ))}
+                  {person.commissionGrosze != null && (
+                    <Text>
+                      {t.day.summaryCommission} (
+                      {person.commissionPercent == null
+                        ? t.reports.commissionNone
+                        : person.commissionPercent.toLocaleString(locale) + '%'}
+                      ) · {money(person.commissionGrosze)}
+                    </Text>
+                  )}
+                  {productLabel && (
+                    <Text>
+                      {productLabel} · {money(person.productCommissionGrosze)}
+                    </Text>
+                  )}
+                  {person.payoutGrosze != null && (
+                    <Text style={{ fontWeight: '700' }}>
+                      {t.day.summaryPayout} · {money(person.payoutGrosze)}
+                    </Text>
+                  )}
+                </View>
+              );
+            })}
             <Text style={{ fontWeight: '700' }}>
               {report.scope === 'own' ? t.day.tillOwn : t.day.summaryTotal} ·{' '}
               {money(report.totalGrosze)}

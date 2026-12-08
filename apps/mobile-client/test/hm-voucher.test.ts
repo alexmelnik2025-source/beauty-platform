@@ -34,7 +34,7 @@ it.each(['expired', 'used'] as const)(
     expect(markup).toContain(
       status === 'used' ? t.voucherCheck.statusUsed : t.voucherCheck.statusExpired,
     );
-    expect(markup).toContain(status === 'used' ? '0,00' : '15,00');
+    expect(markup.replace(/\s/g, ' ')).toContain(status === 'used' ? '0 zł' : '15 zł');
     expect(markup).toContain('2026');
     expect(markup).not.toContain(t.voucherCheck.payAtSalon);
   },

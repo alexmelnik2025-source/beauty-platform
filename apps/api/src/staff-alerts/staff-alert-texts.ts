@@ -133,3 +133,148 @@ export function fill(text: string, values: Record<string, string | number>): str
     key in values ? String(values[key]) : all,
   );
 }
+
+/** AU-C4 / AU-C10: the monthly summary and the specialist's statement (push and e-mail). */
+export interface MonthlyWords {
+  summaryTitle: string;
+  statementTitle: string;
+  summarySubject: string;
+  summaryLead: string;
+  revenue: string;
+  ownerEarnings: string;
+  visits: string;
+  noShows: string;
+  payouts: string;
+  topServices: string;
+  open: string;
+  statementSubject: string;
+  statementLead: string;
+  services: string;
+  products: string;
+  tips: string;
+  payout: string;
+  footer: string;
+}
+
+export const MONTHLY_WORDS: Record<Locale, MonthlyWords> = {
+  pl: {
+    summaryTitle: 'Podsumowanie miesiąca {month}',
+    statementTitle: 'Twoje rozliczenie za {month}',
+    summarySubject: 'Podsumowanie miesiąca {month} — {salon}',
+    summaryLead: 'Dzień dobry,\n\noto podsumowanie miesiąca {month} w salonie {salon}:',
+    revenue: 'Przychód',
+    ownerEarnings: 'Zarobek właściciela',
+    visits: 'Wizyty',
+    noShows: 'Nie przyszli',
+    payouts: 'Wypłaty dla zespołu',
+    topServices: 'Najpopularniejsze usługi',
+    open: 'Szczegóły w raportach',
+    statementSubject: 'Twoje rozliczenie za {month} — {salon}',
+    statementLead: 'Dzień dobry {name},\n\noto Twoje rozliczenie za {month} w salonie {salon}:',
+    services: 'Usługi',
+    products: 'Produkty',
+    tips: 'Napiwki',
+    payout: 'Do wypłaty',
+    footer: 'To powiadomienie można wyłączyć w aplikacji: Powiadomienia → Ustawienia powiadomień.',
+  },
+  en: {
+    summaryTitle: 'Summary of {month}',
+    statementTitle: 'Your statement for {month}',
+    summarySubject: 'Summary of {month} — {salon}',
+    summaryLead: 'Hello,\n\nhere is the summary of {month} at {salon}:',
+    revenue: 'Revenue',
+    ownerEarnings: 'Owner earnings',
+    visits: 'Visits',
+    noShows: 'No-shows',
+    payouts: 'Team payouts',
+    topServices: 'Top services',
+    open: 'Details in reports',
+    statementSubject: 'Your statement for {month} — {salon}',
+    statementLead: 'Hello {name},\n\nhere is your statement for {month} at {salon}:',
+    services: 'Services',
+    products: 'Products',
+    tips: 'Tips',
+    payout: 'To be paid',
+    footer: 'You can turn this off in the app: Notifications → Notification settings.',
+  },
+  uk: {
+    summaryTitle: 'Підсумки місяця {month}',
+    statementTitle: 'Ваш розрахунок за {month}',
+    summarySubject: 'Підсумки місяця {month} — {salon}',
+    summaryLead: 'Добрий день,\n\nось підсумки місяця {month} у салоні {salon}:',
+    revenue: 'Виручка',
+    ownerEarnings: 'Заробіток власника',
+    visits: 'Візити',
+    noShows: 'Не прийшли',
+    payouts: 'Виплати команді',
+    topServices: 'Найпопулярніші послуги',
+    open: 'Деталі у звітах',
+    statementSubject: 'Ваш розрахунок за {month} — {salon}',
+    statementLead: 'Добрий день, {name},\n\nось ваш розрахунок за {month} у салоні {salon}:',
+    services: 'Послуги',
+    products: 'Товари',
+    tips: 'Чайові',
+    payout: 'До виплати',
+    footer: 'Вимкнути можна в застосунку: Сповіщення → Налаштування сповіщень.',
+  },
+  ru: {
+    summaryTitle: 'Итоги месяца {month}',
+    statementTitle: 'Ваш расчёт за {month}',
+    summarySubject: 'Итоги месяца {month} — {salon}',
+    summaryLead: 'Добрый день,\n\nвот итоги месяца {month} в салоне {salon}:',
+    revenue: 'Выручка',
+    ownerEarnings: 'Заработок владельца',
+    visits: 'Визиты',
+    noShows: 'Не пришли',
+    payouts: 'Выплаты команде',
+    topServices: 'Популярные услуги',
+    open: 'Подробнее в отчётах',
+    statementSubject: 'Ваш расчёт за {month} — {salon}',
+    statementLead: 'Добрый день, {name},\n\nвот ваш расчёт за {month} в салоне {salon}:',
+    services: 'Услуги',
+    products: 'Товары',
+    tips: 'Чаевые',
+    payout: 'К выплате',
+    footer: 'Отключить можно в приложении: Уведомления → Настройки уведомлений.',
+  },
+  tr: {
+    summaryTitle: '{month} özeti',
+    statementTitle: '{month} hesap özetiniz',
+    summarySubject: '{month} özeti — {salon}',
+    summaryLead: 'Merhaba,\n\n{salon} için {month} özeti:',
+    revenue: 'Gelir',
+    ownerEarnings: 'Sahibin kazancı',
+    visits: 'Randevular',
+    noShows: 'Gelmeyenler',
+    payouts: 'Ekip ödemeleri',
+    topServices: 'En popüler hizmetler',
+    open: 'Ayrıntılar raporlarda',
+    statementSubject: '{month} hesap özetiniz — {salon}',
+    statementLead: 'Merhaba {name},\n\n{salon} için {month} hesap özetiniz:',
+    services: 'Hizmetler',
+    products: 'Ürünler',
+    tips: 'Bahşişler',
+    payout: 'Ödenecek',
+    footer: 'Uygulamada kapatabilirsiniz: Bildirimler → Bildirim ayarları.',
+  },
+  sq: {
+    summaryTitle: 'Përmbledhja e {month}',
+    statementTitle: 'Llogaria juaj për {month}',
+    summarySubject: 'Përmbledhja e {month} — {salon}',
+    summaryLead: 'Përshëndetje,\n\nja përmbledhja e {month} në {salon}:',
+    revenue: 'Të ardhurat',
+    ownerEarnings: 'Fitimi i pronarit',
+    visits: 'Vizita',
+    noShows: 'Nuk erdhën',
+    payouts: 'Pagesat e ekipit',
+    topServices: 'Shërbimet më të kërkuara',
+    open: 'Detajet në raporte',
+    statementSubject: 'Llogaria juaj për {month} — {salon}',
+    statementLead: 'Përshëndetje {name},\n\nja llogaria juaj për {month} në {salon}:',
+    services: 'Shërbimet',
+    products: 'Produktet',
+    tips: 'Bakshishet',
+    payout: 'Për pagesë',
+    footer: 'Mund ta çaktivizoni në aplikacion: Njoftimet → Cilësimet e njoftimeve.',
+  },
+};

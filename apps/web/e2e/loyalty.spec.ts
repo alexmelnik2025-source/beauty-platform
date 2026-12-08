@@ -614,7 +614,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await app.getByRole('button', { name: 'Język', exact: true }).click();
     await app.getByRole('button', { name: 'UA · Українська' }).click();
     await expect(app.getByRole('tab', { name: 'Мої бонуси', selected: true })).toBeVisible();
-    await expect(appCard.getByText(/^17,17\s*PLN$/)).toBeVisible();
+    await expect(appCard.getByText(/^17,17\s*zł$/)).toBeVisible();
     await app.getByRole('tab', { name: 'Мої бонуси' }).scrollIntoViewIfNeeded();
     await shot(app, '63b-client-app-bonuses-uk');
   } finally {

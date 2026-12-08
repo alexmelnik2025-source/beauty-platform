@@ -91,6 +91,11 @@ describe('settings', () => {
       lowStock: true,
       awaitingApproval: true,
       awaitingApprovalHours: 2,
+      tillDifferenceGrosze: 1000,
+      monthlySummary: true,
+      masterStatement: true,
+      // AU-C8 stays off until the owner approves the words of the e-mail.
+      noShowRebookOffer: false,
       version: 0,
     });
     await settings(salon.kasia, { morningSummary: false }, 403);

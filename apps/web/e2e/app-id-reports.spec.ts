@@ -151,7 +151,7 @@ test('refund, one grosz and a large payout fit at 320px with 130% text', async (
   await page.goto(app.url);
   await openBusinessMenu(page, t.reports.open);
   await scaleAuditText(page, page.getByRole('heading', { name: t.reports.title, exact: true }));
-  const section = page.getByTestId('report-commissions');
+  const section = page.getByTestId('report-legacy-payouts');
   const payout = section.getByTestId('report-payout');
   await expect(payout).toHaveText(fill(t.reports.payoutTotal, { amount: '21 474 836,46 zł' }));
   await expectAuditTextFits(payout);
@@ -197,7 +197,9 @@ test('commission retry keeps the edited value and refreshes the report once afte
   await button(t.reports.commissionsSet).click();
   await expect(section.getByRole('alert')).toHaveText(t.error.network);
   await button(t.day.refresh).click();
-  const field = section.getByRole('textbox', { name: fill(t.reports.commissionLabel, { name }) });
+  const field = section.getByRole('textbox', {
+    name: `${t.reports.commissionServices} % — ${name}`,
+  });
   const save = button(fill(t.reports.commissionSaveFor, { name }));
   await expect(field).toHaveValue('50');
   await field.fill('45,5');

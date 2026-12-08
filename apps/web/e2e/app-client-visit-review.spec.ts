@@ -208,7 +208,7 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
       await expect(page.getByText(name, { exact: true })).toBeVisible();
       await expect(page.getByText(`${dayLabel(original)}, godz. ${original.time}`)).toBeVisible();
       await expect(page.getByText(staffName, { exact: true })).toBeInViewport({ ratio: 1 });
-      await expect(page.getByText(/90,00\s*zł/)).toBeVisible();
+      await expect(page.getByText(/90\s*zł/)).toBeVisible();
       await button('Zmień termin').click();
       await button(dayLabel(target)).click();
       await button(target.time).click();
