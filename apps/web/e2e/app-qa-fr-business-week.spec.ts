@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import type {
   BookingConfirmed,
   Hold,
@@ -294,14 +295,14 @@ async function performVisit(page: Page, outcome: Outcome) {
     await expect(page.getByText(/^Wizyta przeniesiona\./)).toBeVisible();
     await button(page, '‹ Wróć').click();
     await expect(visit).toHaveCount(0);
-    await button(page, 'Następny dzień').click();
-    await button(page, 'Następny dzień').click();
+    await stepCalendarDay(page, 1);
+    await stepCalendarDay(page, 1);
     await button(page, '09:00 Ewa Maj · EJ Cut').click();
     await expect(pickup.getByTestId('to-hand-product')).toHaveCount(2);
     await expect(pickup.getByText(/Razem: 65,00\s*zł/)).toBeVisible();
     await button(page, '‹ Wróć').click();
-    await button(page, 'Poprzedni dzień').click();
-    await button(page, 'Poprzedni dzień').click();
+    await stepCalendarDay(page, -1);
+    await stepCalendarDay(page, -1);
     return;
   }
   if (outcome === 'no-show') {

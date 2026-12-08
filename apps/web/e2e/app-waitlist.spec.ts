@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -179,7 +180,7 @@ test('business app: the day’s waiting list — remove one client, book the oth
     );
     const daysAhead = Math.round((Date.parse(taken.date) - Date.parse(today)) / 86_400_000);
     for (let i = 0; i < daysAhead; i++) {
-      await phone.getByRole('button', { name: 'Następny dzień' }).click();
+      await stepCalendarDay(phone, 1);
     }
 
     // ── The full day: both waiting clients with their contacts ─────────────
@@ -187,7 +188,11 @@ test('business app: the day’s waiting list — remove one client, book the oth
     await expect(phone.getByText('Lista oczekujących (2)')).toBeVisible();
     await expect(phone.getByText(annaName)).toBeVisible();
     // Jan's visit and Anna's wait are both for Kasia.
-    await expect(phone.getByText('Strzyżenie męskie · Kasia')).toHaveCount(2);
+    const janBlock = phone.getByRole('button', { name: /Jan Nowak · Strzyżenie męskie/ });
+    await expect(janBlock).toBeVisible();
+    await expect(janBlock).not.toContainText('Kasia');
+    await expect(phone.getByRole('button', { name: /^Kasia · / })).toBeVisible();
+    await expect(phone.getByText('Strzyżenie męskie · Kasia', { exact: true })).toBeVisible();
     await expect(phone.getByText('Strzyżenie męskie · dowolny specjalista')).toBeVisible();
     await expect(phone.getByRole('button', { name: '+48600222333' })).toBeVisible();
     const largeText = await phone.addStyleTag({
