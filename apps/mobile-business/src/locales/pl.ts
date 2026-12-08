@@ -1156,6 +1156,7 @@ export const pl = {
     paymentsRow: '{amount} · wizyty: {n}',
   },
   team: {
+    languages: 'Języki',
     open: 'Zespół',
     title: 'Zespół',
     back: '‹ Wróć',

@@ -1159,6 +1159,7 @@ export const ru: Dictionary = {
     paymentsRow: '{amount} · визиты: {n}',
   },
   team: {
+    languages: 'Языки',
     open: 'Команда',
     title: 'Команда',
     back: '‹ Назад',
