@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_WISH_PHOTOS } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
-import { asksWishes, drinkChoices, NO_WISHES, photoType, wishesToSend } from '../src/wishes';
+import {
+  answeredWishChoices,
+  asksWishes,
+  drinkChoices,
+  NO_WISHES,
+  photoType,
+  wishesToSend,
+} from '../src/wishes';
 
 /** Task 80e: the client's wishes in the app. */
 describe('visit wishes', () => {
@@ -28,6 +35,17 @@ describe('visit wishes', () => {
       'coffee',
       'none',
     ]);
+  });
+
+  it('advances after the last choice in either order, including a salon drink or no drink', () => {
+    const menu = { ...all, drinkMenu: [{ id: 'latte', name: 'Latte', photoUrl: null }] };
+    const quiet = { ...NO_WISHES, mood: 'quiet' as const };
+    expect(answeredWishChoices(quiet, menu)).toBe(false);
+    expect(answeredWishChoices({ ...NO_WISHES, drinkId: 'latte' }, menu)).toBe(false);
+    expect(answeredWishChoices({ ...quiet, drinkId: 'latte' }, menu)).toBe(true);
+    expect(answeredWishChoices({ ...quiet, drink: 'none' }, all)).toBe(true);
+    expect(answeredWishChoices(quiet, { ...all, drinks: [] })).toBe(true);
+    expect(answeredWishChoices({ ...NO_WISHES, drink: 'tea' }, { ...all, mood: false })).toBe(true);
   });
 
   it('sends empty wishes and keeps a complete emoji at the note limit', () => {
