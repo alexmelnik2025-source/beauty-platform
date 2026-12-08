@@ -54,7 +54,6 @@ test('keeps the calendar absence draft through overlap and a lost POST response'
   });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.goto(app.url);
-  await button(pl.touch.grid).click();
   await page.getByTestId('free-12:00').click({ position: { x: 10, y: 2 } });
   await button(pl.touch.absence).click();
   const reason = page.getByRole('textbox', { name: pl.touch.optionalReason });

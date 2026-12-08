@@ -142,6 +142,12 @@ export const uk: Dictionary = {
     closedNow: 'Зачинено',
   },
   day: {
+    list: 'Список',
+    grid: 'Сітка',
+    newVisitHint: 'Нова · підтвердити',
+    reserveHint: 'Відкласти',
+    previousMonth: 'Попередній місяць',
+    nextMonth: 'Наступний місяць',
     summary: 'Підсумок дня',
     summaryTotal: 'Разом',
     voucher: 'Сертифікат',

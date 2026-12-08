@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -108,7 +109,7 @@ test('business app: the owner blocks time every week and removes the whole serie
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     // Tomorrow, so a new block starts at 12:00.
-    await phone.getByRole('button', { name: 'Następny dzień' }).click();
+    await stepCalendarDay(phone, 1);
     await phone.getByRole('button', { name: '+ Zablokuj czas' }).click();
     await expect(phone.getByRole('heading', { name: 'Zablokuj czas' })).toBeVisible();
     await expect(phone.getByLabel('Od 12:00')).toBeVisible();

@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import type { VisitReservations } from '@beauty/api-client';
 import {
   expect,
@@ -270,7 +271,7 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
     );
     const daysBack = Math.round((Date.parse(warsawToday) - Date.parse(visit.date)) / 86_400_000);
     for (let i = 0; i < daysBack; i += 1) {
-      await phone.getByRole('button', { name: 'Poprzedni dzień' }).click();
+      await stepCalendarDay(phone, -1);
     }
     // Simulate damaged read-only amounts on two extra reservations. The next refresh is real.
     const brokenNames = ['Odżywka bez ceny', 'Maska z ujemną ceną'];

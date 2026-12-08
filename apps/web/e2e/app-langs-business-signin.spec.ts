@@ -178,6 +178,8 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       await expect(
         page.getByRole('tab', { name: t.navigation.calendar, exact: true }),
       ).toBeVisible();
+      await expect(page.getByTestId('calendar-header')).not.toContainText(salonName);
+      await page.getByRole('tab', { name: t.navigation.more }).click();
       await expect(page.getByText(salonName, { exact: true })).toBeVisible();
     } finally {
       app.server.close();

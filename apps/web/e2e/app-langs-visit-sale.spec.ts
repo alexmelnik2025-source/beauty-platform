@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import { PAYMENT_METHODS } from '../../mobile-business/src/payment';
 import {
@@ -178,7 +179,7 @@ for (const [locale, t] of [
         );
         await page.goto(app.url);
         await expect(page.locator('html')).toHaveAttribute('lang', locale.split('-')[0]!);
-        await button(t.day.previous).click();
+        await stepCalendarDay(page, -1);
         await page.getByRole('button', { name: /Jan Nowak/ }).click();
         const sales = page.getByTestId('visit-products');
         const title = sales.getByRole('heading');

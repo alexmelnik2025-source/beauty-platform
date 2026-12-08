@@ -142,6 +142,12 @@ export const ru: Dictionary = {
     closedNow: 'Закрыто',
   },
   day: {
+    list: 'Список',
+    grid: 'Сетка',
+    newVisitHint: 'Новая · подтвердить',
+    reserveHint: 'Отложить',
+    previousMonth: 'Предыдущий месяц',
+    nextMonth: 'Следующий месяц',
     summary: 'Итоги дня',
     summaryTotal: 'Итого',
     voucher: 'Сертификат',
