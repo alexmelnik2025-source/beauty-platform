@@ -1286,14 +1286,6 @@ export function ReportsScreen(props: {
       <Text style={styles.muted}>
         {dayTitle(range.from, locale)} – {dayTitle(range.to, locale)}
       </Text>
-      {error ? (
-        <View style={{ gap: 6 }}>
-          <ErrorText>{error}</ErrorText>
-          <Button kind="secondary" label={t.day.refresh} onPress={reload} />
-        </View>
-      ) : null}
-      {shown?.scope === 'own' ? <Text style={styles.muted}>{r.ownHint}</Text> : null}
-
       {shown && overviewAvailable && (
         <>
           <ReportOverview report={shown} r={r} locale={locale} money={money} />
@@ -1328,6 +1320,14 @@ export function ReportsScreen(props: {
           />
         ))}
       </View>
+      {error ? (
+        <View style={{ gap: 6 }}>
+          <ErrorText>{error}</ErrorText>
+          <Button kind="secondary" label={t.day.refresh} onPress={reload} />
+        </View>
+      ) : null}
+      {shown?.scope === 'own' ? <Text style={styles.muted}>{r.ownHint}</Text> : null}
+
       {shown && totals && showDetails ? (
         <>
           <View style={styles.stats}>
@@ -1424,20 +1424,22 @@ export function ReportsScreen(props: {
           ) : (
             <BreakdownTables report={shown} r={r} money={money} />
           )}
-          {/* Task 375: "Prowizje" — after the specialists' revenue. */}
-          <CommissionsSection
-            api={api}
-            t={t}
-            locale={locale}
-            salon={salon}
-            report={shown}
-            money={money}
-            onSaved={reloadAfterSave}
-          />
         </>
       ) : !shown && !error ? (
         <LoadingCards label={t.loading} />
       ) : null}
+      {shown && (
+        <CommissionsSection
+          api={api}
+          t={t}
+          locale={locale}
+          salon={salon}
+          report={shown}
+          money={money}
+          showSummary={showDetails}
+          onSaved={reloadAfterSave}
+        />
+      )}
     </View>
   );
   return (
