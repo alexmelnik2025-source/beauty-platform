@@ -25,20 +25,20 @@ type CommissionProps = {
   locale: Locale;
   salon: SalonChoice;
   report: SalonReport;
-  showSummary: boolean;
+  showSummary?: boolean;
   money: (hundredths: number) => string;
   onSaved: () => void;
 };
 
 export const CommissionsSection = memo(function CommissionsSection(props: CommissionProps) {
-  const { t, locale, salon, report, money } = props;
+  const { t, locale, salon, report, money, showSummary = true } = props;
   const r = t.reports;
   const canSet = report.scope === 'location' && salon.role !== 'staff';
   const { rows, total, payout } = commissionSummary(report.staff, report.tips.staff);
-  if (!canSet && (!props.showSummary || !rows.length)) return null;
+  if (!canSet && (!showSummary || !rows.length)) return null;
   return (
     <View style={{ gap: 6 }} testID="report-commissions">
-      {props.showSummary && (
+      {showSummary && (
         <>
           <Text role="heading" aria-level={2} style={styles.section}>
             {fill(r.commissionsTotal, { amount: rows.length ? money(total) : r.commissionNone })}
