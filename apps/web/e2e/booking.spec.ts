@@ -1636,7 +1636,8 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await shot(ownerPage, '67b-owner-service-price-euro');
   const euroPage = await ownerPage.context().newPage();
   await euroPage.goto(`/pl/b/${location.slug}`);
-  await expect(euroPage.locator('.c-price', { hasText: /^90,00\s€$/ }).first()).toBeVisible();
+  // Phone check 08.12: service prices on the booking page without ",00" on whole amounts.
+  await expect(euroPage.locator('.c-price', { hasText: /^90\s€$/ }).first()).toBeVisible();
   await shot(euroPage, '67c-booking-prices-euro');
   await euroPage.close();
   // Back to złoty for the rest of the scenario.

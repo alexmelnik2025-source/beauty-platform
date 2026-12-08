@@ -20,7 +20,7 @@ const services = [
     team: ['Kasia', 'Ola', 'Alex'],
     choose: 'Ola',
     assigned: 'Ola',
-    price: '105,00',
+    price: /(^|\D)105\s*zł/,
     first: '09:00',
     last: '16:45',
     time: '09:00',
@@ -33,7 +33,7 @@ const services = [
     team: ['Kasia', 'Alex'],
     choose: 'Alex',
     assigned: 'Alex',
-    price: '140,00',
+    price: /(^|\D)140\s*zł/,
     first: '09:00',
     last: '16:30',
     time: '16:30',
@@ -46,7 +46,7 @@ const services = [
     team: ['Kasia', 'Ola'],
     choose: 'Dowolny specjalista',
     assigned: 'Kasia',
-    price: '60,00',
+    price: /(^|\D)60\s*zł/,
     first: '09:00',
     last: '17:30',
     time: '09:00',
@@ -201,7 +201,7 @@ test('FQ: a product with every service, the specialist’s calendar and the salo
           await expect(card.getByTitle(name, { exact: true })).toBeVisible();
         if (service.choose === 'Ola')
           await expect(card.locator('.price-rows li').filter({ hasText: 'Ola' })).toContainText(
-            /105,00\s*zł · 1g/,
+            /(^|\D)105\s*zł · 1g/,
           );
         await card.locator('.choice-list button').click();
         await client.getByRole('button', { name: new RegExp(service.choose) }).click();
