@@ -292,6 +292,7 @@ export const en: Dictionary = {
     contactsHidden: 'Contact details need a permission',
     call: 'Call',
     sms: 'SMS',
+    attendanceFromStart: 'Available when the visit starts.',
     markCame: 'Came',
     markNoShow: 'Did not come',
     markPaid: 'Paid',
@@ -798,6 +799,8 @@ export const en: Dictionary = {
     add: '+ Add product',
     sold: 'Products',
     soldTotal: 'PRODUCTS: {amount}',
+    openUsedPicker: '+ Add products',
+    addSelected: 'Add ({n})',
     usedDuringService: 'Products used during the service',
     soldHint:
       'Not part of the visit price, points or discounts. The list of products is kept in the dashboard ("Services").',

@@ -10,6 +10,7 @@ import { hasSaleStock, visitSaleProducts, visitStockLabel, type VisitSaleProduct
 import { Button, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
+import { ProductPickerSheet } from './ProductPickerSheet';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
 const catalogueCache = new SalonReadCache<VisitSaleProduct[]>();
@@ -54,6 +55,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [usedError, setUsedError] = useState('');
   const money = (hundredths: number) => formatPrice(hundredths, salon.currency, props.locale);
 
@@ -160,34 +162,85 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           <Text role="heading" style={styles.label}>
             {p.usedDuringService}
           </Text>
-          {products.map((product) => {
-            const checked = !!sales.usedProductIds?.includes(product.id);
-            return (
-              <Button
-                key={product.id}
-                kind="secondary"
-                label={checked ? '✓ ' + product.name : product.name}
-                selected={checked}
-                disabled={busy}
-                onPress={() => {
-                  setUsedError('');
-                  void run(
-                    () =>
-                      api.setUsedProduct(
+          {products
+            .filter((product) => sales.usedProductIds?.includes(product.id))
+            .map((product) => (
+              <View key={product.id} style={styles.row}>
+                <Text style={styles.name}>{product.name}</Text>
+                <Text style={styles.muted}>{fill(t.shop.pieces, { n: '1' })}</Text>
+                <Button
+                  kind="link"
+                  label="×"
+                  a11yLabel={fill(p.removeFor, { name: product.name })}
+                  disabled={busy}
+                  onPress={() => {
+                    setUsedError('');
+                    void run(
+                      () =>
+                        api.setUsedProduct(
+                          salon.orgId,
+                          salon.locationId,
+                          appointmentId,
+                          product.id,
+                          false,
+                        ),
+                      undefined,
+                      setUsedError,
+                    );
+                  }}
+                />
+              </View>
+            ))}
+          <Button
+            kind="secondary"
+            label={p.openUsedPicker}
+            disabled={busy}
+            onPress={() => {
+              setUsedError('');
+              setPickerOpen(true);
+            }}
+          />
+          {pickerOpen && (
+            <ProductPickerSheet
+              api={api}
+              salon={salon}
+              t={t}
+              products={products}
+              usedIds={sales.usedProductIds ?? []}
+              busy={busy}
+              error={usedError}
+              money={money}
+              onClose={() => {
+                setPickerOpen(false);
+                setUsedError('');
+              }}
+              onAdd={(ids) => {
+                const signal = lifetime.current?.signal;
+                setUsedError('');
+                void run(
+                  async () => {
+                    let latest = sales;
+                    for (const id of ids) {
+                      latest = await api.setUsedProduct(
                         salon.orgId,
                         salon.locationId,
                         appointmentId,
-                        product.id,
-                        !checked,
-                      ),
-                    undefined,
-                    setUsedError,
-                  );
-                }}
-              />
-            );
-          })}
-          {usedError ? <ErrorText>{usedError}</ErrorText> : null}
+                        id,
+                        true,
+                      );
+                      if (!signal?.aborted) setSales(latest);
+                    }
+                    return latest;
+                  },
+                  () => {
+                    if (!signal?.aborted) setPickerOpen(false);
+                  },
+                  setUsedError,
+                );
+              }}
+            />
+          )}
+          {!pickerOpen && usedError ? <ErrorText>{usedError}</ErrorText> : null}
         </View>
       )}
       {props.completed && (

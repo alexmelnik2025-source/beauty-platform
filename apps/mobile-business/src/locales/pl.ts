@@ -289,6 +289,7 @@ export const pl = {
     contactsHidden: 'Kontakt widoczny tylko z uprawnieniem',
     call: 'Zadzwoń',
     sms: 'SMS',
+    attendanceFromStart: 'Dostępne od początku wizyty.',
     markCame: 'Przyszedł',
     markNoShow: 'Nie przyszedł',
     markPaid: 'Opłacono',
@@ -794,6 +795,8 @@ export const pl = {
     add: '+ Dodaj produkt',
     sold: 'Produkty',
     soldTotal: 'PRODUKTY: {amount}',
+    openUsedPicker: '+ Dodaj produkty',
+    addSelected: 'Dodaj ({n})',
     usedDuringService: 'Produkty użyte podczas usługi',
     soldHint:
       'Nie wchodzą do ceny wizyty, punktów ani rabatów. Listę produktów prowadzi się w kabinecie („Usługi”).',
