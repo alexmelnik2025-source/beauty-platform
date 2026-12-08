@@ -144,6 +144,15 @@ export const en: Dictionary = {
     tomorrow: 'tomorrow',
     closedNow: 'Closed',
   },
+  tillCheck: {
+    card: 'Card terminal — total of the day (optional)',
+    cardLine: 'Terminal: {counted}, card payments: {expected}',
+    cashWarning: 'Note: the cash differs by {sum} — more than {limit}. Check the till.',
+    cardWarning:
+      'Note: the terminal differs by {sum} — more than {limit}. Check the card payments.',
+    week: 'This week ({from} – {to}): cash difference {cash}, card {card}',
+    hint: 'Only a warning — the till and the visits do not change.',
+  },
   day: {
     list: 'List',
     grid: 'Grid',
