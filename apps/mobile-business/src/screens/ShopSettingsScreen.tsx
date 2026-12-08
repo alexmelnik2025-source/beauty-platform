@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Location } from '../api';
 import { reservationDaysValue } from '../businessMenu';
 import { canSeeBase } from '../baseStatus';
@@ -103,14 +103,15 @@ export function ShopSettingsScreen({
       {header ?? <Button kind="link" label={t.shop.back} onPress={onBack} />}
       <Heading>{m.shopSettings}</Heading>
       <Card>
-        <Text style={{ fontSize: 16, fontWeight: '700', color: colors.ink }}>
-          {m.reservationDays}
-        </Text>
-        {location ? (
-          canEdit ? (
-            <>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <Text style={{ flexShrink: 1, fontSize: 16, fontWeight: '700', color: colors.ink }}>
+            {m.reservationDays}
+          </Text>
+          {location &&
+            (canEdit ? (
               <FormField
                 accessibilityLabel={m.reservationDays}
+                containerStyle={error || fieldError ? { width: '100%' } : { width: 68 }}
                 keyboardType="number-pad"
                 value={days}
                 editable={!busy}
@@ -129,27 +130,29 @@ export function ShopSettingsScreen({
                   borderColor: colors.line,
                 }}
               />
-              <Button
-                label={t.salon.save}
-                busy={busy}
-                disabled={loading || !!error || unchanged}
-                onPress={save}
-              />
-              {saved && (
-                <Text role="status" accessibilityLiveRegion="polite">
-                  {t.salon.saved}
-                </Text>
-              )}
-            </>
-          ) : (
-            <Text>{location.shopReservationDays}</Text>
-          )
-        ) : (
-          !error && (
-            <Text role="status" accessibilityLiveRegion="polite">
-              {t.loading}
-            </Text>
-          )
+            ) : (
+              <Text>{location.shopReservationDays}</Text>
+            ))}
+        </View>
+        {location && canEdit && (
+          <>
+            <Button
+              label={t.salon.save}
+              busy={busy}
+              disabled={loading || !!error || unchanged}
+              onPress={save}
+            />
+            {saved && (
+              <Text role="status" accessibilityLiveRegion="polite">
+                {t.salon.saved}
+              </Text>
+            )}
+          </>
+        )}
+        {!location && !error && (
+          <Text role="status" accessibilityLiveRegion="polite">
+            {t.loading}
+          </Text>
         )}
         {error && (
           <>
