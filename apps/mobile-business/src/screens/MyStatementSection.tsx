@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type StaffStatement } from '../api';
+import { errorText } from '../errors';
+import { fill, type Dictionary } from '../i18n';
+import { reportMoney } from '../reports';
+import { Button, Card, colors } from '../ui';
+import { statementLabels } from './myStatementLabels';
+
+type Props = {
+  api: BusinessApi;
+  orgId: string;
+  locationId: string;
+  locale: Locale;
+  t: Dictionary;
+};
+
+export function adjacentMonth(month: string, offset: number) {
+  const date = new Date(month + '-01T00:00:00Z');
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 7);
+}
+
+export function MyStatementSection({ today, ...props }: Props & { today: string }) {
+  const [month, setMonth] = useState(() => adjacentMonth(today.slice(0, 7), -1));
+  const { t, locale } = props;
+  const title = statementLabels[locale].title;
+  const monthLabel = new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(month + '-01T00:00:00Z'));
+  return (
+    <Card>
+      <Text accessibilityRole="header" style={styles.title}>
+        {title}
+      </Text>
+      <View style={styles.navigation}>
+        <Button
+          kind="secondary"
+          label="‹"
+          a11yLabel={`${title}, ${t.day.previousMonth}`}
+          onPress={() => setMonth((current) => adjacentMonth(current, -1))}
+        />
+        <Text style={styles.month}>{monthLabel}</Text>
+        <Button
+          kind="secondary"
+          label="›"
+          a11yLabel={`${title}, ${t.day.nextMonth}`}
+          onPress={() => setMonth((current) => adjacentMonth(current, 1))}
+        />
+      </View>
+      <MonthlyStatement key={month} {...props} month={month} />
+    </Card>
+  );
+}
+
+function MonthlyStatement({ api, orgId, locationId, month, t, locale }: Props & { month: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [row, setRow] = useState<StaffStatement | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    setError(null);
+    setRow(null);
+    api
+      .myStatement(orgId, locationId, month, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setRow(result);
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) {
+          setError(cause instanceof Error ? cause : new Error());
+        }
+      });
+    return () => controller.abort();
+  }, [api, orgId, locationId, month, attempt]);
+
+  return (
+    <StatementResult
+      row={row}
+      error={error}
+      locale={locale}
+      t={t}
+      retry={() => setAttempt((n) => n + 1)}
+    />
+  );
+}
+
+export function StatementResult({
+  row,
+  error,
+  locale,
+  t,
+  retry,
+}: Pick<Props, 'locale' | 't'> & {
+  row: StaffStatement | null;
+  error: Error | null;
+  retry: () => void;
+}) {
+  const labels = statementLabels[locale];
+  if (error)
+    return (
+      <View style={styles.feedback}>
+        <Text accessibilityRole="alert">
+          {error instanceof ApiError && error.status === 403 ? labels.denied : errorText(error, t)}
+        </Text>
+        <Button kind="link" label={t.retry} onPress={retry} />
+      </View>
+    );
+  if (!row) return <Text>{t.loading}</Text>;
+  if (!row.visits && !row.payoutGrosze) return <Text>{labels.empty}</Text>;
+  const money = reportMoney(row.currency, locale);
+  const percentLabel = (label: string, percent: number) =>
+    fill(label, { percent: percent.toLocaleString(locale) });
+  const lines = [
+    [labels.visits, String(row.visits)],
+    [labels.revenue, money(row.revenueGrosze)],
+    [
+      row.commissionPercent === null
+        ? labels.commission
+        : percentLabel(labels.commissionPercent, row.commissionPercent),
+      money(row.commissionGrosze),
+    ],
+    [labels.products, money(row.productsGrosze)],
+    ...(row.productsGrosze
+      ? [
+          [
+            percentLabel(labels.productCommission, row.productCommissionPercent),
+            money(row.productCommissionGrosze),
+          ],
+        ]
+      : []),
+    [labels.tips, money(row.tipsGrosze)],
+  ];
+  return (
+    <View style={styles.details}>
+      <Text style={styles.payout}>
+        {labels.payout} · {money(row.payoutGrosze)}
+      </Text>
+      {lines.map(([label, amount]) => (
+        <View key={label} style={styles.line}>
+          <Text style={styles.label}>{label}</Text>
+          <Text>{amount}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  navigation: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  month: { flex: 1, textAlign: 'center', fontWeight: '600' },
+  payout: { fontSize: 24, fontWeight: '700', color: colors.ink },
+  details: { gap: 6 },
+  line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 },
+  label: { color: colors.muted, flexShrink: 1 },
+  feedback: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
+});

@@ -48,6 +48,7 @@ import {
   LoadingCards,
   Pressable,
 } from '../ui';
+import { MyStatementSection } from './MyStatementSection';
 import { ReportPeriodForm } from './ReportPeriodForm';
 import { ReportOverview } from './ReportOverview';
 import { ClientScreen } from './ClientScreen';
@@ -1254,6 +1255,17 @@ export function ReportsScreen(props: {
         <Text style={styles.salon}>{salon.locationName}</Text>
       </View>
       <Heading>{r.title}</Heading>
+      {role === 'staff' && (
+        <MyStatementSection
+          key={JSON.stringify([orgId, locationId])}
+          api={api}
+          orgId={orgId}
+          locationId={locationId}
+          today={today}
+          locale={locale}
+          t={t}
+        />
+      )}
       <View style={styles.row}>
         {REPORT_PERIODS.map((p) => (
           <Button

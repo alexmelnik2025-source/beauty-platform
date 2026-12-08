@@ -2517,7 +2517,18 @@ export class BusinessApi {
     });
     return checkedResponse(res);
   }
+
+  myStatement(orgId: string, locationId: string, month: string, signal?: AbortSignal) {
+    return this.authed<StaffStatement>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/my-statement?month=${enc(month)}`,
+      undefined,
+      signal,
+    );
+  }
 }
+
+export type StaffStatement = components['schemas']['StaffStatement'];
 
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason === undefined

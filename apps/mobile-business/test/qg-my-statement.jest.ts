@@ -1,0 +1,106 @@
+import { expect, it, jest } from '@jest/globals';
+import { createElement, type ReactNode } from 'react';
+import { ApiError, BusinessApi, type StaffStatement } from '../src/api';
+import { pl } from '../src/locales/pl';
+import { adjacentMonth, StatementResult } from '../src/screens/MyStatementSection';
+import { ReportsScreen } from '../src/screens/ReportsScreen';
+
+jest.mock('react-native', () => jest.requireActual('react-native-web'));
+jest.mock('../src/screens/ClientScreen', () => ({}));
+jest.mock('../src/screens/ClientsScreen', () => ({}));
+
+const { renderToStaticMarkup } = jest.requireActual<{
+  renderToStaticMarkup(node: ReactNode): string;
+}>('react-dom/server');
+
+const row: StaffStatement = {
+  month: '2026-12',
+  staffName: 'Anna',
+  currency: 'EUR',
+  visits: 7,
+  revenueGrosze: 10000,
+  commissionPercent: 40,
+  commissionGrosze: 4000,
+  productsGrosze: 2500,
+  productCommissionPercent: 10,
+  productCommissionGrosze: 250,
+  tipsGrosze: 500,
+  payoutGrosze: 4750,
+};
+const store = { get: async () => null, set: async () => {} };
+function renderResult(row: StaffStatement | null, error: Error | null = null) {
+  return renderToStaticMarkup(
+    createElement(StatementResult, { row, error, locale: 'pl', t: pl, retry: jest.fn() }),
+  );
+}
+
+it('reads the signed-in specialist’s statement for each selected month and shows the returned amounts', async () => {
+  const request = jest
+    .fn(async (_url: string, _init?: RequestInit) => Response.json(row))
+    .mockResolvedValueOnce(Response.json({ accessToken: 'test' }));
+  const api = new BusinessApi('https://api.test', store, request);
+  await api.verifyCode({ email: 'a@example.com' }, '123456', 'pl');
+  const month = adjacentMonth('2027-01', -1);
+  const html = renderResult(await api.myStatement('org', 'loc', month));
+  for (const text of [
+    'Do wypłaty · 47,50',
+    '€',
+    '>7<',
+    '100,00',
+    'Prowizja (40%)',
+    '40,00',
+    '25,00',
+    'Prowizja od produktów (10%)',
+    '2,50',
+    '5,00',
+  ])
+    expect(html).toContain(text);
+  request.mockResolvedValueOnce(Response.json({}, { status: 403 }));
+  const next = api.myStatement('org', 'loc', adjacentMonth(month, 1));
+  await expect(next).rejects.toBeInstanceOf(ApiError);
+  const denied = await next.catch((err: Error) => renderResult(null, err));
+  expect(denied).toContain('Brak dostępu do rozliczenia.');
+  expect(denied).toContain('Spróbuj ponownie');
+  expect(request.mock.calls.slice(1).map(([url]) => url)).toEqual(
+    ['2026-12', '2027-01'].map(
+      (m) => 'https://api.test/v1/organizations/org/locations/loc/my-statement?month=' + m,
+    ),
+  );
+  expect(request.mock.calls[1]?.[1]).toMatchObject({
+    method: 'GET',
+    headers: { authorization: 'Bearer test' },
+  });
+});
+
+it('shows only the empty message for a month with no visits or payout', () => {
+  const html = renderResult({ ...row, visits: 0, payoutGrosze: 0 });
+  expect(html).toContain('Brak wizyt w tym miesiącu');
+  expect(html).not.toContain('Do wypłaty');
+});
+
+it.each(['staff', 'owner', 'manager'] as const)(
+  'shows the previous month only for staff in reports (%s)',
+  (role) => {
+    const html = renderToStaticMarkup(
+      createElement(ReportsScreen, {
+        api: new BusinessApi('', store),
+        t: pl,
+        locale: 'pl',
+        today: '2027-01-30',
+        timeZone: 'Europe/Warsaw',
+        onBack: jest.fn(),
+        salon: {
+          orgId: 'org',
+          orgName: 'Org',
+          locationId: 'loc',
+          locationName: 'Salon',
+          city: '',
+          currency: 'PLN',
+          role,
+        },
+      }),
+    );
+    expect(html.includes('Moje rozliczenie')).toBe(role === 'staff');
+    expect(html.includes('grudzień 2026')).toBe(role === 'staff');
+  },
+);
