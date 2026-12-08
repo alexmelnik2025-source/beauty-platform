@@ -1251,6 +1251,14 @@ fieldset.field > legend {
   font-weight: 600;
 }
 
+/* Audit 08.12: on a phone, tabs whose words do not fit in one row (the report period in UA/RU/PL at
+   320 px) go on to a second row instead of widening the page. */
+@media (max-width: 480px) {
+  .tabs {
+    flex-wrap: wrap;
+  }
+}
+
 /* RP (08.12): many presets wrap instead of pushing the page sideways on a phone. */
 .tabs--wrap {
   flex-wrap: wrap;
@@ -1513,7 +1521,8 @@ fieldset.field > legend {
 
 .progress {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* Audit 08.12: with large text (200 %) the four step names wrap inside their columns. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -1521,6 +1530,7 @@ fieldset.field > legend {
 }
 
 .progress li {
+  overflow-wrap: anywhere;
   padding-top: 8px;
   border-top: 3px solid var(--steel);
   font-size: 0.75rem;
@@ -2037,6 +2047,9 @@ fieldset.field > legend {
 
 .stat {
   display: grid;
+  /* Audit 08.12: a long amount ("PLN 2,660.00", "2 660,00 PLN") stays inside its card at 320–430 px. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 4px;
   padding: 14px;
   border: 1px solid var(--line);
@@ -2046,7 +2059,8 @@ fieldset.field > legend {
 .stat b {
   font-family: var(--font-display), var(--font-body);
   font-weight: 400;
-  font-size: 1.5rem;
+  font-size: clamp(1.125rem, 5.5vw, 1.5rem);
+  overflow-wrap: break-word;
 }
 
 /* Task 14: salon reports */
@@ -2364,6 +2378,8 @@ fieldset.field > legend {
 /* Task Q2: "Install the app" — one small row above the salon's booking page, closes with one tap. */
 .install-banner {
   display: grid;
+  /* Audit 08.12: with large text the button goes under the words instead of past the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 10px 12px 10px 16px;
   border-bottom: 1px solid var(--line);
@@ -2371,6 +2387,7 @@ fieldset.field > legend {
 }
 .install-banner-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -4154,7 +4171,9 @@ ul.wish-photos {
   color: var(--paper);
 }
 
-@media (max-width: 760px) {
+/* Audit 08.12: beside the cabinet menu a tablet (768–960 px) has no room for the list and the card
+   side by side (the card was cut off in UA/RU) — it gets the phone's one-column view. */
+@media (max-width: 960px) {
   .settings {
     grid-template-columns: minmax(0, 1fr);
   }
