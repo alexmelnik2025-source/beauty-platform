@@ -854,7 +854,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
       'Nic nie znaleziono — sprawdź nazwę albo kod.',
     );
     await appList.getByTestId('products-search').fill('');
-    await app.getByRole('button', { name: '‹ Wróć' }).first().click();
+    await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const jan = app.getByRole('button', { name: /Jan Kowalski/ }).first();
     for (let back = 0; back < 3 && !(await jan.isVisible()); back++) {
@@ -968,7 +968,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await appList.getByTestId('stocktake-done').scrollIntoViewIfNeeded();
     await shot(app, '458-business-app-stocktake');
     // Task 447: "Odpisy z magazynu" in the app's report — the set and the pomade.
-    await app.getByRole('button', { name: '‹ Wróć' }).first().click();
+    await expect(app.getByRole('button', { name: '‹ Wróć' })).toHaveCount(0);
     await openBusinessMenu(app, 'Raporty');
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
     // Task 472: the sales by supplier in the app — the pomades from Hairgum, the shampoo from nobody.
