@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { createElement, type ReactNode } from 'react';
+import { BonusesView } from '../src/screens/BonusesView';
+import { describe, expect, it, vi } from 'vitest';
 import { ClientApi, type ClientLoyaltyCard, type TokenStore } from '../src/api';
 import { bonusMoney, extraBadge, extraText, formatDate, tierText, rewardText } from '../src/bonus';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
@@ -190,4 +192,42 @@ describe('the salon’s bonus rules (task 19)', () => {
       'niedz.',
     );
   });
+});
+
+vi.mock('react-native', () => vi.importActual('react-native-web'));
+
+it('offers one collapsed coupon guide only when there are coupons', async () => {
+  const { renderToStaticMarkup } = await vi.importActual<{
+    renderToStaticMarkup(node: ReactNode): string;
+  }>('react-dom/server');
+  const render = (items: ClientLoyaltyCard[]) =>
+    renderToStaticMarkup(
+      createElement(BonusesView, { t: pl, locale: 'pl', items, onBook: () => {} }),
+    );
+  expect(render([card()])).not.toContain('ⓘ');
+  const items = ['A', 'B'].map((id) =>
+    card({
+      organization: { id, name: id },
+      coupons: [
+        {
+          id,
+          code: 'CODE-' + id,
+          name: 'Rabat',
+          status: 'active',
+          kind: 'discount_percent',
+          discountPercent: 10,
+          freeServiceName: null,
+          serviceNames: [],
+          usedAt: null,
+          createdAt: '2026-12-01',
+          expiresAt: '2027-03-10',
+        },
+      ],
+    }),
+  );
+  const markup = render(items);
+  expect(markup.match(/ⓘ/g)).toHaveLength(1);
+  expect(markup).not.toContain(pl.bonuses.couponHint);
+  expect(markup).not.toContain(pl.bonuses.showHistory);
+  for (const { coupons } of items) expect(markup).toContain(coupons[0]!.code);
 });
