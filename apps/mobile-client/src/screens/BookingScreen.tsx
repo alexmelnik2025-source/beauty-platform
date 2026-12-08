@@ -44,7 +44,13 @@ import { API_URL, WEB_URL } from '../config';
 import { FormFeedback } from '../FormFeedback';
 import { WishesPicker } from '../WishesPicker';
 import { WishPhotosPicker } from '../WishPhotosPicker';
-import { asksWishes, NO_WISHES, wishesToSend, type VisitWishes } from '../wishes';
+import {
+  answeredWishChoices,
+  asksWishes,
+  NO_WISHES,
+  wishesToSend,
+  type VisitWishes,
+} from '../wishes';
 import {
   errorText,
   formFailure,
@@ -225,7 +231,7 @@ export function BookingScreen(props: {
   const { api, t, locale, salon } = props;
   const b = t.book;
   const [start] = useState(() => bookingStart(salon, props.preset));
-  const [step, setStep] = useState<BookingStep | 'summary'>(start.step);
+  const [step, setStep] = useState<BookingStep | 'summary' | 'wishes'>(start.step);
   const [serviceId, setServiceId] = useState(start.serviceId);
   const [staffId, setStaffId] = useState<string | undefined>(start.staffId);
   /** Task Q2: the specialist of the QR code the client scanned — "who" is settled, not "what". */
@@ -236,9 +242,10 @@ export function BookingScreen(props: {
   /** Came from a price line straight to the times: "back" returns to the price list. */
   const [fromList, setFromList] = useState(false);
   const [changeStaff, setChangeStaff] = useState(false);
-  /** Task 80: the client's wishes, asked on the code step when the salon asks anything. */
+  const questions = salon.wishQuestions;
+  const hasQuestions = asksWishes(questions);
   const [wishes, setWishes] = useState<VisitWishes>(NO_WISHES);
-  const [wishesOpen, setWishesOpen] = useState(false);
+  const [photosOpen, setPhotosOpen] = useState(false);
   /** Task 81: "Speaks EN" — only the specialists who speak the chosen language. */
   // Task 192: several languages at once (anyone speaking one of them).
   const [speaksOpen, setSpeaksOpen] = useState(false);
@@ -410,7 +417,7 @@ export function BookingScreen(props: {
   // A lost confirmation can already have booked the visit. Keep its exact retry
   // available after expiry so the API can return the original result.
   const canExpire =
-    (step === 'details' || step === 'summary' || step === 'time') &&
+    (step === 'details' || step === 'wishes' || step === 'summary' || step === 'time') &&
     !busy &&
     !failure?.confirmationPending;
   useEffect(() => {
@@ -444,9 +451,20 @@ export function BookingScreen(props: {
     else if (step === 'time')
       setStep((staffList.length > 1 || presetStep === 'staff') && !fromList ? 'staff' : 'service');
     else if (step === 'details') setStep('time');
-    else if (step === 'summary') setStep('details');
+    else if (step === 'summary') setStep(hasQuestions ? 'wishes' : 'details');
+    else if (step === 'wishes') setStep('details');
     else props.onBack();
-  }, [step, staffList.length, props, person, presetStep, fromList, currentNotice, setError]);
+  }, [
+    step,
+    hasQuestions,
+    staffList.length,
+    props,
+    person,
+    presetStep,
+    fromList,
+    currentNotice,
+    setError,
+  ]);
 
   // Android "back" goes one step back.
   useEffect(() => {
@@ -597,8 +615,7 @@ export function BookingScreen(props: {
     );
     if (!field) return false;
     setInvalidWish(wishFields.find((key) => field === `wishes.${key}`));
-    setWishesOpen(true);
-    setStep('details');
+    setStep('wishes');
     return true;
   }
 
@@ -670,10 +687,19 @@ export function BookingScreen(props: {
     staff: [b.stepStaff, b.chooseMaster],
     time: [b.stepTime, b.pickTime],
     details: [b.stepDetails, b.yourVisit],
+    wishes: [t.wishStep.title, t.wishStep.moodQ],
     summary: [b.summary, b.summary],
   } as const;
   const currentStep = step in steps ? steps[step as keyof typeof steps] : undefined;
-  const progress = bookingProgress(step);
+  const progress = bookingProgress(step === 'wishes' ? 'details' : step).flatMap(
+    (item): { key: keyof typeof steps; current: boolean }[] =>
+      hasQuestions && item.key === 'details'
+        ? [
+            { ...item, current: step === 'details' },
+            { key: 'wishes', current: step === 'wishes' },
+          ]
+        : [item],
+  );
   const complete = !!result && result.days.size === dates.length;
   const freeDates = useMemo(
     () => dates.filter((date) => result?.days.get(date)?.slots.length),
@@ -766,8 +792,9 @@ export function BookingScreen(props: {
         return;
       }
       setFailure(null);
-      setStep('summary');
-    } else if (step === 'summary') void confirmSignedIn(!!currentNotice);
+      setStep(hasQuestions ? 'wishes' : 'summary');
+    } else if (step === 'wishes') setStep('summary');
+    else if (step === 'summary') void confirmSignedIn(!!currentNotice);
   }
   if (!person)
     return (
@@ -793,7 +820,9 @@ export function BookingScreen(props: {
             title={currentStep?.[1] ?? b.pickService}
             progress={
               currentStep &&
-              fill(b.progress, { n: String(progress.findIndex((item) => item.current) + 1) })
+              fill(hasQuestions ? t.wishStep.bookingProgress : b.progress, {
+                n: String(progress.findIndex((item) => item.current) + 1),
+              })
             }
             steps={
               currentStep && progress.map(({ key, current }) => ({ label: steps[key][0], current }))
@@ -1307,32 +1336,61 @@ export function BookingScreen(props: {
               />
             ) : null}
 
-            {step === 'details' &&
-            (asksWishes(salon.wishQuestions) || service?.wishPhotos) &&
-            !wishesOpen ? (
-              <Button kind="link" label={t.wishStep.add} onPress={() => setWishesOpen(true)} />
-            ) : null}
-            {wishesOpen && asksWishes(salon.wishQuestions) ? (
-              <WishesPicker
-                t={t}
-                questions={salon.wishQuestions}
-                value={wishes}
-                invalid={invalidWish}
-                disabled={busy}
-                onChange={(value) => {
-                  if (busy) return;
-                  setWishes(value);
-                  setInvalidWish(undefined);
-                  setFailure(null);
-                }}
-              />
-            ) : null}
-            {step === 'details' && wishesOpen && service?.wishPhotos ? (
+            {step === 'summary' && hasQuestions && (
+              <View style={{ gap: 4 }}>
+                {[
+                  wishes.mood && t.wishStep.bookingMood[wishes.mood],
+                  wishes.drinkId
+                    ? salon.wishQuestions?.drinkMenu?.find((d) => d.id === wishes.drinkId)?.name
+                    : wishes.drink && t.wishStep.drink[wishes.drink],
+                  wishes.note?.trim(),
+                ]
+                  .filter(Boolean)
+                  .map((text, index) => (
+                    <Text key={index} style={styles.text}>
+                      {text}
+                    </Text>
+                  ))}
+              </View>
+            )}
+            {step === 'details' && service?.wishPhotos && !photosOpen && (
+              <Button kind="link" label={t.wishStep.photosQ} onPress={() => setPhotosOpen(true)} />
+            )}
+            {step === 'details' && photosOpen && service?.wishPhotos ? (
               <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} />
             ) : null}
           </View>
         ) : null}
 
+        {step === 'wishes' && hasQuestions && (
+          <View style={{ gap: 12 }}>
+            <WishesPicker
+              booking
+              t={t}
+              questions={questions}
+              value={wishes}
+              invalid={invalidWish}
+              onChange={(value) => {
+                setWishes(value);
+                setInvalidWish(undefined);
+                setFailure(null);
+              }}
+              onChoice={(value) => {
+                if (answeredWishChoices(value, questions)) setStep('summary');
+              }}
+            />
+            <Button
+              kind="link"
+              label={t.wishStep.skip}
+              onPress={() => {
+                setWishes(NO_WISHES);
+                setInvalidWish(undefined);
+                setFailure(null);
+                setStep('summary');
+              }}
+            />
+          </View>
+        )}
         {step === 'done' && done ? (
           <View style={{ gap: 14 }}>
             <View style={styles.doneBadge} aria-hidden>

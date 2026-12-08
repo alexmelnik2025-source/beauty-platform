@@ -1,7 +1,12 @@
 import type { Page } from '@playwright/test';
+import type { ClientAppointment } from '../../mobile-client/src/api';
 import { mockBookingAccount } from './booking-account';
 
-export async function mockBookingSteps(page: Page, time = '11:00') {
+export async function mockBookingSteps(
+  page: Page,
+  time = '11:00',
+  wishQuestions: ClientAppointment['wishQuestions'] = { note: true, mood: true, drinks: [] },
+) {
   await page.route('**/v1/**', (r) => r.fulfill({ json: { items: [], salons: [] } }));
   await mockBookingAccount(page);
   const serviceId = 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaaa';
@@ -39,7 +44,7 @@ export async function mockBookingSteps(page: Page, time = '11:00') {
         services: [service],
         categories: [],
         staff,
-        wishQuestions: { note: true, mood: true, drinks: [] },
+        wishQuestions,
       },
     }),
   );
