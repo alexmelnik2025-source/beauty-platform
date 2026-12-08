@@ -55,7 +55,7 @@ for (const width of [320, 390]) {
     const shampoo = page.getByRole('button', { name: /^Szampon,/ });
     await expect(serum).toContainText('Salon A');
     await expect(shampoo).toContainText('Salon B');
-    await expect(serum).toContainText(/19,00\s*zł/);
+    await expect(serum).toContainText(/19\s*zł/);
     await expect(serum.getByRole('img', { name: 'Serum' })).toBeVisible();
     const first = await serum.boundingBox(),
       second = await shampoo.boundingBox();

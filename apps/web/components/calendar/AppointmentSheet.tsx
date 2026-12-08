@@ -518,6 +518,7 @@ export function AppointmentSheet({
           currency={session.location.currency}
           toPayGrosze={a.priceGrosze === null ? null : a.priceGrosze - (a.discountGrosze ?? 0)}
           serviceName={a.service.name}
+          canPay={canChange}
         />
       ) : null}
 

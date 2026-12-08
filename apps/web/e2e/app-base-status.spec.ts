@@ -191,7 +191,7 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
       },
       { times: 1 },
     );
-    await app.getByRole('tab', { name: 'Integracje', exact: true }).click();
+    await app.getByRole('tab', { name: 'Ustawienia', exact: true }).click();
     await expect(app.getByRole('alert').filter({ hasText: 'Coś poszło nie tak' })).toBeVisible();
     await app.getByRole('button', { name: 'Odśwież: Base', exact: true }).click();
     // React Native Web emits fixed pixel sizes. Enlarge the card text to at least 130%.
@@ -202,7 +202,7 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
     await expect(off).toBeInViewport({ ratio: 1 });
     expect(await off.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(app.getByRole('button', { name: 'Synchronizuj teraz' })).toHaveCount(0);
-    await app.getByRole('button', { name: '‹ Wróć' }).click();
+    await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
 
     // Base is connected in the cabinet: token → catalogue, price group, warehouse → one product.
     await json(
@@ -226,7 +226,7 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
 
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
     await expect(app.getByText('Reuzel Pink Pomade 113 g', { exact: true })).toBeVisible();
-    await app.getByRole('tab', { name: 'Integracje', exact: true }).click();
+    await app.getByRole('tab', { name: 'Ustawienia', exact: true }).click();
     await expect(app.getByText(/Połączono z Base \(…0000\) · produktów z Base: 1/)).toBeVisible();
     const details = app.getByRole('button', { name: 'Więcej: Base' });
     await expect(details).toHaveAttribute('aria-expanded', 'false');

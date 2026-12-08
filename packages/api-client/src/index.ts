@@ -205,6 +205,8 @@ export type VisitPhoto = Schemas['VisitPhoto'];
 export type VisitPhotoList = Schemas['VisitPhotoList'];
 /** Task 165b: reviews after the visit. */
 export type ReviewSettings = Schemas['ReviewSettings'];
+/** Automation (08.12.2026): «Ustawienia powiadomień» — the salon's own alerts. */
+export type StaffAlertSettings = Schemas['StaffAlertSettings'];
 export type VisitReview = Schemas['VisitReview'];
 export type PublicReviews = Schemas['PublicReviews'];
 export type SalonReviews = Schemas['SalonReviews'];

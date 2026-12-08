@@ -43,7 +43,6 @@ for (const width of [320, 1280]) {
         r.fulfill({ json: r.request().method() === 'GET' ? [] : { id: 'off' } }),
       );
       await page.goto(app.url);
-      await button(page, pl.touch.grid).click();
       await page.getByTestId('free-23:00').click({ position: { x: 10, y: 2 } });
       await button(page, pl.touch.absence).click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
@@ -140,7 +139,6 @@ test('manager corrects an overnight block after an invalid end and a conflicting
       : r.fulfill({ status: 201, json: { id: 'saved' } });
   });
   await page.goto(app.url);
-  await button(page, pl.touch.grid).click();
   await page.getByTestId('free-22:00').click({ position: { x: 10, y: 2 } });
   await button(page, pl.blocks.add).click();
   await button(page, pl.blocks.wholeSalon).click();

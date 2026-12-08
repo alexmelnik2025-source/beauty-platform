@@ -1,3 +1,4 @@
+import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -26,6 +27,7 @@ import {
   LoadingCards,
   Pressable,
 } from '../ui';
+import { StaffLanguagesField } from './StaffLanguagesField';
 import { PermissionsScreen } from './PermissionsScreen';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -266,7 +268,7 @@ export function TeamScreen(props: {
               inviteProblem && inviteProblem !== 'phone' ? z.problem[inviteProblem] : undefined
             }
             accessibilityLabel={z.email}
-            placeholder={z.email}
+            placeholder={t.fieldHints.email}
             placeholderTextColor={colors.placeholder}
             value={email}
             editable={!busy}
@@ -342,6 +344,33 @@ export function TeamScreen(props: {
                   style={[styles.tableRow, index > 0 && styles.tableDivider]}
                 >
                   <Text style={styles.name}>{row.staff.displayName}</Text>
+                  <StaffLanguagesField
+                    staff={row.staff}
+                    t={t}
+                    editable={canManageAccess}
+                    onSave={async (languages) => {
+                      const updated = await api.setStaffLanguages(
+                        salon.orgId,
+                        salon.locationId,
+                        row.staff.id,
+                        languages,
+                      );
+                      setTeam(
+                        (current) =>
+                          current && {
+                            ...current,
+                            specialists: current.specialists.map((entry) =>
+                              entry.staff.id === updated.id
+                                ? {
+                                    ...entry,
+                                    staff: { ...entry.staff, languages: updated.languages },
+                                  }
+                                : entry,
+                            ),
+                          },
+                      );
+                    }}
+                  />
                   {!canManageAccess ? null : row.state === 'account' ? (
                     <>
                       <Text style={styles.ok}>
@@ -465,6 +494,7 @@ const styles = StyleSheet.create({
   waiting: { color: colors.accent, fontSize: 15, fontWeight: '600' },
   info: { color: '#2e7d32', fontSize: 15 },
   chip: {
+    ...chipStyles.button,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
@@ -473,5 +503,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 15, color: colors.ink },
+  chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
 });

@@ -1,7 +1,8 @@
 /**
  * Task 391: "CSV wypłat" — what each specialist earned in a period, for the salon's accountant:
  * visits, what their paid visits brought, the commission (task 373), the tips (task 229) and
- * the total to pay out. Same file format as the visits CSV (task 30): UTF-8 with a byte order
+ * the total to pay out. Owner 08.12.2026: also the products sold at their visits and the separate
+ * commission on them (0 = none), part of the total. Same file format as the visits CSV (task 30): UTF-8 with a byte order
  * mark, ";" between the columns, a decimal comma (point for en). No client data at all.
  */
 
@@ -15,6 +16,9 @@ export interface PayoutCsvLine {
   /** null = the salon set no commission for this specialist. */
   commissionPercent: number | null;
   commissionGrosze: number | null;
+  productsGrosze: number;
+  productCommissionPercent: number;
+  productCommissionGrosze: number;
   tipsGrosze: number;
 }
 
@@ -25,6 +29,9 @@ type Header = [
   revenue: string,
   percent: string,
   commission: string,
+  products: string,
+  productPercent: string,
+  productCommission: string,
   tips: string,
   payout: string,
 ];
@@ -38,6 +45,9 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
       'Przychód',
       'Prowizja %',
       'Prowizja',
+      'Produkty',
+      'Prowizja od produktów %',
+      'Prowizja od produktów',
       'Napiwki',
       'Do wypłaty',
     ],
@@ -51,6 +61,9 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
       'Виторг',
       'Комісія %',
       'Комісія',
+      'Товари',
+      'Комісія з товарів %',
+      'Комісія з товарів',
       'Чайові',
       'До виплати',
     ],
@@ -64,6 +77,9 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
       'Выручка',
       'Комиссия %',
       'Комиссия',
+      'Товары',
+      'Комиссия с товаров %',
+      'Комиссия с товаров',
       'Чаевые',
       'К выплате',
     ],
@@ -77,6 +93,9 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
       'Revenue',
       'Commission %',
       'Commission',
+      'Products',
+      'Product commission %',
+      'Product commission',
       'Tips',
       'To pay out',
     ],
@@ -93,13 +112,23 @@ function percent(value: number, locale: CsvLocale): string {
 export function payoutCsv(lines: PayoutCsvLine[], locale: CsvLocale): string {
   const t = HEADERS[locale];
   const out = [t.header.map(cell).join(';')];
-  const sum = { completed: 0, paid: 0, revenue: 0, commission: 0, tips: 0 };
+  const sum = {
+    completed: 0,
+    paid: 0,
+    revenue: 0,
+    commission: 0,
+    products: 0,
+    productCommission: 0,
+    tips: 0,
+  };
   for (const l of lines) {
     const commission = l.commissionGrosze ?? 0;
     sum.completed += l.completed;
     sum.paid += l.paid;
     sum.revenue += l.revenueGrosze;
     sum.commission += commission;
+    sum.products += l.productsGrosze;
+    sum.productCommission += l.productCommissionGrosze;
     sum.tips += l.tipsGrosze;
     out.push(
       [
@@ -109,8 +138,11 @@ export function payoutCsv(lines: PayoutCsvLine[], locale: CsvLocale): string {
         amount(l.revenueGrosze, locale),
         l.commissionPercent === null ? '' : percent(l.commissionPercent, locale),
         l.commissionGrosze === null ? '' : amount(l.commissionGrosze, locale),
+        amount(l.productsGrosze, locale),
+        percent(l.productCommissionPercent, locale),
+        amount(l.productCommissionGrosze, locale),
         amount(l.tipsGrosze, locale),
-        amount(commission + l.tipsGrosze, locale),
+        amount(commission + l.productCommissionGrosze + l.tipsGrosze, locale),
       ].join(';'),
     );
   }
@@ -122,8 +154,11 @@ export function payoutCsv(lines: PayoutCsvLine[], locale: CsvLocale): string {
       amount(sum.revenue, locale),
       '',
       amount(sum.commission, locale),
+      amount(sum.products, locale),
+      '',
+      amount(sum.productCommission, locale),
       amount(sum.tips, locale),
-      amount(sum.commission + sum.tips, locale),
+      amount(sum.commission + sum.productCommission + sum.tips, locale),
     ].join(';'),
   );
   return `\uFEFF${out.join('\r\n')}\r\n`;

@@ -17162,7 +17162,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/commissions/{staffId}": {
       "put": {
-        "description": "Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list.",
+        "description": "Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.",
         "operationId": "ReportsController_setCommission",
         "parameters": [
           {
@@ -17200,11 +17200,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "productCommissionPercent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
                   }
-                },
-                "required": [
-                  "commissionPercent"
-                ]
+                }
               }
             }
           }
@@ -18109,6 +18111,124 @@
         "summary": "\"Sprawdź bon\": what is left on a gift voucher, by its code",
         "tags": [
           "public"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/staff-alert-settings": {
+      "get": {
+        "operationId": "StaffAlertsController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffAlertSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Which alerts the app sends the people of the salon by itself (all on by default)",
+        "tags": [
+          "locations"
+        ]
+      },
+      "put": {
+        "description": "version: 0 before the first save; 409 VERSION_CONFLICT when someone saved first. Fields left out keep their value.",
+        "operationId": "StaffAlertsController_update",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "0 before the first save, then the returned version"
+                  },
+                  "morningSummary": {
+                    "description": "AU-C1: at 08:30 the plan of the day to owners, managers and each specialist",
+                    "type": "boolean"
+                  },
+                  "unclosedVisits": {
+                    "description": "AU-C2: at 22:00 the visits of the day not closed yet",
+                    "type": "boolean"
+                  },
+                  "syncFailure": {
+                    "description": "AU-C6: the owner is told when Base fails twice in a row (also by e-mail)",
+                    "type": "boolean"
+                  },
+                  "lowStock": {
+                    "description": "AU-C7: «Kończy się» when a product drops to its level (set on the product)",
+                    "type": "boolean"
+                  },
+                  "awaitingApproval": {
+                    "description": "AU-C9: an online booking waits for approval longer than the hours below",
+                    "type": "boolean"
+                  },
+                  "awaitingApprovalHours": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 48
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffAlertSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Switch the salon alerts on or off",
+        "tags": [
+          "locations"
         ]
       }
     }
@@ -24655,11 +24775,21 @@
                   "maximum": 9007199254740991,
                   "description": "RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency"
                 },
+                "productCommissionPercent": {
+                  "type": "number",
+                  "description": "Owner 08.12.2026: \"% od sprzedaży produktów\"; 0 = none"
+                },
+                "productCommissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Owner 08.12.2026: products sold × product commission, rounded to whole hundredths, in hundredths of the salon currency"
+                },
                 "payoutGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "RP (08.12): \"Do wypłaty\" = commission + tips, in hundredths of the salon currency"
+                  "description": "RP (08.12): \"Do wypłaty\" = commission + product commission + tips, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -24672,6 +24802,8 @@
                 "totalGrosze",
                 "commissionPercent",
                 "commissionGrosze",
+                "productCommissionPercent",
+                "productCommissionGrosze",
                 "payoutGrosze"
               ],
               "additionalProperties": false
@@ -28167,9 +28299,14 @@
               "appointment.created",
               "appointment.rescheduled",
               "appointment.cancelled",
-              "appointment.product_added"
+              "appointment.product_added",
+              "summary.morning",
+              "visits.unclosed",
+              "shop.sync_failed",
+              "shop.low_stock",
+              "appointment.awaiting_approval"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)"
           },
           "appointmentId": {
             "nullable": true,
@@ -28182,51 +28319,205 @@
                 "type": "string"
               },
               "start": {
+                "description": "Appointment kinds: the start (ISO instant)",
                 "type": "string"
               },
               "date": {
                 "type": "string",
-                "description": "Location-local date, YYYY-MM-DD"
+                "description": "Location-local date, YYYY-MM-DD: of the appointment, of the summarised day, or of the alert"
               },
               "time": {
                 "type": "string",
-                "description": "Location-local start time, HH:MM"
+                "description": "Location-local time, HH:MM: the appointment start, or when the alert was made"
               },
               "serviceName": {
+                "description": "Appointment kinds only",
                 "type": "string"
               },
               "staffName": {
+                "description": "Appointment kinds; summary.morning / visits.unclosed: the one specialist",
                 "type": "string"
               },
               "customerName": {
+                "description": "Appointment kinds only",
                 "nullable": true,
                 "type": "string"
               },
               "by": {
+                "description": "Appointment kinds: who made the change",
                 "type": "string",
                 "enum": [
                   "client",
                   "salon"
-                ],
-                "description": "Who made the change"
+                ]
               },
               "products": {
-                "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none",
+                "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; for product_added, the product the client just added to the booked visit; summary.morning: the products to prepare for the day; left out when none",
                 "type": "array",
                 "items": {
                   "type": "string"
                 }
+              },
+              "summary": {
+                "description": "summary.morning (AU-C1): the day of the whole salon or of one specialist",
+                "type": "object",
+                "properties": {
+                  "visits": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "byStaff": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "staffName": {
+                          "type": "string"
+                        },
+                        "visits": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "staffName",
+                        "visits"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "newClients": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Clients on their first visit in the salon"
+                  },
+                  "wishes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "time": {
+                          "type": "string",
+                          "description": "HH:MM, location-local"
+                        },
+                        "staffName": {
+                          "type": "string"
+                        },
+                        "customerName": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "mood": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "chat",
+                            "quiet",
+                            "relax"
+                          ]
+                        },
+                        "drink": {
+                          "nullable": true,
+                          "description": "The drink the client chose: its name in the salon menu, or coffee / tea / water",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "time",
+                        "staffName",
+                        "customerName",
+                        "mood",
+                        "drink"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "visits",
+                  "byStaff",
+                  "newClients",
+                  "wishes"
+                ],
+                "additionalProperties": false
+              },
+              "visits": {
+                "description": "visits.unclosed (AU-C2): visits that started and are not closed yet",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "appointmentId": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "string",
+                      "description": "HH:MM, location-local"
+                    },
+                    "staffName": {
+                      "type": "string"
+                    },
+                    "serviceName": {
+                      "type": "string"
+                    },
+                    "customerName": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "appointmentId",
+                    "time",
+                    "staffName",
+                    "serviceName",
+                    "customerName"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "errorCode": {
+                "description": "shop.sync_failed (AU-C6): the last error",
+                "type": "string"
+              },
+              "failures": {
+                "description": "shop.sync_failed: failed renewals in a row",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "productId": {
+                "description": "shop.low_stock (AU-C7)",
+                "type": "string"
+              },
+              "productName": {
+                "type": "string"
+              },
+              "stock": {
+                "description": "shop.low_stock: pieces left",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "threshold": {
+                "description": "shop.low_stock: the «Kończy się» level",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "waitingHours": {
+                "description": "appointment.awaiting_approval (AU-C9): hours the booking has waited",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "locationId",
-              "start",
               "date",
-              "time",
-              "serviceName",
-              "staffName",
-              "customerName",
-              "by"
+              "time"
             ],
             "additionalProperties": false,
             "description": "What to show without another request. Never client contacts"
@@ -28267,9 +28558,14 @@
                 "appointment.created",
                 "appointment.rescheduled",
                 "appointment.cancelled",
-                "appointment.product_added"
+                "appointment.product_added",
+                "summary.morning",
+                "visits.unclosed",
+                "shop.sync_failed",
+                "shop.low_stock",
+                "appointment.awaiting_approval"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)"
             },
             "appointmentId": {
               "nullable": true,
@@ -28282,51 +28578,205 @@
                   "type": "string"
                 },
                 "start": {
+                  "description": "Appointment kinds: the start (ISO instant)",
                   "type": "string"
                 },
                 "date": {
                   "type": "string",
-                  "description": "Location-local date, YYYY-MM-DD"
+                  "description": "Location-local date, YYYY-MM-DD: of the appointment, of the summarised day, or of the alert"
                 },
                 "time": {
                   "type": "string",
-                  "description": "Location-local start time, HH:MM"
+                  "description": "Location-local time, HH:MM: the appointment start, or when the alert was made"
                 },
                 "serviceName": {
+                  "description": "Appointment kinds only",
                   "type": "string"
                 },
                 "staffName": {
+                  "description": "Appointment kinds; summary.morning / visits.unclosed: the one specialist",
                   "type": "string"
                 },
                 "customerName": {
+                  "description": "Appointment kinds only",
                   "nullable": true,
                   "type": "string"
                 },
                 "by": {
+                  "description": "Appointment kinds: who made the change",
                   "type": "string",
                   "enum": [
                     "client",
                     "salon"
-                  ],
-                  "description": "Who made the change"
+                  ]
                 },
                 "products": {
-                  "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none",
+                  "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; for product_added, the product the client just added to the booked visit; summary.morning: the products to prepare for the day; left out when none",
                   "type": "array",
                   "items": {
                     "type": "string"
                   }
+                },
+                "summary": {
+                  "description": "summary.morning (AU-C1): the day of the whole salon or of one specialist",
+                  "type": "object",
+                  "properties": {
+                    "visits": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "byStaff": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "staffName": {
+                            "type": "string"
+                          },
+                          "visits": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "staffName",
+                          "visits"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "newClients": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Clients on their first visit in the salon"
+                    },
+                    "wishes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "time": {
+                            "type": "string",
+                            "description": "HH:MM, location-local"
+                          },
+                          "staffName": {
+                            "type": "string"
+                          },
+                          "customerName": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "mood": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "chat",
+                              "quiet",
+                              "relax"
+                            ]
+                          },
+                          "drink": {
+                            "nullable": true,
+                            "description": "The drink the client chose: its name in the salon menu, or coffee / tea / water",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "time",
+                          "staffName",
+                          "customerName",
+                          "mood",
+                          "drink"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "visits",
+                    "byStaff",
+                    "newClients",
+                    "wishes"
+                  ],
+                  "additionalProperties": false
+                },
+                "visits": {
+                  "description": "visits.unclosed (AU-C2): visits that started and are not closed yet",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "appointmentId": {
+                        "type": "string"
+                      },
+                      "time": {
+                        "type": "string",
+                        "description": "HH:MM, location-local"
+                      },
+                      "staffName": {
+                        "type": "string"
+                      },
+                      "serviceName": {
+                        "type": "string"
+                      },
+                      "customerName": {
+                        "nullable": true,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "appointmentId",
+                      "time",
+                      "staffName",
+                      "serviceName",
+                      "customerName"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "errorCode": {
+                  "description": "shop.sync_failed (AU-C6): the last error",
+                  "type": "string"
+                },
+                "failures": {
+                  "description": "shop.sync_failed: failed renewals in a row",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "productId": {
+                  "description": "shop.low_stock (AU-C7)",
+                  "type": "string"
+                },
+                "productName": {
+                  "type": "string"
+                },
+                "stock": {
+                  "description": "shop.low_stock: pieces left",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "threshold": {
+                  "description": "shop.low_stock: the «Kończy się» level",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "waitingHours": {
+                  "description": "appointment.awaiting_approval (AU-C9): hours the booking has waited",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
                 "locationId",
-                "start",
                 "date",
-                "time",
-                "serviceName",
-                "staffName",
-                "customerName",
-                "by"
+                "time"
               ],
               "additionalProperties": false,
               "description": "What to show without another request. Never client contacts"
@@ -32894,6 +33344,22 @@
                   "maximum": 9007199254740991,
                   "description": "revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency"
                 },
+                "productsGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Owner 08.12.2026: products sold at their visits in the period, in hundredths of the salon currency"
+                },
+                "productCommissionPercent": {
+                  "type": "number",
+                  "description": "Owner 08.12.2026: \"% od sprzedaży produktów\"; 0 = none"
+                },
+                "productCommissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency"
+                },
                 "tipsGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -32904,7 +33370,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "\"Do wypłaty\" = commission + tips, in hundredths of the salon currency"
+                  "description": "\"Do wypłaty\" = commission + product commission + tips, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -32914,6 +33380,9 @@
                 "revenueGrosze",
                 "commissionPercent",
                 "commissionGrosze",
+                "productsGrosze",
+                "productCommissionPercent",
+                "productCommissionGrosze",
                 "tipsGrosze",
                 "payoutGrosze"
               ],
@@ -34597,6 +35066,47 @@
         ],
         "additionalProperties": false
       },
+      "StaffAlertSettings": {
+        "type": "object",
+        "properties": {
+          "morningSummary": {
+            "type": "boolean"
+          },
+          "unclosedVisits": {
+            "type": "boolean"
+          },
+          "syncFailure": {
+            "type": "boolean"
+          },
+          "lowStock": {
+            "type": "boolean"
+          },
+          "awaitingApproval": {
+            "type": "boolean"
+          },
+          "awaitingApprovalHours": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "0 = never saved (defaults: everything on)"
+          }
+        },
+        "required": [
+          "morningSummary",
+          "unclosedVisits",
+          "syncFailure",
+          "lowStock",
+          "awaitingApproval",
+          "awaitingApprovalHours",
+          "version"
+        ],
+        "additionalProperties": false
+      },
       "StaffCategory": {
         "type": "object",
         "properties": {
@@ -34758,13 +35268,18 @@
                   "nullable": true,
                   "description": "0–100 in steps of 0.1; null = not set (no commission in the report)",
                   "type": "number"
+                },
+                "productCommissionPercent": {
+                  "type": "number",
+                  "description": "Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none"
                 }
               },
               "required": [
                 "staffId",
                 "displayName",
                 "active",
-                "commissionPercent"
+                "commissionPercent",
+                "productCommissionPercent"
               ],
               "additionalProperties": false
             },

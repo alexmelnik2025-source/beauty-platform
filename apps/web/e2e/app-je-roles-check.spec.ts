@@ -272,7 +272,7 @@ for (const level of levels) {
               await test.step(name, async () => {
                 await (fromTab ? tab(name) : button(name)).click();
                 if (destination) await expect(heading(destination).first()).toBeVisible();
-                else await expect(button(t.day.next)).toBeVisible();
+                else await expect(page.getByTestId('calendar-date')).toBeVisible();
                 if (name === t.team.open && pro) {
                   await expect(page.getByText('EJ Colleague', { exact: true })).toBeVisible();
                 }

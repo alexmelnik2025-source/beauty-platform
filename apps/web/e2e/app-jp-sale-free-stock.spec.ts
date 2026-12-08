@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { freshAddress } from './addresses';
@@ -103,7 +104,7 @@ test('reopening a visit accounts for client pickup before selling by button or b
   }, salon.refreshToken);
   await page.clock.setFixedTime(new Date(salon.today + 'T12:00:00Z'));
   await page.goto(app.url);
-  await page.getByRole('button', { name: 'Poprzedni dzień' }).click();
+  await stepCalendarDay(page, -1);
   const visit = page.getByRole('button', { name: /Ewa JP · JP Cut/ });
   await visit.click();
   const sales = page.getByTestId('visit-products');

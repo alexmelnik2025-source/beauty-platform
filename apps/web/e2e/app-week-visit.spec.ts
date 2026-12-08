@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
@@ -177,7 +178,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByText('Potwierdzona', { exact: true })).toBeVisible();
     const priceError = page.getByText('Cena', { exact: true }).locator('..').getByRole('alert');
     await expect(priceError).toContainText('! Cena to liczba');
-    await button('Przyszedł').click();
+    await button('Klient jest').click();
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     await expect(priceError).toHaveCount(0);
     const tipField = page.getByTestId('tip-field');
@@ -195,7 +196,10 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expectFitsPhone(page);
     await button('‹ Wróć').click();
-    await expect(button(/Jan Nowak · Strzyżenie/)).toContainText('Zakończona');
+    await expect(button(/Jan Nowak · Strzyżenie/)).not.toContainText('Zakończona');
+    await button(/Jan Nowak · Strzyżenie/).click();
+    await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
+    await button('‹ Wróć').click();
 
     await button('Tydzień').click();
     await button('Ten tydzień').click();
@@ -233,7 +237,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByRole('heading', { name: '09:00–09:30' })).toBeVisible();
     await button('‹ Wróć').click();
     await expect(page.getByText('Brak wizyt tego dnia.')).toBeVisible();
-    await button('Następny dzień').click();
+    await stepCalendarDay(page, 1);
     await expect(button('09:00 Ewa Lis · Strzyżenie')).toBeVisible();
 
     await button('+ Zablokuj czas').click();

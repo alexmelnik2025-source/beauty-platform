@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test as base, type APIResponse, type Page, type Route } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { addDays, dayTitle, todayIn } from '../../mobile-business/src/day';
@@ -148,7 +149,7 @@ for (const weekly of [false, true]) {
     salon,
   }) => {
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    await button('Następny dzień').click();
+    await stepCalendarDay(page, 1);
     await button('+ Zablokuj czas').click();
     await button('Od: 15 minut później').click();
     await button('Do: 15 minut wcześniej').click();

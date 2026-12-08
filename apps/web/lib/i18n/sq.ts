@@ -39,6 +39,7 @@ export const sq: Dict = {
     voucher: 'Kupon dhuratë',
     none: 'Nuk ka vizita të paguara.',
     commission: 'Komision {percent}',
+    productCommission: 'Komision nga produktet {percent}',
     payout: 'Për t’u paguar',
     ownerShare: 'Mbetet në sallon',
     ownerShareHint: 'Shërbimet dhe produktet minus komisionet. Bakshishet janë të specialistëve.',

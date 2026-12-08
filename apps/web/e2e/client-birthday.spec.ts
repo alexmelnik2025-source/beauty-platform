@@ -587,6 +587,7 @@ test('the owner writes down a birthday and sees the birthdays of the week', asyn
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await expect(app.getByRole('button', { name: 'Karta klienta: Ewa Wiśniewska' })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Szczegóły raportu', exact: true }).click();
     const appOverdue = app.getByTestId('report-overdue');
     await expect(appOverdue).toContainText('Pora wrócić: 1');
     await appOverdue.scrollIntoViewIfNeeded();

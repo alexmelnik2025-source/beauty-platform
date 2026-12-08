@@ -4409,7 +4409,7 @@ export interface paths {
         get?: never;
         /**
          * Set or remove (null) a specialist's commission in percent
-         * @description Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list.
+         * @description Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.
          */
         put: operations["ReportsController_setCommission"];
         post?: never;
@@ -4707,6 +4707,27 @@ export interface paths {
          */
         get: operations["PublicVouchersController_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/staff-alert-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which alerts the app sends the people of the salon by itself (all on by default) */
+        get: operations["StaffAlertsController_get"];
+        /**
+         * Switch the salon alerts on or off
+         * @description version: 0 before the first save; 409 VERSION_CONFLICT when someone saved first. Fields left out keep their value.
+         */
+        put: operations["StaffAlertsController_update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6382,7 +6403,11 @@ export interface components {
                 commissionPercent: number | null;
                 /** @description RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
-                /** @description RP (08.12): "Do wypłaty" = commission + tips, in hundredths of the salon currency */
+                /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
+                productCommissionPercent: number;
+                /** @description Owner 08.12.2026: products sold × product commission, rounded to whole hundredths, in hundredths of the salon currency */
+                productCommissionGrosze: number;
+                /** @description RP (08.12): "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
             /** @description Visit receipts across specialists, in hundredths of the salon currency */
@@ -7285,29 +7310,75 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
                 locationId: string;
-                start: string;
-                /** @description Location-local date, YYYY-MM-DD */
+                /** @description Appointment kinds: the start (ISO instant) */
+                start?: string;
+                /** @description Location-local date, YYYY-MM-DD: of the appointment, of the summarised day, or of the alert */
                 date: string;
-                /** @description Location-local start time, HH:MM */
+                /** @description Location-local time, HH:MM: the appointment start, or when the alert was made */
                 time: string;
-                serviceName: string;
-                staffName: string;
-                customerName: string | null;
+                /** @description Appointment kinds only */
+                serviceName?: string;
+                /** @description Appointment kinds; summary.morning / visits.unclosed: the one specialist */
+                staffName?: string;
+                /** @description Appointment kinds only */
+                customerName?: string | null;
                 /**
-                 * @description Who made the change
+                 * @description Appointment kinds: who made the change
                  * @enum {string}
                  */
-                by: "client" | "salon";
-                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none */
+                by?: "client" | "salon";
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; summary.morning: the products to prepare for the day; left out when none */
                 products?: string[];
+                /** @description summary.morning (AU-C1): the day of the whole salon or of one specialist */
+                summary?: {
+                    visits: number;
+                    byStaff: {
+                        staffName: string;
+                        visits: number;
+                    }[];
+                    /** @description Clients on their first visit in the salon */
+                    newClients: number;
+                    wishes: {
+                        /** @description HH:MM, location-local */
+                        time: string;
+                        staffName: string;
+                        customerName: string | null;
+                        /** @enum {string|null} */
+                        mood: "chat" | "quiet" | "relax" | null;
+                        /** @description The drink the client chose: its name in the salon menu, or coffee / tea / water */
+                        drink: string | null;
+                    }[];
+                };
+                /** @description visits.unclosed (AU-C2): visits that started and are not closed yet */
+                visits?: {
+                    appointmentId: string;
+                    /** @description HH:MM, location-local */
+                    time: string;
+                    staffName: string;
+                    serviceName: string;
+                    customerName: string | null;
+                }[];
+                /** @description shop.sync_failed (AU-C6): the last error */
+                errorCode?: string;
+                /** @description shop.sync_failed: failed renewals in a row */
+                failures?: number;
+                /** @description shop.low_stock (AU-C7) */
+                productId?: string;
+                productName?: string;
+                /** @description shop.low_stock: pieces left */
+                stock?: number;
+                /** @description shop.low_stock: the «Kończy się» level */
+                threshold?: number;
+                /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
+                waitingHours?: number;
             };
             read: boolean;
             createdAt: string;
@@ -7316,29 +7387,75 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
                 locationId: string;
-                start: string;
-                /** @description Location-local date, YYYY-MM-DD */
+                /** @description Appointment kinds: the start (ISO instant) */
+                start?: string;
+                /** @description Location-local date, YYYY-MM-DD: of the appointment, of the summarised day, or of the alert */
                 date: string;
-                /** @description Location-local start time, HH:MM */
+                /** @description Location-local time, HH:MM: the appointment start, or when the alert was made */
                 time: string;
-                serviceName: string;
-                staffName: string;
-                customerName: string | null;
+                /** @description Appointment kinds only */
+                serviceName?: string;
+                /** @description Appointment kinds; summary.morning / visits.unclosed: the one specialist */
+                staffName?: string;
+                /** @description Appointment kinds only */
+                customerName?: string | null;
                 /**
-                 * @description Who made the change
+                 * @description Appointment kinds: who made the change
                  * @enum {string}
                  */
-                by: "client" | "salon";
-                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none */
+                by?: "client" | "salon";
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; summary.morning: the products to prepare for the day; left out when none */
                 products?: string[];
+                /** @description summary.morning (AU-C1): the day of the whole salon or of one specialist */
+                summary?: {
+                    visits: number;
+                    byStaff: {
+                        staffName: string;
+                        visits: number;
+                    }[];
+                    /** @description Clients on their first visit in the salon */
+                    newClients: number;
+                    wishes: {
+                        /** @description HH:MM, location-local */
+                        time: string;
+                        staffName: string;
+                        customerName: string | null;
+                        /** @enum {string|null} */
+                        mood: "chat" | "quiet" | "relax" | null;
+                        /** @description The drink the client chose: its name in the salon menu, or coffee / tea / water */
+                        drink: string | null;
+                    }[];
+                };
+                /** @description visits.unclosed (AU-C2): visits that started and are not closed yet */
+                visits?: {
+                    appointmentId: string;
+                    /** @description HH:MM, location-local */
+                    time: string;
+                    staffName: string;
+                    serviceName: string;
+                    customerName: string | null;
+                }[];
+                /** @description shop.sync_failed (AU-C6): the last error */
+                errorCode?: string;
+                /** @description shop.sync_failed: failed renewals in a row */
+                failures?: number;
+                /** @description shop.low_stock (AU-C7) */
+                productId?: string;
+                productName?: string;
+                /** @description shop.low_stock: pieces left */
+                stock?: number;
+                /** @description shop.low_stock: the «Kończy się» level */
+                threshold?: number;
+                /** @description appointment.awaiting_approval (AU-C9): hours the booking has waited */
+                waitingHours?: number;
             };
             read: boolean;
             createdAt: string;
@@ -8514,9 +8631,15 @@ export interface components {
                 commissionPercent: number | null;
                 /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
                 commissionGrosze: number;
+                /** @description Owner 08.12.2026: products sold at their visits in the period, in hundredths of the salon currency */
+                productsGrosze: number;
+                /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
+                productCommissionPercent: number;
+                /** @description products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency */
+                productCommissionGrosze: number;
                 /** @description Tips of their visits that took place, in hundredths of the salon currency */
                 tipsGrosze: number;
-                /** @description "Do wypłaty" = commission + tips, in hundredths of the salon currency */
+                /** @description "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
             /** @description RP (08.12): "Najlepsze / Najsłabsze usługi" */
@@ -8930,6 +9053,16 @@ export interface components {
             createdAt: string;
             updatedAt: string;
         };
+        StaffAlertSettings: {
+            morningSummary: boolean;
+            unclosedVisits: boolean;
+            syncFailure: boolean;
+            lowStock: boolean;
+            awaitingApproval: boolean;
+            awaitingApprovalHours: number;
+            /** @description 0 = never saved (defaults: everything on) */
+            version: number;
+        };
         StaffCategory: {
             id: string;
             name: string;
@@ -8977,6 +9110,8 @@ export interface components {
                 active: boolean;
                 /** @description 0–100 in steps of 0.1; null = not set (no commission in the report) */
                 commissionPercent: number | null;
+                /** @description Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none */
+                productCommissionPercent: number;
             }[];
         };
         StaffList: {
@@ -17215,7 +17350,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    commissionPercent: number | null;
+                    commissionPercent?: number | null;
+                    productCommissionPercent?: number;
                 };
             };
         };
@@ -17629,6 +17765,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicGiftVoucher"];
+                };
+            };
+        };
+    };
+    StaffAlertsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAlertSettings"];
+                };
+            };
+        };
+    };
+    StaffAlertsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 0 before the first save, then the returned version */
+                    version: number;
+                    /** @description AU-C1: at 08:30 the plan of the day to owners, managers and each specialist */
+                    morningSummary?: boolean;
+                    /** @description AU-C2: at 22:00 the visits of the day not closed yet */
+                    unclosedVisits?: boolean;
+                    /** @description AU-C6: the owner is told when Base fails twice in a row (also by e-mail) */
+                    syncFailure?: boolean;
+                    /** @description AU-C7: «Kończy się» when a product drops to its level (set on the product) */
+                    lowStock?: boolean;
+                    /** @description AU-C9: an online booking waits for approval longer than the hours below */
+                    awaitingApproval?: boolean;
+                    awaitingApprovalHours?: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAlertSettings"];
                 };
             };
         };

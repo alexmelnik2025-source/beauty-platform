@@ -1,0 +1,544 @@
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import type { NotificationData } from '../common/system.responses';
+import { APP_CONFIG, type AppConfig } from '../config/config';
+import type { Prisma, StaffAlertSettings } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
+import type { AlertType } from './alert-push';
+import { alertSwitches } from './staff-alerts.service';
+import { STAFF_SYNC_FAILED, type SyncFailedPayload } from './sync-failed-mail';
+
+/** How often the alerts are looked at; the daily ones go within this much after their time. */
+const EVERY_MS = 5 * 60_000;
+const HOUR_MS = 60 * 60_000;
+
+/** AU-C1: 08:30 in the salon's time zone; a server that was down catches up until 11:30. */
+export const MORNING_MINUTE = 8 * 60 + 30;
+const MORNING_LATEST = 3 * 60;
+/** AU-C2: 22:00 in the salon's time zone, until midnight. */
+export const UNCLOSED_MINUTE = 22 * 60;
+const UNCLOSED_LATEST = 2 * 60;
+/** AU-C2: a feed row lists at most this many visits (the calendar shows all). */
+const MAX_LISTED = 30;
+
+type Db = PrismaService | Prisma.TransactionClient;
+
+interface AlertRow {
+  userId: string;
+  organizationId: string;
+  type: AlertType;
+  appointmentId?: string | null;
+  data: NotificationData;
+  dedupeKey: string;
+}
+
+interface SalonLocation {
+  id: string;
+  organizationId: string;
+  timezone: string;
+  staffAlertSettings: StaffAlertSettings | null;
+}
+
+type DayVisit = Prisma.AppointmentGetPayload<{
+  include: {
+    staff: { select: { id: true; displayName: true; userId: true; sortOrder: true } };
+    service: { select: { name: true } };
+    customer: { select: { name: true } };
+    productReservations: { select: { name: true; quantity: true } };
+  };
+}>;
+
+/**
+ * Automation (owner 08.12.2026): what the app tells the people of the salon by itself. Every
+ * alert is a row in the feed (🔔) — the push service sends rows it has not pushed yet — so all
+ * that was sent is seen in the app. Each row has a key (one per person per day or per event):
+ * several servers, or a run after a restart, never tell anyone twice. Times are the salon's
+ * own clock (its time zone, summer time included). Tests call `run` with the time they want.
+ */
+@Injectable()
+export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger('StaffAlerts');
+  private timer: NodeJS.Timeout | undefined;
+  private running = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  onModuleInit(): void {
+    if (this.config.OUTBOX_POLL_MS > 0) {
+      this.timer = setInterval(() => void this.tick(), EVERY_MS);
+      this.timer.unref();
+    }
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private async tick(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      const made = await this.run();
+      if (made > 0) this.logger.log(`Made ${made} salon alerts`);
+    } catch (error) {
+      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  /** Makes every alert due at `now`; returns how many feed rows were made. */
+  async run(now = new Date()): Promise<number> {
+    const locations = await this.prisma.location.findMany({
+      select: { id: true, organizationId: true, timezone: true, staffAlertSettings: true },
+    });
+    let made = 0;
+    for (const location of locations) {
+      const on = alertSwitches(location.staffAlertSettings);
+      if (on.morningSummary) made += await this.morningSummary(location, now);
+      if (on.unclosedVisits) made += await this.unclosedVisits(location, now);
+      if (on.awaitingApproval) {
+        made += await this.awaitingApproval(location, on.awaitingApprovalHours, now);
+      }
+      if (on.syncFailure) made += await this.syncFailure(location, now);
+    }
+    const lowStockOn = locations
+      .filter((l) => alertSwitches(l.staffAlertSettings).lowStock)
+      .map((l) => l.id);
+    made += await this.lowStock(lowStockOn, now);
+    return made;
+  }
+
+  // ── AU-C1: «Plan dnia» at 08:30 ─────────
+
+  async morningSummary(location: SalonLocation, now: Date): Promise<number> {
+    const date = this.dueDay(location.timezone, now, MORNING_MINUTE, MORNING_LATEST);
+    if (!date) return 0;
+    const visits = await this.dayVisits(location, date, {
+      status: { in: ['confirmed', 'completed'] },
+    });
+    if (visits.length === 0) return 0;
+    const firstTimers = await this.firstVisits(location, visits, date);
+    const time = instantToLocal(now.getTime(), location.timezone).time;
+    const summarise = (own: DayVisit[], staffName?: string): NotificationData => {
+      const byStaff: { staffName: string; visits: number; sort: number }[] = [];
+      for (const v of own) {
+        const row = byStaff.find((s) => s.staffName === v.staff.displayName);
+        if (row) row.visits += 1;
+        else byStaff.push({ staffName: v.staff.displayName, visits: 1, sort: v.staff.sortOrder });
+      }
+      byStaff.sort((a, b) => a.sort - b.sort);
+      const products = new Map<string, number>();
+      for (const v of own) {
+        for (const p of v.productReservations) {
+          products.set(p.name, (products.get(p.name) ?? 0) + p.quantity);
+        }
+      }
+      const wishes = own
+        .map((v) => ({
+          time: this.localTime(v.startAt, location.timezone),
+          staffName: v.staff.displayName,
+          customerName: v.customer?.name ?? null,
+          mood: v.wishMood,
+          drink: v.wishDrinkName ?? (v.wishDrink && v.wishDrink !== 'none' ? v.wishDrink : null),
+        }))
+        .filter((w) => w.mood || w.drink);
+      return {
+        locationId: location.id,
+        date,
+        time,
+        ...(staffName ? { staffName } : {}),
+        summary: {
+          visits: own.length,
+          byStaff: byStaff.map(({ staffName: name, visits: count }) => ({
+            staffName: name,
+            visits: count,
+          })),
+          newClients: own.filter((v) => v.customerId && firstTimers.has(v.customerId)).length,
+          wishes,
+        },
+        ...(products.size
+          ? { products: [...products].map(([name, quantity]) => `${name} ×${quantity}`) }
+          : {}),
+      };
+    };
+    const rows = await this.salonAndSpecialists(location, visits, (userId, own, staffName) => ({
+      userId,
+      organizationId: location.organizationId,
+      type: 'summary.morning',
+      data: summarise(own, staffName),
+      dedupeKey: `summary.morning:${location.id}:${date}:${userId}`,
+    }));
+    return this.insert(this.prisma, rows);
+  }
+
+  // ── AU-C2: visits not closed, 22:00 ─────────
+
+  /**
+   * A visit is closed when it is paid («Opłacono»), marked «Nie przyszedł» or cancelled. At 22:00
+   * the visits of the day that have started and are none of these are listed; nothing changes
+   * on its own (money rules stay with the people).
+   */
+  async unclosedVisits(location: SalonLocation, now: Date): Promise<number> {
+    const date = this.dueDay(location.timezone, now, UNCLOSED_MINUTE, UNCLOSED_LATEST);
+    if (!date) return 0;
+    const visits = await this.dayVisits(location, date, {
+      startAt: { lte: now },
+      OR: [{ status: 'confirmed' }, { status: 'completed', paidAt: null }],
+    });
+    if (visits.length === 0) return 0;
+    const time = instantToLocal(now.getTime(), location.timezone).time;
+    const rows = await this.salonAndSpecialists(location, visits, (userId, own, staffName) => ({
+      userId,
+      organizationId: location.organizationId,
+      type: 'visits.unclosed',
+      data: {
+        locationId: location.id,
+        date,
+        time,
+        ...(staffName ? { staffName } : {}),
+        visits: own.slice(0, MAX_LISTED).map((v) => ({
+          appointmentId: v.id,
+          time: this.localTime(v.startAt, location.timezone),
+          staffName: v.staff.displayName,
+          serviceName: v.service.name,
+          customerName: v.customer?.name ?? null,
+        })),
+      },
+      dedupeKey: `visits.unclosed:${location.id}:${date}:${userId}`,
+    }));
+    return this.insert(this.prisma, rows);
+  }
+
+  // ── AU-C9: online booking waiting for approval ─────────
+
+  async awaitingApproval(location: SalonLocation, hours: number, now: Date): Promise<number> {
+    const waiting = await this.prisma.appointment.findMany({
+      where: {
+        locationId: location.id,
+        status: 'confirmed',
+        approvalRequestedAt: { not: null, lte: new Date(now.getTime() - hours * HOUR_MS) },
+        // A visit already over needs no reminder any more.
+        endAt: { gt: now },
+      },
+      include: {
+        staff: { select: { displayName: true } },
+        service: { select: { name: true } },
+        customer: { select: { name: true } },
+      },
+      orderBy: { startAt: 'asc' },
+    });
+    if (waiting.length === 0) return 0;
+    const managers = await this.managers(location);
+    const rows: AlertRow[] = [];
+    for (const a of waiting) {
+      const local = instantToLocal(a.startAt.getTime(), location.timezone);
+      const waitingHours = Math.floor((now.getTime() - a.approvalRequestedAt!.getTime()) / HOUR_MS);
+      for (const userId of managers) {
+        rows.push({
+          userId,
+          organizationId: location.organizationId,
+          type: 'appointment.awaiting_approval',
+          appointmentId: a.id,
+          data: {
+            locationId: location.id,
+            start: a.startAt.toISOString(),
+            date: local.date,
+            time: local.time,
+            serviceName: a.service.name,
+            staffName: a.staff.displayName,
+            customerName: a.customer?.name ?? null,
+            by: 'client',
+            waitingHours,
+          },
+          dedupeKey: `appointment.awaiting_approval:${a.id}:${userId}`,
+        });
+      }
+    }
+    return this.insert(this.prisma, rows);
+  }
+
+  // ── AU-C6: Base failed twice in a row ─────────
+
+  /**
+   * After 2 renewals from Base in a row that failed (by schedule or «Synchronizuj teraz»), the
+   * owners get a feed row, a push and an e-mail — once per run of failures: the key is the first
+   * failed renewal after the last good one.
+   */
+  async syncFailure(location: SalonLocation, now: Date): Promise<number> {
+    const integrations = await this.prisma.shopIntegration.findMany({
+      where: { locationId: location.id },
+      select: { id: true },
+    });
+    let made = 0;
+    for (const integration of integrations) {
+      const renewal: Prisma.ShopSyncRunWhereInput = {
+        integrationId: integration.id,
+        trigger: { in: ['schedule', 'manual'] },
+      };
+      const lastGood = await this.prisma.shopSyncRun.findFirst({
+        where: { ...renewal, finishedAt: { not: null }, errorCode: null },
+        orderBy: { startedAt: 'desc' },
+        select: { startedAt: true },
+      });
+      const failed = await this.prisma.shopSyncRun.findMany({
+        where: {
+          ...renewal,
+          finishedAt: { not: null },
+          errorCode: { not: null },
+          ...(lastGood ? { startedAt: { gt: lastGood.startedAt } } : {}),
+        },
+        orderBy: { startedAt: 'asc' },
+        select: { id: true, errorCode: true },
+      });
+      if (failed.length < 2) continue;
+      const owners = await this.owners(location.organizationId);
+      const local = instantToLocal(now.getTime(), location.timezone);
+      const errorCode = failed.at(-1)!.errorCode!;
+      for (const userId of owners) {
+        const key = `shop.sync_failed:${failed[0]!.id}:${userId}`;
+        made += await this.prisma.$transaction(async (tx) => {
+          const count = await this.insert(tx, [
+            {
+              userId,
+              organizationId: location.organizationId,
+              type: 'shop.sync_failed',
+              data: {
+                locationId: location.id,
+                date: local.date,
+                time: local.time,
+                errorCode,
+                failures: failed.length,
+              },
+              dedupeKey: key,
+            },
+          ]);
+          // The e-mail goes with the feed row, so it goes once even after the queue forgets it.
+          if (count > 0) {
+            const payload: SyncFailedPayload = {
+              userId,
+              locationId: location.id,
+              errorCode,
+              failures: failed.length,
+            };
+            await tx.notificationOutbox.createMany({
+              data: [
+                {
+                  type: STAFF_SYNC_FAILED,
+                  payload: payload as unknown as Prisma.InputJsonValue,
+                  dedupeKey: `${STAFF_SYNC_FAILED}:${failed[0]!.id}:${userId}`,
+                },
+              ],
+              skipDuplicates: true,
+            });
+          }
+          return count;
+        });
+      }
+    }
+    return made;
+  }
+
+  // ── AU-C7: «Kończy się» ─────────
+
+  /**
+   * A product counted in stock whose stock is at or below its «Kończy się» level: owners and
+   * managers are told once; when the stock is above the level again (a delivery), the next
+   * running low is told again. The mark is taken in one statement, so two servers never both
+   * tell about the same product.
+   */
+  async lowStock(locationIds: string[], now: Date): Promise<number> {
+    await this.prisma.$executeRaw`
+      UPDATE product SET low_stock_notified_at = NULL
+      WHERE low_stock_notified_at IS NOT NULL
+        AND (low_stock_at IS NULL OR stock_quantity IS NULL OR stock_quantity > low_stock_at)`;
+    if (locationIds.length === 0) return 0;
+    const locations = await this.prisma.location.findMany({
+      where: { id: { in: locationIds } },
+      select: { id: true, organizationId: true, timezone: true, staffAlertSettings: true },
+    });
+    let made = 0;
+    for (const location of locations) {
+      made += await this.prisma.$transaction(async (tx) => {
+        const low = await tx.$queryRaw<
+          { id: string; name: string; stock_quantity: number; low_stock_at: number }[]
+        >`
+          UPDATE product SET low_stock_notified_at = ${now}
+          WHERE location_id = ${location.id}::uuid
+            AND active AND low_stock_notified_at IS NULL
+            AND low_stock_at IS NOT NULL AND stock_quantity IS NOT NULL
+            AND stock_quantity <= low_stock_at
+          RETURNING id, name, stock_quantity, low_stock_at`;
+        if (low.length === 0) return 0;
+        const managers = await this.managers(location, tx);
+        const local = instantToLocal(now.getTime(), location.timezone);
+        return this.insert(
+          tx,
+          low.flatMap((p) =>
+            managers.map((userId): AlertRow => ({
+              userId,
+              organizationId: location.organizationId,
+              type: 'shop.low_stock',
+              data: {
+                locationId: location.id,
+                date: local.date,
+                time: local.time,
+                productId: p.id,
+                productName: p.name,
+                stock: p.stock_quantity,
+                threshold: p.low_stock_at,
+              },
+              dedupeKey: `shop.low_stock:${p.id}:${now.toISOString()}:${userId}`,
+            })),
+          ),
+        );
+      });
+    }
+    return made;
+  }
+
+  // ── Helpers ─────────
+
+  /**
+   * The salon's local date when its clock is at `minute` (or up to `latest` minutes after);
+   * null at any other time.
+   */
+  private dueDay(timeZone: string, now: Date, minute: number, latest: number): string | null {
+    const local = instantToLocal(now.getTime(), timeZone);
+    return local.minute >= minute && local.minute < minute + latest ? local.date : null;
+  }
+
+  private localTime(at: Date, timeZone: string): string {
+    return instantToLocal(at.getTime(), timeZone).time;
+  }
+
+  private dayVisits(
+    location: SalonLocation,
+    date: string,
+    where: Prisma.AppointmentWhereInput,
+  ): Promise<DayVisit[]> {
+    return this.prisma.appointment.findMany({
+      where: {
+        ...where,
+        locationId: location.id,
+        customerId: { not: null },
+        startAt: {
+          gte: new Date(zonedToInstant(date, 0, location.timezone)),
+          lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
+          ...(where.startAt as Prisma.DateTimeFilter | undefined),
+        },
+      },
+      include: {
+        staff: { select: { id: true, displayName: true, userId: true, sortOrder: true } },
+        service: { select: { name: true } },
+        customer: { select: { name: true } },
+        productReservations: {
+          where: { status: 'reserved', afterVisitPickup: false },
+          select: { name: true, quantity: true },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  /** Clients whose visit today is their first in this salon. */
+  private async firstVisits(
+    location: SalonLocation,
+    visits: DayVisit[],
+    date: string,
+  ): Promise<Set<string>> {
+    const ids = [...new Set(visits.map((v) => v.customerId!))];
+    const earlier = await this.prisma.appointment.findMany({
+      where: {
+        locationId: location.id,
+        customerId: { in: ids },
+        startAt: { lt: new Date(zonedToInstant(date, 0, location.timezone)) },
+        status: { in: ['confirmed', 'completed', 'no_show'] },
+      },
+      select: { customerId: true },
+      distinct: ['customerId'],
+    });
+    const seen = new Set(earlier.map((a) => a.customerId));
+    return new Set(ids.filter((id) => !seen.has(id)));
+  }
+
+  /**
+   * Owners and the location's managers get the whole salon; each specialist with an account
+   * (still working in the salon) gets their own visits. Someone who is both gets the salon's.
+   */
+  private async salonAndSpecialists(
+    location: SalonLocation,
+    visits: DayVisit[],
+    row: (userId: string, own: DayVisit[], staffName?: string) => AlertRow,
+  ): Promise<AlertRow[]> {
+    const managers = await this.managers(location);
+    const rows = managers.map((userId) => row(userId, visits));
+    const byUser = new Map<string, DayVisit[]>();
+    for (const v of visits) {
+      const userId = v.staff.userId;
+      if (!userId || managers.includes(userId)) continue;
+      byUser.set(userId, [...(byUser.get(userId) ?? []), v]);
+    }
+    if (byUser.size === 0) return rows;
+    const active = await this.prisma.membership.findMany({
+      where: {
+        organizationId: location.organizationId,
+        status: 'active',
+        userId: { in: [...byUser.keys()] },
+      },
+      select: { userId: true },
+    });
+    for (const { userId } of active) {
+      const own = byUser.get(userId)!;
+      rows.push(row(userId, own, own[0]!.staff.displayName));
+    }
+    return rows;
+  }
+
+  /** Owners of the organization and managers of this location (active). */
+  private async managers(location: SalonLocation, db: Db = this.prisma): Promise<string[]> {
+    const members = await db.membership.findMany({
+      where: {
+        organizationId: location.organizationId,
+        status: 'active',
+        OR: [
+          { role: 'owner' },
+          { role: 'manager', locations: { some: { locationId: location.id } } },
+        ],
+      },
+      select: { userId: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return [...new Set(members.map((m) => m.userId))];
+  }
+
+  private async owners(organizationId: string): Promise<string[]> {
+    const members = await this.prisma.membership.findMany({
+      where: { organizationId, status: 'active', role: 'owner' },
+      select: { userId: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return members.map((m) => m.userId);
+  }
+
+  /** Writes the feed rows; a key already used is skipped. Returns how many were written. */
+  private async insert(db: Db, rows: AlertRow[]): Promise<number> {
+    if (rows.length === 0) return 0;
+    const result = await db.notification.createMany({
+      data: rows.map((r) => ({
+        userId: r.userId,
+        organizationId: r.organizationId,
+        type: r.type,
+        appointmentId: r.appointmentId ?? null,
+        data: r.data as unknown as Prisma.InputJsonValue,
+        dedupeKey: r.dedupeKey,
+      })),
+      skipDuplicates: true,
+    });
+    return result.count;
+  }
+}

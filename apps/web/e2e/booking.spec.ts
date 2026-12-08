@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { signInForBooking } from './booking-account';
 import {
   expect,
@@ -1989,10 +1990,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       await shot(phone, `${name}-code`);
       await phone.getByRole('button', { name: 'Zaloguj się' }).click();
       // Today first, then forward to the day of Anna's visit.
-      await expect(phone.getByText('Gestalt Barbershop')).toBeVisible();
+      await expect(phone.getByTestId('calendar-header')).not.toContainText('Gestalt Barbershop');
       await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
       for (let i = 0; i < daysAhead; i++) {
-        await phone.getByRole('button', { name: 'Następny dzień' }).click();
+        await stepCalendarDay(phone, 1);
       }
       await expect(phone.getByText('Anna Kowalska').first()).toBeVisible();
       return phone;
@@ -2051,7 +2052,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
 
     // The owner sees the whole salon, with the client's phone.
     const ownerApp = await signInBusinessApp(OWNER, '33-business-app-owner');
-    await expect(ownerApp.getByText(annaVisit.customer!.phone!).first()).toBeVisible();
+    await expect(ownerApp.getByText(annaVisit.customer!.phone!)).toHaveCount(0);
     await shot(ownerApp, '33-business-app-owner-day');
     // The owner's visit card: call / SMS the client; "came" waits until the visit starts.
     await ownerApp.getByText('Anna Kowalska').first().click();
@@ -2059,7 +2060,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       ownerApp.getByRole('button', { name: `Zadzwoń ${annaVisit.customer!.phone!}` }),
     ).toBeVisible();
     await expect(ownerApp.getByText('Usługa', { exact: true })).toBeVisible();
-    await expect(ownerApp.getByRole('button', { name: 'Przyszedł', exact: true })).toBeDisabled();
+    await expect(ownerApp.getByRole('button', { name: 'Klient jest', exact: true })).toBeDisabled();
     await expect(
       ownerApp.getByRole('button', { name: 'Nie przyszedł', exact: true }),
     ).toBeDisabled();
@@ -2112,7 +2113,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(ownerApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
     // Blocked time (task 18c): a month later, when nothing is booked, the whole salon 12:00–12:30.
     for (let i = 0; i < 30; i++) {
-      await ownerApp.getByRole('button', { name: 'Następny dzień' }).click();
+      await stepCalendarDay(ownerApp, 1);
     }
     await expect(ownerApp.getByText('Brak wizyt tego dnia.')).toBeVisible();
     await ownerApp.getByRole('button', { name: '+ Zablokuj czas' }).click();
