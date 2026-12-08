@@ -130,7 +130,7 @@ for (const width of [320, 1280]) {
       try {
         if (width === 320) {
           await button(/^Strzyżenie,/).click();
-          await button(/^Dowolny specjalista,/).click();
+          await button(/^Dowolny mistrz,/).click();
         }
         await button(formatDay(today, 'pl')).click();
       } finally {
@@ -143,7 +143,7 @@ for (const width of [320, 1280]) {
       await expect(button('10:00')).toHaveCount(0);
       await expect(button(formatDay(date, 'pl'))).toHaveAttribute('aria-pressed', 'true');
       await button('11:00').click();
-      await button(t.book.reserve).click();
+      await button(t.book.next).click();
       await expect(field(t.book.name)).toHaveAttribute('aria-invalid', 'true');
       await expect(field(t.book.name).locator('..').getByRole('alert')).toBeVisible();
       await field(t.book.name).fill('Anna Nowak');
@@ -156,6 +156,7 @@ for (const width of [320, 1280]) {
       await latte.click();
       const note = field(t.wishStep.noteQ);
       await note.fill('Bez cukru');
+      await button(t.book.next).click();
       await button(t.book.reserve).evaluate((el) => {
         (el as HTMLElement).click();
         (el as HTMLElement).click();

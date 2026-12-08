@@ -104,6 +104,7 @@ for (const error of ['SLOT_TAKEN', 'HOLD_EXPIRED'] as const) {
           json: { error: { code: error } },
         }),
       );
+      await button(page, t.book.next).click();
       await button(page, t.book.reserve).click();
       await expect(page.getByRole('alert')).toHaveText(
         error === 'SLOT_TAKEN' ? t.visit.slotTaken : t.book.HOLD_EXPIRED,
@@ -188,6 +189,7 @@ test('retry after lost replies replays the same hold and confirmation, even past
   await fillDetails(page);
   expect(holdKeys[0]).toBeTruthy();
   expect(holdKeys).toEqual([holdKeys[0], holdKeys[0]]);
+  await button(page, t.book.next).click();
   await button(page, t.book.reserve).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
   await page.clock.fastForward(601_000);

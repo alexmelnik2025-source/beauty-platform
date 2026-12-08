@@ -221,6 +221,13 @@ export const uk: Dictionary = {
     photosKeptUntil: 'Фото видалимо {date}.',
   },
   book: {
+    progress: 'Крок {n} із 4',
+    chooseMaster: 'Оберіть майстра',
+    anyMaster: 'Будь-який майстер',
+    earliest: 'Найближчий вільний час',
+    yourVisit: 'Ваш візит',
+    summary: 'Підсумок',
+    next: 'Далі',
     signInToBook: 'Введіть електронну адресу, щоб увійти за кодом і завершити запис.',
     bookingFor: 'Записуємо на: {contact}',
     editContact: 'Змінити',

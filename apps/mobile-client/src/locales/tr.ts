@@ -219,6 +219,13 @@ export const tr: Dictionary = {
     photosKeptUntil: 'Fotoğrafları {date} tarihinde sileriz.',
   },
   book: {
+    progress: 'Adım {n} / 4',
+    chooseMaster: 'Uzman seçin',
+    anyMaster: 'Herhangi bir uzman',
+    earliest: 'En erken uygun saat',
+    yourVisit: 'Ziyaretiniz',
+    summary: 'Özet',
+    next: 'İleri',
     signInToBook:
       'Kodla giriş yapmak ve rezervasyonunuzu tamamlamak için e-posta adresinizi girin.',
     bookingFor: 'Rezervasyon sahibi: {contact}',

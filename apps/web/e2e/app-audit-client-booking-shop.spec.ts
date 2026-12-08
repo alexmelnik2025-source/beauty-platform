@@ -156,7 +156,7 @@ for (const locale of auditLocales) {
       await button(t.shop.bookAndPickUp + ': ' + salon.name).click();
       await expectFits(heading(b.pickService));
       await button(/^Laminacja,/).click();
-      await expectFits(heading(b.pickStaff));
+      await expectFits(heading(b.chooseMaster));
       await button(/^Kaja(,|$)/).click();
       await expectFits(heading(b.pickTime));
       const discountedTime = button(/^10:00.*−20%$/);
@@ -177,6 +177,7 @@ for (const locale of auditLocales) {
       await expectFits(photos.getByRole('heading'));
       const note = page.getByRole('textbox', { name: t.wishStep.noteQ });
       await note.fill('Bez lakieru');
+      await button(b.next).click();
       const confirmations = await doubleSubmit(
         page,
         button(b.reserve),

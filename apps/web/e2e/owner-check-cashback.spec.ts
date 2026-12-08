@@ -136,6 +136,7 @@ test('C6: earn cashback in the app and spend it on a website booking', async ({
     await mobile.getByLabel('Telefon', { exact: true }).fill('600 123 987');
     await expect(mobile.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
     await shot(mobile, '05-app-booking');
+    await mobile.getByRole('button', { name: 'Dalej', exact: true }).click();
     const [appConfirmation] = await Promise.all([
       mobile.waitForResponse((r) => /\/client\/holds\/[^/]+\/confirm$/.test(r.url())),
       mobile.getByRole('button', { name: 'Zarezerwuj', exact: true }).click(),

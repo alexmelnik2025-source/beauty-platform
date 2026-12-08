@@ -106,7 +106,7 @@ test('a link opens the client app at the salon, service and specialist (task Q2)
     // The salon's booking page link with the service: straight to "who".
     await app.goto(`${clientApp.url}/pl/b/${slug}?service=${serviceId}`);
     await signInForBooking(app, 'nk-link-' + Date.now() + '@example.com');
-    await expect(app.getByRole('heading', { name: 'Wybierz specjalistę' })).toBeVisible();
+    await expect(app.getByRole('heading', { name: 'Wybierz mistrza' })).toBeVisible();
     await expect(app.getByRole('button', { name: /Kasia/ })).toBeVisible();
     await expect(app.getByRole('button', { name: /Marek/ })).toBeVisible();
     await shot(app, 'Q2-app-link-staff');
@@ -130,7 +130,7 @@ test('a link opens the client app at the salon, service and specialist (task Q2)
     await app.getByRole('button', { name: 'Inny specjalista' }).click();
     await expect(app.getByTestId('qr-staff')).toHaveCount(0);
     await app.getByRole('button', { name: /Strzyżenie męskie/ }).click();
-    await expect(app.getByRole('heading', { name: 'Wybierz specjalistę' })).toBeVisible();
+    await expect(app.getByRole('heading', { name: 'Wybierz mistrza' })).toBeVisible();
 
     // The salon's short link alone: its page.
     await app.goto(`${clientApp.url}/s/${slug}?utm_source=qr`);

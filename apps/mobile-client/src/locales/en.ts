@@ -213,6 +213,13 @@ export const en: Dictionary = {
     photosKeptUntil: 'We delete the photos on {date}.',
   },
   book: {
+    progress: 'Step {n} of 4',
+    chooseMaster: 'Choose a specialist',
+    anyMaster: 'Any specialist',
+    earliest: 'Earliest available time',
+    yourVisit: 'Your visit',
+    summary: 'Summary',
+    next: 'Next',
     signInToBook: 'Enter your email to sign in with a code and finish your booking.',
     bookingFor: 'Booking for: {contact}',
     editContact: 'Change',

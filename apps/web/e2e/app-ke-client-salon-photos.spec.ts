@@ -105,7 +105,7 @@ for (const width of [320, 1280]) {
     const bookingService = page.getByRole('button', { name: /^Strzyżenie,/ });
     await expect(bookingService.locator('img')).toHaveAttribute('src', /\/cut$/);
     await bookingService.click();
-    await expect(page.getByRole('heading', { name: pl.book.pickStaff })).toBeVisible();
+    await expect(page.getByRole('heading', { name: pl.book.chooseMaster })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Ola, Fale, Strzyżenie, 1/2' })).toBeVisible();
   });
 }

@@ -96,12 +96,13 @@ test('retry stalled staff times, correct the named field and await a single conf
   await button(t.retry).click();
   await button(/^Ola,.*12:00/).click();
   await button('12:00').click();
-  await button(t.book.reserve).click();
+  await button(t.book.next).click();
   const name = page.getByRole('textbox', { name: t.book.name, exact: true });
   await expect(name).toHaveAccessibleDescription('! ' + t.book.badName);
   await name.fill('Anna Nowak');
   await expect(name).not.toHaveAttribute('aria-invalid', 'true');
   await page.getByLabel(t.book.phone, { exact: true }).fill('600 100 200');
+  await button(t.book.next).click();
   const confirm = button(t.book.reserve);
   await confirm.evaluate((el: HTMLElement) => {
     el.click();

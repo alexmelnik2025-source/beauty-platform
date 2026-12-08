@@ -181,6 +181,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await button(client, '12:00').click();
     await expect(client.getByText(/^Rezerwujemy na:/)).toContainText(customer);
     await expect(client.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
+    await button(client, 'Dalej').click();
     const second = await confirm(client, 'Zarezerwuj');
     expect(second.appointment.id).not.toBe(first.appointment.id);
     expect(second.appointment).toMatchObject({
