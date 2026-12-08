@@ -22,7 +22,7 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
         await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
         const salon = app === 'mobile-business';
         if (salon) {
-          await installAuditSession(page, 'owner');
+          await installAuditSession(page, width === 320 ? 'staff' : 'owner', { frontDesk: true });
           await openAuditSalon(page, preview.url);
         } else {
           await page.goto(preview.url);
@@ -37,6 +37,20 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
           1,
         );
         await expect(bar).toBeInViewport({ ratio: 1 });
+        if (salon && width === 320)
+          await expect(bar.getByRole('tab', { name: 'Zamówienia', exact: true })).toBeVisible();
+        const clipped = await bar.getByRole('tab').evaluateAll((tabs) =>
+          tabs
+            .filter((tab) => {
+              const label = document.createRange();
+              label.selectNodeContents(tab.lastElementChild!);
+              const text = label.getBoundingClientRect();
+              const box = tab.getBoundingClientRect();
+              return text.left < box.left - 1 || text.right > box.right + 1;
+            })
+            .map((tab) => tab.getAttribute('aria-label')),
+        );
+        expect(clipped).toEqual([]);
         await aboveBar(
           page.getByRole('button', { name: salon ? '+ Nowa wizyta' : 'Język', exact: true }),
           bar,

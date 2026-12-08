@@ -17,9 +17,9 @@ for (const [app, motion] of [
 ] as const) {
   describe(app + ' tab lens', () => {
     it('selects the nearest available tab and clamps the ends', () => {
-      expect([-10, 69, 71, 110, 400].map((x) => Math.round(motion.dragSlot(x, 10, 60, 4)))).toEqual(
-        [0, 0, 1, 1, 3],
-      );
+      expect([-10, 55, 60, 115, 400].map((x) => motion.nearestTab(x, [44, 96, 60, 55]))).toEqual([
+        0, 0, 1, 1, 3,
+      ]);
     });
     it('sets the selected offset and neutral shape immediately with reduced motion', () => {
       const position = { setValue: jest.fn() },

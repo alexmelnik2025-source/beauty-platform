@@ -1,4 +1,4 @@
-import { dragSlot, settle } from './tabBarMotion';
+import { nearestTab, settle } from './tabBarMotion';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
@@ -141,8 +141,11 @@ export function TabBarLens<T extends string>({
   const [position] = useState(() => new Animated.Value(0));
   const [shape] = useState(() => new Animated.Value(0));
   const index = tabs.findIndex((tab) => tab.id === selected);
-  const step = width / tabs.length;
-  const previous = useRef({ index, step });
+  const [measured, setMeasured] = useState<Partial<Record<T, number>>>({});
+  const widths = tabs.map(({ id }) => measured[id] ?? width / tabs.length);
+  const lensWidth = widths[index] ?? 0;
+  const offset = widths.slice(0, index).reduce((sum, value) => sum + value, 0);
+  const previous = useRef(index);
   useEffect(() => {
     let pending = true;
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
@@ -158,20 +161,16 @@ export function TabBarLens<T extends string>({
     };
   }, []);
   useEffect(() => {
-    settle(
-      position,
-      shape,
-      index * step,
-      !reduce && previous.current.step === step && previous.current.index !== index,
-    );
-    previous.current = { index, step };
-  }, [index, step, reduce]);
-  const slot = (x: number) => dragSlot(x, left.current, step, tabs.length);
+    settle(position, shape, offset, !reduce && previous.current !== index);
+    previous.current = index;
+  }, [index, offset, reduce, position, shape]);
+  const dragOffset = (x: number) =>
+    Math.max(0, Math.min(width - lensWidth, x - left.current - lensWidth / 2));
   const pointerStart = useRef<number | null>(null);
   const dragged = useRef(false);
   function finishDrag(pageX: number) {
-    const target = Math.round(slot(pageX));
-    if (target === index) settle(position, shape, index * step, !reduce);
+    const target = nearestTab(pageX - left.current, widths);
+    if (target === index) settle(position, shape, offset, !reduce);
     onSelect(tabs[target]!.id);
   }
   // Pointer capture keeps a web drag attached when the finger leaves the capsule.
@@ -182,14 +181,14 @@ export function TabBarLens<T extends string>({
     },
     onPointerMove: (event: PointerEvent) => {
       const x = event.nativeEvent.clientX;
-      if (!step || pointerStart.current === null) return;
+      if (!width || pointerStart.current === null) return;
       if (!dragged.current) {
         if (Math.abs(x - pointerStart.current) <= 6) return;
         track.current?.setPointerCapture(event.nativeEvent.pointerId);
         dragged.current = true;
         shape.setValue(reduce ? 0 : -1);
       }
-      position.setValue(slot(x) * step);
+      position.setValue(dragOffset(x));
     },
     onPointerUp: (event: PointerEvent) => {
       pointerStart.current = null;
@@ -197,20 +196,20 @@ export function TabBarLens<T extends string>({
     },
     onPointerCancel: () => {
       pointerStart.current = null;
-      if (dragged.current) settle(position, shape, index * step, !reduce);
+      if (dragged.current) settle(position, shape, offset, !reduce);
       dragged.current = false;
     },
   };
   const pan = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) =>
-      step > 0 && Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+      width > 0 && Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderGrant: () => {
       position.stopAnimation();
       shape.setValue(reduce ? 0 : -1);
     },
-    onPanResponderMove: (_, g) => position.setValue(slot(g.moveX) * step),
+    onPanResponderMove: (_, g) => position.setValue(dragOffset(g.moveX)),
     onPanResponderRelease: (event) => finishDrag(event.nativeEvent.pageX),
-    onPanResponderTerminate: () => settle(position, shape, index * step, !reduce),
+    onPanResponderTerminate: () => settle(position, shape, offset, !reduce),
   });
   const scale = (outputRange: number[]) =>
     shape.interpolate({ inputRange: [-1, 0, 1], outputRange, extrapolate: 'clamp' });
@@ -228,13 +227,13 @@ export function TabBarLens<T extends string>({
         }}
         {...(Platform.OS === 'web' ? webDrag : pan.panHandlers)}
       >
-        {step > 0 && index >= 0 && (
+        {width > 0 && index >= 0 && (
           <Animated.View
             pointerEvents="none"
             style={[
               styles.lens,
               {
-                width: step,
+                width: lensWidth,
                 transform: [
                   { translateX: position },
                   { scaleX: scale([0.85, 1, 1.25]) },
@@ -252,6 +251,12 @@ export function TabBarLens<T extends string>({
           return (
             <Pressable
               key={id}
+              onLayout={(event) => {
+                const tabWidth = event.nativeEvent.layout.width;
+                setMeasured((current) =>
+                  current[id] === tabWidth ? current : { ...current, [id]: tabWidth },
+                );
+              }}
               accessibilityRole="tab"
               accessibilityLabel={label}
               accessibilityState={{ selected: active }}
@@ -260,9 +265,7 @@ export function TabBarLens<T extends string>({
               style={styles.tab}
             >
               <Icon id={id} color={color} />
-              <Text style={[styles.label, { color, fontWeight: active ? '600' : '400' }]}>
-                {label}
-              </Text>
+              <Text style={[styles.label, { color, fontWeight: '600' }]}>{label}</Text>
             </Pressable>
           );
         })}
@@ -306,8 +309,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.85)',
   },
   tab: {
-    flex: 1,
-    minWidth: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
+    minWidth: 44,
     minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',

@@ -22,6 +22,17 @@ export function settle(
   ]).start();
 }
 
-export function dragSlot(pageX: number, left: number, step: number, count: number) {
-  return Math.min(count - 1, Math.max(0, (pageX - left) / step - 0.5));
+export function nearestTab(x: number, widths: readonly number[]) {
+  let nearest = 0;
+  let distance = Infinity;
+  let left = 0;
+  widths.forEach((width, index) => {
+    const delta = Math.abs(x - left - width / 2);
+    if (delta < distance) {
+      nearest = index;
+      distance = delta;
+    }
+    left += width;
+  });
+  return nearest;
 }
