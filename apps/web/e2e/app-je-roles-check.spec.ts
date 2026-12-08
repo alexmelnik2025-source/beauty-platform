@@ -225,8 +225,6 @@ for (const level of levels) {
                 .evaluateAll((tabs) => tabs.map((el) => el.getAttribute('aria-label'))),
             ).toEqual([...visibleTabs.map(([name]) => name), t.navigation.more]);
             const entries = [
-              [t.navigation.calendar, '', true],
-              [t.clients.open, t.clients.title, desk],
               [t.team.open, t.team.title, sections],
               [t.schedule.teamOpen, t.schedule.teamTitle, sections],
               [t.schedule.open, t.schedule.title, !desk],
@@ -242,8 +240,7 @@ for (const level of levels) {
               [t.history.open, t.history.title, level === 'owner'],
               [t.navigation.settings, t.navigation.settings, sections],
               [t.messages.open, t.messages.title, manages],
-              [t.navigation.products, t.shop.title, sections],
-              [orders, orders, sections || desk],
+              [orders, orders, sections],
               [t.businessMenu.shopSettings, t.businessMenu.shopSettings, sections],
               [t.profile.open, t.profile.title, !manages],
               [t.changeSalon, t.salons.title, level === 'owner'],

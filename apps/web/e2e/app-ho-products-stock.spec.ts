@@ -175,7 +175,8 @@ test('a specialist granted manageShop can use product operations with their exis
   await page.goto(app.url);
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   await expect(button(t.navigation.inventory)).toHaveCount(0);
-  await button(t.navigation.products).click();
+  await expect(button(t.navigation.products)).toHaveCount(0);
+  await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
   await button(p.delivery).click();
   await expect(
     page.getByTestId('delivery').getByLabel(fill(p.deliveryCame, { name: product.name })),
