@@ -1160,7 +1160,6 @@
 
 ## В работе у Codex
 
-- **OD · В работе у Codex** — одно сообщение о потере связи в приложении салона, пункт 102. Ветка `codex/od-business-offline-banner`.
 - **OM · В работе у Codex** — Market и Koszyk клиентского приложения, пункт 102. Ветка `codex/om-client-market-cart`. Запросы к API: нужен самовывоз произвольного товара салона без визита.
 - **OG · В работе у Codex** — поиск и выбор товаров в карточке визита, пункт 101. Ветка `codex/og-business-visit-products-search`.
 - **OV · В работе у Codex** — шаг пожеланий при записи, пункт 105. Ветка `codex/ov-client-booking-mood-step`.
