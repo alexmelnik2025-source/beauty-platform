@@ -116,11 +116,9 @@ export function SignInScreen(props: {
 
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <Text style={styles.brand}>{t.appTitle}</Text>
-      <Heading>{t.signIn.title}</Heading>
       {!challenge ? (
         <>
-          <Text style={styles.text}>{t.signIn.subtitle}</Text>
+          <Heading>{t.signIn.title}</Heading>
           <View style={styles.field}>
             <TextInput
               ref={contactInput}
@@ -182,23 +180,25 @@ export function SignInScreen(props: {
             busy={pending === 'confirm'}
             disabled={busy || code.length !== 6}
           />
-          <Button
-            kind="link"
-            label={t.signIn.sendCode}
-            onPress={send}
-            busy={pending === 'send'}
-            disabled={busy}
-          />
-          <Button
-            kind="link"
-            disabled={busy}
-            label={t.signIn.otherContact}
-            onPress={() => {
-              returningToContact.current = true;
-              setChallenge(null);
-              setError(null);
-            }}
-          />
+          <View style={styles.links}>
+            <Button
+              kind="link"
+              label={t.signIn.sendCode}
+              onPress={send}
+              busy={pending === 'send'}
+              disabled={busy}
+            />
+            <Button
+              kind="link"
+              disabled={busy}
+              label={t.signIn.otherContact}
+              onPress={() => {
+                returningToContact.current = true;
+                setChallenge(null);
+                setError(null);
+              }}
+            />
+          </View>
         </>
       )}
       <LanguagePicker t={t} locale={locale} onLocale={props.onLocale} disabled={busy} />
@@ -208,8 +208,8 @@ export function SignInScreen(props: {
 
 const styles = StyleSheet.create({
   screen: { flexGrow: 1, padding: 24, gap: 16, justifyContent: 'center', maxWidth: 480 },
-  brand: { color: colors.accent, fontSize: 14, fontWeight: '700', letterSpacing: 2 },
   text: { color: colors.muted, fontSize: 16, lineHeight: 22 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 8 },
   field: { gap: 4, minWidth: 0 },
   input: {
     minHeight: 44,
