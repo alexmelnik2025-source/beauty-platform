@@ -18,6 +18,7 @@ import { PushModule } from './push/push.module';
 import { ReportsModule } from './reports/reports.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { SchedulingModule } from './scheduling/scheduling.module';
+import { StaffAlertsModule } from './staff-alerts/staff-alerts.module';
 import { ShopModule } from './shop/shop.module';
 import { VisitSummaryModule } from './visit-summary/visit-summary.module';
 import { VouchersModule } from './vouchers/vouchers.module';
@@ -48,6 +49,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     VouchersModule,
     ShopModule,
     VisitSummaryModule,
+    StaffAlertsModule,
   ],
 })
 export class AppModule {}
