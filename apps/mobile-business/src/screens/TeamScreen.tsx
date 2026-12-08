@@ -226,6 +226,71 @@ export function TeamScreen(props: {
     );
   }
 
+  const inviteForm =
+    form && canManageAccess ? (
+      <Card>
+        <Text role="heading" aria-level={2} style={styles.section}>
+          {form.name ? fill(z.inviteFor, { name: form.name }) : z.inviteTitle}
+        </Text>
+        <FormField
+          error={inviteProblem && inviteProblem !== 'phone' ? z.problem[inviteProblem] : undefined}
+          accessibilityLabel={z.email}
+          placeholder={t.fieldHints.email}
+          placeholderTextColor={colors.placeholder}
+          value={email}
+          editable={!busy}
+          onChangeText={(value) => {
+            setEmail(value);
+            if (inviteProblem !== 'phone') setInviteProblem(null);
+          }}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          style={styles.input}
+        />
+        <FormField
+          error={inviteProblem === 'phone' ? z.problem.phone : undefined}
+          accessibilityLabel={z.phone}
+          placeholder={`${z.phone} (+${dialForTimeZone(props.timeZone)})`}
+          placeholderTextColor={colors.placeholder}
+          value={phone}
+          editable={!busy}
+          onChangeText={(value) => {
+            setPhone(value);
+            if (inviteProblem === 'phone') setInviteProblem(null);
+          }}
+          keyboardType="phone-pad"
+          style={styles.input}
+        />
+        {!form.staffMemberId && roles.length > 1 ? (
+          <View style={styles.row} accessibilityLabel={z.role}>
+            <Text style={styles.muted}>{z.role}:</Text>
+            {roles.map((r) => (
+              <Pressable
+                accessibilityLabel={roleName(r)}
+                key={r}
+                accessibilityRole="button"
+                aria-pressed={role === r}
+                disabled={busy}
+                accessibilityState={{ selected: role === r, disabled: busy }}
+                onPress={() => setRole(r)}
+                style={[styles.chip, role === r && styles.chipOn]}
+              >
+                <Text style={[styles.chipText, role === r && { color: '#fff' }]}>
+                  {roleName(r)}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        <Text style={styles.muted}>{z.hint}</Text>
+        <View style={styles.row}>
+          <Button label={z.send} busy={busy} onPress={send} />
+          <Button kind="secondary" label={z.cancel} disabled={busy} onPress={closeForm} />
+        </View>
+      </Card>
+    ) : null;
+
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <View style={styles.row}>
@@ -260,72 +325,14 @@ export function TeamScreen(props: {
         </>
       ) : null}
 
-      {form && canManageAccess ? (
-        <Card>
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {form.name ? fill(z.inviteFor, { name: form.name }) : z.inviteTitle}
-          </Text>
-          <FormField
-            error={
-              inviteProblem && inviteProblem !== 'phone' ? z.problem[inviteProblem] : undefined
-            }
-            accessibilityLabel={z.email}
-            placeholder={t.fieldHints.email}
-            placeholderTextColor={colors.placeholder}
-            value={email}
-            editable={!busy}
-            onChangeText={(value) => {
-              setEmail(value);
-              if (inviteProblem !== 'phone') setInviteProblem(null);
-            }}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="email-address"
-            style={styles.input}
-          />
-          <FormField
-            error={inviteProblem === 'phone' ? z.problem.phone : undefined}
-            accessibilityLabel={z.phone}
-            placeholder={`${z.phone} (+${dialForTimeZone(props.timeZone)})`}
-            placeholderTextColor={colors.placeholder}
-            value={phone}
-            editable={!busy}
-            onChangeText={(value) => {
-              setPhone(value);
-              if (inviteProblem === 'phone') setInviteProblem(null);
-            }}
-            keyboardType="phone-pad"
-            style={styles.input}
-          />
-          {!form.staffMemberId && roles.length > 1 ? (
-            <View style={styles.row} accessibilityLabel={z.role}>
-              <Text style={styles.muted}>{z.role}:</Text>
-              {roles.map((r) => (
-                <Pressable
-                  accessibilityLabel={roleName(r)}
-                  key={r}
-                  accessibilityRole="button"
-                  aria-pressed={role === r}
-                  disabled={busy}
-                  accessibilityState={{ selected: role === r, disabled: busy }}
-                  onPress={() => setRole(r)}
-                  style={[styles.chip, role === r && styles.chipOn]}
-                >
-                  <Text style={[styles.chipText, role === r && { color: '#fff' }]}>
-                    {roleName(r)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-          <Text style={styles.muted}>{z.hint}</Text>
-          <View style={styles.row}>
-            <Button label={z.send} busy={busy} onPress={send} />
-            <Button kind="secondary" label={z.cancel} disabled={busy} onPress={closeForm} />
-          </View>
-        </Card>
+      {form && !form.staffMemberId ? (
+        inviteForm
       ) : canManageAccess ? (
-        <Button label={z.newPerson} onPress={() => openForm({ staffMemberId: null, name: null })} />
+        <Button
+          label={z.newPerson}
+          disabled={busy}
+          onPress={() => openForm({ staffMemberId: null, name: null })}
+        />
       ) : null}
 
       {team === null ? (
@@ -345,7 +352,33 @@ export function TeamScreen(props: {
                   key={row.staff.id}
                   style={[styles.tableRow, index > 0 && styles.tableDivider]}
                 >
-                  <Text style={styles.name}>{row.staff.displayName}</Text>
+                  {canManageAccess && row.state === 'none' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={fill(z.inviteFor, { name: row.staff.displayName })}
+                      accessibilityState={{
+                        expanded: form?.staffMemberId === row.staff.id,
+                        disabled: busy,
+                      }}
+                      disabled={busy}
+                      onPress={() => {
+                        if (form?.staffMemberId === row.staff.id) closeForm();
+                        else openForm({ staffMemberId: row.staff.id, name: row.staff.displayName });
+                      }}
+                      style={styles.inviteRow}
+                    >
+                      <View style={styles.rowSummary}>
+                        <Text style={styles.name}>{row.staff.displayName}</Text>
+                        <Text style={styles.muted}>{z.noAccount}</Text>
+                      </View>
+                      <Text aria-hidden style={styles.muted}>
+                        {form?.staffMemberId === row.staff.id ? '▾' : '▸'}
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={styles.name}>{row.staff.displayName}</Text>
+                  )}
+                  {row.state === 'none' && form?.staffMemberId === row.staff.id ? inviteForm : null}
                   <StaffLanguagesField
                     staff={row.staff}
                     t={t}
@@ -400,22 +433,7 @@ export function TeamScreen(props: {
                         }
                       />
                     </>
-                  ) : (
-                    <>
-                      <Text style={styles.muted}>{z.noAccount}</Text>
-                      {roles.includes('staff') ? (
-                        <Button
-                          kind="link"
-                          disabled={busy}
-                          label={z.invite}
-                          a11yLabel={`${z.invite}: ${row.staff.displayName}`}
-                          onPress={() =>
-                            openForm({ staffMemberId: row.staff.id, name: row.staff.displayName })
-                          }
-                        />
-                      ) : null}
-                    </>
-                  )}
+                  ) : null}
                 </View>
               ))}
             </Card>
@@ -475,6 +493,8 @@ export function TeamScreen(props: {
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
+  inviteRow: { minWidth: 44, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowSummary: { flex: 1 },
   tableRow: { gap: 4 },
   tableDivider: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
