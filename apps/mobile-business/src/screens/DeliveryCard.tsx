@@ -7,6 +7,7 @@ import { FieldError } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
 import { needsReorder, orderQuantity, parseDelivery } from '../stock';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { DeliverySupplierPicker } from './DeliverySupplierPicker';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -14,6 +15,10 @@ const EMPTY_DELIVERY: { supplier: string; pieces: Record<string, string> } = {
   supplier: '',
   pieces: {},
 };
+
+export function withDeliverySupplier(current: typeof EMPTY_DELIVERY, supplier: string) {
+  return { ...current, supplier };
+}
 
 // Reopening a delivery while it is being received must not book the same pieces twice.
 type PendingDelivery = {
@@ -79,6 +84,10 @@ export function DeliveryCard(props: {
   ].sort((a, b) => a.localeCompare(b));
   const supplier =
     suppliers.find((name) => name.toLocaleLowerCase() === draft.supplier.toLocaleLowerCase()) ?? '';
+  function selectSupplier(name: string) {
+    setDraft((current) => withDeliverySupplier(current, name));
+    setError('');
+  }
   const shown = active.filter(
     (x) => supplier === '' || x.supplier?.toLocaleLowerCase() === supplier.toLocaleLowerCase(),
   );
@@ -130,7 +139,15 @@ export function DeliveryCard(props: {
           {p.deliveryTitle}
         </Text>
         <Text style={styles.muted}>{p.deliveryHint}</Text>
-        {suppliers.length > 0 ? (
+        {suppliers.length > 4 ? (
+          <DeliverySupplierPicker
+            t={t}
+            suppliers={suppliers}
+            value={supplier}
+            disabled={busy}
+            onChange={selectSupplier}
+          />
+        ) : suppliers.length > 0 ? (
           <View
             role="group"
             accessibilityLabel={p.supplier}
@@ -145,10 +162,7 @@ export function DeliveryCard(props: {
                 disabled={busy}
                 aria-pressed={supplier === name}
                 style={[styles.filter, supplier === name && styles.activeFilter]}
-                onPress={() => {
-                  setDraft((current) => ({ ...current, supplier: name }));
-                  setError('');
-                }}
+                onPress={() => selectSupplier(name)}
               >
                 <Text style={[styles.filterText, supplier === name && styles.activeText]}>
                   {name || p.supplierAll}
