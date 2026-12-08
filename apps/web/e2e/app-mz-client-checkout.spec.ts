@@ -42,7 +42,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
         const button = (name: string | RegExp) => page.getByRole('button', { name });
         await button(t.shop.entry).click();
         await button(/^Serum MZ,/).click();
-        await button(fill(t.shipping.courier, { price: fee })).click();
+        await button(fill(t.shipping.courier, { price: '0 zł' })).click();
         await expect(page.getByText(fill(t.shipping.free, { price: product }))).toBeVisible();
         await expect(
           page.getByText(fill(t.shipping.total, { product, fee, total: product })),

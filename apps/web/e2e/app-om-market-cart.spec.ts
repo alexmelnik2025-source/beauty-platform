@@ -35,6 +35,9 @@ for (const width of [320, 390]) {
         currency: 'PLN',
       };
       await page.setViewportSize({ width, height: 844 });
+      // The synthetic session belongs only to these fixtures. Unrelated startup reads
+      // must not reach the live API and sign the test client out with a 401.
+      await page.route('**/v1/**', (route) => route.fulfill({ status: 404, json: {} }));
       await recentMarketSalons(page, salon);
       await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'om'));
       await page.route('**/v1/client/me', (r) =>
