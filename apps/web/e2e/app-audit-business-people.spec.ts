@@ -211,7 +211,7 @@ for (const locale of LOCALES) {
           await failFirst(page, path);
           await clients.click();
           await expectReadError(page, t);
-          await button(page, t.clients.find).click();
+          await page.getByLabel(t.clients.search).press('Enter');
           await expectAuditTextFits(page.getByText(t.clients.none, { exact: true }));
           await button(page, t.clientCard.add).click();
           await tapTwice(button(page, t.clientCard.create));

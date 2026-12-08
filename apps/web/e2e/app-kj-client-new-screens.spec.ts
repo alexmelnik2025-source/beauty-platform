@@ -114,6 +114,7 @@ for (const locale of LOCALES) {
           ++reads === 1 ? r.abort('connectionreset') : r.fulfill({ json: { items: [] } }),
         );
         await page.goto(app.url);
+        await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
         const bonuses = page.getByRole('tab', { name: t.bonuses.tab });
         await bonuses.click();
         await expect(page.getByRole('alert')).toHaveText(t.error.network);
@@ -123,6 +124,7 @@ for (const locale of LOCALES) {
         await refresh.click();
         await expect(bonuses).toHaveAttribute('aria-selected', 'true');
         await expect(page.getByText(t.bonuses.empty, { exact: true })).toBeVisible();
+        await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
         await page.getByRole('tab', { name: t.visits.past }).click();
         await page.getByRole('button', { name: /Strzyżenie, Studio KJ$/ }).click();
         const drink = page
