@@ -173,6 +173,7 @@ export const ru: Dictionary = {
     tillUnpaid: 'пришли, не оплачено: {n}',
     tillUnclosed: 'Касса за {day} не закрыта.',
     tillUnclosedOpen: 'Показать этот день',
+    productCommission: 'Комиссия с товаров {percent}',
     summaryCommission: 'Комиссия',
     summaryPayout: 'К выплате',
     summaryOwnerShare: 'Остаётся в салоне',
@@ -942,6 +943,7 @@ export const ru: Dictionary = {
     unsold: 'Услуги без продаж',
     chartDays: 'Выручка от услуг по дням',
     chartMonths: 'Выручка от услуг по месяцам',
+    payoutRowProducts: ' · товары {products} · комиссия с товаров {commission}',
     payoutDetail:
       'Услуги: {count} · Выручка: {revenue} · Комиссия: {percent} · К выплате: {payout} · Чаевые: {tips}',
     details: 'Подробный отчёт',
@@ -1142,6 +1144,8 @@ export const ru: Dictionary = {
     commissionsHide: 'Свернуть проценты',
     commissionsSetHint:
       'От 0 до 100, например 40 или 42,5. Пустое поле — без процента. Видят только владелец и менеджеры; мастер с доступом к своим результатам видит только свой.',
+    commissionServices: 'Услуги',
+    commissionProducts: 'Товары',
     commissionLabel: 'Процент — {name}',
     commissionNone: 'нет',
     commissionInactive: 'не принимает клиентов',

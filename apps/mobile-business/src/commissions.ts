@@ -1,4 +1,4 @@
-import type { SalonReport } from './api';
+import type { SalonReport, StaffCommissions } from './api';
 
 /**
  * Task 375: "Prowizje" in the business app — what the owner types as a specialist's
@@ -28,6 +28,28 @@ export function percentInput(percent: number | null, locale: keyof typeof INTL_L
 /** 45.5 → "45,5%". */
 export function percentText(percent: number, locale: keyof typeof INTL_LOCALE): string {
   return `${percentInput(percent, locale)}%`;
+}
+
+type Rates = Pick<
+  StaffCommissions['staff'][number],
+  'commissionPercent' | 'productCommissionPercent'
+>;
+export type RateDraft = Partial<Record<keyof Rates, string>>;
+export const rateFields = ['commissionPercent', 'productCommissionPercent'] as const;
+
+export function commissionChanges(stored: Rates, draft: RateDraft) {
+  const change: Partial<Rates> = {};
+  for (const field of rateFields) {
+    if (draft[field] === undefined) continue;
+    const value = parsePercent(draft[field]);
+    if (value === undefined) return { invalid: field } as const;
+    if (field === 'commissionPercent') {
+      if (value !== stored[field]) change[field] = value;
+    } else if ((value ?? 0) !== (stored[field] ?? 0)) {
+      change[field] = value ?? 0;
+    }
+  }
+  return { change } as const;
 }
 
 /** The API has already rounded each commission to whole grosze. Match tips by specialist. */

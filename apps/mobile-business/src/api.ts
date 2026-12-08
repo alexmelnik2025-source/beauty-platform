@@ -2119,12 +2119,13 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     staffId: string,
-    commissionPercent: number | null,
+    change:
+      number | null | { commissionPercent?: number | null; productCommissionPercent?: number },
   ): Promise<StaffCommissions> {
     return this.authed<StaffCommissions>(
       'PUT',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/commissions/${enc(staffId)}`,
-      { commissionPercent },
+      typeof change === 'object' && change !== null ? change : { commissionPercent: change },
     );
   }
 
