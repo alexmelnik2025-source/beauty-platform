@@ -129,6 +129,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
       })(),
       (async () => {
         await client.goto(clientApp.url);
+        await client.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
         await client.getByLabel('E-mail', { exact: true }).fill(email);
         await Promise.all([
           client.waitForResponse(

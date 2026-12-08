@@ -176,6 +176,7 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
     });
     const app = await phone.newPage();
     await app.goto(clientApp.url);
+    await app.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await app.getByLabel('E-mail', { exact: true }).fill(CLIENT);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);

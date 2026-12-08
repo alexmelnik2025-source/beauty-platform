@@ -100,7 +100,7 @@ test('the client recommends a salon: its booking link is copied (task 151)', asy
   try {
     const app = await phone.newPage();
     await app.goto(clientApp.url);
-    await app.getByRole('button', { name: 'Znajdź salon' }).click();
+    await app.getByRole('button', { name: 'Szukaj' }).click();
     await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(NAME);
     await app
       .getByRole('article', { name: NAME })

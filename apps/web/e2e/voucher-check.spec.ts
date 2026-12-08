@@ -173,7 +173,7 @@ test('the client checks what is left on a gift voucher on the salon page', async
     await app.goto(clientApp.url);
     // A click before the app is ready to answer it does nothing (seen once in CI): try again.
     await expect(async () => {
-      await app.getByRole('button', { name: 'Znajdź salon', exact: true }).click();
+      await app.getByRole('button', { name: 'Szukaj', exact: true }).click();
       await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible({
         timeout: 3_000,
       });

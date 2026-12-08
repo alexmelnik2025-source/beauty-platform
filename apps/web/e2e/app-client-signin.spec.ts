@@ -45,6 +45,7 @@ for (const [from, to] of [
         const brand = page.getByText(before.appTitle.toUpperCase(), { exact: true });
         await brand.scrollIntoViewIfNeeded();
         await expect(brand).toBeInViewport();
+        await page.getByRole('button', { name: before.signIn.title, exact: true }).click();
         await page.getByRole('textbox', { name: before.signIn.email, exact: true }).fill(email);
         await button(before.signIn.sendCode).click();
         const firstCode = await mailedCode(email, languages[from].subject);
