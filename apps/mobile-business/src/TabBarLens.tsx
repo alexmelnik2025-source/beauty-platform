@@ -263,7 +263,7 @@ export function TabBarLens<T extends string>({
 const styles = StyleSheet.create({
   bar: {
     marginHorizontal: 8,
-    marginTop: 4,
+    marginTop: 6,
     marginBottom: 6,
     padding: 4,
     borderRadius: 32,
