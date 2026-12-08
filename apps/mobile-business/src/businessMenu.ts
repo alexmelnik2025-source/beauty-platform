@@ -8,7 +8,11 @@ type Grants = Partial<Me['permissions']>;
 export function businessMenuAccess(role: Me['role'], permissions: Grants = {}) {
   const manages = role === 'owner' || role === 'manager';
   const can = (key: keyof Grants) => manages || permissions[key] === true;
+  // The cabinet allows every salon member to open reviews and check vouchers.
+  const member = manages || role === 'staff';
   return {
+    reviews: member,
+    vouchers: member,
     clients: can('frontDesk'),
     team: can('manageTeam'),
     schedule: role === 'staff' && !permissions.frontDesk,
@@ -36,8 +40,7 @@ export function businessMenuSections(
 ) {
   const sections = [
     [
-      { id: 'team', label: t.team.open, visible: access.team },
-      { id: 'teamHours', label: t.schedule.teamOpen, visible: access.team },
+      { id: 'team', label: t.businessMenu.teamAndHours, visible: access.team },
       { id: 'schedule', label: t.schedule.open, visible: hasProfile && access.schedule },
       { id: 'services', label: t.services.open, visible: access.services },
       { id: 'guard', label: t.guard.open, visible: access.settings },
@@ -47,13 +50,12 @@ export function businessMenuSections(
     [
       { id: 'messages', label: t.messages.open, visible: access.messages },
       { id: 'waitlist', label: t.waitlist.title, visible: access.waitlist },
-      { id: 'reviews', label: t.reviews.open, visible: true },
+      { id: 'reviews', label: t.reviews.open, visible: access.reviews },
       { id: 'happy', label: t.happyHours.open, visible: access.settings },
-      { id: 'vouchers', label: t.vouchers.open, visible: true },
+      { id: 'vouchers', label: t.vouchers.open, visible: access.vouchers },
       { id: 'loyalty', label: t.loyalty.open, visible: access.settings },
       { id: 'reports', label: t.reports.open, visible: access.reports },
       { id: 'orders', label: t.businessMenu.orders.title, visible: access.shop },
-      { id: 'shopSettings', label: t.businessMenu.shopSettings, visible: access.shop },
     ],
   ] as const;
   return sections.map((rows) => rows.filter((row) => row.visible));

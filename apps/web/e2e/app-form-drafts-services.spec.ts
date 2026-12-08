@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { GiftVoucher, StaffList } from '../../mobile-business/src/api';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { expandBusinessRow, openBusinessMenu, serveApp } from './mobile-app';
+import { expandBusinessRow, openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
 
@@ -253,7 +253,7 @@ test('a weekly schedule draft preserves edited days and saves fresh hours for un
     if (route.request().method() === 'PUT') weekly = route.request().postDataJSON().days;
     return route.fulfill({ json: { timezone: 'Europe/Warsaw', weekly, overrides: [] } });
   });
-  await openBusinessMenu(page, s.teamOpen);
+  await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
   await button(page, s.editWeek).click();
   await monday.fill('08:00–17:00');

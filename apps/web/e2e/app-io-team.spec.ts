@@ -8,7 +8,7 @@ import {
   installAuditSession,
   scaleAuditText,
 } from './audit-business';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -55,12 +55,12 @@ test('staff with team access can read the roster without account-management requ
     return route.fulfill({ status: 403, json: {} });
   });
   await page.goto(app.url);
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   const name = page.getByText('Anna', { exact: true });
   await scaleAuditText(page, name);
   await expectAuditTextFits(name);
   await expect(page.getByRole('heading', { name: pl.team.specialists })).toBeVisible();
-  await expect(page.getByRole('button')).toHaveCount(1);
+  await expect(page.getByRole('button')).toHaveText([pl.team.back, pl.schedule.teamOpen]);
   await expectTarget(button(page, pl.team.back));
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(restricted).toEqual([]);
@@ -71,7 +71,7 @@ test('a specialist without team rights sees only their read-only schedule', asyn
   await mockSchedule(page);
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
-  await expect(button(page, pl.team.open)).toHaveCount(0);
+  await expect(button(page, pl.businessMenu.teamAndHours)).toHaveCount(0);
   await expect(button(page, s.teamOpen)).toHaveCount(0);
   await button(page, s.open).click();
   await expect(page.getByText(s.readOnly, { exact: true })).toBeVisible();
@@ -97,7 +97,7 @@ test('weekly hours flag the invalid day and retry a failed midnight-boundary sav
     return route.fulfill({ json: { ...emptyHours, weekly: body.days } });
   });
   await page.goto(app.url);
-  await openBusinessMenu(page, s.teamOpen);
+  await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
   await button(page, s.editWeek).click();
   const day = 'poniedziałek';
@@ -173,7 +173,7 @@ test('adding the first specialist puts a server validation error at the name fie
     return route.fulfill({ status: 201, json: created[0] });
   });
   await page.goto(app.url);
-  await openBusinessMenu(page, s.teamOpen);
+  await openBusinessTeamHours(page);
   const empty = page.getByText(s.noStaff, { exact: true });
   await scaleAuditText(page, empty);
   await expectAuditTextFits(empty);
@@ -238,7 +238,7 @@ test('the profile keeps service edits on failure and retries only the unfinished
     }),
   );
   await page.goto(app.url);
-  await openBusinessMenu(page, s.teamOpen);
+  await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
   await button(page, p.edit).click();
   await expect(page.getByRole('heading', { name: p.title, level: 2 })).toBeVisible();

@@ -73,7 +73,7 @@ for (const [locale, t] of [
         return route.fulfill({ status: 201, json: {} });
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      await button(t.team.open).click();
+      await button(t.businessMenu.teamAndHours).click();
       await expect(page.getByText(t.team.none)).toBeVisible();
       await button(t.team.newPerson).click();
       const email = page.getByRole('textbox', { name: t.team.email });
@@ -135,6 +135,7 @@ for (const [locale, t] of [
         });
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
+      await button(t.businessMenu.teamAndHours).click();
       await button(t.schedule.teamOpen).click();
       await button('Anna').click();
       await button(t.staffProfile.edit).click();
@@ -174,7 +175,7 @@ for (const [locale, t] of [
         return route.fulfill({ status: 400, json: { error: { code: 'CANNOT_REMOVE_OWNER' } } });
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      await button(t.team.open).click();
+      await button(t.businessMenu.teamAndHours).click();
       const remove = button(t.team.remove + ': Anna');
       await remove.click();
       await button(t.team.yes).click();

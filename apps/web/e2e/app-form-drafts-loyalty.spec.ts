@@ -115,21 +115,22 @@ test('team hours clears finished drafts and restores profile edits over current 
   await reply(page, location + '/staff/member/time-off', []);
 
   await page.goto(app.url);
-  await openBusinessMenu(page, s.teamOpen);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
+  await button(page, s.teamOpen).click();
   await button(page, p.add).click();
   const newName = page.getByLabel(p.newName, { exact: true });
   await newName.fill('Pierwszy szkic');
   await button(page, s.back).click();
-  await openBusinessMenu(page, s.teamOpen);
+  await button(page, s.teamOpen).click();
   await expect(newName).toHaveValue('Pierwszy szkic');
   await button(page, p.cancel).click();
   await button(page, s.back).click();
-  await openBusinessMenu(page, s.teamOpen);
+  await button(page, s.teamOpen).click();
   await button(page, p.add).click();
   await expect(newName).toHaveValue('');
   await newName.fill('Kasia');
   await button(page, s.back).click();
-  await openBusinessMenu(page, s.teamOpen);
+  await button(page, s.teamOpen).click();
   await expect(newName).toHaveValue('Kasia');
   await button(page, p.create).click();
   await expect(
@@ -148,7 +149,7 @@ test('team hours clears finished drafts and restores profile edits over current 
   const staff = team[0]!;
   staff.displayName = 'Katarzyna';
   staff.version++;
-  await openBusinessMenu(page, s.teamOpen);
+  await button(page, s.teamOpen).click();
   await button(page, p.add).click();
   await expect(newName).toHaveValue('');
   await button(page, p.cancel).click();

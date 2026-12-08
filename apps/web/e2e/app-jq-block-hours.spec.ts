@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessTeamHours, serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -81,7 +81,7 @@ for (const width of [320, 1280]) {
       });
       await page.route(path + '/time-off', (r) => r.fulfill({ json: [] }));
       await page.goto(app.url);
-      await openBusinessMenu(page, s.teamOpen);
+      await openBusinessTeamHours(page);
       await button(page, 'Anna').click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await expectAuditTextFits(page.getByText(s.noTimeOff, { exact: true }));

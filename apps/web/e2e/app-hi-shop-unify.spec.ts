@@ -92,7 +92,8 @@ for (const language of ['pl', 'en'] as const) {
         ]);
         await button(p.cancel).click();
         await expect(page.getByRole('textbox', { name: p.name, exact: true })).toHaveCount(0);
-        await button(p.importSettings).click();
+        await expect(button(p.importSettings)).toHaveCount(0);
+        await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
         await Promise.all([
           expect(page.getByRole('heading', { name: t.businessMenu.shopSettings })).toBeVisible(),
           expect(page.getByRole('heading', { name: t.shop.base.title })).toBeVisible(),

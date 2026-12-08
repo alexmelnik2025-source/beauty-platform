@@ -79,7 +79,7 @@ test('reopening permissions reuses the lists and saving an exception needs one r
   page,
 }) => {
   const calls = await openApp(page);
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await expect(page.getByText('Kasia', { exact: true }).first()).toBeVisible();
   calls.length = 0;
   await openPermissions(page);
@@ -179,7 +179,7 @@ test('a delayed read from the previous permissions visit cannot replace the newe
   page,
 }) => {
   await openApp(page);
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await expect(page.getByText('Kasia', { exact: true }).first()).toBeVisible();
   const category = { id: 'senior', version: 1, memberCount: 0, permissions: {} };
   const path = org + '/staff-categories';
@@ -226,7 +226,7 @@ test('saving a category flag keeps the confirmed version and does not reread the
     calls.push('GET ' + path);
     return route.fulfill({ json: [category] });
   });
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await openPermissions(page);
   const edit = button(page, pl.rights.change + ': Senior');
   await edit.click();

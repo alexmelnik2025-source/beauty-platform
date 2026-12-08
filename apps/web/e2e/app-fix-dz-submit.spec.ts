@@ -56,7 +56,7 @@ test.beforeEach(async ({ page }) => {
 async function openScreen(page: Page, t: Dictionary, screen: 'team' | 'loyalty') {
   await page.goto(app.url);
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
-  await button(page, t[screen].open).click();
+  await button(page, screen === 'team' ? t.businessMenu.teamAndHours : t.loyalty.open).click();
   const heading = page.getByRole('heading', { name: t[screen].title, exact: true });
   const fontSize = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const original = await fontSize();

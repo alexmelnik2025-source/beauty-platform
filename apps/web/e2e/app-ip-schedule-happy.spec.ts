@@ -7,7 +7,7 @@ import {
   installAuditSession,
   scaleAuditText,
 } from './audit-business';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
 
 test.use({
   viewport: { width: 320, height: 740 },
@@ -80,7 +80,7 @@ test('checks new leave against the latest absences, including the repeated hour'
     return route.abort('connectionreset'); // The POST was committed.
   });
   await page.goto(app.url);
-  await openBusinessMenu(page, s.teamOpen);
+  await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
   const empty = page.getByRole('status').filter({ hasText: s.noTimeOff });
   await scaleAuditText(page, empty);
