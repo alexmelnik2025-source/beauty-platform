@@ -13,9 +13,10 @@ import { errorText, isCodeError, formFailure, type FormFailure } from '../errors
 import { FormFeedback } from '../FormFeedback';
 import { formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
+import { shippingSummary } from '../locales/shippingSummary';
 import { normalizePhone } from '../phone';
 import { deliveryFee, invalidateProductLists } from '../shop';
-import { Button, colors, ErrorText, FieldInput, Heading } from '../ui';
+import { Button, colors, Disclosure, ErrorText, FieldInput, Heading } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
 import {
@@ -63,6 +64,8 @@ export function ShippingCheckout({
   const [order, setOrder] = useState<ShippingOrder | null>(null);
   const price = (amount: number) => formatPrice(amount, offer.currency, locale);
   const fee = deliveryFee(offer);
+  const total = price(offer.priceGrosze + fee);
+  const summary = shippingSummary[locale];
   const labels = {
     name: t.book.name,
     phone: t.book.phone,
@@ -197,9 +200,6 @@ export function ShippingCheckout({
       <Heading>{productName}</Heading>
       <Text>{offer.salon.name}</Text>
       <Text>{fill(t.shipping.courier, { price: price(fee) })}</Text>
-      {offer.freeShippingFromGrosze != null && (
-        <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
-      )}
       {offer.shippingNote && <Text>{offer.shippingNote}</Text>}
       {loading ? (
         loadError ? (
@@ -263,14 +263,20 @@ export function ShippingCheckout({
               </View>
             ))}
           <Text>{t.shipping.country}</Text>
-          <Text>
-            {fill(t.shipping.total, {
-              product: price(offer.priceGrosze),
-              fee: price(fee),
-              total: price(offer.priceGrosze + fee),
-            })}
-          </Text>
+          <Disclosure label={summary.details}>
+            <Text>
+              {fill(t.shipping.total, {
+                product: price(offer.priceGrosze),
+                fee: price(fee),
+                total,
+              })}
+            </Text>
+            {offer.freeShippingFromGrosze != null && (
+              <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
+            )}
+          </Disclosure>
           <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+          <Text style={{ fontWeight: '700' }}>{fill(summary.total, { price: total })}</Text>
           <Button
             label={signedIn || sent ? t.shipping.submit : t.signIn.sendCode}
             busy={busy}
