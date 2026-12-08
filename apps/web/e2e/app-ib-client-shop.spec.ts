@@ -82,10 +82,10 @@ test('an offline catalog retries to empty and distinguishes a sold-out item from
   await page.getByRole('button', { name: pl.salon.back }).click();
   await entry.click();
   await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
-  await expectFits(page.getByRole('button', { name: /Serum regenerujące, od 0,00\s*zł/ }));
+  await expectFits(page.getByRole('button', { name: /Serum regenerujące, od 0\s*zł/ }));
   const missing = page.getByRole('button', { name: /^Maska, .*Chwilowo brak$/, exact: true });
   await expectFits(missing);
-  await expect(missing).toContainText('99,00');
+  await expect(missing).toContainText(/99\s*zł/);
   await missing.click();
   await expect(page.getByRole('status')).toHaveText(pl.shop.soldOut);
   await expect(page.getByRole('button', { name: new RegExp(pl.shop.bookAndPickUp) })).toHaveCount(
