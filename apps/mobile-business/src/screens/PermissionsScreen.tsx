@@ -9,7 +9,7 @@ import {
 } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
-import { fill, type Dictionary } from '../i18n';
+import { DICTIONARIES, LOCALES, fill, type Dictionary } from '../i18n';
 import {
   categoryBody,
   categoryForm,
@@ -25,6 +25,7 @@ import {
   type PermissionKey,
 } from '../rights';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { permissionDifferences } from './permissionDifferences';
 import { readWhileOpen } from './BookingLinkScreen';
 import { SalonReadCache } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -108,6 +109,7 @@ function SalonPermissions(props: Props) {
   useEffect(() => {
     if (nameError && !busy) categoryNameInput.current?.focus();
   }, [nameError, busy]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
   const categoriesById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -305,8 +307,6 @@ function SalonPermissions(props: Props) {
     );
   }
 
-  const categoryName = (id: string | null) =>
-    (id === null ? undefined : categoriesById.get(id)?.name) ?? r.defaultPerms;
   const label = (key: string) => (r.names as Record<string, string>)[key] ?? key;
 
   const editMember = useCallback(
@@ -314,6 +314,7 @@ function SalonPermissions(props: Props) {
       setInfo('');
       setError('');
       setNameError(undefined);
+      setExpandedId(null);
       setEditor({ kind: 'member', id: member.membershipId });
     },
     [setEditor],
@@ -365,12 +366,16 @@ function SalonPermissions(props: Props) {
 
   function memberCard(member: Member) {
     const open = editing?.id === member.membershipId ? editing : null;
-    if (!open || !catalog) {
+    if (!access || !catalog) return null;
+    if (!open) {
       return (
         <MemberSummary
           key={member.membershipId}
           member={member}
-          category={categoryName(member.staffCategoryId)}
+          category={categoriesById.get(member.staffCategoryId ?? '') ?? null}
+          catalog={access}
+          expanded={expandedId === member.membershipId}
+          onExpand={setExpandedId}
           t={t}
           onEdit={isOwner ? editMember : undefined}
           disabled={busy}
@@ -752,32 +757,73 @@ const CategoryPermission = memo(function CategoryPermission({
   );
 });
 
-const MemberSummary = memo(function MemberSummary({
+export const MemberSummary = memo(function MemberSummary({
   member,
   category,
+  catalog,
+  expanded,
+  onExpand,
   t,
   onEdit,
   disabled,
 }: {
   member: Member;
-  category: string;
+  category: Category | null;
+  catalog: PermissionCatalog;
+  expanded: boolean;
+  onExpand: (id: string | null) => void;
   t: Dictionary;
   disabled: boolean;
   onEdit?: (member: Member) => void;
 }) {
   const r = t.rights;
-  const exceptions = Object.entries(member.overrides).flatMap(([key, value]) => {
-    const label = overrideLabel(key, t);
-    return label ? [`${label} — ${value ? r.allow : r.deny}`] : [];
-  });
+  const locale = LOCALES.find((key) => DICTIONARIES[key] === t) ?? 'pl';
+  const allLabel = {
+    pl: 'Wszystkie uprawnienia',
+    en: 'All permissions',
+    uk: 'Усі дозволи',
+    ru: 'Все права',
+  }[locale];
+  const exceptions = permissionDifferences(catalog.permissions, category, member.overrides).flatMap(
+    ([key, value]) => {
+      const label = overrideLabel(key, t);
+      return label ? [`${label} — ${value ? r.allow : r.deny}`] : [];
+    },
+  );
   return (
     <Card>
       <Text style={styles.name}>{member.user.name}</Text>
-      <Text style={styles.muted}>{category}</Text>
+      <Text style={styles.muted}>{category?.name ?? r.defaultPerms}</Text>
       {exceptions.length > 0 ? (
         <Text style={styles.small}>
           {r.exceptions}: {exceptions.join('; ')}
         </Text>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${allLabel}: ${member.user.name}`}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        onPress={() => onExpand(expanded ? null : member.membershipId)}
+        style={styles.disclosure}
+      >
+        <Text style={styles.text}>
+          {allLabel} {expanded ? '▴' : '▾'}
+        </Text>
+      </Pressable>
+      {expanded ? (
+        <View style={{ gap: 4 }}>
+          {Object.entries({
+            ...effective(catalog.permissions, category, member.overrides),
+            ...Object.fromEntries(
+              (catalog.sections ?? []).map((key) => [key, member.permissions[key]]),
+            ),
+          }).map(([key, allowed]) => (
+            <Text key={key} style={styles.text}>
+              {overrideLabel(key, t) ?? key} — {allowed ? r.allow : r.deny}
+            </Text>
+          ))}
+        </View>
       ) : null}
       {onEdit ? (
         <View style={styles.row}>
@@ -831,6 +877,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
     marginBottom: 8,
   },
+  disclosure: { minHeight: 44, justifyContent: 'center' },
   chip: {
     maxWidth: '100%',
     justifyContent: 'center',
