@@ -228,6 +228,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/waitlist/:entryId/remove')) return {};
   if (p.endsWith('/notification-preview')) return { kind: 'days' };
   if (p.endsWith('/review-settings')) return { version: 0, enabled: true, requestHours: 2 };
+  if (p.endsWith('/staff-alert-settings')) return { version: 0, morningSummary: false };
   if (p.endsWith('/reviews/:reviewId/reply')) return { text: 'Hacked' };
   if (p.endsWith('/cancellation-guard/clients/:customerId/release')) return { note: 'Hacked' };
   if (p.endsWith('/cancellation-guard/clients/:customerId/rule')) return { rule: 'trusted' };
