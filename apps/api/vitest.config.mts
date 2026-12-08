@@ -28,6 +28,8 @@ export default defineConfig({
       PUSH_TRANSPORT: 'memory',
       // SMS codes too.
       SMS_TRANSPORT: 'memory',
+      // Client app push (Expo) too.
+      CLIENT_PUSH_TRANSPORT: 'memory',
       // Tests run the email queue explicitly instead of on a timer.
       OUTBOX_POLL_MS: '0',
       PLATFORM_ADMIN_EMAILS: 'admin@example.com',

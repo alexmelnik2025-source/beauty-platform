@@ -183,7 +183,9 @@ describe('"How was it?" email', () => {
   it('lists only the products used at this visit and links to the visit page', async () => {
     await switchOn(2);
     const visit = await book(10);
-    await endedHoursAgo(visit.id, 4);
+    // A visit the salon has not marked as done: «Czym Cię stylizowaliśmy» does not cover it, so
+    // "How was it?" lists the products (for a done visit, see the next test and client-push.spec.ts).
+    await endedHoursAgo(visit.id, 4, 'confirmed');
     await ctx.prisma.visitUsedProduct.create({
       data: {
         appointment: { connect: { id: visit.id } },
@@ -200,6 +202,24 @@ describe('"How was it?" email', () => {
       const page = await ctx.http().get(`/v1/public/appointments/${token}`).expect(200);
       expect(page.body.id).toBe(visit.id);
     }
+  });
+
+  it('a done visit: the products go in «Czym Cię stylizowaliśmy», not twice', async () => {
+    await switchOn(2);
+    const visit = await book(10);
+    await endedHoursAgo(visit.id, 4);
+    await ctx.prisma.visitUsedProduct.create({
+      data: {
+        appointment: { connect: { id: visit.id } },
+        product: { create: { locationId, name: 'Pomada', priceGrosze: 2500 } },
+      },
+    });
+    expect(await requests.run()).toBe(1);
+    await drain();
+    const mail = ctx.mail.lastTo(ANNA.email)!;
+    expect(mail.subject).toMatch(/: jak było\?$/);
+    expect(mail.text).not.toContain('Pomada');
+    expect(mail.actions ?? []).toEqual([]);
   });
 
   it('includes the earned amount and the salon balance in the existing post-visit email', async () => {

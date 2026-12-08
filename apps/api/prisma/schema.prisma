@@ -1080,6 +1080,9 @@ model NotificationOutbox {
   lockedUntil   DateTime?    @map("locked_until") @db.Timestamptz(3)
   lastError     String?      @map("last_error")
   sentAt        DateTime?    @map("sent_at") @db.Timestamptz(3)
+  /// When the client's phone got the push for this message (client app); null = not yet or none.
+  /// Set before the email is sent, so a retried email never pushes twice.
+  pushedAt      DateTime?    @map("pushed_at") @db.Timestamptz(3)
   dedupeKey     String       @unique @map("dedupe_key")
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -1131,11 +1134,49 @@ model Person {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
 
-  shopOrders ShopOrder[]
-  sessions   ClientSession[]
-  favorites  ClientFavorite[]
+  shopOrders  ShopOrder[]
+  sessions    ClientSession[]
+  favorites   ClientFavorite[]
+  pushDevices ClientPushDevice[]
 
   @@map("person")
+}
+
+/// A phone with the client app that receives push messages (Expo Push Service, free). It belongs
+/// to the signed-in session that registered it: signing out (or the session expiring) removes it.
+model ClientPushDevice {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  personId      String    @map("person_id") @db.Uuid
+  sessionId     String    @map("session_id") @db.Uuid
+  /// "ExponentPushToken[…]"; one row per phone — registering it again moves it to this session.
+  token         String    @unique
+  /// ios | android
+  platform      String
+  /// The app's language on this phone; null = the language of the visit (as in the email).
+  locale        Locale?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(3)
+
+  person  Person             @relation(fields: [personId], references: [id], onDelete: Cascade)
+  session ClientSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  tickets ClientPushTicket[]
+
+  @@index([personId])
+  @@index([sessionId])
+  @@map("client_push_device")
+}
+
+/// A push accepted by Expo; its receipt is checked later. "DeviceNotRegistered" removes the phone.
+model ClientPushTicket {
+  /// Expo's ticket (receipt) id.
+  id        String   @id
+  deviceId  String   @map("device_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  device ClientPushDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@map("client_push_ticket")
 }
 
 /// A salon the client keeps in "Favourite salons" in the client app (one row per person and salon).
@@ -1194,7 +1235,8 @@ model ClientSession {
   lastUsedAt DateTime   @default(now()) @map("last_used_at") @db.Timestamptz(3)
   expiresAt  DateTime   @map("expires_at") @db.Timestamptz(3)
 
-  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  person      Person             @relation(fields: [personId], references: [id], onDelete: Cascade)
+  pushDevices ClientPushDevice[]
 
   @@index([personId])
   @@map("client_session")
