@@ -12,6 +12,8 @@ import {
   View,
 } from 'react-native';
 
+const INACTIVE_TAB_COLOR = '#6b6b6b';
+
 // Line segments in a 22-point viewport keep the outlines scalable on all three platforms.
 type Point = readonly [number, number];
 const paths: Record<string, Point[][]> = {
@@ -247,7 +249,7 @@ export function TabBarLens<T extends string>({
         )}
         {tabs.map(({ id, label }) => {
           const active = selected === id;
-          const color = active ? '#2F55D4' : '#777';
+          const color = active ? '#2F55D4' : INACTIVE_TAB_COLOR;
           return (
             <Pressable
               key={id}
