@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { components } from '@beauty/api-client';
 import { api } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
 import { ErrorBox, Sheet, Spinner } from '../ui';
 
@@ -39,6 +39,11 @@ export function DaySummary({
     };
   }, [base, date, refresh, t, attempt]);
   const money = (value: number) => formatPrice(value, currency, LOCALE_TAGS[locale]);
+  /** RP (08.12): "45,5%" in the reader's language; "brak" when no commission is set. */
+  const percent = (value: number | null) =>
+    value === null
+      ? t.reports.commissionNone
+      : `${new Intl.NumberFormat(LOCALE_TAGS[locale], { maximumFractionDigits: 1 }).format(value)}%`;
   return (
     <Sheet title={t.daySummary.title} onClose={onClose}>
       <p>{formatDay(date, LOCALE_TAGS[locale])}</p>
@@ -74,6 +79,16 @@ export function DaySummary({
                 <dd>{money(person.tipsGrosze)}</dd>
                 <dt>{t.daySummary.receipts}</dt>
                 <dd>{money(person.totalGrosze)}</dd>
+                <dt>
+                  {fill(t.daySummary.commission, { percent: percent(person.commissionPercent) })}
+                </dt>
+                <dd data-testid="day-summary-commission">{money(person.commissionGrosze)}</dd>
+                <dt>
+                  <strong>{t.daySummary.payout}</strong>
+                </dt>
+                <dd data-testid="day-summary-payout">
+                  <strong>{money(person.payoutGrosze)}</strong>
+                </dd>
               </dl>
             </section>
           ))}
@@ -81,6 +96,16 @@ export function DaySummary({
             {report.scope === 'own' ? t.calendar.tillOwn : t.daySummary.receipts} ·{' '}
             {money(report.totalGrosze)}
           </strong>
+          {report.ownerShareGrosze !== null && report.staff.length > 0 ? (
+            // RP (08.12): what stays in the salon after the commissions; tips are the specialists'.
+            <p data-testid="day-summary-owner-share">
+              <strong>
+                {t.daySummary.ownerShare} · {money(report.ownerShareGrosze)}
+              </strong>
+              <br />
+              <span className="small muted">{t.daySummary.ownerShareHint}</span>
+            </p>
+          ) : null}
           <dl className="kv">
             {report.payments.map((row) => (
               <Fragment key={row.method}>
