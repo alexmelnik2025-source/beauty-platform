@@ -94,6 +94,7 @@ export const pl = {
     shareCopied: 'Skopiowano — wklej, gdzie chcesz.',
     shareFailed: 'Nie udało się udostępnić.',
     callSalon: 'Zadzwoń do salonu',
+    calendarAdded: 'Dodano do kalendarza',
     addToCalendar: 'Dodaj do kalendarza',
     bookAgain: 'Umów ponownie',
     bookAgainHint: 'Ta sama usługa i specjalista — wybierz tylko termin.',

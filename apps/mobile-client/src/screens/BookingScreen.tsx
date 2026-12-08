@@ -8,7 +8,7 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react';
-import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   addDays,
   ApiError,
@@ -27,6 +27,7 @@ import {
   afterBookingError,
   BOOKING_DAYS,
   bookingStart,
+  bookingProgress,
   checkContact,
   countdown,
   legalUrl,
@@ -237,7 +238,6 @@ export function BookingScreen(props: {
   const [changeStaff, setChangeStaff] = useState(false);
   /** Task 80: the client's wishes, asked on the code step when the salon asks anything. */
   const [wishes, setWishes] = useState<VisitWishes>(NO_WISHES);
-  /** Task Q5: "+ Dodaj życzenie" opens the wishes under "Potwierdź wizytę". */
   const [wishesOpen, setWishesOpen] = useState(false);
   /** Task 81: "Speaks EN" — only the specialists who speak the chosen language. */
   // Task 192: several languages at once (anyone speaking one of them).
@@ -303,6 +303,8 @@ export function BookingScreen(props: {
     };
   }, [api, person, salon.slug, salon.timezone, onSessionEnded, attempt]);
   const [done, setDone] = useState<BookingConfirmed | null>(null);
+  const [calendarInfo, setCalendarInfo] = useState<'opened' | 'error'>();
+  const [mapFailed, setMapFailed] = useState(false);
   // Task 418: what "Udostępnij wizytę" says after it ran (copied, failed).
   const [shareInfo, setShareInfo] = useState('');
   const [invalidContact, setInvalidContact] = useState<ContactProblem | null>(null);
@@ -665,12 +667,13 @@ export function BookingScreen(props: {
     [salon, serviceId],
   );
   const steps = {
-    staff: [1, b.chooseMaster],
-    time: [2, b.pickTime],
-    details: [3, b.yourVisit],
-    summary: [4, b.summary],
+    staff: [b.stepStaff, b.chooseMaster],
+    time: [b.stepTime, b.pickTime],
+    details: [b.stepDetails, b.yourVisit],
+    summary: [b.summary, b.summary],
   } as const;
   const currentStep = step in steps ? steps[step as keyof typeof steps] : undefined;
+  const progress = bookingProgress(step);
   const complete = !!result && result.days.size === dates.length;
   const freeDates = useMemo(
     () => dates.filter((date) => result?.days.get(date)?.slots.length),
@@ -787,7 +790,13 @@ export function BookingScreen(props: {
         {step !== 'done' ? (
           <StepHeader
             title={currentStep?.[1] ?? b.pickService}
-            progress={currentStep && fill(b.progress, { n: String(currentStep[0]) })}
+            progress={
+              currentStep &&
+              fill(b.progress, { n: String(progress.findIndex((item) => item.current) + 1) })
+            }
+            steps={
+              currentStep && progress.map(({ key, current }) => ({ label: steps[key][0], current }))
+            }
             back={b.back}
             close={t.salon.closePhoto}
             busy={busy}
@@ -1128,6 +1137,9 @@ export function BookingScreen(props: {
               {heldPrice}
               {hold.happyHourPercent ? ` −${hold.happyHourPercent}%` : ''}
             </Text>
+            {step === 'details' && service && (
+              <Text style={styles.muted}>{durationText(service.durationMinutes, t.units)}</Text>
+            )}
             <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
             <View style={{ flexDirection: 'row', marginLeft: -8 }}>
               <Button
@@ -1339,15 +1351,39 @@ export function BookingScreen(props: {
               </Text>
             ) : null}
             {!done.appointment.awaitingApproval ? (
-              <Button
-                label={t.visit.addToCalendar}
-                onPress={() =>
-                  void Linking.openURL(
-                    `${API_URL}/v1/public/appointments/${encodeURIComponent(done.manageToken)}/calendar.ics`,
-                  ).catch(() => setError(t.error.network))
-                }
-              />
+              <View style={{ gap: 4 }}>
+                <Button
+                  label={t.visit.addToCalendar}
+                  onPress={() =>
+                    void Linking.openURL(
+                      `${API_URL}/v1/public/appointments/${encodeURIComponent(done.manageToken)}/calendar.ics`,
+                    ).then(
+                      () => setCalendarInfo('opened'),
+                      () => setCalendarInfo('error'),
+                    )
+                  }
+                />
+                {calendarInfo === 'opened' && (
+                  <Text role="status" style={styles.muted}>
+                    {t.visit.calendarAdded}
+                  </Text>
+                )}
+                {calendarInfo === 'error' && <ErrorText>{t.error.generic}</ErrorText>}
+              </View>
             ) : null}
+            <View style={{ gap: 4 }}>
+              <Button
+                kind="secondary"
+                label={t.visit.directions}
+                onPress={() => {
+                  setMapFailed(false);
+                  void Linking.openURL(directionsUrl(salon, Platform.OS)).catch(() =>
+                    setMapFailed(true),
+                  );
+                }}
+              />
+              {mapFailed && <ErrorText>{t.error.generic}</ErrorText>}
+            </View>
             {/* Task 418: tell someone when and where, right after booking (as on the site, 413). */}
             <Button
               kind="link"
@@ -1391,7 +1427,7 @@ export function BookingScreen(props: {
       </ScrollView>
       {currentStep && (
         <StepFooter
-          service={service?.name}
+          service={step === 'details' ? undefined : service?.name}
           price={
             step === 'time' && !heldOnDay && firstSlot?.discountPercent
               ? price + ' · −' + firstSlot.discountPercent + '%'
