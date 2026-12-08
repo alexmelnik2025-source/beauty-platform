@@ -109,9 +109,14 @@ for (const width of [320, 1280]) {
       await enlargeText(time.getByText(held.time, { exact: true }));
       await page.setViewportSize({ width, height: 844 });
       await time.click();
-      await page.getByRole('button', { name: w.add }).click();
+      const button = (name: string) => page.getByRole('button', { name, exact: true });
+      await page.getByLabel(pl.book.name, { exact: true }).fill('Anna Nowak');
+      await page.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
+      await button(pl.book.next).click();
       const note = page.getByRole('textbox', { name: w.noteQ });
       await note.fill('Bez perfum');
+      await button(pl.book.back).click();
+      await button(w.photosQ).click();
       const photos = page.getByRole('region', { name: w.photosQ });
       const add = photos.getByRole('button', { name: w.photosAdd });
       for (const [file, message] of [
@@ -132,7 +137,9 @@ for (const width of [320, 1280]) {
         await add.click();
         await (await chooser).setFiles(file);
         await expect(photos.getByRole('alert')).toContainText(message);
+        await button(pl.book.next).click();
         await expect(note).toHaveValue('Bez perfum');
+        await button(pl.book.back).click();
       }
       expect(posts).toBe(0);
       const remove = photos.getByRole('button', { name: 'Usuń: Twoje zdjęcie 1' });
@@ -148,6 +155,7 @@ for (const width of [320, 1280]) {
       await retry.click();
       await expect(photos.locator('img[src$="/from-another-device"]')).toBeVisible();
       await expect(photos.locator('img[src$="/original"]')).toHaveCount(0);
+      await button(pl.book.next).click();
       await expect(note).toHaveValue('Bez perfum');
       expect(deletes).toBe(1);
     },

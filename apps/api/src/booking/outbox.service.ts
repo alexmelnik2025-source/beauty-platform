@@ -51,6 +51,11 @@ import {
   type ReviewRequestNotification,
 } from '../reviews/review-request';
 import { REBOOK_REMINDER, rebookMail, type RebookReminderNotification } from './rebook-reminder';
+import {
+  STAFF_SYNC_FAILED,
+  syncFailedMail,
+  type SyncFailedPayload,
+} from '../staff-alerts/sync-failed-mail';
 
 export interface AppointmentNotification {
   appointmentId: string;
@@ -561,6 +566,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   /** Builds the emails from current data; null = nothing to send any more. */
   private async render(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
+    if (row.type === STAFF_SYNC_FAILED) {
+      return syncFailedMail(this.prisma, this.config, row.payload as unknown as SyncFailedPayload);
+    }
     if (row.type === WAITLIST_JOINED || row.type === WAITLIST_FREE || row.type === WAITLIST_OFFER) {
       return this.renderWaitlist(row);
     }

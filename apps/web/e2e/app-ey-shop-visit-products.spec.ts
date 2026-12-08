@@ -43,7 +43,14 @@ async function doublePress(button: Locator) {
 
 test('a stalled catalog search retries the same filters once', async ({ page }) => {
   const salon = { slug: 'ey', name: 'Studio EY' };
-  await recentMarketSalons(page, salon);
+  await recentMarketSalons(page, { slug: 'ey-first', name: 'Salon A' }, salon);
+  await page.route('**/v1/public/locations/ey-first/products', (r) =>
+    r.fulfill({
+      json: salonStock([
+        { id: 'first', name: 'Pomada', category: 'styling', available: true, priceGrosze: 500 },
+      ]),
+    }),
+  );
   const requests: string[] = [];
   await page.clock.install();
   await page.route('**/v1/public/locations/ey/products', (r) => {

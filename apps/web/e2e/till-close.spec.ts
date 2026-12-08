@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -273,7 +274,7 @@ test('the owner closes the till: counted cash beside the cash visits of the day'
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const appTill = app.getByTestId('till');
     for (let back = 0; back < 3 && !(await appTill.isVisible()); back++) {
-      await app.getByRole('button', { name: 'Poprzedni dzień' }).click();
+      await stepCalendarDay(app, -1);
       await app.waitForTimeout(800);
     }
     await expect(appTill.getByTestId('till-diff')).toHaveText('Zgadza się');

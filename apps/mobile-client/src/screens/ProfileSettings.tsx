@@ -1,6 +1,7 @@
-import { useState, useCallback } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { myDataFileName, type ClientApi, type Locale } from '../api';
+import { saveSummaryPreference } from '../visitSummaryPreference';
 import { LanguageRow } from '../LanguageRow';
 import type { Dictionary } from '../i18n';
 import { saveMyData } from '../myData';
@@ -18,6 +19,43 @@ export function ProfileSettings(props: {
   runAction: (key: string, action: () => Promise<void>) => Promise<void>;
 }) {
   const { api, t, locale, onSessionEnded, busy, runAction } = props;
+  const [summary, setSummary] = useState<boolean>();
+  const [summaryError, setSummaryError] = useState<{ cause: unknown }>();
+  const [attempt, setAttempt] = useState(0);
+  const saving = useRef(false);
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.me().then(
+      (person) => {
+        if (active) setSummary(person.receiveVisitSummary ?? true);
+      },
+      (cause) => {
+        if (!active) return;
+        if (!api.signedIn) onSessionEnded();
+        else setSummaryError({ cause });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, onSessionEnded, attempt]);
+
+  async function toggleSummary(next: boolean) {
+    if (summary === undefined || saving.current) return;
+    saving.current = true;
+    setPending(true);
+    setSummaryError(undefined);
+    try {
+      await saveSummaryPreference(api, summary, next, setSummary);
+    } catch (cause) {
+      if (!api.signedIn) onSessionEnded();
+      else setSummaryError({ cause });
+    } finally {
+      saving.current = false;
+      setPending(false);
+    }
+  }
   // Task 97: "Download my data" (GDPR), as on the site.
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
   const downloadData = useCallback(async () => {
@@ -46,6 +84,26 @@ export function ProfileSettings(props: {
 
   return (
     <Disclosure label={t.visits.profile}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Text style={{ flex: 1, color: colors.ink }}>{t.visits.receiveVisitSummary}</Text>
+        <Switch
+          accessibilityLabel={t.visits.receiveVisitSummary}
+          value={summary ?? true}
+          disabled={pending || summary === undefined}
+          onValueChange={toggleSummary}
+        />
+      </View>
+      {summaryError && <ErrorText>{errorText(summaryError.cause, t)}</ErrorText>}
+      {summaryError && summary === undefined && (
+        <Button
+          kind="link"
+          label={t.retry}
+          onPress={() => {
+            setSummaryError(undefined);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
       <Text style={styles.muted}>{t.visits.downloadDataHint}</Text>
       {downloadError ? <ErrorText>{errorText(downloadError.cause, t)}</ErrorText> : null}
       <Button

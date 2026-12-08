@@ -52,6 +52,7 @@ test('540 linked products load by window and repeated local searches reuse their
   page,
 }) => {
   const products = Array.from({ length: 540 }, (_, i) => product(i));
+  products[1]!.active = false;
   const last = products[539]!;
   last.name += ' z odżywką do włosów kręconych';
   let reads = 0;
@@ -79,7 +80,7 @@ test('540 linked products load by window and repeated local searches reuse their
   const row = button(page, last.name);
   await expect(row).toBeVisible();
   await expectAuditTextFits(row.getByText(last.name, { exact: true }));
-  for (const control of [search, row, button(page, t.navigation.all)]) {
+  for (const control of [search, row, page.getByRole('switch', { name: t.navigation.active })]) {
     const bounds = await control.boundingBox();
     expect(bounds?.width).toBeGreaterThanOrEqual(44);
     expect(bounds?.height).toBeGreaterThanOrEqual(44);

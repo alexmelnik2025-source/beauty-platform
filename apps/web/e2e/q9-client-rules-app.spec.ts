@@ -196,6 +196,7 @@ test('Q9: the owner sets a personal rule in the business app and the client conf
           .click();
         await expect(page.getByText(/^Rezerwujemy na:/)).toContainText(OLA);
         await page.getByRole('button', { name: 'Dalej', exact: true }).click();
+        await page.getByRole('button', { name: 'Pomiń', exact: true }).click();
         await page.getByRole('button', { name: 'Zarezerwuj' }).click();
         await expect(page.getByText('Zapłacisz w salonie za poprzednią i tę wizytę')).toBeVisible();
         await expect(page.getByText(/Nieodbyte wizyty: 90\s*zł/)).toBeVisible();

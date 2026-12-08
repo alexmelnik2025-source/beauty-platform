@@ -123,7 +123,7 @@ test('retry availability for the selected day and book a past visit at the first
   await page.route(path, (route) => route.fulfill({ status: 201, json: { id: 'saved', date } }));
   const [request] = await Promise.all([
     page.waitForRequest(path),
-    button(page, pl.newVisit.save).click(),
+    button(page, pl.newVisit.save + ' · 50 zł').click(),
   ]);
   expect(request.method()).toBe('POST');
   expect(request.postDataJSON()).toMatchObject({
@@ -145,7 +145,7 @@ test('a reopened visit can retry its saved client without choosing again', async
   });
   await button(page, pl.newVisit.open).click();
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-  await expect(button(page, pl.newVisit.save)).toBeDisabled();
+  await expect(button(page, pl.newVisit.save + ' · 50 zł')).toBeDisabled();
   await button(page, pl.day.refresh + ': ' + pl.newVisit.client).click();
   await expect(page.getByText('✓ ' + customer.name + ' · ' + customer.phone)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);

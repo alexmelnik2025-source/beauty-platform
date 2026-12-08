@@ -257,6 +257,14 @@ export class ClientApi {
     return this.authed<ClientPerson>('GET', '/v1/client/me');
   }
 
+  setReceiveVisitSummary(receiveVisitSummary: boolean): Promise<ClientPerson> {
+    return this.authed('PATCH', '/v1/client/me', { receiveVisitSummary });
+  }
+
+  registerPushDevice(token: string, platform: 'ios' | 'android', locale: Locale): Promise<void> {
+    return this.authed('POST', '/v1/client/push-devices', { token, platform, locale });
+  }
+
   /** The language of the app is also the language of the salon's emails to this client. */
   setLocale(locale: Locale): Promise<ClientPerson> {
     setRequestLocale(locale);

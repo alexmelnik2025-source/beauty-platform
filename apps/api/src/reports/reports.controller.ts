@@ -335,7 +335,7 @@ export class ReportsController {
   @ApiOperation({
     summary: "Set or remove (null) a specialist's commission in percent",
     description:
-      'Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list.',
+      'Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.',
   })
   @ApiZodBody(staffCommissionSchema)
   @ApiZodResponse(staffCommissionsSchema)

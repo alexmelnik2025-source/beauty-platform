@@ -252,3 +252,66 @@ test('the owner sees earnings, payouts, the best and weakest services and the da
   await page.setViewportSize({ width: 320, height: 720 });
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test('owner 08.12.2026: "Prowizje" are only the percents, with a separate one for products', async ({
+  page,
+  request,
+}) => {
+  const { refreshToken, day } = await salon(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, refreshToken);
+  await page.goto('/pl/app/reports');
+  await page
+    .getByRole('group', { name: 'Okres' })
+    .getByRole('button', { name: 'Ostatnie 30 dni' })
+    .click();
+
+  // Only the settings: no table of amounts (they are in "Wypłaty dla zespołu").
+  const commissions = page.getByTestId('report-commissions');
+  await commissions.scrollIntoViewIfNeeded();
+  await expect(commissions.getByRole('heading', { name: 'Prowizje', exact: true })).toBeVisible();
+  await expect(commissions.getByRole('table')).toHaveCount(0);
+  const list = commissions.getByTestId('commission-list');
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  const kasia = list.getByRole('listitem').filter({ hasText: 'Kasia' });
+  await expect(kasia.getByRole('textbox', { name: 'Kasia Usługi' })).toHaveValue('45,5');
+  // Nothing changes until the owner sets the products' percent: 0 by default.
+  const products = kasia.getByRole('textbox', { name: 'Kasia Produkty' });
+  await expect(products).toHaveValue('0');
+  // A wrong percent is said under the row, at the products' field.
+  await products.fill('10,55');
+  await kasia.getByRole('button', { name: 'Zapisz' }).click();
+  await expect(kasia.locator('.field-error')).toContainText('najwyżej jedno miejsce po przecinku');
+  await expect(products).toHaveAttribute('aria-invalid', 'true');
+  await products.fill('10');
+  await expect(kasia.locator('.field-error')).toHaveCount(0);
+  await kasia.getByRole('button', { name: 'Zapisz' }).click();
+  await expect(kasia.getByRole('status')).toHaveText('Zapisano.');
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await commissions.screenshot({ path: 'e2e/screenshots/reports-payouts-commissions-390.png' });
+
+  // The pomade (45 zł) was sold at Kasia's visit: 10% = 4,50 zł more for her, less for the owner.
+  const earnings = page.getByTestId('report-earnings');
+  await expect(earnings.getByTestId('report-owner-earnings')).toHaveText(/177,70\s*zł/);
+  await expect(earnings.getByTestId('report-team-payouts')).toHaveText(/89,80\s*zł/);
+  const kasiaPayout = page.getByTestId('report-payouts').getByRole('listitem').first();
+  await expect(kasiaPayout).toContainText(/87,30\s*zł/);
+  await expect(kasiaPayout).toContainText(/prowizja od produktów 10% = 4,50\s*zł/);
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await commissions.scrollIntoViewIfNeeded();
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await commissions.screenshot({ path: 'e2e/screenshots/reports-payouts-commissions-320.png' });
+
+  // "Podsumowanie dnia": the products' commission of the day, in the payout.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/pl/app/calendar?date=' + day);
+  await page.getByRole('button', { name: 'Podsumowanie dnia' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('day-summary-product-commission')).toHaveText(/4,50\s*zł/);
+  await expect(dialog).toContainText('Prowizja od produktów 10%');
+  await expect(dialog.getByTestId('day-summary-payout')).toHaveText([/87,30\s*zł/, /2,50\s*zł/]);
+  await expect(dialog.getByTestId('day-summary-owner-share')).toContainText(
+    /Zostaje w salonie · 177,70\s*zł/,
+  );
+});

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { serveApp } from './mobile-app';
 import { enlargeText } from './app-audit-client-fixture';
-import { mockBookingAccount } from './booking-account';
+import { mockBookingSteps } from './booking-steps-fixture';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -12,76 +12,27 @@ test.afterAll(() => app?.server.close());
 for (const width of [320, 390]) {
   test('four Polish booking steps at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 750 });
-    await page.route('**/v1/**', (r) => r.fulfill({ json: { items: [], salons: [] } }));
-    await mockBookingAccount(page);
-    const serviceId = 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaaa';
-    const date = '2027-01-12';
-    const service = {
-      id: serviceId,
-      name: 'Strzyżenie',
-      durationMinutes: 30,
-      priceGrosze: 8000,
-      priceFromGrosze: 8000,
-      priceToGrosze: 8000,
-    };
-    const staff = ['Ola', 'Jan'].map((displayName) => ({
-      id: displayName,
-      displayName,
-      prices: [],
-      serviceIds: [serviceId],
-      specialties: [],
-      languages: [],
-      rating: 4.8,
-      reviewCount: 5,
-    }));
-    const base = '**/v1/public/locations/studio-nz';
-    const slot = { date, time: '11:00', start: date + 'T10:00:00Z', staffIds: ['Ola'] };
-    await page.clock.setFixedTime(new Date(date + 'T07:00:00Z'));
-    await page.route(base, (r) =>
-      r.fulfill({
-        json: {
-          slug: 'studio-nz',
-          name: 'Studio NZ',
-          currency: 'PLN',
-          timezone: 'Europe/Warsaw',
-          services: [service],
-          categories: [],
-          staff,
-          wishQuestions: { note: true, mood: true, drinks: [] },
-        },
-      }),
-    );
-    await page.route(base + '/availability?*', (r) => r.fulfill({ json: { slots: [slot] } }));
-    await page.route(base + '/holds', (r) =>
-      r.fulfill({
-        json: {
-          ...slot,
-          holdId: 'nz',
-          holdToken: 'token',
-          expiresAt: new Date(date + 'T07:10:00Z').toISOString(),
-          staffName: 'Ola',
-          serviceName: service.name,
-          currency: 'PLN',
-          priceGrosze: 8000,
-          listPriceGrosze: null,
-        },
-      }),
-    );
+    const { path } = await mockBookingSteps(page, '11:00', {
+      mood: false,
+      note: false,
+      drinks: [],
+    });
     let released = false;
     await page.route('**/v1/public/holds/nz/release', (r) => {
       expect(r.request().postDataJSON()).toEqual({ holdToken: 'token' });
       released = true;
       return r.fulfill({ status: 204 });
     });
-    await page.goto(app.url + '/pl/b/studio-nz?service=' + serviceId);
+    await page.goto(app.url + path);
     await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza', exact: true }), width);
     const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
     const footer = page.getByTestId('booking-step-footer');
     async function checkStep(n: number, title: string) {
       await expect(page.getByText('Krok ' + n + ' z 4', { exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
-      await expect(footer).toContainText('Strzyżenie');
-      await expect(footer).toContainText(/80\s*zł/);
+      const summary = n === 3 ? page.getByText(/^Strzyżenie · Ola ·/) : footer;
+      await expect(summary).toContainText('Strzyżenie');
+      await expect(summary).toContainText(/80\s*zł/);
       await expect(
         footer.getByRole('button', { name: n === 4 ? 'Zarezerwuj' : 'Dalej', exact: true }),
       ).toBeInViewport();

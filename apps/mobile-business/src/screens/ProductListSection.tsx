@@ -732,18 +732,15 @@ export function ProductListSection(props: {
             testID="products-search"
           />
         ) : null}
-        {products && products.length > 0 ? (
+        {products?.some((product) => !product.active) ? (
           <View style={styles.row}>
-            {(['all', 'active'] as const).map((value) => (
-              <Button
-                key={value}
-                kind="secondary"
-                compact
-                selected={filter === value}
-                label={t.navigation[value]}
-                onPress={() => setFilter(value)}
-              />
-            ))}
+            <Switch
+              accessibilityLabel={t.navigation.active}
+              value={filter === 'active'}
+              onValueChange={(active) => setFilter(active ? 'active' : 'all')}
+              style={switchTouchTarget}
+            />
+            <Text style={styles.text}>{t.navigation.active}</Text>
           </View>
         ) : null}
         {products && products.length > 0 && shown.length === 0 ? (

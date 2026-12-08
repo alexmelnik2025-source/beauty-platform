@@ -174,7 +174,7 @@ test('checks the photo size locally and aborts the current upload on leaving', a
     };
   });
   await page.getByRole('button', { name: slot.time, exact: true }).click();
-  await page.getByRole('button', { name: w.add }).click();
+  await page.getByRole('button', { name: w.photosQ }).click();
   const photos = page.getByRole('region', { name: w.photosQ });
   await enlargeText(photos.getByRole('heading'));
   const add = photos.getByRole('button', { name: w.photosAdd });

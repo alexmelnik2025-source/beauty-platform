@@ -188,7 +188,7 @@ test('attendance, payment and tip survive a dropped request and can be retried o
     await openVisit(page, app.url);
     const retryStatus = await doubleTapWithDisconnect(
       page,
-      button(page, v.markCame),
+      button(page, v.clientHere),
       'status',
       completed,
       { version: 1, status: 'completed' },

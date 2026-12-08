@@ -144,6 +144,7 @@ test('a client signs in and books a discounted time with a specialist and correc
     await expect(phone).toHaveValue('600 300 400');
     await expect(page.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await page.getByRole('button', { name: 'Pomiń', exact: true }).click();
     await page.getByRole('button', { name: 'Zarezerwuj', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
   } finally {

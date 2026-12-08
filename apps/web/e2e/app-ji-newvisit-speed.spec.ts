@@ -138,11 +138,11 @@ test('large salon books a late catalogue entry once with the latest customer sea
   await expect(button('Klient 1')).toHaveCount(0);
   await button('Klient 2000').click();
   expect(searches).toEqual(['Kli', 'Klient 2000']);
-  await button(n.save).evaluate((el: HTMLElement) => {
+  await button(n.save + ' · 90 zł').evaluate((el: HTMLElement) => {
     el.click();
     el.click();
   });
-  await expect(button(n.save)).toHaveCount(0);
+  await expect(button(n.save + ' · 90 zł')).toHaveCount(0);
   expect(writes).toEqual([
     { serviceId: 'service-150', staffId: 'staff-20', start, customerId: 'customer-2000' },
   ]);

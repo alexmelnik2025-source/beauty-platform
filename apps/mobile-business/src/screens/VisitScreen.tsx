@@ -1,3 +1,5 @@
+import { visitPrimaryAction, visitBadge } from './visitPrimaryAction';
+import { VisitActionLayout } from './VisitActionLayout';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ProductSalesSection } from './ProductSalesSection';
 import { ToHandSection } from './ToHandSection';
@@ -7,7 +9,6 @@ import {
   BackHandler,
   Image,
   Linking,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -68,7 +69,8 @@ export function VisitScreen(props: VisitProps) {
   return <VisitCard key={draftKey} {...props} draftKey={draftKey} />;
 }
 
-type VisitAction = 'approve' | 'status' | 'payment' | 'tip' | 'move' | 'cancel';
+type VisitAction =
+  'arrival' | 'settle' | 'approve' | 'status' | 'payment' | 'tip' | 'move' | 'cancel';
 type MoveDraft = { date: string; start: string | null };
 type PendingAction = VisitAction | 'refresh' | null;
 
@@ -114,11 +116,15 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   // Move / cancel (task 17b).
   const [editor, setEditor] = useState<'move' | 'cancel' | null>(null);
   const [, refreshClock] = useState(0);
-  const start = props.canChange && visit?.status === 'confirmed' ? Date.parse(visit.start) : NaN;
-  const upcoming = start > Date.now();
+  const now = Date.now();
+  const start = visit?.status === 'confirmed' ? Date.parse(visit.start) : NaN;
+  const end = visit?.status === 'confirmed' ? Date.parse(visit.end) : NaN;
+  const inProgress = start <= now && now < end;
+  const nextBoundary = start > now ? start : inProgress ? end : null;
   useEffect(() => {
-    if (upcoming) return atVisitStart(start, () => refreshClock((tick) => tick + 1));
-  }, [start, upcoming]);
+    if (nextBoundary !== null)
+      return atVisitStart(nextBoundary, () => refreshClock((tick) => tick + 1));
+  }, [nextBoundary]);
   const canMoveOrCancel = visit && mayMoveOrCancel(visit, props.canChange);
   const mode = canMoveOrCancel ? editor : null;
   const [moveDraft, setMoveDraft] = useFormDraft<MoveDraft | null>(`${draftKey}.move`, null);
@@ -341,6 +347,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     );
   }
 
+  const primary = visitPrimaryAction(visit, props.canChange);
   const wishes = wishLines(visit.wishes, v);
   const actions = visitActions(visit, props.canChange);
   const badPrice =
@@ -350,7 +357,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       visit.priceGrosze > 10_000_000);
   const phone = visit.customer?.phone ?? null;
   const setStatus = (status: 'completed' | 'no_show') =>
-    run('status', (a) => api.setStatus(salon.orgId, salon.locationId, a.id, a.version, status));
+    run(status === 'completed' ? 'arrival' : 'status', (a) =>
+      api.setStatus(salon.orgId, salon.locationId, a.id, a.version, status),
+    );
   const tipValue = parseTip(tipText ?? tipInput(visit.tipGrosze));
   const tipMessage =
     tipValue === null
@@ -364,14 +373,39 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       ? actionError.message
       : undefined;
   const setPaid = (paid: boolean, method?: PaymentMethod | null, bonusGrosze?: number) =>
-    run('payment', (a) =>
+    run(paid && !visit.paidAt && !bonusGrosze ? 'settle' : 'payment', (a) =>
       api.setPaid(salon.orgId, salon.locationId, a.id, a.version, paid, method, bonusGrosze),
     );
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <VisitActionLayout
+      contentStyle={styles.screen}
+      error={primary === 'arrival' ? inlineError('arrival') : inlineError('settle')}
+      action={
+        primary === 'arrival' ? (
+          <Button
+            label={v.clientHere}
+            disabled={!actions.came}
+            busy={busy}
+            onPress={() => void setStatus('completed')}
+          />
+        ) : primary === 'payment' ? (
+          <Button
+            label={v.markPaid}
+            busy={busy}
+            onPress={() => void setPaid(true, method ?? undefined)}
+          />
+        ) : null
+      }
+    >
       <View style={styles.row}>{back}</View>
-      <VisitHeader visit={visit} v={v} timeZone={props.timeZone} locale={props.locale} />
+      <VisitHeader
+        inProgress={inProgress}
+        visit={visit}
+        v={v}
+        timeZone={props.timeZone}
+        locale={props.locale}
+      />
 
       {detailError}
 
@@ -509,6 +543,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         <>
           <Text style={styles.muted}>{v.approveHint}</Text>
           <Button
+            kind="secondary"
             label={v.approve}
             busy={busy}
             onPress={() =>
@@ -523,12 +558,6 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {props.canChange && visit.status === 'confirmed' ? (
         <>
           <View style={styles.row}>
-            <Button
-              label={v.markCame}
-              disabled={!actions.came}
-              busy={busy}
-              onPress={() => void setStatus('completed')}
-            />
             <Button
               kind="secondary"
               label={v.markNoShow}
@@ -568,13 +597,6 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                   onPress={() => void setPaid(true, method, visit.availableBonusGrosze)}
                 />
               )}
-              <View style={styles.primaryAction}>
-                <Button
-                  label={v.markPaid}
-                  busy={busy}
-                  onPress={() => void setPaid(true, method ?? undefined)}
-                />
-              </View>
             </View>
           ) : null}
           {actions.unpay ? (
@@ -902,7 +924,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           )}
         </Card>
       ) : null}
-    </ScrollView>
+    </VisitActionLayout>
   );
 }
 
@@ -938,11 +960,13 @@ function VisitPhoto({ uri, label, t }: { uri: string; label: string; t: Dictiona
 }
 
 const VisitHeader = memo(function VisitHeader({
+  inProgress,
   visit,
   v,
   timeZone,
   locale,
 }: {
+  inProgress: boolean;
   visit: AppointmentDetail;
   v: Dictionary['visit'];
   timeZone: string;
@@ -956,7 +980,7 @@ const VisitHeader = memo(function VisitHeader({
       <Text style={styles.muted}>{dayTitle(visit.date, locale)}</Text>
 
       <View style={styles.chips}>
-        <Text style={[styles.chip, visit.status === 'no_show' && styles.chipBad]}>
+        <Text style={[styles.chip, styles.statusChip, visitBadge(visit, inProgress)]}>
           {v.status[visit.status]}
         </Text>
         {visit.awaitingApproval ? (
@@ -989,7 +1013,6 @@ const styles = StyleSheet.create({
   section: { fontSize: 17, fontWeight: '700', color: colors.ink },
   name: { fontSize: 21, fontWeight: '700', color: colors.ink },
   sectionBody: { gap: 10 },
-  primaryAction: { borderRadius: 999, overflow: 'hidden' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: {
@@ -1001,7 +1024,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     maxWidth: '100%',
   },
-  chipBad: { backgroundColor: '#f6dcd9', color: colors.danger },
+  statusChip: { borderWidth: 1 },
   chipStrong: { backgroundColor: colors.ink, color: '#ffffff' },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   value: { fontSize: 17, color: colors.ink },

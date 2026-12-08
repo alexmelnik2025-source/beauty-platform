@@ -107,7 +107,15 @@ export function Calendar() {
   const [weekStaffId, setWeekStaffId] = useState<string | null>(null);
   const [blockMenu, setBlockMenu] = useState<Appointment | null>(null);
   const [initialCheckout, setInitialCheckout] = useState(false);
-  const [openAppointment, setOpenAppointment] = useState<string | null>(null);
+  // ?visit=<id> also opens that visit's card (automation alerts: «Niezamknięte wizyty», a booking
+  // waiting for approval).
+  const [openAppointment, setOpenAppointment] = useState<string | null>(() => {
+    const wanted =
+      typeof window === 'undefined'
+        ? null
+        : new URLSearchParams(window.location.search).get('visit');
+    return wanted && /^[0-9a-f-]{36}$/i.test(wanted) ? wanted : null;
+  });
   const [openBlock, setOpenBlock] = useState<TimeBlock | null>(null);
   const [draft, setDraft] = useState<NewItemDraft | null>(null);
   const [absence, setAbsence] = useState<Omit<NewItemDraft, 'kind'> | null>(null);
