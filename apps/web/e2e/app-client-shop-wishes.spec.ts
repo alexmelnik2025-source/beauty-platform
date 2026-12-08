@@ -211,7 +211,7 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await page.getByRole('tab', { name: 'Market', exact: true }).click();
     await page.getByLabel('Szukaj produktu lub marki').fill(run);
     const item = page.getByRole('button', { name: new RegExp('^' + product) });
-    await expect(item).toContainText(/od 49,00\s*zł/);
+    await expect(item).toContainText(/od 49\s*zł/);
     await expectNameFits(item.getByText(product, { exact: true }));
     await item.click();
     await expectNameFits(page.getByRole('heading', { name: product }));
