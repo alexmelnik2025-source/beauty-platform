@@ -125,7 +125,7 @@ test('the client app opens the catalogue on a map with language and kind-of-plac
   try {
     const app = await phone.newPage();
     await app.goto(clientApp.url);
-    await app.getByRole('button', { name: 'Znajdź salon' }).click();
+    await app.getByRole('button', { name: 'Szukaj' }).click();
     await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     // The map first, with both salons on it.
     await expect(app.getByRole('region', { name: 'Mapa salonów' })).toBeVisible();
@@ -277,7 +277,7 @@ test('both salons at the same address can be selected on the 320px app map', asy
       route.fulfill({ json: { date: new Date().toISOString().slice(0, 10), staffIds: [] } }),
     );
     await app.goto(preview.url);
-    await app.getByRole('button', { name: 'Znajdź salon' }).click();
+    await app.getByRole('button', { name: 'Szukaj' }).click();
     await expect(app.getByRole('button', { name: /^Salon na mapie: Salon / })).toHaveCount(2);
     for (const { name } of items) {
       await app.getByRole('button', { name: `Salon na mapie: ${name}`, exact: true }).click();
