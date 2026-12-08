@@ -3200,6 +3200,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/push-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn on push on this phone: the Expo push token of the client app
+         * @description Idempotent (one row per token; the same phone signed in by someone else moves to them). Signing out removes it. Pushes: data = { type, appointmentId }, type ∈ client_confirmation | client_awaiting_approval | client_reminder_days | client_reminder | client_rescheduled | client_changed | client_cancelled | visit_summary. 400 VALIDATION_ERROR when the token is not "ExponentPushToken[…]".
+         */
+        post: operations["ClientPushController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/push-devices/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn off push on this phone (no error if it was not on) */
+        post: operations["ClientPushController_unregister"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/locations/{slug}/waitlist": {
         parameters: {
             query?: never;
@@ -15213,6 +15250,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VisitProducts"];
                 };
+            };
+        };
+    };
+    ClientPushController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** @enum {string} */
+                    platform: "ios" | "android";
+                    /** @enum {string} */
+                    locale?: "pl" | "en" | "uk" | "ru" | "tr" | "sq";
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientPushController_unregister: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

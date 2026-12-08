@@ -12,6 +12,18 @@ import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Locale, Prisma } from '../generated/prisma/client';
 import { renderVisitChange, sameVisit, visitState, type VisitState } from '../mail/visit-change';
 import { addUsedProducts } from '../mail/used-products';
+import { ClientPushService, type ClientPushNotice } from '../client-push/client-push.service';
+import {
+  appointmentPushText,
+  CLIENT_PUSH_TYPES,
+  type ClientPushType,
+} from '../client-push/client-push.texts';
+import {
+  VISIT_SUMMARY,
+  visitSummaryCovers,
+  visitSummaryMessages,
+  type VisitSummaryNotification,
+} from '../visit-summary/visit-summary';
 import { MailService, maskEmails, type MailMessage } from '../mail/mail.service';
 import {
   renderWaitlistFreeEmail,
@@ -77,6 +89,12 @@ interface ClaimedRow {
   payload: AppointmentNotification;
   attempts: number;
   next_attempt_at: Date;
+  pushed_at: Date | null;
+}
+
+/** Filled by `render` when the client's phone also gets a push for the email. */
+interface PushSlot {
+  push?: ClientPushNotice;
 }
 
 /**
@@ -101,6 +119,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly clientPush: ClientPushService,
   ) {}
 
   onModuleInit(): void {
@@ -243,16 +262,26 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           LIMIT 1
           FOR UPDATE SKIP LOCKED
         )
-        RETURNING id, type, payload, attempts, next_attempt_at`;
+        RETURNING id, type, payload, attempts, next_attempt_at, pushed_at`;
       if (rows.length === 0) return processed;
 
       for (const row of rows) {
         processed += 1;
         try {
-          const messages = await this.render(row);
+          const slot: PushSlot = {};
+          const messages = await this.render(row, slot);
           if (messages === null) {
             await this.finish(row.id, 'skipped');
             continue;
+          }
+          // The push goes once, before the email: a retried email (provider down) does not
+          // hold it back or send it again. Best effort — a push failure never fails the email.
+          if (slot.push && !row.pushed_at) {
+            await this.clientPush.notify(slot.push);
+            await this.prisma.notificationOutbox.update({
+              where: { id: row.id },
+              data: { pushedAt: new Date() },
+            });
           }
           for (const [index, message] of messages.entries()) {
             await this.mail.send(message, { idempotencyKey: `${row.id}-${index}` });
@@ -530,10 +559,20 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Builds the emails from current data; null = nothing to send any more. */
-  private async render(row: ClaimedRow): Promise<MailMessage[] | null> {
+  private async render(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
     if (row.type === WAITLIST_JOINED || row.type === WAITLIST_FREE || row.type === WAITLIST_OFFER) {
       return this.renderWaitlist(row);
+    }
+    if (row.type === VISIT_SUMMARY) {
+      const summary = await visitSummaryMessages(
+        this.prisma,
+        this.config,
+        row.payload as unknown as VisitSummaryNotification,
+      );
+      if (!summary) return null;
+      slot.push = summary.push;
+      return [summary.mail];
     }
     if (row.type === REVIEW_REQUEST) {
       const review = await reviewRequestMail(
@@ -541,7 +580,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         this.config,
         row.payload as unknown as ReviewRequestNotification,
       );
-      if (review?.[0])
+      // The products used at the visit: in «Czym Cię stylizowaliśmy» when that covers the visit,
+      // so the client does not get the same list twice.
+      if (review?.[0] && !(await visitSummaryCovers(this.prisma, row.payload.appointmentId)))
         await addUsedProducts(
           this.prisma,
           this.config.APP_WEB_URL,
@@ -686,6 +727,22 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
               details(locale, manageLink, calendarLink),
             )
           : renderAppointmentEmail(kind, locale, details(locale, manageLink, calendarLink));
+      // The same news on the client app's phones (when the client signed in there).
+      const pushType = CLIENT_PUSH_TYPES.find((t) => t === row.type && t !== 'visit_summary');
+      if (pushType)
+        slot.push = {
+          email,
+          type: pushType,
+          appointmentId: appointment.id,
+          locale,
+          text: (l) =>
+            appointmentPushText(pushType as Exclude<ClientPushType, 'visit_summary'>, l, {
+              salonName: appointment.location.name,
+              serviceName: appointment.service.name,
+              startAt: appointment.startAt,
+              timeZone: appointment.location.timezone,
+            }),
+        };
       // From the salon's name; a reply reaches the salon, not the platform (launch task L2).
       return [
         {

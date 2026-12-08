@@ -453,6 +453,11 @@ export function renderCodeSms(locale: Locale, code: string, salonName: string): 
 
 export type NotificationKind = Kind;
 
+/** The subject of a client email without the salon's name — also the title of its push message. */
+export function clientSubject(kind: NotificationKind, locale: Locale): string {
+  return (WORDS[locale] ?? WORDS.pl).subjects[kind];
+}
+
 /** Task 10f: "your points expire soon" — sent once for each date, a week before. */
 const BONUS_EXPIRING: Record<
   Locale,
