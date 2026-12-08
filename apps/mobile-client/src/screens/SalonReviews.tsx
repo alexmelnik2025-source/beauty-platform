@@ -257,6 +257,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
     void load(changed.staffId, changed.rating);
   }
 
+  const emptySalon = all?.count === 0 && items.length === 0;
   const summary = all ? salonReviewSummary(all, t, locale) : null;
   const filters = starChips(stars, rating);
   const ratingLabel = (n: string) => fill(t.review.outOf, { n });
@@ -265,9 +266,11 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   return (
     <Card>
       <View style={styles.box} role="region" aria-label={r.title}>
-        <Text role="heading" aria-level={2} style={styles.section}>
-          {r.title}
-        </Text>
+        {!emptySalon && (
+          <Text role="heading" aria-level={2} style={styles.section}>
+            {r.title}
+          </Text>
+        )}
         {summary && all?.average != null ? (
           <Text
             accessible
@@ -278,7 +281,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
             {summary}
           </Text>
         ) : null}
-        {all && all.staff.length > 1 ? (
+        {!emptySalon && all && all.staff.length > 1 ? (
           <View style={styles.chips} role="radiogroup" aria-label={r.bySpecialist}>
             {[
               { id: null, label: r.everyone, description: undefined },
@@ -303,7 +306,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
             ))}
           </View>
         ) : null}
-        {filters.length > 0 ? (
+        {!emptySalon && filters.length > 0 ? (
           <View style={styles.chips} role="radiogroup" aria-label={r.byStars}>
             {[{ rating: null, label: r.allStars }, ...filters].map((chip) => (
               <ReviewFilter
@@ -334,7 +337,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
         ) : null}
         {!loading && !failure && items.length === 0 ? (
           <Text role="status" aria-live="polite" style={styles.muted}>
-            {reviewCount(0)}
+            {r.empty}
           </Text>
         ) : null}
         {items.map((review, i) => (

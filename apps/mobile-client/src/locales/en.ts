@@ -483,6 +483,7 @@ export const en: Dictionary = {
       'Let a friend scan it with their camera — the salon page opens and they book themselves.',
   },
   salonReviews: {
+    empty: 'No reviews',
     title: 'Reviews',
     summary: '★ {average} · reviews: {count}',
     bySpecialist: 'Reviews of the specialists',

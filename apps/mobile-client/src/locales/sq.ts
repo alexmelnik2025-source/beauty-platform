@@ -490,6 +490,7 @@ export const sq: Dictionary = {
     qrHint: 'Le ta skanojë një mik me kamerë — hapet faqja e sallonit dhe rezervon vetë.',
   },
   salonReviews: {
+    empty: 'Nuk ka vlerësime',
     title: 'Vlerësimet',
     summary: '★ {average} · vlerësime: {count}',
     bySpecialist: 'Vlerësimet e specialistëve',

@@ -493,6 +493,7 @@ export const uk: Dictionary = {
       'Нехай знайомий відсканує його камерою — відкриється сторінка салону, і він запишеться сам.',
   },
   salonReviews: {
+    empty: 'Немає відгуків',
     title: 'Відгуки',
     summary: '★ {average} · відгуків: {count}',
     bySpecialist: 'Відгуки про майстрів',

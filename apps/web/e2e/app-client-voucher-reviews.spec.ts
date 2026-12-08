@@ -288,13 +288,13 @@ test('client app checks voucher balance and browses salon reviews in Polish at 3
 
     const empty = reviews.getByRole('status');
     await reviews.getByRole('radio', { name: new RegExp(specialist) }).click();
-    await expect(empty).toHaveText('Opinie: 0');
+    await expect(empty).toHaveText('Brak opinii');
     await expect(reviews.getByText(fiveStars.text)).toHaveCount(0);
     await expect(more).toHaveCount(0);
     showEmptySalon = true;
     await reviews.getByRole('radio', { name: 'Wszyscy' }).click();
     await expect(reviews.getByRole('radiogroup')).toHaveCount(0);
-    await expect(empty).toHaveText('Opinie: 0');
+    await expect(empty).toHaveText('Brak opinii');
     await expect(reviews.getByText('★ 4,5 · opinie: 2')).toHaveCount(0);
 
     const dimensions = await phone.evaluate(() => ({
