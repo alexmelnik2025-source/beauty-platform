@@ -96,6 +96,7 @@ export const tr: Dictionary = {
     shareCopied: 'Kopyalandı — istediğin yere yapıştır.',
     shareFailed: 'Paylaşılamadı.',
     callSalon: 'Salonu ara',
+    calendarAdded: 'Takvime eklendi',
     addToCalendar: 'Takvime ekle',
     bookAgain: 'Tekrar randevu al',
     bookAgainHint: 'Aynı hizmet ve uzman — sadece saati seçin.',

@@ -95,6 +95,7 @@ export const uk: Dictionary = {
     shareCopied: 'Скопійовано — вставте, куди потрібно.',
     shareFailed: 'Не вдалося поділитися.',
     callSalon: 'Зателефонувати в салон',
+    calendarAdded: 'Додано до календаря',
     addToCalendar: 'Додати в календар',
     bookAgain: 'Записатися знову',
     bookAgainHint: 'Та сама послуга й майстер — оберіть лише час.',

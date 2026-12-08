@@ -95,6 +95,7 @@ export const ru: Dictionary = {
     shareCopied: 'Скопировано — вставьте, куда нужно.',
     shareFailed: 'Не удалось поделиться.',
     callSalon: 'Позвонить в салон',
+    calendarAdded: 'Добавлено в календарь',
     addToCalendar: 'Добавить в календарь',
     bookAgain: 'Записаться снова',
     bookAgainHint: 'Та же услуга и мастер — выберите только время.',
