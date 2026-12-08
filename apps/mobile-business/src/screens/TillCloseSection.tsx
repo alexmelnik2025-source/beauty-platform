@@ -16,6 +16,7 @@ import {
   tillDifference,
 } from '../tillClose';
 import { Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
+import { TillCountPlacement, useTillSummaryFooter } from './TillSummaryFooter';
 import type { SalonChoice } from './SalonsScreen';
 
 type WriteReport = (request: () => Promise<TillClose>, onSaved?: () => void) => Promise<void>;
@@ -116,15 +117,16 @@ export function TillCloseSection(props: {
   /** Changes whenever the day is reloaded, so a later cash payment shows at once. */
   reloads: number;
 }) {
+  const footer = useTillSummaryFooter(props.salon, props.date);
   return (
     <TillReport {...props} key={reportKey(props.salon, props.date)} showError>
       {(view, write, busy) => (
         <View style={styles.box}>
-          <TillCount {...props} view={view} write={write} busy={busy} />
           <Disclosure label={props.t.navigation.more}>
             <TillMovements {...props} view={view} write={write} busy={busy} />
           </Disclosure>
           <OtherPayments {...props} view={view} write={write} busy={busy} />
+          <TillCount {...props} view={view} write={write} busy={busy} footer={footer} />
         </View>
       )}
     </TillReport>
@@ -388,7 +390,7 @@ function TillMovements(props: PartProps) {
 }
 
 /** Task 232: "Zamknij kasę" / the closed till / "Policz ponownie". */
-function TillCount(props: PartProps) {
+function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummaryFooter> }) {
   const { api, t, salon, view, write, busy } = props;
   const d = t.day;
   const date = view.date;
@@ -436,8 +438,12 @@ function TillCount(props: PartProps) {
     }
   };
 
+  const place = (controls: ReactNode) => (
+    <TillCountPlacement footer={props.footer}>{controls}</TillCountPlacement>
+  );
+
   if (open) {
-    return (
+    return place(
       <View style={styles.box} testID="till-close-form">
         <ExpectedText {...props} />
         <Text style={styles.label}>{fill(d.tillCounted, { currency: view.currency })}</Text>
@@ -482,20 +488,24 @@ function TillCount(props: PartProps) {
           <Button label={d.tillSave} busy={busy} onPress={save} />
           <Button kind="link" label={d.tillCancel} disabled={busy} onPress={() => setOpen(false)} />
         </View>
-      </View>
+      </View>,
     );
   }
 
   if (!close) {
-    return (
+    return place(
       <View style={styles.row}>
-        <Button label={d.tillClose} disabled={busy} onPress={start} />
-      </View>
+        <Button
+          label={props.footer ? d.summaryClose : d.tillClose}
+          disabled={busy}
+          onPress={start}
+        />
+      </View>,
     );
   }
 
   const diff = tillDifference(close);
-  return (
+  return place(
     <View style={styles.box} testID="till-closed">
       <Text role="status" accessibilityLiveRegion="polite" style={styles.title}>
         {d.tillClosed}:{' '}
@@ -535,7 +545,7 @@ function TillCount(props: PartProps) {
       <View style={styles.row}>
         <Button label={d.tillRecount} disabled={busy} onPress={start} />
       </View>
-    </View>
+    </View>,
   );
 }
 
