@@ -186,6 +186,9 @@ export const pl = {
     coupon: { active: 'aktywny', used: 'wykorzystany', expired: 'wygasł' },
   },
   wishStep: {
+    bookingMood: { chat: 'Porozmawiać', quiet: 'W ciszy', relax: 'Odpocząć' },
+    skip: 'Pomiń',
+    bookingProgress: 'Krok {n} z 5',
     badChoice: 'Wybierz jedną z dostępnych odpowiedzi.',
     badNote: 'Skróć notatkę do 200 znaków.',
     title: 'Twoje życzenia',

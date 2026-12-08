@@ -1127,6 +1127,8 @@
 
 ## В работе у Codex
 
+- **OV · В работе у Codex** — шаг пожеланий при записи, пункт 105. Ветка `codex/ov-client-booking-mood-step`.
+
 - **OG · В работе у Codex** — поиск и выбор товаров в карточке визита, пункт 101. Ветка `codex/og-business-visit-products-search`.
 - **OE · В работе у Codex** — совместимость нижней панели NY+OB с шагами записи NZ, пункт 101, PR #430. Ветка `codex/ny-client-tab-bar`.
 - **OH · В работе у Codex** — шапка календаря салона и блоки визитов, пункт 101. Ветка `codex/oh-business-calendar-header`.

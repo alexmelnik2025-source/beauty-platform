@@ -188,6 +188,9 @@ export const tr: Dictionary = {
     coupon: { active: 'aktif', used: 'kullanıldı', expired: 'süresi doldu' },
   },
   wishStep: {
+    bookingMood: { chat: 'Sohbet etmek', quiet: 'Sessiz kalmak', relax: 'Dinlenmek' },
+    skip: 'Atla',
+    bookingProgress: 'Adım {n} / 5',
     badChoice: 'Mevcut yanıtlardan birini seçin.',
     badNote: 'Notunuzu 200 karakterle sınırlayın.',
     title: 'İstekleriniz',

@@ -319,7 +319,7 @@ for (const { code, tag, t, name } of locales) {
       );
       await page.goto(app.url + '/b/studio?service=' + id);
       await page.getByRole('button', { name: slot.time, exact: true }).click();
-      await page.getByRole('button', { name: t.wishStep.add }).click();
+      await page.getByRole('button', { name: t.wishStep.photosQ }).click();
       const photos = page.getByRole('region', { name: t.wishStep.photosQ });
       const add = photos.getByRole('button', { name: t.wishStep.photosAdd });
       await expect(add).toBeEnabled();

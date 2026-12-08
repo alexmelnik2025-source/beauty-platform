@@ -194,6 +194,9 @@ export const ru: Dictionary = {
     coupon: { active: 'активен', used: 'использован', expired: 'истёк' },
   },
   wishStep: {
+    bookingMood: { chat: 'Пообщаться', quiet: 'В тишине', relax: 'Отдохнуть' },
+    skip: 'Пропустить',
+    bookingProgress: 'Шаг {n} из 5',
     badChoice: 'Выберите один из доступных ответов.',
     badNote: 'Сократите заметку до 200 символов.',
     title: 'Ваши пожелания',
