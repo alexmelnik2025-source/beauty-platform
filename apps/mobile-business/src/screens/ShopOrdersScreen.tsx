@@ -8,7 +8,7 @@ import {
   type ShippingOrder,
 } from '../api';
 import { shippingDone } from '../shipping';
-import { ShippingOrderRow } from './ShippingOrderRow';
+import { OrderRowMenu, ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
 import { formatPrice } from '../day';
 import type { Dictionary } from '../i18n';
@@ -37,6 +37,7 @@ export function ShopOrdersScreen({
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const submitting = useRef(false);
 
   useEffect(() => {
@@ -115,6 +116,7 @@ export function ShopOrdersScreen({
           : errorText(cause, t);
       setActionError({ id: order.id, message });
     } finally {
+      setConfirmId(null);
       invalidateVisitReservations(salon);
       invalidateSaleStock(salon, action === 'hand-over');
       setData(null);
@@ -141,6 +143,7 @@ export function ShopOrdersScreen({
             label={mode === 'open' ? o.tabOpen : o.tabDone}
             onPress={() => {
               setActionError(null);
+              setConfirmId(null);
               setStatus(mode);
             }}
           />
@@ -181,19 +184,20 @@ export function ShopOrdersScreen({
           {t.loading}
         </Text>
       ) : data.orders.length === 0 && shipping && !visibleShipping.length ? (
-        <>
-          <Text role="status" accessibilityLiveRegion="polite">
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ flex: 1 }} role="status" accessibilityLiveRegion="polite">
             {status === 'open' ? o.emptyOpen : o.emptyDone}
           </Text>
           <Button
-            kind="link"
-            label={t.day.refresh}
+            kind="secondary"
+            label="↻"
+            a11yLabel={t.day.refresh}
             onPress={() => {
               refresh((n) => n + 1);
               refreshShipping((n) => n + 1);
             }}
           />
-        </>
+        </View>
       ) : (
         data.orders.map((order) => (
           <View
@@ -202,29 +206,48 @@ export function ShopOrdersScreen({
             accessibilityLabel={`${order.name} · ${order.clientName ?? t.day.walkIn} · ${order.visitDate} ${order.visitTime}`}
           >
             <Card>
-              <Text>
-                {order.clientName ?? t.day.walkIn} · {order.visitDate} {order.visitTime} ·{' '}
-                {order.staffName}
-              </Text>
               <Text style={{ fontWeight: '700', fontSize: 16, color: colors.ink }}>
                 {order.name} × {order.quantity} ·{' '}
                 {formatPrice(order.totalGrosze, data.currency, locale)}
               </Text>
-              <Text style={{ color: colors.muted }}>{o[order.status]}</Text>
-              {order.canHandOver && (
-                <Button
-                  disabled={busy}
-                  label={o.handOver}
-                  onPress={() => act(order, 'hand-over')}
-                />
+              <Text>{order.clientName ?? t.day.walkIn}</Text>
+              {order.status !== 'reserved' && (
+                <Text style={{ color: colors.muted }}>{o[order.status]}</Text>
               )}
-              {order.canCancel && (
-                <Button
-                  disabled={busy}
-                  kind="link"
-                  label={o.cancel}
-                  onPress={() => act(order, 'cancel')}
-                />
+              {confirmId === order.id && order.canCancel ? (
+                <>
+                  <Text role="alert" accessibilityLiveRegion="polite">
+                    {t.shipping.confirm}
+                  </Text>
+                  <Button disabled={busy} label={o.cancel} onPress={() => act(order, 'cancel')} />
+                  <Button
+                    disabled={busy}
+                    kind="link"
+                    label={t.shipping.back}
+                    onPress={() => setConfirmId(null)}
+                  />
+                </>
+              ) : (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {order.canHandOver && (
+                    <Button
+                      disabled={busy}
+                      label={o.handOver}
+                      onPress={() => act(order, 'hand-over')}
+                    />
+                  )}
+                  <OrderRowMenu
+                    t={t}
+                    label={o.cancel}
+                    disabled={busy}
+                    onCancel={order.canCancel ? () => setConfirmId(order.id) : undefined}
+                  >
+                    <Text>
+                      {order.visitDate} {order.visitTime} · {order.staffName}
+                    </Text>
+                    {order.status === 'reserved' && <Text>{o.reserved}</Text>}
+                  </OrderRowMenu>
+                </View>
               )}
               {actionError?.id === order.id && <ErrorText>{actionError.message}</ErrorText>}
             </Card>

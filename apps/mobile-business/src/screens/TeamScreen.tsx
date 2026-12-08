@@ -47,6 +47,7 @@ export function TeamScreen(props: {
   salon: SalonChoice;
   timeZone: string;
   onBack: () => void;
+  onOpenHours: () => void;
 }) {
   const { api, t, salon, onBack } = props;
   const z = t.team;
@@ -231,6 +232,7 @@ export function TeamScreen(props: {
         <Button kind="link" label={z.back} onPress={onBack} />
       </View>
       <Heading>{z.title}</Heading>
+      <Button kind="secondary" label={t.schedule.teamOpen} onPress={props.onOpenHours} />
       {canManageAccess && (
         <Disclosure label={t.navigation.more}>
           <View style={styles.row}>

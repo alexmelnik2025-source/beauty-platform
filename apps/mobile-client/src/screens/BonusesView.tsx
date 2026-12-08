@@ -14,10 +14,25 @@ export const BonusesView = memo(function BonusesView(props: {
   onBook: (slug: string, name: string) => void;
 }) {
   const { t, locale, items } = props;
+  const [showCouponHint, setShowCouponHint] = useState(false);
   return (
     <View style={{ gap: 16 }}>
       {items.length === 0 && <Text style={styles.empty}>{t.bonuses.empty}</Text>}
       <Text style={styles.muted}>{t.bonuses.appOnly}</Text>
+      {items.some((card) => card.coupons.length > 0) && (
+        <View>
+          <View style={{ alignSelf: 'flex-start', minWidth: 44 }}>
+            <Button
+              kind="link"
+              label="ⓘ"
+              a11yLabel={t.bonuses.coupons}
+              expanded={showCouponHint}
+              onPress={() => setShowCouponHint((open) => !open)}
+            />
+          </View>
+          {showCouponHint && <Text style={styles.muted}>{t.bonuses.couponHint}</Text>}
+        </View>
+      )}
       {items.map((card) => (
         <BonusCard
           key={card.organization.id}
@@ -54,24 +69,11 @@ function BonusCard({
         <Text style={styles.balance}>{bonusMoney(card.balance, locale)}</Text>
         {!card.enabled ? <Text style={styles.muted}>{t.bonuses.programOff}</Text> : null}
 
-        {card.enabled ? (
-          <View style={{ gap: 8, marginTop: 4 }}>
-            {tier ? (
-              <View>
-                <Text style={styles.text}>{tier.title}</Text>
-                <Text style={styles.muted}>{tier.detail}</Text>
-              </View>
-            ) : null}
-            {card.bonuses.length > 0 && <BonusDetails t={t} card={card} locale={locale} />}
-          </View>
-        ) : null}
-
         {card.coupons.length ? (
           <View style={{ gap: 6, marginTop: 10 }}>
             <Text role="heading" aria-level={3} style={styles.section}>
               {t.bonuses.coupons}
             </Text>
-            <Text style={styles.muted}>{t.bonuses.couponHint}</Text>
             <View role="list" aria-label={t.bonuses.coupons}>
               {card.coupons.map((c) => (
                 <View key={c.id} role="listitem" style={styles.row}>
@@ -100,6 +102,18 @@ function BonusCard({
                 </View>
               ))}
             </View>
+          </View>
+        ) : null}
+
+        {card.enabled ? (
+          <View style={{ gap: 8, marginTop: 4 }}>
+            {tier ? (
+              <View>
+                <Text style={styles.text}>{tier.title}</Text>
+                <Text style={styles.muted}>{tier.detail}</Text>
+              </View>
+            ) : null}
+            {card.bonuses.length > 0 && <BonusDetails t={t} card={card} locale={locale} />}
           </View>
         ) : null}
 

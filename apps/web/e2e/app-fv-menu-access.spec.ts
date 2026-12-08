@@ -130,9 +130,19 @@ test('reception can hand over or cancel only rows the server allows', async ({ p
   await page.getByRole('tab', { name: o.title, exact: true }).click();
   const handOver = page.getByRole('button', { name: o.handOver, exact: true });
   const cancel = page.getByRole('button', { name: o.cancel, exact: true });
+  const more = (product: string) =>
+    page
+      .getByRole('group', { name: new RegExp(product) })
+      .getByRole('button', { name: t.navigation.more, exact: true });
+  await more('Szampon').click();
+  await expect(cancel).toHaveCount(0);
+  await more('Odżywka').click();
   await Promise.all([expect(handOver).toHaveCount(1), expect(cancel).toHaveCount(1)]);
   await handOver.click();
   await expect(handOver).toHaveCount(0);
+  await more('Odżywka').click();
+  await cancel.click();
+  await expect(page.getByRole('alert')).toHaveText(t.shipping.confirm);
   await cancel.click();
   await expect(page.getByText(o.emptyOpen)).toBeVisible();
   expect(actions).toEqual(['POST a/hand-over', 'POST b/cancel']);

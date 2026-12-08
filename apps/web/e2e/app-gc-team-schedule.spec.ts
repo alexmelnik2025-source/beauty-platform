@@ -74,11 +74,10 @@ test('a specialist without services can change shifts, retry a lost response and
   const s = pl.schedule;
   try {
     await page.goto(app.url);
-    await openBusinessMenu(page, pl.team.open);
+    await openBusinessMenu(page, pl.businessMenu.teamAndHours);
     await scaleAuditText(page, text(staff.name));
     await expectAuditTextFits(text(staff.name));
-    await button(pl.team.back).click();
-    await openBusinessMenu(page, s.teamOpen);
+    await page.getByRole('button', { name: s.teamOpen, exact: true }).click();
     await expectAuditTextFits(button(staff.name).getByText(staff.name));
     await button(staff.name).click();
     await expectAuditTextFits(text(pl.staffProfile.noServices));
@@ -135,6 +134,7 @@ test('a specialist without services can change shifts, retry a lost response and
 
     await button(s.back).click();
     await button(s.back).click();
+    await button(pl.team.back).click();
     await page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
     await button(pl.week.open).click();
     if (weekday === 1) await button(pl.week.next).click();

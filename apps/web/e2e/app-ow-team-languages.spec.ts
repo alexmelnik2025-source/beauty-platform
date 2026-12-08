@@ -34,7 +34,7 @@ for (const width of [320, 390]) {
           return route.fulfill({ json: staff });
         });
         await page.goto(url());
-        await openBusinessMenu(page, 'Zespół');
+        await openBusinessMenu(page, 'Zespół i grafik');
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         const summary = page.getByText('Języki: Polski', { exact: true });
         await expectAuditTextFits(summary);
@@ -58,7 +58,7 @@ for (const width of [320, 390]) {
         await expectAuditTextFits(page.getByText('Języki: Polski, English', { exact: true }));
         expect(attempts).toBe(2);
         await page.reload();
-        await openBusinessMenu(page, 'Zespół');
+        await openBusinessMenu(page, 'Zespół i grafik');
         await expect(toggle).toHaveAccessibleName('Ola · Języki: Polski, English');
         await toggle.click();
         await expect(english).toBeChecked();

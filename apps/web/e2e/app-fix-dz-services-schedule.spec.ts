@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
 
 const base = '**/v1/organizations/dz/locations/centrum';
 const staff = {
@@ -120,7 +120,7 @@ test('promotions reload rules and their staff and service names after opening of
 });
 
 test('a specialist’s schedule and profile both recover after opening offline', async ({ page }) => {
-  await openBusinessMenu(page, pl.schedule.teamOpen);
+  await openBusinessTeamHours(page);
   const member = button(page, staff.displayName);
   await expect(member).toBeVisible();
   await retryAfterOfflineOpen(page, () => member.click(), {

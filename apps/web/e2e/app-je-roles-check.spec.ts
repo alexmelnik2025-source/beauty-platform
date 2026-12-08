@@ -231,8 +231,8 @@ for (const level of levels) {
                 .evaluateAll((tabs) => tabs.map((el) => el.getAttribute('aria-label'))),
             ).toEqual([...visibleTabs.map(([name]) => name), t.navigation.more]);
             const entries = [
-              [t.team.open, t.team.title, sections],
-              [t.schedule.teamOpen, t.schedule.teamTitle, sections],
+              [t.businessMenu.teamAndHours, t.team.title, sections],
+              [t.schedule.teamOpen, t.schedule.teamTitle, false],
               [t.schedule.open, t.schedule.title, !desk],
               [t.services.open, t.services.title, sections],
               [t.bookingLink.open, t.bookingLink.title, sections],
@@ -247,7 +247,7 @@ for (const level of levels) {
               [t.navigation.settings, t.navigation.settings, sections],
               [t.messages.open, t.messages.title, manages],
               [orders, orders, sections],
-              [t.businessMenu.shopSettings, t.businessMenu.shopSettings, sections],
+              [t.businessMenu.shopSettings, t.businessMenu.shopSettings, false],
               [t.profile.open, t.profile.title, !manages],
               [t.changeSalon, t.salons.title, level === 'owner'],
             ] as const;
@@ -276,10 +276,21 @@ for (const level of levels) {
                 await (fromTab ? tab(name) : button(name)).click();
                 if (destination) await expect(heading(destination).first()).toBeVisible();
                 else await expect(page.getByTestId('calendar-date')).toBeVisible();
-                if (name === t.team.open && pro) {
+                if (name === t.businessMenu.teamAndHours && pro) {
                   await expect(page.getByText('EJ Colleague', { exact: true })).toBeVisible();
                 }
                 await inspect(name);
+                if (name === t.businessMenu.teamAndHours) {
+                  await button(t.schedule.teamOpen).click();
+                  await expect(heading(t.schedule.teamTitle)).toBeVisible();
+                  await inspect(t.schedule.teamOpen);
+                  await button(t.schedule.back).click();
+                }
+                if (fromTab && name === t.shop.open) {
+                  await tab(t.navigation.shopSettingsTab).click();
+                  await expect(heading(t.businessMenu.shopSettings)).toBeVisible();
+                  await inspect(t.businessMenu.shopSettings);
+                }
                 if (name === t.changeSalon) await salonChoice.click();
                 if (!(await tab(t.navigation.more).isVisible())) {
                   await button(t.salon.back).click();

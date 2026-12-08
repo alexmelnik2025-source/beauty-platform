@@ -206,7 +206,7 @@ test('permission drafts restore a category and keep member exceptions separate',
     if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
     await button(page, r.open).click();
   };
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await openRights();
   await button(page, r.addCategory).click();
   const field = page.getByRole('textbox', { name: r.categoryName });

@@ -40,7 +40,9 @@ test.beforeEach(async ({ page }) => {
   await reply(page, location + '/staff', staff);
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
-  const label = button(page, pl.team.open).getByText(pl.team.open, { exact: true });
+  const label = button(page, pl.businessMenu.teamAndHours).getByText(pl.businessMenu.teamAndHours, {
+    exact: true,
+  });
   const fontSize = () => label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const originalSize = await fontSize();
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
@@ -54,7 +56,7 @@ test('team reloads its roster in place when the first membership read fails', as
     if (++memberReads === 1) return route.abort('internetdisconnected');
     return route.fulfill({ json: [] });
   });
-  await button(page, pl.team.open).click();
+  await button(page, pl.businessMenu.teamAndHours).click();
   const alert = page.getByRole('alert');
   await expect(alert).toHaveText(pl.offline.title);
   await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
@@ -67,6 +69,10 @@ test('team reloads its roster in place when the first membership read fails', as
 test('team hours retries a disconnected staff read and moves specialists within their active group', async ({
   page,
 }) => {
+  await reply(page, org + '/members', []);
+  await reply(page, org + '/invitations', []);
+  await button(page, pl.businessMenu.teamAndHours).click();
+  await expect(button(page, pl.team.invite + ': Anna')).toBeVisible();
   let reads = 0;
   await page.route(location + '/staff', (route) => {
     if (++reads === 1) return route.abort('internetdisconnected');

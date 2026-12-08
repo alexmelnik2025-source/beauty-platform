@@ -101,7 +101,8 @@ for (const width of [320, 1280]) {
         localStorage.setItem('beauty.business.refreshToken', token);
     }, salon.refreshToken);
     await page.goto(app.url);
-    await openBusinessMenu(page, pl.businessMenu.shopSettings);
+    await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
+    await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
     const heading = page.getByRole('heading', { name: pl.shipping.title, exact: true });
     await expect(heading).toBeVisible();
     const fontSize = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -186,7 +187,6 @@ for (const width of [320, 1280]) {
       );
       expect(order.shippingGrosze).toBe(0);
     }
-    await page.getByRole('button', { name: pl.shop.back, exact: true }).click();
     await page.route('**' + salon.base + '/shop/orders', (route) => route.abort('failed'), {
       times: 1,
     });
@@ -260,10 +260,12 @@ for (const width of [320, 1280]) {
     await anna.getByRole('button', { name: 'Dostarczone' }).click();
     await expect(anna).toHaveCount(0);
     const ewa = row('Ewa');
+    await ewa.getByRole('button', { name: pl.navigation.more, exact: true }).click();
     await ewa.getByRole('button', { name: 'Anuluj' }).click();
     await expect(ewa).toContainText('Anulować to zamówienie?');
     await ewa.getByRole('button', { name: 'Wróć' }).click();
     await expect(ewa.getByRole('button', { name: 'Przyjmij' })).toBeVisible();
+    await ewa.getByRole('button', { name: pl.navigation.more, exact: true }).click();
     await ewa.getByRole('button', { name: 'Anuluj' }).click();
     expect(attempts).toBe(4);
     await doublePress(

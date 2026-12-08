@@ -84,12 +84,22 @@ for (const action of ['hand-over', 'cancel'] as const) {
       const handOver = button(page, o.handOver);
       const cancel = button(page, o.cancel);
       await expectTarget(handOver);
+      const more = page
+        .getByRole('group', { name: /Ewa/ })
+        .getByRole('button', { name: pl.navigation.more, exact: true });
+      await expectTarget(more);
+      await more.click();
       await expectTarget(cancel);
+      if (action === 'cancel') {
+        await cancel.click();
+        await expect(page.getByRole('alert')).toHaveText(pl.shipping.confirm);
+      }
       const submit = action === 'hand-over' ? handOver : cancel;
       await expectAuditTextFits(submit);
       await pressTwice(submit);
       await expect.poll(() => Boolean(verification)).toBe(true);
-      await expect(handOver).toBeDisabled();
+      if (action === 'hand-over') await expect(handOver).toBeDisabled();
+      else await expect(handOver).toHaveCount(0);
       await expect(cancel).toBeDisabled();
       await verification!.fulfill({ json: { reservations: [finished], toHandGrosze: 0 } });
       await expect(page.getByRole('status')).toHaveText(o.emptyOpen);
@@ -128,10 +138,20 @@ test('keeps an unconfirmed order actionable after a network error', async ({ pag
       : route.fulfill({ json: { reservations: [{ ...order, status: 'cancelled' }] } }),
   );
   await openSection(page, o.title);
+  await page
+    .getByRole('group', { name: /Ewa/ })
+    .getByRole('button', { name: pl.navigation.more, exact: true })
+    .click();
+  await button(page, o.cancel).click();
   await button(page, o.cancel).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   release();
   await expect(page.getByTestId('offline-banner')).toHaveCount(0);
+  await page
+    .getByRole('group', { name: /Ewa/ })
+    .getByRole('button', { name: pl.navigation.more, exact: true })
+    .click();
+  await button(page, o.cancel).click();
   await button(page, o.cancel).click();
   await expect(page.getByRole('status')).toHaveText(o.emptyOpen);
   expect(writes).toBe(2);
@@ -165,7 +185,10 @@ test('keeps the reservation period through validation and a failed save, then sa
     pending = route;
   });
   const m = pl.businessMenu;
-  await openSection(page, m.shopSettings);
+  await page.goto(app.url);
+  await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
+  await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
+  await scaleAuditText(page, page.getByRole('heading', { name: m.shopSettings, exact: true }));
   const field = page.getByRole('textbox', { name: m.reservationDays });
   const save = button(page, pl.salon.save);
   await expect(field).toHaveValue('7');

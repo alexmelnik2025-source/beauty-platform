@@ -135,6 +135,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await button(t.schedule.open).click();
             await expectAuditTextFits(heading(t.schedule.title));
           } else {
+            await button(t.businessMenu.teamAndHours).click();
             await button(t.schedule.teamOpen).click();
             await button('Anna').click();
             await expectAuditTextFits(heading(fill(t.schedule.staffTitle, { name: 'Anna' })));
@@ -149,7 +150,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             for (const name of [
               t.services.open,
               t.happyHours.open,
-              t.team.open,
+              t.businessMenu.teamAndHours,
               t.schedule.teamOpen,
               t.navigation.settings,
             ])
@@ -186,6 +187,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(input(t.schedule.note)).toHaveValue('DR');
           await button(t.schedule.back).click();
           await button(t.schedule.back).click();
+          await button(t.team.back).click();
           empty[auditBase + '/staff'] = [];
 
           await button(t.services.open).click();
@@ -203,7 +205,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(input(t.services.name)).toHaveValue('Consultation');
           await button(t.services.back).click();
 
-          await button(t.team.open).click();
+          await button(t.businessMenu.teamAndHours).click();
           await expectAuditTextFits(heading(t.team.title));
           await expect(text(t.team.none)).toBeVisible();
           await button(t.team.newPerson).click();
@@ -217,6 +219,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(input(t.team.email)).toHaveValue('audit@example.test');
           await button(t.team.back).click();
 
+          await button(t.businessMenu.teamAndHours).click();
           await button(t.schedule.teamOpen).click();
           await expectAuditTextFits(heading(t.schedule.teamTitle));
           await expect(text(t.schedule.noStaff)).toBeVisible();
@@ -231,6 +234,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(input(t.staffProfile.newName)).toHaveValue('Alex');
           await button(t.schedule.back).click();
 
+          await button(t.team.back).click();
           await button(t.happyHours.open).click();
           await expectAuditTextFits(heading(t.happyHours.title));
           await expect(text(t.happyHours.empty)).toBeVisible();

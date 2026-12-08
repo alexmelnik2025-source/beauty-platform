@@ -175,7 +175,7 @@ test('guard rules can be retried with the same values', async ({ page }) => {
 });
 
 test('member permissions keep the selected exception after a failed save', async ({ page }) => {
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await button(page, pl.navigation.more).click();
   await button(page, pl.rights.open).click();
   await button(page, pl.rights.change + ': Kasia').click();
@@ -205,7 +205,7 @@ test('member permissions keep the selected exception after a failed save', async
 });
 
 test('a category keeps its name and permissions until the server accepts it', async ({ page }) => {
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await button(page, pl.navigation.more).click();
   await button(page, pl.rights.open).click();
   await button(page, pl.rights.addCategory).click();

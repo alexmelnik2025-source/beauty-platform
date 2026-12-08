@@ -247,7 +247,8 @@ export function NotificationsScreen(props: {
     const date = isScheduleDate(destination.date) ? destination.date : todayIn(props.timeZone);
     return <NoticeDayScreen {...props} date={date} onBack={closeDestination} onVisit={setOpenId} />;
   }
-  if (destination?.screen === 'stock') return <MyShopScreen {...props} onBack={closeDestination} />;
+  if (destination?.screen === 'stock')
+    return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
   if (destination?.screen === 'shopSettings')
     return <ShopSettingsScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
 

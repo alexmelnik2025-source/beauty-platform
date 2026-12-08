@@ -141,7 +141,7 @@ test('a duplicate team invitation marks the email field and lets the owner corre
       ? route.fulfill({ json: [] })
       : route.fulfill({ status: 409, json: { error: { code: 'ALREADY_MEMBER' } } }),
   );
-  await openBusinessMenu(page, z.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await button(page, z.newPerson).click();
   const email = page.getByRole('textbox', { name: z.email, exact: true });
   await email.fill('existing@example.org');

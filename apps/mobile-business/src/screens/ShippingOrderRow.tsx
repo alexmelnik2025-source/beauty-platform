@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import {
   ApiError,
@@ -14,6 +14,41 @@ import type { Dictionary } from '../i18n';
 import { shippingDone, shippingErrorPath } from '../shipping';
 import { Button, Card, colors } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+
+export function OrderRowMenu({
+  t,
+  label,
+  disabled,
+  onCancel,
+  children,
+}: {
+  t: Dictionary;
+  label: string;
+  disabled: boolean;
+  onCancel?: () => void;
+  children?: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View>
+      <View style={{ minWidth: 44, alignSelf: 'flex-start' }}>
+        <Button
+          kind="secondary"
+          compact
+          label="⋯"
+          a11yLabel={t.navigation.more}
+          expanded={expanded}
+          disabled={disabled}
+          onPress={() => setExpanded(!expanded)}
+        />
+      </View>
+      {expanded && children}
+      {expanded && onCancel && (
+        <Button kind="link" disabled={disabled} label={label} onPress={onCancel} />
+      )}
+    </View>
+  );
+}
 
 export function ShippingOrderRow({
   api,
@@ -129,7 +164,7 @@ export function ShippingOrderRow({
                 onPress={() => change({ status: 'delivered' })}
               />
             )}
-            <Button disabled={busy} kind="link" label={s.cancel} onPress={() => show('cancel')} />
+            <OrderRowMenu t={t} disabled={busy} label={s.cancel} onCancel={() => show('cancel')} />
           </>
         )}
         {form === 'ship' && (

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, scaleAuditText } from './audit-business';
-import { serveApp, openBusinessMenu } from './mobile-app';
+import { serveApp, openBusinessMenu, openBusinessTeamHours } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -110,7 +110,7 @@ test('a specialist sees the gallery of a colleague without portfolio editing con
   const work = { id: 'w', caption: 'Fale', serviceName: 'Cięcie', url: '/work.png' };
   await page.route(path + '/photos/portfolio/other', (r) => r.fulfill({ json: [work] }));
   await page.goto(app.url);
-  await openBusinessMenu(page, pl.schedule.teamOpen);
+  await openBusinessTeamHours(page);
   await button(page, 'Marta').click();
   await button(page, p.portfolio).click();
   await button(page, 'Fale · Cięcie').click();

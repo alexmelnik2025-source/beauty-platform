@@ -46,7 +46,7 @@ for (const [locale, t] of [
         }
         await page.goto(app.url);
         await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
-        await page.getByRole('button', { name: t.team.open, exact: true }).click();
+        await page.getByRole('button', { name: t.businessMenu.teamAndHours, exact: true }).click();
         await expect(page.getByText('Anna', { exact: true })).toBeVisible();
         await expect(page.getByRole('alert')).toHaveCount(0);
         const invite = page.getByRole('button', { name: t.team.newPerson, exact: true });

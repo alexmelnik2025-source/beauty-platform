@@ -218,7 +218,7 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
         await expect(staff.getByText(t.profile.saved)).toBeVisible();
 
         await more(page).click();
-        await button(page, t.team.open).click();
+        await button(page, t.businessMenu.teamAndHours).click();
         await button(page, t.navigation.more).click();
         await button(page, t.rights.open).click();
         await button(page, t.rights.addCategory).click();

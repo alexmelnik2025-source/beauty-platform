@@ -48,7 +48,7 @@ async function openRights(page: Page, role: 'owner' | 'manager', selectedRole = 
     }),
   );
   await page.goto(app.url);
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await button(page, pl.navigation.more).click();
   await button(page, pl.rights.open).click();
   await scaleAuditText(page, page.getByRole('heading', { name: pl.rights.title, exact: true }));
@@ -108,7 +108,7 @@ test('a specialist keeps language edits on exit and retries with the current pro
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.more }).click();
   await expect(button(page, pl.profile.open)).toBeVisible();
-  await expect(button(page, pl.team.open)).toHaveCount(0);
+  await expect(button(page, pl.businessMenu.teamAndHours)).toHaveCount(0);
   await expect(button(page, pl.history.open)).toHaveCount(0);
   await button(page, pl.profile.open).click();
   await scaleAuditText(page, page.getByRole('heading', { name: pl.profile.title }));

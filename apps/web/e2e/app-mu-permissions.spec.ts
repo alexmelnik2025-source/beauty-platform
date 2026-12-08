@@ -38,7 +38,7 @@ test('failed category update restores ticks, keeps the name and allows one retry
         : route.fulfill({ json: { ...category, ...body, version: 4 } });
     });
     await page.goto(app.url);
-    await openBusinessMenu(page, pl.team.open);
+    await openBusinessMenu(page, pl.businessMenu.teamAndHours);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await button(pl.navigation.more).click();
     await button(pl.rights.open).click();

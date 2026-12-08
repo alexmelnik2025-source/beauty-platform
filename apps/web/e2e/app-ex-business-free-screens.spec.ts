@@ -7,7 +7,7 @@ import {
   installAuditSession,
   scaleAuditText,
 } from './audit-business';
-import { serveApp, openBusinessMenu } from './mobile-app';
+import { serveApp, openBusinessMenu, openBusinessTeamHours } from './mobile-app';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -161,7 +161,7 @@ test('staff profile retries independently and links the empty-name error to its 
   );
   await page.route('**/time-off', (route) => route.fulfill({ json: [] }));
   await page.goto(app.url);
-  await openBusinessMenu(page, pl.schedule.teamOpen);
+  await openBusinessTeamHours(page);
   await page.route('**' + auditBase + '/services', (route) => route.abort('internetdisconnected'), {
     times: 1,
   });

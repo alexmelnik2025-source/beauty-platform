@@ -33,7 +33,8 @@ for (const language of ['pl', 'en', 'uk', 'ru'] as const) {
             exact: true,
           }),
         );
-        await page.getByRole('button', { name: t.businessMenu.shopSettings, exact: true }).click();
+        await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+        await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
         await expect(
           page.getByRole('textbox', { name: t.businessMenu.reservationDays }),
         ).toHaveValue('7');
@@ -118,7 +119,8 @@ test('owner can correct a field and retry saving the draft after network and ver
   });
   await page.goto(app.url);
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
-  await page.getByRole('button', { name: m.shopSettings, exact: true }).click();
+  await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+  await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
   const field = page.getByRole('textbox', { name: m.reservationDays });
   const save = page.getByRole('button', { name: t.salon.save, exact: true });
   await field.fill('91');
