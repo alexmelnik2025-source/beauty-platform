@@ -815,18 +815,14 @@ export function DayScreen(props: {
       bell: () => setBellOpen(true),
     };
     return withNavigation(
-      <>
-        <Text style={{ paddingHorizontal: 16, paddingTop: 8, color: colors.muted }}>
-          {salonName}
-        </Text>
-        <BusinessMenu
-          {...props}
-          access={access}
-          hasProfile={!!mineId}
-          unread={unread}
-          open={(destination) => destinations[destination]()}
-        />
-      </>,
+      <BusinessMenu
+        {...props}
+        salonName={salonName}
+        access={access}
+        hasProfile={!!mineId}
+        unread={unread}
+        open={(destination) => destinations[destination]()}
+      />,
     );
   }
 

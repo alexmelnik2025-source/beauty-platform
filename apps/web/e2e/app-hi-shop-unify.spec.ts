@@ -45,7 +45,7 @@ for (const language of ['pl', 'en'] as const) {
         await expect(button(t.navigation.inventory)).toHaveCount(0);
         await Promise.all([
           page.waitForResponse('**' + auditBase + '/products'),
-          button(t.navigation.products).click(),
+          page.getByRole('tab', { name: t.shop.open, exact: true }).click(),
         ]);
         const row = button(product.name);
         await expect(row).toHaveCount(1);

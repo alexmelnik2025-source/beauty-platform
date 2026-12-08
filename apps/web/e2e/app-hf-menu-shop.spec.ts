@@ -84,7 +84,7 @@ test('reception can retry orders and a double press sends one action', async ({ 
   await expect(
     page.getByRole('button', { name: t.businessMenu.shopSettings, exact: true }),
   ).toHaveCount(0);
-  await page.getByRole('button', { name: o.title, exact: true }).click();
+  await page.getByRole('tab', { name: o.title, exact: true }).click();
   await expect(page.getByText(t.error.network)).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: t.day.refresh }).click();

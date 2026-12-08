@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi } from '../api';
+import type { BusinessApi, Location } from '../api';
 import type { DayLocale } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -8,8 +8,9 @@ import { openStatus, openStatusText, salonNow, todayHoursText, type PublicHours 
 import { Button, Card, colors, ErrorText } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
-import type { SalonChoice } from './SalonsScreen';
+import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
+export const menuLocationCache = new SalonReadCache<Location>();
 const hoursCache = new SalonReadCache<PublicHours | null>();
 
 export const ClientsNowCard = memo(function ClientsNowCard(props: {
@@ -42,6 +43,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
     setHours(undefined);
     readSalonCard(hoursCache, salon, signal, async () => {
       const location = await api.location(salon.orgId, salon.locationId);
+      if (!signal.aborted) menuLocationCache.set(salon, location, salonSelectionKey(salon));
       return !signal.aborted && location.onlineBookingEnabled
         ? api.publicHours(location.slug)
         : null;
