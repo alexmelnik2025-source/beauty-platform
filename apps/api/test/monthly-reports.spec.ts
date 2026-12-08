@@ -57,8 +57,8 @@ const feed = async (user: SignedInUser, type: string) =>
   ).filter((n) => n.type === type);
 
 let hour = 9;
-/** A paid visit of 80 zł with `staffId` on `day`. */
-async function paidVisit(staffId: string): Promise<void> {
+/** A paid visit of 80 zł with `staffId` on `day`; its id. */
+async function paidVisit(staffId: string): Promise<string> {
   hour += 1;
   const res = await ctx
     .http()
@@ -76,6 +76,7 @@ async function paidVisit(staffId: string): Promise<void> {
     where: { id: res.body.id },
     data: { status: 'completed', paidAt: new Date(at(day, hour)), paymentMethod: 'cash' },
   });
+  return res.body.id as string;
 }
 
 async function settings(body: Record<string, unknown>) {
@@ -182,6 +183,76 @@ describe('AU-C4 «Podsumowanie miesiąca» and AU-C10 «Twoje rozliczenie»', ()
         .filter((t) => /Podsumowanie|rozliczenie/.test(t))
         .sort(),
     ).toEqual([`Podsumowanie miesiąca ${label}`, `Twoje rozliczenie za ${label}`]);
+  });
+
+  it('the statement and the summary count the commission on products like «Wypłaty»', async () => {
+    hour = 9;
+    // Owner 08.12.2026: Kasia also gets 10% of the products sold at her visits.
+    const visit = await paidVisit(salon.staffId);
+    await paidVisit(salon.otherStaffId);
+    await ctx.prisma.productSale.create({
+      data: {
+        locationId: salon.locationId,
+        appointmentId: visit,
+        name: 'Pomada',
+        quantity: 1,
+        unitPriceGrosze: 4500,
+      },
+    });
+    await ctx.prisma.staffMember.update({
+      where: { id: salon.staffId },
+      data: { productCommissionPermille: 100 },
+    });
+
+    // The numbers of «Raporty» → «Wypłaty dla zespołu» for the month.
+    const report = await ctx
+      .http()
+      .get(`${salon.base}/reports?from=${month}-01&to=${monthRange(month).to}`)
+      .set(salon.owner.auth)
+      .expect(200);
+    const row = (report.body.payouts as { staffId: string }[]).find(
+      (p) => p.staffId === salon.staffId,
+    );
+    expect(row).toMatchObject({
+      productsGrosze: 4500,
+      productCommissionPercent: 10,
+      productCommissionGrosze: 450,
+      payoutGrosze: 3650,
+    });
+
+    expect(await jobs().run(new Date(at(first, 9, 0)))).toBe(2);
+    const [summary] = await feed(salon.owner, 'summary.monthly');
+    expect(summary!.data.monthly).toMatchObject({
+      payouts: expect.arrayContaining([
+        { staffName: 'Kasia', payoutGrosze: 3650 },
+        { staffName: 'Ola', payoutGrosze: 4000 },
+      ]),
+    });
+    const statement = {
+      staffName: 'Kasia',
+      revenueGrosze: 8000,
+      commissionGrosze: 3200,
+      productsGrosze: 4500,
+      productCommissionPercent: 10,
+      productCommissionGrosze: 450,
+      tipsGrosze: 0,
+      payoutGrosze: 3650,
+    };
+    const [kasia] = await feed(salon.kasia, 'statement.monthly');
+    expect(kasia!.data.statement).toMatchObject(statement);
+
+    await kasiaInLocation();
+    const page = await ctx
+      .http()
+      .get(`${salon.base}/my-statement?month=${month}`)
+      .set(salon.kasia.auth)
+      .expect(200);
+    expect(page.body).toMatchObject(statement);
+
+    await drainNow(ctx);
+    const [mail] = monthlyMails('kasia@example.com');
+    expect(mail!.text).toMatch(/Produkty: 4,50\szł \(10%\)/);
+    expect(mail!.text).toMatch(/Do wypłaty: 36,50\szł/);
   });
 
   it('each can be switched off; nothing for a month without visits', async () => {

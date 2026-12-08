@@ -81,15 +81,9 @@ export function statementOf(
   staffId: string,
   staffName: string,
 ): Statement {
+  // The products sold at their visits × their "% od sprzedaży produktów" (owner 08.12.2026) —
+  // the very row of «Wypłaty dla zespołu», so the statement matches the payouts.
   const row = report.payouts.find((p) => p.staffId === staffId);
-  // The commission on products sold (owner 08.12, PR «owner answers») — 0 until it is in reports.
-  const products = row as
-    | {
-        productsGrosze?: number;
-        productCommissionPercent?: number;
-        productCommissionGrosze?: number;
-      }
-    | undefined;
   return {
     month,
     currency: report.location.currency,
@@ -98,9 +92,9 @@ export function statementOf(
     revenueGrosze: row?.revenueGrosze ?? 0,
     commissionPercent: row?.commissionPercent ?? null,
     commissionGrosze: row?.commissionGrosze ?? 0,
-    productsGrosze: products?.productsGrosze ?? 0,
-    productCommissionPercent: products?.productCommissionPercent ?? 0,
-    productCommissionGrosze: products?.productCommissionGrosze ?? 0,
+    productsGrosze: row?.productsGrosze ?? 0,
+    productCommissionPercent: row?.productCommissionPercent ?? 0,
+    productCommissionGrosze: row?.productCommissionGrosze ?? 0,
     tipsGrosze: row?.tipsGrosze ?? 0,
     payoutGrosze: row?.payoutGrosze ?? 0,
   };
