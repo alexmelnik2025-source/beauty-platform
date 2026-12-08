@@ -1,0 +1,75 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { installAuditSession, openAuditSalon } from './audit-business';
+import { serveApp } from './mobile-app';
+
+test.use({ isMobile: true, hasTouch: true, locale: 'pl-PL' });
+async function aboveBar(control: Locator, bar: Locator) {
+  await control.scrollIntoViewIfNeeded();
+  await expect(control).toBeInViewport({ ratio: 1 });
+  const box = await control.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+}
+for (const app of ['mobile-client', 'mobile-business'] as const) {
+  test.describe(app, () => {
+    let preview: Awaited<ReturnType<typeof serveApp>>;
+    test.beforeAll(async () => {
+      preview = await serveApp(app);
+    });
+    test.afterAll(() => preview?.server.close());
+    for (const width of [320, 390]) {
+      test('Polish tabs with large text at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height: 640 });
+        await page.emulateMedia({ reducedMotion: width === 320 ? 'reduce' : 'no-preference' });
+        const salon = app === 'mobile-business';
+        if (salon) {
+          await installAuditSession(page, 'owner');
+          await openAuditSalon(page, preview.url);
+        } else {
+          await page.goto(preview.url);
+        }
+        const first = page.getByRole('tab', { name: salon ? 'Kalendarz' : 'Główna', exact: true });
+        const bar = page.getByRole('tablist').filter({ has: first });
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+        await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+        const label = first.getByText(salon ? 'Kalendarz' : 'Główna', { exact: true });
+        expect(await label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(
+          14.3,
+          1,
+        );
+        await expect(bar).toBeInViewport({ ratio: 1 });
+        await aboveBar(
+          page.getByRole('button', { name: salon ? '+ Nowa wizyta' : 'Język', exact: true }),
+          bar,
+        );
+        const last = bar.getByRole('tab').last();
+        await last.click();
+        await expect(last).toHaveAttribute('aria-selected', 'true');
+        await expect(last.getByText(salon ? 'Więcej' : 'Profil', { exact: true })).toHaveCSS(
+          'color',
+          'rgb(47, 85, 212)',
+        );
+        if (salon)
+          await aboveBar(page.getByRole('button', { name: 'Wyloguj się', exact: true }), bar);
+        const from = await last.boundingBox(),
+          to = await first.boundingBox();
+        const touch = await page.context().newCDPSession(page);
+        const start = from!.x + from!.width / 2;
+        const end = to!.x + to!.width / 2;
+        const y = from!.y + 20;
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: start, y }],
+        });
+        for (let i = 1; i <= 8; i++) {
+          await touch.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: start + ((end - start) * i) / 8, y }],
+          });
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touch.detach();
+        await expect(first).toHaveAttribute('aria-selected', 'true');
+      });
+    }
+  });
+}

@@ -1,3 +1,4 @@
+import { TabBarLens } from './TabBarLens';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -46,31 +47,7 @@ export function BusinessTabBar<T extends string>({
   selected: T;
   onSelect: (id: T) => void;
 }) {
-  return (
-    <View style={styles.navigation}>
-      <View accessibilityRole="tablist" style={styles.tabBar}>
-        {tabs.map(({ id, icon, label }) => {
-          const active = selected === id;
-          return (
-            <Pressable
-              key={id}
-              accessibilityRole="tab"
-              accessibilityLabel={label}
-              accessibilityState={{ selected: active }}
-              aria-selected={active}
-              onPress={() => onSelect(id)}
-              style={[styles.tab, active && styles.selectedTab]}
-            >
-              <Text aria-hidden style={[styles.tabIcon, active && styles.selectedText]}>
-                {icon}
-              </Text>
-              <Text style={[styles.tabLabel, active && styles.selectedText]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
+  return <TabBarLens tabs={tabs} selected={selected} onSelect={onSelect} />;
 }
 
 export function NewVisitButton({ label, onPress }: { label: string; onPress: () => void }) {
@@ -226,32 +203,6 @@ export function LoadingCards({ label }: { label: string }) {
 }
 
 const styles = StyleSheet.create({
-  navigation: { marginHorizontal: 10, marginBottom: 8, marginTop: 6 },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
-    borderRadius: 32,
-    padding: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
-  },
-  tab: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 'auto',
-    minHeight: 50,
-    paddingVertical: 3,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  selectedTab: { backgroundColor: '#000' },
-  tabLabel: { textAlign: 'center', color: colors.ink, fontSize: 12, fontWeight: '600' },
-  tabIcon: { color: colors.ink, fontSize: 20 },
-  selectedText: { color: colors.card },
   newVisit: {
     position: 'absolute',
     right: 14,
