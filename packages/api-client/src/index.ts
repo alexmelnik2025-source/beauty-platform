@@ -38,6 +38,25 @@ export type ClientContact = Schemas['ClientContact'];
 /** Task 292: "Twoje wizyty" — how my visits went, in all salons. */
 export type ClientVisitSummary = Schemas['ClientVisitSummary'];
 export type ClientSignIn = Schemas['ClientSignIn'];
+/** Push on this phone (`POST /v1/client/push-devices`): the Expo token, platform and app language. */
+export type ClientPushDeviceRegister = NonNullable<
+  operations['ClientPushController_register']['requestBody']
+>['content']['application/json'];
+/** `data.type` of a push to the client app; `data.appointmentId` is the visit to open. */
+export type ClientPushType =
+  | 'client_confirmation'
+  | 'client_awaiting_approval'
+  | 'client_reminder_days'
+  | 'client_reminder'
+  | 'client_rescheduled'
+  | 'client_changed'
+  | 'client_cancelled'
+  | 'visit_summary';
+/** What every push to the client app carries in `data`. */
+export interface ClientPushData {
+  type: ClientPushType;
+  appointmentId: string;
+}
 export type ClientCodeSent = Schemas['ClientCodeSent'];
 export type ClientAppointment = Schemas['ClientAppointment'];
 export type ClientAppointmentList = Schemas['ClientAppointmentList'];

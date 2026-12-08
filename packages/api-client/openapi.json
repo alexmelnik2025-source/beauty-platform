@@ -13143,6 +13143,106 @@
         ]
       }
     },
+    "/v1/client/push-devices": {
+      "post": {
+        "description": "Idempotent (one row per token; the same phone signed in by someone else moves to them). Signing out removes it. Pushes: data = { type, appointmentId }, type ∈ client_confirmation | client_awaiting_approval | client_reminder_days | client_reminder | client_rescheduled | client_changed | client_cancelled | visit_summary. 400 VALIDATION_ERROR when the token is not \"ExponentPushToken[…]\".",
+        "operationId": "ClientPushController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "pattern": "^Expo(?:nent)?PushToken\\[[A-Za-z0-9_-]{10,200}\\]$"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android"
+                    ]
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "en",
+                      "uk",
+                      "ru",
+                      "tr",
+                      "sq"
+                    ]
+                  }
+                },
+                "required": [
+                  "token",
+                  "platform"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn on push on this phone: the Expo push token of the client app",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/push-devices/remove": {
+      "post": {
+        "operationId": "ClientPushController_unregister",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn off push on this phone (no error if it was not on)",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/public/locations/{slug}/waitlist": {
       "post": {
         "description": "One email when a time becomes free on that day. 409 SLOTS_AVAILABLE: the day has free times, book one; 409 WAITLIST_LIMIT: this email already waits for 3 days at the salon; 400 WAITLIST_DATE: outside today … the booking horizon.",

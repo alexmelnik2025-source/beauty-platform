@@ -1450,6 +1450,28 @@
 
 (Что нужно экрану — какой запрос/поля — статус: «ждёт» / «готово: …».)
 
+- **Push клиенту (Expo) и «Czym Cię stylizowaliśmy» после визита** — готово (Claude, 08.12.2026, ветка
+  `claude/api-client-push`). Сервер шлёт push в клиентское приложение через бесплатный Expo Push Service
+  (на сервере включается `CLIENT_PUSH_TRANSPORT=expo`; без этого push выключен, письма идут как раньше).
+  Экрану (клиентское приложение):
+  1. После входа и разрешения уведомлений — `POST /v1/client/push-devices` (Bearer клиента)
+     `{ token: 'ExponentPushToken[…]' (из getExpoPushTokenAsync), platform: 'ios' | 'android', locale?: 'pl'|'en'|'uk'|'ru'|'tr'|'sq' }`
+     → 204. Повторный вызов с тем же токеном безопасен (тот же телефон — одна запись; вошёл другой клиент — телефон
+     переходит к нему). `locale` — язык приложения: тексты push на нём (без него — на языке визита, как письмо).
+     Неверный токен/платформа → 400 `VALIDATION_ERROR`. Вызывать при каждом запуске/смене языка.
+  2. Отключить на этом телефоне — `POST /v1/client/push-devices/remove` `{ token }` → 204 (нет такого — тоже 204).
+     При выходе (`POST /v1/client/auth/logout`) телефон удаляется сам.
+  3. В каждом push `data = { type, appointmentId }` — по нажатию открыть этот визит. `type`:
+     `client_confirmation` | `client_awaiting_approval` | `client_reminder_days` | `client_reminder` |
+     `client_rescheduled` | `client_changed` | `client_cancelled` | `visit_summary`. Типы в `@beauty/api-client`:
+     `ClientPushDeviceRegister`, `ClientPushType`, `ClientPushData`. Канал Android — `default`.
+  4. `visit_summary` («Czym Cię stylizowaliśmy») — после визита, который салон отметил «выполнен»/«оплачен», если у
+     визита есть «użyte produkty»; через столько часов, сколько у салона «Jak było?» (по умолчанию 2 ч), один раз.
+     Экран визита для него — существующие `GET /v1/client/appointments/:id/products/used` и
+     `POST …/products/pickup` / `POST …/products/next` (тело `{ productId, quantity? }`; оплата в салоне). Письмо с тем же списком (название, фото, цена) ведёт
+     на `/m/<token>#used-products-title`. В письме «Jak było?» список продуктов больше не повторяется.
+  Push не содержит телефона, e-mail и цен — только время, услугу и салон (или названия продуктов).
+
 - **«Dodaj produkt do wizyty» — продукты при записи** — готово (Claude, 06.12.2026, ветка
   `claude/api-products-at-booking`; одобрено владельцем 06.12.2026). Новых запросов нет: в тело подтверждения записи
   `POST /v1/public/holds/:holdId/confirm` (гость, с кодом) и `POST /v1/client/holds/:holdId/confirm` (вошедший клиент)
