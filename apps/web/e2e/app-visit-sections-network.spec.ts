@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -180,7 +181,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       await button(list, w.removeNo).click();
     });
 
-    await button(page, pl.day.previous).click();
+    await stepCalendarDay(page, -1);
     // The day report can move the visit row between pointerdown and pointerup.
     await page.getByRole('button', { name: `${customer} · ${service}` }).press('Enter');
     await expect(button(page, pl.visit.back)).toBeVisible();

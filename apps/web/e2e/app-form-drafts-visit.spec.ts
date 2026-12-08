@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test, type Page } from '@playwright/test';
 import { dayTitle } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -96,11 +97,11 @@ test('a block reason survives a failed save and a calendar round trip until save
   await expect(reason).toHaveValue(note);
   await button(page, pl.schedule.back).click();
 
-  await button(page, pl.day.next).click();
+  await stepCalendarDay(page, 1);
   await open.click();
   await expect(reason).toHaveValue('');
   await button(page, pl.schedule.back).click();
-  await button(page, pl.day.previous).click();
+  await stepCalendarDay(page, -1);
   await open.click();
   await expect(reason).toHaveValue(note);
   await expect(networkError(page)).toHaveCount(0);

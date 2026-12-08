@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
@@ -192,7 +193,7 @@ for (const locale of locales) {
         await checkpoint(9, 0, 0);
 
         await tab(t.navigation.calendar).click();
-        await button(t.day.previous).click();
+        await stepCalendarDay(page, -1);
         const openVisit = () => page.getByRole('button', { name: /Ewa JJ · JJ Cut/ }).click();
         await openVisit();
         const sales = page.getByTestId('visit-products');
@@ -203,11 +204,11 @@ for (const locale of locales) {
         await expect(button(named(p.addSaleFor))).toContainText(fill(p.stockLeft, { n: '8' }));
         await checkpoint(8, 0, price);
 
-        await page
-          .getByTestId('visit-used-products')
-          .getByRole('button', { name, exact: true })
-          .click();
-        await expect(button('✓ ' + name)).toBeVisible();
+        const used = page.getByTestId('visit-used-products');
+        await used.getByRole('button', { name: p.openUsedPicker }).click();
+        await page.getByRole('checkbox', { name, exact: true }).click();
+        await button(fill(p.addSelected, { n: '1' })).click();
+        await expect(used.getByText(name, { exact: true })).toBeVisible();
         const reserve = async (path: string, quantity: number) =>
           expect(
             await request.post(path, { headers: salon.client, data: { productId, quantity } }),
@@ -229,7 +230,7 @@ for (const locale of locales) {
           expect(warm).not.toContain(held);
           test.info().annotations.push({ type: 'JJ-1', description: warm });
           await page.reload();
-          await button(t.day.previous).click();
+          await stepCalendarDay(page, -1);
           await openVisit();
         }
         await expect(saleControl).toContainText(free);

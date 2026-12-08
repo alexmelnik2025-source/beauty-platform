@@ -6,12 +6,13 @@ import type { DayLocale } from './day';
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
 export function clientInitials(name: string): string {
-  const words = name.trim().split(/\s+/u);
+  const words = name
+    .normalize('NFC')
+    .trim()
+    .split(/\s+/u)
+    .flatMap((word) => word.match(/\p{L}/u)?.[0] ?? []);
   const initials = words.length > 1 ? [words[0], words[words.length - 1]] : words;
-  return initials
-    .map((word) => Array.from(word ?? '')[0] ?? '')
-    .join('')
-    .toLocaleUpperCase();
+  return initials.join('').toLocaleUpperCase();
 }
 
 export function clientSearchText(input: string): string {

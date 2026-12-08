@@ -96,6 +96,7 @@ export const sq: Dictionary = {
     shareCopied: 'U kopjua — ngjite ku të duash.',
     shareFailed: 'Ndarja nuk u krye.',
     callSalon: 'Telefono sallonin',
+    calendarAdded: 'U shtua në kalendar',
     addToCalendar: 'Shtoje në kalendar',
     bookAgain: 'Rezervo përsëri',
     bookAgainHint: 'I njëjti shërbim dhe specialist — thjesht zgjidhni orën.',

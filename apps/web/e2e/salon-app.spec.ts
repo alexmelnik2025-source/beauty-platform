@@ -452,7 +452,7 @@ test('the owner changes the salon from the business app (task 131)', async ({
     expect(now).toHaveLength(2);
     expect(now[1]!.contentType).toBe('image/jpeg');
 
-    // ── A new name shows on the calendar at once ────────────────────────────
+    // ── A new name shows under More at once ────────────────────────────
     await openSettingsSection('Dane salonu');
     await expect(email).toHaveValue('salon@example.com');
     await email.fill('');
@@ -467,6 +467,8 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await backToSettings.click();
     await app.getByRole('button', { name: '‹ Wróć', exact: true }).click();
     await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
+    await expect(app.getByTestId('calendar-header')).not.toContainText('Gestalt Barbershop Bema');
+    await app.getByRole('tab', { name: 'Więcej' }).click();
     await expect(app.getByText('Gestalt Barbershop Bema')).toBeVisible();
     await context.close();
   } finally {

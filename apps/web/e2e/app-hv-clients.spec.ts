@@ -54,8 +54,10 @@ test('search finds the same client by name and phone; confirmed erasure survives
   await clientsTab(page).click();
   await expect(page.getByText(t.clients.none, { exact: true })).toBeVisible();
   await scaleAuditText(page, page.getByRole('heading', { name: t.clients.title }));
+  await button(page, t.clients.filters + ' (0)').click();
   await expect(page.getByRole('radiogroup', { name: t.clients.inactive })).toBeVisible();
 
+  await button(page, t.clients.showResults + ' (0)').click();
   const name = 'Łucja Żółć';
   const client = await (
     await post(base + '/customers', { name, phone: '+48600123456' }, headers)
@@ -66,13 +68,12 @@ test('search finds the same client by name and phone; confirmed erasure survives
     ['600 123 456', '600123456'],
     ['+48 (600) 123‑456', '+48600123456'],
   ] as const) {
-    await field(page, t.clients.search).fill(typed);
     const [response] = await Promise.all([
       page.waitForResponse((response) => {
         const url = new URL(response.url());
         return url.pathname === base + '/customers' && url.searchParams.get('search') === sent;
       }),
-      button(page, t.clients.find).click(),
+      field(page, t.clients.search).fill(typed),
     ]);
     expect(response.status()).toBe(200);
     expect((await response.json()).map((item: { id: string }) => item.id)).toEqual([client.id]);

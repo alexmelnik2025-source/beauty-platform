@@ -163,14 +163,18 @@ test('the owner filters the client list by a label (cabinet and business app)', 
     await expect(app.getByRole('heading', { name: 'Klienci' })).toBeVisible();
     await expect(app.getByText('Ewa Wiśniewska')).toBeVisible();
     // Ewa got "broda" in the cabinet above: "broda" now has 3 clients.
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await expect(app.getByRole('radio', { name: 'broda · 3' })).toBeVisible();
     await app.getByRole('radio', { name: 'stały klient · 2' }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(app.getByText('Adam Nowak')).toBeVisible();
     await expect(app.getByText('Jan Kowalski')).toBeVisible();
     await expect(app.getByText('Ewa Wiśniewska')).toHaveCount(0);
     await expect(app.getByText('Piotr Zieliński')).toHaveCount(0);
     await shot(app, '224-a-business-app-client-tags');
+    await app.getByRole('button', { name: /^Filtry \(/ }).click();
     await app.getByRole('radio', { name: 'Wszystkie' }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(app.getByText('Ewa Wiśniewska')).toBeVisible();
 
     // Task 226: in the card, the salon's tags are one tap away.

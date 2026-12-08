@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { freshAddress } from './addresses';
@@ -103,16 +104,18 @@ test('reopening a visit accounts for client pickup before selling by button or b
   }, salon.refreshToken);
   await page.clock.setFixedTime(new Date(salon.today + 'T12:00:00Z'));
   await page.goto(app.url);
-  await page.getByRole('button', { name: 'Poprzedni dzień' }).click();
+  await stepCalendarDay(page, -1);
   const visit = page.getByRole('button', { name: /Ewa JP · JP Cut/ });
   await visit.click();
   const sales = page.getByTestId('visit-products');
   const sell = sales.getByRole('button', { name: /Dodaj produkt — Pomada JP/ });
   await sell.click();
   await expect(sell).toContainText('zostało 8 szt.');
-  const used = page.getByTestId('visit-used-products').getByRole('button', { name: /Pomada JP/ });
-  await used.click();
-  await expect(used).toContainText('✓');
+  const used = page.getByTestId('visit-used-products');
+  await used.getByRole('button', { name: '+ Dodaj produkty' }).click();
+  await page.getByRole('checkbox', { name: /Pomada JP/ }).click();
+  await page.getByRole('button', { name: 'Dodaj (1)' }).click();
+  await expect(used.getByText('Pomada JP', { exact: true })).toBeVisible();
   await expect(
     await request.post(`/v1/client/appointments/${salon.visit.id}/products/pickup`, {
       headers: salon.client,

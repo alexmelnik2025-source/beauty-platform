@@ -1,3 +1,4 @@
+import { chipStyles } from './chipStyles';
 import { ServiceImage } from './ProfilePhotos';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
@@ -865,7 +866,7 @@ export function ServicesScreen(props: {
         <>
           <TextInput
             accessibilityLabel={t.navigation.searchServices}
-            placeholder={t.navigation.searchServices}
+            placeholder={t.fieldHints.search}
             placeholderTextColor={colors.placeholder}
             value={query}
             onChangeText={setQuery}
@@ -1355,9 +1356,7 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.ink },
   chip: {
-    maxWidth: '100%',
-    minHeight: 44,
-    justifyContent: 'center',
+    ...chipStyles.button,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
@@ -1366,6 +1365,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { color: colors.ink, fontSize: 14 },
+  chipText: { ...chipStyles.label, color: colors.ink, fontSize: 14 },
   chipTextOn: { color: '#fff', fontWeight: '600' },
 });

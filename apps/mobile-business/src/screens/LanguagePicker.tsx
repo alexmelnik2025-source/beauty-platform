@@ -1,3 +1,4 @@
+import { chipStyles } from './chipStyles';
 import { memo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
@@ -66,13 +67,10 @@ const styles = StyleSheet.create({
   picker: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '100%' },
   options: { maxWidth: '100%' },
   option: {
-    minHeight: 44,
-    maxWidth: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
+    ...chipStyles.button,
     padding: 8,
     borderRadius: 12,
   },
   selected: { backgroundColor: colors.soft },
-  name: { fontSize: 16, fontWeight: '600', color: colors.ink, textAlign: 'center' },
+  name: { ...chipStyles.label, fontSize: 16, fontWeight: '600', color: colors.ink },
 });

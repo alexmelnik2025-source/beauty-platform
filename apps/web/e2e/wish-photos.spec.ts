@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { signInForBooking } from './booking-account';
 import {
   expect,
@@ -258,7 +259,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     );
     const daysAhead = Math.round((Date.parse(slot.date) - Date.parse(today)) / 86_400_000);
     for (let i = 0; i < daysAhead; i++) {
-      await phone.getByRole('button', { name: 'Następny dzień' }).click();
+      await stepCalendarDay(phone, 1);
     }
     await phone.getByText('Piotr Zieliński').first().click();
     await expect(phone.getByText('📷 Zdjęcia od klienta')).toBeVisible();

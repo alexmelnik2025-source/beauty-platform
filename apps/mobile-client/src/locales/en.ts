@@ -95,6 +95,7 @@ export const en: Dictionary = {
     shareCopied: 'Copied — paste it wherever you like.',
     shareFailed: 'Could not share.',
     callSalon: 'Call the salon',
+    calendarAdded: 'Added to calendar',
     addToCalendar: 'Add to calendar',
     bookAgain: 'Book again',
     bookAgainHint: 'The same service and specialist — just pick a time.',

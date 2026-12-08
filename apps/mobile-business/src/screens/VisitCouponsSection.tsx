@@ -158,7 +158,7 @@ function VisitCouponsCard(props: Props) {
   }
   if (!coupons) return null;
   if (!hasCoupons(coupons) && !note) {
-    return <Text style={styles.muted}>{t.clients.coupons} (0)</Text>;
+    return null;
   }
   const tier = coupons.tier;
   const at = [salon.orgId, salon.locationId, visit.id, visit.version] as const;

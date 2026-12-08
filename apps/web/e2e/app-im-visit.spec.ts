@@ -98,7 +98,7 @@ for (const status of ['completed', 'no_show'] as const) {
     await page.route('**' + path + '/status', (r) => {
       sent.push(r);
     });
-    const control = button(page, status === 'completed' ? v.markCame : v.markNoShow);
+    const control = button(page, status === 'completed' ? v.clientHere : v.markNoShow);
     await expectTarget(control);
     await doubleTap(control);
     await expect.poll(() => sent.length).toBe(1);
@@ -153,7 +153,7 @@ test('a failed tip can be reopened and saved in exact grosze', async ({ page }) 
   const visit = await openVisit(page, 'completed');
   const field = page.getByRole('textbox', { name: fill(v.tip, { currency: 'PLN' }) });
   const save = button(page, v.tipSave);
-  await expect(page.getByText(pl.clients.coupons + ' (0)', { exact: true })).toBeVisible();
+  await expect(page.getByText(pl.clients.coupons + ' (0)', { exact: true })).toHaveCount(0);
   await field.fill('1 2,50');
   await expect(field).toHaveAccessibleDescription('! ' + v.tipInvalid);
   await expect(save).toBeDisabled();

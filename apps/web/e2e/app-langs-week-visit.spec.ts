@@ -1,3 +1,4 @@
+import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -253,7 +254,7 @@ for (const [index, [lang, locale]] of languages.entries()) {
       await expect(text(blocks.added)).toBeVisible();
 
       await button(day.today).click();
-      await button(day.previous).click();
+      await stepCalendarDay(page, -1);
       for (const [name, status] of [
         ['Jan', visit.status.completed],
         ['Adam', visit.status.no_show],
