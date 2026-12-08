@@ -155,6 +155,7 @@ export const ru: Dict = {
     HAS_PRODUCT_SALES:
       'На этом визите проданы товары — сначала удалите их из списка «Товары», потом измените статус.',
     NOT_STARTED: 'Визит ещё не начался.',
+    CANCEL_TOO_LATE: 'С начала визита прошло 12 часов — отменить его может только владелец.',
     TOO_LONG_AGO: 'Прошедший визит можно добавить только за сегодня или вчера.',
     FORBIDDEN: 'У вас нет на это прав.',
     NOT_FOUND: 'Не найдено.',
@@ -429,6 +430,7 @@ export const ru: Dict = {
     history: 'История',
     reschedule: 'Перенести',
     cancelVisit: 'Отменить запись',
+    cancelOwnerOnly: 'С начала визита прошло больше 12 часов — отменить может только владелец.',
     cancelReason: 'Причина отмены',
     confirmCancel: 'Отменить',
     markCame: 'Пришёл',
@@ -1682,6 +1684,7 @@ export const ru: Dict = {
       'appointment.created': 'Новая запись',
       'appointment.rescheduled': 'Запись перенесена',
       'appointment.cancelled': 'Запись отменена',
+      'appointment.product_added': 'Клиент добавил товар к записи',
     },
     byClient: 'клиентом',
     open: 'Показать в календаре',

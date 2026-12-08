@@ -7270,10 +7270,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7291,7 +7291,7 @@ export interface components {
                  * @enum {string}
                  */
                 by: "client" | "salon";
-                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none */
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none */
                 products?: string[];
             };
             read: boolean;
@@ -7301,10 +7301,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7322,7 +7322,7 @@ export interface components {
                  * @enum {string}
                  */
                 by: "client" | "salon";
-                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none */
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none */
                 products?: string[];
             };
             read: boolean;

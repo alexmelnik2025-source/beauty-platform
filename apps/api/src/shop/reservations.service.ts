@@ -13,6 +13,7 @@ import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import type { Appointment, Location, Prisma, ProductReservation } from '../generated/prisma/client';
 import { AppointmentsService } from '../booking/appointments.service';
+import { NotificationsService } from '../booking/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BaseOrdersService } from './integrations/base-orders.service';
 import { instantToLocal } from '../scheduling/time';
@@ -92,6 +93,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     private readonly appointments: AppointmentsService,
     private readonly products: ProductsService,
     private readonly baseOrders: BaseOrdersService,
+    private readonly notifications: NotificationsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -420,6 +422,15 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         { afterVisitPickup: mode === 'pickup' },
       );
       if ('left' in result) throw notAvailable(result.left);
+      // NB-2: the salon is told what the client added to the visit, to put it aside.
+      if (mode === 'visit') {
+        await this.notifications.onClientProductAdded(
+          tx,
+          visit.id,
+          result.reservation.name,
+          input.quantity,
+        );
+      }
       return result.reservation;
     });
     this.baseOrders.soon(location.id);
