@@ -98,11 +98,9 @@ for (const locale of ['pl', 'en'] as const) {
                 'aria-selected',
                 'true',
               );
-              await expect(button(section.back)).toHaveCount(0);
-              await tab(t.navigation.calendar).click();
-            } else {
-              await button(section.back).click();
             }
+            await expect(button(section.back)).toHaveCount(0);
+            await tab(t.navigation.calendar).click();
           } else {
             await expect(tab(section.open)).toHaveCount(0);
           }

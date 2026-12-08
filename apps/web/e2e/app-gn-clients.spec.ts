@@ -49,23 +49,23 @@ for (const locale of ['pl', 'en'] as const) {
 
     test('a late empty result cannot replace the phone search', async ({ page }) => {
       const field = page.getByRole('textbox', { name: t.clients.search });
-      const find = button(page, t.clients.find);
       let stale: Route | undefined;
       await page.route(org + '/customers?*', async (route) => {
         const query = new URL(route.request().url()).searchParams.get('search');
         if (query === name) stale = route;
         else await route.fulfill({ json: query === customer.phone ? [customer] : [] });
       });
-      await field.fill(name);
       await Promise.all([
         page.waitForRequest(
           (request) => new URL(request.url()).searchParams.get('search') === name,
         ),
-        find.click(),
+        field.fill(name),
       ]);
       await expect.poll(() => Boolean(stale)).toBe(true);
-      await field.fill('+48 600 100 200');
-      await find.click();
+      await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).searchParams.get('search') === customer.phone),
+        field.fill('+48 600 100 200'),
+      ]);
       const row = button(page, t.clients.card + ': ' + name);
       await expect(row).toBeVisible();
       await Promise.all([
@@ -77,10 +77,9 @@ for (const locale of ['pl', 'en'] as const) {
       );
       await expect(row).toBeVisible();
       await field.fill('xyz');
-      await find.click();
       await expect(page.getByText(t.clients.none, { exact: true })).toBeVisible();
-      await find.scrollIntoViewIfNeeded();
-      await expect(find).toBeInViewport({ ratio: 1 });
+      await field.scrollIntoViewIfNeeded();
+      await expect(field).toBeInViewport({ ratio: 1 });
     });
 
     test('overlapping pages advance by the number of rows received', async ({ page }) => {
@@ -103,7 +102,7 @@ for (const locale of ['pl', 'en'] as const) {
             Number(requestUrl.searchParams.get('offset')) === offset
           );
         });
-      await Promise.all([pageResponse(0), button(page, t.clients.find).click()]);
+      await Promise.all([pageResponse(0), page.getByLabel(t.clients.search).press('Enter')]);
       const more = button(page, t.clients.more);
       await expect(
         page.getByText(t.clients.first.replace('{count}', '50'), { exact: true }),

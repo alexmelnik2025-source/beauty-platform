@@ -291,6 +291,7 @@ export const ru: Dictionary = {
     contactsHidden: 'Контакты видны только с разрешением',
     call: 'Позвонить',
     sms: 'SMS',
+    attendanceFromStart: 'Доступно с начала визита.',
     markCame: 'Пришёл',
     markNoShow: 'Не пришёл',
     markPaid: 'Оплачено',
@@ -372,6 +373,11 @@ export const ru: Dictionary = {
     find: 'Найти',
     none: 'Клиенты не найдены.',
     inactive: 'Кто давно не был',
+    filters: 'Фильтры',
+    showResults: 'Показать результаты',
+    clearFilters: 'Очистить',
+    addShort: '+ Добавить',
+    newShort: 'Новые',
     inactiveAll: 'Все',
     inactiveDays: '{days} дней',
     inactiveHint:
@@ -796,6 +802,8 @@ export const ru: Dictionary = {
     add: '+ Добавить товар',
     sold: 'Товары',
     soldTotal: 'ТОВАРЫ: {amount}',
+    openUsedPicker: '+ Добавить товары',
+    addSelected: 'Добавить ({n})',
     usedDuringService: 'Продукты, которые использовались при услуге',
     soldHint:
       'Не входят в цену визита, баллы и скидки. Список товаров ведётся в кабинете («Услуги»).',
