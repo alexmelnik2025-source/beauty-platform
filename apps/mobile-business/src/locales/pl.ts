@@ -1649,6 +1649,7 @@ export const pl = {
     specialist: 'Specjalista',
     products: 'Produkty',
     online: 'Sprzedaż online',
+    shopSettingsTab: 'Ustawienia',
     integrations: 'Integracje',
     noIntegrations: 'Brak dostępnych integracji.',
     inventory: 'Magazyn',

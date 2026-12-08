@@ -264,7 +264,7 @@ for (const [locale, tag] of [
         );
 
         await tab(t.shop.open).click();
-        await tab(t.navigation.integrations).click();
+        await tab(t.navigation.shopSettingsTab).click();
         await checkDisclosure(
           page,
           t.shop.base.title,
@@ -290,7 +290,7 @@ for (const [locale, tag] of [
         await expect(stock.getByRole('button', { name: t.products.stocktakeSave })).toBeEnabled();
         await expectLayout(stock);
 
-        await button(t.shop.back).click();
+        await expect(button(t.shop.back)).toHaveCount(0);
         await tab(t.navigation.more).click();
         await button(t.reports.open).click();
         await button(t.reports.last30).click();

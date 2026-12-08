@@ -1649,6 +1649,7 @@ export const uk: Dictionary = {
     specialist: 'Майстер',
     products: 'Товари',
     online: 'Онлайн-продажі',
+    shopSettingsTab: 'Налаштування',
     integrations: 'Інтеграції',
     noIntegrations: 'Немає доступних інтеграцій.',
     inventory: 'Запаси',
