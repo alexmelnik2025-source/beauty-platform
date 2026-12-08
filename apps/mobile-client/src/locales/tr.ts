@@ -491,6 +491,7 @@ export const tr: Dictionary = {
     qrHint: 'Arkadaşınız kamerasıyla tarasın — salon sayfası açılır ve kendisi randevu alır.',
   },
   salonReviews: {
+    empty: 'Henüz yorum yok',
     title: 'Yorumlar',
     summary: '★ {average} · yorum: {count}',
     bySpecialist: 'Uzman yorumları',

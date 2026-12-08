@@ -483,6 +483,7 @@ export const pl = {
     qrHint: 'Niech znajomy zeskanuje go aparatem — otworzy się strona salonu i zapisze się sam.',
   },
   salonReviews: {
+    empty: 'Brak opinii',
     title: 'Opinie',
     summary: '★ {average} · opinie: {count}',
     bySpecialist: 'Opinie o specjalistach',
