@@ -159,6 +159,7 @@ for (const locale of ['pl', 'en'] as const) {
       await reply(page, location, { error: { code: 'NOT_FOUND' } }, 404);
       await page.route('**/v1/client/favorites/studio', (route) => route.fulfill({ status: 204 }));
       await page.goto(app.url);
+      await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
       await page.getByRole('tab', { name: t.favorites.tab }).click();
       const cardTitle = page.getByRole('heading', { name: salon.name, exact: true });
       await enlargeText(cardTitle);

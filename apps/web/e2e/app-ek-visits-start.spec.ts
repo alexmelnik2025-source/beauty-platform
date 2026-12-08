@@ -107,6 +107,7 @@ test('retry after an offline favourite removal deletes once and keeps the empty 
     else retry = route;
   });
   await page.goto(app.url);
+  await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
   const favorites = page.getByRole('tab', { name: t.favorites.tab });
   await favorites.click();
   await page.getByRole('button', { name: t.catalog.more, exact: true }).click();
@@ -116,8 +117,10 @@ test('retry after an offline favourite removal deletes once and keeps the empty 
   await expect.poll(() => Boolean(retry)).toBe(true);
   await retry!.fulfill({ status: 204 });
   await expect(page.getByText(t.favorites.empty)).toBeVisible();
+  await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
   await page.getByRole('tab', { name: t.visits.upcoming }).click();
   await expect(page.getByText(t.visits.emptyUpcoming)).toBeVisible();
+  await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
   await favorites.click();
   await expect(page.getByText(t.favorites.empty)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);

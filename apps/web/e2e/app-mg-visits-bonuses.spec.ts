@@ -125,6 +125,7 @@ for (const width of [320, 1280]) {
     await tab(t.visits.past).click();
     const row = button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name);
     await target(row);
+    await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
     await tab(t.bonuses.tab).click();
     await expect.poll(() => reads.length).toBe(1);
     await page.clock.fastForward(31000);
@@ -164,6 +165,7 @@ for (const width of [320, 1280]) {
       available: [],
       totalGrosze: 4000,
     });
+    await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
     await tab(t.visits.upcoming).click();
     await target(row);
     await row.click();
@@ -268,6 +270,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     await expect(page.getByText(dict.visits.emptyUpcoming, { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: dict.visits.past, exact: true }).click();
     await expect(page.getByText(dict.visits.emptyPast, { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: dict.visits.profile, exact: true }).click();
     await page.getByRole('tab', { name: dict.bonuses.tab, exact: true }).click();
     await expect(page.getByText(dict.bonuses.empty, { exact: true })).toBeVisible();
   });

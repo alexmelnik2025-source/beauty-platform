@@ -158,6 +158,7 @@ test('double tapping Sign out ends the session with one request', async ({ page 
     route.fulfill({ json: { items: [], total: 0, openNowCount: 0 } }),
   );
   const t = await openVisits(page, 'ru');
+  await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
   await page.getByRole('button', { name: t.visits.profile, exact: true }).click();
   const signOut = page.getByRole('button', { name: t.visits.signOut, exact: true });
   await doubleTap(signOut);
@@ -181,6 +182,7 @@ test('retry beneath an export error downloads the requested file', async ({ page
     return ++exports === 1 ? route.abort('internetdisconnected') : route.fulfill({ json: file });
   });
   const t = await openVisits(page, 'en');
+  await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
   await page.getByRole('button', { name: t.visits.profile, exact: true }).click();
   await page.getByRole('button', { name: t.visits.downloadData, exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
@@ -207,6 +209,7 @@ test('removing the last favourite after reconnecting clears its network error', 
     return ++removals === 1 ? route.abort('internetdisconnected') : route.fulfill({ status: 204 });
   });
   const t = await openVisits(page, 'pl');
+  await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
   await page.getByRole('tab', { name: t.favorites.tab, exact: true }).click();
   await page.getByRole('button', { name: t.catalog.more, exact: true }).click();
   const remove = page.getByRole('button', {
