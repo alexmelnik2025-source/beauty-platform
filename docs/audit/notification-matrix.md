@@ -230,3 +230,10 @@ Push выключен, если на сервере не заданы ключи
 | 31  | 01:29:00    | client@example.invalid  | Audit Salon <no-reply@localhost>     | salon@example.invalid | Audit Salon: pora na kolejną wizytę?       | pl   |
 | 32  | 01:29:01    | client@example.invalid  | Audit Salon <no-reply@localhost>     | salon@example.invalid | Audit Salon: Dawno Cię nie było            | pl   |
 | 33  | 01:29:05    | client@example.invalid  | Audit Salon <no-reply@localhost>     | salon@example.invalid | Audit Salon: Wszystkiego najlepszego!      | pl   |
+
+## Прогон всех тестов API (08.12.2026, ветка аудита)
+
+`cd apps/api && pnpm exec vitest run` — 93 файла, 882 теста: 881 прошёл, 1 упал —
+`auth.spec.ts › sends a confirmation email…`. Причина — только локальная настройка этого стенда
+(`APP_WEB_URL=http://localhost:3201` вместо `:3000`, тест ждёт адрес `:3000`); с `APP_WEB_URL=http://localhost:3000`
+файл `auth.spec.ts` — 22/22. Тесты не ослаблялись. `tsc --noEmit` и `eslint` новых файлов — без ошибок.
