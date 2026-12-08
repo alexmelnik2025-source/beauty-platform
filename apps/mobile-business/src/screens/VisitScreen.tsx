@@ -607,7 +607,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                 <Button
                   kind="secondary"
                   label={fill(t.loyalty.payBonus, {
-                    amount: formatPrice(visit.availableBonusGrosze!, 'PLN', props.locale),
+                    amount: formatPrice(
+                      visit.availableBonusGrosze!,
+                      salon.currency ?? 'PLN',
+                      props.locale,
+                    ),
                   })}
                   busy={busy}
                   onPress={() => void setPaid(true, method, visit.availableBonusGrosze)}

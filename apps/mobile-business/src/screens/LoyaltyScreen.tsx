@@ -245,7 +245,7 @@ export function LoyaltyScreen(props: {
               <Card key={entry.id}>
                 <Text style={styles.text}>{operationTitle(entry, t)}</Text>
                 <Text style={styles.muted}>
-                  {operationLine(entry, t, props.locale, props.timeZone)}
+                  {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
                 </Text>
                 {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
               </Card>

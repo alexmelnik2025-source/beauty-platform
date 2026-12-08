@@ -179,6 +179,7 @@ describe('the salon’s bonus rules (task 19)', () => {
   );
 
   it('says what is added and when, in the client’s language', () => {
+    expect(extraBadge({ ...rule, extraPoints: 5 }, 'pl', 'EUR')).toMatch(/^×2 \+5,00\s€$/);
     expect(extraBadge(rule, 'pl')).toBe('×2');
     expect(extraBadge({ ...rule, multiplier: 1, extraPoints: 5 }, 'pl')).toMatch(/^\+5\s?zł$/);
     expect(extraBadge({ ...rule, extraPoints: 1 }, 'pl')).toMatch(/^×2 \+1\s?zł$/);
@@ -196,15 +197,26 @@ describe('the salon’s bonus rules (task 19)', () => {
 
 vi.mock('react-native', () => vi.importActual('react-native-web'));
 
-it('offers one collapsed coupon guide only when there are coupons', async () => {
+async function renderCards(items: ClientLoyaltyCard[]) {
   const { renderToStaticMarkup } = await vi.importActual<{
     renderToStaticMarkup(node: ReactNode): string;
   }>('react-dom/server');
-  const render = (items: ClientLoyaltyCard[]) =>
-    renderToStaticMarkup(
-      createElement(BonusesView, { t: pl, locale: 'pl', items, onBook: () => {} }),
-    );
-  expect(render([card()])).not.toContain('ⓘ');
+  return renderToStaticMarkup(
+    createElement(BonusesView, { t: pl, locale: 'pl', items, onBook: () => {} }),
+  );
+}
+
+it('shows each salon balance in its own currency', async () => {
+  const markup = await renderCards([
+    card({ currency: 'EUR', balance: 100 }),
+    card({ organization: { id: 'o2', name: 'Studio' }, currency: 'PLN', balance: 100 }),
+  ]);
+  expect(markup).toMatch(/>100,00\s€</);
+  expect(markup).toMatch(/>100\szł</);
+});
+
+it('offers one collapsed coupon guide only when there are coupons', async () => {
+  expect(await renderCards([card()])).not.toContain('ⓘ');
   const items = ['A', 'B'].map((id) =>
     card({
       organization: { id, name: id },
@@ -225,7 +237,7 @@ it('offers one collapsed coupon guide only when there are coupons', async () => 
       ],
     }),
   );
-  const markup = render(items);
+  const markup = await renderCards(items);
   expect(markup.match(/ⓘ/g)).toHaveLength(1);
   expect(markup).not.toContain(pl.bonuses.couponHint);
   expect(markup).not.toContain(pl.bonuses.showHistory);

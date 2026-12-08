@@ -66,7 +66,7 @@ function BonusCard({
         <Text role="heading" aria-level={2} style={styles.salon}>
           {card.organization.name}
         </Text>
-        <Text style={styles.balance}>{bonusMoney(card.balance, locale)}</Text>
+        <Text style={styles.balance}>{bonusMoney(card.balance, locale, false, card.currency)}</Text>
         {!card.enabled ? <Text style={styles.muted}>{t.bonuses.programOff}</Text> : null}
 
         {card.coupons.length ? (
@@ -142,12 +142,16 @@ function BonusCard({
                             : ''}
                         </Text>
                       </View>
-                      <Text style={styles.strong}>{bonusMoney(h.points, locale, true)}</Text>
+                      <Text style={styles.strong}>
+                        {bonusMoney(h.points, locale, true, card.currency)}
+                      </Text>
                     </View>
                   ))}
                 </View>
                 <Text style={styles.muted}>
-                  {fill(t.bonuses.lifetime, { count: bonusMoney(card.lifetimeEarned, locale) })}
+                  {fill(t.bonuses.lifetime, {
+                    count: bonusMoney(card.lifetimeEarned, locale, false, card.currency),
+                  })}
                 </Text>
               </>
             ) : null}
@@ -199,7 +203,9 @@ function BonusDetails({
                   <Text style={styles.strong}>{b.name}</Text>
                   <Text style={styles.muted}>{extraText(t, b, locale)}</Text>
                 </View>
-                <Text style={[styles.chip, styles.chipReady]}>{extraBadge(b, locale)}</Text>
+                <Text style={[styles.chip, styles.chipReady]}>
+                  {extraBadge(b, locale, card.currency)}
+                </Text>
               </View>
             ))}
           </View>

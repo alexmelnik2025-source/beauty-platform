@@ -5,9 +5,14 @@ import { fill, type Dictionary } from './i18n';
 type Reward = ClientLoyaltyCard['rewards'][number];
 type Coupon = ClientLoyaltyCard['coupons'][number];
 
-/** HN returns balances and ledger entries in PLN, including fractions of a złoty. */
-export function bonusMoney(amount: number, locale: Locale, signed = false): string {
-  const money = formatPrice(Math.round(amount * 100), 'PLN', locale);
+/** Balances and ledger entries use major units of the salon currency. */
+export function bonusMoney(
+  amount: number,
+  locale: Locale,
+  signed = false,
+  currency = 'PLN',
+): string {
+  const money = formatPrice(Math.round(amount * 100), currency, locale);
   return signed && amount > 0 ? '+' + money : money;
 }
 
@@ -49,7 +54,7 @@ export function tierText(
       ? fill(t.bonuses.tierNextVisits, { name: tier.next.name, count: String(tier.next.missing) })
       : fill(t.bonuses.tierNextSpend, {
           name: tier.next.name,
-          amount: formatPrice(tier.next.missing, card.currency, locale),
+          amount: formatPrice(tier.next.missing, card.currency ?? 'PLN', locale),
         });
   return { title, detail };
 }
@@ -57,10 +62,10 @@ export function tierText(
 type Extra = ClientLoyaltyCard['bonuses'][number];
 
 /** "×2 +1" — what a salon's bonus rule adds to a paid visit (task 19). */
-export function extraBadge(b: Extra, locale: Locale): string {
+export function extraBadge(b: Extra, locale: Locale, currency = 'PLN'): string {
   return [
     b.multiplier > 1 ? `×${b.multiplier}` : '',
-    b.extraPoints > 0 ? bonusMoney(b.extraPoints, locale, true) : '',
+    b.extraPoints > 0 ? bonusMoney(b.extraPoints, locale, true, currency) : '',
   ]
     .filter(Boolean)
     .join(' ');
