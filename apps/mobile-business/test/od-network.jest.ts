@@ -88,3 +88,18 @@ it('preserves a read when the same heading remounts and discards it on navigatio
   expect(network.snapshot()).toBeNull();
   expect(read).toHaveBeenCalledTimes(1);
 });
+
+it('offers a retry when a new screen starts loading before it can show a heading', async () => {
+  const network = new BusinessNetwork();
+  const leave = network.enterScreen('Customers');
+  leave();
+  const read = jest
+    .fn<() => Promise<string>>()
+    .mockRejectedValueOnce(new TypeError())
+    .mockResolvedValue('Anna');
+  const pending = network.send(read, true);
+  await Promise.resolve();
+  expect(network.snapshot()?.retry).toBeDefined();
+  network.snapshot()?.retry?.();
+  await expect(pending).resolves.toBe('Anna');
+});

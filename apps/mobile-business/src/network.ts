@@ -117,6 +117,11 @@ export class BusinessNetwork {
     signal?: AbortSignal | null,
     resource?: string,
   ): Promise<T> {
+    // A heading-less destination can start its request before the pending cleanup runs.
+    if (this.previousHeading) {
+      this.previousHeading = undefined;
+      this.reset();
+    }
     const scope = this.scope;
     const screenRead = retryable && signal ? screenRetries.get(signal) : undefined;
     let offered = false;

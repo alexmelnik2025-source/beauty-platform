@@ -178,7 +178,8 @@ export function Button(props: {
 
 export function Heading({ children }: { children: ReactNode }) {
   const network = useContext(BusinessNetworkContext);
-  useLayoutEffect(() => network?.enterScreen(children), [network, children]);
+  const initialTitle = useRef(children);
+  useLayoutEffect(() => network?.enterScreen(initialTitle.current), [network]);
   return (
     <Text role="heading" aria-level={1} style={styles.heading}>
       {children}
