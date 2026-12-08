@@ -150,7 +150,7 @@ test('Base reports an unavailable service and an overdue update, then recovers a
   });
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
-  await page.getByRole('tab', { name: pl.navigation.integrations, exact: true }).click();
+  await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
   const title = page.getByRole('heading', { name: s.title, exact: true });
   await scaleAuditText(page, title);
   const retry = page.getByRole('button', { name: `${pl.day.refresh}: ${s.title}`, exact: true });

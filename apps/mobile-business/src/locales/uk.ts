@@ -55,6 +55,7 @@ export const uk: Dictionary = {
       expired: 'Не забрали',
     },
   },
+  fieldHints: { contact: 'Пошта / тел.', search: 'Пошук', email: 'Ел. пошта' },
   signIn: {
     title: 'Увійти',
     subtitle:
@@ -297,6 +298,7 @@ export const uk: Dictionary = {
     call: 'Подзвонити',
     sms: 'SMS',
     attendanceFromStart: 'Доступно з початку візиту.',
+    clientHere: 'Клієнт на місці',
     markCame: 'Прийшов',
     markNoShow: 'Не прийшов',
     markPaid: 'Оплачено',
@@ -1663,6 +1665,7 @@ export const uk: Dictionary = {
     specialist: 'Майстер',
     products: 'Товари',
     online: 'Онлайн-продажі',
+    shopSettingsTab: 'Налаштування',
     integrations: 'Інтеграції',
     noIntegrations: 'Немає доступних інтеграцій.',
     inventory: 'Запаси',

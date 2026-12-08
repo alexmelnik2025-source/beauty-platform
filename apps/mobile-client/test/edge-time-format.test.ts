@@ -149,12 +149,12 @@ describe('booking clock boundaries', () => {
       staffIds: ['kasia'],
       discountPercent: null,
     });
-    const times = ['00:00', '11:59', '12:00', '16:59', '17:00', '23:59'];
+    const times = ['00:00', '11:59', '12:00', '16:59', '17:00', '17:59', '18:00', '23:59'];
     const parts = dayParts(times.map(slot));
     expect(parts.map(({ part, slots }) => [part, slots.map((entry) => entry.time)])).toEqual([
       ['morning', ['00:00', '11:59']],
-      ['afternoon', ['12:00', '16:59']],
-      ['evening', ['17:00', '23:59']],
+      ['afternoon', ['12:00', '16:59', '17:00', '17:59']],
+      ['evening', ['18:00', '23:59']],
     ]);
   });
 

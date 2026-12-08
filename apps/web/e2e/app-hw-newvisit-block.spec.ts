@@ -87,7 +87,7 @@ test('an overnight slot is taken, then the owner books the second 02:30 without 
   await field(page, n.phone).fill('600 500 400');
   await field(page, n.email).fill('ewa@example.com');
   await field(page, n.note).fill('HW');
-  const save = button(page, n.save);
+  const save = button(page, n.save + ' · 90 zł');
   await doubleTap(save);
   const group = page.getByRole('group', { name: n.time, exact: true });
   await expect(group).toHaveAccessibleDescription('! ' + n.problem.taken);
@@ -136,7 +136,7 @@ test('a stale assignment while loading times refreshes the team and offers no in
   await openVisit(page);
   await expectAuditTextFits(page.getByText(n.noStaff, { exact: true }));
   await expect(page.getByRole('group', { name: n.time, exact: true })).toHaveCount(0);
-  await expect(button(page, n.save)).toHaveCount(0);
+  await expect(button(page, n.save + ' · 90 zł')).toHaveCount(0);
   expect(loading).toBe(1);
 });
 
@@ -175,7 +175,7 @@ test('a paid walk-in keeps the method and contacts when the specialist stops off
     if (writes === 1) return capture(r);
     return r.fulfill({ status: 201, json: { id: 'saved', date } });
   });
-  const save = button(page, n.save);
+  const save = button(page, n.save + ' · 90 zł');
   await doubleTap(save);
   const request = await pending;
   await expect(save).toBeDisabled();

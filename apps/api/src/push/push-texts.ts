@@ -1,4 +1,5 @@
 import type { Locale } from '../generated/prisma/client';
+import { alertPushMessage, isAlertType } from '../staff-alerts/alert-push';
 import type { PushMessage } from './push.sender';
 
 const TITLES: Record<Locale, Record<string, string>> = {
@@ -74,6 +75,10 @@ export function pushMessage(
   locale: Locale,
   notification: { type: string; appointmentId: string | null; data: unknown },
 ): PushMessage {
+  // Automation (owner 08.12.2026): the salon's own alerts have their own words.
+  if (isAlertType(notification.type)) {
+    return alertPushMessage(locale, { ...notification, type: notification.type });
+  }
   const data = (notification.data ?? {}) as FeedData;
   const title = TITLES[locale][notification.type] ?? 'GESTALT';
   // 2026-10-31 → 31.10

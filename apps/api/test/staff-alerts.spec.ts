@@ -1,0 +1,485 @@
+/**
+ * Automation approved by the owner 08.12.2026 (docs/audit/automation-opportunities.md, AU-C1, C2,
+ * C6, C7, C9): alerts the app sends the people of the salon by itself. Each is a row in the feed
+ * (🔔) and a push; at the salon's own time (summer time included); never twice; each can be
+ * switched off.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { pushMessage } from '../src/push/push-texts';
+import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
+import { STAFF_SYNC_FAILED } from '../src/staff-alerts/sync-failed-mail';
+import { at, dayAhead, deliverPush, drainNow, setUpSalon, type Salon } from './audit-notif-helpers';
+import { createTestApp, resetState, type SignedInUser, type TestContext } from './helpers';
+
+let ctx: TestContext;
+let salon: Salon;
+let day: string;
+
+beforeAll(async () => {
+  ctx = await createTestApp();
+});
+
+afterAll(async () => {
+  await ctx.app.close();
+});
+
+beforeEach(async () => {
+  await resetState(ctx);
+  salon = await setUpSalon(ctx);
+  day = dayAhead(3);
+});
+
+const jobs = () => ctx.app.get(StaffAlertsJobs);
+
+const feed = async (user: SignedInUser, type?: string) =>
+  (
+    (await ctx.http().get('/v1/me/notifications').set(user.auth).expect(200)).body as {
+      type: string;
+      appointmentId: string | null;
+      data: Record<string, unknown>;
+    }[]
+  ).filter((n) => !type || n.type === type);
+
+/** A visit by the salon at `hh:mm` of `date` with `staffId` (Kasia by default). */
+async function visit(
+  date: string,
+  hh: number,
+  mm = 0,
+  staffId = salon.staffId,
+  customer = { name: 'Jan Nowak', phone: '+48600000002', email: 'jan@example.com' },
+): Promise<string> {
+  const res = await ctx
+    .http()
+    .post(`${salon.base}/appointments`)
+    .set(salon.owner.auth)
+    .send({
+      serviceId: salon.serviceId,
+      staffId,
+      start: at(date, hh, mm),
+      allowOutsideHours: true,
+      customer,
+    })
+    .expect(201);
+  return res.body.id as string;
+}
+
+async function settings(user: SignedInUser, body: Record<string, unknown>, status = 200) {
+  const current = await ctx
+    .http()
+    .get(`${salon.base}/staff-alert-settings`)
+    .set(salon.owner.auth)
+    .expect(200);
+  return ctx
+    .http()
+    .put(`${salon.base}/staff-alert-settings`)
+    .set(user.auth)
+    .send({ version: current.body.version, ...body })
+    .expect(status);
+}
+
+describe('settings', () => {
+  it('everything is on until the salon saves; owners and managers change it, a specialist cannot', async () => {
+    const res = await ctx
+      .http()
+      .get(`${salon.base}/staff-alert-settings`)
+      .set(salon.owner.auth)
+      .expect(200);
+    expect(res.body).toEqual({
+      morningSummary: true,
+      unclosedVisits: true,
+      syncFailure: true,
+      lowStock: true,
+      awaitingApproval: true,
+      awaitingApprovalHours: 2,
+      version: 0,
+    });
+    await settings(salon.kasia, { morningSummary: false }, 403);
+    const saved = await settings(salon.manager, { morningSummary: false });
+    expect(saved.body).toMatchObject({ morningSummary: false, unclosedVisits: true, version: 1 });
+    await ctx
+      .http()
+      .put(`${salon.base}/staff-alert-settings`)
+      .set(salon.owner.auth)
+      .send({ version: 0, lowStock: false })
+      .expect(409);
+    await settings(salon.owner, { awaitingApprovalHours: 0 }, 400);
+    const audit = await ctx.prisma.auditLog.findFirst({
+      where: { action: 'location.staff_alert_settings_set' },
+    });
+    expect(audit?.metadata).toEqual({ fields: ['morningSummary'] });
+  });
+});
+
+describe('AU-C1 morning summary at 08:30', () => {
+  it('owner and manager get the whole salon, a specialist their own day; once; with a push', async () => {
+    const first = await visit(day, 10);
+    const ewa = await visit(day, 11, 0, salon.otherStaffId, {
+      name: 'Ewa Stała',
+      phone: '+48600000003',
+      email: 'ewa@example.com',
+    });
+    // Ewa has a visit before this day: not a new client.
+    const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: ewa } });
+    await ctx
+      .http()
+      .post(`${salon.base}/appointments`)
+      .set(salon.owner.auth)
+      .send({
+        serviceId: salon.serviceId,
+        staffId: salon.otherStaffId,
+        start: at(dayAhead(1), 12),
+        allowOutsideHours: true,
+        customerId,
+      })
+      .expect(201);
+    await ctx.prisma.appointment.update({
+      where: { id: first },
+      data: { wishMood: 'quiet', wishDrinkName: 'Espresso' },
+    });
+    await ctx.prisma.productReservation.create({
+      data: {
+        locationId: salon.locationId,
+        appointmentId: first,
+        name: 'Pomada',
+        quantity: 2,
+        unitPriceGrosze: 5000,
+      },
+    });
+    await ctx
+      .http()
+      .post('/v1/me/push-subscriptions')
+      .set(salon.owner.auth)
+      .send({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/owner',
+        keys: { p256dh: 'BPublicKeyForTests123', auth: 'AuthSecret123' },
+      })
+      .expect(204);
+
+    expect(await jobs().run(new Date(at(day, 8, 29)))).toBe(0);
+    expect(await jobs().run(new Date(at(day, 8, 30)))).toBe(3);
+    // Again, and two servers at once: nobody is told twice.
+    const again = await Promise.all([
+      jobs().run(new Date(at(day, 8, 35))),
+      jobs().run(new Date(at(day, 8, 40))),
+    ]);
+    expect(again).toEqual([0, 0]);
+
+    const [owner] = await feed(salon.owner, 'summary.morning');
+    expect(owner!.data).toMatchObject({
+      locationId: salon.locationId,
+      date: day,
+      time: '08:30',
+      summary: {
+        visits: 2,
+        byStaff: [
+          { staffName: 'Kasia', visits: 1 },
+          { staffName: 'Ola', visits: 1 },
+        ],
+        newClients: 1,
+        wishes: [
+          {
+            time: '10:00',
+            staffName: 'Kasia',
+            customerName: 'Jan Nowak',
+            mood: 'quiet',
+            drink: 'Espresso',
+          },
+        ],
+      },
+      products: ['Pomada ×2'],
+    });
+    expect(owner!.data.staffName).toBeUndefined();
+    expect(await feed(salon.manager, 'summary.morning')).toHaveLength(1);
+    const [kasia] = await feed(salon.kasia, 'summary.morning');
+    expect(kasia!.data).toMatchObject({
+      staffName: 'Kasia',
+      summary: { visits: 1, byStaff: [{ staffName: 'Kasia', visits: 1 }] },
+    });
+
+    await deliverPush(ctx);
+    expect(ctx.push.sent).toEqual([
+      expect.objectContaining({
+        title: 'Plan dnia',
+        url: `/pl/app/calendar?date=${day}`,
+        body: expect.stringContaining('Przygotuj: Pomada ×2'),
+      }),
+    ]);
+  });
+
+  it('a day without visits sends nothing; a late server catches up until 11:30, not later', async () => {
+    expect(await jobs().run(new Date(at(day, 8, 30)))).toBe(0);
+    await visit(day, 15);
+    expect(await jobs().run(new Date(at(day, 11, 30)))).toBe(0);
+    expect(await jobs().run(new Date(at(day, 11, 29)))).toBe(3);
+  });
+
+  it('is at 08:30 of the salon clock on the day summer time starts (Warsaw, 28.03.2027)', async () => {
+    const dst = '2027-03-28';
+    await visit(dst, 12);
+    // 06:29 UTC is 08:29 in summer time; the day before, 07:30 UTC was 08:30 (winter time).
+    expect(await jobs().run(new Date('2027-03-28T06:29:00Z'))).toBe(0);
+    expect(await jobs().run(new Date('2027-03-28T06:30:00Z'))).toBe(3);
+    const [owner] = await feed(salon.owner, 'summary.morning');
+    expect(owner!.data).toMatchObject({ date: dst, time: '08:30' });
+    expect((owner!.data.summary as { wishes: unknown[] }).wishes).toEqual([]);
+  });
+
+  it('switched off: nothing', async () => {
+    await visit(day, 10);
+    await settings(salon.owner, { morningSummary: false });
+    expect(await jobs().run(new Date(at(day, 8, 30)))).toBe(0);
+  });
+});
+
+describe('AU-C2 visits not closed at 22:00', () => {
+  it('each specialist gets their own, owners and managers all; paid, no-show and cancelled are closed', async () => {
+    const open = await visit(day, 10);
+    const otherOpen = await visit(day, 12, 0, salon.otherStaffId);
+    const paid = await visit(day, 14);
+    const noShow = await visit(day, 16);
+    const late = await visit(day, 23);
+    const cancelled = await visit(day, 18);
+    await ctx.prisma.appointment.update({
+      where: { id: paid },
+      data: { status: 'completed', paidAt: new Date(at(day, 15)), paymentMethod: 'cash' },
+    });
+    await ctx.prisma.appointment.update({ where: { id: noShow }, data: { status: 'no_show' } });
+    await ctx.prisma.appointment.update({
+      where: { id: cancelled },
+      data: { status: 'cancelled', cancelledAt: new Date(), cancelledBy: 'salon' },
+    });
+
+    expect(await jobs().run(new Date(at(day, 21, 59)))).toBe(0);
+    expect(await jobs().run(new Date(at(day, 22, 0)))).toBe(3);
+    expect(await jobs().run(new Date(at(day, 23, 50)))).toBe(0);
+
+    const ids = (n: { data: Record<string, unknown> }) =>
+      (n.data.visits as { appointmentId: string }[]).map((v) => v.appointmentId);
+    const [owner] = await feed(salon.owner, 'visits.unclosed');
+    expect(ids(owner!)).toEqual([open, otherOpen]);
+    expect(owner!.data.visits).toEqual([
+      {
+        appointmentId: open,
+        time: '10:00',
+        staffName: 'Kasia',
+        serviceName: 'Strzyżenie',
+        customerName: 'Jan Nowak',
+      },
+      expect.objectContaining({ appointmentId: otherOpen, staffName: 'Ola' }),
+    ]);
+    const [manager] = await feed(salon.manager, 'visits.unclosed');
+    expect(ids(manager!)).toEqual([open, otherOpen]);
+    const [kasia] = await feed(salon.kasia, 'visits.unclosed');
+    expect(ids(kasia!)).toEqual([open]);
+    // Nothing changed on its own.
+    const statuses = await ctx.prisma.appointment.findMany({
+      where: { id: { in: [open, otherOpen, late] } },
+      select: { status: true },
+    });
+    expect(statuses.map((s) => s.status)).toEqual(['confirmed', 'confirmed', 'confirmed']);
+  });
+
+  it('a day where everything is closed, or the switch is off: nothing', async () => {
+    const paid = await visit(day, 10);
+    await ctx.prisma.appointment.update({
+      where: { id: paid },
+      data: { status: 'completed', paidAt: new Date(at(day, 11)) },
+    });
+    expect(await jobs().run(new Date(at(day, 22, 0)))).toBe(0);
+    await visit(day, 12);
+    await settings(salon.owner, { unclosedVisits: false });
+    expect(await jobs().run(new Date(at(day, 22, 0)))).toBe(0);
+  });
+});
+
+describe('AU-C9 online booking waiting for approval', () => {
+  it('after N hours owners and managers are reminded once per booking', async () => {
+    const id = await visit(day, 10);
+    const asked = new Date(Date.now() - 60_000);
+    await ctx.prisma.appointment.update({
+      where: { id },
+      data: { approvalRequestedAt: asked },
+    });
+    const after = (minutes: number) => new Date(asked.getTime() + minutes * 60_000);
+    expect(await jobs().run(after(119))).toBe(0);
+    expect(await jobs().run(after(120))).toBe(2);
+    expect(await jobs().run(after(300))).toBe(0);
+    const [owner] = await feed(salon.owner, 'appointment.awaiting_approval');
+    expect(owner).toMatchObject({
+      appointmentId: id,
+      data: { date: day, time: '10:00', staffName: 'Kasia', waitingHours: 2, by: 'client' },
+    });
+    expect(await feed(salon.kasia, 'appointment.awaiting_approval')).toEqual([]);
+    expect(
+      pushMessage('pl', {
+        type: 'appointment.awaiting_approval',
+        appointmentId: id,
+        data: owner!.data,
+      }).url,
+    ).toBe(`/pl/app/calendar?date=${day}&visit=${id}`);
+  });
+
+  it('the salon chooses the hours or switches it off', async () => {
+    const id = await visit(day, 10);
+    const asked = new Date(Date.now() - 60_000);
+    await ctx.prisma.appointment.update({ where: { id }, data: { approvalRequestedAt: asked } });
+    await settings(salon.owner, { awaitingApprovalHours: 5 });
+    expect(await jobs().run(new Date(asked.getTime() + 4 * 3_600_000))).toBe(0);
+    await settings(salon.owner, { awaitingApproval: false });
+    expect(await jobs().run(new Date(asked.getTime() + 6 * 3_600_000))).toBe(0);
+    await settings(salon.owner, { awaitingApproval: true });
+    expect(await jobs().run(new Date(asked.getTime() + 6 * 3_600_000))).toBe(2);
+  });
+});
+
+describe('AU-C6 Base sync failure', () => {
+  async function integration(): Promise<string> {
+    const row = await ctx.prisma.shopIntegration.create({
+      data: {
+        locationId: salon.locationId,
+        provider: 'base',
+        tokenCiphertext: 'not-a-real-token',
+        tokenHint: 'abcd',
+      },
+    });
+    return row.id;
+  }
+  let minute = 0;
+  const syncRun = (integrationId: string, errorCode: string | null) =>
+    ctx.prisma.shopSyncRun.create({
+      data: {
+        integrationId,
+        trigger: 'schedule',
+        startedAt: new Date(Date.UTC(2026, 11, 1, 10, (minute += 1))),
+        finishedAt: new Date(Date.UTC(2026, 11, 1, 10, minute, 30)),
+        errorCode,
+      },
+    });
+
+  it('after 2 failures in a row the owner gets feed, push and e-mail — once per run of failures', async () => {
+    const id = await integration();
+    await syncRun(id, null);
+    await syncRun(id, 'BASE_UNREACHABLE');
+    expect(await jobs().run()).toBe(0);
+    await syncRun(id, 'BASE_ERROR');
+    expect(await jobs().run()).toBe(1);
+    await syncRun(id, 'BASE_ERROR');
+    expect(await jobs().run()).toBe(0);
+
+    const [owner] = await feed(salon.owner, 'shop.sync_failed');
+    expect(owner!.data).toMatchObject({ errorCode: 'BASE_ERROR', failures: 2 });
+    expect(await feed(salon.manager, 'shop.sync_failed')).toEqual([]);
+    expect(await ctx.prisma.notificationOutbox.count({ where: { type: STAFF_SYNC_FAILED } })).toBe(
+      1,
+    );
+    await drainNow(ctx);
+    const mail = ctx.mail.lastTo(salon.owner.email)!;
+    expect(mail.subject).toBe('Base: synchronizacja produktów nie działa — Barber Centrum');
+    expect(mail.text).toContain('nie udała się 2 razy z rzędu (ostatni błąd: BASE_ERROR)');
+    expect(mail.text).toContain('/pl/app/shop/settings');
+
+    // Base works again, then fails twice more: a new run of failures, told again.
+    await syncRun(id, null);
+    await syncRun(id, 'BASE_TOKEN_INVALID');
+    await syncRun(id, 'BASE_TOKEN_INVALID');
+    expect(await jobs().run()).toBe(1);
+    expect(await feed(salon.owner, 'shop.sync_failed')).toHaveLength(2);
+  });
+
+  it('switched off: nothing', async () => {
+    const id = await integration();
+    await settings(salon.owner, { syncFailure: false });
+    await syncRun(id, 'BASE_ERROR');
+    await syncRun(id, 'BASE_ERROR');
+    expect(await jobs().run()).toBe(0);
+  });
+});
+
+describe('AU-C7 low stock', () => {
+  it('«Kończy się» once per running low; told again after a delivery', async () => {
+    const product = await ctx.prisma.product.create({
+      data: {
+        locationId: salon.locationId,
+        name: 'Pomada Matowa',
+        priceGrosze: 5000,
+        stockQuantity: 5,
+        lowStockAt: 2,
+      },
+    });
+    // Without a level nothing is told.
+    await ctx.prisma.product.create({
+      data: { locationId: salon.locationId, name: 'Szampon', priceGrosze: 3000, stockQuantity: 0 },
+    });
+    const setStock = (stockQuantity: number) =>
+      ctx.prisma.product.update({ where: { id: product.id }, data: { stockQuantity } });
+    expect(await jobs().run()).toBe(0);
+    await setStock(2);
+    const both = await Promise.all([jobs().run(), jobs().run()]);
+    expect(both.reduce((a, b) => a + b, 0)).toBe(2);
+    await setStock(1);
+    expect(await jobs().run()).toBe(0);
+    const [owner] = await feed(salon.owner, 'shop.low_stock');
+    expect(owner!.data).toMatchObject({
+      productId: product.id,
+      productName: 'Pomada Matowa',
+      stock: 2,
+      threshold: 2,
+    });
+    expect(await feed(salon.manager, 'shop.low_stock')).toHaveLength(1);
+    expect(await feed(salon.kasia, 'shop.low_stock')).toEqual([]);
+    expect(
+      pushMessage('pl', { type: 'shop.low_stock', appointmentId: null, data: owner!.data }),
+    ).toMatchObject({ title: 'Kończy się: Pomada Matowa', body: 'Zostało: 2 szt. (próg 2)' });
+
+    await setStock(10);
+    expect(await jobs().run()).toBe(0);
+    await setStock(1);
+    expect(await jobs().run()).toBe(2);
+    expect(await feed(salon.owner, 'shop.low_stock')).toHaveLength(2);
+  });
+
+  it('switched off: nothing', async () => {
+    await settings(salon.owner, { lowStock: false });
+    await ctx.prisma.product.create({
+      data: {
+        locationId: salon.locationId,
+        name: 'Pomada',
+        priceGrosze: 5000,
+        stockQuantity: 1,
+        lowStockAt: 2,
+      },
+    });
+    expect(await jobs().run()).toBe(0);
+  });
+});
+
+describe('push texts', () => {
+  it('every alert has words in every language of the app', () => {
+    const data = {
+      locationId: 'l',
+      date: '2026-12-10',
+      time: '08:30',
+      summary: { visits: 1, byStaff: [], newClients: 0, wishes: [] },
+      visits: [],
+      productName: 'X',
+      stock: 1,
+      threshold: 2,
+      errorCode: 'BASE_ERROR',
+      failures: 2,
+      waitingHours: 3,
+    };
+    for (const locale of ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const) {
+      for (const type of [
+        'summary.morning',
+        'visits.unclosed',
+        'shop.sync_failed',
+        'shop.low_stock',
+        'appointment.awaiting_approval',
+      ]) {
+        const message = pushMessage(locale, { type, appointmentId: null, data });
+        expect(message.title).not.toMatch(/\{|GESTALT/);
+        expect(message.url.startsWith(`/${locale}/app/`)).toBe(true);
+      }
+    }
+  });
+});

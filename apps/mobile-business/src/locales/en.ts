@@ -55,6 +55,7 @@ export const en: Dictionary = {
       expired: 'Not picked up',
     },
   },
+  fieldHints: { contact: 'Email / phone', search: 'Search', email: 'Email' },
   signIn: {
     title: 'Sign in',
     subtitle:
@@ -299,6 +300,7 @@ export const en: Dictionary = {
     call: 'Call',
     sms: 'SMS',
     attendanceFromStart: 'Available when the visit starts.',
+    clientHere: 'Client is here',
     markCame: 'Came',
     markNoShow: 'Did not come',
     markPaid: 'Paid',
@@ -1664,6 +1666,7 @@ export const en: Dictionary = {
     specialist: 'Specialist',
     products: 'Products',
     online: 'Online sales',
+    shopSettingsTab: 'Settings',
     integrations: 'Integrations',
     noIntegrations: 'No integrations available.',
     inventory: 'Inventory',

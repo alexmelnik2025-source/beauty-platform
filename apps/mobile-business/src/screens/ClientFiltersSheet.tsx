@@ -1,3 +1,4 @@
+import { chipStyles } from './chipStyles';
 import type { ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, colors, Heading, Pressable } from '../ui';
@@ -26,7 +27,7 @@ export function FilterChip({
       onPress={onPress}
       style={[styles.chip, checked && styles.selected]}
     >
-      <Text style={{ color: checked ? colors.card : colors.ink }}>{label}</Text>
+      <Text style={[chipStyles.label, { color: checked ? colors.card : colors.ink }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -72,14 +73,13 @@ const styles = StyleSheet.create({
   title: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   content: { gap: 10, paddingBottom: 16 },
   chip: {
-    justifyContent: 'center',
+    ...chipStyles.button,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.card,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    maxWidth: '100%',
   },
   selected: { backgroundColor: colors.ink, borderColor: colors.ink },
 });

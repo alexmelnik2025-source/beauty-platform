@@ -394,6 +394,10 @@ model Notification {
   pushAttempts    Int       @default(0) @map("push_attempts")
   /// Devices (push subscription ids) that already got it: a retry after a partial failure skips them.
   pushDeliveredTo String[]  @default([]) @map("push_delivered_to") @db.Uuid
+  /// Automation (08.12.2026): the salon's own alerts (morning summary, unclosed visits, …) carry
+  /// a key, so each recipient gets one per day or per event even with several servers.
+  /// null = appointment events (one row per change already).
+  dedupeKey       String?   @unique @map("dedupe_key")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -554,6 +558,7 @@ model Location {
   guardReleases       CancellationGuardRelease[]
   visitPhotos         VisitPhoto[]
   reviewSettings      ReviewSettings?
+  staffAlertSettings  StaffAlertSettings?
   reviews             VisitReview[]
   tillCloses          TillClose[]
   tillMovements       TillMovement[]
@@ -1594,6 +1599,29 @@ model ReviewSettings {
   @@map("review_settings")
 }
 
+/// Automation (owner 08.12.2026): what the app tells the people of the salon by itself — each
+/// switch can be turned off. No row = the defaults below.
+model StaffAlertSettings {
+  locationId            String   @id @map("location_id") @db.Uuid
+  /// AU-C1: 08:30 «Plan dnia» for owners, managers and each specialist.
+  morningSummary        Boolean  @default(true) @map("morning_summary")
+  /// AU-C2: 22:00 visits of the day not closed yet.
+  unclosedVisits        Boolean  @default(true) @map("unclosed_visits")
+  /// AU-C6: Base sync failed twice in a row.
+  syncFailure           Boolean  @default(true) @map("sync_failure")
+  /// AU-C7: a product's stock dropped to its «Kończy się» level.
+  lowStock              Boolean  @default(true) @map("low_stock")
+  /// AU-C9: an online booking waits for approval longer than awaitingApprovalHours.
+  awaitingApproval      Boolean  @default(true) @map("awaiting_approval")
+  awaitingApprovalHours Int      @default(2) @map("awaiting_approval_hours")
+  version               Int      @default(1)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("staff_alert_settings")
+}
+
 /// Task 165b: the client's rating (1–5) of the specialist and an optional text — one per
 /// visit that took place. Shown on the salon page without the client's name.
 model VisitReview {
@@ -1679,21 +1707,24 @@ model TillMovement {
 /// Task 394: "Produkty" — what the salon sells at the visit (pomade, shampoo…). Only the salon's
 /// own list with a price; no stock and no payment systems.
 model Product {
-  id                  String   @id @default(uuid(7)) @db.Uuid
-  locationId          String   @map("location_id") @db.Uuid
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  locationId          String    @map("location_id") @db.Uuid
   name                String
-  priceGrosze         Int      @map("price_grosze")
+  priceGrosze         Int       @map("price_grosze")
   /// false = no longer sold (kept for the history of sales).
-  active              Boolean  @default(true)
-  sortOrder           Int      @default(0) @map("sort_order")
+  active              Boolean   @default(true)
+  sortOrder           Int       @default(0) @map("sort_order")
   /// Task 429: pieces in stock; null = the salon does not count them. A sale takes them away,
   /// removing the sale puts them back.
-  stockQuantity       Int?     @map("stock_quantity")
+  stockQuantity       Int?      @map("stock_quantity")
   /// Task 433: "Kończy się" when stockQuantity ≤ this; null = no warning.
-  lowStockAt          Int?     @map("low_stock_at")
+  lowStockAt          Int?      @map("low_stock_at")
+  /// AU-C7: when owners and managers were told «Kończy się»; cleared when the stock is above
+  /// lowStockAt again, so they are told once per running low.
+  lowStockNotifiedAt  DateTime? @map("low_stock_notified_at") @db.Timestamptz(3)
   /// Task 448: "Cena zakupu" — what the salon pays the supplier for one; null = not written.
   /// Seen only by owners and managers.
-  purchasePriceGrosze Int?     @map("purchase_price_grosze")
+  purchasePriceGrosze Int?      @map("purchase_price_grosze")
   /// Task 462: "Dostawca" — whom the salon orders it from, in its own words; null = not written.
   supplier            String?
   /// Task 520: "Kod kreskowy" — the code on the package (EAN or the shop's own), capital letters;
@@ -1701,18 +1732,18 @@ model Product {
   barcode             String?
   /// Task Q3: the card of this product in the platform catalogue ("Sklep"); the salon's product
   /// is then that card's offer — its own price and stock. null = not in the catalogue.
-  catalogProductId    String?  @map("catalog_product_id") @db.Uuid
+  catalogProductId    String?   @map("catalog_product_id") @db.Uuid
   /// Task Q3: "Produkty salonu" — shown to clients on the salon's booking page, to buy and pick
   /// up at a visit. false = only the salon's own stock list.
-  inSalonShop         Boolean  @default(false) @map("in_salon_shop")
+  inSalonShop         Boolean   @default(false) @map("in_salon_shop")
   /// Task Q3: "Sprzedawaj też online w Sklepie" — shown to every client of the platform in the
   /// "Sklep" tab; needs a catalogue card and inSalonShop.
-  inMarketplace       Boolean  @default(false) @map("in_marketplace")
+  inMarketplace       Boolean   @default(false) @map("in_marketplace")
   /// Task Q4: where the product came from in the seller's own system, e.g.
   /// "base:<inventory>:<product>" for Base (BaseLinker); null = written in the salon by hand.
-  externalRef         String?  @map("external_ref")
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  externalRef         String?   @map("external_ref")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   shopOrderItems ShopOrderItem[]
   location       Location             @relation(fields: [locationId], references: [id], onDelete: Cascade)

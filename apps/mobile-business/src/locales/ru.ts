@@ -55,6 +55,7 @@ export const ru: Dictionary = {
       expired: 'Не забрали',
     },
   },
+  fieldHints: { contact: 'Почта / тел.', search: 'Поиск', email: 'Эл. почта' },
   signIn: {
     title: 'Войти',
     subtitle: 'Введите адрес почты или номер телефона из приглашения. Мы пришлём код — без пароля.',
@@ -298,6 +299,7 @@ export const ru: Dictionary = {
     call: 'Позвонить',
     sms: 'SMS',
     attendanceFromStart: 'Доступно с начала визита.',
+    clientHere: 'Клиент на месте',
     markCame: 'Пришёл',
     markNoShow: 'Не пришёл',
     markPaid: 'Оплачено',
@@ -1664,6 +1666,7 @@ export const ru: Dictionary = {
     specialist: 'Мастер',
     products: 'Товары',
     online: 'Онлайн-продажи',
+    shopSettingsTab: 'Настройки',
     integrations: 'Интеграции',
     noIntegrations: 'Нет доступных интеграций.',
     inventory: 'Запасы',

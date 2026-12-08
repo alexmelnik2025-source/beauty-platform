@@ -129,7 +129,7 @@ export function SignInScreen(props: {
               editable={!busy}
               aria-invalid={invalid}
               aria-describedby={error ? 'signin-error' : undefined}
-              placeholder={t.signIn.contact}
+              placeholder={t.fieldHints.contact}
               placeholderTextColor={colors.muted}
               value={input}
               onChangeText={(value) => {

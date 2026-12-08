@@ -54,6 +54,7 @@ export const pl = {
       expired: 'Nie odebrano',
     },
   },
+  fieldHints: { contact: 'E-mail / tel.', search: 'Szukaj', email: 'E-mail' },
   signIn: {
     title: 'Zaloguj się',
     subtitle: 'Wpisz e-mail lub numer telefonu z zaproszenia. Wyślemy kod — bez hasła.',
@@ -296,6 +297,7 @@ export const pl = {
     call: 'Zadzwoń',
     sms: 'SMS',
     attendanceFromStart: 'Dostępne od początku wizyty.',
+    clientHere: 'Klient jest',
     markCame: 'Przyszedł',
     markNoShow: 'Nie przyszedł',
     markPaid: 'Opłacono',
@@ -1663,6 +1665,7 @@ export const pl = {
     specialist: 'Specjalista',
     products: 'Produkty',
     online: 'Sprzedaż online',
+    shopSettingsTab: 'Ustawienia',
     integrations: 'Integracje',
     noIntegrations: 'Brak dostępnych integracji.',
     inventory: 'Magazyn',

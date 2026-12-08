@@ -1,3 +1,4 @@
+import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
 import { StyleSheet, Text, View } from 'react-native';
 import { CLIENT_LANGUAGES, type ContactsForm } from '../clientContacts';
@@ -68,7 +69,7 @@ export function ClientContactsFields(props: {
         placeholder: `+${dialForTimeZone(props.timeZone)} 600 100 200`,
         keyboardType: 'phone-pad',
       })}
-      {input('email', k.email, { keyboardType: 'email-address' })}
+      {input('email', k.email, { placeholder: t.fieldHints.email, keyboardType: 'email-address' })}
       <View style={styles.field}>
         <Text style={styles.label}>{k.language}</Text>
         <View style={styles.row}>
@@ -110,6 +111,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   chip: {
+    ...chipStyles.button,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
@@ -118,5 +120,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 15, color: colors.ink },
+  chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
 });
