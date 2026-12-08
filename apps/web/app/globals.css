@@ -573,9 +573,29 @@ fieldset.field > legend {
   .bottom-nav a {
     display: grid;
     place-items: center;
+    min-width: 0;
     font-size: 0.72rem;
     text-decoration: none;
     color: var(--graphite);
+  }
+
+  /*
+   * Phone check 08.12 (W3): the label stays on one line; the unread count sits on its top-right
+   * corner, as on the bell on a computer, instead of wrapping under "Powiadomienia".
+   */
+  .bottom-nav a > span {
+    position: relative;
+    white-space: nowrap;
+  }
+
+  .bottom-nav .badge {
+    position: absolute;
+    right: -4px;
+    bottom: calc(100% + 2px);
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 0.68rem;
   }
 
   .bottom-nav a[aria-current='page'] {
@@ -830,6 +850,11 @@ fieldset.field > legend {
   transform: translateY(-0.55em);
 }
 
+/* The first hour opens the grid: its label sits just under the top edge, not cut by the header. */
+.rail div:first-child {
+  transform: none;
+}
+
 .col {
   position: relative;
   border-left: 1px solid var(--line);
@@ -1055,8 +1080,53 @@ fieldset.field > legend {
     font-size: 0.95rem;
   }
 
+  /* Phone check 08.12 (W1): on the narrowest phones the buttons give the date room ("8 gru"). */
+  @media (max-width: 360px) {
+    .cal-toolbar {
+      gap: 6px;
+      padding: 10px 8px;
+    }
+
+    .cal-toolbar .cal-mode {
+      padding: 3px;
+    }
+
+    .cal-toolbar .cal-mode button {
+      padding: 0 6px;
+    }
+
+    .cal-toolbar > .btn {
+      padding: 0 10px;
+    }
+  }
+
+  /*
+   * Phone check 08.12 (W1): the seven days and both arrows share the width — at 320 px nothing
+   * sticks out ("niedz. 13", "›") and the page never scrolls sideways.
+   */
   .week-strip {
+    grid-template-columns: 24px repeat(7, minmax(0, 1fr)) 24px;
+    gap: 2px;
     padding: 8px 12px;
+  }
+
+  .week-strip button {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .week-strip button > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+
+  /* Phone check 08.12 (W2): the hours fit their rail and keep clear of the first column's line. */
+  .rail div {
+    padding: 0 6px 0 4px;
+    font-size: 0.6rem;
+    text-align: right;
   }
 
   .cal-scroll {
@@ -1179,6 +1249,45 @@ fieldset.field > legend {
 .tabs button[aria-pressed='true'] {
   background: var(--paper);
   font-weight: 600;
+}
+
+/* Audit 08.12: on a phone, tabs whose words do not fit in one row (the report period in UA/RU/PL at
+   320 px) go on to a second row instead of widening the page. */
+@media (max-width: 480px) {
+  .tabs {
+    flex-wrap: wrap;
+  }
+}
+
+/* RP (08.12): many presets wrap instead of pushing the page sideways on a phone. */
+.tabs--wrap {
+  flex-wrap: wrap;
+}
+
+.tabs--wrap button {
+  flex: 1 1 auto;
+  padding: 0 10px;
+}
+
+/*
+ * Phone check 08.12 (W6): four tabs ("Nadchodzące · Historia · Moje bonusy · Ulubione") keep each
+ * label on one line; on a phone they stand two by two, all visible, never widening the page.
+ */
+.tabs--four button {
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .tabs--four {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tabs--four button {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .row {
@@ -1412,7 +1521,8 @@ fieldset.field > legend {
 
 .progress {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* Audit 08.12: with large text (200 %) the four step names wrap inside their columns. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -1420,6 +1530,7 @@ fieldset.field > legend {
 }
 
 .progress li {
+  overflow-wrap: anywhere;
   padding-top: 8px;
   border-top: 3px solid var(--steel);
   font-size: 0.75rem;
@@ -1754,8 +1865,16 @@ fieldset.field > legend {
   padding: 10px 4px;
   border: 0;
   background: none;
+  color: inherit;
+  /* Phone check 08.12 (W4, W6): a row that is a link reads as a row, not as underlined text. */
+  text-decoration: none;
   text-align: left;
   cursor: pointer;
+}
+
+/* Phone check 08.12 (W6): a row with its own button ("Umów u: …") — the text is not clickable. */
+.list-row--static {
+  cursor: default;
 }
 
 .list-row:hover .grow strong {
@@ -1928,6 +2047,9 @@ fieldset.field > legend {
 
 .stat {
   display: grid;
+  /* Audit 08.12: a long amount ("PLN 2,660.00", "2 660,00 PLN") stays inside its card at 320–430 px. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 4px;
   padding: 14px;
   border: 1px solid var(--line);
@@ -1937,10 +2059,79 @@ fieldset.field > legend {
 .stat b {
   font-family: var(--font-display), var(--font-body);
   font-weight: 400;
-  font-size: 1.5rem;
+  font-size: clamp(1.125rem, 5.5vw, 1.5rem);
+  overflow-wrap: break-word;
 }
 
 /* Task 14: salon reports */
+/* RP (08.12): "Zarobek właściciela" stands out among the three earnings cards. */
+.stat--accent {
+  border-color: var(--ink);
+}
+
+.stats--earnings {
+  margin-bottom: 4px;
+}
+
+.report-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 140px;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-chart__col {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.report-chart__bar {
+  display: block;
+  background: var(--ink);
+  border-radius: 2px 2px 0 0;
+}
+
+.report-chart__labels {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 0.6875rem;
+  color: var(--graphite);
+}
+
+.report-chart__labels span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.report-payouts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report-payouts li {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-payouts__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .report-change {
   font-family: var(--font-body);
   font-size: 0.8125rem;
@@ -2187,6 +2378,8 @@ fieldset.field > legend {
 /* Task Q2: "Install the app" — one small row above the salon's booking page, closes with one tap. */
 .install-banner {
   display: grid;
+  /* Audit 08.12: with large text the button goes under the words instead of past the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 10px 12px 10px 16px;
   border-bottom: 1px solid var(--line);
@@ -2194,6 +2387,7 @@ fieldset.field > legend {
 }
 .install-banner-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -3977,7 +4171,9 @@ ul.wish-photos {
   color: var(--paper);
 }
 
-@media (max-width: 760px) {
+/* Audit 08.12: beside the cabinet menu a tablet (768–960 px) has no room for the list and the card
+   side by side (the card was cut off in UA/RU) — it gets the phone's one-column view. */
+@media (max-width: 960px) {
   .settings {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4266,6 +4462,20 @@ ul.wish-photos {
   color: var(--ink);
   border-bottom-color: var(--ink);
   font-weight: 600;
+}
+
+/*
+ * Phone check 08.12 (W4): the "Więcej" rows in the body font at one weight, like the menu on a
+ * computer; the chevron is quiet.
+ */
+.more-list .list-row {
+  font-weight: 500;
+}
+
+.more-chevron {
+  flex: none;
+  font-size: 1.2rem;
+  color: var(--graphite);
 }
 
 .more-shelf {

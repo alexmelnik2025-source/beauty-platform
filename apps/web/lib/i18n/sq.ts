@@ -38,6 +38,10 @@ export const sq: Dict = {
     receipts: 'Arkëtimet nga vizitat',
     voucher: 'Kupon dhuratë',
     none: 'Nuk ka vizita të paguara.',
+    commission: 'Komision {percent}',
+    payout: 'Për t’u paguar',
+    ownerShare: 'Mbetet në sallon',
+    ownerShareHint: 'Shërbimet dhe produktet minus komisionet. Bakshishet janë të specialistëve.',
   },
   langName: 'Shqip',
   reservation: {
@@ -464,6 +468,7 @@ export const sq: Dict = {
     downloadData: 'Shkarko të dhënat e mia',
     downloadDataHint:
       'Skedar me të dhënat që sallonet ruajnë për ju: kartela e klientit, pëlqimet, vizitat dhe bonuset (GDPR).',
+    receiveVisitSummary: 'Merr listën e produkteve të përdorura gjatë vizitës',
     installLead:
       'Takimet tuaja gjithmonë pranë — një ikonë në telefon, pa kërkuar lidhje nëpër email.',
     appName: 'Takimet',

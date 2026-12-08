@@ -848,3 +848,191 @@ describe('tenant isolation', () => {
     expect(profile.body.error.code).toBe('VALIDATION_ERROR');
   });
 });
+
+/**
+ * Audit 08.12.2026 (scenario SEC-ROLE-*): role separation inside one's own salon. A plain
+ * "Specjalista" (no category, no sections) and "Recepcja" call EVERY organization-scoped
+ * endpoint of their own salon. Routes are discovered automatically; whatever is not on the
+ * reviewed allow-list below must be refused by the server (403, or 404 where the record is
+ * hidden from them), so a new owner-only endpoint without a role check fails this test.
+ */
+describe('role separation inside own salon (audit 08.12)', () => {
+  let carol: SignedInUser;
+  let carolIds: Ids;
+  let specialist: SignedInUser;
+  let reception: SignedInUser;
+
+  beforeAll(async () => {
+    carol = await signUp(ctx, 'carol@example.com');
+    carolIds = await seedLocation(carol, await createOrgWithLocation(ctx, carol, 'Carol Salon'));
+    specialist = await signUp(ctx, 'carol-specialist@example.com');
+    reception = await signUp(ctx, 'carol-reception@example.com');
+    for (const [user, staffAccess] of [
+      [specialist, 'specialist'],
+      [reception, 'reception'],
+    ] as const) {
+      await ctx.prisma.membership.create({
+        data: {
+          userId: user.userId,
+          organizationId: carolIds.orgId,
+          role: 'staff',
+          staffAccess,
+          locations: { create: [{ locationId: carolIds.locationId }] },
+        },
+      });
+    }
+    // The specialist is Kasia, the salon's only specialist (her own visits are hers).
+    await ctx.prisma.staffMember.update({
+      where: { id: carolIds.staffId },
+      data: { userId: specialist.userId },
+    });
+  });
+
+  /**
+   * Reviewed 08.12.2026 against the documented permission matrix (permissions.ts and the route
+   * descriptions): "everyone in the salon" routes, own visits and own profile. Keep this list in
+   * step with a deliberate change of permissions — never widen it to make the test pass.
+   */
+  const SHARED_READS = [
+    'GET /v1/organizations/:orgId',
+    'GET /v1/organizations/:orgId/customers/:customerId',
+    'GET /v1/organizations/:orgId/locations',
+    'GET /v1/organizations/:orgId/locations/:locationId',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations',
+    'GET /v1/organizations/:orgId/locations/:locationId/availability',
+    'GET /v1/organizations/:orgId/locations/:locationId/calendar',
+    'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId',
+    'GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/code/:code',
+    'GET /v1/organizations/:orgId/locations/:locationId/happy-hours',
+    'GET /v1/organizations/:orgId/locations/:locationId/photos',
+    'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
+    'GET /v1/organizations/:orgId/locations/:locationId/photos/profile',
+    'GET /v1/organizations/:orgId/locations/:locationId/products',
+    'GET /v1/organizations/:orgId/locations/:locationId/reviews',
+    'GET /v1/organizations/:orgId/locations/:locationId/service-categories',
+    'GET /v1/organizations/:orgId/locations/:locationId/services',
+    'GET /v1/organizations/:orgId/locations/:locationId/services/:serviceId',
+    'GET /v1/organizations/:orgId/locations/:locationId/shop/catalog',
+    'GET /v1/organizations/:orgId/locations/:locationId/shop/catalog/:cardId',
+    'GET /v1/organizations/:orgId/locations/:locationId/shop/reservations',
+    'GET /v1/organizations/:orgId/locations/:locationId/staff',
+    'GET /v1/organizations/:orgId/locations/:locationId/staff-prices',
+    'GET /v1/organizations/:orgId/locations/:locationId/staff/:staffId',
+    'GET /v1/organizations/:orgId/locations/:locationId/staff/:staffId/time-off',
+    'GET /v1/organizations/:orgId/locations/:locationId/staff/:staffId/working-hours',
+    'GET /v1/organizations/:orgId/locations/:locationId/time-blocks',
+    'GET /v1/organizations/:orgId/permissions',
+  ];
+  /** Their own visit (changeOwnAppointments, on by default) and their own profile. */
+  const VISIT_WRITES = [
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/approve',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/cancel',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reschedule',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/status',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment',
+    'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tip',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons/:couponId/remove',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tier-discount',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tier-discount/remove',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
+    'DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products/:saleId',
+    'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/used-products/:productId',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/hand-over',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/cancel',
+    // "Zapłać bonem" — everyone in the salon (task 490).
+    'POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/redeem',
+  ];
+  const ALLOWED = {
+    specialist: new Set([
+      ...SHARED_READS,
+      ...VISIT_WRITES,
+      'POST /v1/organizations/:orgId/locations/:locationId/appointments',
+      'PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/languages',
+      'POST /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
+      'DELETE /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId/:photoId',
+    ]),
+    reception: new Set([
+      ...SHARED_READS,
+      ...VISIT_WRITES,
+      // Front desk: the client list and every calendar, blocks included (permissions.ts RECEPTION).
+      'GET /v1/organizations/:orgId/customers',
+      'GET /v1/organizations/:orgId/customers/segments',
+      'GET /v1/organizations/:orgId/customers/tags',
+      'POST /v1/organizations/:orgId/customers',
+      'PATCH /v1/organizations/:orgId/customers/:customerId',
+      'POST /v1/organizations/:orgId/locations/:locationId/appointments',
+      'PATCH /v1/organizations/:orgId/locations/:locationId/time-blocks/:blockId',
+      'DELETE /v1/organizations/:orgId/locations/:locationId/time-blocks/:blockId',
+      'DELETE /v1/organizations/:orgId/locations/:locationId/time-blocks/series/:seriesId',
+    ]),
+  };
+
+  for (const level of ['specialist', 'reception'] as const) {
+    it(`${level}: every route outside the reviewed list is refused by the server`, async () => {
+      const user = level === 'specialist' ? specialist : reception;
+      const routes = discoverRoutes(ctx).filter((r) => r.path.includes(':orgId'));
+      const leaks: string[] = [];
+      for (const route of routes) {
+        const key = `${route.method.toUpperCase()} ${route.path}`;
+        if (ALLOWED[level].has(key)) continue;
+        currentIds = carolIds;
+        const res = await send(route, urlFor(route, carolIds), user);
+        if (res.status !== 403 && res.status !== 404) leaks.push(`${res.status} ${key}`);
+      }
+      expect(leaks).toEqual([]);
+    });
+  }
+
+  it("a specialist cannot change a colleague's profile, photos or visits", async () => {
+    const base = `/v1/organizations/${carolIds.orgId}/locations/${carolIds.locationId}`;
+    const ola = await ctx
+      .http()
+      .post(`${base}/staff`)
+      .set(carol.auth)
+      .send({ displayName: 'Ola', serviceIds: [carolIds.serviceId] })
+      .expect(201);
+    await ctx
+      .http()
+      .put(`${base}/staff/${ola.body.id}/languages`)
+      .set(specialist.auth)
+      .send({ languages: ['en'] })
+      .expect(403);
+    await ctx
+      .http()
+      .post(`${base}/photos/portfolio/${ola.body.id}?serviceId=${carolIds.serviceId}&caption=Fade`)
+      .set(specialist.auth)
+      .set('Content-Type', 'image/jpeg')
+      .send(drinkPhoto)
+      .expect(403);
+    const visit = (
+      await ctx
+        .http()
+        .post(`${base}/appointments`)
+        .set(carol.auth)
+        .send({
+          serviceId: carolIds.serviceId,
+          staffId: ola.body.id,
+          start: '2027-01-13T12:00:00.000Z',
+          customerId: carolIds.customerId,
+          allowOutsideHours: true,
+        })
+        .expect(201)
+    ).body;
+    const res = await ctx
+      .http()
+      .post(`${base}/appointments/${visit.id}/cancel`)
+      .set(specialist.auth)
+      .send({ version: 1, reason: 'x' });
+    expect([403, 404]).toContain(res.status);
+    expect(
+      (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } })).status,
+    ).toBe('confirmed');
+  });
+});

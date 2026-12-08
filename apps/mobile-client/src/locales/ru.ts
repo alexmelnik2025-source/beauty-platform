@@ -226,6 +226,13 @@ export const ru: Dictionary = {
     photosKeptUntil: 'Фото удалим {date}.',
   },
   book: {
+    progress: 'Шаг {n} из 4',
+    chooseMaster: 'Выберите мастера',
+    anyMaster: 'Любой мастер',
+    earliest: 'Ближайшее свободное время',
+    yourVisit: 'Ваш визит',
+    summary: 'Итог',
+    next: 'Далее',
     signInToBook: 'Введите почту, чтобы войти по коду и завершить запись.',
     bookingFor: 'Записываем на: {contact}',
     editContact: 'Изменить',

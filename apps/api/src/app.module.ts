@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { BookingModule } from './booking/booking.module';
 import { CancellationGuardModule } from './cancellation-guard/cancellation-guard.module';
 import { ClientModule } from './client/client.module';
+import { ClientPushModule } from './client-push/client-push.module';
 import { CommonModule } from './common/common.module';
 import { ConfigModule } from './config/config.module';
 import { HealthModule } from './health/health.module';
@@ -18,6 +19,7 @@ import { ReportsModule } from './reports/reports.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { SchedulingModule } from './scheduling/scheduling.module';
 import { ShopModule } from './shop/shop.module';
+import { VisitSummaryModule } from './visit-summary/visit-summary.module';
 import { VouchersModule } from './vouchers/vouchers.module';
 import { WaitlistModule } from './waitlist/waitlist.module';
 
@@ -34,6 +36,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     BookingModule,
     LoyaltyModule,
     ClientModule,
+    ClientPushModule,
     PushModule,
     ReportsModule,
     ReviewsModule,
@@ -44,6 +47,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     CancellationGuardModule,
     VouchersModule,
     ShopModule,
+    VisitSummaryModule,
   ],
 })
 export class AppModule {}

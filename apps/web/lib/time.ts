@@ -180,3 +180,20 @@ export function currencySymbol(currency: string, localeTag: string): string {
 export function formatPrice(hundredths: number, currency: string, localeTag: string): string {
   return new Intl.NumberFormat(localeTag, { style: 'currency', currency }).format(hundredths / 100);
 }
+
+/**
+ * Phone check 08.12: a service's price on the salon page and in the booking — "120 zł",
+ * "od 120 zł", "99,50 zł": the currency's sign, no ",00" on a whole amount.
+ */
+export function formatServicePrice(
+  hundredths: number,
+  currency: string,
+  localeTag: string,
+): string {
+  const whole = hundredths % 100 === 0;
+  return new Intl.NumberFormat(localeTag, {
+    style: 'currency',
+    currency,
+    ...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+  }).format(hundredths / 100);
+}

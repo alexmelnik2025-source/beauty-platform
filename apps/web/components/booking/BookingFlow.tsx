@@ -14,9 +14,18 @@ import { VisitProductsByLink } from './VisitProductsByLink';
 import { BringingProducts } from './BringingProducts';
 import { rememberedLanguages, speakersFirst } from '@/lib/catalogue-languages';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
+import { announceClientSession } from '@/lib/client-session';
 import { bookingChannel } from '@/lib/booking-channel';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { addDays, clockToMinutes, formatDay, formatPrice, todayIn, weekdayShort } from '@/lib/time';
+import {
+  addDays,
+  clockToMinutes,
+  formatDay,
+  formatPrice,
+  formatServicePrice,
+  todayIn,
+  weekdayShort,
+} from '@/lib/time';
 import type {
   ClientContact,
   Hold,
@@ -273,7 +282,9 @@ export function BookingFlow({
   function forgetMe() {
     // "Not me" on a device where someone else is signed in to "My visits": sign them out too.
     if (signedInAs) {
-      void api('/v1/client/auth/logout', { method: 'POST', auth: false }).catch(() => undefined);
+      void api('/v1/client/auth/logout', { method: 'POST', auth: false })
+        .catch(() => undefined)
+        .finally(announceClientSession);
       setSignedInAs(null);
     }
     saveRemembered(null);
@@ -647,6 +658,8 @@ export function BookingFlow({
       }
       setResult(done);
       setStep('done');
+      // Phone check 08.12 (W7): the code signed the client in — the menu says so at once.
+      if (done.signedIn) announceClientSession();
     } catch (err) {
       if (
         err instanceof ApiError &&
@@ -718,7 +731,7 @@ export function BookingFlow({
     const own = s.prices.find((p) => p.serviceId === service.id)?.priceGrosze;
     return (
       <span className="c-price">
-        {formatPrice(own ?? service.priceGrosze, salon.currency, tag)}
+        {formatServicePrice(own ?? service.priceGrosze, salon.currency, tag)}
       </span>
     );
   }
@@ -964,7 +977,7 @@ export function BookingFlow({
                     {pricesDiffer && service ? (
                       <span className="c-price">
                         {fill(t.booking.priceFrom, {
-                          price: formatPrice(service.priceFromGrosze, salon.currency, tag),
+                          price: formatServicePrice(service.priceFromGrosze, salon.currency, tag),
                         })}
                       </span>
                     ) : null}
@@ -1526,12 +1539,6 @@ function ServiceList({
     active.length > 0 ? salon.staff.filter((s) => speaksAny(s.languages, active)) : salon.staff;
   const length = (minutes: number) => formatLength(minutes, t.booking.hoursShort, t.common.minutes);
 
-  const cardPrice = new Intl.NumberFormat(tag, {
-    style: 'currency',
-    currency: salon.currency,
-    currencyDisplay: 'code',
-  });
-
   const groups = [
     ...salon.categories.map((c) => ({
       id: c.id,
@@ -1609,9 +1616,9 @@ function ServiceList({
                         <span className="c-price">
                           {s.priceFromGrosze < s.priceToGrosze
                             ? fill(t.booking.priceFrom, {
-                                price: cardPrice.format(s.priceFromGrosze / 100),
+                                price: formatServicePrice(s.priceFromGrosze, salon.currency, tag),
                               })
-                            : formatPrice(s.priceFromGrosze, salon.currency, tag)}
+                            : formatServicePrice(s.priceFromGrosze, salon.currency, tag)}
                         </span>
                       </button>
                     </li>
@@ -1660,7 +1667,7 @@ function ServiceList({
                                 ))}
                               </span>
                               <span className="pr-offer">
-                                {formatPrice(r.priceGrosze, salon.currency, tag)} ·{' '}
+                                {formatServicePrice(r.priceGrosze, salon.currency, tag)} ·{' '}
                                 {length(r.durationMinutes)}
                               </span>
                               <button
@@ -1731,10 +1738,12 @@ function HoldSummary({
         {hold.serviceName} · {hold.staffName} ·{' '}
         {hold.listPriceGrosze !== null ? (
           <>
-            <s className="muted">{formatPrice(hold.listPriceGrosze, hold.currency, tag)}</s>{' '}
+            <s className="muted">
+              {formatServicePrice(hold.listPriceGrosze, hold.currency, tag)}
+            </s>{' '}
           </>
         ) : null}
-        {formatPrice(hold.priceGrosze, hold.currency, tag)}
+        {formatServicePrice(hold.priceGrosze, hold.currency, tag)}
         {hold.happyHourPercent ? (
           <span className="time-deal">−{hold.happyHourPercent}%</span>
         ) : null}

@@ -36,7 +36,7 @@ describe('registration and email confirmation', () => {
 
     const message = ctx.mail.lastTo('anna@example.com');
     expect(message?.subject).toBe('Підтвердіть адресу електронної пошти');
-    expect(message?.text).toContain('http://localhost:3000/verify-email?token=');
+    expect(message?.text).toContain('http://localhost:3000/uk/verify-email?token=');
 
     const res = await ctx
       .http()

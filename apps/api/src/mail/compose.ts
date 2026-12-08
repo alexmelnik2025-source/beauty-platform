@@ -49,11 +49,32 @@ function linkify(escapedLine: string): string {
  * The HTML version of a plain-text email: the same words, paragraphs at blank lines,
  * links clickable. Simple inline styles only — mail apps ignore style sheets.
  */
+/** A list of items in an email (e.g. products of a visit): one text line each, an optional picture. */
+export interface MailItem {
+  /** The item's line in the plain text, exactly as written there. */
+  line: string;
+  /** https address of a picture shown next to it in the HTML version; null = none. */
+  imageUrl?: string | null;
+}
+
+function itemsHtml(items: MailItem[]): string {
+  const rows = items.map((item) => {
+    const image =
+      item.imageUrl && /^https?:\/\//.test(item.imageUrl)
+        ? `<td style="width:64px;padding:0 12px 8px 0;vertical-align:middle"><img src="${escapeHtml(item.imageUrl)}" alt="" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:6px"></td>`
+        : '<td style="width:64px;padding:0 12px 8px 0"></td>';
+    return `<tr>${image}<td style="padding:0 0 8px;vertical-align:middle">${escapeHtml(item.line)}</td></tr>`;
+  });
+  return `<table role="presentation" style="border-collapse:collapse;margin:0 0 16px">${rows.join('')}</table>`;
+}
+
 export function textToHtml(
   text: string,
   lang = 'pl',
   actions: { label: string; url: string }[] = [],
+  items: MailItem[] = [],
 ): string {
+  const itemBlock = items.map((item) => item.line).join('\n');
   const paragraphs = text
     .replace(/\r\n/g, '\n')
     .split(/\n{2,}/)
@@ -63,6 +84,7 @@ export function textToHtml(
       const action = actions.find(
         (a) => block === `${a.label}:\n${a.url}` && /^https?:\/\//.test(a.url),
       );
+      if (items.length > 0 && block === itemBlock) return itemsHtml(items);
       if (action)
         return `<p><a style="display:inline-block;padding:10px 16px;border:1px solid;color:#1d1d1b;border-radius:6px" href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a></p>`;
       return `<p style="margin:0 0 16px">${block

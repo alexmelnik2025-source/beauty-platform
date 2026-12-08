@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Wordmark } from '@/components/ui';
 import { api } from '@/lib/api';
+import { CLIENT_SESSION_EVENT } from '@/lib/client-session';
 import { useI18n } from '@/lib/i18n';
 import type { ClientPerson } from '@/lib/types';
 
@@ -20,11 +21,20 @@ export function ClientNav({ current }: { current?: 'salons' | 'visits' }) {
 
   useEffect(() => {
     let alive = true;
-    api<ClientPerson>('/v1/client/me', { auth: false })
-      .then(() => alive && setSignedIn(true))
-      .catch(() => alive && setSignedIn(false));
+    let asked = 0;
+    const check = () => {
+      // Only the latest answer counts when a sign-in follows the first check quickly.
+      const mine = ++asked;
+      api<ClientPerson>('/v1/client/me', { auth: false })
+        .then(() => alive && mine === asked && setSignedIn(true))
+        .catch(() => alive && mine === asked && setSignedIn(false));
+    };
+    check();
+    // Phone check 08.12 (W7): signed in or out on this page — no reload needed.
+    window.addEventListener(CLIENT_SESSION_EVENT, check);
     return () => {
       alive = false;
+      window.removeEventListener(CLIENT_SESSION_EVENT, check);
     };
   }, []);
 

@@ -379,6 +379,7 @@ for (const locale of auditLocales) {
       await screen('contact', field(b.name));
       await field(b.name).fill('Alex');
       await field(b.phone).fill('600100200');
+      await button(b.next).click();
       await button(b.reserve).click();
       await screen('booked', heading(b.doneTitle));
       await button(b.toVisits).click();

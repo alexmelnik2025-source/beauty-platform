@@ -1,5 +1,13 @@
 import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   addDays,
@@ -21,7 +29,6 @@ import {
   bookingStart,
   checkContact,
   countdown,
-  dayParts,
   legalUrl,
   filterLanguages,
   priceRows,
@@ -67,7 +74,8 @@ import { directionsUrl, durationText, serviceGroups, specialtyText } from '../sa
 import { shareSalon, visitShareMessage } from '../share';
 import { shareTools } from './shareTools';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Heading, Pressable } from '../ui';
-import { DiscountedTime } from './DiscountedTime';
+import { StepFooter, StepHeader } from './booking/BookingStepLayout';
+import { SlotList } from './booking/SlotList';
 import { WaitlistPanel } from './WaitlistPanel';
 
 /** A booking error in the client's words (the same texts as the web booking page). */
@@ -216,7 +224,7 @@ export function BookingScreen(props: {
   const { api, t, locale, salon } = props;
   const b = t.book;
   const [start] = useState(() => bookingStart(salon, props.preset));
-  const [step, setStep] = useState<BookingStep>(start.step);
+  const [step, setStep] = useState<BookingStep | 'summary'>(start.step);
   const [serviceId, setServiceId] = useState(start.serviceId);
   const [staffId, setStaffId] = useState<string | undefined>(start.staffId);
   /** Task Q2: the specialist of the QR code the client scanned — "who" is settled, not "what". */
@@ -226,6 +234,7 @@ export function BookingScreen(props: {
   const [rowStaff, setRowStaff] = useState<string[]>([]);
   /** Came from a price line straight to the times: "back" returns to the price list. */
   const [fromList, setFromList] = useState(false);
+  const [changeStaff, setChangeStaff] = useState(false);
   /** Task 80: the client's wishes, asked on the code step when the salon asks anything. */
   const [wishes, setWishes] = useState<VisitWishes>(NO_WISHES);
   /** Task Q5: "+ Dodaj życzenie" opens the wishes under "Potwierdź wizytę". */
@@ -399,7 +408,9 @@ export function BookingScreen(props: {
   // A lost confirmation can already have booked the visit. Keep its exact retry
   // available after expiry so the API can return the original result.
   const canExpire =
-    (step === 'details' || step === 'time') && !busy && !failure?.confirmationPending;
+    (step === 'details' || step === 'summary' || step === 'time') &&
+    !busy &&
+    !failure?.confirmationPending;
   useEffect(() => {
     if (!hold || !canExpire) return;
     const timer = setTimeout(
@@ -431,6 +442,7 @@ export function BookingScreen(props: {
     else if (step === 'time')
       setStep((staffList.length > 1 || presetStep === 'staff') && !fromList ? 'staff' : 'service');
     else if (step === 'details') setStep('time');
+    else if (step === 'summary') setStep('details');
     else props.onBack();
   }, [step, staffList.length, props, person, presetStep, fromList, currentNotice, setError]);
 
@@ -479,6 +491,7 @@ export function BookingScreen(props: {
   }
 
   function filterStaff(id?: string) {
+    setChangeStaff(false);
     if (submitting.current) return;
     setFailure(null);
     setStaffId(id);
@@ -569,7 +582,7 @@ export function BookingScreen(props: {
     if (field) {
       if (field !== 'acceptTerms') setEditing(true);
       setInvalidContact(field === 'acceptTerms' ? 'terms' : field);
-      setStep('details');
+      setStep(field === 'acceptTerms' ? 'summary' : 'details');
     } else {
       fail(e, retry, confirming);
     }
@@ -583,6 +596,7 @@ export function BookingScreen(props: {
     if (!field) return false;
     setInvalidWish(wishFields.find((key) => field === `wishes.${key}`));
     setWishesOpen(true);
+    setStep('details');
     return true;
   }
 
@@ -608,7 +622,7 @@ export function BookingScreen(props: {
     if (!checked.ok) {
       setInvalidContact(checked.problem);
       if (checked.problem !== 'terms') setEditing(true);
-      setStep('details');
+      setStep(checked.problem === 'terms' ? 'summary' : 'details');
       return;
     }
     setSubmitting(true);
@@ -650,8 +664,13 @@ export function BookingScreen(props: {
       ),
     [salon, serviceId],
   );
-  const stepNames = [b.stepService, b.stepStaff, b.stepTime, b.stepDetails];
-  const stepIndex = { service: 0, staff: 1, time: 2, details: 3, code: 3, done: 4 }[step];
+  const steps = {
+    staff: [1, b.chooseMaster],
+    time: [2, b.pickTime],
+    details: [3, b.yourVisit],
+    summary: [4, b.summary],
+  } as const;
+  const currentStep = step in steps ? steps[step as keyof typeof steps] : undefined;
   const complete = !!result && result.days.size === dates.length;
   const freeDates = useMemo(
     () => dates.filter((date) => result?.days.get(date)?.slots.length),
@@ -679,706 +698,721 @@ export function BookingScreen(props: {
   );
 
   const heldListPrice =
-    hold && hold.listPriceGrosze !== null
+    hold && hold.listPriceGrosze != null
       ? formatPrice(hold.listPriceGrosze, hold.currency, locale)
       : undefined;
   const heldPrice = hold && formatPrice(hold.priceGrosze, hold.currency, locale);
 
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [step]);
+  const firstSlot = daySlots?.[0];
+  const previewHold = step === 'time' ? heldOnDay : step === 'staff' ? null : selectedHold;
+  const footerStaff =
+    step === 'staff'
+      ? (shownStaff.find((s) => s.id === staffId) ??
+        (activeSpeaks.length ? shownStaff[0] : undefined))
+      : staffList.find((s) => s.id === staffId);
+  const price = previewHold
+    ? formatPrice(previewHold.priceGrosze, previewHold.currency, locale)
+    : footerStaff
+      ? formatPrice(staffPrice(footerStaff.id), salon.currency, locale)
+      : service
+        ? servicePriceText(service, salon.currency, locale, b.priceFrom)
+        : '';
+  const summaryLine = [
+    service && durationText(service.durationMinutes, t.units),
+    previewHold
+      ? formatDay(previewHold.date, locale)
+      : step === 'time' && day && firstSlot
+        ? formatDay(day, locale)
+        : null,
+    previewHold?.time ?? (step === 'time' ? firstSlot?.time : null),
+    previewHold?.staffName ?? footerStaff?.displayName ?? b.anyMaster,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  function pickMaster(id?: string) {
+    if (
+      !id &&
+      result &&
+      (result.error ||
+        Array.from(result.days.values()).some(
+          (day) => Date.now() - day.loadedAt >= AVAILABILITY_TTL,
+        ))
+    )
+      reloadSlots();
+    setStaffId(id);
+    setChangeStaff(false);
+    setStep('time');
+  }
+  function continueBooking() {
+    if (step === 'staff') {
+      pickMaster(footerStaff?.id);
+    } else if (step === 'time') {
+      if (heldOnDay && Date.parse(heldOnDay.expiresAt) <= Date.now()) backToTimes(b.HOLD_EXPIRED);
+      else if (heldOnDay) setStep('details');
+      else if (firstSlot) void pickTime(firstSlot);
+    } else if (step === 'details') {
+      const checked = checkContact({ ...form, acceptTerms: true }, dialForTimeZone(salon.timezone));
+      if (!checked.ok) {
+        setInvalidContact(checked.problem);
+        setEditing(true);
+        return;
+      }
+      setFailure(null);
+      setStep('summary');
+    } else if (step === 'summary') void confirmSignedIn(!!currentNotice);
+  }
   if (!person)
     return (
       <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
         <Button kind="link" label={b.back} onPress={props.onBack} />
+        {qrStaff && (
+          <View style={styles.qrStaff} testID="qr-staff">
+            <Text style={styles.qrStaffText}>{fill(b.qrStaff, { name: qrStaff.displayName })}</Text>
+          </View>
+        )}
         <SignInForm booking api={api} locale={locale} t={t} onSignedIn={props.onSignedIn} />
       </ScrollView>
     );
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      {step !== 'done' ? (
-        <View style={styles.top}>
-          <Button kind="link" label={b.back} onPress={goBack} disabled={busy} />
-        </View>
-      ) : null}
-      <Text style={styles.brand}>{salon.name.toUpperCase()}</Text>
-      {step !== 'done' ? (
-        <>
-          <Heading>{b.title}</Heading>
-          <View style={styles.progress} role="list" aria-label={b.title}>
-            {stepNames.map((name, i) => (
-              <Text
-                key={name}
-                role="listitem"
-                aria-selected={i === stepIndex}
-                style={[
-                  styles.progressStep,
-                  i < stepIndex && styles.progressDone,
-                  i === stepIndex && styles.progressNow,
-                ]}
-              >
-                {name}
-              </Text>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.screen}
+        keyboardShouldPersistTaps="handled"
+      >
+        {step !== 'done' ? (
+          <StepHeader
+            title={currentStep?.[1] ?? b.pickService}
+            progress={currentStep && fill(b.progress, { n: String(currentStep[0]) })}
+            back={b.back}
+            close={t.salon.closePhoto}
+            busy={busy}
+            onBack={goBack}
+            onClose={props.onBack}
+          />
+        ) : (
+          <Text style={styles.brand}>{salon.name.toUpperCase()}</Text>
+        )}
+        {presetStep && step === presetStep ? (
+          <Button
+            kind="link"
+            label={b.otherService}
+            disabled={busy}
+            onPress={() => {
+              setError('');
+              setGone(undefined);
+              setStep('service');
+            }}
+          />
+        ) : null}
+        {gone && (step === 'service' || step === 'staff' || step === 'time') ? (
+          <Text role="note" style={styles.muted}>
+            {gone === 'service' ? b.serviceGone : b.staffGone}
+          </Text>
+        ) : null}
+
+        <FormFeedback
+          failure={
+            (step === 'staff' || step === 'time') && result?.error
+              ? formFailure(result.error, t, reloadSlots, bookingErrorText(result.error, t))
+              : failure
+          }
+          retryLabel={t.retry}
+          busy={busy}
+        />
+
+        {step === 'service' ? (
+          <View style={{ gap: 12 }}>
+            {qrStaff ? (
+              <View style={styles.qrStaff} testID="qr-staff">
+                <Text style={styles.qrStaffText}>
+                  {fill(b.qrStaff, { name: qrStaff.displayName })}
+                </Text>
+                <Button kind="link" label={b.qrStaffAny} onPress={() => setQrStaffId(undefined)} />
+              </View>
+            ) : null}
+            {salon.services.length === 0 ? <Text style={styles.muted}>{b.salonClosed}</Text> : null}
+            {serviceGroups(salon).map((g) => (
+              <View key={g.id ?? 'other'} style={{ gap: 8 }}>
+                {salon.categories.length > 0 ? (
+                  <Text style={styles.group}>{g.name ?? t.salon.uncategorized}</Text>
+                ) : null}
+                {g.services.map((s) => {
+                  const titleID = `booking-service-${s.id}`;
+                  const rows = priceRows(salon, s.id);
+                  return (
+                    <View key={s.id} style={{ gap: 2 }}>
+                      <Choice
+                        title={s.name}
+                        titleID={titleID}
+                        photoUrl={s.photoUrl}
+                        meta={durationText(s.durationMinutes, t.units)}
+                        right={servicePriceText(s, salon.currency, locale, b.priceFrom)}
+                        onPress={() => pickService(s.id)}
+                      />
+                      {rows
+                        .filter((r) => rows.length > 1 || r.staff.length === 1)
+                        .map((r) => {
+                          const names = r.staff.map((x) => x.displayName).join(', ');
+                          const offer = `${formatPrice(r.priceGrosze, salon.currency, locale)} · ${durationText(r.durationMinutes, t.units)}`;
+                          return (
+                            <Pressable
+                              key={`${r.priceGrosze}|${r.durationMinutes}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${fill(b.bookRow, { names })}, ${offer}`}
+                              accessibilityHint={s.name}
+                              aria-describedby={titleID}
+                              onPress={() =>
+                                pickRow(
+                                  s.id,
+                                  r.staff.map((x) => x.id),
+                                )
+                              }
+                              style={({ pressed }) => [
+                                styles.priceRow,
+                                pressed && { opacity: 0.7 },
+                              ]}
+                            >
+                              <Text style={[styles.text, styles.choiceDetails]}>{names}</Text>
+                              <Text style={[styles.muted, styles.offer]}>{offer}</Text>
+                              <Text style={styles.chevron}>›</Text>
+                            </Pressable>
+                          );
+                        })}
+                    </View>
+                  );
+                })}
+              </View>
             ))}
           </View>
-        </>
-      ) : null}
+        ) : null}
 
-      {service && step !== 'service' && step !== 'done' ? (
-        <Card>
-          <Text style={styles.strong}>{service.name}</Text>
-          <Text style={styles.muted}>
-            {durationText(service.durationMinutes, t.units)} ·{' '}
-            {step === 'staff' || !staffId
-              ? servicePriceText(service, salon.currency, locale, b.priceFrom)
-              : formatPrice(staffPrice(staffId), salon.currency, locale)}
-            {step !== 'staff'
-              ? ` · ${staffList.find((s) => s.id === staffId)?.displayName ?? (hold?.staffName || b.anyStaff)}`
-              : ''}
-          </Text>
-        </Card>
-      ) : null}
-
-      {presetStep && step === presetStep ? (
-        <Button
-          kind="link"
-          label={b.otherService}
-          disabled={busy}
-          onPress={() => {
-            setError('');
-            setGone(undefined);
-            setStep('service');
-          }}
-        />
-      ) : null}
-      {gone && (step === 'service' || step === 'staff' || step === 'time') ? (
-        <Text role="note" style={styles.muted}>
-          {gone === 'service' ? b.serviceGone : b.staffGone}
-        </Text>
-      ) : null}
-
-      <FormFeedback
-        failure={
-          (step === 'staff' || step === 'time') && result?.error
-            ? formFailure(result.error, t, reloadSlots, bookingErrorText(result.error, t))
-            : failure
-        }
-        retryLabel={t.retry}
-        busy={busy}
-      />
-
-      {step === 'service' ? (
-        <View style={{ gap: 12 }}>
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {b.pickService}
-          </Text>
-          {qrStaff ? (
-            <View style={styles.qrStaff} testID="qr-staff">
-              <Text style={styles.qrStaffText}>
-                {fill(b.qrStaff, { name: qrStaff.displayName })}
-              </Text>
-              <Button kind="link" label={b.qrStaffAny} onPress={() => setQrStaffId(undefined)} />
-            </View>
-          ) : null}
-          {salon.services.length === 0 ? <Text style={styles.muted}>{b.salonClosed}</Text> : null}
-          {serviceGroups(salon).map((g) => (
-            <View key={g.id ?? 'other'} style={{ gap: 8 }}>
-              {salon.categories.length > 0 ? (
-                <Text style={styles.group}>{g.name ?? t.salon.uncategorized}</Text>
-              ) : null}
-              {g.services.map((s) => {
-                const titleID = `booking-service-${s.id}`;
-                const rows = priceRows(salon, s.id);
-                return (
-                  <View key={s.id} style={{ gap: 2 }}>
-                    <Choice
-                      title={s.name}
-                      titleID={titleID}
-                      photoUrl={s.photoUrl}
-                      meta={durationText(s.durationMinutes, t.units)}
-                      right={servicePriceText(s, salon.currency, locale, b.priceFrom)}
-                      onPress={() => pickService(s.id)}
-                    />
-                    {rows
-                      .filter((r) => rows.length > 1 || r.staff.length === 1)
-                      .map((r) => {
-                        const names = r.staff.map((x) => x.displayName).join(', ');
-                        const offer = `${formatPrice(r.priceGrosze, salon.currency, locale)} · ${durationText(r.durationMinutes, t.units)}`;
-                        return (
-                          <Pressable
-                            key={`${r.priceGrosze}|${r.durationMinutes}`}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${fill(b.bookRow, { names })}, ${offer}`}
-                            accessibilityHint={s.name}
-                            aria-describedby={titleID}
-                            onPress={() =>
-                              pickRow(
-                                s.id,
-                                r.staff.map((x) => x.id),
-                              )
-                            }
-                            style={({ pressed }) => [styles.priceRow, pressed && { opacity: 0.7 }]}
-                          >
-                            <Text style={[styles.text, styles.choiceDetails]}>{names}</Text>
-                            <Text style={[styles.muted, styles.offer]}>{offer}</Text>
-                            <Text style={styles.chevron}>›</Text>
-                          </Pressable>
-                        );
-                      })}
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {step === 'staff' ? (
-        <View style={{ gap: 8 }}>
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {b.pickStaff}
-          </Text>
-          {languages.length > 0 ? (
-            <Button
-              kind="secondary"
-              label={`${b.speaksFilter} ${speaksOpen ? '▴' : '▾'}${activeSpeaks.length ? ` (${activeSpeaks.length})` : ''}`}
-              expanded={speaksOpen}
-              onPress={() => setSpeaksOpen(!speaksOpen)}
-            />
-          ) : null}
-          {languages.length > 0 && speaksOpen ? (
-            <View style={styles.chips} accessibilityLabel={b.speaksFilter}>
-              <Chip
-                label={b.speaksAll}
-                pressed={activeSpeaks.length === 0}
-                onPress={() => setSpeaks([])}
+        {step === 'staff' ? (
+          <View style={{ gap: 8 }}>
+            {languages.length > 0 ? (
+              <Button
+                kind="secondary"
+                label={`${b.speaksFilter} ${speaksOpen ? '▴' : '▾'}${activeSpeaks.length ? ` (${activeSpeaks.length})` : ''}`}
+                expanded={speaksOpen}
+                onPress={() => setSpeaksOpen(!speaksOpen)}
               />
-              {languages.map((l) => (
+            ) : null}
+            {languages.length > 0 && speaksOpen ? (
+              <View style={styles.chips} accessibilityLabel={b.speaksFilter}>
                 <Chip
-                  key={l}
-                  label={t.spoken[l]}
-                  pressed={activeSpeaks.includes(l)}
-                  onPress={() =>
-                    setSpeaks(
-                      activeSpeaks.includes(l)
-                        ? activeSpeaks.filter((x) => x !== l)
-                        : [...activeSpeaks, l],
-                    )
-                  }
+                  label={b.speaksAll}
+                  pressed={activeSpeaks.length === 0}
+                  onPress={() => setSpeaks([])}
                 />
-              ))}
-            </View>
-          ) : null}
-          {/* "Any specialist" could pick someone without the language: hidden while filtering. */}
-          {!hasStaff ? (
-            <Text role="status" style={styles.muted}>
-              {b.noStaffForService}
+                {languages.map((l) => (
+                  <Chip
+                    key={l}
+                    label={t.spoken[l]}
+                    pressed={activeSpeaks.includes(l)}
+                    onPress={() =>
+                      setSpeaks(
+                        activeSpeaks.includes(l)
+                          ? activeSpeaks.filter((x) => x !== l)
+                          : [...activeSpeaks, l],
+                      )
+                    }
+                  />
+                ))}
+              </View>
+            ) : null}
+            {/* "Any specialist" could pick someone without the language: hidden while filtering. */}
+            {!hasStaff ? (
+              <Text role="status" style={styles.muted}>
+                {b.noStaffForService}
+              </Text>
+            ) : null}
+            {!hasStaff || activeSpeaks.length > 0 ? null : (
+              <Choice
+                title={b.anyMaster}
+                meta={b.earliest}
+                free={nearestFree(ANY_STAFF)}
+                right={
+                  pricesDiffer && service
+                    ? servicePriceText(service, salon.currency, locale, b.priceFrom)
+                    : undefined
+                }
+                onPress={() => pickMaster()}
+              />
+            )}
+            {shownStaff.map((s) => (
+              <View key={s.id} style={{ gap: 6 }}>
+                <Choice
+                  title={s.displayName}
+                  photoUrl={s.photoUrl}
+                  // Task 163: the specialist's languages at the choice, as on the site.
+                  meta={
+                    [
+                      specialtyText(s, t.specialty),
+                      // Task 384: the specialist's stars, as on the salon cards of the catalogue.
+                      s.rating != null ? ratingText(s, t.catalog.rating, locale) : '',
+                      (s.languages ?? []).length > 0
+                        ? `${b.speaksFilter}: ${(s.languages ?? []).map((l) => t.spoken[l]).join(', ')}`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || undefined
+                  }
+                  free={nearestFree(s.id)}
+                  right={formatPrice(staffPrice(s.id), salon.currency, locale)}
+                  onPress={() => pickMaster(s.id)}
+                />
+                <StaffPortfolio staff={s} t={t.salon} />
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {step === 'time' ? (
+          <View style={{ gap: 12 }}>
+            {rowStaff.length <= 1 && (
+              <Button
+                kind="secondary"
+                label={(staffList.find((s) => s.id === staffId)?.displayName ?? b.anyMaster) + ' ▾'}
+                expanded={changeStaff}
+                disabled={busy}
+                onPress={() => setChangeStaff(!changeStaff)}
+              />
+            )}
+            {rowStaff.length > 1 || changeStaff ? (
+              // Task 70c: the line's specialists over the times, "Any" first (as on Booksy).
+              <View style={styles.chips} accessibilityLabel={b.pickStaff}>
+                <Chip
+                  label={b.anyShort}
+                  pressed={!staffId}
+                  disabled={busy}
+                  onPress={() => filterStaff()}
+                />
+                {(rowStaff.length > 1 ? rowStaff : staffList.map((s) => s.id)).map((id) => {
+                  const who = salon.staff.find((x) => x.id === id);
+                  return who ? (
+                    <Chip
+                      key={id}
+                      label={who.displayName}
+                      pressed={staffId === id}
+                      disabled={busy}
+                      onPress={() => filterStaff(id)}
+                    />
+                  ) : null;
+                })}
+              </View>
+            ) : null}
+            {visibleDates.length === 0 ? (
+              <Text style={styles.muted}>{b.noSlotsAtAll}</Text>
+            ) : (
+              <>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.days}
+                >
+                  {visibleDates.map((date) => {
+                    const chip = dayChip(date, locale);
+                    const on = date === day;
+                    return (
+                      <Pressable
+                        key={date}
+                        accessibilityRole="button"
+                        accessibilityLabel={formatDay(date, locale)}
+                        aria-pressed={on}
+                        disabled={busy}
+                        onPress={() => {
+                          setFailure(null);
+                          setDay(date);
+                        }}
+                        style={[styles.dayChip, on && styles.dayChipOn]}
+                      >
+                        <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
+                        <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+                {day ? <Text style={styles.strong}>{formatDay(day, locale)}</Text> : null}
+                {!daySlots && !result?.error ? (
+                  <Text style={styles.muted}>{t.visit.loadingSlots}</Text>
+                ) : null}
+                {!heldOnDay && daySlots?.length === 0 ? (
+                  <View>
+                    <Text style={styles.muted}>{b.noSlotsDay}</Text>
+                    {freeDates.length > 0 && (
+                      <Button
+                        kind="link"
+                        label={b.earliest + ' · ' + formatDay(freeDates[0]!, locale)}
+                        onPress={() => setDay(freeDates[0]!)}
+                      />
+                    )}
+                  </View>
+                ) : null}
+                {holdingSlot ? (
+                  <Text role="status" aria-live="polite" style={styles.text}>
+                    {fill(b.holdingTime, { time: holdingSlot.time })}
+                  </Text>
+                ) : null}
+                {heldOnDay ? (
+                  <Chip
+                    label={heldOnDay.time}
+                    pressed
+                    disabled={busy}
+                    onPress={() => {
+                      setError('');
+                      if (Date.parse(heldOnDay.expiresAt) <= Date.now())
+                        backToTimes(b.HOLD_EXPIRED);
+                      else setStep('details');
+                    }}
+                  />
+                ) : null}
+                <SlotList
+                  slots={availableSlots}
+                  slotPrices={slotPrices}
+                  locale={locale}
+                  currency={salon.currency}
+                  t={t}
+                  busy={busy}
+                  holdingSlot={holdingSlot}
+                  pickTime={pickTime}
+                />
+              </>
+            )}
+            {complete && serviceId ? (
+              <WaitlistPanel
+                key={`${serviceId}-${staffId ?? ''}`}
+                api={api}
+                t={t}
+                locale={locale}
+                salon={salon}
+                serviceId={serviceId}
+                staffId={staffId}
+                freeDates={freeDates}
+                signedIn={!!person}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
+        {(step === 'details' || step === 'summary') && hold ? (
+          <Card>
+            <Text style={styles.big}>
+              {hold.time} · {formatDay(hold.date, locale)}
             </Text>
-          ) : null}
-          {!hasStaff || activeSpeaks.length > 0 ? null : (
-            <Choice
-              title={b.anyStaff}
-              meta={b.anyStaffHint}
-              free={nearestFree(ANY_STAFF)}
-              right={
-                pricesDiffer && service
-                  ? servicePriceText(service, salon.currency, locale, b.priceFrom)
+            <Text
+              style={styles.text}
+              role={heldListPrice ? 'group' : undefined}
+              accessibilityLabel={
+                heldListPrice
+                  ? [
+                      hold.serviceName,
+                      hold.staffName,
+                      `${t.visit.price} ${heldListPrice}`,
+                      hold.happyHourPercent && `${t.visit.discount} −${hold.happyHourPercent}%`,
+                      `${t.visit.toPay} ${heldPrice}`,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')
                   : undefined
               }
-              onPress={() => {
-                // Refresh a failed or old hint before offering its times for booking.
-                if (
-                  result &&
-                  (result.error ||
-                    Array.from(result.days.values()).some(
-                      (day) => Date.now() - day.loadedAt >= AVAILABILITY_TTL,
-                    ))
-                )
-                  reloadSlots();
-                setStaffId(undefined);
-                setStep('time');
-              }}
-            />
-          )}
-          {shownStaff.map((s) => (
-            <View key={s.id} style={{ gap: 6 }}>
-              <Choice
-                title={s.displayName}
-                // Task 163: the specialist's languages at the choice, as on the site.
-                meta={
-                  [
-                    specialtyText(s, t.specialty),
-                    // Task 384: the specialist's stars, as on the salon cards of the catalogue.
-                    ratingText(s, t.catalog.rating, locale) ?? '',
-                    (s.languages ?? []).length > 0
-                      ? `${b.speaksFilter}: ${(s.languages ?? []).map((l) => t.spoken[l]).join(', ')}`
-                      : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || undefined
-                }
-                free={nearestFree(s.id)}
-                right={
-                  pricesDiffer ? formatPrice(staffPrice(s.id), salon.currency, locale) : undefined
-                }
+            >
+              {hold.serviceName} · {hold.staffName} ·{' '}
+              {heldListPrice ? (
+                <Text style={{ textDecorationLine: 'line-through' }}>{heldListPrice}</Text>
+              ) : null}
+              {heldListPrice ? ' ' : ''}
+              {heldPrice}
+              {hold.happyHourPercent ? ` −${hold.happyHourPercent}%` : ''}
+            </Text>
+            <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
+            <View style={{ flexDirection: 'row', marginLeft: -8 }}>
+              <Button
+                kind="link"
+                label={t.visit.move}
+                disabled={busy}
                 onPress={() => {
-                  setStaffId(s.id);
+                  setError('');
+                  setPayNotice(null);
                   setStep('time');
                 }}
               />
-              <StaffPortfolio staff={s} t={t.salon} />
             </View>
-          ))}
-        </View>
-      ) : null}
-
-      {step === 'time' ? (
-        <View style={{ gap: 12 }}>
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {b.pickTime}
-          </Text>
-          {rowStaff.length > 1 ? (
-            // Task 70c: the line's specialists over the times, "Any" first (as on Booksy).
-            <View style={styles.chips} accessibilityLabel={b.pickStaff}>
-              <Chip
-                label={b.anyShort}
-                pressed={!staffId}
-                disabled={busy}
-                onPress={() => filterStaff()}
-              />
-              {rowStaff.map((id) => {
-                const who = salon.staff.find((x) => x.id === id);
-                return who ? (
-                  <Chip
-                    key={id}
-                    label={who.displayName}
-                    pressed={staffId === id}
-                    disabled={busy}
-                    onPress={() => filterStaff(id)}
-                  />
-                ) : null;
-              })}
-            </View>
-          ) : null}
-          {visibleDates.length === 0 ? (
-            <Text style={styles.muted}>{b.noSlotsAtAll}</Text>
-          ) : (
-            <>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.days}
-              >
-                {visibleDates.map((date) => {
-                  const chip = dayChip(date, locale);
-                  const on = date === day;
-                  return (
-                    <Pressable
-                      key={date}
-                      accessibilityRole="button"
-                      accessibilityLabel={formatDay(date, locale)}
-                      aria-pressed={on}
-                      disabled={busy}
-                      onPress={() => {
-                        setFailure(null);
-                        setDay(date);
-                      }}
-                      style={[styles.dayChip, on && styles.dayChipOn]}
-                    >
-                      <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
-                      <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-              {day ? <Text style={styles.strong}>{formatDay(day, locale)}</Text> : null}
-              {!daySlots && !result?.error ? (
-                <Text style={styles.muted}>{t.visit.loadingSlots}</Text>
-              ) : null}
-              {!heldOnDay && daySlots?.length === 0 ? (
-                <Text style={styles.muted}>{b.noSlotsDay}</Text>
-              ) : null}
-              {holdingSlot ? (
-                <Text role="status" aria-live="polite" style={styles.text}>
-                  {fill(b.holdingTime, { time: holdingSlot.time })}
-                </Text>
-              ) : null}
-              {heldOnDay ? (
-                <Chip
-                  label={heldOnDay.time}
-                  pressed
-                  disabled={busy}
-                  onPress={() => {
-                    setError('');
-                    if (Date.parse(heldOnDay.expiresAt) <= Date.now()) backToTimes(b.HOLD_EXPIRED);
-                    else setStep('details');
-                  }}
-                />
-              ) : null}
-              <SlotList
-                slots={availableSlots}
-                slotPrices={slotPrices}
-                locale={locale}
-                currency={salon.currency}
-                t={t}
-                busy={busy}
-                holdingSlot={holdingSlot}
-                pickTime={pickTime}
-              />
-            </>
-          )}
-          {complete && serviceId ? (
-            <WaitlistPanel
-              key={`${serviceId}-${staffId ?? ''}`}
-              api={api}
-              t={t}
-              locale={locale}
-              salon={salon}
-              serviceId={serviceId}
-              staffId={staffId}
-              freeDates={freeDates}
-              signedIn={!!person}
-            />
-          ) : null}
-        </View>
-      ) : null}
-
-      {step === 'details' && hold ? (
-        <Card>
-          <Text style={styles.big}>
-            {hold.time} · {formatDay(hold.date, locale)}
-          </Text>
-          <Text
-            style={styles.text}
-            role={heldListPrice ? 'group' : undefined}
-            accessibilityLabel={
-              heldListPrice
-                ? [
-                    hold.serviceName,
-                    hold.staffName,
-                    `${t.visit.price} ${heldListPrice}`,
-                    hold.happyHourPercent && `${t.visit.discount} −${hold.happyHourPercent}%`,
-                    `${t.visit.toPay} ${heldPrice}`,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')
-                : undefined
-            }
-          >
-            {hold.serviceName} · {hold.staffName} ·{' '}
-            {heldListPrice ? (
-              <Text style={{ textDecorationLine: 'line-through' }}>{heldListPrice}</Text>
-            ) : null}
-            {heldListPrice ? ' ' : ''}
-            {heldPrice}
-            {hold.happyHourPercent ? ` −${hold.happyHourPercent}%` : ''}
-          </Text>
-          <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
-          <View style={{ flexDirection: 'row', marginLeft: -8 }}>
-            <Button
-              kind="link"
-              label={t.visit.move}
-              disabled={busy}
-              onPress={() => {
-                setError('');
-                setPayNotice(null);
-                setStep('time');
-              }}
-            />
-          </View>
-        </Card>
-      ) : null}
-
-      {ready && currentNotice && step === 'details' ? (
-        <Card>
-          <Text style={styles.section} accessibilityRole="alert">
-            {b.payNotice}
-          </Text>
-          {currentNotice.amount ? (
-            <Text style={styles.text}>
-              {fill(b.payNoticeAmount, {
-                sum: formatPrice(currentNotice.amount.value, currentNotice.amount.currency, locale),
-              })}
-            </Text>
-          ) : null}
-          {!acceptedBefore ? (
-            <Check
-              label={b.acceptTerms}
-              checked={form.acceptTerms}
-              error={invalidContact === 'terms' ? b.termsNeeded : undefined}
-              disabled={busy}
-              onChange={(acceptTerms) => {
-                if (busy) return;
-                setFailure(null);
-                if (invalidContact === 'terms') setInvalidContact(null);
-                setForm({ ...form, acceptTerms });
-              }}
-            />
-          ) : null}
-          <Button
-            label={b.acceptPayNotice}
-            busy={busy}
-            onPress={() => void confirmSignedIn(true)}
-          />
-        </Card>
-      ) : null}
-
-      {step === 'details' && !ready ? (
-        profileError ? (
-          <View>
-            <ErrorText>{errorText(profileError, t)}</ErrorText>
-            <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
-          </View>
-        ) : (
-          <Text>{t.loading}</Text>
-        )
-      ) : null}
-      {step === 'details' && ready && hold && !currentNotice ? (
-        <View style={{ gap: 12 }}>
-          <Text style={styles.text}>
-            {fill(b.bookingFor, {
-              contact: [form.name, editing ? null : form.phone, form.email]
-                .filter(Boolean)
-                .join(' · '),
-            })}
-          </Text>
-          {!editing ? (
-            <Button
-              kind="link"
-              label={b.editContact}
-              onPress={() => setEditing(true)}
-              disabled={busy}
-            />
-          ) : (
-            <>
-              <Field label={b.name}>
-                <FieldInput
-                  accessibilityLabel={b.name}
-                  error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
-                  editable={!busy}
-                  value={form.name}
-                  onChangeText={(value) => updateContact('name', value)}
-                  autoComplete="name"
-                  textContentType="name"
-                  style={styles.input}
-                />
-              </Field>
-              <Field label={b.phone}>
-                <FieldInput
-                  accessibilityLabel={b.phone}
-                  error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
-                  editable={!busy}
-                  value={form.phone}
-                  onChangeText={(value) => updateContact('phone', value)}
-                  autoComplete="tel"
-                  textContentType="telephoneNumber"
-                  inputMode="tel"
-                  style={styles.input}
-                />
-              </Field>
-            </>
-          )}
-          <Text style={styles.muted}>
-            {b.agreementLead}{' '}
-            <Text
-              accessibilityRole="link"
-              style={styles.legalLink}
-              onPress={() => void Linking.openURL(legalUrl(WEB_URL, locale, salon.slug, 'terms'))}
-            >
-              {b.rulesInline}
-            </Text>{' '}
-            {b.and}{' '}
-            <Text
-              accessibilityRole="link"
-              style={styles.legalLink}
-              onPress={() => void Linking.openURL(legalUrl(WEB_URL, locale, salon.slug, 'privacy'))}
-            >
-              {b.privacyInline}
-            </Text>
-            .
-          </Text>
-          {editing ? (
-            <Check
-              label={b.marketing}
-              checked={form.marketingConsent}
-              disabled={busy}
-              onChange={(marketingConsent) => {
-                if (busy) return;
-                setFailure(null);
-                setForm({ ...form, marketingConsent });
-              }}
-            />
-          ) : null}
-          <Button label={b.reserve} onPress={() => void confirmSignedIn()} busy={busy} />
-          {(asksWishes(salon.wishQuestions) || service?.wishPhotos) && !wishesOpen ? (
-            <Button kind="link" label={t.wishStep.add} onPress={() => setWishesOpen(true)} />
-          ) : null}
-          {wishesOpen && asksWishes(salon.wishQuestions) ? (
-            <WishesPicker
-              t={t}
-              questions={salon.wishQuestions}
-              value={wishes}
-              invalid={invalidWish}
-              disabled={busy}
-              onChange={(value) => {
-                if (busy) return;
-                setWishes(value);
-                setInvalidWish(undefined);
-                setFailure(null);
-              }}
-            />
-          ) : null}
-          {wishesOpen && service?.wishPhotos ? (
-            <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} />
-          ) : null}
-        </View>
-      ) : null}
-
-      {step === 'done' && done ? (
-        <View style={{ gap: 14 }}>
-          <View style={styles.doneBadge} aria-hidden>
-            <Text style={styles.doneMark}>✓</Text>
-          </View>
-          {/* Task 161b: the salon's cancellation guard asks it to accept this visit first. */}
-          <Heading>{done.appointment.awaitingApproval ? b.doneTitleWaiting : b.doneTitle}</Heading>
-          <Text style={styles.text}>
-            {done.appointment.awaitingApproval ? b.doneLeadWaiting : b.doneLead}
-          </Text>
-          <Card>
-            <Text style={styles.big}>
-              {done.appointment.time} · {formatDay(done.appointment.date, locale)}
-            </Text>
-            <Text style={styles.text}>
-              {done.appointment.service.name} · {done.appointment.staff.displayName}
-            </Text>
-            <Text style={styles.muted}>
-              {salon.name}, {salon.addressLine}, {salon.city}
-            </Text>
           </Card>
-          {productIds?.length ? (
-            <Text role="status" aria-live="polite" style={styles.text}>
-              {products
-                ? [
-                    products.confirmed > 0 &&
-                      `✓ ${fill(t.visitProducts.brought, { n: String(products.confirmed) })}`,
-                    products.unconfirmed > 0 &&
-                      fill(t.visitProducts.reserveUnconfirmed, { n: String(products.unconfirmed) }),
-                  ]
-                    .filter(Boolean)
-                    .join(' ')
-                : t.visitProducts.reserving}
+        ) : null}
+
+        {ready && currentNotice && step === 'summary' ? (
+          <Card>
+            <Text style={styles.section} accessibilityRole="alert">
+              {b.payNotice}
             </Text>
-          ) : null}
-          {!done.appointment.awaitingApproval ? (
+            {currentNotice.amount ? (
+              <Text style={styles.text}>
+                {fill(b.payNoticeAmount, {
+                  sum: formatPrice(
+                    currentNotice.amount.value,
+                    currentNotice.amount.currency,
+                    locale,
+                  ),
+                })}
+              </Text>
+            ) : null}
+            {!acceptedBefore ? (
+              <Check
+                label={b.acceptTerms}
+                checked={form.acceptTerms}
+                error={invalidContact === 'terms' ? b.termsNeeded : undefined}
+                disabled={busy}
+                onChange={(acceptTerms) => {
+                  if (busy) return;
+                  setFailure(null);
+                  if (invalidContact === 'terms') setInvalidContact(null);
+                  setForm({ ...form, acceptTerms });
+                }}
+              />
+            ) : null}
+          </Card>
+        ) : null}
+
+        {(step === 'details' || step === 'summary') && !ready ? (
+          profileError ? (
+            <View>
+              <ErrorText>{errorText(profileError, t)}</ErrorText>
+              <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
+            </View>
+          ) : (
+            <Text>{t.loading}</Text>
+          )
+        ) : null}
+        {(step === 'details' || step === 'summary') && ready && hold && !currentNotice ? (
+          <View style={{ gap: 12 }}>
+            <Text style={styles.text}>
+              {fill(b.bookingFor, {
+                contact: [form.name, editing && step !== 'summary' ? null : form.phone, form.email]
+                  .filter(Boolean)
+                  .join(' · '),
+              })}
+            </Text>
+            {!editing || step === 'summary' ? (
+              <Button
+                kind="link"
+                label={b.editContact}
+                onPress={() => {
+                  setEditing(true);
+                  setStep('details');
+                }}
+                disabled={busy}
+              />
+            ) : (
+              <>
+                <Field label={b.name}>
+                  <FieldInput
+                    accessibilityLabel={b.name}
+                    error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
+                    editable={!busy}
+                    value={form.name}
+                    onChangeText={(value) => updateContact('name', value)}
+                    autoComplete="name"
+                    textContentType="name"
+                    style={styles.input}
+                  />
+                </Field>
+                <Field label={b.phone}>
+                  <FieldInput
+                    accessibilityLabel={b.phone}
+                    error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
+                    editable={!busy}
+                    value={form.phone}
+                    onChangeText={(value) => updateContact('phone', value)}
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
+                    inputMode="tel"
+                    style={styles.input}
+                  />
+                </Field>
+              </>
+            )}
+            {step === 'summary' && (
+              <Text style={styles.muted}>
+                {b.agreementLead}{' '}
+                <Text
+                  accessibilityRole="link"
+                  style={styles.legalLink}
+                  onPress={() =>
+                    void Linking.openURL(legalUrl(WEB_URL, locale, salon.slug, 'terms'))
+                  }
+                >
+                  {b.rulesInline}
+                </Text>{' '}
+                {b.and}{' '}
+                <Text
+                  accessibilityRole="link"
+                  style={styles.legalLink}
+                  onPress={() =>
+                    void Linking.openURL(legalUrl(WEB_URL, locale, salon.slug, 'privacy'))
+                  }
+                >
+                  {b.privacyInline}
+                </Text>
+                .
+              </Text>
+            )}
+            {editing && step === 'details' ? (
+              <Check
+                label={b.marketing}
+                checked={form.marketingConsent}
+                disabled={busy}
+                onChange={(marketingConsent) => {
+                  if (busy) return;
+                  setFailure(null);
+                  setForm({ ...form, marketingConsent });
+                }}
+              />
+            ) : null}
+
+            {step === 'details' &&
+            (asksWishes(salon.wishQuestions) || service?.wishPhotos) &&
+            !wishesOpen ? (
+              <Button kind="link" label={t.wishStep.add} onPress={() => setWishesOpen(true)} />
+            ) : null}
+            {wishesOpen && asksWishes(salon.wishQuestions) ? (
+              <WishesPicker
+                t={t}
+                questions={salon.wishQuestions}
+                value={wishes}
+                invalid={invalidWish}
+                disabled={busy}
+                onChange={(value) => {
+                  if (busy) return;
+                  setWishes(value);
+                  setInvalidWish(undefined);
+                  setFailure(null);
+                }}
+              />
+            ) : null}
+            {step === 'details' && wishesOpen && service?.wishPhotos ? (
+              <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} />
+            ) : null}
+          </View>
+        ) : null}
+
+        {step === 'done' && done ? (
+          <View style={{ gap: 14 }}>
+            <View style={styles.doneBadge} aria-hidden>
+              <Text style={styles.doneMark}>✓</Text>
+            </View>
+            {/* Task 161b: the salon's cancellation guard asks it to accept this visit first. */}
+            <Heading>
+              {done.appointment.awaitingApproval ? b.doneTitleWaiting : b.doneTitle}
+            </Heading>
+            <Text style={styles.text}>
+              {done.appointment.awaitingApproval ? b.doneLeadWaiting : b.doneLead}
+            </Text>
+            <Card>
+              <Text style={styles.big}>
+                {done.appointment.time} · {formatDay(done.appointment.date, locale)}
+              </Text>
+              <Text style={styles.text}>
+                {done.appointment.service.name} · {done.appointment.staff.displayName}
+              </Text>
+              <Text style={styles.muted}>
+                {salon.name}, {salon.addressLine}, {salon.city}
+              </Text>
+            </Card>
+            {productIds?.length ? (
+              <Text role="status" aria-live="polite" style={styles.text}>
+                {products
+                  ? [
+                      products.confirmed > 0 &&
+                        `✓ ${fill(t.visitProducts.brought, { n: String(products.confirmed) })}`,
+                      products.unconfirmed > 0 &&
+                        fill(t.visitProducts.reserveUnconfirmed, {
+                          n: String(products.unconfirmed),
+                        }),
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                  : t.visitProducts.reserving}
+              </Text>
+            ) : null}
+            {!done.appointment.awaitingApproval ? (
+              <Button
+                label={t.visit.addToCalendar}
+                onPress={() =>
+                  void Linking.openURL(
+                    `${API_URL}/v1/public/appointments/${encodeURIComponent(done.manageToken)}/calendar.ics`,
+                  ).catch(() => setError(t.error.network))
+                }
+              />
+            ) : null}
+            {/* Task 418: tell someone when and where, right after booking (as on the site, 413). */}
             <Button
-              label={t.visit.addToCalendar}
+              kind="link"
+              label={t.visit.share}
               onPress={() =>
-                void Linking.openURL(
-                  `${API_URL}/v1/public/appointments/${encodeURIComponent(done.manageToken)}/calendar.ics`,
-                ).catch(() => setError(t.error.network))
+                void shareSalon(
+                  visitShareMessage(
+                    t.visit.shareText,
+                    {
+                      service: done.appointment.service.name,
+                      staff: done.appointment.staff.displayName,
+                      day: formatDay(done.appointment.date, locale),
+                      time: done.appointment.time,
+                      salon: salon.name,
+                      address: `${salon.addressLine}, ${salon.city}`,
+                    },
+                    directionsUrl(salon, 'web'),
+                  ),
+                  shareTools(),
+                  'message',
+                ).then((result) =>
+                  setShareInfo(
+                    result === 'copied'
+                      ? t.visit.shareCopied
+                      : result === 'failed'
+                        ? t.visit.shareFailed
+                        : '',
+                  ),
+                )
               }
             />
-          ) : null}
-          {/* Task 418: tell someone when and where, right after booking (as on the site, 413). */}
-          <Button
-            kind="link"
-            label={t.visit.share}
-            onPress={() =>
-              void shareSalon(
-                visitShareMessage(
-                  t.visit.shareText,
-                  {
-                    service: done.appointment.service.name,
-                    staff: done.appointment.staff.displayName,
-                    day: formatDay(done.appointment.date, locale),
-                    time: done.appointment.time,
-                    salon: salon.name,
-                    address: `${salon.addressLine}, ${salon.city}`,
-                  },
-                  directionsUrl(salon, 'web'),
-                ),
-                shareTools(),
-                'message',
-              ).then((result) =>
-                setShareInfo(
-                  result === 'copied'
-                    ? t.visit.shareCopied
-                    : result === 'failed'
-                      ? t.visit.shareFailed
-                      : '',
-                ),
-              )
-            }
-          />
-          {shareInfo ? (
-            <Text role="status" style={styles.muted}>
-              {shareInfo}
-            </Text>
-          ) : null}
-          <Text style={styles.text}>{b.inVisits}</Text>
-          <Button kind="link" label={b.toVisits} onPress={props.onFinished} />
-        </View>
-      ) : null}
-    </ScrollView>
+            {shareInfo ? (
+              <Text role="status" style={styles.muted}>
+                {shareInfo}
+              </Text>
+            ) : null}
+            <Text style={styles.text}>{b.inVisits}</Text>
+            <Button kind="link" label={b.toVisits} onPress={props.onFinished} />
+          </View>
+        ) : null}
+      </ScrollView>
+      {currentStep && (
+        <StepFooter
+          service={service?.name}
+          price={
+            step === 'time' && !heldOnDay && firstSlot?.discountPercent
+              ? price + ' · −' + firstSlot.discountPercent + '%'
+              : price
+          }
+          details={summaryLine}
+          label={step === 'summary' ? (currentNotice ? b.acceptPayNotice : b.reserve) : b.next}
+          busy={busy}
+          disabled={
+            step === 'staff'
+              ? !shownStaff.length
+              : step === 'time'
+                ? !heldOnDay && !firstSlot
+                : !ready || !hold
+          }
+          onNext={continueBooking}
+        />
+      )}
+    </View>
   );
 }
-
-const SlotList = memo(function SlotList({
-  slots,
-  slotPrices,
-  locale,
-  currency,
-  t,
-  busy,
-  holdingSlot,
-  pickTime,
-}: {
-  slots?: Slot[];
-  slotPrices: Map<string, number>;
-  locale: Locale;
-  currency: string;
-  t: Dictionary;
-  busy: boolean;
-  holdingSlot: Slot | null;
-  pickTime: (slot: Slot) => void;
-}) {
-  const parts = useMemo(() => dayParts(slots ?? []), [slots]);
-  return (
-    <>
-      {parts.map((p) => (
-        <View key={p.part} style={{ gap: 6 }}>
-          <Text style={styles.muted}>{t.book[p.part]}</Text>
-          <View style={styles.times}>
-            {p.slots.map((slot) => {
-              const select = () => void pickTime(slot);
-              if (!slot.discountPercent) {
-                return (
-                  <Chip
-                    key={slot.start}
-                    label={slot.time}
-                    pressed={holdingSlot?.start === slot.start}
-                    disabled={busy}
-                    onPress={select}
-                  />
-                );
-              }
-              const prices = new Set(slot.staffIds.map((id) => slotPrices.get(id)));
-              const listPrice = prices.size === 1 ? prices.values().next().value : undefined;
-              return (
-                <DiscountedTime
-                  key={slot.start}
-                  time={slot.time}
-                  percent={slot.discountPercent}
-                  disabled={busy}
-                  labels={t.visit}
-                  listPrice={listPrice ? formatPrice(listPrice, currency, locale) : undefined}
-                  onPress={select}
-                />
-              );
-            })}
-          </View>
-        </View>
-      ))}
-    </>
-  );
-});
 
 function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string }) {
   const [time, setTime] = useState(() => countdown(expiresAt));
@@ -1477,7 +1511,6 @@ function Check(props: {
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 14 },
-  top: { flexDirection: 'row', marginLeft: -8 },
   brand: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 2 },
   section: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   qrStaff: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
@@ -1490,20 +1523,6 @@ const styles = StyleSheet.create({
   free: { color: colors.ink, fontSize: 13, fontWeight: '600', marginTop: 2 },
   big: { color: colors.ink, fontSize: 20, fontWeight: '700' },
   label: { color: colors.ink, fontSize: 14, fontWeight: '600' },
-  progress: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  progressStep: {
-    flexGrow: 1,
-    maxWidth: '100%',
-    textAlign: 'center',
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.muted,
-    paddingVertical: 6,
-    borderBottomWidth: 3,
-    borderBottomColor: colors.line,
-  },
-  progressDone: { color: colors.ink, borderBottomColor: colors.accent },
-  progressNow: { color: colors.ink, borderBottomColor: colors.ink },
   choiceDetails: { minWidth: 0, maxWidth: '100%', flexGrow: 1, flexShrink: 1, flexBasis: 124 },
   offer: { maxWidth: '100%' },
   choice: {
@@ -1512,7 +1531,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.line,
     padding: 16,
@@ -1541,7 +1560,6 @@ const styles = StyleSheet.create({
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
   onText: { color: '#fff' },
-  times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,

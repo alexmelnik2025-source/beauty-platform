@@ -16,7 +16,10 @@ const periodChecks = <T extends z.ZodType<{ from: string; to: string }>>(schema:
       path: ['to'],
     });
 
-export const reportQuerySchema = periodChecks(z.object(period));
+/** RP (08.12): the step of the report's `series` — by day (default) or by calendar month. */
+export const reportQuerySchema = periodChecks(
+  z.object({ ...period, granularity: z.enum(['day', 'month']).optional() }),
+);
 
 /** Task 30: the same period, and the language of the column names and statuses. */
 export const visitsCsvQuerySchema = periodChecks(

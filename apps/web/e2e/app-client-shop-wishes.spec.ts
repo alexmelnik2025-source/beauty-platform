@@ -204,6 +204,7 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await expect(addPhoto).toBeEnabled();
     expect(await photoPaths()).toEqual(remaining);
 
+    await page.getByRole('button', { name: 'Dalej', exact: true }).click();
     await page.getByRole('button', { name: 'Zarezerwuj' }).click();
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await page.getByRole('button', { name: 'Moje wizyty', exact: true }).click();

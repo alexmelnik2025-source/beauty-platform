@@ -29,10 +29,20 @@ function birthdayDate(location: Location, now: Date) {
   return location.birthdayEnabled && minute >= 9 * 60 && minute < 12 * 60 ? date : null;
 }
 
+/**
+ * NB-4: a client born on 29 February is greeted on 1 March in a year without that day, so the
+ * gift is not skipped three years out of four.
+ */
+export function birthdaysOn(date: string): string[] {
+  const year = Number(date.slice(0, 4));
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  return date.slice(5) === '03-01' && !leap ? ['03-01', '02-29'] : [date.slice(5)];
+}
+
 function birthdayCustomers(location: Location, date: string) {
   return {
     organizationId: location.organizationId,
-    birthday: date.slice(5),
+    birthday: { in: birthdaysOn(date) },
     email: { not: null },
     anonymizedAt: null,
   };

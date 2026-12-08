@@ -2670,7 +2670,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change the language of the client app and emails */
+        /**
+         * Change the language of the client app and emails, and the visit summary setting
+         * @description `receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.
+         */
         patch: operations["ClientController_updateMe"];
         trace?: never;
     };
@@ -3195,6 +3198,43 @@ export interface paths {
          * @description Task Q3. Only a product still waiting; otherwise 404.
          */
         delete: operations["ClientShopController_unreserve"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/push-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn on push on this phone: the Expo push token of the client app
+         * @description Idempotent (one row per token; the same phone signed in by someone else moves to them). Signing out removes it. Pushes: data = { type, appointmentId }, type ∈ client_confirmation | client_awaiting_approval | client_reminder_days | client_reminder | client_rescheduled | client_changed | client_cancelled | visit_summary. 400 VALIDATION_ERROR when the token is not "ExponentPushToken[…]".
+         */
+        post: operations["ClientPushController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/push-devices/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn off push on this phone (no error if it was not on) */
+        post: operations["ClientPushController_unregister"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5995,6 +6035,8 @@ export interface components {
             email: string;
             /** @enum {string} */
             locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
+            receiveVisitSummary: boolean;
         };
         ClientSignIn: {
             person: {
@@ -6002,6 +6044,8 @@ export interface components {
                 email: string;
                 /** @enum {string} */
                 locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
+                receiveVisitSummary: boolean;
             };
             expiresAt: string;
             /** @description Mobile only: keep it in the Keychain/Keystore and send as `Authorization: Bearer` */
@@ -6334,9 +6378,17 @@ export interface components {
                 tipsGrosze: number;
                 /** @description Visit receipts excluding tips, vouchers and bonuses, in hundredths of the salon currency */
                 totalGrosze: number;
+                /** @description RP (08.12): the specialist's "Prowizja"; null = not set */
+                commissionPercent: number | null;
+                /** @description RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description RP (08.12): "Do wypłaty" = commission + tips, in hundredths of the salon currency */
+                payoutGrosze: number;
             }[];
             /** @description Visit receipts across specialists, in hundredths of the salon currency */
             totalGrosze: number;
+            /** @description null in a specialist’s own summary */
+            ownerShareGrosze: number | null;
             payments: {
                 method: ("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus");
                 /** @description Amount by tender, in hundredths of the salon currency */
@@ -7233,10 +7285,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7254,7 +7306,7 @@ export interface components {
                  * @enum {string}
                  */
                 by: "client" | "salon";
-                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none */
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none */
                 products?: string[];
             };
             read: boolean;
@@ -7264,10 +7316,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7285,7 +7337,7 @@ export interface components {
                  * @enum {string}
                  */
                 by: "client" | "salon";
-                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; left out when none */
+                /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none */
                 products?: string[];
             };
             read: boolean;
@@ -8430,6 +8482,72 @@ export interface components {
                     visits: number;
                 }[];
             };
+            /**
+             * @description RP (08.12): the step of `series`, as asked with ?granularity= (default day)
+             * @enum {string}
+             */
+            granularity: "day" | "month";
+            /** @description RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period) */
+            series: {
+                /** @description "2026-12-08" for a day, "2026-12" for a month */
+                key: string;
+                /** @description First day of the point inside the period */
+                from: string;
+                /** @description Last day of the point inside the period */
+                to: string;
+                /** @description Visits that took place */
+                completed: number;
+                /** @description What paid visits brought (price minus discounts), in hundredths of the salon currency */
+                revenueGrosze: number;
+            }[];
+            /** @description null in a specialist’s own report */
+            ownerEarningsGrosze: number | null;
+            /** @description RP (08.12): "Wypłaty dla zespołu" — each specialist with a visit in the period, in the order of `staff`; only the own row in a specialist’s own report */
+            payouts: {
+                staffId: string;
+                name: string;
+                /** @description Visits that took place */
+                servicesCount: number;
+                /** @description What their paid visits brought (price minus discounts), in hundredths of the salon currency */
+                revenueGrosze: number;
+                /** @description null = commission not set */
+                commissionPercent: number | null;
+                /** @description revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency */
+                commissionGrosze: number;
+                /** @description Tips of their visits that took place, in hundredths of the salon currency */
+                tipsGrosze: number;
+                /** @description "Do wypłaty" = commission + tips, in hundredths of the salon currency */
+                payoutGrosze: number;
+            }[];
+            /** @description RP (08.12): "Najlepsze / Najsłabsze usługi" */
+            servicesRanking: {
+                /** @description Up to 5 services with the most visits that took place (then revenue) */
+                best: {
+                    id: string;
+                    name: string;
+                    /** @description Visits that took place */
+                    completed: number;
+                    /** @description What paid visits brought (price minus discounts), in hundredths of the salon currency */
+                    revenueGrosze: number;
+                }[];
+                /** @description Up to 5 services with at least one visit that took place and the fewest of them (then revenue), not repeated from best */
+                worst: {
+                    id: string;
+                    name: string;
+                    /** @description Visits that took place */
+                    completed: number;
+                    /** @description What paid visits brought (price minus discounts), in hundredths of the salon currency */
+                    revenueGrosze: number;
+                }[];
+                /** @description Bookable services (active, added before the period ended) with no visit that took place; empty in a specialist’s own report */
+                unsold: {
+                    id: string;
+                    name: string;
+                    categoryName: string | null;
+                    /** @description The price on the price list, in hundredths of the salon currency */
+                    priceGrosze: number;
+                }[];
+            };
         };
         SalonReview: {
             id: string;
@@ -9528,6 +9646,8 @@ export interface operations {
             content: {
                 "application/json": {
                     email: string;
+                    /** @enum {string} */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                 };
             };
         };
@@ -9697,6 +9817,8 @@ export interface operations {
             content: {
                 "application/json": {
                     email: string;
+                    /** @enum {string} */
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
                 };
             };
         };
@@ -14442,7 +14564,8 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    receiveVisitSummary?: boolean;
                 };
             };
         };
@@ -15213,6 +15336,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VisitProducts"];
                 };
+            };
+        };
+    };
+    ClientPushController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** @enum {string} */
+                    platform: "ios" | "android";
+                    /** @enum {string} */
+                    locale?: "pl" | "en" | "uk" | "ru" | "tr" | "sq";
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientPushController_unregister: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -16727,6 +16900,7 @@ export interface operations {
     ReportsController_get: {
         parameters: {
             query: {
+                granularity?: "day" | "month";
                 to: unknown;
                 from: unknown;
             };

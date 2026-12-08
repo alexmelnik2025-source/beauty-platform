@@ -1,6 +1,7 @@
 'use client';
 import { PortfolioEditor } from '@/components/ProfileImages';
 import { ProfileSteps } from '@/components/ProfileSteps';
+import { DRINK_ICON, MOOD_ICON } from '@/components/wishes/wishes';
 
 import {
   useCallback,
@@ -239,7 +240,9 @@ export function Calendar() {
       first = 9 * 60;
       last = 18 * 60;
     }
-    const startMin = Math.max(0, Math.floor(first / 60) * 60 - 60);
+    // Phone check 08.12 (W2): the grid starts at the first hour with work or a visit — no empty
+    // grey hour above it; one spare hour stays at the end.
+    const startMin = Math.max(0, Math.floor(first / 60) * 60);
     const endMin = Math.min(24 * 60, Math.ceil(last / 60) * 60 + 60);
     return { columns, appointments, blocks, startMin, endMin };
   }, [data, date, showCancelled, mode, week, weekStaff, tz]);
@@ -636,7 +639,7 @@ export function Calendar() {
 
             <div className="rail" aria-hidden="true">
               {Array.from({ length: (view.endMin - view.startMin) / 60 }, (_, i) => (
-                <div key={i}>{i === 0 ? '' : minutesToClock(view.startMin + i * 60)}</div>
+                <div key={i}>{minutesToClock(view.startMin + i * 60)}</div>
               ))}
             </div>
 
@@ -1048,6 +1051,16 @@ function AppointmentBlock({
   if (a.status === 'no_show') classes.push('is-noshow');
   if (a.status === 'cancelled') classes.push('is-cancelled');
   if (dragging) classes.push('is-dragging');
+  // RP (08.12): the client's wishes as icons on the block, as in the visit sheet.
+  const w = a.wishes;
+  const wishIcons = [
+    w?.mood ? { key: 'mood', icon: MOOD_ICON[w.mood], label: t.wishes.mood[w.mood] } : null,
+    w?.drink
+      ? { key: 'drink', icon: DRINK_ICON[w.drink], label: w.drinkName ?? t.wishes.drink[w.drink] }
+      : w?.drinkName
+        ? { key: 'drink', icon: '🥤', label: w.drinkName }
+        : null,
+  ].filter((x) => x !== null);
   return (
     <button
       type="button"
@@ -1081,6 +1094,18 @@ function AppointmentBlock({
         {a.status === 'held'
           ? t.calendar.held
           : `${a.awaitingApproval ? '⏳ ' : ''}${a.customer?.birthdayToday ? '🎂 ' : ''}${a.customer?.name ?? '—'}`}
+        {wishIcons.map((wish) => (
+          <span
+            key={wish.key}
+            role="img"
+            aria-label={wish.label}
+            title={wish.label}
+            data-testid="event-wish"
+          >
+            {' '}
+            {wish.icon}
+          </span>
+        ))}
       </span>
       <span className="s">{a.service.name}</span>
     </button>

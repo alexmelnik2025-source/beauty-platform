@@ -899,4 +899,66 @@ describe('day summary', () => {
     });
     await summary(kasia.auth).expect(403);
   });
+
+  it('commission, payout and "Zostaje w salonie" per specialist (RP 08.12)', async () => {
+    const ola = (
+      await ctx
+        .http()
+        .post(base + '/staff')
+        .set(owner.auth)
+        .send({ displayName: 'Ola', serviceIds: [haircutId] })
+        .expect(201)
+    ).body;
+    await ctx.prisma.staffMember.update({
+      where: { id: kasiaStaffId },
+      data: { commissionPermille: 455 },
+    });
+    // Kasia: 80 zł with a 0,55 zł discount and a 5 zł tip, a 45 zł pomade; and 80 zł more.
+    const first = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
+    await walkIn(at(11), { paid: true, paymentMethod: 'card' }).expect(201);
+    await ctx.prisma.appointment.update({
+      where: { id: first.id },
+      data: {
+        discountGrosze: 55,
+        tipGrosze: 500,
+        productSales: {
+          create: { locationId, name: 'Pomada', quantity: 1, unitPriceGrosze: 4500 },
+        },
+      },
+    });
+    // Ola: no commission set, a 2 zł tip.
+    const second = (
+      await walkIn(at(12), { staffId: ola.id, paid: true, paymentMethod: 'blik' }).expect(201)
+    ).body;
+    await ctx.prisma.appointment.update({ where: { id: second.id }, data: { tipGrosze: 200 } });
+
+    const report = (await summary().expect(200)).body;
+    expect(registeredResponseSchema('DaySummary').safeParse(report).error?.issues ?? []).toEqual(
+      [],
+    );
+    // Kasia: services 79,45 + 80 = 159,45 zł × 45,5% = 72,54975 zł → 72,55 zł; + 5 zł tip.
+    expect(report.staff).toMatchObject([
+      {
+        name: 'Kasia',
+        commissionPercent: 45.5,
+        commissionGrosze: 7255,
+        tipsGrosze: 500,
+        payoutGrosze: 7755,
+      },
+      {
+        name: 'Ola',
+        commissionPercent: null,
+        commissionGrosze: 0,
+        tipsGrosze: 200,
+        payoutGrosze: 200,
+      },
+    ]);
+    // Services 159,45 + 80 + pomade 45 − commission 72,55 = 211,90 zł; tips not in it.
+    expect(report.ownerShareGrosze).toBe(15945 + 8000 + 4500 - 7255);
+
+    // A specialist sees her own payout, not what stays in the salon.
+    const mine = (await summary(kasia.auth).expect(200)).body;
+    expect(mine.staff).toEqual([report.staff[0]]);
+    expect(mine.ownerShareGrosze).toBeNull();
+  });
 });

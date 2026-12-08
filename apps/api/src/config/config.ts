@@ -66,6 +66,18 @@ const configSchema = z
      */
     SMS_TRANSPORT: z.enum(['none', 'log', 'memory']).default('none'),
     /**
+     * Push messages to the client app on phones (visit confirmed, reminders, changes, "what we
+     * styled you with"). expo = Expo Push Service (free, https://exp.host — no account needed);
+     * none = off (clients still get every email); log = local development, the text goes to the
+     * API log; memory = tests.
+     */
+    CLIENT_PUSH_TRANSPORT: z.enum(['none', 'expo', 'log', 'memory']).default('none'),
+    /**
+     * Optional: only when "Enhanced push security" is switched on for the project at expo.dev.
+     * Never commit a real value.
+     */
+    EXPO_ACCESS_TOKEN: z.string().optional(),
+    /**
      * Task Q4: key that encrypts the sellers' tokens of their own systems (Base). Generate:
      * openssl rand -base64 48. Unset = derived from JWT_ACCESS_SECRET (changing that secret then
      * means the sellers connect Base again).
@@ -105,6 +117,16 @@ const configSchema = z
         code: 'custom',
         path: ['PUSH_TRANSPORT'],
         message: 'memory is not allowed in production',
+      });
+    }
+    if (
+      config.NODE_ENV === 'production' &&
+      (config.CLIENT_PUSH_TRANSPORT === 'memory' || config.CLIENT_PUSH_TRANSPORT === 'log')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CLIENT_PUSH_TRANSPORT'],
+        message: `${config.CLIENT_PUSH_TRANSPORT} is not allowed in production`,
       });
     }
     if (config.NODE_ENV === 'production' && config.SMS_TRANSPORT !== 'none') {

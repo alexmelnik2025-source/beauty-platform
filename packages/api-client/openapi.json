@@ -122,6 +122,17 @@
                   "email": {
                     "type": "string",
                     "maxLength": 254
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq"
+                    ]
                   }
                 },
                 "required": [
@@ -415,6 +426,17 @@
                   "email": {
                     "type": "string",
                     "maxLength": 254
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq"
+                    ]
                   }
                 },
                 "required": [
@@ -11574,6 +11596,7 @@
         ]
       },
       "patch": {
+        "description": "`receiveVisitSummary: false` = no «Czym Cię stylizowaliśmy» (products used at a visit) by email or push.",
         "operationId": "ClientController_updateMe",
         "parameters": [],
         "requestBody": {
@@ -11593,11 +11616,11 @@
                       "tr",
                       "sq"
                     ]
+                  },
+                  "receiveVisitSummary": {
+                    "type": "boolean"
                   }
-                },
-                "required": [
-                  "locale"
-                ]
+                }
               }
             }
           }
@@ -11619,7 +11642,7 @@
             "bearer": []
           }
         ],
-        "summary": "Change the language of the client app and emails",
+        "summary": "Change the language of the client app and emails, and the visit summary setting",
         "tags": [
           "client app"
         ]
@@ -13138,6 +13161,106 @@
           }
         ],
         "summary": "Take a product back (until the visit starts)",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/push-devices": {
+      "post": {
+        "description": "Idempotent (one row per token; the same phone signed in by someone else moves to them). Signing out removes it. Pushes: data = { type, appointmentId }, type ∈ client_confirmation | client_awaiting_approval | client_reminder_days | client_reminder | client_rescheduled | client_changed | client_cancelled | visit_summary. 400 VALIDATION_ERROR when the token is not \"ExponentPushToken[…]\".",
+        "operationId": "ClientPushController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "pattern": "^Expo(?:nent)?PushToken\\[[A-Za-z0-9_-]{10,200}\\]$"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android"
+                    ]
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "en",
+                      "uk",
+                      "ru",
+                      "tr",
+                      "sq"
+                    ]
+                  }
+                },
+                "required": [
+                  "token",
+                  "platform"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn on push on this phone: the Expo push token of the client app",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/push-devices/remove": {
+      "post": {
+        "operationId": "ClientPushController_unregister",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn off push on this phone (no error if it was not on)",
         "tags": [
           "client app"
         ]
@@ -16328,6 +16451,18 @@
             "required": true,
             "in": "path",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "granularity",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "day",
+                "month"
+              ],
               "type": "string"
             }
           },
@@ -23138,12 +23273,17 @@
               "tr",
               "sq"
             ]
+          },
+          "receiveVisitSummary": {
+            "type": "boolean",
+            "description": "«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)"
           }
         },
         "required": [
           "id",
           "email",
-          "locale"
+          "locale",
+          "receiveVisitSummary"
         ],
         "additionalProperties": false
       },
@@ -23169,12 +23309,17 @@
                   "tr",
                   "sq"
                 ]
+              },
+              "receiveVisitSummary": {
+                "type": "boolean",
+                "description": "«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)"
               }
             },
             "required": [
               "id",
               "email",
-              "locale"
+              "locale",
+              "receiveVisitSummary"
             ],
             "additionalProperties": false
           },
@@ -24498,6 +24643,23 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Visit receipts excluding tips, vouchers and bonuses, in hundredths of the salon currency"
+                },
+                "commissionPercent": {
+                  "nullable": true,
+                  "description": "RP (08.12): the specialist's \"Prowizja\"; null = not set",
+                  "type": "number"
+                },
+                "commissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency"
+                },
+                "payoutGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "RP (08.12): \"Do wypłaty\" = commission + tips, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -24507,7 +24669,10 @@
                 "productsQuantity",
                 "productsGrosze",
                 "tipsGrosze",
-                "totalGrosze"
+                "totalGrosze",
+                "commissionPercent",
+                "commissionGrosze",
+                "payoutGrosze"
               ],
               "additionalProperties": false
             }
@@ -24517,6 +24682,13 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Visit receipts across specialists, in hundredths of the salon currency"
+          },
+          "ownerShareGrosze": {
+            "nullable": true,
+            "description": "null in a specialist’s own summary",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "payments": {
             "type": "array",
@@ -24565,6 +24737,7 @@
           "scope",
           "staff",
           "totalGrosze",
+          "ownerShareGrosze",
           "payments"
         ],
         "additionalProperties": false
@@ -27993,9 +28166,10 @@
               "appointment.booked",
               "appointment.created",
               "appointment.rescheduled",
-              "appointment.cancelled"
+              "appointment.cancelled",
+              "appointment.product_added"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)"
           },
           "appointmentId": {
             "nullable": true,
@@ -28037,7 +28211,7 @@
                 "description": "Who made the change"
               },
               "products": {
-                "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; left out when none",
+                "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none",
                 "type": "array",
                 "items": {
                   "type": "string"
@@ -28092,9 +28266,10 @@
                 "appointment.booked",
                 "appointment.created",
                 "appointment.rescheduled",
-                "appointment.cancelled"
+                "appointment.cancelled",
+                "appointment.product_added"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2)"
             },
             "appointmentId": {
               "nullable": true,
@@ -28136,7 +28311,7 @@
                   "description": "Who made the change"
                 },
                 "products": {
-                  "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; left out when none",
+                  "description": "\"Dodaj produkt do wizyty\": for an online booking, the products the client chose to buy, as \"Name ×quantity\" — the salon puts them aside; for product_added, the product the client just added to the booked visit; left out when none",
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -32628,6 +32803,235 @@
             ],
             "additionalProperties": false,
             "description": "Task Q2: \"Skąd przyszli\" — where the online bookings of the period came from (QR codes, the button on the salon site, the client app, the catalogue, links)"
+          },
+          "granularity": {
+            "type": "string",
+            "enum": [
+              "day",
+              "month"
+            ],
+            "description": "RP (08.12): the step of `series`, as asked with ?granularity= (default day)"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "\"2026-12-08\" for a day, \"2026-12\" for a month"
+                },
+                "from": {
+                  "type": "string",
+                  "description": "First day of the point inside the period"
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Last day of the point inside the period"
+                },
+                "completed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Visits that took place"
+                },
+                "revenueGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "What paid visits brought (price minus discounts), in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "key",
+                "from",
+                "to",
+                "completed",
+                "revenueGrosze"
+              ],
+              "additionalProperties": false
+            },
+            "description": "RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period)"
+          },
+          "ownerEarningsGrosze": {
+            "nullable": true,
+            "description": "null in a specialist’s own report",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "payouts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "servicesCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Visits that took place"
+                },
+                "revenueGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "What their paid visits brought (price minus discounts), in hundredths of the salon currency"
+                },
+                "commissionPercent": {
+                  "nullable": true,
+                  "description": "null = commission not set",
+                  "type": "number"
+                },
+                "commissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency"
+                },
+                "tipsGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Tips of their visits that took place, in hundredths of the salon currency"
+                },
+                "payoutGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "\"Do wypłaty\" = commission + tips, in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "staffId",
+                "name",
+                "servicesCount",
+                "revenueGrosze",
+                "commissionPercent",
+                "commissionGrosze",
+                "tipsGrosze",
+                "payoutGrosze"
+              ],
+              "additionalProperties": false
+            },
+            "description": "RP (08.12): \"Wypłaty dla zespołu\" — each specialist with a visit in the period, in the order of `staff`; only the own row in a specialist’s own report"
+          },
+          "servicesRanking": {
+            "type": "object",
+            "properties": {
+              "best": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "completed": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Visits that took place"
+                    },
+                    "revenueGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What paid visits brought (price minus discounts), in hundredths of the salon currency"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "completed",
+                    "revenueGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Up to 5 services with the most visits that took place (then revenue)"
+              },
+              "worst": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "completed": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Visits that took place"
+                    },
+                    "revenueGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What paid visits brought (price minus discounts), in hundredths of the salon currency"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "completed",
+                    "revenueGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Up to 5 services with at least one visit that took place and the fewest of them (then revenue), not repeated from best"
+              },
+              "unsold": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "categoryName": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "priceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The price on the price list, in hundredths of the salon currency"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "categoryName",
+                    "priceGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Bookable services (active, added before the period ended) with no visit that took place; empty in a specialist’s own report"
+              }
+            },
+            "required": [
+              "best",
+              "worst",
+              "unsold"
+            ],
+            "additionalProperties": false,
+            "description": "RP (08.12): \"Najlepsze / Najsłabsze usługi\""
           }
         },
         "required": [
@@ -32666,7 +33070,12 @@
           "overdueClients",
           "noShowClients",
           "onceClients",
-          "channels"
+          "channels",
+          "granularity",
+          "series",
+          "ownerEarningsGrosze",
+          "payouts",
+          "servicesRanking"
         ],
         "additionalProperties": false
       },

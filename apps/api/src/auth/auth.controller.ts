@@ -8,7 +8,8 @@ import type { AppRequest } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import {
-  emailOnlySchema,
+  emailWithLocaleSchema,
+  type EmailWithLocaleInput,
   loginSchema,
   refreshSchema,
   requestLoginCodeSchema,
@@ -85,15 +86,15 @@ export class AuthController {
   @Post('resend-verification')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Send the verification email again' })
-  @ApiZodBody(emailOnlySchema)
+  @ApiZodBody(emailWithLocaleSchema)
   @ApiZodResponse(messageSchema, HttpStatus.ACCEPTED)
   async resendVerification(
     @Req() req: AppRequest,
-    @Body(new ZodValidationPipe(emailOnlySchema)) body: { email: string },
+    @Body(new ZodValidationPipe(emailWithLocaleSchema)) body: EmailWithLocaleInput,
   ): Promise<typeof ACCEPTED> {
     this.limiter.hit(`resend:ip:${req.ip}`, 10, HOUR);
     this.limiter.hit(`email:${body.email}`, 5, HOUR);
-    await this.auth.resendVerification(body.email);
+    await this.auth.resendVerification(body.email, body.locale);
     return ACCEPTED;
   }
 
@@ -207,15 +208,15 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({ summary: 'Send a password reset email' })
-  @ApiZodBody(emailOnlySchema)
+  @ApiZodBody(emailWithLocaleSchema)
   @ApiZodResponse(messageSchema, HttpStatus.ACCEPTED)
   async forgotPassword(
     @Req() req: AppRequest,
-    @Body(new ZodValidationPipe(emailOnlySchema)) body: { email: string },
+    @Body(new ZodValidationPipe(emailWithLocaleSchema)) body: EmailWithLocaleInput,
   ): Promise<typeof ACCEPTED> {
     this.limiter.hit(`forgot:ip:${req.ip}`, 10, HOUR);
     this.limiter.hit(`email:${body.email}`, 5, HOUR);
-    await this.auth.forgotPassword(body.email);
+    await this.auth.forgotPassword(body.email, body.locale);
     return ACCEPTED;
   }
 

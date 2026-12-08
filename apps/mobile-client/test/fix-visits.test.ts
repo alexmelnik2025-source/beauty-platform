@@ -26,7 +26,12 @@ it('starts only one sign-out even when two presses reach the button before a re-
       api: new ClientApi('', { get: vi.fn(), set: vi.fn() }),
       t,
       locale: 'en',
-      person: { id: 'client', email: 'client@example.com', locale: 'en' },
+      person: {
+        id: 'client',
+        email: 'client@example.com',
+        locale: 'en',
+        receiveVisitSummary: true,
+      },
       onSignOut,
       onSessionEnded: vi.fn(),
       onLocale: vi.fn(),

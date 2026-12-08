@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { announceClientSession } from '@/lib/client-session';
 import { bookWithHref, favoriteSpecialists, type FavoriteSpecialist } from '@/lib/favorite';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
@@ -53,6 +54,10 @@ export function ClientHeader({ children }: { children?: ReactNode }) {
 export function ClientVisits() {
   const { t } = useI18n();
   const [person, setPerson] = useState<ClientPerson | null | undefined>(undefined);
+  const signedOut = useCallback(() => {
+    setPerson(null);
+    announceClientSession();
+  }, []);
 
   useEffect(() => {
     api<ClientPerson>('/v1/client/me', { auth: false })
@@ -71,9 +76,14 @@ export function ClientVisits() {
         {person === undefined ? (
           <Spinner />
         ) : person === null ? (
-          <SignIn onSignedIn={setPerson} />
+          <SignIn
+            onSignedIn={(signedIn) => {
+              setPerson(signedIn);
+              announceClientSession();
+            }}
+          />
         ) : (
-          <VisitList person={person} onSignedOut={() => setPerson(null)} />
+          <VisitList person={person} onSignedOut={signedOut} />
         )}
       </main>
     </div>
@@ -355,7 +365,7 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
 
   return (
     <>
-      <div className="tabs" role="group">
+      <div className="tabs tabs--four" role="group">
         {(['upcoming', 'past', 'bonuses', 'favorites'] as const).map((s) => (
           <button key={s} type="button" aria-pressed={scope === s} onClick={() => setScope(s)}>
             {s === 'upcoming'
@@ -374,7 +384,7 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
           <h2>{t.visits.mySpecialists}</h2>
           <ul className="list">
             {mine.map((f) => (
-              <li key={f.slug}>
+              <li key={f.slug} className="list-row list-row--static">
                 <span className="grow">
                   <strong>{f.staffName}</strong>
                   <span className="small">
@@ -463,6 +473,7 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
       )}
       <InstallApp lead={t.visits.installLead} />
       <p className="small muted">{fill(t.visits.signedInAs, { email: person.email })}</p>
+      <VisitSummaryToggle person={person} onSignedOut={onSignedOut} />
       <p className="small muted">{t.visits.downloadDataHint}</p>
       <button
         type="button"
@@ -477,6 +488,59 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
       <button type="button" className="link-btn small" onClick={() => void signOut()}>
         {t.common.signOut}
       </button>
+    </>
+  );
+}
+
+/**
+ * «Czym Cię stylizowaliśmy» (owner 08.12.2026): the client may turn off the list of products used
+ * at a visit (email and push). Saved at once; a failure puts the box back and says why under it.
+ */
+function VisitSummaryToggle({
+  person,
+  onSignedOut,
+}: {
+  person: ClientPerson;
+  onSignedOut: () => void;
+}) {
+  const { t } = useI18n();
+  const [on, setOn] = useState(person.receiveVisitSummary);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function change(next: boolean) {
+    setOn(next);
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await api<ClientPerson>('/v1/client/me', {
+        method: 'PATCH',
+        auth: false,
+        body: { receiveVisitSummary: next },
+      });
+      setOn(saved.receiveVisitSummary);
+    } catch (err) {
+      setOn(!next);
+      if (err instanceof ApiError && err.status === 401) onSignedOut();
+      else setError(errorText(t, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={busy}
+          aria-describedby={error ? 'visits-summary-error' : undefined}
+          onChange={(e) => void change(e.target.checked)}
+        />
+        <span>{t.visits.receiveVisitSummary}</span>
+      </label>
+      <FieldError id="visits-summary-error" text={error || undefined} />
     </>
   );
 }

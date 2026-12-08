@@ -14,6 +14,13 @@ const counts = {
   cancelledBySalon: z.number().int().describe('Task 219: visits the salon cancelled'),
 };
 
+const rankedService = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  completed: z.number().int().describe('Visits that took place'),
+  revenueGrosze: money('What paid visits brought (price minus discounts)'),
+});
+
 /** Task 14: what the salon earned and how its visits went in a period. */
 export const salonReportSchema = responseSchema(
   'SalonReport',
@@ -687,6 +694,69 @@ export const salonReportSchema = responseSchema(
       .describe(
         'Task Q2: "Skąd przyszli" — where the online bookings of the period came from (QR codes, the button on the salon site, the client app, the catalogue, links)',
       ),
+    granularity: z
+      .enum(['day', 'month'])
+      .describe('RP (08.12): the step of `series`, as asked with ?granularity= (default day)'),
+    series: z
+      .array(
+        z.strictObject({
+          key: z.string().describe('"2026-12-08" for a day, "2026-12" for a month'),
+          from: z.string().describe('First day of the point inside the period'),
+          to: z.string().describe('Last day of the point inside the period'),
+          completed: z.number().int().describe('Visits that took place'),
+          revenueGrosze: money('What paid visits brought (price minus discounts)'),
+        }),
+      )
+      .describe(
+        'RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period)',
+      ),
+    ownerEarningsGrosze: money(
+      'RP (08.12): "Zarobek właściciela" = revenue of paid visits − commissions of the specialists + products sold (no commission on products); tips go to the specialists and are not in it',
+    )
+      .nullable()
+      .describe('null in a specialist’s own report'),
+    payouts: z
+      .array(
+        z.strictObject({
+          staffId: z.string(),
+          name: z.string(),
+          servicesCount: z.number().int().describe('Visits that took place'),
+          revenueGrosze: money('What their paid visits brought (price minus discounts)'),
+          commissionPercent: z.number().nullable().describe('null = commission not set'),
+          commissionGrosze: money(
+            'revenue × commission, rounded once to whole hundredths for the period; 0 when not set',
+          ),
+          tipsGrosze: money('Tips of their visits that took place'),
+          payoutGrosze: money('"Do wypłaty" = commission + tips'),
+        }),
+      )
+      .describe(
+        'RP (08.12): "Wypłaty dla zespołu" — each specialist with a visit in the period, in the order of `staff`; only the own row in a specialist’s own report',
+      ),
+    servicesRanking: z
+      .strictObject({
+        best: z
+          .array(rankedService)
+          .describe('Up to 5 services with the most visits that took place (then revenue)'),
+        worst: z
+          .array(rankedService)
+          .describe(
+            'Up to 5 services with at least one visit that took place and the fewest of them (then revenue), not repeated from best',
+          ),
+        unsold: z
+          .array(
+            z.strictObject({
+              id: z.string(),
+              name: z.string(),
+              categoryName: z.string().nullable(),
+              priceGrosze: money('The price on the price list'),
+            }),
+          )
+          .describe(
+            'Bookable services (active, added before the period ended) with no visit that took place; empty in a specialist’s own report',
+          ),
+      })
+      .describe('RP (08.12): "Najlepsze / Najsłabsze usługi"'),
   }),
 );
 
@@ -822,9 +892,22 @@ export const daySummarySchema = responseSchema(
         productsGrosze: money('Products sold'),
         tipsGrosze: money('Tips'),
         totalGrosze: money('Visit receipts excluding tips, vouchers and bonuses'),
+        commissionPercent: z
+          .number()
+          .nullable()
+          .describe('RP (08.12): the specialist\'s "Prowizja"; null = not set'),
+        commissionGrosze: money(
+          'RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set',
+        ),
+        payoutGrosze: money('RP (08.12): "Do wypłaty" = commission + tips'),
       }),
     ),
     totalGrosze: money('Visit receipts across specialists'),
+    ownerShareGrosze: money(
+      'RP (08.12): "Zostaje w salonie" = services after discounts + products − commissions (tips are the specialists\')',
+    )
+      .nullable()
+      .describe('null in a specialist’s own summary'),
     payments: z.array(
       z.strictObject({
         method: z.union([paymentMethodSchema, z.enum(['unknown', 'voucher', 'bonus'])]),

@@ -27,7 +27,7 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
           api: new ClientApi('', { get: vi.fn(), set: vi.fn() }),
           t,
           locale,
-          person: { id: 'ek', email: 'ek@example.com', locale },
+          person: { id: 'ek', email: 'ek@example.com', locale, receiveVisitSummary: true },
           section,
           favoritesVersion: 0,
           onFindSalon: vi.fn(),

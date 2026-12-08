@@ -134,8 +134,9 @@ test('the client sees happy-hour prices at the free times and on the held visit'
   await shot(client, '76-booking-happy-hours');
   await morning.click();
   const summary = client.locator('.summary');
-  await expect(summary).toContainText('72,00');
-  await expect(summary.locator('s')).toContainText('90,00');
+  // Phone check 08.12: whole prices in the booking without ",00".
+  await expect(summary).toContainText(/(^|\D)72\s*zł/);
+  await expect(summary.locator('s')).toHaveText(/^90\s*zł$/);
   await expect(summary).toContainText('−20%');
   await shot(client, '76a-booking-happy-hour-price');
   await phone.close();

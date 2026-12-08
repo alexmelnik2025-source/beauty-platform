@@ -4,7 +4,7 @@ export const auditLocales = ['pl', 'en', 'uk', 'ru'] as const;
 
 // Expo web specifies typography in pixels. Scale the actual font and line spacing while
 // keeping the viewport fixed. Newly mounted screens share these stylesheet rules.
-export async function enlargeText(sample: Locator) {
+export async function enlargeText(sample: Locator, expectedWidth = 320) {
   await expect(sample).toBeVisible();
   const { original, enlarged, width } = await sample.evaluate((element) => {
     const original = parseFloat(getComputedStyle(element).fontSize);
@@ -24,7 +24,7 @@ export async function enlargeText(sample: Locator) {
     };
   });
   expect(enlarged).toBeCloseTo(original * 1.3, 1);
-  expect(width).toBe(320);
+  expect(width).toBe(expectedWidth);
 }
 
 export async function expectFits(element: Locator) {

@@ -121,7 +121,7 @@ test('a client signs in and books a discounted time with a specialist and correc
       if (url.pathname === `/v1/public/locations/${slug}/availability`) availability.push(url);
     });
     await page.getByRole('button', { name: /^Strzyżenie,/ }).click();
-    await page.getByRole('button', { name: /^Dowolny specjalista,/ }).click();
+    await page.getByRole('button', { name: /^Dowolny mistrz,/ }).click();
     await expect(page.getByRole('button', { name: /^\d{2}:\d{2}/ }).first()).toBeVisible();
     expect(availability).toHaveLength(1);
     expect(availability[0]!.searchParams.has('staffId')).toBe(false);
@@ -143,6 +143,7 @@ test('a client signs in and books a discounted time with a specialist and correc
     await expect(phone).toBeFocused();
     await expect(phone).toHaveValue('600 300 400');
     await expect(page.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Dalej', exact: true }).click();
     await page.getByRole('button', { name: 'Zarezerwuj', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
   } finally {

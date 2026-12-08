@@ -22,6 +22,9 @@ import { VisitToHand } from '../shop/VisitToHand';
 
 type Mode = 'view' | 'move' | 'cancel';
 
+/** After this long from a visit's start, only the owner may cancel it. */
+const CANCEL_LIMIT_MS = 12 * 60 * 60_000;
+
 /** Task 695: the fields of the move and cancel forms that can show an error under them. */
 type SheetField = 'moveDate' | 'moveTime' | 'moveOutside' | 'reason';
 
@@ -199,6 +202,9 @@ export function AppointmentSheet({
   const money = (hundredths: number) => formatPrice(hundredths, session.location.currency, tag);
   const live = a.status === 'confirmed';
   const started = Date.parse(a.start) <= Date.now();
+  /** Owner decision 08.12.2026: 12 hours after the start only the owner may cancel (the API agrees). */
+  const cancelLocked =
+    session.role !== 'owner' && Date.parse(a.start) + CANCEL_LIMIT_MS <= Date.now();
 
   const coupons =
     canChange &&
@@ -280,9 +286,15 @@ export function AppointmentSheet({
         <button type="button" className="btn btn--quiet" onClick={() => setMode('move')}>
           {t.appointment.reschedule}
         </button>
-        <button type="button" className="btn btn--danger" onClick={() => setMode('cancel')}>
-          {t.appointment.cancelVisit}
-        </button>
+        {cancelLocked ? (
+          <span className="muted small" data-testid="cancel-owner-only">
+            {t.appointment.cancelOwnerOnly}
+          </span>
+        ) : (
+          <button type="button" className="btn btn--danger" onClick={() => setMode('cancel')}>
+            {t.appointment.cancelVisit}
+          </button>
+        )}
         <FieldError id="visit-footer-error" text={errorAt('footer')} />
       </>
     ) : mode === 'view' && canChange && a.status === 'completed' ? (

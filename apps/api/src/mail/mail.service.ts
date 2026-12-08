@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
-import { senderMailbox, textToHtml } from './compose';
+import { senderMailbox, textToHtml, type MailItem } from './compose';
 
 export interface MailMessage {
   to: string;
@@ -9,6 +9,8 @@ export interface MailMessage {
   /** Shown as the sender instead of the platform's name, e.g. the salon ("Berber Moda"). */
   senderName?: string;
   actions?: { label: string; url: string }[];
+  /** Lines of the text shown as a list with pictures in the HTML version (visit summary). */
+  items?: MailItem[];
   /** Where the client's reply goes, e.g. the salon's own email. */
   replyTo?: string;
   /** Language of the email (the HTML version's lang attribute). */
@@ -32,7 +34,7 @@ export function outgoing(message: MailMessage, mailFrom: string): OutgoingMail {
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
     subject: message.subject,
     text: message.text,
-    html: textToHtml(message.text, message.lang, message.actions),
+    html: textToHtml(message.text, message.lang, message.actions, message.items),
   };
 }
 
