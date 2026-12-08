@@ -184,9 +184,9 @@ test('the profile retries a failed load and keeps the selected languages after a
   await openBusinessMenu(page, 'Mój profil');
   await expect(page.getByRole('alert')).toContainText(networkError);
   await page.getByRole('button', { name: 'Odśwież' }).click();
-  await page.getByRole('button', { name: 'Zmień', exact: true }).click();
   const english = page.getByRole('checkbox', { name: 'English' });
   const save = page.getByRole('button', { name: 'Zapisz języki' });
+  await page.getByRole('button', { name: 'Zmień', exact: true }).click();
   await english.click();
   await save.dblclick();
   await expect(save).toBeDisabled();

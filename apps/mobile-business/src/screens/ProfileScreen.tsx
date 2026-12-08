@@ -150,7 +150,7 @@ function StaffProfile(props: ProfileProps) {
           </Text>
           <View style={styles.summary}>
             <Text
-              numberOfLines={1}
+              numberOfLines={chosen.length ? 1 : undefined}
               accessibilityLabel={languageSummary || p.none}
               style={styles.summaryText}
             >
