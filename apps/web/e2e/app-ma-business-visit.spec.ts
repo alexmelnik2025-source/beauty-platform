@@ -111,7 +111,8 @@ for (const width of [320, 1280]) {
       await expect(page.getByText(pl.clients.coupons + ' (0)')).toHaveCount(0);
       await expect(page.getByTestId('visit-to-hand')).toHaveCount(0);
       await page.clock.fastForward(59000);
-      await expect(button(page, v.cancel)).toHaveCount(0);
+      await expect(button(page, v.cancel)).toBeVisible();
+      await expect(button(page, v.move)).toHaveCount(0);
       const missed = button(page, v.markNoShow);
       await expectTarget(missed);
       const writes: Route[] = [];

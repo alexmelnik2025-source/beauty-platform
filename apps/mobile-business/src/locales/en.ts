@@ -338,6 +338,7 @@ export const en: Dictionary = {
     reason: 'Reason (the client will see it)',
     cancelAsk: 'Cancel this visit?',
     cancelYes: 'Yes, cancel',
+    cancelTooLate: 'It has been 12 hours since the visit started. Only the owner can cancel it.',
     badReason: 'Enter the reason for cancelling.',
     cancelled: 'The visit has been cancelled. Coupons went back to the client.',
     cancelReasonLabel: 'Reason for cancelling',

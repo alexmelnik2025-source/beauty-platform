@@ -334,6 +334,7 @@ export const pl = {
     reason: 'Powód (klient go zobaczy)',
     cancelAsk: 'Odwołać tę wizytę?',
     cancelYes: 'Tak, odwołaj',
+    cancelTooLate: 'Ponad 12 godzin od początku wizyty — odwołać ją może tylko właściciel.',
     badReason: 'Wpisz powód odwołania.',
     cancelled: 'Wizyta odwołana. Kupony wróciły do klienta.',
     cancelReasonLabel: 'Powód odwołania',
