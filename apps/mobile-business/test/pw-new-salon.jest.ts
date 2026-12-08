@@ -23,12 +23,12 @@ it.each(LOCALES)('keeps the four hints collapsed and both choices visible in %s'
     }),
   );
   expect(html.match(/aria-expanded="false"/g)).toHaveLength(4);
-  for (const hint of [
-    t.newSalon.orgNameHint,
-    t.newSalon.locationNameHint,
-    t.salon.timeZoneHint,
-    t.newSalon.currencyHint,
-  ]) {
+  for (const field of ['orgName', 'locationName']) {
+    const id = `new-salon-${field}-hint`;
+    expect(html).toContain(`aria-describedby="${id}"`);
+    expect(html).toMatch(new RegExp(`<div(?=[^>]*id="${id}")(?=[^>]*aria-hidden="true")[^>]*>`));
+  }
+  for (const hint of [t.salon.timeZoneHint, t.newSalon.currencyHint]) {
     expect(html).not.toContain(hint);
   }
   for (const label of [t.salon.timeZone, t.salon.currency]) {

@@ -282,46 +282,46 @@ function NewSalonFormScreen(props: NewSalonProps) {
   ) => {
     const invalid = problem !== null && problem === (key === 'addressLine' ? 'address' : key);
     const fieldId = `new-salon-${key}`;
-    const hintId = options.hint && help === key ? `${fieldId}-hint` : undefined;
+    const hintId = options.hint ? `${fieldId}-hint` : undefined;
     return (
       <View style={styles.field}>
-        <Text nativeID={`${fieldId}-label`} style={styles.label}>
-          {label}
-        </Text>
         <View style={styles.row}>
-          <TextInput
-            ref={(input) => {
-              inputs.current[key] = input;
-            }}
-            accessibilityLabel={label}
-            aria-labelledby={`${fieldId}-label`}
-            accessibilityHint={invalid ? problems[problem] : hintId ? options.hint : undefined}
-            editable={!busy && !(key === 'orgName' && props.organization)}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? `${fieldId}-error` : hintId}
-            value={form[key]}
-            multiline={key === 'addressLine'}
-            numberOfLines={key === 'addressLine' ? 2 : undefined}
-            submitBehavior="blurAndSubmit"
-            maxLength={options.maxLength}
-            keyboardType={options.numeric ? 'numbers-and-punctuation' : undefined}
-            placeholder={options.placeholder}
-            placeholderTextColor={colors.placeholder}
-            onChangeText={(value) => {
-              setForm((current) => ({
-                ...current,
-                [key]: key === 'addressLine' ? value.replace(/[\r\n]+/g, ' ') : value,
-              }));
-              if (
-                invalid ||
-                (key === 'orgName' && problem === 'locationName' && !form.locationName.trim())
-              )
-                setProblem(null);
-            }}
-            style={[styles.input, styles.fieldInput, invalid && styles.invalid]}
-          />
+          <Text nativeID={`${fieldId}-label`} style={styles.label}>
+            {label}
+          </Text>
           {options.hint && helpButton(key, label)}
         </View>
+        <TextInput
+          ref={(input) => {
+            inputs.current[key] = input;
+          }}
+          accessibilityLabel={label}
+          aria-labelledby={`${fieldId}-label`}
+          accessibilityHint={invalid ? problems[problem] : options.hint}
+          editable={!busy && !(key === 'orgName' && props.organization)}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? `${fieldId}-error` : hintId}
+          value={form[key]}
+          multiline={key === 'addressLine'}
+          numberOfLines={key === 'addressLine' ? 2 : undefined}
+          submitBehavior="blurAndSubmit"
+          maxLength={options.maxLength}
+          keyboardType={options.numeric ? 'numbers-and-punctuation' : undefined}
+          placeholder={options.placeholder}
+          placeholderTextColor={colors.placeholder}
+          onChangeText={(value) => {
+            setForm((current) => ({
+              ...current,
+              [key]: key === 'addressLine' ? value.replace(/[\r\n]+/g, ' ') : value,
+            }));
+            if (
+              invalid ||
+              (key === 'orgName' && problem === 'locationName' && !form.locationName.trim())
+            )
+              setProblem(null);
+          }}
+          style={[styles.input, invalid && styles.invalid]}
+        />
         {invalid ? (
           <Text
             nativeID={`${fieldId}-error`}
@@ -333,7 +333,11 @@ function NewSalonFormScreen(props: NewSalonProps) {
           </Text>
         ) : null}
         {hintId ? (
-          <Text nativeID={hintId} style={styles.small}>
+          <Text
+            nativeID={hintId}
+            aria-hidden={help !== key}
+            style={[styles.small, help !== key && styles.hidden]}
+          >
             {options.hint}
           </Text>
         ) : null}
@@ -365,7 +369,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
               numberOfLines={1}
               style={styles.selected}
             >
-              {key === 'currency' ? form.currency : value}
+              {key === 'currency' ? form.currency : (value.match(/\(([^()]+)\)$/)?.[1] ?? value)}
             </Text>
             <Text accessibilityElementsHidden aria-hidden>
               ›
@@ -518,7 +522,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   selected: { flex: 1, color: colors.ink, fontWeight: '600' },
-  fieldInput: { flex: 1 },
+  hidden: { display: 'none' },
   shortLabel: { color: colors.muted, flexShrink: 1 },
   picker: { flex: 1, backgroundColor: colors.card },
   option: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
