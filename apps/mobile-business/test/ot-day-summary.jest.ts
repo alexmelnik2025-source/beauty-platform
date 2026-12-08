@@ -12,6 +12,8 @@ const person = {
   totalGrosze: 6000,
   commissionPercent: 40,
   commissionGrosze: 2400,
+  productCommissionPercent: 0,
+  productCommissionGrosze: 0,
   payoutGrosze: 2700,
 };
 const report: DaySummary = {

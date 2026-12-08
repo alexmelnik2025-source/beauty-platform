@@ -193,6 +193,9 @@ export const sq: Dictionary = {
     coupon: { active: 'aktiv', used: 'përdorur', expired: 'skaduar' },
   },
   wishStep: {
+    bookingMood: { chat: 'Të bisedoj', quiet: 'Në qetësi', relax: 'Të pushoj' },
+    skip: 'Kalo',
+    bookingProgress: 'Hapi {n} nga 5',
     badChoice: 'Zgjidhni një nga përgjigjet e disponueshme.',
     badNote: 'Shkurtojeni shënimin në 200 karaktere.',
     title: 'Dëshirat tuaja',
