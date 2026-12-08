@@ -158,7 +158,7 @@ test('staff with roster permission sees names without reading account data', asy
   await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await expect(page.getByText('Anna', { exact: true })).toBeVisible();
   await expect(button(page, z.newPerson)).toHaveCount(0);
-  await expect(page.getByRole('button')).toHaveCount(1);
+  await expect(page.getByRole('button')).toHaveText([pl.team.back, pl.schedule.teamOpen]);
   expect(restricted).toEqual([]);
 });
 

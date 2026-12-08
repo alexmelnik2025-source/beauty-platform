@@ -60,7 +60,7 @@ test('staff with team access can read the roster without account-management requ
   await scaleAuditText(page, name);
   await expectAuditTextFits(name);
   await expect(page.getByRole('heading', { name: pl.team.specialists })).toBeVisible();
-  await expect(page.getByRole('button')).toHaveCount(1);
+  await expect(page.getByRole('button')).toHaveText([pl.team.back, pl.schedule.teamOpen]);
   await expectTarget(button(page, pl.team.back));
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(restricted).toEqual([]);
