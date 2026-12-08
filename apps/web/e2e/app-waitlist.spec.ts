@@ -188,7 +188,11 @@ test('business app: the day’s waiting list — remove one client, book the oth
     await expect(phone.getByText('Lista oczekujących (2)')).toBeVisible();
     await expect(phone.getByText(annaName)).toBeVisible();
     // Jan's visit and Anna's wait are both for Kasia.
-    await expect(phone.getByText('Strzyżenie męskie · Kasia')).toHaveCount(2);
+    const janBlock = phone.getByRole('button', { name: /Jan Nowak · Strzyżenie męskie/ });
+    await expect(janBlock).toBeVisible();
+    await expect(janBlock).not.toContainText('Kasia');
+    await expect(phone.getByRole('button', { name: /^Kasia · / })).toBeVisible();
+    await expect(phone.getByText('Strzyżenie męskie · Kasia', { exact: true })).toBeVisible();
     await expect(phone.getByText('Strzyżenie męskie · dowolny specjalista')).toBeVisible();
     await expect(phone.getByRole('button', { name: '+48600222333' })).toBeVisible();
     const largeText = await phone.addStyleTag({

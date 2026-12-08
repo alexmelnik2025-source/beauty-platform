@@ -4,7 +4,7 @@ import { serveApp } from './mobile-app';
 
 for (const width of [320, 390]) {
   test.describe(width + ' px', () => {
-    test.use({ locale: 'pl', viewport: { width, height: 820 } });
+    test.use({ locale: 'pl', hasTouch: true, isMobile: true, viewport: { width, height: 820 } });
     test('date picker, staff filter and status colours in both calendar views', async ({
       page,
     }) => {
@@ -69,6 +69,19 @@ for (const width of [320, 390]) {
         expect(Math.max(...boxes.map((b) => b.y))).toBeLessThan(
           Math.min(...boxes.map((b) => b.y + b.height)),
         );
+        const strip = (await page.getByTestId('week-' + date).boundingBox())!;
+        const input = await page.context().newCDPSession(page);
+        const point = { x: strip.x + strip.width - 30, y: strip.y + strip.height / 2 };
+        await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        for (const dx of [20, 50, 80, 110])
+          await input.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ ...point, x: point.x - dx }],
+          });
+        await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await input.detach();
+        await expect(page.getByTestId('week-2026-12-19')).toBeVisible();
+        await header.getByRole('button', { name: 'Dziś', exact: true }).click();
         await dateButton.click();
         await page.getByTestId('pick-2026-12-13').click();
         await expect(header.getByText('13 grudnia ⌄')).toBeVisible();

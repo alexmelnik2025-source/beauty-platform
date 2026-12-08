@@ -2148,7 +2148,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await ownerApp.getByRole('button', { name: /^Strzyżenie męskie ·/ }).click();
     await ownerApp.getByRole('button', { name: 'Alex', exact: true }).click();
     for (let i = 0; i < 10; i++) {
-      await stepCalendarDay(ownerApp, 1);
+      await ownerApp.getByRole('button', { name: 'Następny dzień' }).click();
     }
     await ownerApp.getByRole('button', { name: '20:00', exact: true }).click();
     await expect(ownerApp.getByLabel('Szukaj: imię, telefon lub e-mail')).toBeVisible();
