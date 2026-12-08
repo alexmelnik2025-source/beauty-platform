@@ -96,7 +96,8 @@ for (const locale of ['pl', 'en'] as const) {
               await tab(t.navigation.integrations).click();
               await expect(tab(t.navigation.integrations)).toHaveAttribute('aria-selected', 'true');
             }
-            await button(section.back).click();
+            if (section === t.clients) await expect(button(section.back)).toHaveCount(0);
+            else await button(section.back).click();
           } else {
             await expect(tab(section.open)).toHaveCount(0);
           }

@@ -372,6 +372,11 @@ export const ru: Dictionary = {
     find: 'Найти',
     none: 'Клиенты не найдены.',
     inactive: 'Кто давно не был',
+    filters: 'Фильтры',
+    showResults: 'Показать результаты',
+    clearFilters: 'Очистить',
+    addShort: '+ Добавить',
+    newShort: 'Новые',
     inactiveAll: 'Все',
     inactiveDays: '{days} дней',
     inactiveHint:

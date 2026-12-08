@@ -2068,7 +2068,6 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await ownerApp.getByRole('tab', { name: 'Klienci', exact: true }).click();
     await expect(ownerApp.getByRole('heading', { name: 'Klienci' })).toBeVisible();
     await ownerApp.getByLabel('Szukaj: imię, telefon, e-mail lub tag').fill('Kowalska');
-    await ownerApp.getByRole('button', { name: 'Szukaj', exact: true }).click();
     const annaRow = ownerApp.getByRole('button', {
       name: 'Karta klienta: Anna Kowalska',
       exact: true,
@@ -2076,11 +2075,15 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(annaRow).toBeVisible();
     await shot(ownerApp, '33b-business-app-owner-clients');
     // Task 140: "who hasn't been for a while" — Anna has a visit booked, so she is not listed.
+    await ownerApp.getByRole('button', { name: /^Filtry \(/ }).click();
     await ownerApp.getByRole('radio', { name: '30 dni' }).click();
     await expect(ownerApp.getByText(/Ofertę wysyłaj tylko osobom ze zgodą/)).toBeVisible();
+    await ownerApp.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(annaRow).toHaveCount(0);
     await shot(ownerApp, '33h-business-app-inactive-clients');
+    await ownerApp.getByRole('button', { name: /^Filtry \(/ }).click();
     await ownerApp.getByRole('radio', { name: 'Wszyscy' }).click();
+    await ownerApp.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(annaRow).toBeVisible();
     await annaRow.click();
     await expect(ownerApp.getByRole('heading', { name: 'Anna Kowalska' })).toBeVisible();
@@ -2098,7 +2101,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await shot(ownerApp, '33c-business-app-owner-client');
     await ownerApp.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(annaRow).toBeVisible();
-    await ownerApp.getByRole('button', { name: '‹ Wróć' }).click();
+    await ownerApp.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
     await expect(ownerApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
     // Blocked time (task 18c): a month later, when nothing is booked, the whole salon 12:00–12:30.
     for (let i = 0; i < 30; i++) {
