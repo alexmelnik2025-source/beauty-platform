@@ -143,17 +143,48 @@ test('the owner adds and removes happy hours in the business app (task 99)', asy
 
     await app.getByRole('button', { name: '+ Dodaj promocję' }).click();
     await app.getByRole('button', { name: 'Godziny / dni', exact: true }).click();
+    await app.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Wybierz co najmniej jeden dzień.')).toBeVisible();
+    const days = app.getByRole('group', { name: 'Dni tygodnia' }).getByRole('button');
+    await expect(days).toHaveCount(7);
+    for (const width of [390, 320]) {
+      await app.setViewportSize({ width, height: 844 });
+      const boxes = await days.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { top } = button.getBoundingClientRect();
+          return {
+            top,
+            width: (button as HTMLElement).offsetWidth,
+            height: (button as HTMLElement).offsetHeight,
+          };
+        }),
+      );
+      expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+      expect(boxes.every((box) => box.width >= 44 && box.height >= 44)).toBe(true);
+    }
+    await days.last().click();
+    await days.last().click();
     await app.getByRole('button', { name: 'wt.', exact: true }).click();
     await app.getByRole('button', { name: 'czw.', exact: true }).click();
     await app.getByLabel('Od (np. 10:00)').fill('10:00');
     await app.getByLabel('Do (np. 13:00)').fill('13:00');
     await app.getByLabel('Rabat, %').fill('20');
-    await app.getByRole('button', { name: 'Kasia', exact: true }).click();
+    const kasiaChoice = app.getByRole('button', { name: 'Kasia', exact: true });
+    const allStaff = app.getByRole('button', { name: 'Mistrzowie: wszyscy' });
+    await expect(allStaff).toHaveAttribute('aria-expanded', 'false');
+    await allStaff.click();
+    await kasiaChoice.click();
+    const selectedStaff = app.getByRole('button', { name: 'Mistrzowie: wybrano 1' });
+    await selectedStaff.click();
+    await expect(kasiaChoice).toHaveCount(0);
+    await selectedStaff.click();
+    await expect(kasiaChoice).toHaveAttribute('aria-pressed', 'true');
     await shot(app, '99-business-app-happy-hours-add');
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Zapisano tańsze godziny.')).toBeVisible();
+    await app.getByRole('button', { name: '‹ Wróć' }).click();
+    await openBusinessMenu(app, 'Promocje');
     await expect(app.getByText('−20%', { exact: true })).toBeVisible();
     await expect(app.getByText('wt., czw. · 10:00–13:00')).toBeVisible();
     await expect(app.getByText('Specjaliści: Kasia')).toBeVisible();

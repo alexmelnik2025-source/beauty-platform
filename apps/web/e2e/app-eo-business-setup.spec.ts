@@ -59,6 +59,7 @@ test('promotions mark the incorrect time, fit a long staff name and keep removal
   await button(page, h.add).click();
   await button(page, h.scheduled).click();
   await button(page, shortWeekday(1, 'pl')).click();
+  await button(page, 'Mistrzowie: wszyscy').click();
   await button(page, longName).click();
   await expect(button(page, longName)).toHaveAttribute('aria-pressed', 'true');
   const bounds = await button(page, longName).boundingBox();
