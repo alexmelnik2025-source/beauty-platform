@@ -640,7 +640,6 @@ export function DayScreen(props: {
       <MenuDetail
         {...props}
         page={detail ?? 'orders'}
-        canEdit={access.settings}
         date={date < today ? today : date}
         today={today}
         reload={reloads}
@@ -661,6 +660,7 @@ export function DayScreen(props: {
   if (tab === 'shop' && access.shop) {
     return withNavigation(
       <MyShopScreen
+        canEdit={access.settings}
         api={api}
         t={t}
         locale={props.locale}
@@ -699,6 +699,7 @@ export function DayScreen(props: {
   if (teamOpen) {
     return (
       <TeamScreen
+        onOpenHours={() => setTeamHoursOpen(true)}
         api={api}
         t={t}
         locale={props.locale}
@@ -789,11 +790,7 @@ export function DayScreen(props: {
 
   if (tab === 'more') {
     const destinations: Record<MenuDestination, () => void> = {
-      calendar: () => setTab('calendar'),
-      clients: () => setTab('clients'),
-      products: () => setTab('shop'),
       team: () => setTeamOpen(true),
-      teamHours: () => setTeamHoursOpen(true),
       schedule: () => setScheduleOpen(true),
       services: () => setServicesOpen(true),
       link: () => setLinkOpen(true),
@@ -807,9 +804,7 @@ export function DayScreen(props: {
       history: () => setHistoryOpen(true),
       messages: () => setMessagesOpen(true),
       settings: () => setSalonOpen(true),
-      stock: () => setDetail('stock'),
       orders: () => setDetail('orders'),
-      shopSettings: () => setDetail('shopSettings'),
       profile: () => setProfileOpen(true),
       changeSalon: props.onChangeSalon,
       bell: () => setBellOpen(true),

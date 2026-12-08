@@ -101,7 +101,7 @@ for (const width of [320, 390]) {
         pl.fieldHints.search,
       );
       await page.getByRole('button', { name: pl.services.back, exact: true }).click();
-      await openBusinessMenu(page, pl.team.open);
+      await openBusinessMenu(page, pl.businessMenu.teamAndHours);
       await page.getByRole('button', { name: pl.team.newPerson }).click();
       await expectHint(page.getByRole('textbox', { name: pl.team.email }), pl.fieldHints.email);
       for (const role of [pl.team.roles.staff, pl.team.roles.manager]) {

@@ -42,7 +42,7 @@ async function open(page: Page, role: 'owner' | 'manager') {
   });
   await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'session'));
   await page.goto(app.url);
-  await openBusinessMenu(page, pl.team.open);
+  await openBusinessMenu(page, pl.businessMenu.teamAndHours);
   await button(page, pl.navigation.more).click();
   await button(page, r.open).click();
 }

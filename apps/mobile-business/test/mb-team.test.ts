@@ -39,6 +39,7 @@ it.each(['cancel', 'send'] as const)(
       locale: 'pl',
       timeZone: 'Europe/Warsaw',
       onBack: vi.fn(),
+      onOpenHours: vi.fn(),
       salon: {
         orgId: 'org',
         orgName: 'Org',

@@ -111,11 +111,7 @@ for (const locale of ['pl', 'en'] as const) {
           [t.notifications, true],
           [t.services, management],
           [t.happyHours, management],
-          [t.team, management],
-          [
-            { open: t.schedule.teamOpen, title: t.schedule.teamTitle, back: t.schedule.back },
-            management,
-          ],
+          [{ ...t.team, open: t.businessMenu.teamAndHours }, management],
           [t.schedule, !management],
           [t.reports, management],
           [t.loyalty, management],
@@ -139,7 +135,10 @@ for (const locale of ['pl', 'en'] as const) {
             }
             await button(section.open).click();
             await screen(section.title);
-            if (section === t.team) {
+            if (section.open === t.businessMenu.teamAndHours) {
+              await button(t.schedule.teamOpen).click();
+              await screen(t.schedule.teamTitle);
+              await button(t.schedule.back).click();
               await button(t.navigation.more).click();
               await button(t.rights.open).click();
               await screen(t.rights.title);

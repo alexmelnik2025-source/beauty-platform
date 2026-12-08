@@ -108,7 +108,7 @@ test('the owner gives access from the business app: invite, cancel, remove (task
     });
     const app = await ownerContext.newPage();
     await signInToApp(app, businessApp.url, OWNER);
-    await openBusinessMenu(app, 'Zespół');
+    await openBusinessMenu(app, 'Zespół i grafik');
     await expect(app.getByRole('heading', { name: 'Zespół', exact: true })).toBeVisible();
     await expect(app.getByText('Bez konta')).toHaveCount(2);
     await expect(app.getByText(`Właściciel · ${OWNER}`)).toBeVisible();
@@ -150,12 +150,14 @@ test('the owner gives access from the business app: invite, cancel, remove (task
     await signInToApp(kasia, businessApp.url, KASIA);
     // A specialist does not manage the team.
     await kasia.getByRole('tab', { name: 'Więcej', exact: true }).click();
-    await expect(kasia.getByRole('button', { name: 'Zespół', exact: true })).toHaveCount(0);
+    await expect(kasia.getByRole('button', { name: 'Zespół i grafik', exact: true })).toHaveCount(
+      0,
+    );
     await kasiaContext.close();
 
     // ── The owner sees her access and removes her again ───────────────────
     await app.getByRole('button', { name: '‹ Wróć' }).click();
-    await openBusinessMenu(app, 'Zespół');
+    await openBusinessMenu(app, 'Zespół i grafik');
     await expect(app.getByText(`Ma dostęp · ${KASIA}`)).toBeVisible();
     await app.getByRole('button', { name: 'Usuń z zespołu: Kasia Nowak' }).click();
     await expect(app.getByText(/Usunąć: Kasia Nowak\?/)).toBeVisible();

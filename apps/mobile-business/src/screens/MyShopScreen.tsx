@@ -7,7 +7,6 @@ import { ShopOrdersScreen } from './ShopOrdersScreen';
 import { pickupQuantity } from './pickupQuantity';
 import { fill } from '../i18n';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
-import { canSeeBase } from '../baseStatus';
 import { ProductListSection } from './ProductListSection';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -17,6 +16,7 @@ export function MyShopScreen(props: {
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
+  canEdit: boolean;
   onBack: () => void;
 }) {
   const { api, t, salon, onBack } = props;
@@ -110,14 +110,7 @@ export function MyShopScreen(props: {
   );
 
   if (tab === 'shopSettingsTab') {
-    return canSeeBase(salon.role) ? (
-      <ShopSettingsScreen {...props} canEdit header={header} />
-    ) : (
-      <View style={styles.header}>
-        {header}
-        <Text>{t.navigation.noIntegrations}</Text>
-      </View>
-    );
+    return <ShopSettingsScreen {...props} header={header} />;
   }
   return (
     <ProductListSection

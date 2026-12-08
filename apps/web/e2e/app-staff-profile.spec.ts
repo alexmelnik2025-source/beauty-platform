@@ -150,7 +150,8 @@ test('business app: the owner orders, edits, switches off and adds specialists',
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     // ── 329: Kasia first ───────────────────────────────────────────────────
-    await openBusinessMenu(phone, 'Grafik zespołu');
+    await openBusinessMenu(phone, 'Zespół i grafik');
+    await phone.getByRole('button', { name: 'Grafik zespołu', exact: true }).click();
     await expect(phone.getByRole('heading', { name: 'Grafik zespołu' })).toBeVisible();
     await expect(phone.getByRole('button', { name: 'Wyżej: Ilian' })).toBeDisabled();
     await phone.getByRole('button', { name: 'Niżej: Ilian' }).click();

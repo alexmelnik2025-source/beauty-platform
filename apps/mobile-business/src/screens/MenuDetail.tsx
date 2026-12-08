@@ -4,13 +4,11 @@ import type { BusinessApi, Locale } from '../api';
 import type { Dictionary } from '../i18n';
 import { Button, Heading } from '../ui';
 import type { WaitlistEntry } from '../waitlist';
-import { MyShopScreen } from './MyShopScreen';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { ShopOrdersScreen } from './ShopOrdersScreen';
-import { ShopSettingsScreen } from './ShopSettingsScreen';
 import { WaitlistSection } from './WaitlistSection';
 
-export type DetailPage = 'stock' | 'orders' | 'shopSettings' | 'waitlist';
+export type DetailPage = 'orders' | 'waitlist';
 
 export function MenuDetail(props: {
   page: DetailPage;
@@ -18,7 +16,6 @@ export function MenuDetail(props: {
   locale: Locale;
   t: Dictionary;
   salon: SalonChoice;
-  canEdit: boolean;
   onBack: () => void;
   date: string;
   today: string;
@@ -33,17 +30,13 @@ export function MenuDetail(props: {
     salonSelectionKey(props.salon),
   ]);
   useEffect(() => {
-    if (page === 'stock') return; // MyShopScreen handles its own hardware back action.
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, page]);
+  }, [onBack]);
   if (page === 'orders') return <ShopOrdersScreen key={salonKey} {...props} />;
-  if (page === 'shopSettings') return <ShopSettingsScreen key={salonKey} {...props} />;
-  // The legacy DayScreen destination opens the same catalogue as the shop tab.
-  if (page === 'stock') return <MyShopScreen key={salonKey} {...props} />;
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
       <Button label={t.shop.back} kind="link" onPress={onBack} />

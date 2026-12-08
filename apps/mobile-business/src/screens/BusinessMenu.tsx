@@ -10,10 +10,7 @@ import { MenuBookingLink } from './BookingLinkScreen';
 import { LanguagePicker } from './LanguagePicker';
 
 export type MenuDestination =
-  | 'calendar'
-  | 'clients'
   | 'team'
-  | 'teamHours'
   | 'schedule'
   | 'services'
   | 'link'
@@ -27,10 +24,7 @@ export type MenuDestination =
   | 'history'
   | 'messages'
   | 'settings'
-  | 'products'
-  | 'stock'
   | 'orders'
-  | 'shopSettings'
   | 'profile'
   | 'changeSalon'
   | 'bell';
