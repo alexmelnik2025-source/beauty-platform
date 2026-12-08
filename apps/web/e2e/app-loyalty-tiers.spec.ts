@@ -90,7 +90,7 @@ test('business app: the owner sets customer tiers', async ({ browser, request })
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
-    await phone.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
+    await phone.getByRole('button', { name: 'Poziomy klientów ▸' }).click();
     await expect(phone.getByText('Brak poziomów — klienci nie mają statusu.')).toBeVisible();
     await phone.getByRole('button', { name: 'Zmień poziomy' }).click();
     await phone.getByRole('button', { name: '+ Dodaj poziom' }).click();

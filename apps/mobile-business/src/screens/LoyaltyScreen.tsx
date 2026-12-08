@@ -20,6 +20,7 @@ import {
   type CashbackForm,
 } from '../loyalty';
 import { BonusRulesSection } from './BonusRulesSection';
+import { LoyaltyDisclosure } from './LoyaltyDisclosure';
 import { EarnRulesSection } from './EarnRulesSection';
 import { TiersSection } from './TiersSection';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
@@ -93,7 +94,10 @@ export function LoyaltyScreen(props: {
   async function save() {
     if (!program || !form || pending.current) return;
     const result = cashbackToSave(form, program.version);
-    if (!result.body) return setProblem(result.field);
+    if (!result.body) {
+      if (result.field !== 'cashback') setAdvanced(true);
+      return setProblem(result.field);
+    }
     pending.current = true;
     setBusy(true);
     setError('');
@@ -190,12 +194,22 @@ export function LoyaltyScreen(props: {
               onPress={() => edit({ enabled: !form.enabled })}
             />
             {field('cashback', 50)}
-            <Text style={styles.section}>{l.spendOn}</Text>
-            {choices(t.services.title, 'spendServices', 'spendServiceIds', services)}
-            {choices(t.products.title, 'spendProducts', 'spendProductIds', products)}
-            {field('spendCap', 100)}
-            {field('minBalance', 100000)}
-            {field('months', 1200)}
+            <Button
+              kind="secondary"
+              expanded={advanced}
+              label={l.moreSettings + (advanced ? ' ▾' : ' ▸')}
+              onPress={() => setAdvanced(!advanced)}
+            />
+            {advanced && (
+              <>
+                <Text style={styles.section}>{l.spendOn}</Text>
+                {choices(t.services.title, 'spendServices', 'spendServiceIds', services)}
+                {choices(t.products.title, 'spendProducts', 'spendProductIds', products)}
+                {field('spendCap', 100)}
+                {field('minBalance', 100000)}
+                {field('months', 1200)}
+              </>
+            )}
             <Button label={l.rulesSave} busy={busy} onPress={save} />
             {error && <ErrorText>{error}</ErrorText>}
             {info && (
@@ -204,17 +218,8 @@ export function LoyaltyScreen(props: {
               </Text>
             )}
           </Card>
-          <Button
-            kind="secondary"
-            expanded={advanced}
-            label={l.moreSettings + (advanced ? ' ▾' : ' ▸')}
-            onPress={() => setAdvanced(!advanced)}
-          />
-          {advanced && (
-            <>
-              <Text style={styles.section} role="heading">
-                {l.earn}
-              </Text>
+          {services.length > 0 && (
+            <LoyaltyDisclosure label={l.earn}>
               <EarnRulesSection
                 api={api}
                 t={t}
@@ -223,33 +228,26 @@ export function LoyaltyScreen(props: {
                 services={services}
                 onSaved={setProgram}
               />
-
-              <Text style={styles.section} role="heading">
-                {l.tiers}
-              </Text>
-              <TiersSection api={api} t={t} locale={props.locale} salon={salon} />
-
-              <Text style={styles.section} role="heading">
-                {l.bonusRules}
-              </Text>
-              <BonusRulesSection api={api} t={t} locale={props.locale} salon={salon} />
-            </>
+            </LoyaltyDisclosure>
           )}
-          <Text style={styles.section} role="heading">
-            {l.history}
-          </Text>
-          {operations.length === 0 ? (
-            <Text style={styles.muted}>{l.noHistory}</Text>
-          ) : (
-            operations.map((entry) => (
-              <Card key={entry.id}>
-                <Text style={styles.text}>{operationTitle(entry, t)}</Text>
-                <Text style={styles.muted}>
-                  {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
-                </Text>
-                {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
-              </Card>
-            ))
+          <LoyaltyDisclosure label={l.tiers}>
+            <TiersSection api={api} t={t} locale={props.locale} salon={salon} />
+          </LoyaltyDisclosure>
+          <LoyaltyDisclosure label={l.bonusRules}>
+            <BonusRulesSection api={api} t={t} locale={props.locale} salon={salon} />
+          </LoyaltyDisclosure>
+          {operations.length > 0 && (
+            <LoyaltyDisclosure label={l.history}>
+              {operations.map((entry) => (
+                <Card key={entry.id}>
+                  <Text style={styles.text}>{operationTitle(entry, t)}</Text>
+                  <Text style={styles.muted}>
+                    {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
+                  </Text>
+                  {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
+                </Card>
+              ))}
+            </LoyaltyDisclosure>
           )}
         </>
       )}
