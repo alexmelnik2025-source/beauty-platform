@@ -203,11 +203,11 @@ for (const locale of locales) {
         await expect(button(named(p.addSaleFor))).toContainText(fill(p.stockLeft, { n: '8' }));
         await checkpoint(8, 0, price);
 
-        await page
-          .getByTestId('visit-used-products')
-          .getByRole('button', { name, exact: true })
-          .click();
-        await expect(button('✓ ' + name)).toBeVisible();
+        const used = page.getByTestId('visit-used-products');
+        await used.getByRole('button', { name: p.openUsedPicker }).click();
+        await page.getByRole('checkbox', { name, exact: true }).click();
+        await button(fill(p.addSelected, { n: '1' })).click();
+        await expect(used.getByText(name, { exact: true })).toBeVisible();
         const reserve = async (path: string, quantity: number) =>
           expect(
             await request.post(path, { headers: salon.client, data: { productId, quantity } }),

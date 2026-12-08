@@ -2059,7 +2059,11 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       ownerApp.getByRole('button', { name: `Zadzwoń ${annaVisit.customer!.phone!}` }),
     ).toBeVisible();
     await expect(ownerApp.getByText('Usługa', { exact: true })).toBeVisible();
-    await expect(ownerApp.getByText(/można zaznaczyć, gdy wizyta się zacznie/)).toBeVisible();
+    await expect(ownerApp.getByRole('button', { name: 'Przyszedł', exact: true })).toBeDisabled();
+    await expect(
+      ownerApp.getByRole('button', { name: 'Nie przyszedł', exact: true }),
+    ).toBeDisabled();
+    await expect(ownerApp.getByText('Dostępne od początku wizyty.')).toBeVisible();
     // Task 80e: Anna's wishes from the booking, as in the cabinet.
     await expect(ownerApp.getByText('Życzenia klienta')).toBeVisible();
     await expect(ownerApp.getByText('🤫 Woli ciszę')).toBeVisible();

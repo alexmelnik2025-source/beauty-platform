@@ -1101,6 +1101,7 @@
 
 ## В работе у Codex
 
+- **OG · В работе у Codex** — поиск и выбор товаров в карточке визита, пункт 101. Ветка `codex/og-business-visit-products-search`.
 - **OE · В работе у Codex** — совместимость нижней панели NY+OB с шагами записи NZ, пункт 101, PR #430. Ветка `codex/ny-client-tab-bar`.
 - **NZ · В работе у Codex** — шаги записи в клиентском приложении, пункт 98. Ветка `codex/nz-client-booking-steps`.
 - **OF · В работе у Codex** — фильтры, черновик и инициалы на экране клиентов салона. Ветка `codex/of-business-clients-filters`.
