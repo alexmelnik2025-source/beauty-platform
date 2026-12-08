@@ -7,6 +7,7 @@ import {
 } from '../src/api';
 import {
   birthdayText,
+  clientInitials,
   bonusSummary,
   canEditNotes,
   completedCount,
@@ -284,4 +285,11 @@ describe('products the client bought (task 425)', () => {
   it('is empty when the client bought nothing', () => {
     expect(productsTotal({ purchases: [], totals: [] }, 'en')).toEqual({ amount: '', pieces: 0 });
   });
+});
+
+it('uses the first letters of the given and family names, skipping symbols and digits', () => {
+  expect(clientInitials('  #Łucja Maria 42Żak 101 ')).toBe('ŁŻ');
+  expect(clientInitials('Anna 101')).toBe('A');
+  expect(clientInitials('123 !')).toBe('');
+  expect(clientInitials('Юлія Петренко')).toBe('ЮП');
 });

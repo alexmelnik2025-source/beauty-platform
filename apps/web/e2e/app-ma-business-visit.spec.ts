@@ -107,8 +107,8 @@ for (const width of [320, 1280]) {
       await expectAuditTextFits(page.getByText(visit.customer.name, { exact: true }));
       await expectAuditTextFits(page.getByText(visit.service.name, { exact: false }).last());
       await expect(button(page, v.cancel)).toBeVisible();
-      await expect(button(page, v.markNoShow)).toHaveCount(0);
-      await expect(page.getByText(pl.clients.coupons + ' (0)')).toBeVisible();
+      await expect(button(page, v.markNoShow)).toBeDisabled();
+      await expect(page.getByText(pl.clients.coupons + ' (0)')).toHaveCount(0);
       await expect(page.getByTestId('visit-to-hand')).toHaveCount(0);
       await page.clock.fastForward(59000);
       await expect(button(page, v.cancel)).toHaveCount(0);
@@ -222,7 +222,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       const t = DICTIONARIES[locale];
       await expect(button(page, t.visit.markNoShow)).toBeVisible();
       await expect(page.getByRole('heading', { name: t.products.toHandTitle })).toBeVisible();
-      await expect(page.getByText(t.clients.coupons + ' (0)')).toBeVisible();
+      await expect(page.getByText(t.clients.coupons + ' (0)')).toHaveCount(0);
     });
   });
 }

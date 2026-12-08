@@ -152,9 +152,10 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await Promise.all([desk.reload(), button(business, 'Odśwież').click()]);
     await expect(event).toContainText('11:00–11:30');
     await expect(businessVisit).toContainText('11:00');
+    const emptyCoupons = business.waitForResponse('**/appointments/*/coupons');
     await businessVisit.click();
-    // The coupon summary above the move action changes the button's position when it arrives.
-    await expect(business.getByText('Aktywne kupony (0)', { exact: true })).toBeVisible();
+    await (await emptyCoupons).finished();
+    await expect(business.getByText('Aktywne kupony (0)', { exact: true })).toHaveCount(0);
     await button(business, 'Przenieś').click();
     await button(business, '12:00').click();
     await button(business, 'Tak').click();

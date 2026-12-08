@@ -258,8 +258,10 @@ for (const [locale, t] of [
         );
 
         await stepCalendarDay(page, -1);
+        const emptyCoupons = page.waitForResponse('**/appointments/*/coupons');
         await page.getByRole('button', { name: new RegExp(customerWithoutCoupons) }).click();
-        await expect(page.getByText(`${t.clients.coupons} (0)`, { exact: true })).toBeVisible();
+        await (await emptyCoupons).finished();
+        await expect(page.getByText(`${t.clients.coupons} (0)`, { exact: true })).toHaveCount(0);
         await button(t.visit.back).click();
         await page.getByRole('button', { name: new RegExp(customerWithCoupon) }).click();
         const coupons = page.getByRole('heading', { name: c.title }).locator('..');

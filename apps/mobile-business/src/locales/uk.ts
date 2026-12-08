@@ -296,6 +296,7 @@ export const uk: Dictionary = {
     contactsHidden: 'Контакти видно лише з дозволом',
     call: 'Подзвонити',
     sms: 'SMS',
+    attendanceFromStart: 'Доступно з початку візиту.',
     markCame: 'Прийшов',
     markNoShow: 'Не прийшов',
     markPaid: 'Оплачено',
@@ -377,6 +378,11 @@ export const uk: Dictionary = {
     find: 'Шукати',
     none: 'Клієнтів не знайдено.',
     inactive: 'Хто давно не був',
+    filters: 'Фільтри',
+    showResults: 'Показати результати',
+    clearFilters: 'Очистити',
+    addShort: '+ Додати',
+    newShort: 'Нові',
     inactiveAll: 'Усі',
     inactiveDays: '{days} днів',
     inactiveHint:
@@ -801,6 +807,8 @@ export const uk: Dictionary = {
     add: '+ Додати товар',
     sold: 'Товари',
     soldTotal: 'ТОВАРИ: {amount}',
+    openUsedPicker: '+ Додати товари',
+    addSelected: 'Додати ({n})',
     usedDuringService: 'Засоби, використані під час послуги',
     soldHint:
       'Не входять у ціну візиту, бали і знижки. Список товарів ведеться в кабінеті («Послуги»).',

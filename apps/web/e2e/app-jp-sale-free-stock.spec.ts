@@ -111,9 +111,11 @@ test('reopening a visit accounts for client pickup before selling by button or b
   const sell = sales.getByRole('button', { name: /Dodaj produkt — Pomada JP/ });
   await sell.click();
   await expect(sell).toContainText('zostało 8 szt.');
-  const used = page.getByTestId('visit-used-products').getByRole('button', { name: /Pomada JP/ });
-  await used.click();
-  await expect(used).toContainText('✓');
+  const used = page.getByTestId('visit-used-products');
+  await used.getByRole('button', { name: '+ Dodaj produkty' }).click();
+  await page.getByRole('checkbox', { name: /Pomada JP/ }).click();
+  await page.getByRole('button', { name: 'Dodaj (1)' }).click();
+  await expect(used.getByText('Pomada JP', { exact: true })).toBeVisible();
   await expect(
     await request.post(`/v1/client/appointments/${salon.visit.id}/products/pickup`, {
       headers: salon.client,

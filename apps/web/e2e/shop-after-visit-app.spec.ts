@@ -221,9 +221,13 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
       .first()
       .click();
     const used = phone.getByTestId('visit-used-products');
+    await used.getByRole('button', { name: '+ Dodaj produkty' }).click();
     for (const name of ['Pomada Reuzel różowa', 'Wosk matowy']) {
-      await used.getByRole('button', { name, exact: true }).click();
-      await expect(used.getByRole('button', { name: '✓ ' + name, exact: true })).toBeVisible();
+      await phone.getByRole('checkbox', { name, exact: true }).click();
+    }
+    await phone.getByRole('button', { name: 'Dodaj (2)' }).click();
+    for (const name of ['Pomada Reuzel różowa', 'Wosk matowy']) {
+      await expect(used.getByText(name, { exact: true })).toBeVisible();
     }
     await phone.close();
   } finally {

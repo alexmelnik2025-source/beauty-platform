@@ -196,11 +196,13 @@ test('business app: the owner uses a client’s coupon on a visit, from the list
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await stepCalendarDay(phone, -1);
+    const emptyCoupons = phone.waitForResponse('**/appointments/*/coupons');
     await phone
       .getByRole('button', { name: /Jan Kowalski/ })
       .first()
       .click();
-    await expect(phone.getByText('Aktywne kupony (0)')).toBeVisible();
+    await (await emptyCoupons).finished();
+    await expect(phone.getByText('Aktywne kupony (0)')).toHaveCount(0);
     await phone.getByRole('button', { name: '‹ Wróć', exact: true }).click();
     coupon = await json<{ id: string; code: string }>(
       await request.post(`${account}/redemptions`, {
