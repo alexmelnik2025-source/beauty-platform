@@ -1142,6 +1142,7 @@
 - **NE · В работе у Codex** — стабилизация проверки прокрутки длинных списков бизнес-приложения, пункт 92. Ветка `codex/ne-flaky-ev-lists`.
 - **KF · В работе у Codex** — исправление красного `e2e` PR #295 (JE), ветка `codex/je-business-roles-check`, пункт 74.
 - **KG · В работе у Codex** — исправление письма «Termin wizyty zmieniony» в PR #316 (JY), ветка `codex/jy-notif-b-change-mail`, пункт 74.
+- **OJ · В работе у Codex** — нижняя панель-капсула в обоих приложениях, пункт 102. Ветка `codex/oj-tab-bar-capsule`.
 
 - **JU · В работе у Codex** — ссылка на запись, список салонов и профиль бизнес-приложения, пункт 70. Ветка `codex/ju-business-link-profile`.
 
