@@ -38,6 +38,10 @@ export const sq: Dict = {
     receipts: 'Arkëtimet nga vizitat',
     voucher: 'Kupon dhuratë',
     none: 'Nuk ka vizita të paguara.',
+    commission: 'Komision {percent}',
+    payout: 'Për t’u paguar',
+    ownerShare: 'Mbetet në sallon',
+    ownerShareHint: 'Shërbimet dhe produktet minus komisionet. Bakshishet janë të specialistëve.',
   },
   langName: 'Shqip',
   reservation: {

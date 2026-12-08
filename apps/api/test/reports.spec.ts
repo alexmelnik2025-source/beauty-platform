@@ -141,6 +141,9 @@ async function visit(o: VisitOptions): Promise<string> {
   return booked.body.id;
 }
 
+const datesInYear = (year: number) =>
+  (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365;
+
 const report = (auth = owner.auth, query: object = { from, to: today }) =>
   ctx.http().get(`${base}/reports`).query(query).set(auth);
 
@@ -1333,6 +1336,150 @@ describe('salon report', () => {
     });
     await csv({}, kasiaUser.auth).expect(403);
     await csv({ from: today, to: from }).expect(400);
+  });
+
+  it('"Zarobek właściciela", "Wypłaty dla zespołu" and "Najlepsze / Najsłabsze usługi" (RP 08.12)', async () => {
+    await ctx.prisma.staffMember.update({
+      where: { id: kasiaId },
+      data: { commissionPermille: 455 },
+    });
+    const colourId = (
+      await ctx
+        .http()
+        .post(`${base}/services`)
+        .set(owner.auth)
+        .send({ name: 'Koloryzacja', durationMinutes: 60, priceGrosze: 20000 })
+        .expect(201)
+    ).body.id as string;
+    const d1 = addDays(today, -3);
+    const sold = await visit({ date: d1, status: 'completed', paid: true, tipGrosze: 1000 });
+    await visit({ date: d1, status: 'completed', paid: true, discountGrosze: 1000 });
+    await visit({
+      date: d1,
+      staffId: olaId,
+      serviceId: beardId,
+      status: 'completed',
+      paid: true,
+      tipGrosze: 250,
+    });
+    // Did not come: no revenue, not "sold".
+    await visit({ date: d1, staffId: olaId, status: 'no_show' });
+    // A product sold at Kasia's visit: no commission on products, it stays with the owner.
+    await ctx.prisma.productSale.create({
+      data: { locationId, appointmentId: sold, name: 'Pomada', quantity: 1, unitPriceGrosze: 4500 },
+    });
+
+    const res = await report().expect(200);
+    expect(registeredResponseSchema('SalonReport').safeParse(res.body).error?.issues ?? []).toEqual(
+      [],
+    );
+    // Revenue 80 + 70 + 50 = 200 zł. Kasia: 150 zł × 45,5% = 68,25 zł; Ola: no commission.
+    expect(res.body.totals.revenueGrosze).toBe(20000);
+    expect(res.body.products.totalGrosze).toBe(4500);
+    // 200 − 68,25 + 45 (products) = 176,75 zł; the tips (12,50 zł) are not the owner's.
+    expect(res.body.ownerEarningsGrosze).toBe(17675);
+    expect(res.body.payouts).toEqual([
+      {
+        staffId: kasiaId,
+        name: 'Kasia',
+        servicesCount: 2,
+        revenueGrosze: 15000,
+        commissionPercent: 45.5,
+        commissionGrosze: 6825,
+        tipsGrosze: 1000,
+        payoutGrosze: 7825,
+      },
+      {
+        staffId: olaId,
+        name: 'Ola',
+        servicesCount: 1,
+        revenueGrosze: 5000,
+        commissionPercent: null,
+        commissionGrosze: 0,
+        tipsGrosze: 250,
+        payoutGrosze: 250,
+      },
+    ]);
+    expect(res.body.servicesRanking).toEqual({
+      best: [
+        { id: haircutId, name: 'Strzyżenie', completed: 2, revenueGrosze: 15000 },
+        { id: beardId, name: 'Broda', completed: 1, revenueGrosze: 5000 },
+      ],
+      worst: [],
+      unsold: [{ id: colourId, name: 'Koloryzacja', categoryName: null, priceGrosze: 20000 }],
+    });
+    // Day by default: the same points as "days".
+    expect(res.body.granularity).toBe('day');
+    expect(res.body.series).toHaveLength(res.body.days.length);
+    expect(res.body.series.find((p: { key: string }) => p.key === d1)).toEqual({
+      key: d1,
+      from: d1,
+      to: d1,
+      completed: 3,
+      revenueGrosze: 20000,
+    });
+
+    // A rounding to whole grosze: 50 zł × 33,3% = 16,65 zł; 150 zł × 45,5% stays 68,25 zł.
+    await ctx.prisma.staffMember.update({
+      where: { id: olaId },
+      data: { commissionPermille: 333 },
+    });
+    const rounded = (await report().expect(200)).body;
+    expect(rounded.payouts[1]).toMatchObject({ commissionGrosze: 1665, payoutGrosze: 1915 });
+    expect(rounded.ownerEarningsGrosze).toBe(20000 - 6825 - 1665 + 4500);
+
+    // A specialist with own results: only the own payout, no owner earnings, no price list.
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: { permissionOverrides: { viewOwnEarnings: true } },
+    });
+    const own = (await report(kasiaUser.auth).expect(200)).body;
+    expect(own.scope).toBe('own');
+    expect(own.ownerEarningsGrosze).toBeNull();
+    expect(own.payouts.map((p: { staffId: string }) => p.staffId)).toEqual([kasiaId]);
+    expect(own.servicesRanking.unsold).toEqual([]);
+  });
+
+  it('"Ten rok": the series by calendar month gives 12 points (RP 08.12)', async () => {
+    const year = today.slice(0, 4);
+    const d1 = addDays(today, -3);
+    await visit({ date: d1, status: 'completed', paid: true });
+    await visit({ date: d1, staffId: olaId, serviceId: beardId, status: 'completed' });
+    const res = await report(owner.auth, {
+      from: `${year}-01-01`,
+      to: `${year}-12-31`,
+      granularity: 'month',
+    }).expect(200);
+    expect(registeredResponseSchema('SalonReport').safeParse(res.body).error?.issues ?? []).toEqual(
+      [],
+    );
+    expect(res.body.granularity).toBe('month');
+    expect(res.body.days).toHaveLength(datesInYear(Number(year)));
+    expect(res.body.series.map((p: { key: string }) => p.key)).toEqual(
+      Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`),
+    );
+    expect(res.body.series[0]).toMatchObject({ from: `${year}-01-01`, to: `${year}-01-31` });
+    expect(res.body.series[1].to).toBe(`${year}-02-${datesInYear(Number(year)) === 366 ? 29 : 28}`);
+    const month = res.body.series.find((p: { key: string }) => p.key === d1.slice(0, 7));
+    expect(month).toMatchObject({ completed: 2, revenueGrosze: 8000 });
+    const sum = (key: 'completed' | 'revenueGrosze') =>
+      res.body.series.reduce((t: number, p: Record<string, number>) => t + p[key]!, 0);
+    expect(sum('completed')).toBe(res.body.totals.completed);
+    expect(sum('revenueGrosze')).toBe(res.body.totals.revenueGrosze);
+    // A period cut inside months: the first and last points hold only its days.
+    const cut = (
+      await report(owner.auth, {
+        from: `${year}-01-15`,
+        to: `${year}-03-10`,
+        granularity: 'month',
+      }).expect(200)
+    ).body;
+    expect(cut.series.map((p: { from: string; to: string }) => [p.from, p.to])).toEqual([
+      [`${year}-01-15`, `${year}-01-31`],
+      [`${year}-02-01`, `${year}-02-${datesInYear(Number(year)) === 366 ? 29 : 28}`],
+      [`${year}-03-01`, `${year}-03-10`],
+    ]);
+    await report(owner.auth, { from, to: today, granularity: 'week' }).expect(400);
   });
 
   it('"Produkty": the salon\'s products, sold at a visit, counted apart in the report (task 394)', async () => {

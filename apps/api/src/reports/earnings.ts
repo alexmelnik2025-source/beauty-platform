@@ -1,0 +1,114 @@
+import { commissionGrosze, permilleToPercent } from './commissions.service';
+import type { SalonReport } from './reports.responses';
+
+/**
+ * RP (08.12): "Zarobek właściciela / Wypłaty dla zespołu" — what each specialist is paid out and
+ * what stays with the owner.
+ *
+ * - The commission is a share of what the specialist's paid visits brought (price minus
+ *   discounts), rounded once to whole hundredths for the whole period (as in "Prowizje" and the
+ *   payout CSV). No commission set → 0, everything stays with the owner.
+ * - Tips are the specialist's: they are added to the payout and never to the owner.
+ * - Products have no commission (none is set anywhere for them), so product sales stay with the
+ *   owner.
+ */
+export function payouts(
+  staff: {
+    id: string;
+    displayName: string;
+    completed: number;
+    revenueGrosze: number;
+    commissionPermille: number | null;
+  }[],
+  tipsByStaff: Map<string, number>,
+): SalonReport['payouts'] {
+  return staff.map((s) => {
+    const commission = commissionGrosze(s.revenueGrosze, s.commissionPermille) ?? 0;
+    const tips = tipsByStaff.get(s.id) ?? 0;
+    return {
+      staffId: s.id,
+      name: s.displayName,
+      servicesCount: s.completed,
+      revenueGrosze: s.revenueGrosze,
+      commissionPercent: permilleToPercent(s.commissionPermille),
+      commissionGrosze: commission,
+      tipsGrosze: tips,
+      payoutGrosze: commission + tips,
+    };
+  });
+}
+
+/** RP (08.12): revenue of paid visits − commissions + products sold. */
+export function ownerEarnings(
+  revenueGrosze: number,
+  productsGrosze: number,
+  rows: { commissionGrosze: number }[],
+): number {
+  return revenueGrosze - rows.reduce((sum, r) => sum + r.commissionGrosze, 0) + productsGrosze;
+}
+
+type Ranked = SalonReport['servicesRanking']['best'][number];
+
+const most = (a: Ranked, b: Ranked) =>
+  b.completed - a.completed || b.revenueGrosze - a.revenueGrosze || a.name.localeCompare(b.name);
+const fewest = (a: Ranked, b: Ranked) =>
+  a.completed - b.completed || a.revenueGrosze - b.revenueGrosze || a.name.localeCompare(b.name);
+
+/**
+ * RP (08.12): "Najlepsze / Najsłabsze usługi" — by visits that took place, then revenue. The
+ * weakest are only services sold at least once and not already among the best; services nobody
+ * came for are `unsold` (filled by the caller from the price list).
+ */
+export function servicesRanking(
+  services: Ranked[],
+  size = 5,
+): Omit<SalonReport['servicesRanking'], 'unsold'> {
+  const sold = services
+    .filter((s) => s.completed > 0)
+    .map(({ id, name, completed, revenueGrosze }) => ({ id, name, completed, revenueGrosze }));
+  const best = [...sold].sort(most).slice(0, size);
+  const taken = new Set(best.map((s) => s.id));
+  const worst = sold
+    .filter((s) => !taken.has(s.id))
+    .sort(fewest)
+    .slice(0, size);
+  return { best, worst };
+}
+
+/**
+ * RP (08.12): the period's days grouped by day or by calendar month (YYYY-MM); a month cut by
+ * the period counts only its days in the period.
+ */
+export function timeSeries(
+  days: { date: string; completed: number; revenueGrosze: number }[],
+  granularity: 'day' | 'month',
+): SalonReport['series'] {
+  if (granularity === 'day') {
+    return days.map((d) => ({
+      key: d.date,
+      from: d.date,
+      to: d.date,
+      completed: d.completed,
+      revenueGrosze: d.revenueGrosze,
+    }));
+  }
+  const months = new Map<string, SalonReport['series'][number]>();
+  for (const d of days) {
+    const key = d.date.slice(0, 7);
+    const point = months.get(key);
+    if (point) {
+      point.to = d.date;
+      point.completed += d.completed;
+      point.revenueGrosze += d.revenueGrosze;
+    } else {
+      months.set(key, {
+        key,
+        from: d.date,
+        to: d.date,
+        completed: d.completed,
+        revenueGrosze: d.revenueGrosze,
+      });
+    }
+  }
+  return [...months.values()];
+}
