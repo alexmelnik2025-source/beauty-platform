@@ -12,6 +12,7 @@ import { MailService, MemoryMailService } from '../src/mail/mail.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { MemorySmsService, SmsService } from '../src/sms/sms.service';
 import { MemoryPushSender, PushSender } from '../src/push/push.sender';
+import { ClientPushSender, MemoryClientPushSender } from '../src/client-push/client-push.sender';
 
 export const PASSWORD = 'correct-horse-battery';
 
@@ -20,6 +21,8 @@ export interface TestContext {
   prisma: PrismaService;
   mail: MemoryMailService;
   push: MemoryPushSender;
+  /** Push to the client app (Expo), kept in memory. */
+  clientPush: MemoryClientPushSender;
   sms: MemorySmsService;
   http: () => ReturnType<typeof request>;
 }
@@ -41,6 +44,10 @@ export async function createTestApp(
   if (!(push instanceof MemoryPushSender)) {
     throw new Error('Tests must run with PUSH_TRANSPORT=memory');
   }
+  const clientPush = app.get(ClientPushSender);
+  if (!(clientPush instanceof MemoryClientPushSender)) {
+    throw new Error('Tests must run with CLIENT_PUSH_TRANSPORT=memory');
+  }
   const sms = app.get(SmsService);
   if (!(sms instanceof MemorySmsService)) {
     throw new Error('Tests must run with SMS_TRANSPORT=memory');
@@ -50,6 +57,7 @@ export async function createTestApp(
     prisma: app.get(PrismaService),
     mail,
     push,
+    clientPush,
     sms,
     http: () => request(app.getHttpServer()),
   };
@@ -62,6 +70,7 @@ export async function resetState(ctx: TestContext): Promise<void> {
   );
   ctx.mail.clear();
   ctx.push.clear();
+  ctx.clientPush.clear();
   ctx.sms.clear();
   ctx.app.get(RateLimiterService).reset();
 }
