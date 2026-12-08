@@ -125,12 +125,18 @@ test('leaving the booking during the first upload skips the remaining photo', as
   });
 
   await page.getByRole('button', { name: slot.time, exact: true }).click();
-  await page.getByRole('button', { name: pl.wishStep.add }).click();
-  const choice = page.getByRole('button', { name: new RegExp(pl.wishStep.mood.quiet) });
-  await choice.press('Enter');
+  await page.getByLabel(pl.book.name, { exact: true }).fill('Anna Nowak');
+  await page.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button(pl.book.next).click();
+  await button(pl.wishStep.bookingMood.quiet).press('Enter');
+  await button(pl.book.back).click();
+  const choice = button(pl.wishStep.bookingMood.quiet);
   await expect(choice).toHaveAttribute('aria-pressed', 'true');
   await choice.press('Space');
   await expect(choice).toHaveAttribute('aria-pressed', 'false');
+  await button(pl.book.back).click();
+  await button(pl.wishStep.photosQ).click();
 
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: pl.wishStep.photosAdd }).click();

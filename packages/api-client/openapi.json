@@ -17162,7 +17162,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/commissions/{staffId}": {
       "put": {
-        "description": "Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list.",
+        "description": "Task 373. Owners and managers only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is.",
         "operationId": "ReportsController_setCommission",
         "parameters": [
           {
@@ -17200,11 +17200,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "productCommissionPercent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
                   }
-                },
-                "required": [
-                  "commissionPercent"
-                ]
+                }
               }
             }
           }
@@ -24773,11 +24775,21 @@
                   "maximum": 9007199254740991,
                   "description": "RP (08.12): services after discounts × commission, rounded to whole hundredths; 0 when not set, in hundredths of the salon currency"
                 },
+                "productCommissionPercent": {
+                  "type": "number",
+                  "description": "Owner 08.12.2026: \"% od sprzedaży produktów\"; 0 = none"
+                },
+                "productCommissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Owner 08.12.2026: products sold × product commission, rounded to whole hundredths, in hundredths of the salon currency"
+                },
                 "payoutGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "RP (08.12): \"Do wypłaty\" = commission + tips, in hundredths of the salon currency"
+                  "description": "RP (08.12): \"Do wypłaty\" = commission + product commission + tips, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -24790,6 +24802,8 @@
                 "totalGrosze",
                 "commissionPercent",
                 "commissionGrosze",
+                "productCommissionPercent",
+                "productCommissionGrosze",
                 "payoutGrosze"
               ],
               "additionalProperties": false
@@ -33330,6 +33344,22 @@
                   "maximum": 9007199254740991,
                   "description": "revenue × commission, rounded once to whole hundredths for the period; 0 when not set, in hundredths of the salon currency"
                 },
+                "productsGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Owner 08.12.2026: products sold at their visits in the period, in hundredths of the salon currency"
+                },
+                "productCommissionPercent": {
+                  "type": "number",
+                  "description": "Owner 08.12.2026: \"% od sprzedaży produktów\"; 0 = none"
+                },
+                "productCommissionGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency"
+                },
                 "tipsGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -33340,7 +33370,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "\"Do wypłaty\" = commission + tips, in hundredths of the salon currency"
+                  "description": "\"Do wypłaty\" = commission + product commission + tips, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -33350,6 +33380,9 @@
                 "revenueGrosze",
                 "commissionPercent",
                 "commissionGrosze",
+                "productsGrosze",
+                "productCommissionPercent",
+                "productCommissionGrosze",
                 "tipsGrosze",
                 "payoutGrosze"
               ],
@@ -35235,13 +35268,18 @@
                   "nullable": true,
                   "description": "0–100 in steps of 0.1; null = not set (no commission in the report)",
                   "type": "number"
+                },
+                "productCommissionPercent": {
+                  "type": "number",
+                  "description": "Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none"
                 }
               },
               "required": [
                 "staffId",
                 "displayName",
                 "active",
-                "commissionPercent"
+                "commissionPercent",
+                "productCommissionPercent"
               ],
               "additionalProperties": false
             },

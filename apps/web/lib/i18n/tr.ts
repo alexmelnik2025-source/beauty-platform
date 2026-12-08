@@ -39,6 +39,7 @@ export const tr: Dict = {
     voucher: 'Hediye çeki',
     none: 'Ödenmiş ziyaret yok.',
     commission: 'Komisyon {percent}',
+    productCommission: 'Ürün komisyonu {percent}',
     payout: 'Ödenecek',
     ownerShare: 'Salonda kalan',
     ownerShareHint: 'Hizmetler ve ürünler eksi komisyonlar. Bahşişler uzmanlarındır.',

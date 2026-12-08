@@ -43,13 +43,16 @@ export class CommissionsService {
     input: StaffCommissionInput,
   ): Promise<StaffCommissionsResponse> {
     await this.access.writable(m, locationId);
-    const permille =
-      input.commissionPercent === null ? null : Math.round(input.commissionPercent * 10);
+    const data: { commissionPermille?: number | null; productCommissionPermille?: number } = {};
+    if (input.commissionPercent !== undefined) {
+      data.commissionPermille =
+        input.commissionPercent === null ? null : Math.round(input.commissionPercent * 10);
+    }
+    if (input.productCommissionPercent !== undefined) {
+      data.productCommissionPermille = Math.round(input.productCommissionPercent * 10);
+    }
     await this.prisma.$transaction(async (tx) => {
-      const result = await tx.staffMember.updateMany({
-        where: { id: staffId, locationId },
-        data: { commissionPermille: permille },
-      });
+      const result = await tx.staffMember.updateMany({ where: { id: staffId, locationId }, data });
       if (result.count !== 1) throw notFound('Staff member');
       await this.audit.record(
         {
@@ -58,7 +61,11 @@ export class CommissionsService {
           action: 'staff.commission_set',
           entityType: 'staff_member',
           entityId: staffId,
-          metadata: { fields: ['commissionPercent'] },
+          metadata: {
+            fields: (['commissionPercent', 'productCommissionPercent'] as const).filter(
+              (key) => input[key] !== undefined,
+            ),
+          },
         },
         tx,
       );
@@ -69,7 +76,13 @@ export class CommissionsService {
   private async view(locationId: string): Promise<StaffCommissionsResponse> {
     const staff = await this.prisma.staffMember.findMany({
       where: { locationId },
-      select: { id: true, displayName: true, active: true, commissionPermille: true },
+      select: {
+        id: true,
+        displayName: true,
+        active: true,
+        commissionPermille: true,
+        productCommissionPermille: true,
+      },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
     return {
@@ -78,6 +91,7 @@ export class CommissionsService {
         displayName: s.displayName,
         active: s.active,
         commissionPercent: permilleToPercent(s.commissionPermille),
+        productCommissionPercent: s.productCommissionPermille / 10,
       })),
     };
   }

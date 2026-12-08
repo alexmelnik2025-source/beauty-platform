@@ -121,8 +121,18 @@ test('booking keeps the failed upload and wishes, and retries only the missing p
   });
   await page.goto(app.url + '/b/studio?service=' + serviceId);
   await page.getByRole('button', { name: held.time, exact: true }).click();
-  await page.getByRole('button', { name: w.add }).click();
-  const checkWishes = await chooseWishes(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByLabel(pl.book.name, { exact: true }).fill('Anna Nowak');
+  await page.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
+  await button(pl.book.next).click();
+  const note = page.getByRole('textbox', { name: w.noteQ });
+  await note.fill('Wrażliwa skóra');
+  await button(w.bookingMood.quiet).click();
+  await button(w.drink.tea).click();
+  await expect(page.getByRole('heading', { name: pl.book.summary })).toBeVisible();
+  await button(pl.book.back).click();
+  await button(pl.book.back).click();
+  await button(w.photosQ).click();
   const photos = page.getByRole('region', { name: w.photosQ });
   const chooser = page.waitForEvent('filechooser');
   await photos.getByRole('button', { name: w.photosAdd }).click();
@@ -140,7 +150,6 @@ test('booking keeps the failed upload and wishes, and retries only the missing p
   );
   await expect(photos.getByRole('alert')).toHaveText(pl.error.network);
   await expect(photos.getByRole('img', { name: 'Twoje zdjęcie 3' })).toBeVisible();
-  await checkWishes();
   await photos.getByRole('button', { name: pl.retry }).click();
   await expect(photos.getByRole('button', { name: /^Usuń:/ })).toHaveCount(3);
   await expect(photos.getByRole('alert')).toHaveCount(0);
@@ -178,7 +187,10 @@ test('booking keeps the failed upload and wishes, and retries only the missing p
   await expect(photos.getByRole('button', { name: /^Usuń:/ })).toHaveCount(2);
   expect(await paths()).toEqual([items[0]!.url, items[2]!.url]);
   expect(deletes).toBe(2);
-  await checkWishes();
+  await button(pl.book.next).click();
+  await expect(button(w.bookingMood.quiet)).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(w.drink.tea)).toHaveAttribute('aria-pressed', 'true');
+  await expect(note).toHaveValue('Wrażliwa skóra');
 });
 
 test('a visit recovers from a stalled list, broken thumbnail and lost delete response', async ({

@@ -1195,9 +1195,22 @@ describe('salon report', () => {
     expect(
       registeredResponseSchema('StaffCommissions').safeParse(listed.body).error,
     ).toBeUndefined();
+    // Owner 08.12.2026: the separate percent on products is 0 until the owner sets it.
     expect(listed.body.staff).toEqual([
-      { staffId: kasiaId, displayName: 'Kasia', active: true, commissionPercent: null },
-      { staffId: olaId, displayName: 'Ola', active: true, commissionPercent: null },
+      {
+        staffId: kasiaId,
+        displayName: 'Kasia',
+        active: true,
+        commissionPercent: null,
+        productCommissionPercent: 0,
+      },
+      {
+        staffId: olaId,
+        displayName: 'Ola',
+        active: true,
+        commissionPercent: null,
+        productCommissionPercent: 0,
+      },
     ]);
 
     const set = await ctx
@@ -1221,6 +1234,17 @@ describe('salon report', () => {
         .set(owner.auth)
         .send({ commissionPercent })
         .expect(400);
+      await ctx
+        .http()
+        .put(`${commissions}/${olaId}`)
+        .set(owner.auth)
+        .send({ productCommissionPercent: commissionPercent })
+        .expect(400);
+    }
+    // Owner 08.12.2026: the products' percent cannot be "removed" (0 is none), and a body without
+    // either percent is refused.
+    for (const body of [{ productCommissionPercent: null }, {}]) {
+      await ctx.http().put(`${commissions}/${olaId}`).set(owner.auth).send(body).expect(400);
     }
     await ctx
       .http()
@@ -1229,6 +1253,32 @@ describe('salon report', () => {
       .send({ commissionPercent: 10 })
       .expect(404);
     expect(await ctx.prisma.auditLog.count({ where: { action: 'staff.commission_set' } })).toBe(2);
+
+    // Owner 08.12.2026: the products' percent is set on its own; the services' one stays.
+    const product = await ctx
+      .http()
+      .put(`${commissions}/${kasiaId}`)
+      .set(owner.auth)
+      .send({ productCommissionPercent: 12.5 })
+      .expect(200);
+    expect(product.body.staff[0]).toMatchObject({
+      staffId: kasiaId,
+      commissionPercent: 45.5,
+      productCommissionPercent: 12.5,
+    });
+    const audit = await ctx.prisma.auditLog.findFirst({
+      where: { action: 'staff.commission_set' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(audit?.metadata).toEqual({ fields: ['productCommissionPercent'] });
+    // …and the other way round.
+    const service = await ctx
+      .http()
+      .put(`${commissions}/${kasiaId}`)
+      .set(owner.auth)
+      .send({ commissionPercent: 45.5 })
+      .expect(200);
+    expect(service.body.staff[0]).toMatchObject({ productCommissionPercent: 12.5 });
 
     const d1 = addDays(today, -3);
     // Kasia: 8000 + (8000 − 1000 discount) paid, a tip that is not part of it, one unpaid.
@@ -1267,6 +1317,12 @@ describe('salon report', () => {
       .set(kasiaUser.auth)
       .send({ commissionPercent: 100 })
       .expect(403);
+    await ctx
+      .http()
+      .put(`${commissions}/${kasiaId}`)
+      .set(kasiaUser.auth)
+      .send({ productCommissionPercent: 100 })
+      .expect(403);
     // …but with own results the report shows their own.
     await ctx.prisma.membership.update({
       where: { id: kasiaMembershipId },
@@ -1289,7 +1345,7 @@ describe('salon report', () => {
       data: { commissionPermille: 455 },
     });
     const d1 = addDays(today, -3);
-    await visit({ date: d1, status: 'completed', paid: true, tipGrosze: 1000 });
+    const tipped = await visit({ date: d1, status: 'completed', paid: true, tipGrosze: 1000 });
     await visit({ date: d1, status: 'completed', paid: true, discountGrosze: 1000 });
     await visit({
       date: d1,
@@ -1320,14 +1376,33 @@ describe('salon report', () => {
     const text = res.body as string;
     expect(text.startsWith('\uFEFF')).toBe(true);
     // Kasia: 80 + 70 = 150 zł × 45,5% = 68,25 zł, plus a 10 zł tip. Ola: no commission set.
+    // Owner 08.12.2026: the products and their commission (0 until set) are in the file too.
     expect(text.slice(1).trimEnd().split('\r\n')).toEqual([
-      'Specjalista;Odbyte wizyty;Opłacone wizyty;Przychód;Prowizja %;Prowizja;Napiwki;Do wypłaty',
-      'Kasia;2;2;150,00;45,5;68,25;10,00;78,25',
-      'Ola;1;1;50,00;;;2,50;2,50',
-      'Razem;3;3;200,00;;68,25;12,50;80,75',
+      'Specjalista;Odbyte wizyty;Opłacone wizyty;Przychód;Prowizja %;Prowizja;Produkty;Prowizja od produktów %;Prowizja od produktów;Napiwki;Do wypłaty',
+      'Kasia;2;2;150,00;45,5;68,25;0,00;0;0,00;10,00;78,25',
+      'Ola;1;1;50,00;;;0,00;0;0,00;2,50;2,50',
+      'Razem;3;3;200,00;;68,25;0,00;;0,00;12,50;80,75',
     ]);
     const english = (await csv({ locale: 'en' }).expect(200)).body as string;
-    expect(english).toContain('Kasia;2;2;150.00;45.5;68.25;10.00;78.25');
+    expect(english).toContain('Kasia;2;2;150.00;45.5;68.25;0.00;0;0.00;10.00;78.25');
+
+    // A product sold at Kasia's visit with 10% on products: 45 zł → 4,50 zł more to pay out.
+    await ctx.prisma.productSale.create({
+      data: {
+        locationId,
+        appointmentId: tipped,
+        name: 'Pomada',
+        quantity: 1,
+        unitPriceGrosze: 4500,
+      },
+    });
+    await ctx.prisma.staffMember.update({
+      where: { id: kasiaId },
+      data: { productCommissionPermille: 100 },
+    });
+    const withProducts = ((await csv().expect(200)).body as string).slice(1).split('\r\n');
+    expect(withProducts[1]).toBe('Kasia;2;2;150,00;45,5;68,25;45,00;10;4,50;10,00;82,75');
+    expect(withProducts[3]).toBe('Razem;3;3;200,00;;68,25;45,00;;4,50;12,50;85,25');
 
     // A specialist cannot download it, even with own results.
     await ctx.prisma.membership.update({
@@ -1364,7 +1439,8 @@ describe('salon report', () => {
     });
     // Did not come: no revenue, not "sold".
     await visit({ date: d1, staffId: olaId, status: 'no_show' });
-    // A product sold at Kasia's visit: no commission on products, it stays with the owner.
+    // A product sold at Kasia's visit: no commission on products until the owner sets one (owner
+    // 08.12.2026), so for now it stays with the owner.
     await ctx.prisma.productSale.create({
       data: { locationId, appointmentId: sold, name: 'Pomada', quantity: 1, unitPriceGrosze: 4500 },
     });
@@ -1386,6 +1462,9 @@ describe('salon report', () => {
         revenueGrosze: 15000,
         commissionPercent: 45.5,
         commissionGrosze: 6825,
+        productsGrosze: 4500,
+        productCommissionPercent: 0,
+        productCommissionGrosze: 0,
         tipsGrosze: 1000,
         payoutGrosze: 7825,
       },
@@ -1396,6 +1475,9 @@ describe('salon report', () => {
         revenueGrosze: 5000,
         commissionPercent: null,
         commissionGrosze: 0,
+        productsGrosze: 0,
+        productCommissionPercent: 0,
+        productCommissionGrosze: 0,
         tipsGrosze: 250,
         payoutGrosze: 250,
       },
@@ -1428,6 +1510,24 @@ describe('salon report', () => {
     expect(rounded.payouts[1]).toMatchObject({ commissionGrosze: 1665, payoutGrosze: 1915 });
     expect(rounded.ownerEarningsGrosze).toBe(20000 - 6825 - 1665 + 4500);
 
+    // Owner 08.12.2026: Kasia gets 12,5% of the products sold at her visits — 45 zł × 12,5% =
+    // 5,625 zł → 5,63 zł; it is in her payout and no longer the owner's.
+    await ctx
+      .http()
+      .put(`${base}/reports/commissions/${kasiaId}`)
+      .set(owner.auth)
+      .send({ productCommissionPercent: 12.5 })
+      .expect(200);
+    const withProducts = (await report().expect(200)).body;
+    expect(withProducts.payouts[0]).toMatchObject({
+      productsGrosze: 4500,
+      productCommissionPercent: 12.5,
+      productCommissionGrosze: 563,
+      payoutGrosze: 6825 + 563 + 1000,
+    });
+    expect(withProducts.payouts[1]).toMatchObject({ productCommissionGrosze: 0 });
+    expect(withProducts.ownerEarningsGrosze).toBe(20000 - 6825 - 1665 + 4500 - 563);
+
     // A specialist with own results: only the own payout, no owner earnings, no price list.
     await ctx.prisma.membership.update({
       where: { id: kasiaMembershipId },
@@ -1437,6 +1537,7 @@ describe('salon report', () => {
     expect(own.scope).toBe('own');
     expect(own.ownerEarningsGrosze).toBeNull();
     expect(own.payouts.map((p: { staffId: string }) => p.staffId)).toEqual([kasiaId]);
+    expect(own.payouts[0]).toMatchObject({ productCommissionGrosze: 563 });
     expect(own.servicesRanking.unsold).toEqual([]);
   });
 

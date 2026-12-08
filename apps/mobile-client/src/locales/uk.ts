@@ -199,6 +199,9 @@ export const uk: Dictionary = {
     coupon: { active: 'активний', used: 'використано', expired: 'прострочено' },
   },
   wishStep: {
+    bookingMood: { chat: 'Поспілкуватися', quiet: 'У тиші', relax: 'Відпочити' },
+    skip: 'Пропустити',
+    bookingProgress: 'Крок {n} із 5',
     badChoice: 'Виберіть один із доступних варіантів.',
     badNote: 'Скоротіть нотатку до 200 символів.',
     title: 'Ваші побажання',

@@ -28,6 +28,7 @@ import {
   onlineShare,
   peakHours,
   REPORT_PERIODS,
+  reportGranularity,
   reportMoney,
   reportRange,
   shortDay,
@@ -47,6 +48,8 @@ import {
   LoadingCards,
   Pressable,
 } from '../ui';
+import { ReportPeriodForm } from './ReportPeriodForm';
+import { ReportOverview } from './ReportOverview';
 import { ClientScreen } from './ClientScreen';
 import { CommissionsSection } from './CommissionsSection';
 import { csvTools } from './csvTools';
@@ -123,7 +126,11 @@ export function ReportsScreen(props: {
   const [onceOpen, setOnceOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState('');
-  const range = reportRange(period, today);
+  const [customRange, setCustomRange] = useState(() => reportRange('thisMonth', today));
+  const [editingRange, setEditingRange] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const range = period === 'custom' ? customRange : reportRange(period, today);
+  const granularity = reportGranularity(period, range.from, range.to);
 
   const { orgId, locationId, role } = salon;
   const reportRead = useRef<AbortController | null>(null);
@@ -142,7 +149,14 @@ export function ReportsScreen(props: {
       setError('');
       setLoading(true);
       try {
-        const next = await api.report(orgId, locationId, range.from, range.to, controller.signal);
+        const next = await api.report(
+          orgId,
+          locationId,
+          range.from,
+          range.to,
+          controller.signal,
+          granularity,
+        );
         if (!controller.signal.aborted) setReport(next);
       } catch (e) {
         if (!controller.signal.aborted) setError(errorText(e, t));
@@ -153,7 +167,7 @@ export function ReportsScreen(props: {
         }
       }
     },
-    [api, orgId, locationId, range.from, range.to, t],
+    [api, orgId, locationId, range.from, range.to, granularity, t],
   );
 
   const reload = useCallback(() => void load(), [load]);
@@ -1229,6 +1243,10 @@ export function ReportsScreen(props: {
     );
   }
 
+  // Older servers only return the detailed report.
+  const overviewAvailable = !!shown?.series;
+  const showDetails = detailsOpen || !overviewAvailable;
+  const products = sections.find((item) => item.key === 'products');
   const header = (
     <View style={styles.header}>
       <View style={styles.top}>
@@ -1242,14 +1260,66 @@ export function ReportsScreen(props: {
             key={p}
             kind="secondary"
             selected={p === period}
-            label={r[p]}
-            onPress={() => setPeriod(p)}
+            label={p === 'thisMonth' ? r.month : r[p]}
+            onPress={() => {
+              if (p === 'custom') {
+                setEditingRange(!editingRange);
+                return;
+              }
+              setEditingRange(false);
+              setPeriod(p);
+            }}
           />
         ))}
       </View>
+      {editingRange && (
+        <ReportPeriodForm
+          initial={period === 'custom' ? customRange : range}
+          t={t}
+          apply={(value) => {
+            setCustomRange(value);
+            setPeriod('custom');
+            setEditingRange(false);
+          }}
+        />
+      )}
       <Text style={styles.muted}>
         {dayTitle(range.from, locale)} – {dayTitle(range.to, locale)}
       </Text>
+      {shown && overviewAvailable && (
+        <>
+          <ReportOverview report={shown} r={r} locale={locale} money={money} />
+          {products ? (
+            <Card>{products.render()}</Card>
+          ) : (
+            <Card>
+              <Text>{fill(r.products, { amount: money(shown.products.totalGrosze) })}</Text>
+            </Card>
+          )}
+          <Button
+            kind="secondary"
+            label={r.details}
+            expanded={detailsOpen}
+            onPress={() => setDetailsOpen(!detailsOpen)}
+          />
+        </>
+      )}
+      <View style={styles.row}>
+        {(['lastMonth', 'last30'] as const).map((p) => (
+          <Button
+            key={p}
+            compact
+            kind="link"
+            selected={period === p}
+            label={r[p]}
+            onPress={() => {
+              setEditingRange(false);
+              setPeriod(p);
+              setDetailsOpen(true);
+            }}
+          />
+        ))}
+      </View>
       {error ? (
         <View style={{ gap: 6 }}>
           <ErrorText>{error}</ErrorText>
@@ -1258,7 +1328,7 @@ export function ReportsScreen(props: {
       ) : null}
       {shown?.scope === 'own' ? <Text style={styles.muted}>{r.ownHint}</Text> : null}
 
-      {shown && totals ? (
+      {shown && totals && showDetails ? (
         <>
           <View style={styles.stats}>
             {stat(
@@ -1354,20 +1424,22 @@ export function ReportsScreen(props: {
           ) : (
             <BreakdownTables report={shown} r={r} money={money} />
           )}
-          {/* Task 375: "Prowizje" — after the specialists' revenue. */}
-          <CommissionsSection
-            api={api}
-            t={t}
-            locale={locale}
-            salon={salon}
-            report={shown}
-            money={money}
-            onSaved={reloadAfterSave}
-          />
         </>
-      ) : !error ? (
+      ) : !shown && !error ? (
         <LoadingCards label={t.loading} />
       ) : null}
+      {shown && (
+        <CommissionsSection
+          api={api}
+          t={t}
+          locale={locale}
+          salon={salon}
+          report={shown}
+          money={money}
+          showSummary={showDetails}
+          onSaved={reloadAfterSave}
+        />
+      )}
     </View>
   );
   return (
@@ -1376,7 +1448,14 @@ export function ReportsScreen(props: {
         contentContainerStyle={styles.screen}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
         ListHeaderComponent={header}
-        data={sections}
+        style={{ backgroundColor: '#f4f4f2' }}
+        data={
+          showDetails
+            ? overviewAvailable
+              ? sections.filter((item) => item.key !== 'products')
+              : sections
+            : []
+        }
         renderItem={renderReportSection}
         keyExtractor={reportSectionKey}
       />
