@@ -25,82 +25,86 @@ function draftKey(id: string, field: keyof RateDraft) {
 const initialDrafts: Record<string, string> = {};
 const commissionsCache = new SalonReadCache<StaffCommissions>();
 
-/**
- * Task 375: "Prowizje" in the reports — what each specialist gets of what their paid visits
- * brought, by the percent the salon set (the same as in the cabinet, task 374). Owners and
- * managers also set the percents here; a specialist with own results sees only their own.
- */
 type CommissionProps = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
   report: SalonReport;
-  showSummary?: boolean;
   money: (hundredths: number) => string;
   onSaved: () => void;
 };
 
 export const CommissionsSection = memo(function CommissionsSection(props: CommissionProps) {
-  const { t, locale, salon, report, money, showSummary = true } = props;
-  const r = t.reports;
+  const { t, locale, salon, report, money } = props;
   const canSet = report.scope === 'location' && salon.role !== 'staff';
-  const { rows, total, payout } = commissionSummary(report.staff, report.tips.staff);
-  if (!canSet && (!showSummary || !rows.length)) return null;
   return (
-    <View style={{ gap: 6 }} testID="report-commissions">
-      {showSummary && (
-        <>
-          <Text role="heading" aria-level={2} style={styles.section}>
-            {fill(r.commissionsTotal, { amount: rows.length ? money(total) : r.commissionNone })}
-          </Text>
-          {rows.map(({ id, displayName, percent, commission, tips }) => {
-            const detail = fill(r.commissionRow, {
-              percent: percentText(percent, locale),
-              amount: money(commission),
-            });
-            const withTips =
-              tips !== 0
-                ? fill(r.payoutRow, { tips: money(tips), total: money(commission + tips) })
-                : '';
-            return (
-              <View
-                key={id}
-                accessible
-                role="group"
-                accessibilityLabel={[displayName, detail, withTips].filter(Boolean).join(', ')}
-                style={styles.summaryRow}
-              >
-                <Text aria-hidden style={[styles.name, styles.summaryColumn]}>
-                  {displayName}
-                </Text>
-                <View aria-hidden style={styles.summaryColumn}>
-                  <Text style={styles.muted}>{detail}</Text>
-                  {withTips ? <Text style={styles.small}>{withTips}</Text> : null}
-                </View>
-              </View>
-            );
-          })}
-          {rows.length > 0 ? (
-            <Text style={styles.name} testID="report-payout">
-              {fill(r.payoutTotal, { amount: money(payout) })}
-            </Text>
-          ) : null}
-          {rows.length > 0 ? <Text style={styles.small}>{r.commissionsHint}</Text> : null}
-        </>
+    <>
+      {!report.series && <LegacyPayouts report={report} t={t} locale={locale} money={money} />}
+      {canSet && (
+        <View style={{ gap: 6 }} testID="report-commissions">
+          <CommissionEditor
+            api={props.api}
+            salon={salon}
+            t={t}
+            locale={locale}
+            onSaved={props.onSaved}
+          />
+        </View>
       )}
-      {canSet ? (
-        <CommissionEditor
-          api={props.api}
-          salon={salon}
-          t={t}
-          locale={locale}
-          onSaved={props.onSaved}
-        />
-      ) : null}
-    </View>
+    </>
   );
 });
+
+// Older reports have no payout rows and expose service commissions and tips separately.
+function LegacyPayouts({
+  report,
+  t,
+  locale,
+  money,
+}: Pick<CommissionProps, 'report' | 't' | 'locale' | 'money'>) {
+  const r = t.reports;
+  const { rows, payout } = commissionSummary(report.staff, report.tips.staff);
+  if (!rows.length) return null;
+  return (
+    <View style={{ gap: 6 }} testID="report-legacy-payouts">
+      <Text role="heading" aria-level={2} style={styles.section}>
+        {report.scope === 'own' ? r.ownPayout : r.teamPayout}
+      </Text>
+      {rows.map(({ id, displayName, percent, commission, tips }) => {
+        const detail = fill(r.commissionRow, {
+          percent: percentText(percent, locale),
+          amount: money(commission),
+        });
+        const withTips =
+          tips !== 0
+            ? fill(r.payoutRow, { tips: money(tips), total: money(commission + tips) })
+            : '';
+        return (
+          <View
+            key={id}
+            accessible
+            role="group"
+            accessibilityLabel={[displayName, detail, withTips].filter(Boolean).join(', ')}
+            style={styles.summaryRow}
+          >
+            <Text aria-hidden style={[styles.name, styles.summaryColumn]}>
+              {displayName}
+            </Text>
+            <View aria-hidden style={styles.summaryColumn}>
+              <Text style={styles.muted}>{detail}</Text>
+              {withTips ? <Text style={styles.small}>{withTips}</Text> : null}
+            </View>
+          </View>
+        );
+      })}
+      <Text style={styles.name} testID="report-payout">
+        {fill(r.payoutTotal, { amount: money(payout) })}
+      </Text>
+      <Text style={styles.small}>{r.commissionsHint}</Text>
+    </View>
+  );
+}
 
 function CommissionEditor({
   api,
@@ -108,7 +112,7 @@ function CommissionEditor({
   locale,
   salon,
   onSaved,
-}: Omit<CommissionProps, 'report' | 'money' | 'showSummary'>) {
+}: Omit<CommissionProps, 'report' | 'money'>) {
   const r = t.reports;
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
   const [drafts, setDrafts] = useFormDraft(

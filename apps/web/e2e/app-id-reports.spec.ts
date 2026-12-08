@@ -151,7 +151,7 @@ test('refund, one grosz and a large payout fit at 320px with 130% text', async (
   await page.goto(app.url);
   await openBusinessMenu(page, t.reports.open);
   await scaleAuditText(page, page.getByRole('heading', { name: t.reports.title, exact: true }));
-  const section = page.getByTestId('report-commissions');
+  const section = page.getByTestId('report-legacy-payouts');
   const payout = section.getByTestId('report-payout');
   await expect(payout).toHaveText(fill(t.reports.payoutTotal, { amount: '21 474 836,46 zł' }));
   await expectAuditTextFits(payout);

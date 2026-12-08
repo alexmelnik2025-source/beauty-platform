@@ -212,12 +212,11 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
     const amount = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(
       12500,
     );
-    const detail = fill(t.reports.commissionRow, { percent: '62,5%', amount });
-    const row = section.getByRole('group', { name: `${specialist}, ${detail}`, exact: true });
-    await expect(row.getByText(detail, { exact: true })).toBeVisible();
-    await expect(section.getByTestId('report-payout')).toHaveText(
-      fill(t.reports.payoutTotal, { amount }),
-    );
+    const row = page.getByTestId(/^report-payout-/).filter({ hasText: specialist });
+    await expect(row.getByText(specialist, { exact: true })).toBeVisible();
+    await expect(row).toContainText(`62,5% = ${amount}`);
+    await expect(page.getByTestId('report-summary')).toContainText(amount);
+    await checkLayout(row);
     await section.getByRole('button', { name: t.reports.commissionsSet, expanded: false }).click();
     await expect(
       section.getByRole('textbox', { name: `${t.reports.commissionServices} % — ${specialist}` }),

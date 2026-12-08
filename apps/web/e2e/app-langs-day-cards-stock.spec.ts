@@ -298,20 +298,19 @@ for (const [locale, tag] of [
         const money = (amount: number) =>
           new Intl.NumberFormat(tag, { style: 'currency', currency: 'PLN' }).format(amount);
         const percent = new Intl.NumberFormat(tag).format(62.5);
-        await expect(section.getByRole('heading')).toHaveText(
-          fill(t.reports.commissionsTotal, { amount: money(12500) }),
-        );
-        const row = section.getByRole('group', { name: new RegExp(specialist) });
+        const row = page.getByTestId(/^report-payout-/).filter({ hasText: specialist });
         await expect(row.getByText(specialist, { exact: true })).toBeVisible();
         await expect(row).toContainText(
-          fill(t.reports.commissionRow, { percent: percent + '%', amount: money(12500) }),
+          fill(t.reports.payoutDetail, {
+            count: '1',
+            revenue: money(20000),
+            percent: `${percent}% = ${money(12500)}`,
+            tips: money(123.45),
+            payout: money(12623.45),
+          }),
         );
-        await expect(row).toContainText(
-          fill(t.reports.payoutRow, { tips: money(123.45), total: money(12623.45) }),
-        );
-        await expect(section.getByTestId('report-payout')).toHaveText(
-          fill(t.reports.payoutTotal, { amount: money(12623.45) }),
-        );
+        await expect(page.getByTestId('report-summary')).toContainText(money(12623.45));
+        await expectLayout(row);
         await expectLayout(section);
         await section
           .getByRole('button', { name: t.reports.commissionsSet, expanded: false })

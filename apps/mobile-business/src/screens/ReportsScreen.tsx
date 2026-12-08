@@ -1436,7 +1436,6 @@ export function ReportsScreen(props: {
           salon={salon}
           report={shown}
           money={money}
-          showSummary={!overviewAvailable && showDetails}
           onSaved={reloadAfterSave}
         />
       )}

@@ -100,7 +100,7 @@ export function ReportOverview({
           {report.payouts.map((row) => (
             <View key={row.staffId} testID={`report-payout-${row.staffId}`}>
               <Text style={styles.title}>{row.name}</Text>
-              <Text>
+              <Text style={styles.payoutDetail}>
                 {fill(r.payoutDetail, {
                   count: String(row.servicesCount),
                   revenue: money(row.revenueGrosze),
@@ -126,6 +126,7 @@ export function ReportOverview({
 }
 
 const styles = StyleSheet.create({
+  payoutDetail: { paddingEnd: 8 },
   group: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   metric: {
     flexBasis: 120,
