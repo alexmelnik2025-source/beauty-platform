@@ -136,7 +136,7 @@ for (const width of [320, 1280]) {
     await expect.poll(() => reads.length).toBe(2);
     await reads[1]!.fulfill({ json: { items: balances } });
     for (const [name, amount] of [
-      ['Salon 0', /^0,00\s*zł$/],
+      ['Salon 0', /^0\s*zł$/],
       ['Salon 1', /^1\s234\s567,90\s*zł$/],
     ] as const) {
       await expect(page.getByRole('region', { name }).getByText(amount)).toBeVisible();
@@ -172,7 +172,7 @@ for (const width of [320, 1280]) {
     const products = page.getByRole('region', { name: t.visitProducts.title, exact: true });
     await expect(products).toContainText('Wosk MG × 2');
     await expect(products).toContainText(t.visitProducts.statusReserved);
-    await expect(products).toContainText(/40,00\s*zł/);
+    await expect(products).toContainText(/40\s*zł/);
   });
 
   test('voucher validation and recheck at ' + width, async ({ page }) => {
@@ -239,7 +239,7 @@ for (const width of [320, 1280]) {
       amountGrosze: 2000,
     };
     await reads[1]!.fulfill({ json: voucher });
-    const balance = page.getByRole('status').filter({ hasText: '15,00' });
+    const balance = page.getByRole('status').filter({ hasText: '15 zł' });
     await expect(balance).toBeVisible();
     await check.click();
     await expect.poll(() => reads.length).toBe(3);
@@ -251,7 +251,7 @@ for (const width of [320, 1280]) {
     await expect.poll(() => reads.length).toBe(4);
     await reads[3]!.fulfill({ json: { ...voucher, balanceGrosze: 500 } });
     await expect(balance).toHaveCount(0);
-    await expect(page.getByRole('status').filter({ hasText: '5,00' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '5 zł' })).toBeVisible();
     expect(reads.map((route) => new URL(route.request().url()).pathname.split('/').pop())).toEqual([
       'MISS-0000',
       'ABCD-1234',

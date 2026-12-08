@@ -11,6 +11,7 @@ import {
   nearestByStaff,
   nearestText,
   salonAddress,
+  servicePriceText,
   salonsOf,
   slotsByDay,
   visitActions,
@@ -28,17 +29,32 @@ describe('format', () => {
   });
 
   it('prices in the salon currency from hundredths', () => {
-    expect(formatPrice(9000, 'PLN', 'pl').replace(/\s/g, ' ')).toBe('90,00 zł');
+    expect(formatPrice(9000, 'PLN', 'pl').replace(/\s/g, ' ')).toBe('90 zł');
     expect(formatPrice(9000, 'EUR', 'en')).toBe('€90.00');
     expect(formatPrice(50000, 'TRY', 'pl').replace(/\s/g, ' ')).toBe('500,00 TRY');
   });
 
   it.each([
-    [0, '0,00 zł'],
+    [0, '0 zł'],
     [1, '0,01 zł'],
     [2_147_483_647, '21 474 836,47 zł'],
   ] as const)('keeps every grosz of %i', (grosze, expected) => {
     expect(formatPrice(grosze, 'PLN', 'pl').replace(/\s/g, ' ')).toBe(expected);
+  });
+
+  it('shows a starting price only when specialist prices differ', () => {
+    const range = { priceFromGrosze: 12000, priceToGrosze: 14000 };
+    expect(servicePriceText(range, 'PLN', 'pl', 'od {price}').replace(/\s/g, ' ')).toBe(
+      'od 120 zł',
+    );
+    expect(
+      servicePriceText(
+        { priceFromGrosze: 9950, priceToGrosze: 9950 },
+        'PLN',
+        'pl',
+        'od {price}',
+      ).replace(/\s/g, ' '),
+    ).toBe('99,50 zł');
   });
 
   it('address from the parts the salon filled in', () => {
@@ -229,7 +245,7 @@ describe('"Twoje wizyty" (task 293)', () => {
       'Europe/Warsaw',
     );
     expect(lines.visits).toBe('Odbyte wizyty: 3 · w salonach: 2 · od 9 lutego 2027');
-    expect(lines.spent).toMatch(/^Zapłacono łącznie: 180,00\s?zł \+ 25,00\s?€$/);
+    expect(lines.spent).toMatch(/^Zapłacono łącznie: 180\s?zł \+ 25,00\s?€$/);
   });
 
   it.each([

@@ -141,6 +141,14 @@ export const pl = {
     tomorrow: 'jutro',
     closedNow: 'Zamknięte',
   },
+  tillCheck: {
+    card: 'Terminal kartowy — suma dnia (nieobowiązkowo)',
+    cardLine: 'Terminal: {counted}, płatności kartą: {expected}',
+    cashWarning: 'Uwaga: różnica w gotówce {sum} — więcej niż {limit}. Sprawdź kasę.',
+    cardWarning: 'Uwaga: terminal różni się o {sum} — więcej niż {limit}. Sprawdź płatności kartą.',
+    week: 'Ten tydzień ({from} – {to}): różnica w gotówce {cash}, na karcie {card}',
+    hint: 'To tylko ostrzeżenie — kasa i wizyty się nie zmieniają.',
+  },
   day: {
     list: 'Lista',
     grid: 'Siatka',
@@ -172,6 +180,7 @@ export const pl = {
     tillUnpaid: 'przyszli, nieopłacone: {n}',
     tillUnclosed: 'Kasa z dnia {day} nie została zamknięta.',
     tillUnclosedOpen: 'Pokaż ten dzień',
+    productCommission: 'Prowizja od produktów {percent}',
     summaryCommission: 'Prowizja',
     summaryPayout: 'Do wypłaty',
     summaryOwnerShare: 'Zostaje w salonie',
@@ -234,6 +243,13 @@ export const pl = {
     hint: 'Dotknij dnia, aby otworzyć jego wizyty.',
   },
   visit: {
+    rebookOffer: {
+      send: 'Wyślij propozycję nowego terminu',
+      hint: 'Klient dostanie e-mail „Umów nowy termin” z linkiem do rezerwacji.',
+      sent: 'Propozycja nowego terminu została wysłana.',
+      featureOff: 'Salon ma wyłączoną wysyłkę propozycji.',
+      unavailable: 'Wymagana jest nieobecność klienta i jego adres e-mail.',
+    },
     back: '‹ Wróć',
     coupons: {
       title: 'Kupony i rabat klienta',
@@ -334,6 +350,7 @@ export const pl = {
     reason: 'Powód (klient go zobaczy)',
     cancelAsk: 'Odwołać tę wizytę?',
     cancelYes: 'Tak, odwołaj',
+    cancelTooLate: 'Ponad 12 godzin od początku wizyty — odwołać ją może tylko właściciel.',
     badReason: 'Wpisz powód odwołania.',
     cancelled: 'Wizyta odwołana. Kupony wróciły do klienta.',
     cancelReasonLabel: 'Powód odwołania',
@@ -956,6 +973,7 @@ export const pl = {
     unsold: 'Usługi bez sprzedaży',
     chartDays: 'Przychód z usług według dni',
     chartMonths: 'Przychód z usług według miesięcy',
+    payoutRowProducts: ' · produkty {products} · prowizja od produktów {commission}',
     payoutDetail:
       'Usługi: {count} · Przychód: {revenue} · Prowizja: {percent} · Do wypłaty: {payout} · Napiwki: {tips}',
     details: 'Szczegóły raportu',
@@ -1156,6 +1174,8 @@ export const pl = {
     commissionsHide: 'Zwiń prowizje',
     commissionsSetHint:
       'Od 0 do 100, np. 40 albo 42,5. Puste pole — bez prowizji. Widzą to tylko właściciel i menedżerowie; specjalista z wglądem we własne wyniki widzi tylko swoją.',
+    commissionServices: 'Usługi',
+    commissionProducts: 'Produkty',
     commissionLabel: 'Prowizja, % — {name}',
     commissionNone: 'brak',
     commissionInactive: 'nie przyjmuje klientów',

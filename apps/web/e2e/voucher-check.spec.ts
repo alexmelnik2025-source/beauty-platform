@@ -189,7 +189,7 @@ test('the client checks what is left on a gift voucher on the salon page', async
     await app.getByLabel('Kod bonu').fill(voucher.code.toLowerCase());
     await app.getByRole('button', { name: 'Sprawdź', exact: true }).click();
     const appResult = app.getByRole('status').filter({ hasText: 'Zostało' });
-    await expect(appResult).toContainText(/Zostało 150,00\s?zł z 200,00\s?zł/);
+    await expect(appResult).toContainText(/Zostało 150\s?zł z 200\s?zł/);
     await expect(appResult).toContainText('Bonem płacisz w salonie, przy wizycie.');
     await expect(app.getByText('Jan Kowalski')).toHaveCount(0);
     await appResult.scrollIntoViewIfNeeded();

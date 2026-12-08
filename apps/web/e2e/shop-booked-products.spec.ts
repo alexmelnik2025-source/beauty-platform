@@ -195,9 +195,7 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
     await expect(addToggle).toHaveAttribute('aria-expanded', 'true');
     await card.getByRole('button', { name: 'Odbiorę przy wizycie: Wosk matowy' }).click();
     await expect(card.getByText('Czeka w salonie — zapłacisz przy wizycie')).toBeVisible();
-    await expect(
-      card.getByText(/Razem za produkty: 45,00\s*zł \(płatność w salonie\)/),
-    ).toBeVisible();
+    await expect(card.getByText(/Razem za produkty: 45\s*zł \(płatność w salonie\)/)).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     await shot(app, 'Q3-B-app');
 

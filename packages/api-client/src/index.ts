@@ -207,6 +207,9 @@ export type VisitPhotoList = Schemas['VisitPhotoList'];
 export type ReviewSettings = Schemas['ReviewSettings'];
 /** Automation (08.12.2026): «Ustawienia powiadomień» — the salon's own alerts. */
 export type StaffAlertSettings = Schemas['StaffAlertSettings'];
+export type RebookOffer = Schemas['RebookOffer'];
+export type StaffStatement = Schemas['StaffStatement'];
+export type TillCheck = Schemas['TillCheck'];
 export type VisitReview = Schemas['VisitReview'];
 export type PublicReviews = Schemas['PublicReviews'];
 export type SalonReviews = Schemas['SalonReviews'];

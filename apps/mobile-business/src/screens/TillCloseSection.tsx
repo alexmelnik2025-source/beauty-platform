@@ -2,7 +2,7 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale, type TillClose } from '../api';
+import { ApiError, type BusinessApi, type Locale, type TillCheck, type TillClose } from '../api';
 import { dayTitle, formatPrice } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -16,6 +16,8 @@ import {
   tillDifference,
 } from '../tillClose';
 import { Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
+import { TillCheckSection } from './TillCheckSection';
+import { parseTerminalAmount } from '../tillCheck';
 import { TillCountPlacement, useTillSummaryFooter } from './TillSummaryFooter';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -407,8 +409,34 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
   const nonCash = view.otherPayments.length > 0;
   const [checked, setChecked] = useFormDraft(`tillClose.${date}.checked`, false);
 
+  const [check, setCheck] = useState<TillCheck | null>(null);
+  const [cardDraft, setCardDraft] = useFormDraft<string | null>(`tillClose.${date}.terminal`, null);
+  const [cardError, setCardError] = useState('');
+  const counted = check?.card.countedGrosze;
+  const showCard = view.otherPayments.some((p) => p.method === 'card') || counted != null;
+  const cardText = cardDraft ?? (counted == null ? '' : cashInput(counted));
+  const cardAmount = parseTerminalAmount(cardText);
+
+  useEffect(() => {
+    if (!close && !open) return;
+    let active = true;
+    api.tillCheck(salon.orgId, salon.locationId, date).then(
+      (next) => {
+        if (active) setCheck(next?.date === date ? next : null);
+      },
+      () => {
+        if (active) setCheck(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, salon.orgId, salon.locationId, date, close, open, props.reloads]);
+
   const start = () => {
     setAmount(close ? cashInput(close.countedCashGrosze) : '');
+    setCardDraft(null);
+    setCardError('');
     setNote(close?.note ?? '');
     setChecked(close?.nonCashChecked ?? false);
     setError('');
@@ -418,23 +446,36 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
 
   const save = async () => {
     setAttempted(true);
-    if (parsed === null) return;
+    setCardError('');
+    if (parsed === null || (showCard && cardAmount === undefined)) return;
+    let reportError = setError;
     setError('');
     try {
       await write(
-        () =>
-          api.closeTill(
+        async () => {
+          if (
+            showCard &&
+            cardDraft !== null &&
+            cardAmount !== undefined &&
+            cardAmount !== counted
+          ) {
+            reportError = setCardError;
+            setCheck(await api.setTillCheckCard(salon.orgId, salon.locationId, date, cardAmount));
+            reportError = setError;
+          }
+          return api.closeTill(
             salon.orgId,
             salon.locationId,
             date,
             parsed,
             note.trim() || null,
             nonCash ? checked : undefined,
-          ),
+          );
+        },
         () => setOpen(false),
       );
     } catch (e) {
-      setError(errorText(e, t));
+      reportError(errorText(e, t));
     }
   };
 
@@ -466,6 +507,26 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
           onChangeText={setNote}
           style={styles.input}
         />
+        {showCard ? (
+          <View style={styles.box}>
+            <Text style={styles.label}>
+              {t.tillCheck.card} ({view.currency})
+            </Text>
+            <FormField
+              accessibilityLabel={`${t.tillCheck.card} (${view.currency})`}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              editable={!busy}
+              value={cardText}
+              onChangeText={(text) => {
+                setCardDraft(text);
+                setCardError('');
+              }}
+              error={cardAmount === undefined ? d.tillInvalid : cardError || undefined}
+              style={styles.input}
+            />
+          </View>
+        ) : null}
         {nonCash ? (
           <Pressable
             role="checkbox"
@@ -521,6 +582,7 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
               sum: money(diff.grosze),
             })}
       </Text>
+      {check ? <TillCheckSection check={check} t={t} locale={props.locale} /> : null}
       {close.note ? <Text style={styles.muted}>{close.note}</Text> : null}
       {close.nonCashChecked ? (
         <Text style={styles.muted} testID="till-noncash-checked">

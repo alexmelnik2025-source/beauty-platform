@@ -1,4 +1,13 @@
-import type { DaySummary } from './api';
+import type { Locale, DaySummary } from './api';
+
+import { percentText } from './commissions';
+import { fill, type Dictionary } from './i18n';
+
+export function productCommissionLabel(percent: number, locale: Locale, t: Dictionary) {
+  return percent > 0
+    ? fill(t.day.productCommission, { percent: percentText(percent, locale) })
+    : null;
+}
 
 type Person = DaySummary['staff'][number] & { payments?: DaySummary['payments'] };
 

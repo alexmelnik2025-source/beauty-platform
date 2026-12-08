@@ -47,10 +47,12 @@ export function formatPrice(
 ): string {
   if (!Number.isFinite(hundredths) || typeof currency !== 'string' || !/^[a-z]{3}$/i.test(currency))
     return '—';
-  const formatter = new Intl.NumberFormat(LOCALE_TAGS[locale], {
+  const zloty = currency.toUpperCase() === 'PLN';
+  const formatter = new Intl.NumberFormat(zloty ? LOCALE_TAGS.pl : LOCALE_TAGS[locale], {
     style: 'currency',
     currency,
-    currencyDisplay,
+    currencyDisplay: zloty ? 'symbol' : currencyDisplay,
+    ...(zloty && hundredths % 100 === 0 && { minimumFractionDigits: 0 }),
   });
   if (!Number.isSafeInteger(hundredths) || Math.abs(hundredths) <= 2 ** 32)
     return formatter.format(hundredths / 100);
@@ -268,7 +270,7 @@ export function ratingText(
 
 /**
  * Task 293: "Twoje wizyty" — "Odbyte wizyty: 3 · w salonach: 2 · od 9 lutego 2027" and
- * "Zapłacono łącznie: 180,00 zł" (several currencies joined with "+"; null when nothing paid).
+ * "Zapłacono łącznie: 180 zł" (several currencies joined with "+"; null when nothing paid).
  * The first visit's date is read in the phone's time zone.
  */
 export function visitSummaryLines(

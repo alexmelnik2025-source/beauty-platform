@@ -29,6 +29,27 @@ export const updateStaffAlertSettingsSchema = z
       .optional()
       .describe('AU-C9: an online booking waits for approval longer than the hours below'),
     awaitingApprovalHours: z.number().int().min(1).max(48).optional(),
+    tillDifferenceGrosze: z
+      .number()
+      .int()
+      .min(0)
+      .max(1_000_000)
+      .optional()
+      .describe('AU-C3: «Zamknij kasę» warns above this difference (hundredths; 1000 = 10 zł)'),
+    monthlySummary: z
+      .boolean()
+      .optional()
+      .describe('AU-C4: on the 1st at 09:00 the owners get the summary of the month before'),
+    masterStatement: z
+      .boolean()
+      .optional()
+      .describe('AU-C10: on the 1st each specialist gets their own statement of the month before'),
+    noShowRebookOffer: z
+      .boolean()
+      .optional()
+      .describe(
+        'AU-C8: the button «Wyślij propozycję nowego terminu» on a visit marked «Nie przyszedł» (off by default)',
+      ),
   })
   .strict();
 export type UpdateStaffAlertSettingsInput = z.infer<typeof updateStaffAlertSettingsSchema>;
@@ -42,6 +63,10 @@ export const staffAlertSettingsSchema = responseSchema(
     lowStock: z.boolean(),
     awaitingApproval: z.boolean(),
     awaitingApprovalHours: z.number().int(),
+    tillDifferenceGrosze: z.number().int(),
+    monthlySummary: z.boolean(),
+    masterStatement: z.boolean(),
+    noShowRebookOffer: z.boolean(),
     version: z.number().int().describe('0 = never saved (defaults: everything on)'),
   }),
 );
@@ -54,6 +79,10 @@ export const DEFAULT_STAFF_ALERT_SETTINGS = {
   lowStock: true,
   awaitingApproval: true,
   awaitingApprovalHours: 2,
+  tillDifferenceGrosze: 1000,
+  monthlySummary: true,
+  masterStatement: true,
+  noShowRebookOffer: false,
 } as const;
 export type StaffAlertSwitches = {
   -readonly [

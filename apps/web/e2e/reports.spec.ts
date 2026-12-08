@@ -611,15 +611,15 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     // "Prowizje" in the app too (task 375): Ilian's 40% from the cabinet; the owner gives Marek
     // 25% here (90 zł × 25% = 22,50 zł), the report is read again with both.
     const commissions = app.getByTestId('report-commissions');
-    await commissions.getByText(/^Prowizje: 60,00\s*zł$/).scrollIntoViewIfNeeded();
-    await expect(commissions.getByText(/^40% · 60,00\s*zł$/)).toBeVisible();
+    const payouts = app.getByTestId(/^report-payout-/);
+    await expect(payouts.filter({ hasText: 'Ilian' })).toContainText(/40% = 60,00\s*zł/);
     await commissions.getByRole('button', { name: 'Ustaw prowizje' }).click();
-    await expect(app.getByLabel('Prowizja, % — Ilian')).toHaveValue('40');
-    await app.getByLabel('Prowizja, % — Marek').fill('25');
+    await expect(app.getByLabel('Usługi % — Ilian')).toHaveValue('40');
+    await app.getByLabel('Usługi % — Marek').fill('25');
     await app.getByRole('button', { name: 'Zapisz prowizję — Marek' }).click();
     await expect(commissions.getByText('Zapisano.')).toBeVisible();
-    await expect(commissions.getByText(/^Prowizje: 82,50\s*zł$/)).toBeVisible();
-    await expect(commissions.getByText(/^25% · 22,50\s*zł$/)).toBeVisible();
+    await expect(payouts.filter({ hasText: 'Marek' })).toContainText(/25% = 22,50\s*zł/);
+    await expect(commissions).not.toContainText('zł');
     await shot(app, '375-business-app-reports-commissions');
     await app.getByRole('button', { name: 'Więcej', exact: true }).click();
     // "CSV wypłat" in the app too (task 393): Marek's 25% is in the file now.

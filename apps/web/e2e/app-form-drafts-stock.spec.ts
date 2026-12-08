@@ -203,8 +203,8 @@ test('commission drafts survive leaving reports and clear separately for each sp
     await openBusinessMenu(page, 'Raporty');
     await commissions.getByRole('button', { name: 'Ustaw prowizje' }).click();
   };
-  const anna = commissions.getByLabel('Prowizja, % — Anna');
-  const marek = commissions.getByLabel('Prowizja, % — Marek');
+  const anna = commissions.getByLabel('Usługi % — Anna');
+  const marek = commissions.getByLabel('Usługi % — Marek');
   const save = commissions.getByRole('button', { name: 'Zapisz prowizję — Anna' });
   const back = page.getByRole('button', { name: '‹ Wróć', exact: true });
 

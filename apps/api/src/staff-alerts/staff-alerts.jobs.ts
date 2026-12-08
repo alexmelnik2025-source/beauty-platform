@@ -5,6 +5,15 @@ import type { Prisma, StaffAlertSettings } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import type { AlertType } from './alert-push';
+import {
+  dueMonth,
+  MonthlyReports,
+  statementOf,
+  STAFF_MONTHLY_STATEMENT,
+  STAFF_MONTHLY_SUMMARY,
+  summaryOf,
+  type MonthlyMailPayload,
+} from './monthly';
 import { alertSwitches } from './staff-alerts.service';
 import { STAFF_SYNC_FAILED, type SyncFailedPayload } from './sync-failed-mail';
 
@@ -63,6 +72,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly monthly: MonthlyReports,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -104,12 +114,112 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
         made += await this.awaitingApproval(location, on.awaitingApprovalHours, now);
       }
       if (on.syncFailure) made += await this.syncFailure(location, now);
+      if (on.monthlySummary || on.masterStatement) {
+        made += await this.monthlyReports(location, on, now);
+      }
     }
     const lowStockOn = locations
       .filter((l) => alertSwitches(l.staffAlertSettings).lowStock)
       .map((l) => l.id);
     made += await this.lowStock(lowStockOn, now);
     return made;
+  }
+
+  // ── AU-C4 / AU-C10: the 1st at 09:00 ─────────
+
+  /**
+   * AU-C4: each owner gets «Podsumowanie miesiąca» of the month before (feed, push, e-mail).
+   * AU-C10: each specialist with an account gets «Twoje rozliczenie» — only their own row of
+   * «Wypłaty dla zespołu». Nothing for a month without visits that took place.
+   */
+  async monthlyReports(
+    location: SalonLocation,
+    on: { monthlySummary: boolean; masterStatement: boolean },
+    now: Date,
+  ): Promise<number> {
+    const month = dueMonth(location.timezone, now);
+    if (!month) return 0;
+    const owners = on.monthlySummary ? await this.owners(location.organizationId) : [];
+    const specialists = on.masterStatement
+      ? await this.prisma.staffMember.findMany({
+          where: {
+            locationId: location.id,
+            userId: { not: null },
+            user: {
+              memberships: {
+                some: { organizationId: location.organizationId, status: 'active' },
+              },
+            },
+          },
+          select: { id: true, userId: true, displayName: true },
+          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        })
+      : [];
+    const keys = [
+      ...owners.map((u) => `summary.monthly:${location.id}:${month}:${u}`),
+      ...specialists.map((s) => `statement.monthly:${location.id}:${month}:${s.userId}`),
+    ];
+    if (keys.length === 0) return 0;
+    // Already told everyone (a later run of the same morning): no need to read the report.
+    const done = await this.prisma.notification.count({ where: { dedupeKey: { in: keys } } });
+    if (done === keys.length) return 0;
+    const report = await this.monthly.salonReport(location.organizationId, location.id, month);
+    if (report.totals.completed === 0 && report.totals.noShow === 0) return 0;
+    const local = instantToLocal(now.getTime(), location.timezone);
+    const base = { locationId: location.id, date: local.date, time: local.time };
+    let made = 0;
+    for (const userId of owners) {
+      made += await this.withMail(
+        {
+          userId,
+          organizationId: location.organizationId,
+          type: 'summary.monthly',
+          data: { ...base, monthly: summaryOf(report, month) },
+          dedupeKey: `summary.monthly:${location.id}:${month}:${userId}`,
+        },
+        STAFF_MONTHLY_SUMMARY,
+      );
+    }
+    for (const staff of specialists) {
+      // Nobody else's numbers: only the specialist's own row, and only when they worked.
+      if (!report.payouts.some((p) => p.staffId === staff.id)) continue;
+      made += await this.withMail(
+        {
+          userId: staff.userId!,
+          organizationId: location.organizationId,
+          type: 'statement.monthly',
+          data: { ...base, statement: statementOf(report, month, staff.id, staff.displayName) },
+          dedupeKey: `statement.monthly:${location.id}:${month}:${staff.userId}`,
+        },
+        STAFF_MONTHLY_STATEMENT,
+      );
+    }
+    return made;
+  }
+
+  /** A feed row and, with it, its e-mail — so the e-mail goes once even after the queue forgets it. */
+  private withMail(row: AlertRow, mailType: string): Promise<number> {
+    return this.prisma.$transaction(async (tx) => {
+      const count = await this.insert(tx, [row]);
+      if (count > 0) {
+        const payload: MonthlyMailPayload = {
+          userId: row.userId,
+          locationId: row.data.locationId,
+          data: row.data,
+        };
+        await tx.notificationOutbox.createMany({
+          data: [
+            {
+              type: mailType,
+              payload: payload as unknown as Prisma.InputJsonValue,
+              dedupeKey: `${mailType}:${row.dedupeKey}`,
+            },
+          ],
+          skipDuplicates: true,
+        });
+      }
+      return count;
+    });
   }
 
   // ── AU-C1: «Plan dnia» at 08:30 ─────────

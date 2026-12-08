@@ -142,6 +142,15 @@ export const uk: Dictionary = {
     tomorrow: 'завтра',
     closedNow: 'Зачинено',
   },
+  tillCheck: {
+    card: 'Картковий термінал — сума дня (необовʼязково)',
+    cardLine: 'Термінал: {counted}, оплати карткою: {expected}',
+    cashWarning: 'Увага: різниця готівки {sum} — більше ніж {limit}. Перевірте касу.',
+    cardWarning:
+      'Увага: термінал відрізняється на {sum} — більше ніж {limit}. Перевірте оплати карткою.',
+    week: 'Цей тиждень ({from} – {to}): різниця готівки {cash}, картки {card}',
+    hint: 'Це лише попередження — каса й візити не змінюються.',
+  },
   day: {
     list: 'Список',
     grid: 'Сітка',
@@ -173,6 +182,7 @@ export const uk: Dictionary = {
     tillUnpaid: 'прийшли, не оплачено: {n}',
     tillUnclosed: 'Касу за {day} не закрито.',
     tillUnclosedOpen: 'Показати цей день',
+    productCommission: 'Комісія з товарів {percent}',
     summaryCommission: 'Комісія',
     summaryPayout: 'До виплати',
     summaryOwnerShare: 'Залишається в салоні',
@@ -235,6 +245,13 @@ export const uk: Dictionary = {
     hint: 'Торкніться дня, щоб відкрити його візити.',
   },
   visit: {
+    rebookOffer: {
+      send: 'Надіслати пропозицію нового часу',
+      hint: 'Клієнт отримає лист «Запишіться на новий час» з посиланням на запис.',
+      sent: 'Пропозицію нового часу надіслано.',
+      featureOff: 'Салон вимкнув надсилання пропозицій.',
+      unavailable: 'Потрібні пропущений візит та електронна адреса клієнта.',
+    },
     back: '‹ Назад',
     coupons: {
       title: 'Купони і знижка клієнта',
@@ -335,6 +352,7 @@ export const uk: Dictionary = {
     reason: 'Причина (клієнт її побачить)',
     cancelAsk: 'Скасувати цей візит?',
     cancelYes: 'Так, скасувати',
+    cancelTooLate: 'Від початку візиту минуло 12 годин. Скасувати його може лише власник.',
     badReason: 'Вкажіть причину скасування.',
     cancelled: 'Візит скасовано. Купони повернулися клієнту.',
     cancelReasonLabel: 'Причина скасування',
@@ -957,6 +975,7 @@ export const uk: Dictionary = {
     unsold: 'Послуги без продажів',
     chartDays: 'Виторг від послуг за днями',
     chartMonths: 'Виторг від послуг за місяцями',
+    payoutRowProducts: ' · товари {products} · комісія з товарів {commission}',
     payoutDetail:
       'Послуги: {count} · Виторг: {revenue} · Комісія: {percent} · До виплати: {payout} · Чайові: {tips}',
     details: 'Докладний звіт',
@@ -1157,6 +1176,8 @@ export const uk: Dictionary = {
     commissionsHide: 'Згорнути відсотки',
     commissionsSetHint:
       'Від 0 до 100, наприклад 40 або 42,5. Порожнє поле — без відсотка. Бачать лише власник і менеджери; майстер із доступом до своїх результатів бачить лише свій.',
+    commissionServices: 'Послуги',
+    commissionProducts: 'Товари',
     commissionLabel: 'Відсоток — {name}',
     commissionNone: 'немає',
     commissionInactive: 'не приймає клієнтів',

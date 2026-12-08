@@ -140,8 +140,7 @@ test('report commissions: empty state, staff shares and payout at 130% text size
     await page.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
     const section = page.getByTestId('report-commissions');
     const open = section.getByRole('button', { name: 'Ustaw prowizje', expanded: false });
-    await expect(section.getByRole('heading')).toHaveText('Prowizje: brak');
-    await expect(section).toHaveText('Prowizje: brakUstaw prowizje');
+    await expect(section).toHaveText('Ustaw prowizje');
     await expectTouchTarget(open);
     await open.click();
 
@@ -149,31 +148,21 @@ test('report commissions: empty state, staff shares and payout at 130% text size
       [longName, '12,5'],
       [secondName, '40'],
     ] as const) {
-      const field = section.getByRole('textbox', { name: `Prowizja, % — ${name}`, exact: true });
+      const field = section.getByRole('textbox', { name: `Usługi % — ${name}`, exact: true });
       const save = section.getByRole('button', { name: `Zapisz prowizję — ${name}`, exact: true });
       await expectTouchTarget(field);
       await expectTouchTarget(save);
       await field.fill(percent);
       await save.click();
-      const row = section.getByRole('group', { name: new RegExp(name) });
-      await expect(row.getByText(name, { exact: true })).toBeVisible();
-      if (name === longName) {
-        await expect(section.getByTestId('report-payout')).toHaveText(
-          'Razem do wypłaty (z napiwkami): 12,50 zł',
-        );
-      }
+      const row = page.getByTestId(/^report-payout-/).filter({ hasText: name });
+      await expect(row).toContainText(name === longName ? /12,5% = 12,50/ : /40% = 40,00/);
+      await expect(row).toContainText(
+        name === longName ? /Do wypłaty: 12,50/ : /Do wypłaty: 47,25.*Napiwki: 7,25/,
+      );
+      await checkLargeText(row);
     }
-
-    await expect(section.getByRole('heading')).toHaveText('Prowizje: 52,50 zł');
-    await expect(section.getByRole('group', { name: new RegExp(longName) })).toHaveAccessibleName(
-      `${longName}, 12,5% · 12,50 zł`,
-    );
-    await expect(section.getByRole('group', { name: /Marek Nowak/ })).toHaveAccessibleName(
-      'Marek Nowak, 40% · 40,00 zł, + napiwki 7,25 zł = 47,25 zł',
-    );
-    await expect(section.getByTestId('report-payout')).toHaveText(
-      'Razem do wypłaty (z napiwkami): 59,75 zł',
-    );
+    await expect(page.getByTestId('report-summary')).toContainText(/59,75\s*zł/);
+    await expect(section).not.toContainText('zł');
     await checkLargeText(section);
     const close = section.getByRole('button', { name: 'Zwiń prowizje', expanded: true });
     await expectTouchTarget(close);

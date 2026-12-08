@@ -10,8 +10,18 @@ import { can } from '@/lib/access';
 import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
-import { formatDay } from '@/lib/time';
+import { formatDay, formatPrice } from '@/lib/time';
 import type { Notification as Notice } from '@/lib/types';
+
+/** "2026-11" → "11.2026". */
+const monthLabel = (month: string) => `${month.slice(5, 7)}.${month.slice(0, 4)}`;
+
+/** AU-C4: «Raporty» of one whole month: "from=2026-11-01&to=2026-11-30". */
+function monthQuery(month: string): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `from=${month}-01&to=${month}-${String(last).padStart(2, '0')}`;
+}
 
 /**
  * Automation (owner 08.12.2026): the salon's own alerts in the feed — what the push said, and a
@@ -20,7 +30,8 @@ import type { Notification as Notice } from '@/lib/types';
 function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
   const w = t.notifications;
   const d = n.data;
-  const day = formatDay(d.date, LOCALE_TAGS[locale as keyof typeof LOCALE_TAGS], { short: true });
+  const tag = LOCALE_TAGS[locale as keyof typeof LOCALE_TAGS];
+  const day = formatDay(d.date, tag, { short: true });
   const calendar = `/${locale}/app/calendar?date=${d.date}`;
   const moods = t.wishes.mood as Record<string, string>;
   const drinks = t.wishes.drink as Record<string, string>;
@@ -85,6 +96,44 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: string }) {
       </>
     );
   }
+  if (n.type === 'summary.monthly' && d.monthly) {
+    const m = d.monthly;
+    const money = (g: number) => formatPrice(g, m.currency, tag);
+    return (
+      <>
+        <span>
+          {w.monthly.revenue}: {money(m.revenueGrosze)} · {w.monthly.ownerEarnings}:{' '}
+          {money(m.ownerEarningsGrosze)}
+        </span>
+        <span className="small">
+          {w.monthly.visits}: {m.visits} · {w.monthly.noShows}: {m.noShows}
+        </span>
+        {m.payouts.length ? (
+          <span className="small">
+            {w.monthly.payouts}:{' '}
+            {m.payouts.map((p) => `${p.staffName} ${money(p.payoutGrosze)}`).join(', ')}
+          </span>
+        ) : null}
+        <Link className="small" href={`/${locale}/app/reports?${monthQuery(m.month)}`}>
+          {w.monthly.openReports}
+        </Link>
+      </>
+    );
+  }
+  if (n.type === 'statement.monthly' && d.statement) {
+    const s = d.statement;
+    return (
+      <>
+        <span>
+          {w.monthly.visits}: {s.visits} · {w.monthly.payout}:{' '}
+          {formatPrice(s.payoutGrosze, s.currency, tag)}
+        </span>
+        <Link className="small" href={`/${locale}/app/statement?month=${s.month}`}>
+          {w.monthly.openStatement}
+        </Link>
+      </>
+    );
+  }
   if (n.type === 'shop.low_stock') {
     return (
       <>
@@ -122,6 +171,8 @@ const ALERT_TYPES = new Set([
   'shop.sync_failed',
   'shop.low_stock',
   'appointment.awaiting_approval',
+  'summary.monthly',
+  'statement.monthly',
 ]);
 
 export default function NotificationsPage() {
@@ -213,6 +264,8 @@ export default function NotificationsPage() {
                         {n.type === 'visits.unclosed' && n.data.visits
                           ? `: ${n.data.visits.length}`
                           : ''}
+                        {n.data.monthly ? ` ${monthLabel(n.data.monthly.month)}` : ''}
+                        {n.data.statement ? ` ${monthLabel(n.data.statement.month)}` : ''}
                       </strong>
                       <AlertBody n={n} t={t} locale={locale} />
                     </>

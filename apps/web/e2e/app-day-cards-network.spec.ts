@@ -164,7 +164,7 @@ test('a slow commissions request can be retried from the report', async ({ page 
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   const field = section.getByRole('textbox', {
-    name: fill(t.reports.commissionLabel, { name: 'Anna' }),
+    name: `${t.reports.commissionServices} % — Anna`,
   });
   await expect(field).toBeVisible();
   await section.getByRole('button', { name: t.reports.commissionsHide }).click();

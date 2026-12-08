@@ -447,6 +447,7 @@ export const ru: Dictionary = {
     servicesTab: 'Услуги',
     teamTab: 'Команда',
     allServices: 'Все услуги',
+    bookService: 'Записаться',
     serviceAction: 'Записаться',
     reserve: 'Забронировать',
     countOne: 'услуга',

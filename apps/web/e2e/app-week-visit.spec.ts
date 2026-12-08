@@ -155,6 +155,10 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await page.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await button('Zaloguj się').click();
 
+    const calendarHeader = page.getByTestId('calendar-header');
+    await expect(calendarHeader.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    const listMode = calendarHeader.getByRole('button', { name: 'Lista / Siatka' });
+    await expect(listMode).toHaveAttribute('aria-pressed', 'false');
     await button('Tydzień').click();
     await expect(page.getByText('Wizyty w tygodniu: 0')).toBeVisible();
     await page.addStyleTag({ content: 'html { -webkit-text-size-adjust: 130% !important; }' });
@@ -210,6 +214,9 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByText('Wizyty w tygodniu: 0')).toBeVisible();
     await button('Następny tydzień').click();
     await bookedDay.click();
+    await expect(page.getByTestId('week-' + date)).toBeVisible();
+    await listMode.click();
+    await expect(listMode).toHaveAttribute('aria-pressed', 'true');
     await button(/^\d\d:\d\d Ewa Lis · Strzyżenie$/).click();
     await button('Odwołaj wizytę').click();
     const reason = page.getByLabel('Powód (klient go zobaczy)');

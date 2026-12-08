@@ -142,6 +142,15 @@ export const ru: Dictionary = {
     tomorrow: 'завтра',
     closedNow: 'Закрыто',
   },
+  tillCheck: {
+    card: 'Карточный терминал — сумма дня (необязательно)',
+    cardLine: 'Терминал: {counted}, оплаты картой: {expected}',
+    cashWarning: 'Внимание: разница наличных {sum} — больше {limit}. Проверьте кассу.',
+    cardWarning:
+      'Внимание: терминал расходится на {sum} — больше {limit}. Проверьте оплаты картой.',
+    week: 'Эта неделя ({from} – {to}): разница наличных {cash}, карты {card}',
+    hint: 'Это только предупреждение — касса и визиты не меняются.',
+  },
   day: {
     list: 'Список',
     grid: 'Сетка',
@@ -173,6 +182,7 @@ export const ru: Dictionary = {
     tillUnpaid: 'пришли, не оплачено: {n}',
     tillUnclosed: 'Касса за {day} не закрыта.',
     tillUnclosedOpen: 'Показать этот день',
+    productCommission: 'Комиссия с товаров {percent}',
     summaryCommission: 'Комиссия',
     summaryPayout: 'К выплате',
     summaryOwnerShare: 'Остаётся в салоне',
@@ -236,6 +246,13 @@ export const ru: Dictionary = {
     hint: 'Нажмите на день, чтобы открыть его визиты.',
   },
   visit: {
+    rebookOffer: {
+      send: 'Отправить предложение нового времени',
+      hint: 'Клиент получит письмо «Запишитесь на новое время» со ссылкой на запись.',
+      sent: 'Предложение нового времени отправлено.',
+      featureOff: 'Салон отключил отправку предложений.',
+      unavailable: 'Нужны отметка о неявке и электронная почта клиента.',
+    },
     back: '‹ Назад',
     coupons: {
       title: 'Купоны и скидка клиента',
@@ -336,6 +353,7 @@ export const ru: Dictionary = {
     reason: 'Причина (клиент её увидит)',
     cancelAsk: 'Отменить этот визит?',
     cancelYes: 'Да, отменить',
+    cancelTooLate: 'С начала визита прошло 12 часов. Отменить его может только владелец.',
     badReason: 'Укажите причину отмены.',
     cancelled: 'Визит отменён. Купоны вернулись клиенту.',
     cancelReasonLabel: 'Причина отмены',
@@ -958,6 +976,7 @@ export const ru: Dictionary = {
     unsold: 'Услуги без продаж',
     chartDays: 'Выручка от услуг по дням',
     chartMonths: 'Выручка от услуг по месяцам',
+    payoutRowProducts: ' · товары {products} · комиссия с товаров {commission}',
     payoutDetail:
       'Услуги: {count} · Выручка: {revenue} · Комиссия: {percent} · К выплате: {payout} · Чаевые: {tips}',
     details: 'Подробный отчёт',
@@ -1158,6 +1177,8 @@ export const ru: Dictionary = {
     commissionsHide: 'Свернуть проценты',
     commissionsSetHint:
       'От 0 до 100, например 40 или 42,5. Пустое поле — без процента. Видят только владелец и менеджеры; мастер с доступом к своим результатам видит только свой.',
+    commissionServices: 'Услуги',
+    commissionProducts: 'Товары',
     commissionLabel: 'Процент — {name}',
     commissionNone: 'нет',
     commissionInactive: 'не принимает клиентов',

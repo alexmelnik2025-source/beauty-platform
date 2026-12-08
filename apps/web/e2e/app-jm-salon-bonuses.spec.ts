@@ -86,9 +86,7 @@ test('retries on the same tab and keeps PLN history and legacy coupons with thei
     await expect(history.getByRole('listitem').first()).toContainText(
       /Broda.*ważny do 15 sty 2027.*\+2,25\s*zł/,
     );
-    await expect(history.getByRole('listitem').last()).toContainText(
-      /Płatność bonusami.*-5,00\s*zł/,
-    );
+    await expect(history.getByRole('listitem').last()).toContainText(/Płatność bonusami.*-5\s*zł/);
     await expect(second.getByRole('list')).toHaveCount(0);
     await expect(first).not.toContainText(/pieczątk|punkt/i);
     await first.locator('[dir="auto"]').evaluateAll((nodes) => {

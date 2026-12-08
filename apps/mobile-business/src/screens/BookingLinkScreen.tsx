@@ -15,6 +15,7 @@ import {
 } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
+import { menuLocationCache } from './ClientsNowCard';
 import { locationCache } from './MessagesScreen';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
@@ -46,58 +47,80 @@ function shareBooking(t: Dictionary, name: string, url: string) {
   );
 }
 
-export function MenuBookingLink({ api, t, salon }: Omit<Props, 'onBack'>) {
-  const request = useRef<AbortController | null>(null);
+export function MenuBookingLink({
+  api,
+  t,
+  salon,
+  onOpen,
+}: Omit<Props, 'onBack'> & { onOpen: () => void }) {
+  const [location, setLocation] = useState<Location | null>(null);
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const [attempt, retry] = useState(0);
   const [pending, setPending] = useState(false);
-  const [url, setUrl] = useState('');
-  const [error, setError] = useState('');
+  const sharing = useRef(false);
   const [result, setResult] = useState<ShareResult | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
-
-  async function share() {
-    if (request.current) return;
+  useEffect(() => {
     const scope = new AbortController();
-    request.current = scope;
+    setFailure(null);
+    const calendarLocation = menuLocationCache.peek(salon, salonSelectionKey(salon));
+    const request = calendarLocation
+      ? Promise.resolve(calendarLocation)
+      : readWhileOpen(locationCache, salon, scope.signal, () =>
+          api.location(salon.orgId, salon.locationId),
+        );
+    request.then(
+      (value) => {
+        if (!scope.signal.aborted) setLocation(value);
+      },
+      (cause) => {
+        if (!scope.signal.aborted) setFailure({ cause });
+      },
+    );
+    return () => scope.abort();
+  }, [api, salon, attempt]);
+  const url = location && bookingLinks(WEB_URL, location)?.booking;
+  async function share() {
+    if (!location || !url || sharing.current) return;
+    sharing.current = true;
     setPending(true);
-    setError('');
     setResult(null);
     try {
-      const location = await readWhileOpen(
-        locationCache,
-        salon,
-        scope.signal,
-        () => api.location(salon.orgId, salon.locationId),
-        salonSelectionKey(salon),
-      );
-      if (scope.signal.aborted) return;
-      const link = bookingLinks(WEB_URL, location)?.booking;
-      if (!link) {
-        setError(fill(t.salon.missing, { list: t.businessMenu.booking }));
-        return;
-      }
-      setUrl(link);
-      const outcome = await shareBooking(t, location.name, link);
-      if (!scope.signal.aborted) setResult(outcome);
-    } catch (cause) {
-      if (!scope.signal.aborted) setError(errorText(cause, t));
+      setResult(await shareBooking(t, location.name, url));
     } finally {
-      request.current = null;
-      if (!scope.signal.aborted) setPending(false);
+      sharing.current = false;
+      setPending(false);
     }
   }
 
   return (
     <Card>
-      <Text accessibilityRole="header" style={styles.qrTitle}>
-        {t.businessMenu.booking}
-      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.bookingLink.open}
+        onPress={onOpen}
+        style={styles.cardTitle}
+      >
+        <Text style={styles.qrTitle}>{t.businessMenu.booking}</Text>
+        <Text aria-hidden>›</Text>
+      </Pressable>
       {url ? (
         <Text selectable style={styles.link}>
           {url}
         </Text>
       ) : null}
-      <Button label={t.businessMenu.share} disabled={pending} onPress={() => void share()} />
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {failure ? (
+        <>
+          <ErrorText>{errorText(failure.cause, t)}</ErrorText>
+          <Button kind="secondary" label={t.day.refresh} onPress={() => retry((n) => n + 1)} />
+        </>
+      ) : location && !url ? (
+        <ErrorText>{fill(t.salon.missing, { list: t.businessMenu.booking })}</ErrorText>
+      ) : null}
+      <Button
+        label={t.businessMenu.share}
+        disabled={!url || pending}
+        onPress={() => void share()}
+      />
       <ShareFeedback result={result} copied={t.bookingLink.copied} failed={t.bookingLink.failed} />
     </Card>
   );
@@ -526,7 +549,13 @@ const styles = StyleSheet.create({
   warn: { color: colors.accent, fontSize: 15, fontWeight: '600' },
   info: { color: '#2e7d32', fontSize: 15 },
   shareError: { color: colors.danger, fontSize: 15 },
-  qrTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  cardTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  qrTitle: { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.ink },
   qrCard: { alignItems: 'center', gap: 4, paddingVertical: 8 },
   qr: { backgroundColor: '#fff', position: 'relative' },
   module: { position: 'absolute', backgroundColor: '#000' },

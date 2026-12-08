@@ -19,6 +19,8 @@ export const NOTIFICATION_TYPES = [
   'shop.sync_failed',
   'shop.low_stock',
   'appointment.awaiting_approval',
+  'summary.monthly',
+  'statement.monthly',
 ] as const;
 
 /** AU-C1: one visit of the day in the morning summary, with the client's wishes. */
@@ -40,6 +42,22 @@ const openVisitSchema = z.strictObject({
   staffName: z.string(),
   serviceName: z.string(),
   customerName: z.string().nullable(),
+});
+
+/** AU-C10: a specialist's own numbers of one month (their row of «Wypłaty dla zespołu»). */
+export const statementFieldsSchema = z.strictObject({
+  month: z.string().describe('YYYY-MM'),
+  currency: z.string(),
+  staffName: z.string(),
+  visits: z.number().int(),
+  revenueGrosze: z.number().int(),
+  commissionPercent: z.number().nullable(),
+  commissionGrosze: z.number().int(),
+  productsGrosze: z.number().int(),
+  productCommissionPercent: z.number(),
+  productCommissionGrosze: z.number().int(),
+  tipsGrosze: z.number().int(),
+  payoutGrosze: z.number().int(),
 });
 
 export const notificationDataSchema = z
@@ -91,6 +109,22 @@ export const notificationDataSchema = z
       .int()
       .optional()
       .describe('appointment.awaiting_approval (AU-C9): hours the booking has waited'),
+    monthly: z
+      .strictObject({
+        month: z.string().describe('YYYY-MM'),
+        currency: z.string(),
+        revenueGrosze: z.number().int(),
+        ownerEarningsGrosze: z.number().int(),
+        visits: z.number().int().describe('Visits that took place'),
+        noShows: z.number().int(),
+        payouts: z.array(z.strictObject({ staffName: z.string(), payoutGrosze: z.number().int() })),
+        topServices: z.array(z.strictObject({ name: z.string(), completed: z.number().int() })),
+      })
+      .optional()
+      .describe('summary.monthly (AU-C4): the month before, as «Raporty» show it; owners only'),
+    statement: statementFieldsSchema
+      .optional()
+      .describe('statement.monthly (AU-C10): the specialist’s own numbers of the month before'),
   })
   .describe('What to show without another request. Never client contacts');
 export type NotificationData = z.infer<typeof notificationDataSchema>;
@@ -103,7 +137,7 @@ export const notificationSchema = responseSchema(
     type: z
       .enum(NOTIFICATION_TYPES)
       .describe(
-        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long)',
+        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)',
       ),
     appointmentId: z.string().nullable(),
     data: notificationDataSchema,
