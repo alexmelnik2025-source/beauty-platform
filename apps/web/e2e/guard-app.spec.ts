@@ -160,16 +160,18 @@ test('the owner runs cancellation protection from the business app (task 207)', 
     await app.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important; }' });
     await expect(app.getByRole('heading', { name: 'Ochrona przed odwołaniami' })).toBeVisible();
     await expect(app.getByText('Ochrona wyłączona', { exact: true })).toBeVisible();
-    await expect(app.getByText('• Nieobecności: 2')).toBeVisible();
-    await expect(
-      app.getByText('Co wtedy: Najpierw zapłata za nieodbyte wizyty w salonie'),
-    ).toBeVisible();
+    const rule = app.getByText('• Nieobecności: 2');
+    const consequence = app.getByText('Co wtedy: Najpierw zapłata za nieodbyte wizyty w salonie');
+    await expect(rule).toHaveCount(0);
+    await expect(consequence).toHaveCount(0);
     await expect(app.getByText('Ochrona jest wyłączona — nikt nie jest oznaczony.')).toBeVisible();
 
     // ── Switched on: Jan is marked, with what the missed visits cost ───
     await app.getByRole('button', { name: 'Włącz ochronę' }).click();
     await expect(app.getByText('Ochrona jest włączona.')).toBeVisible();
     await expect(app.getByText('Ochrona włączona', { exact: true })).toBeVisible();
+    await expect(rule).toBeVisible();
+    await expect(consequence).toBeVisible();
     const name = app.getByText(CLIENT, { exact: true });
     await expect(name).toBeVisible();
     // Measure the actual lines of text: a clipped surname can fit inside a 320 px card.
