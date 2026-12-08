@@ -249,7 +249,7 @@ test('the client app shows the price lines and books the specialists of a line',
     await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(salonName('app'));
     // Task 91: the card says what the salon costs at least (Broda, 60 zł).
     await expect(app.getByRole('article', { name: salonName('app') })).toContainText(
-      /Usługi od 60,00\s*zł/,
+      /Usługi od 60\s*zł/,
     );
     await shot(app, '91a-client-app-catalogue-price-from');
     await app
@@ -263,7 +263,7 @@ test('the client app shows the price lines and books the specialists of a line',
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
     await signInForBooking(app, 'nk-price-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
-    await expect(app.getByRole('button', { name: /^Umów: Kasia, 75,00/ })).toBeVisible();
+    await expect(app.getByRole('button', { name: /^Umów: Kasia, 75\s*zł/ })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Umów: Wszyscy specjaliści/ })).toHaveCount(0);
     await shot(app, '83d-client-app-price-rows');
     // "Marek, Tomek": both over the times, "Dowolny" first; the visit goes to one of them.

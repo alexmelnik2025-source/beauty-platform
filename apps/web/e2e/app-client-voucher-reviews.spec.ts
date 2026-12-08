@@ -209,7 +209,7 @@ test('client app checks voucher balance and browses salon reviews in Polish at 3
     await expect(error).toBeHidden();
     await check.click();
     const balance = phone.getByRole('status').filter({ hasText: 'Zostało' });
-    await expect(balance).toContainText(/Zostało 150,00\s*zł z 200,00\s*zł/);
+    await expect(balance).toContainText(/Zostało 150\s*zł z 200\s*zł/);
     await expect(balance).toContainText('Ważny · Ważny do');
     const oldLookup = phone.waitForResponse(slowVoucher);
     await lookup.continue();

@@ -434,6 +434,7 @@ export const en: Dictionary = {
     servicesTab: 'Services',
     teamTab: 'Team',
     allServices: 'All services',
+    bookService: 'Book',
     serviceAction: 'Book now',
     reserve: 'Book',
     countOne: 'service',

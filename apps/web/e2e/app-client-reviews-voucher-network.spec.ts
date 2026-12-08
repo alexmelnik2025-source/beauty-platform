@@ -169,16 +169,16 @@ test('voucher submits once, keeps the balance after a disconnect and retries the
   expect(requests).toBe(1);
   await button(t.retry).click();
   const balance = page.getByRole('status').filter({ hasText: t.voucherCheck.payAtSalon });
-  await expect(balance).toContainText(/15,00/);
+  await expect(balance).toContainText(/15\s*zł/);
   await pending.fulfill({ json: { ...voucher, balanceGrosze: 0 } });
 
   await check.click();
   await expect(code).toHaveAccessibleDescription(t.error.network);
   await expect(code).toHaveValue('LILIA');
-  await expect(balance).toContainText(/15,00/);
+  await expect(balance).toContainText(/15\s*zł/);
   await expect(qr).toBeVisible();
   await button(t.retry).click();
-  await expect(balance).toContainText(/10,00/);
+  await expect(balance).toContainText(/10\s*zł/);
   expect(requests).toBe(4);
 });
 

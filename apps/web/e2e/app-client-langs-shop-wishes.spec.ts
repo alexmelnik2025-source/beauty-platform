@@ -221,7 +221,7 @@ for (const { code, tag, t, name } of locales) {
   const product = { ...stockItem, name };
   test.describe(tag, () => {
     test.use({ locale: tag });
-    const price = new Intl.NumberFormat(tag, { style: 'currency', currency: 'PLN' }).format(
+    const price = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(
       product.priceGrosze / 100,
     );
 

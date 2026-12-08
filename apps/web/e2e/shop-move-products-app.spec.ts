@@ -268,7 +268,7 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
     await visit.click();
     const move = app.getByRole('region', { name: 'Przenieść produkty na nowy termin?' });
     await expect(move.getByText(PRODUCT)).toBeVisible();
-    await expect(move.getByText(/59,00\s*zł/)).toBeVisible();
+    await expect(move.getByText(/59\s*zł/)).toBeVisible();
     await expectLargeTextToFit(move);
     const moveButton = move.getByRole('button', { name: 'Wybierz nowy termin' });
     await expectTouchTarget(moveButton);

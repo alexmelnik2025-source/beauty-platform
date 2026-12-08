@@ -258,7 +258,7 @@ test('a pasted voucher survives a disconnect and explains used and expired resul
   await expect(code).toHaveAccessibleDescription(status);
   const result = page.getByRole('status').filter({ hasText: status });
   await expectFits(result);
-  await expect(result).toContainText('15,00');
+  await expect(result).toContainText('15 zł');
   const fieldBox = (await code.boundingBox())!;
   const resultBox = (await result.boundingBox())!;
   expect(resultBox.y).toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height - 1);

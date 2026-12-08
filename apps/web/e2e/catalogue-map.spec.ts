@@ -147,7 +147,7 @@ test('the client app opens the catalogue on a map with language and kind-of-plac
     await marker.click();
     const card = app.getByRole('region', { name: BARBER });
     await expect(card).toContainText('Specjaliści mówiący — ukraiński: 2');
-    await expect(card).toContainText(/Usługi od 50,00\s*zł/);
+    await expect(card).toContainText(/Usługi od 50\s*zł/);
     await expect(card).toContainText(/Dziś (są wolne terminy|brak wolnych terminów)/);
     await shot(app, '160a-client-app-map-card');
 
