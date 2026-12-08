@@ -60,6 +60,7 @@ test('cashback keeps the edited rate on return and saves the latest spending lim
   program = { ...program, spendPercent: 45, version: 2 };
   await openBusinessMenu(page, l.open);
   await expect(rate).toHaveValue('8');
+  await button(page, l.moreSettings + ' ▸').click();
   await expect(page.getByLabel(l.spendCap)).toHaveValue('45');
   await button(page, l.rulesSave).click();
   await expect(page.getByRole('status')).toHaveText(l.rulesSaved);

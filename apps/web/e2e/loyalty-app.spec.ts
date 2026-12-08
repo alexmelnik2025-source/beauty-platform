@@ -108,6 +108,7 @@ test('the owner runs the loyalty program from the business app (task 206)', asyn
     await expect(app.getByText('Program wyłączony')).toBeVisible();
     await expect(app.getByLabel('Bonus (% od zapłaconej kwoty)')).toHaveValue('5');
     await app.getByRole('button', { name: 'Program wyłączony' }).click();
+    await app.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
     await app.getByRole('button', { name: 'Broda', exact: true }).click();
     await app.getByRole('button', { name: 'Zapisz zasady' }).click();
     await expect(app.getByText('Zasady programu zapisane.')).toBeVisible();
@@ -127,6 +128,7 @@ test('the owner runs the loyalty program from the business app (task 206)', asyn
     );
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await openBusinessMenu(app, 'Program lojalnościowy');
+    await app.getByRole('button', { name: 'Ostatnie operacje ▸' }).click();
     await expect(app.getByText('Ręczna zmiana · Anna Kowalska')).toBeVisible();
     await expect(app.getByText(/^\+2,00\s*zł · saldo: 2,00\s*zł · /)).toBeVisible();
     await expect(app.getByText('Papierowa karta')).toBeVisible();
