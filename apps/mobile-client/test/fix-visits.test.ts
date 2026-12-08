@@ -22,6 +22,7 @@ it('starts only one sign-out even when two presses reach the button before a re-
   const t = DICTIONARIES.en;
   renderToStaticMarkup(
     createElement(VisitsScreen, {
+      section: 'profile',
       api: new ClientApi('', { get: vi.fn(), set: vi.fn() }),
       t,
       locale: 'en',

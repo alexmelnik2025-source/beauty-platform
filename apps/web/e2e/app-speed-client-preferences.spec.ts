@@ -30,6 +30,7 @@ test('a failed language save can be retried and a confirmed selection is reused'
   });
   await page.goto(app.url);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByRole('tab', { name: pl.visits.profile, exact: true }).click();
   await button(pl.visits.profile).click();
   await button(pl.language).click();
   await button(LANGUAGE_NAMES.en).click();

@@ -235,6 +235,7 @@ test('recent salons and favorite actions follow reading order and the heart togg
   await add.press('Enter');
   await expect(button(page, t.favorites.remove)).toHaveText(t.favorites.saved);
   await button(page, t.salon.back).click();
+  await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
   await page.getByRole('tab', { name: t.favorites.tab }).click();
   const card = page.getByRole('article', { name: salon.name });
   await expectFits(card.getByRole('heading'));

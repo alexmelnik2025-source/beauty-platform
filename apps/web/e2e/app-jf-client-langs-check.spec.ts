@@ -1,6 +1,7 @@
 import { salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
+import { marketText } from '../../mobile-client/src/shop';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { auditLocales, enlargeText } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
@@ -237,9 +238,13 @@ for (const locale of auditLocales) {
       const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
       const field = (name: string) => page.getByRole('textbox', { name, exact: true });
       const heading = (name: string) => page.getByRole('heading', { name, exact: true });
-      const translations = new Set(entries(t).map(([, value]) => value));
+      const texts = (lang: Locale) => [
+        ...entries(DICTIONARIES[lang]).map(([, value]) => value),
+        ...Object.values(marketText[lang]),
+      ];
+      const translations = new Set(texts(locale));
       const foreign = auditLocales
-        .flatMap((lang) => entries(DICTIONARIES[lang]).map(([, value]) => value))
+        .flatMap(texts)
         .filter((value) => value.length > 3 && !translations.has(value));
       const keys = entries(t)
         .map(([key]) => key)
@@ -404,7 +409,7 @@ for (const locale of auditLocales) {
       await button(t.review.send).click();
       await screen('review sent', page.getByRole('status').filter({ hasText: t.review.thanks }));
       await button(t.visit.back).click();
-      await button(t.shop.entry).click();
+      await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
       await expect(heading('Market')).toBeVisible();
       await screen('shop', page.getByText(t.shop.empty, { exact: true }));
       await info.attach('audit', { body: findings.join('\n'), contentType: 'text/plain' });
