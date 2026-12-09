@@ -316,7 +316,8 @@ test('a full day: the client joins the waiting list and leaves it from the email
   const to = danaForm.locator('#waitlist-to');
   await expect(from).toHaveValue('12:00');
   await expect(to).toHaveValue('19:00');
-  await from.selectOption('18:00');
+  // Same "od" and "do" (shorter than 30 minutes).
+  await from.selectOption('18:30');
   await to.selectOption('18:30');
   await danaForm.getByLabel(/^Akceptuję/).check();
   await danaForm.getByRole('button', { name: 'Zapisz mnie na listę' }).click();
