@@ -142,6 +142,7 @@ test('salon and specialist links reuse loaded data across sharing and a return v
   const reads = () =>
     calls.filter((call) => [location, location + '/staff'].some((path) => call === 'GET ' + path));
   await openLinks();
+  await page.getByRole('button', { name: pl.navigation.more, exact: true }).click();
   const link = page.getByText(/\/pl\/b\/salon-cs$/);
   const qr = page.getByRole('img', { name: pl.bookingLink.qrAlt, exact: true });
   await expect(link).toBeVisible();
@@ -170,6 +171,7 @@ test('salon and specialist links reuse loaded data across sharing and a return v
   await expect(page.getByRole('tab', { name: pl.navigation.more })).toBeVisible();
   calls.length = 0;
   await openLinks();
+  await page.getByRole('button', { name: pl.navigation.more, exact: true }).click();
   await expect(specialist).toBeVisible();
   await expect(qr).toBeVisible();
   expect(reads()).toEqual([]);

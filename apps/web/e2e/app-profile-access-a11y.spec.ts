@@ -164,6 +164,7 @@ test('salon fields, permission and language checkboxes, and sharing at 320 px wi
     await button(page, t.rights.back).click();
     await button(page, t.team.back).click();
     await openBusinessMenu(page, t.bookingLink.open);
+    await page.getByRole('button', { name: t.navigation.more, exact: true }).click();
     const link = page.getByText(new RegExp('/pl/b/' + slug + '$'));
     await expect(link).toBeVisible();
     expect(
@@ -175,7 +176,7 @@ test('salon fields, permission and language checkboxes, and sharing at 320 px wi
     ).toBeGreaterThan(1);
     const b = t.bookingLink;
     await expect(button(page, b.share + ': ' + salonName)).toBeVisible();
-    await expect(button(page, b.shortShare + ': ' + salonName)).toBeVisible();
+    await expect(button(page, t.businessMenu.share + ': ' + salonName)).toBeVisible();
     await page.context().grantPermissions(['clipboard-write'], { origin: app.url });
     await button(page, b.embedCopy + ': ' + b.embedTitle).click();
     await expect(page.getByRole('status')).toHaveText(b.codeCopied);

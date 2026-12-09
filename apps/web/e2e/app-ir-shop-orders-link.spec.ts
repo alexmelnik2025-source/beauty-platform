@@ -212,6 +212,7 @@ test('offers the full specialist address when sharing and copying fail, then ret
   page,
 }) => {
   await openSection(page, pl.bookingLink.open);
+  await page.getByRole('button', { name: pl.navigation.more, exact: true }).click();
   await button(page, 'Anna').click();
   const staff = page.getByRole('group', { name: 'Anna', exact: true });
   const share = staff.getByRole('button', { name: pl.bookingLink.staffQrShare });

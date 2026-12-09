@@ -117,6 +117,9 @@ test('the owner shares the booking link from the business app (task 152)', async
       content: '[dir="auto"]:not([role="heading"]) { font-size: 21px !important }',
     });
     await expect(app.getByRole('heading', { name: 'Link do rezerwacji' })).toBeVisible();
+    await expect(app.getByRole('heading', { name: 'Krótki link' })).toBeVisible();
+    await expect(app.getByRole('img', { name: 'Kod QR rezerwacji', exact: true })).toBeHidden();
+    await app.getByRole('button', { name: 'Więcej', exact: true }).click();
     const longLink = app.getByText(new RegExp(`/pl/b/${location.slug}$`));
     await expect(longLink).toHaveCSS('font-size', '21px');
     await expectWrapped(longLink);
@@ -141,9 +144,7 @@ test('the owner shares the booking link from the business app (task 152)', async
 
     // Task 355: the short link and the website button code.
     await expect(app.getByRole('heading', { name: 'Krótki link' })).toBeVisible();
-    await app
-      .getByRole('button', { name: `Udostępnij krótki link: ${salonName}`, exact: true })
-      .click();
+    await app.getByRole('button', { name: `Udostępnij: ${salonName}`, exact: true }).click();
     await expect(app.getByText('Link skopiowany.')).toHaveCount(2);
     expect(await app.evaluate(() => navigator.clipboard.readText())).toMatch(
       new RegExp(`/s/${location.slug}$`),

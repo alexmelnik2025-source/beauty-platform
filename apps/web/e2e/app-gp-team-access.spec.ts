@@ -195,6 +195,7 @@ for (const [locale, t] of [
         });
       });
       await page.getByRole('button', { name: t.bookingLink.open, exact: true }).click();
+      await page.getByRole('button', { name: t.navigation.more, exact: true }).click();
       const share = page.getByRole('button', { name: t.bookingLink.share + ': ' + salon.name });
       await share.click();
       await expect(page.getByRole('status')).toHaveText(t.bookingLink.failed);

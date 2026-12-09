@@ -256,6 +256,7 @@ test('booking link and specialist QR recover after separate read failures', asyn
   const refresh = button(page, pl.day.refresh);
   await page.unroute(location, offline);
   await refresh.click();
+  await button(page, pl.navigation.more).click();
   await expect(page.getByText(/\/pl\/b\/salon-cd$/)).toBeVisible();
   await expect(alert).toHaveText(pl.error.network);
   await page.unroute(location + '/staff', offline);
