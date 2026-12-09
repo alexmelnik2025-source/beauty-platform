@@ -66,11 +66,13 @@ test('reopening an empty inbox offline offers a retry that finds a new notice', 
   await openBusinessMenu(page, pl.notifications.open);
   await scaleAuditText(page, page.getByRole('heading', { name: pl.notifications.title }));
   await expectAuditTextFits(page.getByText(pl.notifications.empty));
-  const refresh = button(page, pl.day.refresh);
+  const refresh = button(page, pl.offline.retry);
   await expect(refresh).toHaveCount(0);
   await button(page, pl.notifications.back).click();
   await openBusinessMenu(page, pl.notifications.open);
-  await expect(page.getByRole('alert')).toContainText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+    pl.offline.title,
+  );
   await expect(page.getByText(pl.notifications.empty)).toHaveCount(0);
   await refresh.click();
   await expectAuditTextFits(button(page, pl.notifications.readAll));
@@ -140,7 +142,7 @@ test('waitlist retry stays busy until the recovered empty list arrives', async (
   await page.goto(app.url);
   const section = page.getByLabel(pl.waitlist.title, { exact: true });
   await scaleAuditText(page, section.getByRole('heading'));
-  const refresh = button(page, pl.day.refresh + ': ' + pl.waitlist.title);
+  const refresh = button(page, pl.offline.retry);
   await refresh.dblclick();
   await expect(refresh).toBeDisabled();
   await expect.poll(() => reads).toBe(2);
@@ -165,7 +167,7 @@ test('staff profile retries independently and links the empty-name error to its 
     times: 1,
   });
   await button(page, 'Anna').click();
-  const retry = button(page, pl.day.refresh + ': ' + pl.staffProfile.title);
+  const retry = button(page, pl.offline.retry);
   await scaleAuditText(
     page,
     page.getByRole('heading', { name: pl.staffProfile.title, exact: true }),
@@ -195,7 +197,7 @@ test('staff profile retries independently and links the empty-name error to its 
   await expect(save).toBeDisabled();
   await expect.poll(() => writes).toBe(1);
   await pending!.abort('internetdisconnected');
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(name).toHaveValue('Alicja');
   await save.click();
   await expect.poll(() => writes).toBe(2);

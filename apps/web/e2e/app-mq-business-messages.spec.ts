@@ -49,7 +49,9 @@ test('retries the same notification settings and retries an offline inbox', asyn
       .poll(() => text.evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
       .toBe(true);
     await save.click();
-    await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      pl.offline.title,
+    );
     await expect(enabled).not.toBeChecked();
     await expect(text).toHaveValue(template);
     await save.click();
@@ -59,8 +61,10 @@ test('retries the same notification settings and retries an offline inbox', asyn
     expect(writes[1]).toEqual(writes[0]);
     await page.getByRole('button', { name: m.back, exact: true }).click();
     await openBusinessMenu(page, pl.notifications.open);
-    await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-    await page.getByRole('button', { name: pl.day.refresh }).click();
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      pl.offline.title,
+    );
+    await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
     await expect(page.getByText(pl.notifications.empty)).toBeVisible();
     await expect.poll(() => reads).toBe(2);
   } finally {

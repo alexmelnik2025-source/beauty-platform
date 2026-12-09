@@ -151,7 +151,9 @@ for (const locale of ['pl', 'en'] as const) {
             (el as HTMLElement).click();
             (el as HTMLElement).click();
           });
-          await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
+          await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+            t.offline.title,
+          );
           expect(bodies).toHaveLength(1);
           await expect(field(k.email)).toHaveValue('anna@example.org');
           await save.scrollIntoViewIfNeeded();

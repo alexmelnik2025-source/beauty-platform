@@ -119,7 +119,9 @@ for (const width of [320, 1280]) {
         expect(writes).toEqual([]);
         await field.fill('Dziękuję!');
         await save.click();
-        await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
+        await expect(field.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+          pl.offline.title,
+        );
         await expect(field).toHaveValue('Dziękuję!');
         await save.click();
         if (unanswered) {
@@ -163,7 +165,9 @@ for (const width of [320, 1280]) {
       await text.fill('Zapraszamy ponownie');
       await expectTarget(save);
       await save.click();
-      await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       await expect(text).toHaveValue('Zapraszamy ponownie');
       await save.click();
       await expect(page.getByRole('status')).toHaveText(m.saved);

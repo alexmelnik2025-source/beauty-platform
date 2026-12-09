@@ -1,3 +1,4 @@
+import { screenRead } from '../network';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type SalonWaitlist } from '../api';
@@ -12,7 +13,7 @@ import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 const waitlistCache = new SalonReadCache<SalonWaitlist>();
 
 function checkedWaitlist(list: SalonWaitlist) {
-  if (!Array.isArray(list?.items)) throw new Error('Missing waitlist entries');
+  if (!Array.isArray(list?.items)) throw new ApiError(200, 'Missing waitlist entries');
   return list;
 }
 
@@ -65,6 +66,10 @@ function DayWaitlist(props: Props) {
   const readError = readFailure ? errorText(readFailure.cause, t) : '';
   const [attempt, setAttempt] = useState(0);
   const [retrying, setRetrying] = useState(false);
+  const retryRead = useCallback(() => {
+    setRetrying(true);
+    setAttempt((n) => n + 1);
+  }, []);
   const past = date < props.today;
   const cacheKey = JSON.stringify([salonSelectionKey(salon), date, props.reload]);
 
@@ -72,14 +77,14 @@ function DayWaitlist(props: Props) {
   const scope = useRef<AbortController | null>(null);
   const pending = useRef<Promise<SalonWaitlist> | null>(null);
   useEffect(() => {
-    const controller = new AbortController();
+    const controller = screenRead(retryRead);
     scope.current = controller;
     return () => {
       scope.current?.abort();
       submitting.current = false;
       pending.current = null;
     };
-  }, [api, orgId, locationId, date, past]);
+  }, [api, orgId, locationId, date, past, retryRead]);
 
   const clearDeniedList = useCallback(
     (cause: unknown) => {
@@ -87,7 +92,7 @@ function DayWaitlist(props: Props) {
         return false;
       // A removal started under the old grant may finish after the denial or a retry.
       scope.current?.abort();
-      scope.current = new AbortController();
+      scope.current = screenRead(retryRead);
       submitting.current = false;
       setBusy(null);
       setRetrying(false);
@@ -100,7 +105,7 @@ function DayWaitlist(props: Props) {
       setReadFailure({ cause });
       return true;
     },
-    [salon],
+    [salon, retryRead],
   );
 
   useEffect(() => {
@@ -111,7 +116,7 @@ function DayWaitlist(props: Props) {
       pending.current ??
       waitlistCache.read(
         salon,
-        () => api.waitlist(orgId, locationId, date).then(checkedWaitlist),
+        () => api.waitlist(orgId, locationId, date, scope.current?.signal).then(checkedWaitlist),
         cacheKey,
         scope.current?.signal,
       );
@@ -150,7 +155,7 @@ function DayWaitlist(props: Props) {
         waitlistCache.clear(salon);
         const request = waitlistCache.read(
           salon,
-          () => api.waitlist(orgId, locationId, date).then(checkedWaitlist),
+          () => api.waitlist(orgId, locationId, date, scope.current?.signal).then(checkedWaitlist),
           cacheKey,
           signal,
         );
@@ -197,7 +202,7 @@ function DayWaitlist(props: Props) {
     }
   }
 
-  if (!entries && !readError) return null;
+  if (!entries && !readFailure) return null;
 
   return (
     <View style={styles.wrap} accessibilityLabel={w.title}>
@@ -214,10 +219,7 @@ function DayWaitlist(props: Props) {
             label={t.day.refresh}
             a11yLabel={`${t.day.refresh}: ${w.title}`}
             busy={retrying}
-            onPress={() => {
-              setRetrying(true);
-              setAttempt((n) => n + 1);
-            }}
+            onPress={retryRead}
           />
         </>
       ) : null}

@@ -122,11 +122,16 @@ test('keeps an unconfirmed order actionable after a network error', async ({ pag
     }),
   );
   const visit = '**' + auditBase + '/appointments/visit/reservations';
-  await page.route(visit, (route) =>
-    route.fulfill({
+  let release!: () => void;
+  const reconciliation = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(visit, async (route) => {
+    await reconciliation;
+    await route.fulfill({
       json: { reservations: [{ ...order, id: 'other', status: 'cancelled' }, order] },
-    }),
-  );
+    });
+  });
   await page.route(visit + '/item/cancel', (route) =>
     ++writes === 1
       ? route.abort('connectionreset')
@@ -139,7 +144,9 @@ test('keeps an unconfirmed order actionable after a network error', async ({ pag
     .click();
   await button(page, o.cancel).click();
   await button(page, o.cancel).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  release();
+  await expect(page.getByTestId('offline-banner')).toHaveCount(0);
   await page
     .getByRole('group', { name: /Ewa/ })
     .getByRole('button', { name: pl.navigation.more, exact: true })
@@ -196,7 +203,9 @@ test('keeps the reservation period through validation and a failed save, then sa
   expect(writes).toEqual([]);
   await field.fill('90');
   await save.click();
-  await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
+  await expect(field.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    pl.offline.title,
+  );
   await expect(field).toHaveValue('90');
   await pressTwice(save);
   await expect.poll(() => Boolean(pending)).toBe(true);

@@ -83,7 +83,6 @@ async function interruptWrite(
   page: Page,
   path: string,
   control: Locator,
-  feedback: Locator,
   pendingControl = control,
 ) {
   const pattern = `**${path}`;
@@ -108,7 +107,9 @@ async function interruptWrite(
     await expect.poll(() => writes.length).toBe(1);
     await expect(pendingControl).toBeDisabled();
     release();
-    await expect(feedback).toContainText(pl.error.network);
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      pl.offline.title,
+    );
     await expect(control).toBeEnabled();
     expect(writes).toHaveLength(1);
   } finally {
@@ -172,12 +173,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
     await test.step('waitlist removal keeps the confirmation ready for retry', async () => {
       const list = page.getByLabel(w.title, { exact: true });
       await button(list, `${w.remove}: ${customer}`).click();
-      await interruptWrite(
-        page,
-        `${base}/waitlist/ce/remove`,
-        button(list, w.removeYes),
-        list.getByRole('alert'),
-      );
+      await interruptWrite(page, `${base}/waitlist/ce/remove`, button(list, w.removeYes));
       await button(list, w.removeNo).click();
     });
 
@@ -191,18 +187,12 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
         page,
         `${path}/coupons/ce/remove`,
         button(coupons, fill(c.removeOne, { code: coupon.code })),
-        coupons.getByRole('alert'),
       );
       const code = coupons.getByRole('textbox', { name: c.code, exact: true });
       await code.fill('PROMO24');
-      await interruptWrite(
-        page,
-        `${path}/coupons`,
-        button(coupons, c.useCode),
-        coupons.getByRole('alert'),
-      );
+      await interruptWrite(page, `${path}/coupons`, button(coupons, c.useCode));
       await expect(code).toHaveValue('PROMO24');
-      await expect(code).toHaveAccessibleDescription(`! ${pl.error.network}`);
+      await expect(code).not.toHaveAccessibleDescription(/Brak połączenia/);
 
       const vouchers = page.getByTestId('visit-vouchers');
       await button(vouchers, v.visitOpen).click();
@@ -210,15 +200,10 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       const amount = vouchers.getByLabel(v.payAmount, { exact: true });
       await voucherCode.fill('ABCD-1234');
       await amount.fill('12,50');
-      await interruptWrite(
-        page,
-        `${base}/gift-vouchers/ce/redeem`,
-        button(vouchers, v.pay),
-        vouchers.getByRole('alert'),
-      );
+      await interruptWrite(page, `${base}/gift-vouchers/ce/redeem`, button(vouchers, v.pay));
       await expect(voucherCode).toHaveValue('ABCD-1234');
       await expect(amount).toHaveValue('12,50');
-      await expect(amount).toHaveAccessibleDescription(`! ${pl.error.network}`);
+      await expect(amount).not.toHaveAccessibleDescription(/Brak połączenia/);
     });
 
     await test.step('reserved product and barcode sale can be retried', async () => {
@@ -227,14 +212,13 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
         page,
         `${path}/reservations/ce/hand-over`,
         button(hand, fill(p.toHandGiveFor, { name: product })),
-        hand.getByRole('alert'),
       );
       const sales = page.getByTestId('visit-products');
       const code = sales.getByLabel(p.saleByCode);
       await code.fill(barcode);
       const add = button(sales, p.addByCode);
-      await interruptWrite(page, `${path}/products`, add, sales.getByRole('alert'));
-      await expect(code).toHaveAccessibleDescription(`! ${pl.error.network}`);
+      await interruptWrite(page, `${path}/products`, add);
+      await expect(code).not.toHaveAccessibleDescription(/Brak połączenia/);
       await expect(code).toHaveValue(barcode);
       await add.click();
       await expect(code).toHaveValue('');
@@ -249,17 +233,20 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
         times: 1,
       });
       await paid.click();
-      const paymentError = page.getByText(pl.error.network, { exact: true });
+      const paymentError = page
+        .getByTestId('offline-banner')
+        .getByRole('alert')
+        .filter({ hasText: pl.offline.title });
       await expect(paymentError).toBeVisible();
       await expect(card).toBeChecked();
       await paid.click();
       await expect(button(page, pl.visit.unmarkPaid)).toBeVisible();
       const cash = page.getByRole('radio', { name: pl.visit.paymentMethods.cash });
-      await interruptWrite(page, `${path}/payment`, cash, paymentError);
+      await interruptWrite(page, `${path}/payment`, cash);
       await expect(cash).toBeChecked();
       const save = button(page, pl.day.tillSave);
       await expect(page.getByText(pl.navigation.unsaved, { exact: true })).toBeVisible();
-      await interruptWrite(page, `${path}/payment`, save, paymentError, cash);
+      await interruptWrite(page, `${path}/payment`, save, cash);
       await save.click();
       await expect(page.getByText('✓ Opłacono · Gotówka', { exact: true })).toBeVisible();
     });
@@ -272,9 +259,9 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       const quantity = delivery.getByLabel(fill(p.deliveryCame, { name: product }));
       await quantity.fill('3');
       const save = button(delivery, fill(p.deliverySave, { n: '3' }));
-      await interruptWrite(page, `${base}/products/delivery`, save, delivery.getByRole('alert'));
+      await interruptWrite(page, `${base}/products/delivery`, save);
       await expect(quantity).toHaveValue('3');
-      await expect(quantity).toHaveAccessibleDescription(`! ${pl.error.network}`);
+      await expect(quantity).not.toHaveAccessibleDescription(/Brak połączenia/);
       await save.click();
       await expect(page.getByTestId('delivery-done')).toBeVisible();
     });

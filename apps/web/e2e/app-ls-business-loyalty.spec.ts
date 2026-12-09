@@ -92,7 +92,9 @@ for (const width of [320, 1280]) {
       await rate.fill('0');
       await page.getByLabel(l.spendCap, { exact: true }).fill('100');
       await save.click();
-      await expect(page.getByRole('alert')).toHaveText(t.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        t.offline.title,
+      );
       await expect(rate).toHaveValue('0');
       await expect(button(page, l.on)).toHaveAttribute('aria-pressed', 'true');
       await save.evaluate((el: HTMLElement) => {

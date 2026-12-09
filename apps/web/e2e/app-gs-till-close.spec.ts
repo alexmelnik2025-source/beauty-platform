@@ -112,11 +112,15 @@ for (const [locale, t] of [
         expect(pending.request().method()).toBe('PUT');
         expect(pending.request().postDataJSON()).toEqual(body);
         if (attempt === 0) {
-          if (locale === 'pl') await pending.abort('connectionreset');
-          else await pending.fulfill({ status: 503, json: {} });
-          await expect(till.getByRole('alert')).toHaveText(
-            locale === 'pl' ? t.error.network : t.error.generic,
-          );
+          if (locale === 'pl') {
+            await pending.abort('connectionreset');
+            await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+              t.offline.title,
+            );
+          } else {
+            await pending.fulfill({ status: 503, json: {} });
+            await expect(till.getByRole('alert')).toHaveText(t.error.generic);
+          }
           await expect(counted).toHaveValue(raw);
           await expect(note).toHaveValue('GS');
         } else {

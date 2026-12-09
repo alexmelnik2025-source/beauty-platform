@@ -1,5 +1,12 @@
 import { TabBarLens } from './TabBarLens';
-import { useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -9,6 +16,10 @@ import {
   Text,
   View,
 } from 'react-native';
+
+import type { BusinessNetwork } from './network';
+
+export const BusinessNetworkContext = createContext<BusinessNetwork | null>(null);
 
 /** Small shared building blocks and colours of the business app. */
 export const colors = {
@@ -143,6 +154,9 @@ export function Button(props: {
 }
 
 export function Heading({ children }: { children: ReactNode }) {
+  const network = useContext(BusinessNetworkContext);
+  const initialTitle = useRef(children);
+  useLayoutEffect(() => network?.enterScreen(initialTitle.current), [network]);
   return (
     <Text role="heading" aria-level={1} style={styles.heading}>
       {children}
@@ -151,6 +165,7 @@ export function Heading({ children }: { children: ReactNode }) {
 }
 
 export function ErrorText({ children, nativeID }: { children: ReactNode; nativeID?: string }) {
+  if (!children) return null;
   return (
     <Text role="alert" nativeID={nativeID} style={styles.error}>
       {children}

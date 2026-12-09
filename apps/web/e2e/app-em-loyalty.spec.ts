@@ -58,9 +58,9 @@ test('manager retries the bonus program in an empty customer account', async ({ 
   await page.getByRole('tab', { name: pl.clients.open, exact: true }).click();
   await button(page, pl.clients.card + ': Anna').click();
   await button(page, pl.navigation.more).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(page.getByText(pl.clients.bonus.programOff)).toHaveCount(0);
-  await button(page, pl.day.refresh).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(button(page, pl.clients.bonus.adjustOpen)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(reads).toBe(2);
@@ -168,8 +168,8 @@ test('manager corrects the voucher date and retries only the list after a confir
     el.click();
   });
   await expect(page.getByRole('status')).toHaveText(fill(v.sold, { code: sold.code }));
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-  await button(page, pl.day.refresh).click();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(button(page, v.show + ' ' + sold.code)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(reads).toBe(3);

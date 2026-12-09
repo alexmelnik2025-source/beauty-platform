@@ -129,11 +129,17 @@ for (const width of [320, 1280]) {
         });
       });
       await button(pl.salon.save).click();
-      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+      await expect(field).not.toHaveAttribute('aria-invalid', 'true');
       await expect(field).toHaveValue('Matcha');
       await button(pl.salon.save).click();
       await expect.poll(() => uploads).toBe(1);
-      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+      await expect(field).not.toHaveAttribute('aria-invalid', 'true');
       await button(pl.salon.save).click();
       await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();
       expect(writes).toBe(2);

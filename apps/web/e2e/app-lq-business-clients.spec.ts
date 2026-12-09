@@ -188,7 +188,9 @@ for (const width of [320, 1280]) {
           el.click();
         });
       await submit();
-      await expect(page.getByText(pl.error.network, { exact: true })).toBeVisible();
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       for (const [label, value] of [
         [k.name, client.name],
         [k.phone, client.phone],

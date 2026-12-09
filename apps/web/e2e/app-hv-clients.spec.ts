@@ -98,14 +98,14 @@ test('search finds the same client by name and phone; confirmed erasure survives
   await erase.click();
   await page.route('**' + path, (route) => route.abort('internetdisconnected'), { times: 1 });
   await confirm.click();
-  await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await expect(
     page.getByText(fill(t.clientPrivacy.erased, { n: '0' }), { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name })).toHaveCount(0);
   await expect(button(page, t.visit.call + ' +48600123456')).toHaveCount(0);
   await expect(erase).toHaveCount(0);
-  await button(page, t.day.refresh).click();
+  await button(page, t.offline.retry).click();
   await expect(page.getByRole('heading', { name: '—', exact: true })).toBeVisible();
   await expect(button(page, t.clientCard.edit)).toHaveCount(0);
   expect(writes).toEqual([{ version: client.version }]);
@@ -188,7 +188,9 @@ for (const edit of [false, true]) {
         (element as HTMLElement).click();
         (element as HTMLElement).click();
       });
-      await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        t.offline.title,
+      );
       await expect(name).toHaveValue('Ola Żak');
       await expect(phone).toHaveValue('600 123 456');
       await expect(email).toHaveValue('ola@example.org');

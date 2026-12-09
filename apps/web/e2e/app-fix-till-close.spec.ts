@@ -89,22 +89,22 @@ test('a failed till refresh keeps the reminder and saved count for their day', a
     const reminder = page.getByTestId('till-reminder');
     const start = till.getByRole('button', { name: pl.day.tillClose, exact: true });
     const refreshDay = page.getByRole('button', { name: pl.day.refresh, exact: true });
-    const error = till.getByRole('alert');
+    const error = page.getByTestId('offline-banner').getByRole('alert');
     await expect(start).toBeVisible();
     await expect(reminder).toBeVisible();
 
     offline = true;
     await refreshDay.click();
-    await expect(error).toHaveText(pl.error.network);
+    await expect(error).toHaveText(pl.offline.title);
     await expect(start).toBeEnabled();
     await reminder.getByRole('button', { name: pl.day.tillUnclosedOpen }).click();
 
     // Yesterday has its own first load. Today's cached count cannot be used to close it.
     await expect(reminder).toHaveCount(0);
-    await expect(error).toHaveText(pl.error.network);
+    await expect(error).toHaveText(pl.offline.title);
     await expect(start).toHaveCount(0);
     offline = false;
-    await till.getByRole('button', { name: `${pl.day.refresh}: ${pl.day.tillClose}` }).click();
+    await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
     await expect(error).toHaveCount(0);
     await start.click();
     await till
@@ -115,7 +115,7 @@ test('a failed till refresh keeps the reminder and saved count for their day', a
 
     offline = true;
     await refreshDay.click();
-    await expect(error).toHaveText(pl.error.network);
+    await expect(error).toHaveText(pl.offline.title);
     await expect(till.getByRole('button', { name: pl.day.tillRecount })).toBeEnabled();
     await expect(start).toHaveCount(0);
   } finally {

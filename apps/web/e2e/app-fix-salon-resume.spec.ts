@@ -74,7 +74,7 @@ async function leavePartialSalon(page: Page) {
   await field(page, pl.newSalon.orgName).fill(organization.name);
   await fillLocation(page);
   await button(page, pl.newSalon.create).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await button(page, pl.salon.back).click();
   await button(page, pl.navigation.discard).click();
   await expect(page.getByText(pl.salons.ownTitle, { exact: true })).toBeVisible();

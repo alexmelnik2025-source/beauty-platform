@@ -212,7 +212,7 @@ test('owner exports the selected period and sees export errors even without visi
     route.abort('internetdisconnected'),
   );
   await button(t.reports.payoutCsv).click();
-  await expect(page.getByRole('status').filter({ hasText: t.error.network })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toBeVisible();
 });
 
 test('repeated history entries and a repeated cursor finish the list', async ({ page }) => {

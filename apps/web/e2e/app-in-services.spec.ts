@@ -152,7 +152,7 @@ test('retry keeps the draft after the price is saved and the staff update fails'
   const staff = page.getByRole('checkbox', { name: 'Anna', exact: true });
   await staff.click();
   await save.click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(price).toHaveValue('0,05');
   await expect(duration).toHaveValue('20');
   await expect(staff).not.toBeChecked();
@@ -187,9 +187,9 @@ test('an empty price list can be retried and a free service stays visible after 
     return route.fulfill({ json: [] });
   });
   await open(page);
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   fail = false;
-  await button(page, pl.day.refresh).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expectAuditTextFits(page.getByRole('status').filter({ hasText: u.none }));
   await button(page, u.addService).click();
   await field(page, u.name).fill('Porada');

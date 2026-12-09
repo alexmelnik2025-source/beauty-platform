@@ -164,9 +164,7 @@ for (const [index, locale] of locales.entries()) {
       if (locale === 'en') {
         // The ledger was also offline. Reopening must reconcile the submitted draft.
         await expect(
-          page
-            .getByTestId('visit-vouchers')
-            .getByRole('button', { name: t.day.refresh + ': ' + v.title }),
+          page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }),
         ).toBeVisible();
         await button(t.visit.back).click();
         await openVisit();

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -99,16 +99,12 @@ async function openVisit(page: Page, status: 'confirmed' | 'completed', failures
   return { reads, writes };
 }
 
-const retry = (section: Locator, title: string) =>
-  section.getByRole('button', { name: `${pl.day.refresh}: ${title}`, exact: true });
-
 test('an unpaid confirmed visit can reload its coupon offers after the first read fails', async ({
   page,
 }) => {
   const { reads, writes } = await openVisit(page, 'confirmed', [coupons]);
-  const section = page.getByTestId('visit-coupons');
-  await expect(section.getByRole('alert')).toHaveText(pl.error.network);
-  await retry(section, pl.visit.coupons.title).click();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(
     page.getByRole('button', { name: fill(pl.visit.coupons.useOne, { code: coupon.code }) }),
   ).toBeVisible();
@@ -121,22 +117,24 @@ for (const [source, failedPath] of [
   ['catalogue', catalogue],
   ['sales history', sales],
 ] as const) {
-  test(`completed visit retries its ${source} and voucher history independently`, async ({
+  test(`completed visit retries its ${source} and voucher history with one offline notice`, async ({
     page,
   }) => {
     const { reads, writes } = await openVisit(page, 'completed', [failedPath, vouchers]);
     const products = page.getByTestId('visit-products');
     const payments = page.getByTestId('visit-vouchers');
-    await expect(products.getByRole('alert')).toHaveText(pl.error.network);
-    await expect(payments.getByRole('alert')).toHaveText(pl.error.network);
-    await retry(products, pl.products.sold).click();
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveCount(1);
+    await expect(alert).toHaveText(pl.offline.title);
+    expect(reads.get(vouchers)).toBe(1);
+    expect(reads.get(failedPath)).toBe(1);
+    await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
     await expect(products.getByText('Krem × 2', { exact: true })).toBeVisible();
     await expect(
       products.getByRole('button', { name: fill(pl.products.addSaleFor, { name: product.name }) }),
     ).toBeEnabled();
     await expect(products.getByRole('alert')).toHaveCount(0);
-    expect(reads.get(vouchers)).toBe(1);
-    await retry(payments, pl.vouchers.title).click();
+    await expect(alert).toHaveCount(0);
     await expect(payments.getByTestId('visit-voucher-left')).toContainText('67,50');
     await expect(payments.getByRole('alert')).toHaveCount(0);
     expect(reads.get(vouchers)).toBe(2);

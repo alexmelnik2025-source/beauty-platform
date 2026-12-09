@@ -1,3 +1,4 @@
+import { OfflineError, screenRead } from '../network';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -510,12 +511,13 @@ export function VouchersScreen(props: {
 
   useEffect(() => {
     if (!lookup) return;
+    const controller = screenRead(() => setLookupRevision((n) => n + 1));
     let live = true;
     setChecking(true);
     const request =
       'code' in lookup
-        ? api.giftVoucherByCode(salon.orgId, salon.locationId, lookup.code)
-        : api.giftVoucher(salon.orgId, salon.locationId, lookup.id);
+        ? api.giftVoucherByCode(salon.orgId, salon.locationId, lookup.code, controller.signal)
+        : api.giftVoucher(salon.orgId, salon.locationId, lookup.id, controller.signal);
     request.then(
       (details) => {
         if (!live) return;
@@ -529,11 +531,12 @@ export function VouchersScreen(props: {
         if ('code' in lookup) setCheckError(message);
         else setListError(message);
         setChecking(false);
-        clearLookup();
+        if (!(e instanceof OfflineError)) clearLookup();
       },
     );
     return () => {
       live = false;
+      controller.abort();
     };
   }, [api, salon.orgId, salon.locationId, lookup, lookupRevision, clearLookup, t]);
 

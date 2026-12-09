@@ -210,7 +210,7 @@ function VoucherPayments(props: Props) {
         ['VOUCHER_EXPIRED', 'VOUCHER_CANCELLED', 'VALIDATION_ERROR'].includes(e.code ?? '')
       )
         setError({ field: 'code', text });
-      else setError({ field, text });
+      else setError(text ? { field, text } : null);
       if (unconfirmedPayments.get(salon)?.has(appointmentId)) await load(signal);
     } finally {
       submitting.current = false;

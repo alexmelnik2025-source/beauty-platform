@@ -68,9 +68,9 @@ test('retry repeats the failed inbox operation and keeps read receipts on a stal
   await bell.click();
   const refresh = page.getByRole('button', { name: t.day.refresh });
   const retry = page.getByRole('button', { name: 'Spróbuj ponownie' });
-  await expect(page.getByRole('alert')).toHaveText(t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await expect(page.getByText(t.notifications.empty)).toHaveCount(0);
-  await refresh.click();
+  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   await scaleAuditText(page, page.getByRole('heading', { name: t.notifications.title }));
   await expect(page.getByText('niedziela, 29 marca, 00:15')).toBeVisible();
   await expect(page.getByText('niedziela, 25 października, 02:15')).toBeVisible();
@@ -81,7 +81,7 @@ test('retry repeats the failed inbox operation and keeps read receipts on a stal
   await expect(retry).toHaveCount(0);
   expect(writes).toEqual([{ ids: ['one'] }, { ids: ['one'] }]);
   await refresh.click();
-  await expect(page.getByRole('alert')).toHaveText(t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   const back = page.getByRole('button', { name: t.notifications.back });
   await back.click();
   await bell.click();
@@ -129,7 +129,9 @@ test('wrong and expired codes give focus back to the field, and a network retry 
   await expect(code).toHaveAccessibleDescription('! ' + t.signIn.badCode);
   await code.fill('001235');
   await confirm.click();
-  await expect(page.getByRole('alert')).toContainText(t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+    t.offline.title,
+  );
   await expect(code).toHaveValue('001235');
   await confirm.click();
   await expect(code).toBeFocused();

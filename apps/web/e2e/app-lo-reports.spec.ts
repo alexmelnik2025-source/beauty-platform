@@ -212,7 +212,9 @@ for (const width of [320, 1280]) {
         });
         if (attempt === 0) {
           await request.abort('internetdisconnected');
-          await expect(box.getByRole('alert')).toHaveText(t.error.network);
+          await expect(box.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+            t.offline.title,
+          );
           await expect(counted).toHaveValue('0,00');
           await expect(note).toHaveValue('LO');
         } else {

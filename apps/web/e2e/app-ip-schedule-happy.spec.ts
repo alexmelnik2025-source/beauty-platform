@@ -105,7 +105,7 @@ test('checks new leave against the latest absences, including the repeated hour'
   await expectTouchTarget(part);
   await expectTouchTarget(save);
   await doubleTap(save);
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(note).toHaveValue('Przerwa');
   await expect(part).toHaveValue('02:10–02:50');
   await save.click();
@@ -167,7 +167,7 @@ test('corrects midnight and discount errors and retries one promotion at a time'
   expect(writes).toBe(0);
   await percent.fill('90');
   await doubleTap(save);
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(start).toHaveValue('0:00');
   await expect(end).toHaveValue('24:00');
   await expect(percent).toHaveValue('90');

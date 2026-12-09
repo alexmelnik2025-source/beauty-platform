@@ -34,11 +34,11 @@ for (const [lang, locale] of [
           page.goto(auditUrl()),
         ]);
         const message = page.getByRole('alert');
-        await expect(message).toHaveText(t.error.network);
+        await expect(message).toHaveText(t.offline.title);
         await scaleAuditText(page, message);
         await expectAuditTextFits(message);
-        const retry = page.getByRole('button', { name: t.day.refresh, exact: true });
-        await expectAuditTextFits(retry.getByText(t.day.refresh, { exact: true }));
+        const retry = page.getByRole('button', { name: t.offline.retry, exact: true });
+        await expectAuditTextFits(retry.getByText(t.offline.retry, { exact: true }));
         await Promise.all([
           page.waitForResponse('**/v1/organizations/org/permissions'),
           retry.click(),

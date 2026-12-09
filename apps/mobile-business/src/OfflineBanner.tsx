@@ -1,0 +1,56 @@
+import { StyleSheet, Text, View } from 'react-native';
+import type { Dictionary } from './i18n';
+import type { BusinessNetwork } from './network';
+import { Pressable, colors } from './ui';
+
+export function OfflineBanner({
+  notice,
+  t,
+}: {
+  notice: ReturnType<BusinessNetwork['snapshot']>;
+  t: Dictionary;
+}) {
+  if (!notice) return null;
+  const retry = notice.retry;
+  return (
+    <View style={styles.card} testID="offline-banner">
+      <Text role="alert" style={styles.title}>
+        {t.offline.title}
+      </Text>
+      {__DEV__ && <Text style={styles.hint}>{t.offline.hint}</Text>}
+      {(retry || notice.retrying) && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={!retry}
+          accessibilityState={{ busy: notice.retrying, disabled: !retry }}
+          onPress={retry}
+          style={styles.retry}
+        >
+          <Text style={styles.retryText}>{t.offline.retry}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+const styles = StyleSheet.create({
+  card: {
+    padding: 14,
+    gap: 8,
+    marginHorizontal: 12,
+    marginVertical: 6,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+  },
+  title: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  retry: {
+    borderRadius: 999,
+    backgroundColor: colors.ink,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  retryText: { color: colors.card, fontSize: 16, fontWeight: '700' },
+  hint: { fontSize: 14, color: colors.muted },
+});

@@ -36,7 +36,8 @@ const v = pl.visit;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const visitRow = (page: Page, appointment: typeof visit) =>
   button(page, `${appointment.time} ${pl.day.walkIn} · ${appointment.service.name}`);
-const networkError = (page: Page) => page.getByRole('alert').filter({ hasText: pl.error.network });
+const networkError = (page: Page) =>
+  page.getByTestId('offline-banner').getByRole('alert').filter({ hasText: pl.offline.title });
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });

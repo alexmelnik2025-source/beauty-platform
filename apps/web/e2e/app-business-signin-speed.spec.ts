@@ -60,6 +60,9 @@ test('returning to salons and profile reuses the list and the saved languages', 
   await page.route('**/v1/me', (route) =>
     route.fulfill({ json: { user: { id: 'user' }, organizations: [organization] } }),
   );
+  await page.route('**/v1/organizations/org/permissions', (route) =>
+    route.fulfill({ json: { me: { role: 'staff', permissions: {} } } }),
+  );
   let lists = 0;
   await page.route(locations, (route) => {
     lists++;

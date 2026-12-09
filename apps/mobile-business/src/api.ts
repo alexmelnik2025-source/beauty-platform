@@ -1,3 +1,4 @@
+import type { BusinessNetwork } from './network';
 import type { BonusRulesSave } from './bonusRules';
 import type { EarnRulesSave } from './earnRules';
 import type { TiersSave } from './tiers';
@@ -323,7 +324,25 @@ export class BusinessApi {
     private readonly store: TokenStore,
     private readonly fetchFn: FetchFn = (input, init) => fetch(input, init),
     private readonly deviceName = 'Business app',
+    private readonly network?: BusinessNetwork,
   ) {}
+
+  private receive<T>(
+    path: string,
+    init: RequestInit,
+    decode: (response: Response) => T | Promise<T>,
+  ): Promise<T> {
+    const send = async () =>
+      decode(await checkedResponse(await this.fetchFn(this.baseUrl + path, init)));
+    return this.network
+      ? this.network.send(
+          send,
+          init.method === 'GET',
+          init.signal,
+          init.method === 'GET' ? path : undefined,
+        )
+      : send();
+  }
 
   get signedIn(): boolean {
     return this.accessToken !== null;
@@ -368,6 +387,7 @@ export class BusinessApi {
     const logout = this.accessToken
       ? this.request('POST', '/v1/auth/logout', undefined, true).catch(() => {})
       : undefined;
+    this.network?.reset();
     this.session = {};
     await Promise.all([logout, this.writeRefreshToken(null)]);
   }
@@ -392,10 +412,12 @@ export class BusinessApi {
   }
 
   /** Task 131: one salon with everything the owner or a manager may change. */
-  location(orgId: string, locationId: string): Promise<Location> {
+  location(orgId: string, locationId: string, signal?: AbortSignal): Promise<Location> {
     return this.authed<Location>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}`,
+      undefined,
+      signal,
     );
   }
 
@@ -1068,10 +1090,17 @@ export class BusinessApi {
   }
 
   /** Task Q3 (screen D): products the client put aside for this visit ("Do wydania klientowi"). */
-  visitReservations(orgId: string, locationId: string, id: string): Promise<VisitReservations> {
+  visitReservations(
+    orgId: string,
+    locationId: string,
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<VisitReservations> {
     return this.authed<VisitReservations>(
       'GET',
       `${appointmentPath(orgId, locationId, id)}/reservations`,
+      undefined,
+      signal,
     );
   }
 
@@ -1155,18 +1184,32 @@ export class BusinessApi {
   }
 
   /** Task 492: "Sprawdź bon" — everyone in the salon, by the code the client shows. */
-  giftVoucherByCode(orgId: string, locationId: string, code: string): Promise<GiftVoucherDetails> {
+  giftVoucherByCode(
+    orgId: string,
+    locationId: string,
+    code: string,
+    signal?: AbortSignal,
+  ): Promise<GiftVoucherDetails> {
     return this.authed<GiftVoucherDetails>(
       'GET',
       `${voucherPath(orgId, locationId)}/code/${encodeURIComponent(code.trim())}`,
+      undefined,
+      signal,
     );
   }
 
   /** Task 503: one voucher from the list, with its payments ("Pokaż"). */
-  giftVoucher(orgId: string, locationId: string, voucherId: string): Promise<GiftVoucherDetails> {
+  giftVoucher(
+    orgId: string,
+    locationId: string,
+    voucherId: string,
+    signal?: AbortSignal,
+  ): Promise<GiftVoucherDetails> {
     return this.authed<GiftVoucherDetails>(
       'GET',
       `${voucherPath(orgId, locationId)}/${enc(voucherId)}`,
+      undefined,
+      signal,
     );
   }
 
@@ -1323,8 +1366,13 @@ export class BusinessApi {
   }
 
   /** New, moved and cancelled visits for this person, newest first (every salon they belong to). */
-  notifications(limit = 50): Promise<NotificationList> {
-    return this.authed<NotificationList>('GET', `/v1/me/notifications?limit=${limit}`);
+  notifications(limit = 50, signal?: AbortSignal): Promise<NotificationList> {
+    return this.authed<NotificationList>(
+      'GET',
+      `/v1/me/notifications?limit=${limit}`,
+      undefined,
+      signal,
+    );
   }
 
   /** The number on the bell. */
@@ -1377,10 +1425,15 @@ export class BusinessApi {
   }
 
   /** Owner only (the server checks): the change log, newest first; `before` = the page's `next`. */
-  auditLog(orgId: string, before?: string, limit = 50): Promise<AuditLog> {
+  auditLog(orgId: string, before?: string, limit = 50, signal?: AbortSignal): Promise<AuditLog> {
     const query = new URLSearchParams({ limit: String(limit) });
     if (before) query.set('before', before);
-    return this.authed<AuditLog>('GET', `/v1/organizations/${enc(orgId)}/audit-log?${query}`);
+    return this.authed<AuditLog>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/audit-log?${query}`,
+      undefined,
+      signal,
+    );
   }
 
   /**
@@ -1849,9 +1902,19 @@ export class BusinessApi {
   }
 
   /** Owner or manager only (the server checks): who waits for a free time, from a day on. */
-  waitlist(orgId: string, locationId: string, from: string): Promise<SalonWaitlist> {
+  waitlist(
+    orgId: string,
+    locationId: string,
+    from: string,
+    signal?: AbortSignal,
+  ): Promise<SalonWaitlist> {
     const query = new URLSearchParams({ from }).toString();
-    return this.authed<SalonWaitlist>('GET', `${waitlistPath(orgId, locationId)}?${query}`);
+    return this.authed<SalonWaitlist>(
+      'GET',
+      `${waitlistPath(orgId, locationId)}?${query}`,
+      undefined,
+      signal,
+    );
   }
 
   /** "Usuń z listy": the client gets no message; removing twice is fine. */
@@ -2352,24 +2415,26 @@ export class BusinessApi {
   }
 
   private async csvFile(path: string, fallbackName: string, locale: Locale): Promise<CsvFile> {
-    const res = await this.withSession(() => this.fetchCsv(path, locale));
-    const disposition = res.headers.get('content-disposition') ?? '';
-    const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
-    // Spreadsheet programs need the byte order mark to read UTF-8 (fetch may drop it).
-    const csv = await res.text();
-    return { fileName, csv: csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}` };
-  }
-
-  private async fetchCsv(path: string, locale: Locale): Promise<Response> {
-    const res = await this.fetchFn(`${this.baseUrl}${path}`, {
-      method: 'GET',
-      headers: {
-        accept: 'text/csv',
-        'accept-language': locale,
-        ...(this.accessToken ? { authorization: `Bearer ${this.accessToken}` } : {}),
-      },
-    });
-    return checkedResponse(res);
+    return this.withSession(() =>
+      this.receive(
+        path,
+        {
+          method: 'GET',
+          headers: {
+            accept: 'text/csv',
+            'accept-language': locale,
+            ...(this.accessToken ? { authorization: `Bearer ${this.accessToken}` } : {}),
+          },
+        },
+        async (res) => {
+          const disposition = res.headers.get('content-disposition') ?? '';
+          const fileName = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
+          // Spreadsheet programs need the byte order mark to read UTF-8 (fetch may drop it).
+          const csv = await res.text();
+          return { fileName, csv: csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}` };
+        },
+      ),
+    );
   }
 
   private writeRefreshToken(value: string | null): Promise<void> {
@@ -2469,15 +2534,18 @@ export class BusinessApi {
     body: unknown,
     locale = this.requestLocale,
   ): Promise<Tokens> {
-    const response = await this.request('POST', path, body, false, locale);
-    const tokens = await readJson<Tokens>(response);
+    const { status, tokens } = await this.receive(
+      path,
+      this.requestInit('POST', body, false, locale),
+      async (response) => ({ status: response.status, tokens: await readJson<Tokens>(response) }),
+    );
     if (
       typeof tokens.accessToken !== 'string' ||
       !tokens.accessToken.trim() ||
       (tokens.refreshToken !== undefined &&
         (typeof tokens.refreshToken !== 'string' || !tokens.refreshToken.trim()))
     ) {
-      throw new ApiError(response.status, 'Invalid session response');
+      throw new ApiError(status, 'Invalid session response');
     }
     return tokens;
   }
@@ -2490,17 +2558,20 @@ export class BusinessApi {
     locale = this.requestLocale,
     signal?: AbortSignal,
   ): Promise<T> {
-    return readJson<T>(await this.request(method, path, body, auth, locale, signal));
+    return this.receive(path, this.requestInit(method, body, auth, locale, signal), readJson<T>);
   }
 
-  private async request(
+  private request(method: string, path: string, body?: unknown, auth = false) {
+    return this.receive(path, this.requestInit(method, body, auth), (response) => response);
+  }
+
+  private requestInit(
     method: string,
-    path: string,
     body?: unknown,
     auth = false,
     locale = this.requestLocale,
     signal?: AbortSignal,
-  ): Promise<Response> {
+  ): RequestInit {
     const headers: Record<string, string> = {
       accept: 'application/json',
       'accept-language': locale,
@@ -2509,13 +2580,12 @@ export class BusinessApi {
     if (upload) headers['content-type'] = upload.contentType;
     else if (body !== undefined) headers['content-type'] = 'application/json';
     if (auth && this.accessToken) headers.authorization = `Bearer ${this.accessToken}`;
-    const res = await this.fetchFn(`${this.baseUrl}${path}`, {
+    return {
       method,
       headers,
       signal,
       body: upload ? upload.file : body === undefined ? undefined : JSON.stringify(body),
-    });
-    return checkedResponse(res);
+    };
   }
 }
 

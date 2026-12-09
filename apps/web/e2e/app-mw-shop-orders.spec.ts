@@ -42,7 +42,7 @@ test('retrying pickup orders preserves the open shipping form', async ({ page })
     await button('DPD').click();
     await expect(tracking).toHaveAccessibleDescription('! ' + pl.shipping.missingTracking);
     await tracking.fill('MW-123');
-    await button(pl.day.refresh).evaluate((el: HTMLElement) => {
+    await button(pl.offline.retry).evaluate((el: HTMLElement) => {
       el.click();
       el.click();
     });

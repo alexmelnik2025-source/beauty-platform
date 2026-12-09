@@ -207,7 +207,9 @@ test('the owner changes the salon from the business app (task 131)', async ({
 
     await app.route(`**${path}`, (route) => route.abort('connectionfailed'), { times: 1 });
     await save.click();
-    await expect(app.getByRole('alert')).toContainText('Brak połączenia z serwerem');
+    await expect(app.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      'Brak połączenia z serwerem',
+    );
     await expect(app.getByRole('alert')).toBeInViewport();
     await expect(phone).toHaveValue('22 123 45 67');
     await expect(email).toHaveValue('SALON@example.com');

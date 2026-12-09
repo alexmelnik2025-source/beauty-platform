@@ -63,9 +63,11 @@ for (const role of ['owner', 'manager'] as const) {
     await page.goto(app.url);
     await openBusinessMenu(page, pl.navigation.settings);
     await page.getByRole('button', { name: pl.salon.photos, exact: true }).click();
-    await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      pl.offline.title,
+    );
     await expect(page.getByText(pl.salon.photosNone)).toHaveCount(0);
-    await page.getByRole('button', { name: pl.day.refresh, exact: true }).click();
+    await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
     await expect(page.getByText(pl.salon.photosNone)).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
     expect(reads).toBe(2);

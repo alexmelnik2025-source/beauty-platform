@@ -144,8 +144,10 @@ test('a specialist keeps language edits on exit and retries with the current pro
       : route.fulfill({ json: { ...staff, languages: body.languages } });
   });
   await save.click();
-  await expect(languages).toHaveAttribute('aria-invalid', 'true');
-  await expect(languages).toHaveAccessibleDescription('! ' + pl.error.network);
+  await expect(languages).toHaveAttribute('aria-invalid', 'false');
+  await expect(languages.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    pl.offline.title,
+  );
   await expectAuditTextFits(page.getByRole('alert'));
   await button(page, pl.profile.back).click();
   await openBusinessMenu(page, pl.profile.open);
@@ -169,9 +171,9 @@ test('history announces an empty log only after the failed request is retried', 
   );
   await page.goto(app.url);
   await openBusinessMenu(page, pl.history.open);
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(page.getByText(pl.history.empty, { exact: true })).toHaveCount(0);
-  await button(page, pl.day.refresh).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(page.getByRole('status')).toHaveText(pl.history.empty);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(button(page, pl.history.more)).toHaveCount(0);

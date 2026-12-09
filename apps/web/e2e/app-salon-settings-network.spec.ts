@@ -101,7 +101,7 @@ async function interruptSave(page: Page, path: string, save: Locator) {
   } finally {
     release();
   }
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(save).toBeEnabled();
   await expect(page.getByText(pl.navigation.unsaved, { exact: true })).toBeVisible();
   expect(writes).toBe(1);
@@ -252,13 +252,13 @@ test('booking link and specialist QR recover after separate read failures', asyn
   await page.route(location + '/staff', offline);
   await openBusinessMenu(page, pl.bookingLink.open);
   const alert = page.getByRole('alert');
-  await expect(alert).toHaveText(pl.error.network);
-  const refresh = button(page, pl.day.refresh);
+  await expect(alert).toHaveText(pl.offline.title);
+  const refresh = button(page, pl.offline.retry);
   await page.unroute(location, offline);
   await refresh.click();
   await button(page, pl.navigation.more).click();
   await expect(page.getByText(/\/pl\/b\/salon-cd$/)).toBeVisible();
-  await expect(alert).toHaveText(pl.error.network);
+  await expect(alert).toHaveText(pl.offline.title);
   await page.unroute(location + '/staff', offline);
   await refresh.click();
   await button(page, 'Kasia').click();

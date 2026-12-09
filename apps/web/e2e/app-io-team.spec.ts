@@ -117,7 +117,7 @@ test('weekly hours flag the invalid day and retry a failed midnight-boundary sav
   expect(writes).toEqual([]);
   await monday.fill('22–24');
   await pressTwice(save);
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(monday).toHaveValue('22–24');
   await expect(tuesday).toHaveValue('00–02');
   expect(writes).toHaveLength(1);
@@ -257,7 +257,7 @@ test('the profile keeps service edits on failure and retries only the unfinished
   await name.fill('Anna K.');
   const save = button(page, p.save);
   await pressTwice(save);
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(name).toHaveValue('Anna K.');
   await expect(hidden).not.toBeChecked();
   expect(serviceWrites).toBe(1);

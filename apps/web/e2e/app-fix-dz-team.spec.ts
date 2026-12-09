@@ -58,8 +58,8 @@ test('team reloads its roster in place when the first membership read fails', as
   });
   await button(page, pl.businessMenu.teamAndHours).click();
   const alert = page.getByRole('alert');
-  await expect(alert).toHaveText(pl.error.network);
-  await button(page, pl.day.refresh).click();
+  await expect(alert).toHaveText(pl.offline.title);
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(button(page, pl.team.invite + ': Anna')).toBeVisible();
   await expect(alert).toHaveCount(0);
   await expect(button(page, pl.day.refresh)).toHaveCount(0);
@@ -89,8 +89,8 @@ test('team hours retries a disconnected staff read and moves specialists within 
   });
   await button(page, pl.schedule.teamOpen).click();
   const alert = page.getByRole('alert');
-  await expect(alert).toHaveText(pl.error.network);
-  await button(page, pl.day.refresh).click();
+  await expect(alert).toHaveText(pl.offline.title);
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(button(page, 'Anna')).toBeVisible();
   await expect(alert).toHaveCount(0);
   expect(reads).toBe(2);

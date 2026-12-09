@@ -24,7 +24,7 @@ test.afterAll(() => {
 });
 // Other day-screen requests must stay inside this simulated session too.
 test.beforeEach(async ({ page }) => {
-  await page.route('**/v1/**', (route) => route.abort());
+  await page.route('**/v1/**', (route) => route.fulfill({ status: 404 }));
 });
 
 async function restoreSession(page: Page) {
@@ -94,7 +94,7 @@ test('sign-in keeps the contact and code, and recovers the salon list', async ({
   list.release();
   await expect(alert).toContainText(networkError);
   await expect(page.getByRole('progressbar')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await page.getByRole('button', { name: 'Spróbuj ponownie' }).click();
   const choice = page.getByRole('button', { name: salon.name });
   await expect(choice).toBeEnabled();
   expect(list.calls()).toBe(2);
@@ -183,7 +183,7 @@ test('the profile retries a failed load and keeps the selected languages after a
   await page.route(staffPath, (r) => r.abort(), { times: 1 });
   await openBusinessMenu(page, 'Mój profil');
   await expect(page.getByRole('alert')).toContainText(networkError);
-  await page.getByRole('button', { name: 'Odśwież' }).click();
+  await page.getByRole('button', { name: 'Spróbuj ponownie' }).click();
   const english = page.getByRole('checkbox', { name: 'English' });
   const save = page.getByRole('button', { name: 'Zapisz języki' });
   await page.getByRole('button', { name: 'Zmień', exact: true }).click();

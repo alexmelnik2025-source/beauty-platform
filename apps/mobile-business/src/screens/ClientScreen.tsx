@@ -297,7 +297,7 @@ export function ClientScreen(props: {
       setClient(null);
       setError('');
       setInfo(fill(t.clientPrivacy.erased, { n: String(result.visitsKept) }));
-      await load();
+      setLoadAttempt((attempt) => attempt + 1);
     } catch (e) {
       setErasing(false);
       setPrivacyNote({ text: eraseErrorText(e, t) ?? errorText(e, t), bad: true });

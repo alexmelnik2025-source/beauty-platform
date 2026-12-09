@@ -50,7 +50,9 @@ test('failed category update restores ticks, keeps the name and allows one retry
     await field.fill(name);
     await tick.uncheck();
     await button(pl.rights.save).click();
-    await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      pl.offline.title,
+    );
     await expect(tick).toBeChecked();
     await expect(field).toHaveValue(name);
     await tick.uncheck();

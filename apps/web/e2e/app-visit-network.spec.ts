@@ -54,7 +54,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const networkError = (page: Page) => page.getByRole('alert').filter({ hasText: pl.error.network });
+const networkError = (page: Page) => page.getByRole('alert').filter({ hasText: pl.offline.title });
 
 async function openVisit(page: Page, url: string) {
   await page.goto(url);
@@ -95,13 +95,10 @@ async function doubleTapWithDisconnect(
   }
   await expect(networkError(page)).toBeVisible();
   await expect(control).toBeEnabled();
-  const alertBox = (await networkError(page).boundingBox())!;
-  const buttonBox = (await control.boundingBox())!;
-  const gap = Math.max(
-    alertBox.y - buttonBox.y - buttonBox.height,
-    buttonBox.y - alertBox.y - alertBox.height,
-  );
-  expect(gap, 'network error next to the action').toBeLessThan(100);
+  const banner = page.getByTestId('offline-banner');
+  await expect(banner.getByRole('alert')).toHaveText(pl.offline.title);
+  await expect(banner).toBeInViewport();
+  expect((await banner.boundingBox())!.y).toBeLessThan(30);
   return async () => {
     await control.click();
     await expect(networkError(page)).toHaveCount(0);
@@ -143,7 +140,7 @@ test('approve, move and cancel once, retaining the selected day and reason after
     await page.route('**/availability?*', (route) => route.abort(), { times: 1 });
     await button(page, v.nextDay).click();
     await expect(networkError(page)).toBeVisible();
-    await button(page, pl.day.refresh).click();
+    await button(page, pl.offline.retry).click();
     await button(page, '12:00').click();
     const question = page.getByText(/Przenieść na .*25.*12:00\?/);
     await expect(question).toBeVisible();
@@ -218,7 +215,9 @@ test('attendance, payment and tip survive a dropped request and can be retried o
       { ...paid, version: 4, tipGrosze: 1250 },
       { version: 3, tipGrosze: 1250 },
     );
-    await expect(page.getByTestId('tip-field').getByRole('alert')).toHaveText(pl.error.network);
+    await expect(
+      page.getByTestId('tip-field').page().getByTestId('offline-banner').getByRole('alert'),
+    ).toHaveText(pl.offline.title);
     await expect(tip).toHaveValue('12,5');
     await retryTip();
     await expect(tip).toHaveValue('12,50');
@@ -244,9 +243,9 @@ test('photo retry and failed conflict refresh preserve the open visit', async ({
     await openVisit(page, app.url);
     const header = page.getByRole('heading', { name: '12:00–12:30' });
     await expect(header).toBeVisible();
-    await expect(page.getByText(v.photos, { exact: false })).toBeVisible();
     await expect(networkError(page)).toBeVisible();
-    await button(page, pl.day.refresh).click();
+    await button(page, pl.offline.retry).click();
+    await expect(page.getByText(v.photos, { exact: false })).toBeVisible();
     await button(page, pl.day.refresh + ': Zdjęcie od klienta 1').click();
     await expect(page.getByRole('link', { name: 'Zdjęcie od klienta 1' })).toBeVisible();
     await expect(networkError(page)).toHaveCount(0);
@@ -262,7 +261,7 @@ test('photo retry and failed conflict refresh preserve the open visit', async ({
     await expect(networkError(page)).toBeVisible();
     await expect(header).toBeVisible();
     await expect(page.getByText(visit.staff.displayName, { exact: true })).toBeVisible();
-    await button(page, pl.day.refresh).click();
+    await button(page, pl.offline.retry).click();
     await expect(button(page, v.approve)).toHaveCount(0);
     await expect(networkError(page)).toHaveCount(0);
     await expect(header).toBeVisible();

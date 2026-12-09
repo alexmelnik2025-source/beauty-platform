@@ -69,7 +69,9 @@ for (const locale of LOCALES) {
       } finally {
         firstSend.release();
       }
-      await expect(page.getByRole('alert')).toContainText(t.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+        t.offline.title,
+      );
       await expect(contact).toHaveValue('salon@example.org');
       await send.click();
       const code = page.getByRole('textbox', { name: t.signIn.code, exact: true });
@@ -134,8 +136,10 @@ for (const locale of LOCALES) {
         await more.click();
         await page.route('**' + auditBase + '/staff', (route) => route.abort(), { times: 1 });
         await button(page, t.profile.open).click();
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
-        await button(page, t.day.refresh).dblclick();
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
+        await page.getByRole('button', { name: t.offline.retry, exact: true }).dblclick();
         await expectAuditTextFits(page.getByText(t.profile.none, { exact: true }));
         await button(page, t.newVisit.change).click();
         await page.getByRole('checkbox', { name: 'UA · Українська' }).click();
@@ -157,7 +161,9 @@ for (const locale of LOCALES) {
         } finally {
           write.release();
         }
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
         await expect(page.getByRole('checkbox', { name: 'UA · Українська' })).toBeChecked();
         await save.click();
         await expect(page.getByRole('status')).toHaveText(t.profile.saved);
@@ -181,8 +187,10 @@ for (const locale of LOCALES) {
         const teamMore = button(page, t.navigation.more);
         if ((await teamMore.getAttribute('aria-expanded')) !== 'true') await teamMore.click();
         await button(page, t.rights.open).click();
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
-        await button(page, t.day.refresh).dblclick();
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
+        await page.getByRole('button', { name: t.offline.retry, exact: true }).dblclick();
         await expectAuditTextFits(page.getByText(t.rights.noPeople, { exact: true }));
         await expect(page.getByText(t.rights.noCategories, { exact: true })).toBeVisible();
         if (role === 'owner') {
@@ -200,8 +208,10 @@ for (const locale of LOCALES) {
         await page.route('**' + auditBase + '/staff', (route) => route.fulfill({ json: [] }));
         await page.route('**' + auditBase, (route) => route.abort(), { times: 1 });
         await button(page, t.bookingLink.open).click();
-        await expect(page.getByRole('alert')).toContainText(t.error.network);
-        await button(page, t.day.refresh).dblclick();
+        await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+          t.offline.title,
+        );
+        await page.getByRole('button', { name: t.offline.retry, exact: true }).dblclick();
         await expectAuditTextFits(page.getByText(t.bookingLink.offline, { exact: true }));
         await button(page, t.navigation.more).click();
         await expect(page.getByRole('img', { name: t.bookingLink.qrAlt })).toBeVisible();

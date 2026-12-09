@@ -110,11 +110,14 @@ test('retry after an offline inventory read distinguishes the empty catalogue fr
       : route.fulfill({ json: { products: [], sold30Days: [], reserved: [] } }),
   );
   await openShop(page);
-  await expect(page.getByRole('alert')).toHaveText(t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await page.getByRole('tab', { name: t.navigation.products, exact: true }).click();
-  await expect(page.getByText(t.loading, { exact: true })).toHaveCount(0);
-  await button(page, t.day.refresh).dblclick();
+  await page
+    .getByTestId('offline-banner')
+    .getByRole('button', { name: t.offline.retry })
+    .dblclick();
   await expect(page.getByRole('status').filter({ hasText: p.empty })).toBeVisible();
+  await expect(page.getByText(t.loading, { exact: true })).toHaveCount(0);
   await expect(button(page, p.add)).toBeVisible();
   await expect(page.getByTestId('products-search-none')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: p.search })).toHaveCount(0);
@@ -157,7 +160,7 @@ test('invalid quantity is linked to its field and a network retry preserves the 
   await expect(save).toBeDisabled();
   await quantity.fill('2');
   await save.click();
-  await expect(page.getByRole('alert')).toHaveText(t.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await expect(quantity).toHaveValue('2');
   await expect(search).toHaveValue('IQ-3');
   await save.evaluate((el) => {
@@ -166,8 +169,8 @@ test('invalid quantity is linked to its field and a network retry preserves the 
   });
   await expect.poll(() => writes).toBe(2);
   release();
+  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   await expect(quantity).toHaveCount(0);
-  await button(page, t.day.refresh).click();
   await expect(row).toContainText(fill(t.shop.pieces, { n: '5' }));
   await expect(search).toHaveValue('IQ-3');
   expect(writes).toBe(2);
@@ -193,8 +196,8 @@ test('a failed linked card retries independently and keeps the selected product'
   const search = page.getByLabel(p.search);
   await search.fill('IQ-1');
   await button(page, wax.name).click();
-  await expect(page.getByRole('alert')).toHaveText(t.error.network);
-  await button(page, t.day.refresh).click();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
+  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   await expect(page.getByText(t.shop.card + ': Karta IQ', { exact: true })).toBeVisible();
   await expect(search).toHaveValue('IQ-1');
   expect(reads).toBe(1);

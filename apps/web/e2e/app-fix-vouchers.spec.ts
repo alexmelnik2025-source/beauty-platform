@@ -77,8 +77,8 @@ test('the voucher list can retry its first offline read without leaving the scre
       : route.fulfill({ json: list(voucher) });
   });
   await openBusinessMenu(page, v.open);
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-  await button(page, pl.day.refresh).click();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(button(page, v.show + ' ' + voucher.code)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(reads).toBe(2);
@@ -144,7 +144,7 @@ test('two cancellation confirmations send one request and a failed cancellation 
   } finally {
     release();
   }
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(confirm).toBeEnabled();
   expect(attempts).toBe(1);
   await confirm.click();

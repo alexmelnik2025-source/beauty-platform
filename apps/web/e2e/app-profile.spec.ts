@@ -128,10 +128,10 @@ test('business app: a specialist chooses the languages she speaks with clients',
     const languages = phone.getByRole('group', {
       name: 'Języki, w których rozmawiasz z klientami',
     });
-    const failure = '! Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.';
-    await expect(languages).toHaveAccessibleDescription(failure);
+    const failure = 'Brak połączenia z serwerem';
+    await expect(languages).toHaveAttribute('aria-invalid', 'false');
     await expect(phone.getByRole('alert')).toHaveText(failure);
-    await expect(languages).toHaveCSS('border-top-color', 'rgb(179, 38, 30)');
+    await expect(languages.getByRole('alert')).toHaveCount(0);
     for (const name of ['Polski', 'English', 'Українська']) {
       await expect(languages.getByRole('checkbox', { name })).toBeChecked();
     }

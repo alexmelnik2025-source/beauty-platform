@@ -42,7 +42,7 @@ test('retries the first reviews page once and wraps a long review', async ({ pag
     await page.goto(app.url);
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     await openBusinessMenu(page, pl.reviews.open);
-    await page.getByRole('button', { name: pl.day.refresh }).evaluate((el: HTMLElement) => {
+    await page.getByRole('button', { name: pl.offline.retry }).evaluate((el: HTMLElement) => {
       el.click();
       el.click();
     });

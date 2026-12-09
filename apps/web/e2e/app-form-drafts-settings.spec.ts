@@ -105,7 +105,7 @@ test('salon details restore only the edited fields after a failed save and a tri
   const unsaved = page.getByText(pl.navigation.unsaved, { exact: true });
   await city.fill('Łódź');
   await button(page, pl.salon.save).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await leaveSettings(page);
   await returnToCalendar(page);
   await openDetails(page);
@@ -165,7 +165,7 @@ test('guard rules keep edits on return and both save and cancel end the draft', 
   await edit.click();
   await count.fill('7');
   await save.click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await button(page, pl.guard.back).click();
   await returnToCalendar(page);
   await openBusinessMenu(page, pl.guard.open);
@@ -221,7 +221,7 @@ test('release notes belong to the marked client and disappear after cancellation
   await release('Anna');
   await note.fill('Rozmowa w salonie');
   await button(page, pl.guard.releaseYes).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await button(page, pl.guard.back).click();
   await openBusinessMenu(page, pl.guard.open);
   await expect(note).toHaveValue('Rozmowa w salonie');
@@ -283,7 +283,7 @@ test('new salon protects entered details and retries only the unfinished locatio
   await field(page, pl.salon.city).fill(salon.city);
   await field(page, pl.salon.postalCode).fill(salon.postalCode);
   await create.click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await back.click();
   await expect(page.getByText(pl.navigation.unsaved, { exact: true })).toBeVisible();
   await back.click();

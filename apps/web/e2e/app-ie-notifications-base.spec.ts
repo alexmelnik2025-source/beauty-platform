@@ -91,9 +91,10 @@ test('older notices retry at the same cursor and read receipts require confirmat
     await expect(more).toBeInViewport({ ratio: 1, timeout: 500 });
   }).toPass({ timeout: 15000 });
   await more.click();
-  await expect(list.getByRole('alert')).toHaveText(pl.error.network);
-  await expectAuditTextFits(more);
-  await more.click();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
+  const retry = page.getByTestId('offline-banner').getByRole('button', { name: pl.offline.retry });
+  await expectAuditTextFits(retry);
+  await retry.click();
   await expect(more).toHaveCount(0);
   const unread = list.getByRole('button', {
     name: /^Nowe: Wizyta odwołana, .*Aleksandra Kowalska/,
@@ -103,7 +104,7 @@ test('older notices retry at the same cursor and read receipts require confirmat
   );
   await expectAuditTextFits(unread);
   await unread.click();
-  await expect(list.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(unread).toBeVisible();
   await list.getByRole('button', { name: /Spróbuj ponownie: .*Aleksandra Kowalska/ }).click();
   await expect(list.getByRole('listitem', { name: /Aleksandra Kowalska/ })).toBeVisible();

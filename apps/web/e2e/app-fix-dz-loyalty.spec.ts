@@ -69,8 +69,8 @@ for (const section of sections) {
     await page.goto(app.url);
     await openBusinessMenu(page, l.open);
     const alert = page.getByRole('alert');
-    const refresh = page.getByRole('button', { name: pl.day.refresh, exact: true });
-    await expect(alert).toHaveText(pl.error.network);
+    const refresh = page.getByRole('button', { name: pl.offline.retry, exact: true });
+    await expect(alert).toHaveText(pl.offline.title);
     const fontSize = () => alert.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     const normal = await fontSize();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
@@ -83,7 +83,7 @@ for (const section of sections) {
     });
     await expect(page.getByText(l.on, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: l.moreSettings + ' ▸' }).click();
-    await expect(alert).toHaveText(pl.error.network);
+    await expect(alert).toHaveText(pl.offline.title);
     await expect(page.getByText(section.empty, { exact: true })).toHaveCount(0);
     await refresh.click();
 

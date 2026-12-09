@@ -80,7 +80,7 @@ test('promotions mark the incorrect time, fit a long staff name and keep removal
     el.click();
     el.click();
   });
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(confirm).toBeEnabled();
   expect(writes).toBe(1);
   await confirm.click();
@@ -123,9 +123,9 @@ test('the price list retries a failed refresh after a successful write without r
   await page.getByLabel(u.name, { exact: true }).fill(name);
   await page.getByLabel(u.price.replace('{currency}', 'PLN'), { exact: true }).fill('90');
   await button(page, u.save).click();
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   disconnected = false;
-  await button(page, pl.day.refresh).click();
+  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
   await expect(button(page, name)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(writes).toBe(1);

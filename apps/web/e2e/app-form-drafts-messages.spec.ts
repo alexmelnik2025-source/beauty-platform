@@ -92,7 +92,9 @@ test('a failed reply stays with its review across navigation and other replies c
   await button(anna, r.reply).click();
   await field(anna).fill(draft);
   await button(anna, r.replySave).click();
-  await expect(anna.getByRole('alert')).toContainText(pl.error.network);
+  await expect(anna.page().getByTestId('offline-banner').getByRole('alert')).toContainText(
+    pl.offline.title,
+  );
   await button(page, r.back).click();
   await openBusinessMenu(page, r.open);
   await expect(field(anna)).toHaveValue(draft);
@@ -144,7 +146,9 @@ test('message edits survive a failed save while untouched settings follow the se
   await page.getByRole('switch', { name: m.rebookText }).check();
   await message.fill(draft);
   await button(page, m.save).click();
-  await expect(page.getByRole('alert')).toContainText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+    pl.offline.title,
+  );
 
   await button(page, m.back).click();
   await openBusinessMenu(page, m.open);

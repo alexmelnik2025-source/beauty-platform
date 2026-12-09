@@ -124,7 +124,9 @@ test('schedule changes, a shared phone and a lost booking response on the Polish
       el.click();
       el.click();
     });
-    await expect(page.getByRole('alert')).toContainText(pl.error.network);
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+      pl.offline.title,
+    );
     await save.click();
     await button(pl.clients.card).click();
     await expect(page.getByRole('heading', { name: 'EJ Own Client' })).toBeVisible();

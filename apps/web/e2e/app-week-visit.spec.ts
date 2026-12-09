@@ -164,8 +164,10 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await page.addStyleTag({ content: 'html { -webkit-text-size-adjust: 130% !important; }' });
     await page.route('**/calendar?from=*&to=*', (route) => route.abort(), { times: 1 });
     await button('Poprzedni tydzień').click();
-    await expect(page.getByRole('alert')).toContainText('Brak połączenia');
-    await button('Odśwież').click();
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      'Brak połączenia z serwerem',
+    );
+    await button('Spróbuj ponownie').click();
     await expect(bookedDay).toBeVisible();
     await expectFitsPhone(page);
     await bookedDay.click();
@@ -193,7 +195,9 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await tip.fill('12,50');
     await page.route('**/appointments/*/tip', (route) => route.abort(), { times: 1 });
     await button('Zapisz napiwek').click();
-    await expect(tipField.getByRole('alert')).toContainText('Brak połączenia');
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      'Brak połączenia z serwerem',
+    );
     await expect(tip).toHaveValue('12,50');
     await button('Zapisz napiwek').click();
     await expect(button('Zapisz napiwek')).toBeDisabled();
@@ -224,7 +228,9 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await button('Odwołaj wizytę').click();
     await page.route('**/appointments/*/cancel', (route) => route.abort(), { times: 1 });
     await button('Tak, odwołaj').click();
-    await expect(reason.locator('..').getByRole('alert')).toContainText('Brak połączenia');
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      'Brak połączenia z serwerem',
+    );
     await expect(reason).toHaveValue('Zmiana planów');
     await button('Nie').click();
     await button('Zamknij').click();
@@ -237,7 +243,9 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expectFitsPhone(page);
     await page.route('**/appointments/*/reschedule', (route) => route.abort(), { times: 1 });
     await button('Tak').click();
-    await expect(page.getByRole('alert')).toContainText('Brak połączenia');
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+      'Brak połączenia z serwerem',
+    );
     await expect(page.getByText(/^Przenieść na .*09:00\?$/)).toBeVisible();
     await button('Tak').click();
     await expect(page.getByText(/^Wizyta przeniesiona\./)).toBeVisible();

@@ -98,10 +98,14 @@ test('stock counts and deliveries restore edited rows and supplier, then clear a
   await pieces.fill('4');
   await page.route(`**${base}/products/stocktake`, (route) => route.abort(), { times: 1 });
   await saveCount.click();
-  await expect(stock.getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    'Brak połączenia z serwerem',
+  );
   await page.route(`**${base}/products/delivery`, (route) => route.abort(), { times: 1 });
   await saveDelivery.click();
-  await expect(delivery.getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    'Brak połączenia z serwerem',
+  );
 
   await calendar.click();
   await expect(stock).toBeHidden();
@@ -209,7 +213,9 @@ test('commission drafts survive leaving reports and clear separately for each sp
   await marek.fill('41');
   await page.route(`**${base}/reports/commissions/*`, (route) => route.abort(), { times: 1 });
   await save.click();
-  await expect(commissions.getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    'Brak połączenia z serwerem',
+  );
   await back.click();
   await open();
   await expect(commissions.getByRole('alert')).toHaveCount(0);

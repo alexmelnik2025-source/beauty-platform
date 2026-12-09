@@ -95,7 +95,7 @@ test('a specialist without services can change shifts, retry a lost response and
     expect(puts).toBe(0);
     await day.fill('9–13, 14–18');
     await doubleTap(button(s.saveWeek));
-    await expect(text(pl.error.network)).toBeVisible();
+    await expect(text(pl.offline.title)).toBeVisible();
     await expect(day).toHaveValue('9–13, 14–18');
     await doubleTap(button(s.saveWeek));
     await expectAuditTextFits(text('09:00–13:00, 14:00–18:00'));
@@ -121,7 +121,7 @@ test('a specialist without services can change shifts, retry a lost response and
     });
     await part.fill('15–16');
     await doubleTap(button(s.save));
-    await expect(text(pl.error.network)).toBeVisible();
+    await expect(text(pl.offline.title)).toBeVisible();
     await expect(part).toHaveValue('15–16');
     await doubleTap(button(s.save));
     await expect(text(s.added)).toBeVisible();

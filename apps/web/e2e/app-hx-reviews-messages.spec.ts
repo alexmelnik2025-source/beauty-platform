@@ -164,7 +164,9 @@ test('retries the reply in its rating filter and offers the next unanswered page
   const draft = ' ' + limit + ' ';
   await field.fill(draft);
   await publish.click();
-  await expect(field).toHaveAccessibleDescription('! ' + pl.error.network);
+  await expect(field.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+    pl.offline.title,
+  );
   await expect(field).toHaveValue(draft);
   await publish.click();
   await expect(row).toHaveCount(0);

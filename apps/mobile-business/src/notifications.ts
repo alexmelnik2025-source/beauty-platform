@@ -65,18 +65,57 @@ export function preserveReadReceipts(incoming: Notice[], shown: Notice[]): Notic
   );
 }
 
-/** "booked" | "created" | "rescheduled" | "cancelled" — the key of the text in the dictionary. */
-export function noticeKind(n: Notice): 'booked' | 'created' | 'rescheduled' | 'cancelled' {
-  return n.type.slice('appointment.'.length) as 'booked' | 'created' | 'rescheduled' | 'cancelled';
+/** Legacy appointment rows display the source, local time and visit details. */
+export function noticeKind(n: Notice) {
+  switch (n.type) {
+    case 'appointment.booked':
+      return 'booked';
+    case 'appointment.created':
+      return 'created';
+    case 'appointment.rescheduled':
+      return 'rescheduled';
+    case 'appointment.cancelled':
+      return 'cancelled';
+    default:
+      return null;
+  }
 }
 
-/** The visit card can be opened for everything except a cancelled visit. */
 export function opensVisit(n: Notice): boolean {
   return (
-    typeof n.appointmentId === 'string' &&
-    n.appointmentId.trim().length > 0 &&
-    n.type !== 'appointment.cancelled'
+    !!n.appointmentId?.trim() &&
+    (n.type === 'appointment.booked' ||
+      n.type === 'appointment.created' ||
+      n.type === 'appointment.rescheduled' ||
+      n.type === 'appointment.product_added' ||
+      n.type === 'appointment.awaiting_approval')
   );
+}
+
+export type InboxDestination =
+  | { screen: 'visit'; id: string }
+  | { screen: 'day'; date: string }
+  | { screen: 'stock' | 'shopSettings' };
+
+export function noticeDestination(n: Notice, canOpenShop: boolean): InboxDestination | null {
+  if (opensVisit(n) && n.appointmentId) return { screen: 'visit', id: n.appointmentId };
+  switch (n.type) {
+    case 'visits.unclosed': {
+      const visits = n.data.visits;
+      if (visits?.length === 1 && visits[0]?.appointmentId)
+        return { screen: 'visit', id: visits[0].appointmentId };
+      return { screen: 'day', date: n.data.date };
+    }
+    case 'summary.morning':
+    case 'appointment.awaiting_approval':
+      return { screen: 'day', date: n.data.date };
+    case 'shop.low_stock':
+      return canOpenShop ? { screen: 'stock' } : null;
+    case 'shop.sync_failed':
+      return canOpenShop ? { screen: 'shopSettings' } : null;
+    default:
+      return null;
+  }
 }
 
 /** "99+" on the bell for big numbers, nothing for 0. */

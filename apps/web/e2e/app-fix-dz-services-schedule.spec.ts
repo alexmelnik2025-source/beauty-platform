@@ -32,7 +32,7 @@ test.afterAll(() => app?.server.close());
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('beauty.business.refreshToken', 'dz'));
-  await page.route('**/v1/**', (route) => route.abort());
+  await page.route('**/v1/**', (route) => route.fulfill({ status: 404 }));
   await page.route('**/v1/auth/refresh', (route) =>
     route.fulfill({ json: { accessToken: 'dz-access', refreshToken: 'dz' } }),
   );
@@ -58,9 +58,9 @@ async function retryAfterOfflineOpen(
   await page.route(base + '/**', (route) => route.abort('internetdisconnected'));
   await open();
   const alert = page.getByRole('alert').first();
-  await expect(alert).toHaveText(pl.error.network);
-  const retry = button(page, pl.day.refresh);
-  const label = retry.getByText(pl.day.refresh, { exact: true });
+  await expect(alert).toHaveText(pl.offline.title);
+  const retry = button(page, pl.offline.retry);
+  const label = retry.getByText(pl.offline.retry, { exact: true });
   const size = () => label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const normal = await size();
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important; }' });
@@ -72,6 +72,8 @@ async function retryAfterOfflineOpen(
       return route.fulfill({ json });
     });
   }
+  // Restore connectivity for background salon requests as well as the screen's reads.
+  await page.unroute(base + '/**');
   await retry.evaluate((button: HTMLElement) => {
     button.click();
     button.click();

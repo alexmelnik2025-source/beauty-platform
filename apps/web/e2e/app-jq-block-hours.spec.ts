@@ -94,7 +94,9 @@ for (const width of [320, 1280]) {
       await expect(tuesday).toHaveAttribute('aria-invalid', 'true');
       await tuesday.fill('6-20');
       await button(page, s.saveWeek).click();
-      await expect(page.getByText(pl.error.network, { exact: true })).toBeVisible();
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       await expect(tuesday).toHaveValue('6-20');
       await expect(monday).toHaveValue('');
       await button(page, s.saveWeek).click();

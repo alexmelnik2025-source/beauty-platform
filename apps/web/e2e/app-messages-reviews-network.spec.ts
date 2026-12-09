@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
     localStorage.setItem('beauty.business.refreshToken', 'cc-session'),
   );
-  await page.route('**/v1/**', (route) => route.abort());
+  await page.route('**/v1/**', (route) => route.fulfill({ status: 404 }));
   await page.route('**/v1/auth/refresh', (route) =>
     route.fulfill({ json: { accessToken: 'cc-access', refreshToken: 'cc-session' } }),
   );
@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function readError(page: Page) {
-  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(page.getByRole('progressbar')).toHaveCount(0);
 }
 
@@ -80,7 +80,9 @@ async function failThenRetryWrite(
   await expect(save).toBeDisabled();
   await expect.poll(() => writes.length).toBe(1);
   await first.abort('connectionreset');
-  await expect(page.getByRole('alert')).toContainText(pl.error.network);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+    pl.offline.title,
+  );
   await expect(field).toHaveValue(draft);
   await expect(save).toBeEnabled();
   await save.click();
@@ -107,7 +109,7 @@ test('a stalled template load can be retried and a failed save keeps the draft',
   await expect.poll(() => !!stalled).toBe(true);
   await page.clock.fastForward(31_000);
   await readError(page);
-  await button(page, pl.day.refresh).click();
+  await button(page, pl.offline.retry).click();
   const field = page.getByRole('textbox', { name: m.rebookText });
   await expect(field).toHaveValue(location.rebookReminderText);
   await stalled.fulfill({ json: { ...location, rebookReminderText: 'Stara wersja' } });
@@ -150,7 +152,7 @@ test('notifications survive an interrupted refresh until a successful retry', as
   await openBusinessMenu(page, n.open);
   await readError(page);
   const refresh = button(page, pl.day.refresh);
-  await refresh.click();
+  await button(page, pl.offline.retry).click();
   const row = page.getByRole('listitem', { name: /Anna · Broda · Kasia/ });
   await expect(row).toBeVisible();
   await page.route(path, (route) => route.abort(), { times: 1 });
@@ -158,7 +160,7 @@ test('notifications survive an interrupted refresh until a successful retry', as
   await readError(page);
   await expect(row).toBeVisible();
   await page.route(path, (route) => route.fulfill({ json: [] }), { times: 1 });
-  await refresh.click();
+  await button(page, pl.offline.retry).click();
   await expect(page.getByText(n.empty)).toBeVisible();
   await expect(row).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -186,13 +188,13 @@ test('history retries the failed page and keeps newer entries', async ({ page })
   });
   await openBusinessMenu(page, h.open);
   await readError(page);
-  await button(page, pl.day.refresh).click();
+  await button(page, pl.offline.retry).click();
   const newer = page.getByRole('listitem', { name: /Broda/ });
   await expect(newer).toBeVisible();
   await button(page, h.more).click();
   await readError(page);
   await expect(newer).toBeVisible();
-  await button(page, pl.day.refresh).click();
+  await button(page, pl.offline.retry).click();
   await expect(page.getByRole('listitem', { name: /Golenie/ })).toBeVisible();
   await expect(newer).toHaveCount(1);
   expect(cursors).toEqual([null, null, 'older', 'older']);
@@ -231,7 +233,7 @@ test('reviews survive a failed filter request and publish the preserved reply on
   await page.route(path, (route) => route.abort(), { times: 1 });
   await openBusinessMenu(page, r.open);
   await readError(page);
-  await button(page, pl.day.refresh).click();
+  await button(page, pl.offline.retry).click();
   const text = page.getByText(review.text, { exact: true });
   await expect(text).toBeVisible();
   await page.route(path + '?unanswered=true', (route) => route.fulfill({ json: list }));
@@ -239,7 +241,7 @@ test('reviews survive a failed filter request and publish the preserved reply on
   await button(page, 'Bez odpowiedzi (1)').click();
   await readError(page);
   await expect(text).toBeVisible();
-  await button(page, pl.day.refresh).click();
+  await button(page, pl.offline.retry).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await button(page, r.reply).click();
   const draft = 'Dziękujemy za opinię!';

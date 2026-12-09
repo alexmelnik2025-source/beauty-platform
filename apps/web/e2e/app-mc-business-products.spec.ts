@@ -118,7 +118,9 @@ for (const width of [320, 1280]) {
         expect(bounds?.height).toBeGreaterThanOrEqual(44);
       }
       await save.click();
-      await expect(count).toHaveAccessibleDescription('! ' + t.error.network);
+      await expect(count.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        t.offline.title,
+      );
       await expect(count).toHaveValue('3');
       await save.evaluate((el) => {
         (el as HTMLElement).click();

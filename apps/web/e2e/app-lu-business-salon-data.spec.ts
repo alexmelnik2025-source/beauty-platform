@@ -57,7 +57,9 @@ for (const width of [320, 1280]) {
         node.click();
         node.click();
       });
-      await expect(page.getByRole('alert')).toHaveText(pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
       await expect(address).toHaveValue('Rynek 27');
       expect(writes).toHaveLength(1);
       await save.click();
@@ -125,7 +127,9 @@ for (const width of [320, 1280]) {
       await selectPhoto(page, s.photoAdd + ' · Matcha', 'image/jpeg', Buffer.from(jpeg, 'base64'));
       await expect(button(page, s.changeDrinkPhoto + ' · Matcha')).toBeVisible();
       await button(page, s.save).click();
-      await expect(page.getByRole('alert')).toContainText(pl.error.network);
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
+        pl.offline.title,
+      );
       await expect(field).toHaveValue('Matcha');
       await button(page, s.save).click();
       await expect(page.getByText(s.saved, { exact: true })).toBeVisible();
@@ -166,8 +170,10 @@ for (const width of [320, 1280]) {
       await selectPhoto(page, s.photoAdd, 'image/png', png);
       await expect(page.getByText(s.photoAdded, { exact: true })).toBeVisible();
       await selectPhoto(page, s.photoAdd, 'image/png', png);
-      await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-      await button(page, pl.day.refresh).click();
+      await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
+        pl.offline.title,
+      );
+      await page.getByRole('button', { name: pl.day.refresh, exact: true }).click();
       const second = s.photo.replace('{n}', '2');
       let order: string[] = [];
       await page.route(path + '/photos/order', (route) => {

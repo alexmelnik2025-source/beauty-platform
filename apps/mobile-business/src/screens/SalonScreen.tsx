@@ -488,7 +488,7 @@ export function SalonScreen(props: {
         next.change(
           'drinkMenu',
           next.values.drinkMenu.map((row, i) =>
-            failed[row.key] ? { ...row, photo: form.drinkMenu[i]?.photo } : row,
+            Object.hasOwn(failed, row.key) ? { ...row, photo: form.drinkMenu[i]?.photo } : row,
           ),
         );
         setDrinkErrors(failed);

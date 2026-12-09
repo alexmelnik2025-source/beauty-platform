@@ -1,19 +1,24 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { OfflineError, onReadRetry } from '../network';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
-import { dayTitle } from '../day';
+import { businessMenuAccess } from '../businessMenu';
+import { isScheduleDate, todayIn } from '../day';
+import { NoticeDayScreen } from './NoticeDayScreen';
+import { MyShopScreen } from './MyShopScreen';
+import { ShopSettingsScreen } from './ShopSettingsScreen';
+import { NoticeRow } from './NoticeRow';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import {
-  noticeKind,
+  type InboxDestination,
   appendInboxPage,
   readInboxPage,
   type InboxPage,
-  opensVisit,
   preserveReadReceipts,
   type Notice,
 } from '../notifications';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { Button, colors, ErrorText, Heading } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { VisitScreen } from './VisitScreen';
 import {
@@ -42,6 +47,25 @@ export function NotificationsScreen(props: {
   onBack: () => void;
 }) {
   const { api, t, salon, onBack } = props;
+  const [destination, setDestination] = useState<Exclude<
+    InboxDestination,
+    { screen: 'visit' }
+  > | null>(null);
+  const [access, setAccess] = useState(() => businessMenuAccess(salon.role));
+  useEffect(() => {
+    if (salon.role !== 'staff') return;
+    let active = true;
+    void api
+      .permissions(salon.orgId)
+      .then(({ me }) => {
+        if (active) setAccess(businessMenuAccess(me.role, me.permissions));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [api, salon]);
+  const canOpenShop = access.shop;
   const n = t.notifications;
   const [inbox, setInbox] = useState(() => noticeCache.peek(salon));
   const shown = useRef(inbox);
@@ -72,12 +96,13 @@ export function NotificationsScreen(props: {
       const before = action === 'older' ? shown.current?.before : undefined;
       if (action === 'older' && !before) return;
       if (action === 'initial' && cached?.notices.length) return;
+      onReadRetry(signal, () => void load(action === 'older' ? 'older' : 'refresh'));
       reading.current = signal;
       setLoadError(null);
       setLoading(action);
       try {
         if (action === 'initial' && cached) {
-          const newest = await withNetworkTimeout(api.notifications(1), signal);
+          const newest = await withNetworkTimeout(api.notifications(1, signal), signal);
           if (signal.aborted || newest[0]?.id === cached.newestId) return;
         }
         const fetchPage = () => readInboxPage(api, salon, before, signal);
@@ -106,14 +131,20 @@ export function NotificationsScreen(props: {
     void load('initial');
   }, [load]);
 
+  const opening = useRef(false);
+  const closeDestination = useCallback(() => {
+    opening.current = false;
+    setDestination(null);
+  }, []);
   useEffect(() => {
-    if (openId) return;
+    if (openId || destination?.screen === 'stock') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
+      if (destination) closeDestination();
+      else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, openId]);
+  }, [onBack, openId, destination, closeDestination]);
 
   const markRead = useCallback(
     async (id?: string) => {
@@ -163,14 +194,14 @@ export function NotificationsScreen(props: {
     [api, lifetime, salon, publish],
   );
 
-  const opening = useRef(false);
   const open = useCallback(
-    (notice: Notice) => {
+    (notice: Notice, target: InboxDestination | null) => {
       if (opening.current) return;
       if (!notice.read) void markRead(notice.id);
-      if (opensVisit(notice)) {
+      if (target) {
         opening.current = true;
-        setOpenId(notice.appointmentId);
+        if (target.screen === 'visit') setOpenId(target.id);
+        else setDestination(target);
       }
     },
     [markRead],
@@ -184,12 +215,13 @@ export function NotificationsScreen(props: {
         t={t}
         locale={locale}
         open={open}
-        error={!item.read && markErrors.has(item.id) ? errorText(markErrors.get(item.id), t) : ''}
+        canOpenShop={canOpenShop}
+        error={!item.read && markErrors.has(item.id) ? errorText(markErrors.get(item.id), t) : null}
         retry={markRead}
         retryDisabled={markingAll}
       />
     ),
-    [t, locale, open, markErrors, markRead, markingAll],
+    [t, locale, open, markErrors, markRead, markingAll, canOpenShop],
   );
 
   if (openId) {
@@ -210,6 +242,15 @@ export function NotificationsScreen(props: {
       />
     );
   }
+
+  if (destination?.screen === 'day') {
+    const date = isScheduleDate(destination.date) ? destination.date : todayIn(props.timeZone);
+    return <NoticeDayScreen {...props} date={date} onBack={closeDestination} onVisit={setOpenId} />;
+  }
+  if (destination?.screen === 'stock')
+    return <MyShopScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
+  if (destination?.screen === 'shopSettings')
+    return <ShopSettingsScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
 
   const list = inbox?.notices;
   const unread = list?.some((x) => !x.read) ?? false;
@@ -253,7 +294,9 @@ export function NotificationsScreen(props: {
           {loadError && loadError.action !== 'older' && (
             <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
           )}
-          {(loadError && loadError.action !== 'older') ||
+          {(loadError &&
+            !(loadError.cause instanceof OfflineError) &&
+            loadError.action !== 'older') ||
           (Platform.OS === 'web' && !!list?.length) ? (
             <Button
               kind="secondary"
@@ -295,94 +338,9 @@ export function NotificationsScreen(props: {
   );
 }
 
-const NoticeRow = memo(function NoticeRow({
-  notice,
-  t,
-  locale,
-  open,
-  error,
-  retry,
-  retryDisabled,
-}: {
-  notice: Notice;
-  t: Dictionary;
-  locale: Locale;
-  open: (notice: Notice) => void;
-  error: string;
-  retry: (id: string) => Promise<void>;
-  retryDisabled: boolean;
-}) {
-  const n = t.notifications;
-  const kind = n.kind[noticeKind(notice)];
-  const source = notice.data.by === 'client' ? n.byClient : n.bySalon;
-  const date = dayTitle(notice.data.date, locale);
-  const detail = `${notice.data.customerName ?? t.day.walkIn} · ${notice.data.serviceName} · ${notice.data.staffName}`;
-  const label = `${kind}, ${notice.data.time} ${detail}, ${date}, ${source}`;
-  const content = (
-    <View aria-hidden>
-      <Card>
-        <View style={styles.top}>
-          <Text style={[styles.kind, notice.type === 'appointment.cancelled' && styles.bad]}>
-            {notice.read ? '' : '● '}
-            {kind}
-          </Text>
-          <Text style={styles.small}>{source}</Text>
-        </View>
-        <Text style={styles.value}>
-          {date}, {notice.data.time}
-        </Text>
-        <Text style={styles.muted}>{detail}</Text>
-      </Card>
-    </View>
-  );
-  if (notice.read && !opensVisit(notice)) {
-    return (
-      <View accessible role="listitem" accessibilityLabel={label}>
-        {content}
-      </View>
-    );
-  }
-  return (
-    <View role="listitem">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={Platform.OS === 'web' && !notice.read ? `${n.unread}: ${label}` : label}
-        accessibilityValue={Platform.OS !== 'web' && !notice.read ? { text: n.unread } : undefined}
-        onPress={() => open(notice)}
-        style={({ pressed }) => pressed && { opacity: 0.7 }}
-      >
-        {content}
-      </Pressable>
-      {!!error && (
-        <>
-          <ErrorText>{error}</ErrorText>
-          <Button
-            kind="secondary"
-            label={t.retry}
-            a11yLabel={`${t.retry}: ${label}`}
-            disabled={retryDisabled}
-            onPress={() => retry(notice.id)}
-          />
-        </>
-      )}
-    </View>
-  );
-});
-
 const styles = StyleSheet.create({
   header: { gap: 12 },
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
-  top: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  kind: { fontSize: 15, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  bad: { color: colors.danger },
-  value: { fontSize: 17, color: colors.ink },
-  muted: { color: colors.muted, fontSize: 15 },
-  small: { flexShrink: 1, color: colors.muted, fontSize: 13 },
+  muted: { fontSize: 14, color: colors.muted },
 });
