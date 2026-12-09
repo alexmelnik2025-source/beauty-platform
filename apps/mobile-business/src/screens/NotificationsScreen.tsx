@@ -7,6 +7,7 @@ import { isScheduleDate, todayIn } from '../day';
 import { NoticeDayScreen } from './NoticeDayScreen';
 import { MyShopScreen } from './MyShopScreen';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
+import { StaffAlertSettingsSection } from './StaffAlertSettingsSection';
 import { NoticeRow } from './NoticeRow';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -319,20 +320,31 @@ export function NotificationsScreen(props: {
         ) : undefined
       }
       ListFooterComponent={
-        inbox?.before ? (
-          <View style={styles.header}>
-            {loadError?.action === 'older' && (
-              <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
-            )}
-            <Button
-              kind="secondary"
-              label={t.history.more}
-              busy={loading === 'older'}
-              disabled={!!loading || markingAll}
-              onPress={() => load('older')}
+        <>
+          {inbox?.before ? (
+            <View style={styles.header}>
+              {loadError?.action === 'older' && (
+                <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
+              )}
+              <Button
+                kind="secondary"
+                label={t.history.more}
+                busy={loading === 'older'}
+                disabled={!!loading || markingAll}
+                onPress={() => load('older')}
+              />
+            </View>
+          ) : null}
+          {(salon.role === 'owner' || salon.role === 'manager') && (
+            <StaffAlertSettingsSection
+              key={JSON.stringify([salon.orgId, salon.locationId])}
+              api={api}
+              salon={salon}
+              t={t}
+              locale={locale}
             />
-          </View>
-        ) : undefined
+          )}
+        </>
       }
     />
   );
