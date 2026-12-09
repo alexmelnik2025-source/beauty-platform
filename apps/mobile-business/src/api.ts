@@ -2596,8 +2596,28 @@ export class BusinessApi {
       signal,
     );
   }
+
+  getStaffAlertSettings(orgId: string, locationId: string) {
+    return this.authed<StaffAlertSettings>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff-alert-settings`,
+    );
+  }
+
+  saveStaffAlertSettings(
+    orgId: string,
+    locationId: string,
+    changes: Partial<StaffAlertSettings> & { version: number },
+  ) {
+    return this.authed<StaffAlertSettings>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff-alert-settings`,
+      changes,
+    );
+  }
 }
 
+export type StaffAlertSettings = components['schemas']['StaffAlertSettings'];
 export type StaffStatement = components['schemas']['StaffStatement'];
 
 function abortReason(signal: AbortSignal): unknown {
