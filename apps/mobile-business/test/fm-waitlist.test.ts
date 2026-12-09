@@ -21,6 +21,10 @@ const offered: WaitlistEntry = {
   date,
   status: 'offered',
   autoBook: false,
+  windowFrom: null,
+  windowTo: null,
+  offerTime: null,
+  offerExpiresAt: null,
   createdAt: '2026-10-24T21:59:00Z',
   notifiedAt: '2026-10-24T22:01:00Z',
 };

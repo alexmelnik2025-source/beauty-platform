@@ -248,7 +248,8 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
       const joined = page.getByRole('status').filter({ hasText: 'Zapisano na listę oczekujących' });
       const confirmation = `Zapisano na listę oczekujących: ${dayLabel(full)}. Gdy zwolni się termin, zarezerwujemy go automatycznie.`;
       await expect(joined).toHaveText(confirmation);
-      // Returning to the same day must report the saved preference even when the switch is off.
+      // Returning to the same day reports what the server saved. Owner 08.12.2026: the server no
+      // longer books automatically, so the saved entry is a plain one (a held time to confirm).
       await page.goto(
         `${app.url}/pl/b/${salon.location.slug}?service=${selection.serviceId}&staff=${selection.staffId}`,
       );
@@ -256,15 +257,19 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
       await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
       await expect(auto).not.toBeChecked();
       await join.click();
-      await expect(joined).toHaveText(confirmation);
+      await expect(joined).toHaveText(
+        `Zapisano na listę oczekujących: ${dayLabel(full)}. Dostaniesz e-mail, gdy zwolni się termin.`,
+      );
       const list = await json<{ items: unknown[] }>(
         await request.get(`${salon.base}/waitlist`, {
           headers: salon.headers,
           params: { from: full.date },
         }),
       );
+      // Owner 08.12.2026: the server no longer books automatically (the app's switch is ignored;
+      // a freed time is held for the client to confirm).
       expect(list.items).toContainEqual(
-        expect.objectContaining({ date: full.date, email, phone: '+48600111023', autoBook: true }),
+        expect.objectContaining({ date: full.date, email, phone: '+48600111023', autoBook: false }),
       );
     });
   } finally {

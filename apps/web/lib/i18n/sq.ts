@@ -231,8 +231,10 @@ export const sq: Dict = {
     book: 'Shiko oraret e lira',
     offered: 'Po ju mbajmë një orar të lirë — lidhja për ta konfirmuar është në email.',
     booked: 'Orari nga lista e pritjes u rezervua.',
-    declined: 'E refuzuat — orarin e mori personi tjetër në listë.',
-    missed: 'Koha për t’u përgjigjur kaloi — orarin e mori personi tjetër në listë.',
+    declined:
+      'Refuzuat — orarin do ta marrë personi tjetër në listë. Mbeteni në listë për orare të tjera.',
+    missed:
+      'Koha për përgjigje kaloi — orarin do ta marrë personi tjetër në listë. Mbeteni në listë për orare të tjera.',
     offerTitle: 'U lirua një orar',
     offerLead: 'Ua mbajmë deri në {time}. Pastaj ia ofrojmë personit tjetër në listë.',
     offerPhone: 'Telefoni',
@@ -240,6 +242,15 @@ export const sq: Dict = {
     offerDecline: 'Jo, faleminderit',
     offerBooked:
       'Gati! Vizita u rezervua. Konfirmimin me lidhjen për ndryshime e dërguam me email.',
+    wholeDay: 'gjithë ditën',
+    waitingShort: 'Po prisni një orar të lirë',
+    offerCard: 'U lirua një orar {day}, {time} — konfirmoni deri në {until}',
+    offerLeft: 'Kanë mbetur {min} min',
+    offerGone: 'Koha për konfirmim kaloi — orarin do ta marrë personi tjetër. Mbeteni në listë.',
+    confirm: 'Konfirmo',
+    decline: 'Refuzo',
+    declinedStay: 'U refuzua. Mbeteni në listë — do t’ju njoftojmë për një orar tjetër.',
+    leaveOne: 'Dilni nga lista: {what}',
   },
   wishStep: {
     title: 'Dëshirat tuaja',
@@ -273,12 +284,12 @@ export const sq: Dict = {
     waitlistHint: 'Nëse dikush anulon atë ditë, do t’ju shkruajmë me email.',
     waitlistSubmit: 'Më shtoni në listë',
     waitlistDone: 'Jeni në listën e pritjes. Kur të lirohet një orar, do t’ju shkruajmë me email.',
-    waitlistAuto: 'Më rezervo automatikisht kur të lirohet një orar',
-    waitlistAutoHint:
-      'Orarin e parë të lirë e rezervojmë menjëherë dhe ju dërgojmë konfirmimin me email.',
-    waitlistAutoPhone: 'Për rezervim automatik nevojitet një numër telefoni.',
-    waitlistAutoDone:
-      'Jeni në listë. Kur të lirohet një orar, e rezervojmë menjëherë dhe ju dërgojmë konfirmimin me email.',
+    waitlistWindow: 'Vetëm në orë të caktuara',
+    waitlistFrom: 'Nga',
+    waitlistTo: 'Deri',
+    waitlistWindowInvalid: '“Deri” duhet të jetë të paktën 30 minuta pas “Nga”.',
+    waitlistHoldDone:
+      'Jeni në listë. Kur të lirohet një orar, e mbajmë për ju 30 minuta — konfirmojeni te “Vizitat e mia” ose në email.',
     bookVisit: 'Rezervo një takim',
     qrStaff: 'Rezervim te: {name}',
     qrStaffChange: 'Një specialist tjetër',

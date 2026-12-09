@@ -138,6 +138,9 @@ test('double tapping Leave sends one cancellation and removes the entry', async 
     createdAt: '2026-11-20T11:00:00Z',
     notifiedAt: null,
     autoBook: false,
+    windowFrom: null,
+    windowTo: null,
+    offer: null,
   };
   await page.route('**/v1/client/waitlist', (route) => route.fulfill({ json: { items: [entry] } }));
   const cancels = await holdRequest(page, '**/v1/client/waitlist/waiting/cancel', 'POST');

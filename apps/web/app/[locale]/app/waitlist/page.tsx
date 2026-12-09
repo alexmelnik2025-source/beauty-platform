@@ -21,10 +21,19 @@ function when(iso: string, tag: string, timeZone: string): string {
   }).format(new Date(iso));
 }
 
+/** "14:05" in the salon's time zone. */
+function clock(iso: string, tag: string, timeZone: string): string {
+  return new Intl.DateTimeFormat(tag, { timeZone, hour: '2-digit', minute: '2-digit' }).format(
+    new Date(iso),
+  );
+}
+
 /**
  * Task 50c: "Lista oczekujących" — clients waiting for a time on a full day, by day, with
  * their contacts (owner and manager only; the server checks it too). "Usuń z listy" removes a
  * client without a message. Clients are told about a freed time automatically (task 50).
+ * Owner 08.12.2026: each client's "od – do" (or the whole day) and the status — waiting, a time
+ * held for them until HH:MM, or booked from the list.
  */
 export default function WaitingListPage() {
   const { t, locale } = useI18n();
@@ -103,7 +112,10 @@ export default function WaitingListPage() {
                     <span className="grow">
                       <strong>{e.name}</strong>
                       <span className="small">
-                        {e.serviceName} · {e.staffName ?? t.waitingList.anyStaff}
+                        {e.serviceName} · {e.staffName ?? t.waitingList.anyStaff} ·{' '}
+                        {e.windowFrom && e.windowTo
+                          ? `${e.windowFrom}–${e.windowTo}`
+                          : t.waitingList.wholeDay}
                       </span>
                       <span className="small">
                         <a href={`mailto:${e.email}`}>{e.email}</a>
@@ -115,23 +127,30 @@ export default function WaitingListPage() {
                         ) : null}
                       </span>
                       <span className="small muted">
-                        {(e.status === 'notified' || e.status === 'offered') && e.notifiedAt
-                          ? fill(
-                              e.status === 'offered'
-                                ? t.waitingList.offered
-                                : t.waitingList.notified,
-                              { time: when(e.notifiedAt, tag, location.timezone) },
-                            )
-                          : t.waitingList.waiting}
-                        {/* Task Q8: the first free time is booked for this client at once. */}
-                        {e.autoBook ? ` · ${t.waitingList.auto}` : null}
+                        {e.status === 'booked' ? (
+                          <strong>{t.waitingList.booked}</strong>
+                        ) : e.status === 'offered' && e.offerTime && e.offerExpiresAt ? (
+                          <strong>
+                            {fill(t.waitingList.offeredUntil, {
+                              time: e.offerTime,
+                              until: clock(e.offerExpiresAt, tag, location.timezone),
+                            })}
+                          </strong>
+                        ) : (e.status === 'notified' || e.status === 'offered') && e.notifiedAt ? (
+                          fill(
+                            e.status === 'offered' ? t.waitingList.offered : t.waitingList.notified,
+                            { time: when(e.notifiedAt, tag, location.timezone) },
+                          )
+                        ) : (
+                          t.waitingList.waiting
+                        )}
                         {' · '}
                         {fill(t.waitingList.askedAt, {
                           time: when(e.createdAt, tag, location.timezone),
                         })}
                       </span>
                     </span>
-                    {confirm === e.id ? (
+                    {e.status === 'booked' ? null : confirm === e.id ? (
                       <span
                         className="row"
                         role="group"

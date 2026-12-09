@@ -168,7 +168,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
   await shot(page, '688-waitlist-field-errors');
   await form.getByLabel('Imię i nazwisko').fill('Anna Kowalska');
   await form.getByLabel('E-mail').fill(ANNA);
-  await form.getByRole('checkbox').check();
+  await form.getByLabel(/^Akceptuję/).check();
   await shot(page, '80-client-waitlist-form');
   // Task 762 (owner's rule: errors where the action is): a refusal that is not about one field is
   // said right under "Zapisz mnie na listę", not above the form; what was typed stays.
@@ -281,7 +281,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
   await expect(page.getByText('Nie ma Cię już na liście oczekujących.')).toBeVisible();
   await context.close();
 
-  // ── Task Q8: signed in on the site — "book me automatically" ───────────
+  // ── Signed in on the site: her own list with "od – do" (owner 08.12.2026) ─
   const site = await browser.newContext({ viewport: PHONE, isMobile: true, locale: 'pl-PL' });
   const dana = await site.newPage();
   await dana.goto('/pl/c');
@@ -302,47 +302,66 @@ test('a full day: the client joins the waiting list and leaves it from the email
     .first()
     .click();
   await dana.getByRole('button', { name: 'Powiadom mnie, gdy zwolni się termin' }).click();
-  const autoForm = dana.getByRole('form', { name: 'Powiadom mnie, gdy zwolni się termin' });
+  const danaForm = dana.getByRole('form', { name: 'Powiadom mnie, gdy zwolni się termin' });
   // Her own email: no field to fill in.
-  await expect(autoForm.getByText(DANA)).toBeVisible();
-  await expect(autoForm.getByRole('textbox', { name: 'E-mail', exact: true })).toHaveCount(0);
-  await autoForm.getByLabel('Imię i nazwisko').fill('Dana Lis');
-  await autoForm.getByLabel(/^Zapisz mnie automatycznie, gdy zwolni się termin/).check();
-  await autoForm.getByLabel(/^Akceptuję/).check();
-  const danaPhone = autoForm.getByLabel('Telefon');
-  await danaPhone.fill('');
-  await autoForm.getByRole('button', { name: 'Zapisz mnie na listę' }).click();
-  // The error is at the phone field.
-  await expect(danaPhone).toHaveAttribute('aria-invalid', 'true');
+  await expect(danaForm.getByText(DANA)).toBeVisible();
+  await expect(danaForm.getByRole('textbox', { name: 'E-mail', exact: true })).toHaveCount(0);
+  // Owner 08.12.2026: no "book me automatically" any more — a freed time is held to confirm.
+  await expect(danaForm.getByText(/automatycznie/)).toHaveCount(0);
+  await danaForm.getByLabel('Imię i nazwisko').fill('Dana Lis');
+  // "Tylko w wybranych godzinach": od – do (the whole day until ticked).
+  await expect(danaForm.locator('#waitlist-from')).toHaveCount(0);
+  await danaForm.getByLabel('Tylko w wybranych godzinach').check();
+  const from = danaForm.locator('#waitlist-from');
+  const to = danaForm.locator('#waitlist-to');
+  await expect(from).toHaveValue('12:00');
+  await expect(to).toHaveValue('19:00');
+  // Same "od" and "do" (shorter than 30 minutes).
+  await from.selectOption('18:30');
+  await to.selectOption('18:30');
+  await danaForm.getByLabel(/^Akceptuję/).check();
+  await danaForm.getByRole('button', { name: 'Zapisz mnie na listę' }).click();
+  // Too short a window: said at the "Do" picker (errors at the field).
+  await expect(to).toHaveAttribute('aria-invalid', 'true');
   await expect(
-    autoForm.getByText('Do automatycznej rezerwacji potrzebny jest telefon.'),
+    danaForm.getByText('„Do” musi być co najmniej 30 minut po „Od”.', { exact: true }),
   ).toBeVisible();
-  await shot(dana, 'q8-site-waitlist-auto-phone-error');
-  await danaPhone.fill('600 444 555');
-  // Typing the phone takes its error away (task Q5: errors at the field).
-  await expect(danaPhone).not.toHaveAttribute('aria-invalid', 'true');
+  await shot(dana, '0812-site-waitlist-window-error');
+  await from.selectOption('09:00');
+  await expect(to).not.toHaveAttribute('aria-invalid', 'true');
+  await to.selectOption('13:00');
+  await shot(dana, '0812-site-waitlist-window');
+  await danaForm.getByRole('button', { name: 'Zapisz mnie na listę' }).click();
   await expect(
-    autoForm.getByText('Do automatycznej rezerwacji potrzebny jest telefon.'),
-  ).toHaveCount(0);
-  await shot(dana, 'q8-site-waitlist-auto-form');
-  await autoForm.getByRole('button', { name: 'Zapisz mnie na listę' }).click();
-  await expect(
-    dana.getByText('Jesteś na liście. Gdy zwolni się termin, zarezerwujemy go od razu'),
+    dana.getByText('Jesteś na liście. Gdy zwolni się termin, przytrzymamy go dla Ciebie 30 minut'),
   ).toBeVisible();
-  await shot(dana, 'q8-site-waitlist-auto-joined');
+  await shot(dana, '0812-site-waitlist-joined');
+  // "Moje wizyty": the waiting list with her hours, above the visits.
+  await dana.goto('/pl/c');
+  const mine = dana.getByRole('region', { name: 'Lista oczekujących' });
+  await expect(mine.getByText(/09:00–13:00/)).toBeVisible();
+  await expect(mine.getByText('Czekasz na wolny termin', { exact: true })).toBeVisible();
+  await shot(dana, '0812-site-visits-waitlist');
   await site.close();
-  // The salon sees her marked "Auto".
+  // The salon sees her hours; nobody is booked automatically.
   const listed = await json<{
-    items: { email: string; autoBook: boolean; phone: string | null }[];
+    items: {
+      email: string;
+      autoBook: boolean;
+      windowFrom: string | null;
+      windowTo: string | null;
+    }[];
   }>(await request.get(`${base}/waitlist`, { headers: owner }));
   expect(listed.items.find((e) => e.email === DANA)).toMatchObject({
-    autoBook: true,
-    phone: '+48600444555',
+    autoBook: false,
+    windowFrom: '09:00',
+    windowTo: '13:00',
   });
   await cabinet.reload();
   await expect(cabinet.getByText('Dana Lis')).toBeVisible();
-  await expect(cabinet.getByText(/Auto — zapiszemy od razu/)).toHaveCount(1);
-  await shot(cabinet, 'q8-owner-waitlist-auto');
+  await expect(cabinet.getByText(/09:00–13:00/)).toHaveCount(1);
+  await expect(cabinet.getByText(/Auto — zapiszemy od razu/)).toHaveCount(0);
+  await shot(cabinet, '0812-owner-waitlist-window');
   await desk.close();
 
   // ── Task 51: the client app (web preview of apps/mobile-client) ────────
@@ -421,7 +440,8 @@ test('a full day: the client joins the waiting list and leaves it from the email
     await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toBeVisible();
     await expect(phone.getByRole('heading', { name: 'Lista oczekujących' })).toBeVisible();
     await expect(phone.getByText('Czekamy na wolny termin')).toBeVisible();
-    await expect(phone.getByText('Zapiszemy Cię automatycznie')).toBeVisible();
+    // Owner 08.12.2026: the server books nobody automatically (the app's switch goes — Codex).
+    await expect(phone.getByText('Zapiszemy Cię automatycznie')).toHaveCount(0);
     await expect(phone.getByText('Gestalt Barbershop').first()).toBeVisible();
     await shot(phone, '80h-client-app-waitlist-list');
     await phone.getByRole('button', { name: /^Wypisz się: Strzyżenie męskie/ }).click();
@@ -458,7 +478,8 @@ test('a full day: the client joins the waiting list and leaves it from the email
           await stepCalendarDay(app, 1);
         }
         await expect(app.getByText('Dana Lis', { exact: true })).toBeVisible();
-        await expect(app.getByText('Zapis automatyczny', { exact: true })).toHaveCount(1);
+        // Owner 08.12.2026: nobody is booked automatically any more.
+        await expect(app.getByText('Zapis automatyczny', { exact: true })).toHaveCount(0);
       } finally {
         await bookingDesk.close();
       }

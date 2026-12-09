@@ -158,13 +158,17 @@ enum WaitlistStatus {
   notified
   cancelled
   /// Task 164: a free time is held for this client for 15 minutes (first in the queue).
+  /// Owner 08.12.2026: the client confirms or declines in the app or from the email.
   offered
   /// Task 164: the client took the offered time: the visit is booked. Task Q8: also when the
   /// list booked the first free time itself ("auto").
   booked
   /// Task 164: the client said no to the offered time; the next one in the queue gets it.
+  /// Owner 08.12.2026: new entries go back to `waiting` instead (offerResult = declined).
   declined
   /// Task 164: the 15 minutes passed without an answer; the next one in the queue gets it.
+  /// Owner 08.12.2026: new entries go back to `waiting` instead (offerResult = missed); still
+  /// used when the salon's cancellation guard refuses the client.
   missed
 
   @@map("waitlist_status")
@@ -506,8 +510,10 @@ model Location {
   /// Hours before the visit. Keep the public field used by older business clients.
   reminderHoursBefore         Int               @default(3) @map("visit_reminder_hours")
   /// Task 164: minutes a freed time is held for the first client on the waiting list; 0 = off
-  /// (everyone waiting that day gets one email with the free times, as in task 50).
-  waitlistHoldMinutes         Int               @default(0) @map("waitlist_hold_minutes")
+  /// (everyone waiting that day gets one email with the free times, as in task 50). Owner
+  /// 08.12.2026: new salons hold 30 minutes; with 0, entries joined by a signed-in client or with
+  /// a time window are still held 30 minutes (no silent booking, no lost time).
+  waitlistHoldMinutes         Int               @default(30) @map("waitlist_hold_minutes")
   birthdayEnabled             Boolean           @default(false) @map("birthday_enabled")
   birthdayDiscountPercent     Int               @default(10) @map("birthday_discount_percent")
   birthdayValidityDays        Int               @default(30) @map("birthday_validity_days")
@@ -1485,34 +1491,49 @@ model LoyaltyCoupon {
 /// Task 50: "tell me when a time becomes free" — a client waiting for a service on one day
 /// (at one specialist or anyone). Checked every minute; one email when a time frees up.
 model WaitlistEntry {
-  id                 String         @id @default(uuid(7)) @db.Uuid
-  locationId         String         @map("location_id") @db.Uuid
-  serviceId          String         @map("service_id") @db.Uuid
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  locationId         String          @map("location_id") @db.Uuid
+  serviceId          String          @map("service_id") @db.Uuid
   /// null = any specialist.
-  staffId            String?        @map("staff_id") @db.Uuid
+  staffId            String?         @map("staff_id") @db.Uuid
   /// The day in the salon's time zone.
-  date               DateTime       @db.Date
+  date               DateTime        @db.Date
   name               String
   email              String
   phone              String?
-  locale             Locale         @default(pl)
-  status             WaitlistStatus @default(waiting)
+  locale             Locale          @default(pl)
+  status             WaitlistStatus  @default(waiting)
   /// SHA-256 of the token in the client's link (see or leave the waiting list).
-  tokenHash          String         @unique @map("token_hash")
-  notifiedAt         DateTime?      @map("notified_at") @db.Timestamptz(3)
-  cancelledAt        DateTime?      @map("cancelled_at") @db.Timestamptz(3)
-  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  tokenHash          String          @unique @map("token_hash")
+  notifiedAt         DateTime?       @map("notified_at") @db.Timestamptz(3)
+  cancelledAt        DateTime?       @map("cancelled_at") @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Task 164: the held visit offered to this client (an appointment in status `held`).
-  offerAppointmentId String?        @map("offer_appointment_id") @db.Uuid
+  offerAppointmentId String?         @map("offer_appointment_id") @db.Uuid
   /// Task 164: until when the offered time is held.
-  offerExpiresAt     DateTime?      @map("offer_expires_at") @db.Timestamptz(3)
+  offerExpiresAt     DateTime?       @map("offer_expires_at") @db.Timestamptz(3)
   /// Task 164: SHA-256 of the token in the offer email's link (made when the email is sent).
-  offerTokenHash     String?        @unique @map("offer_token_hash")
+  offerTokenHash     String?         @unique @map("offer_token_hash")
   /// Task Q8: book the first free time automatically (signed-in client with a phone), no offer.
-  autoBook           Boolean        @default(false) @map("auto_book")
+  /// Owner 08.12.2026: no silent booking any more — new entries never set it and old ones get
+  /// an offer to confirm like everyone else. Kept for old rows and the API answers.
+  autoBook           Boolean         @default(false) @map("auto_book")
   /// Owner's rule 30.11.2026: joined by a client signed in to the client app (a "mobile" client
   /// session). The visit the waiting list books for this entry earns loyalty (`bookedInApp`).
-  bookedInApp        Boolean        @default(false) @map("booked_in_app")
+  bookedInApp        Boolean         @default(false) @map("booked_in_app")
+  /// Owner 08.12.2026: joined by a signed-in client (website "Moje wizyty" or the client app):
+  /// the client can confirm in the app, so a freed time is held for them (30 min by default).
+  signedIn           Boolean         @default(false) @map("signed_in")
+  /// Owner 08.12.2026: only times starting at or after this minute of the day (salon time zone)
+  /// and ending by `windowTo`. null = the whole day (entries made before the window existed).
+  windowFrom         Int?            @map("window_from")
+  windowTo           Int?            @map("window_to")
+  /// Owner 08.12.2026: free times (starts) this client let go — no answer in time or "no" —
+  /// so they are not offered the same time again; they stay on the list for other times.
+  passedStarts       DateTime[]      @default([]) @map("passed_starts") @db.Timestamptz(3)
+  /// Owner 08.12.2026: how the last offer ended when the entry went back to `waiting`
+  /// (declined / missed); null while waiting for a first offer or with an open one.
+  offerResult        WaitlistStatus? @map("offer_result")
 
   location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
   service  Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)

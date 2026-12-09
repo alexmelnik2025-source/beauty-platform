@@ -5,8 +5,15 @@ export const waitlistStatusSchema = z
   .enum(['waiting', 'notified', 'cancelled', 'offered', 'booked', 'declined', 'missed'])
   .describe(
     'notified: told about free times (before task 164); offered: a time is held for the client ' +
-      'for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time',
+      'to confirm; booked: the client took it; declined: said no; missed: did not answer in time ' +
+      '(owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)',
   );
+
+/** Owner 08.12.2026: "od – do" of the entry; both null = the whole day. */
+const windowResponseFields = {
+  windowFrom: z.string().nullable().describe('HH:MM in the salon time zone; null = whole day'),
+  windowTo: z.string().nullable().describe('HH:MM in the salon time zone; null = whole day'),
+};
 
 export const waitlistJoinedSchema = responseSchema(
   'WaitlistJoined',
@@ -29,6 +36,7 @@ export const publicWaitlistEntrySchema = responseSchema(
     staffName: z.string().nullable().describe('null = any specialist'),
     date: z.string(),
     status: waitlistStatusSchema,
+    ...windowResponseFields,
   }),
 );
 export type PublicWaitlistEntryResponse = z.infer<typeof publicWaitlistEntrySchema>;
@@ -49,7 +57,18 @@ export const salonWaitlistEntrySchema = responseSchema(
     status: waitlistStatusSchema,
     createdAt: z.string(),
     notifiedAt: z.string().nullable().describe('When the client was told a time became free'),
-    autoBook: z.boolean().describe('Task Q8: the first free time is booked automatically'),
+    autoBook: z
+      .boolean()
+      .describe('Task Q8 (old entries only): asked to be booked automatically; now gets an offer'),
+    ...windowResponseFields,
+    offerTime: z
+      .string()
+      .nullable()
+      .describe('status offered: the held time, HH:MM in the salon time zone'),
+    offerExpiresAt: z
+      .string()
+      .nullable()
+      .describe('status offered: until when the time is held for the client'),
   }),
 );
 export type SalonWaitlistEntryResponse = z.infer<typeof salonWaitlistEntrySchema>;
@@ -77,7 +96,24 @@ export const clientWaitlistEntrySchema = responseSchema(
     status: waitlistStatusSchema,
     notifiedAt: z.string().nullable().describe('When the client was told a time became free'),
     createdAt: z.string(),
-    autoBook: z.boolean().describe('Task Q8: the first free time is booked automatically'),
+    autoBook: z
+      .boolean()
+      .describe('Task Q8 (old entries only): asked to be booked automatically; now gets an offer'),
+    ...windowResponseFields,
+    offer: z
+      .strictObject({
+        date: z.string().describe('YYYY-MM-DD in the salon time zone'),
+        time: z.string().describe('HH:MM in the salon time zone'),
+        staffName: z.string().describe('The specialist of the held time'),
+        durationMinutes: z.number().int(),
+        expiresAt: z.string().describe('Until when the time is held: confirm or decline before'),
+        needsPhone: z.boolean().describe('The list has no phone: send one to confirm'),
+      })
+      .nullable()
+      .describe(
+        'Owner 08.12.2026: status offered — a freed time held for the client to confirm ' +
+          '(POST …/confirm) or decline (POST …/decline); null otherwise',
+      ),
   }),
 );
 export type ClientWaitlistEntryResponse = z.infer<typeof clientWaitlistEntrySchema>;

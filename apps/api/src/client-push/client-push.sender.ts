@@ -6,8 +6,11 @@ export interface ClientPushMessage {
   to: string;
   title: string;
   body: string;
-  /** What the app opens on a tap: `{ type, appointmentId }`. */
-  data: { type: string; appointmentId: string };
+  /**
+   * What the app opens on a tap: `{ type, appointmentId }`, or `{ type, waitlistEntryId }` for a
+   * waiting-list offer (owner 08.12.2026).
+   */
+  data: { type: string; appointmentId?: string; waitlistEntryId?: string };
 }
 
 /** Expo's answer for one message: accepted (with a receipt id) or refused. */

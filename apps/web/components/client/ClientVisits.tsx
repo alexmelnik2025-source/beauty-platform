@@ -16,6 +16,7 @@ import type {
 import { InstallApp } from '../InstallApp';
 import { ClientBonuses } from './ClientBonuses';
 import { ClientFavorites } from './ClientFavorites';
+import { ClientWaitlist } from './ClientWaitlist';
 import { EMAIL_SHAPE } from '@/lib/contact-check';
 import { ErrorBox, FieldError, LanguageSwitch, Spinner } from '../ui';
 import { ClientNav } from './ClientNav';
@@ -379,6 +380,10 @@ function VisitList({ person, onSignedOut }: { person: ClientPerson; onSignedOut:
         ))}
       </div>
       <ErrorBox>{error}</ErrorBox>
+      {/* Owner 08.12.2026: the waiting list with a held time to confirm, above the visits. */}
+      {scope === 'upcoming' ? (
+        <ClientWaitlist onSignedOut={onSignedOut} onBooked={() => void load()} />
+      ) : null}
       {scope === 'upcoming' && mine.length > 0 ? (
         <section className="stack" aria-label={t.visits.mySpecialists}>
           <h2>{t.visits.mySpecialists}</h2>

@@ -67,7 +67,10 @@ export function WaitlistEntryView({ token }: { token: string }) {
             <strong>{entry.serviceName}</strong>
             {entry.staffName ? ` · ${entry.staffName}` : ''}
           </p>
-          <p className="muted">{formatDay(entry.date, tag)}</p>
+          <p className="muted">
+            {formatDay(entry.date, tag)}
+            {entry.windowFrom && entry.windowTo ? `, ${entry.windowFrom}–${entry.windowTo}` : ''}
+          </p>
           <p className="note" role="status">
             {
               {

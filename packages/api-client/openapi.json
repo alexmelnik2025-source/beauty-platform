@@ -947,7 +947,7 @@
                     ]
                   },
                   "waitlistHoldMinutes": {
-                    "default": 0,
+                    "default": 30,
                     "anyOf": [
                       {
                         "type": "number",
@@ -12575,7 +12575,7 @@
     },
     "/v1/client/waitlist/locations/{slug}": {
       "post": {
-        "description": "Same rules as the booking page: 409 SLOTS_AVAILABLE, 409 WAITLIST_LIMIT, 400 WAITLIST_DATE.",
+        "description": "Same rules as the booking page: 409 SLOTS_AVAILABLE, 409 WAITLIST_LIMIT, 400 WAITLIST_DATE. windowFrom/windowTo (\"od – do\"): only free times inside it count. Owner 08.12.2026: a freed time is held for you to confirm (push + email); `autoBook` is ignored.",
         "operationId": "ClientWaitlistController_join",
         "parameters": [
           {
@@ -12631,9 +12631,18 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "windowFrom": {
+                    "description": "Owner 08.12.2026: free times from this hour (HH:MM, salon time zone); omit = all day",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$|^24:00$"
+                  },
+                  "windowTo": {
+                    "description": "Owner 08.12.2026: free times that end by this hour (HH:MM, up to 24:00)",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$|^24:00$"
+                  },
                   "autoBook": {
-                    "default": false,
-                    "description": "Task Q8: book the first free time automatically (needs a phone)",
+                    "description": "Deprecated (owner 08.12.2026): ignored — a freed time is held for you to confirm instead",
                     "type": "boolean"
                   }
                 },
@@ -12702,6 +12711,96 @@
           }
         ],
         "summary": "Leave one of my waiting lists (404 for anyone else’s)",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/waitlist/{id}/confirm": {
+      "post": {
+        "description": "Own entries only (404 for anyone else’s). 410 OFFER_GONE: the time is no longer held (not answered in time, declined, left); 400 PHONE_REQUIRED: the list had no phone, send one. Confirming twice is fine.",
+        "operationId": "ClientWaitlistController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientWaitlistEntry"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Take the time held for me: it becomes a booked visit (owner 08.12.2026)",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/waitlist/{id}/decline": {
+      "post": {
+        "description": "Own entries only (404 for anyone else’s). The time goes to the next client in the queue. Twice is fine; leaving the list is POST …/cancel.",
+        "operationId": "ClientWaitlistController_decline",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientWaitlistEntry"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Say no to the time held for me; I stay on the list for other times",
         "tags": [
           "client app"
         ]
@@ -13327,6 +13426,16 @@
                   "acceptTerms": {
                     "type": "boolean",
                     "const": true
+                  },
+                  "windowFrom": {
+                    "description": "Owner 08.12.2026: free times from this hour (HH:MM, salon time zone); omit = all day",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$|^24:00$"
+                  },
+                  "windowTo": {
+                    "description": "Owner 08.12.2026: free times that end by this hour (HH:MM, up to 24:00)",
+                    "type": "string",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$|^24:00$"
                   }
                 },
                 "required": [
@@ -22986,7 +23095,7 @@
                           "declined",
                           "missed"
                         ],
-                        "description": "notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time"
+                        "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
                       },
                       "createdAt": {
                         "type": "string"
@@ -23846,7 +23955,7 @@
                     "declined",
                     "missed"
                   ],
-                  "description": "notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time"
+                  "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
                 },
                 "notifiedAt": {
                   "nullable": true,
@@ -23858,7 +23967,58 @@
                 },
                 "autoBook": {
                   "type": "boolean",
-                  "description": "Task Q8: the first free time is booked automatically"
+                  "description": "Task Q8 (old entries only): asked to be booked automatically; now gets an offer"
+                },
+                "windowFrom": {
+                  "nullable": true,
+                  "description": "HH:MM in the salon time zone; null = whole day",
+                  "type": "string"
+                },
+                "windowTo": {
+                  "nullable": true,
+                  "description": "HH:MM in the salon time zone; null = whole day",
+                  "type": "string"
+                },
+                "offer": {
+                  "nullable": true,
+                  "description": "Owner 08.12.2026: status offered — a freed time held for the client to confirm (POST …/confirm) or decline (POST …/decline); null otherwise",
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD in the salon time zone"
+                    },
+                    "time": {
+                      "type": "string",
+                      "description": "HH:MM in the salon time zone"
+                    },
+                    "staffName": {
+                      "type": "string",
+                      "description": "The specialist of the held time"
+                    },
+                    "durationMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "description": "Until when the time is held: confirm or decline before"
+                    },
+                    "needsPhone": {
+                      "type": "boolean",
+                      "description": "The list has no phone: send one to confirm"
+                    }
+                  },
+                  "required": [
+                    "date",
+                    "time",
+                    "staffName",
+                    "durationMinutes",
+                    "expiresAt",
+                    "needsPhone"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -23872,7 +24032,10 @@
                 "status",
                 "notifiedAt",
                 "createdAt",
-                "autoBook"
+                "autoBook",
+                "windowFrom",
+                "windowTo",
+                "offer"
               ],
               "additionalProperties": false
             }
@@ -23939,7 +24102,7 @@
               "declined",
               "missed"
             ],
-            "description": "notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time"
+            "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
           },
           "notifiedAt": {
             "nullable": true,
@@ -23951,7 +24114,58 @@
           },
           "autoBook": {
             "type": "boolean",
-            "description": "Task Q8: the first free time is booked automatically"
+            "description": "Task Q8 (old entries only): asked to be booked automatically; now gets an offer"
+          },
+          "windowFrom": {
+            "nullable": true,
+            "description": "HH:MM in the salon time zone; null = whole day",
+            "type": "string"
+          },
+          "windowTo": {
+            "nullable": true,
+            "description": "HH:MM in the salon time zone; null = whole day",
+            "type": "string"
+          },
+          "offer": {
+            "nullable": true,
+            "description": "Owner 08.12.2026: status offered — a freed time held for the client to confirm (POST …/confirm) or decline (POST …/decline); null otherwise",
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "description": "YYYY-MM-DD in the salon time zone"
+              },
+              "time": {
+                "type": "string",
+                "description": "HH:MM in the salon time zone"
+              },
+              "staffName": {
+                "type": "string",
+                "description": "The specialist of the held time"
+              },
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "expiresAt": {
+                "type": "string",
+                "description": "Until when the time is held: confirm or decline before"
+              },
+              "needsPhone": {
+                "type": "boolean",
+                "description": "The list has no phone: send one to confirm"
+              }
+            },
+            "required": [
+              "date",
+              "time",
+              "staffName",
+              "durationMinutes",
+              "expiresAt",
+              "needsPhone"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -23965,7 +24179,10 @@
           "status",
           "notifiedAt",
           "createdAt",
-          "autoBook"
+          "autoBook",
+          "windowFrom",
+          "windowTo",
+          "offer"
         ],
         "additionalProperties": false
       },
@@ -26397,7 +26614,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Task 164: a freed time is held this many minutes for the first client on the waiting list, then the next; 0 = everyone waiting gets one email with the free times"
+            "description": "Task 164: a freed time is held this many minutes for the first client on the waiting list to confirm, then the next (new salons: 30); 0 = everyone waiting gets one email with the free times, except signed-in clients and clients with a time window, whose time is still held 30 minutes (owner 08.12.2026)"
           },
           "rebookReminderDays": {
             "type": "integer",
@@ -26697,7 +26914,7 @@
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991,
-              "description": "Task 164: a freed time is held this many minutes for the first client on the waiting list, then the next; 0 = everyone waiting gets one email with the free times"
+              "description": "Task 164: a freed time is held this many minutes for the first client on the waiting list to confirm, then the next (new salons: 30); 0 = everyone waiting gets one email with the free times, except signed-in clients and clients with a time window, whose time is still held 30 minutes (owner 08.12.2026)"
             },
             "rebookReminderDays": {
               "type": "integer",
@@ -31709,7 +31926,17 @@
               "declined",
               "missed"
             ],
-            "description": "notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time"
+            "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
+          },
+          "windowFrom": {
+            "nullable": true,
+            "description": "HH:MM in the salon time zone; null = whole day",
+            "type": "string"
+          },
+          "windowTo": {
+            "nullable": true,
+            "description": "HH:MM in the salon time zone; null = whole day",
+            "type": "string"
           }
         },
         "required": [
@@ -31719,7 +31946,9 @@
           "staffId",
           "staffName",
           "date",
-          "status"
+          "status",
+          "windowFrom",
+          "windowTo"
         ],
         "additionalProperties": false
       },
@@ -34496,7 +34725,7 @@
                     "declined",
                     "missed"
                   ],
-                  "description": "notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time"
+                  "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
                 },
                 "createdAt": {
                   "type": "string"
@@ -34508,7 +34737,27 @@
                 },
                 "autoBook": {
                   "type": "boolean",
-                  "description": "Task Q8: the first free time is booked automatically"
+                  "description": "Task Q8 (old entries only): asked to be booked automatically; now gets an offer"
+                },
+                "windowFrom": {
+                  "nullable": true,
+                  "description": "HH:MM in the salon time zone; null = whole day",
+                  "type": "string"
+                },
+                "windowTo": {
+                  "nullable": true,
+                  "description": "HH:MM in the salon time zone; null = whole day",
+                  "type": "string"
+                },
+                "offerTime": {
+                  "nullable": true,
+                  "description": "status offered: the held time, HH:MM in the salon time zone",
+                  "type": "string"
+                },
+                "offerExpiresAt": {
+                  "nullable": true,
+                  "description": "status offered: until when the time is held for the client",
+                  "type": "string"
                 }
               },
               "required": [
@@ -34524,7 +34773,11 @@
                 "status",
                 "createdAt",
                 "notifiedAt",
-                "autoBook"
+                "autoBook",
+                "windowFrom",
+                "windowTo",
+                "offerTime",
+                "offerExpiresAt"
               ],
               "additionalProperties": false
             }
@@ -34582,7 +34835,7 @@
               "declined",
               "missed"
             ],
-            "description": "notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time"
+            "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
           },
           "createdAt": {
             "type": "string"
@@ -34594,7 +34847,27 @@
           },
           "autoBook": {
             "type": "boolean",
-            "description": "Task Q8: the first free time is booked automatically"
+            "description": "Task Q8 (old entries only): asked to be booked automatically; now gets an offer"
+          },
+          "windowFrom": {
+            "nullable": true,
+            "description": "HH:MM in the salon time zone; null = whole day",
+            "type": "string"
+          },
+          "windowTo": {
+            "nullable": true,
+            "description": "HH:MM in the salon time zone; null = whole day",
+            "type": "string"
+          },
+          "offerTime": {
+            "nullable": true,
+            "description": "status offered: the held time, HH:MM in the salon time zone",
+            "type": "string"
+          },
+          "offerExpiresAt": {
+            "nullable": true,
+            "description": "status offered: until when the time is held for the client",
+            "type": "string"
           }
         },
         "required": [
@@ -34610,7 +34883,11 @@
           "status",
           "createdAt",
           "notifiedAt",
-          "autoBook"
+          "autoBook",
+          "windowFrom",
+          "windowTo",
+          "offerTime",
+          "offerExpiresAt"
         ],
         "additionalProperties": false
       },
@@ -38113,7 +38390,7 @@
               "declined",
               "missed"
             ],
-            "description": "notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time"
+            "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
           },
           "alreadyWaiting": {
             "type": "boolean",
@@ -38193,7 +38470,7 @@
               "declined",
               "missed"
             ],
-            "description": "notified: told about free times (before task 164); offered: a time is held for the client for 15 minutes; booked: the client took it; declined: said no; missed: did not answer in time"
+            "description": "notified: told about free times (before task 164); offered: a time is held for the client to confirm; booked: the client took it; declined: said no; missed: did not answer in time (owner 08.12.2026: after declined/missed an entry goes back to waiting for later times)"
           },
           "expiresAt": {
             "nullable": true,

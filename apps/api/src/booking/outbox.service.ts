@@ -16,8 +16,10 @@ import { ClientPushService, type ClientPushNotice } from '../client-push/client-
 import {
   appointmentPushText,
   CLIENT_PUSH_TYPES,
+  waitlistOfferPushText,
   type ClientPushType,
 } from '../client-push/client-push.texts';
+import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
 import {
   VISIT_SUMMARY,
   visitSummaryCovers,
@@ -499,7 +501,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
    * free" (with the booking link). The leave link's token is made here: only the email has it.
    * Nothing is sent once the client has left the list.
    */
-  private async renderWaitlist(row: ClaimedRow): Promise<MailMessage[] | null> {
+  private async renderWaitlist(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
     const payload = row.payload as unknown as WaitlistNotification;
     const entry = await this.prisma.waitlistEntry.findUnique({
       where: { id: payload.entryId },
@@ -512,6 +514,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       serviceName: entry.service.name,
       staffName: entry.staff?.displayName ?? null,
       date: entry.date.toISOString().slice(0, 10),
+      // Owner 08.12.2026: the client's "od – do", when they gave one.
+      window:
+        entry.windowFrom !== null && entry.windowTo !== null
+          ? `${timeOfDay(entry.windowFrom)}–${timeOfDay(entry.windowTo)}`
+          : null,
     };
     const web = this.config.APP_WEB_URL;
     let mail: { subject: string; text: string };
@@ -525,7 +532,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         locale,
         details,
         `${web}/${locale}/w/${token}`,
-        entry.autoBook,
+        holdMinutesFor(entry),
       );
     } else if (row.type === WAITLIST_OFFER) {
       // Task 164: only while the time is still held for this client. The token is made here.
@@ -552,6 +559,22 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         minutes,
         `${web}/${locale}/wo/${token}`,
       );
+      // Owner 08.12.2026: the same offer on the client app's phones (signed in with this email);
+      // the app shows it in "Moje wizyty" → waiting list with "Potwierdź" / "Odrzuć".
+      slot.push = {
+        email: entry.email,
+        type: 'waitlist_offer',
+        waitlistEntryId: entry.id,
+        locale,
+        text: (l) =>
+          waitlistOfferPushText(l, {
+            salonName: entry.location.name,
+            serviceName: entry.service.name,
+            date: details.date,
+            time: payload.time ?? '',
+            minutes,
+          }),
+      };
     } else {
       const query = new URLSearchParams({ service: entry.serviceId });
       if (entry.staffId) query.set('staff', entry.staffId);
@@ -596,7 +619,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       return syncFailedMail(this.prisma, this.config, row.payload as unknown as SyncFailedPayload);
     }
     if (row.type === WAITLIST_JOINED || row.type === WAITLIST_FREE || row.type === WAITLIST_OFFER) {
-      return this.renderWaitlist(row);
+      return this.renderWaitlist(row, slot);
     }
     if (row.type === VISIT_SUMMARY) {
       const summary = await visitSummaryMessages(
@@ -762,7 +785,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
             )
           : renderAppointmentEmail(kind, locale, details(locale, manageLink, calendarLink));
       // The same news on the client app's phones (when the client signed in there).
-      const pushType = CLIENT_PUSH_TYPES.find((t) => t === row.type && t !== 'visit_summary');
+      const pushType = CLIENT_PUSH_TYPES.find(
+        (t) => t === row.type && t !== 'visit_summary' && t !== 'waitlist_offer',
+      );
       if (pushType)
         slot.push = {
           email,
@@ -770,12 +795,16 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           appointmentId: appointment.id,
           locale,
           text: (l) =>
-            appointmentPushText(pushType as Exclude<ClientPushType, 'visit_summary'>, l, {
-              salonName: appointment.location.name,
-              serviceName: appointment.service.name,
-              startAt: appointment.startAt,
-              timeZone: appointment.location.timezone,
-            }),
+            appointmentPushText(
+              pushType as Exclude<ClientPushType, 'visit_summary' | 'waitlist_offer'>,
+              l,
+              {
+                salonName: appointment.location.name,
+                serviceName: appointment.service.name,
+                startAt: appointment.startAt,
+                timeZone: appointment.location.timezone,
+              },
+            ),
         };
       // From the salon's name; a reply reaches the salon, not the platform (launch task L2).
       return [

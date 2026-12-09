@@ -25,7 +25,11 @@ export function shortWhen(date: Date, timeZone: string, locale: Locale): string 
   }).format(date);
 }
 
-/** Push types the client app may receive (`data.type`); the app opens the visit `appointmentId`. */
+/**
+ * Push types the client app may receive (`data.type`); the app opens the visit `appointmentId`.
+ * `waitlist_offer` (owner 08.12.2026) carries `waitlistEntryId` instead: the app opens the
+ * waiting list in "Moje wizyty" with the held time to confirm or decline.
+ */
 export const CLIENT_PUSH_TYPES = [
   'client_confirmation',
   'client_awaiting_approval',
@@ -35,12 +39,13 @@ export const CLIENT_PUSH_TYPES = [
   'client_changed',
   'client_cancelled',
   'visit_summary',
+  'waitlist_offer',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
 
 /** The push sent with a client email about a visit, in the email's words (its subject is the title). */
 export function appointmentPushText(
-  type: Exclude<ClientPushType, 'visit_summary'>,
+  type: Exclude<ClientPushType, 'visit_summary' | 'waitlist_offer'>,
   locale: Locale,
   visit: { salonName: string; serviceName: string; startAt: Date; timeZone: string },
 ): PushText {
@@ -136,4 +141,54 @@ export function productLine(
   currency: string,
 ): string {
   return `${product.name} — ${formatPrice(product.priceGrosze, currency, locale)}`;
+}
+
+/** Owner 08.12.2026: «Zwolnił się termin {day}, {time} — potwierdź w ciągu 30 min». */
+const WAITLIST_OFFER_WORDS: Record<
+  Locale,
+  { title: string; body: (day: string, time: string, minutes: number) => string }
+> = {
+  pl: {
+    title: 'Termin czeka na Ciebie',
+    body: (day, time, m) => `Zwolnił się termin ${day}, ${time} — potwierdź w ciągu ${m} min`,
+  },
+  en: {
+    title: 'A time is waiting for you',
+    body: (day, time, m) => `A time has freed up: ${day}, ${time} — confirm within ${m} min`,
+  },
+  uk: {
+    title: 'Час чекає на вас',
+    body: (day, time, m) => `Звільнився час ${day}, ${time} — підтвердіть протягом ${m} хв`,
+  },
+  ru: {
+    title: 'Время ждёт вас',
+    body: (day, time, m) => `Освободилось время ${day}, ${time} — подтвердите в течение ${m} мин`,
+  },
+  tr: {
+    title: 'Bir saat sizi bekliyor',
+    body: (day, time, m) => `Bir saat boşaldı: ${day}, ${time} — ${m} dk içinde onaylayın`,
+  },
+  sq: {
+    title: 'Një orar ju pret',
+    body: (day, time, m) => `U lirua një orar ${day}, ${time} — konfirmoni brenda ${m} min`,
+  },
+};
+
+/** The push of a waiting-list offer: the day and time held, how long to confirm, the salon. */
+export function waitlistOfferPushText(
+  locale: Locale,
+  offer: { salonName: string; serviceName: string; date: string; time: string; minutes: number },
+): PushText {
+  const words = WAITLIST_OFFER_WORDS[locale];
+  const [y, m, d] = offer.date.split('-').map(Number) as [number, number, number];
+  const day = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+  return {
+    title: words.title,
+    body: `${words.body(day, offer.time, offer.minutes)} · ${offer.serviceName} · ${offer.salonName}`,
+  };
 }

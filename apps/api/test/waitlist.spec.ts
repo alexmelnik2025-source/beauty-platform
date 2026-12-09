@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
+import { inWindow } from '../src/waitlist/waitlist-rules';
 import { WaitlistService } from '../src/waitlist/waitlist.service';
 import {
   createOrgWithLocation,
@@ -118,10 +119,13 @@ const join = (date: string, email = ANNA, extra: object = {}) =>
       ...extra,
     });
 
-/** Task 164: the salon holds a freed time for the first client on the list (0 = off). */
+/**
+ * Task 164: the salon holds a freed time for the first client on the list (0 = off).
+ * Owner 08.12.2026: new salons hold 30 minutes.
+ */
 async function holdMinutes(minutes: number): Promise<void> {
   const loc = await ctx.http().get(base).set(owner.auth).expect(200);
-  expect(loc.body.waitlistHoldMinutes).toBe(0);
+  expect(loc.body.waitlistHoldMinutes).toBe(30);
   const saved = await ctx
     .http()
     .patch(base)
@@ -156,6 +160,8 @@ function leaveToken(email: string): string {
 
 describe('waiting list', () => {
   it('a full day: the client waits and hears once when a time becomes free', async () => {
+    // Task 50: a salon that holds nothing (0); the client is not signed in and has no window.
+    await holdMinutes(0);
     const day = dayAhead(3);
     const visit = await fillDay(day);
 
@@ -445,7 +451,7 @@ describe('waiting list', () => {
     expect(ctx.mail.lastTo(BOB)!.subject).toContain('Termin czeka');
   });
 
-  it('no answer in time or "no": the next client in the queue gets the time (164)', async () => {
+  it('no answer in time or "no": the next client in the queue gets the time; both wait on (164, owner 08.12.2026)', async () => {
     await holdMinutes(15);
     const day = dayAhead(4);
     const visit = await fillDay(day);
@@ -471,6 +477,10 @@ describe('waiting list', () => {
         .body,
       'OFFER_GONE',
     );
+    // Owner 08.12.2026: Anna stays on the list for any later time (not this one again).
+    const annaEntry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: ANNA } });
+    expect(annaEntry.status).toBe('waiting');
+    expect(annaEntry.passedStarts).toHaveLength(1);
 
     // Bob says no: the time is free on the booking page for everyone.
     const bobOffer = offerTokenOf(BOB);
@@ -482,9 +492,17 @@ describe('waiting list', () => {
         .body,
       'OFFER_GONE',
     );
+    // Neither is offered the same time again; both still wait (Bob did not leave the list).
     expect(await waitlist.sweep()).toBe(0);
     expectError((await join(day, 'carol@example.com').expect(409)).body, 'SLOTS_AVAILABLE');
     expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'held' } })).toBe(0);
+    const listed = await ctx.http().get(`${base}/waitlist`).set(owner.auth).expect(200);
+    expect(
+      listed.body.items.map((e: { email: string; status: string }) => [e.email, e.status]),
+    ).toEqual([
+      [ANNA, 'waiting'],
+      [BOB, 'waiting'],
+    ]);
   });
 
   it('leaving with an open offer gives the time back; the salon sees who got an offer (164)', async () => {
@@ -790,77 +808,383 @@ describe('waiting list in the client app (51)', () => {
     ]);
   });
 
-  it('Q8: "book me automatically" — the first free time is booked at once, no offer', async () => {
+  it('Q8 → owner 08.12.2026: no silent automatic booking — a held time to confirm instead', async () => {
     await holdMinutes(15);
     const day = dayAhead(3);
     const visit = await fillDay(day);
     const anna = await clientSignIn(ANNA);
     const body = { serviceId, staffId, date: day, name: 'Anna', locale: 'pl', acceptTerms: true };
-    // A visit needs a phone: without one, no automatic booking.
-    expectError(
-      (
-        await ctx
-          .http()
-          .post(`/v1/client/waitlist/locations/${slug}`)
-          .set(anna)
-          .send({ ...body, autoBook: true })
-          .expect(400)
-      ).body,
-      'VALIDATION_ERROR',
-    );
+    // Older apps still send `autoBook`: accepted and ignored (no phone needed any more).
     await ctx
       .http()
       .post(`/v1/client/waitlist/locations/${slug}`)
       .set(anna)
       .send({ ...body, autoBook: true, phone: '+48 600 111 222' })
       .expect(201);
-    // The booking page cannot ask for it (the email there is not confirmed yet): ignored.
+    // The booking page cannot ask for it either: ignored.
     await join(day, BOB, { phone: '+48600222333', autoBook: true }).expect(201);
     const listed = await ctx.http().get(`${base}/waitlist`).set(owner.auth).expect(200);
     expect(
       listed.body.items.map((e: { email: string; autoBook: boolean }) => [e.email, e.autoBook]),
     ).toEqual([
-      [ANNA, true],
+      [ANNA, false],
       [BOB, false],
     ]);
-    const mine = await ctx.http().get('/v1/client/waitlist').set(anna).expect(200);
-    expect(mine.body.items[0]).toMatchObject({ date: day, status: 'waiting', autoBook: true });
     await outbox.drain();
-    // The "you are on the list" email says the time will be booked at once.
+    // The "you are on the list" email says the time will be held for her to confirm.
     const welcome = ctx.mail.lastTo(ANNA)!;
     expect(welcome.subject).toBe('Jesteś na liście oczekujących');
-    expect(welcome.text).toContain('Strzyżenie u Kasia (Barber Centrum)');
-    expect(welcome.text).toContain('od razu go dla Ciebie zarezerwujemy');
-    expect(welcome.text).not.toContain('napiszemy do Ciebie');
-    expect(ctx.mail.lastTo(BOB)!.text).toContain('napiszemy do Ciebie');
-    const before = ctx.mail.allTo(ANNA).length;
+    expect(welcome.text).toContain('przytrzymamy go dla Ciebie przez 15 minut');
+    expect(welcome.text).not.toContain('zarezerwujemy');
 
-    // The salon cancels the visit: Anna (first, automatic) gets it booked straight away.
+    // The salon cancels the visit: the time is held for Anna, nothing is booked by itself.
     await cancelVisit(visit);
     expect(await waitlist.sweep()).toBe(1);
+    expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'confirmed' } })).toBe(
+      0,
+    );
+    expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'held' } })).toBe(1);
+    const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: ANNA } });
+    expect(entry.status).toBe('offered');
+    await outbox.drain();
+    expect(ctx.mail.lastTo(ANNA)!.subject).toBe('Termin czeka na Ciebie: Barber Centrum');
+
+    // An old entry that asked for automatic booking (before 08.12.2026) gets an offer too.
+    await ctx.prisma.waitlistEntry.updateMany({
+      where: { email: BOB },
+      data: { autoBook: true },
+    });
+    const other = await fillDay(dayAhead(4));
+    await ctx.prisma.waitlistEntry.updateMany({
+      where: { email: BOB },
+      data: { date: new Date(`${dayAhead(4)}T00:00:00.000Z`) },
+    });
+    await cancelVisit(other);
+    expect(await waitlist.sweep()).toBe(1);
+    const bob = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: BOB } });
+    expect(bob.status).toBe('offered');
+    expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'confirmed' } })).toBe(
+      0,
+    );
+  });
+});
+
+/** Owner 08.12.2026: two 45-minute times a day, 09:00 and 13:00, both booked by walk-ins. */
+async function twoTimesFull(date: string): Promise<{ nine: Visit; one: Visit }> {
+  await ctx
+    .http()
+    .put(`${base}/staff/${staffId}/working-hours`)
+    .set(owner.auth)
+    .send({
+      days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+        weekday,
+        intervals: [
+          { start: '09:00', end: '09:45' },
+          { start: '13:00', end: '13:45' },
+        ],
+      })),
+    })
+    .expect(200);
+  const at = async (hh: number, phone: string): Promise<Visit> =>
+    (
+      await ctx
+        .http()
+        .post(`${base}/appointments`)
+        .set(owner.auth)
+        .send({
+          serviceId,
+          staffId,
+          start: new Date(zonedToInstant(date, hh * 60, TZ)).toISOString(),
+          customer: { name: 'Jan Nowak', phone },
+        })
+        .expect(201)
+    ).body;
+  return { nine: await at(9, '+48600000001'), one: await at(13, '+48600000002') };
+}
+type Visit = { id: string; version: number };
+
+const PHONE_TOKEN = 'ExponentPushToken[AnnaWaitlist00001]';
+
+describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026)', () => {
+  it('a time window: only free times inside it count and are offered', async () => {
+    // Pure rule: start at or after "od", end by "do" (45 minutes from 13:00 ends 13:45).
+    const slots = [
+      { start: 'a', time: '09:00' },
+      { start: 'b', time: '13:00' },
+      { start: 'c', time: '18:30' },
+    ];
+    expect(inWindow({ windowFrom: 720, windowTo: 1140 }, slots, 45).map((x) => x.time)).toEqual([
+      '13:00',
+    ]);
+    expect(inWindow({ windowFrom: 720, windowTo: 810 }, slots, 45)).toEqual([]);
+    expect(inWindow({ windowFrom: null, windowTo: null }, slots, 45)).toHaveLength(3);
+
+    const day = dayAhead(3);
+    const { nine, one } = await twoTimesFull(day);
+    await cancelVisit(nine); // 09:00 is free, 13:00 is not.
+    // The whole day has a free time: book it …
+    expectError((await join(day).expect(409)).body, 'SLOTS_AVAILABLE');
+    expectError(
+      (await join(day, BOB, { windowFrom: '08:00', windowTo: '10:00' }).expect(409)).body,
+      'SLOTS_AVAILABLE',
+    );
+    // … but nothing is free between 12:00 and 19:00: Anna may wait for that.
+    await join(day, ANNA, { windowFrom: '12:00', windowTo: '19:00' }).expect(201);
+    // Both ends, "od" before "do" (at least 30 minutes), real hours.
+    for (const bad of [
+      { windowFrom: '12:00' },
+      { windowTo: '19:00' },
+      { windowFrom: '19:00', windowTo: '12:00' },
+      { windowFrom: '12:00', windowTo: '12:15' },
+      { windowFrom: '25:00', windowTo: '26:00' },
+      { windowFrom: '12', windowTo: '19' },
+    ]) {
+      await join(day, 'carol@example.com', bad).expect(400);
+    }
+    await outbox.drain();
+    expect(ctx.mail.lastTo(ANNA)!.text).toContain('12:00–19:00');
+    const shown = await ctx
+      .http()
+      .get(`/v1/public/waitlist/${leaveToken(ANNA)}`)
+      .expect(200);
+    expect(shown.body).toMatchObject({ windowFrom: '12:00', windowTo: '19:00', status: 'waiting' });
+
+    // 09:00 is outside her window: not offered, not held.
+    expect(await waitlist.sweep()).toBe(0);
+    expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'held' } })).toBe(0);
+
+    // 13:00 frees up: inside the window, held for her 30 minutes (new salons hold 30).
+    await cancelVisit(one);
+    expect(await waitlist.sweep()).toBe(1);
+    await outbox.drain();
+    const offer = ctx.mail.lastTo(ANNA)!;
+    expect(offer.subject).toBe('Termin czeka na Ciebie: Barber Centrum');
+    expect(offer.text).toContain('godz. 13:00');
+    expect(offer.text).toContain('przez 30 minut');
+    const listed = await ctx.http().get(`${base}/waitlist`).set(owner.auth).expect(200);
+    expect(listed.body.items).toHaveLength(1);
+    expect(listed.body.items[0]).toMatchObject({
+      email: ANNA,
+      windowFrom: '12:00',
+      windowTo: '19:00',
+      status: 'offered',
+      offerTime: '13:00',
+    });
+    const until = Date.parse(listed.body.items[0].offerExpiresAt) - Date.now();
+    expect(until).toBeGreaterThan(29 * 60_000);
+    expect(until).toBeLessThanOrEqual(30 * 60_000);
+  });
+
+  it('a signed-in client: push + the app show the held time; confirm in the app books it, only for its owner', async () => {
+    await holdMinutes(0); // The salon holds nothing; a signed-in client still gets 30 minutes.
+    const day = dayAhead(3);
+    const visit = await fillDay(day);
+    const anna = await clientSignIn(ANNA);
+    await ctx
+      .http()
+      .post('/v1/client/push-devices')
+      .set(anna)
+      .send({ token: PHONE_TOKEN, platform: 'ios', locale: 'pl' })
+      .expect(204);
+    const body = { serviceId, staffId, date: day, name: 'Anna', locale: 'pl', acceptTerms: true };
+    await ctx
+      .http()
+      .post(`/v1/client/waitlist/locations/${slug}`)
+      .set(anna)
+      .send({ ...body, windowFrom: '08:00', windowTo: '12:00' })
+      .expect(201);
+    const bob = await clientSignIn(BOB);
+    await ctx
+      .http()
+      .post(`/v1/client/waitlist/locations/${slug}`)
+      .set(bob)
+      .send({ ...body, name: 'Bob' })
+      .expect(201);
+    await outbox.drain();
+    ctx.clientPush.clear();
+    const mine = await ctx.http().get('/v1/client/waitlist').set(anna).expect(200);
+    expect(mine.body.items[0]).toMatchObject({
+      status: 'waiting',
+      windowFrom: '08:00',
+      windowTo: '12:00',
+      offer: null,
+      autoBook: false,
+    });
+    const id = mine.body.items[0].id as string;
+    // Nothing held yet: nothing to confirm.
+    expectError(
+      (
+        await ctx
+          .http()
+          .post(`/v1/client/waitlist/${id}/confirm`)
+          .set(anna)
+          .send({ phone: '+48600111222' })
+          .expect(410)
+      ).body,
+      'OFFER_GONE',
+    );
+
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(1);
+    // Held, not booked: no silent booking.
+    expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'confirmed' } })).toBe(
+      0,
+    );
+    await outbox.drain();
+    // The push: «Zwolnił się termin {day}, {time} — potwierdź w ciągu 30 min».
+    const pushes = ctx.clientPush.to(PHONE_TOKEN);
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]).toMatchObject({
+      title: 'Termin czeka na Ciebie',
+      data: { type: 'waitlist_offer', waitlistEntryId: id },
+    });
+    expect(pushes[0]!.body).toMatch(/^Zwolnił się termin .+, 09:00 — potwierdź w ciągu 30 min · /);
+    expect(pushes[0]!.body).toContain('Barber Centrum');
+    // The same offer in the email (the link stays) …
+    expect(ctx.mail.lastTo(ANNA)!.text).toContain('przez 30 minut');
+    // … and in the app: the waiting list in "Moje wizyty" with the time and until when.
+    const offered = await ctx.http().get('/v1/client/waitlist').set(anna).expect(200);
+    expect(offered.body.items[0]).toMatchObject({
+      id,
+      status: 'offered',
+      offer: {
+        date: day,
+        time: '09:00',
+        staffName: 'Kasia',
+        durationMinutes: 45,
+        needsPhone: true,
+      },
+    });
+    const left = Date.parse(offered.body.items[0].offer.expiresAt) - Date.now();
+    expect(left).toBeGreaterThan(29 * 60_000);
+    // Bob sees nothing of Anna's and cannot answer for her.
+    const bobs = await ctx.http().get('/v1/client/waitlist').set(bob).expect(200);
+    expect(bobs.body.items.map((e: { status: string }) => e.status)).toEqual(['waiting']);
+    await ctx.http().post(`/v1/client/waitlist/${id}/confirm`).set(bob).send({}).expect(404);
+    await ctx.http().post(`/v1/client/waitlist/${id}/decline`).set(bob).expect(404);
+    await ctx.http().post(`/v1/client/waitlist/${id}/confirm`).send({}).expect(401);
+    expect((await ctx.prisma.waitlistEntry.findUniqueOrThrow({ where: { id } })).status).toBe(
+      'offered',
+    );
+
+    // Anna confirms in the app (a phone is needed for the visit).
+    expectError(
+      (await ctx.http().post(`/v1/client/waitlist/${id}/confirm`).set(anna).send({}).expect(400))
+        .body,
+      'PHONE_REQUIRED',
+    );
+    const confirmed = await ctx
+      .http()
+      .post(`/v1/client/waitlist/${id}/confirm`)
+      .set(anna)
+      .send({ phone: '+48 600 111 222' })
+      .expect(200);
+    expect(confirmed.body).toMatchObject({ id, status: 'booked', offer: null });
+    // Twice is fine.
+    await ctx.http().post(`/v1/client/waitlist/${id}/confirm`).set(anna).send({}).expect(200);
     const booked = await ctx.prisma.appointment.findMany({
       where: { locationId, status: 'confirmed' },
       include: { customer: true },
     });
     expect(booked).toHaveLength(1);
     expect(booked[0]!.customer).toMatchObject({ email: ANNA, phone: '+48600111222' });
-    const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: ANNA } });
-    expect(entry.status).toBe('booked');
-    // Owner's rule 30.11.2026: joined from the client app (a "mobile" session) → the visit the
-    // list books earns loyalty; Bob joined on the booking page → his entry would not.
-    expect(entry.bookedInApp).toBe(true);
+    // Confirmed in the client app: the visit earns loyalty (owner 30.11.2026).
     expect(booked[0]!.bookedInApp).toBe(true);
-    const bobEntry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: BOB } });
-    expect(bobEntry.bookedInApp).toBe(false);
-    // The usual confirmation email with the manage link, no offer to answer.
-    await outbox.drain();
-    const mails = ctx.mail.allTo(ANNA).slice(before);
-    expect(mails.some((m) => m.text.includes('/pl/m/'))).toBe(true);
-    expect(mails.some((m) => m.subject.includes('Termin czeka'))).toBe(false);
-    // Nothing is left on the day: Bob waits on, nobody holds a time.
+    const salon = await ctx.http().get(`${base}/waitlist`).set(owner.auth).expect(200);
+    expect(
+      salon.body.items.map((e: { email: string; status: string }) => [e.email, e.status]),
+    ).toEqual([
+      [ANNA, 'booked'],
+      [BOB, 'waiting'],
+    ]);
+    // Bob was never offered this time (it was Anna's).
     expect(await waitlist.sweep()).toBe(0);
+  });
+
+  it('30 minutes without an answer: the time goes to the next client; the first waits on for a later time', async () => {
+    await holdMinutes(0);
+    const day = dayAhead(4);
+    const { nine, one } = await twoTimesFull(day);
+    const anna = await clientSignIn(ANNA);
+    const bob = await clientSignIn(BOB);
+    const body = { serviceId, staffId, date: day, name: 'Klient', locale: 'pl', acceptTerms: true };
+    for (const who of [anna, bob]) {
+      await ctx
+        .http()
+        .post(`/v1/client/waitlist/locations/${slug}`)
+        .set(who)
+        .send({ ...body, phone: '+48600333444' })
+        .expect(201);
+    }
+    const annaId = (await ctx.http().get('/v1/client/waitlist').set(anna).expect(200)).body.items[0]
+      .id as string;
+    const bobId = (await ctx.http().get('/v1/client/waitlist').set(bob).expect(200)).body.items[0]
+      .id as string;
+
+    await cancelVisit(nine);
+    expect(await waitlist.sweep()).toBe(1);
+    expect(
+      (await ctx.prisma.waitlistEntry.findUniqueOrThrow({ where: { id: annaId } })).status,
+    ).toBe('offered');
+    // 29 minutes: still Anna's.
+    expect(await waitlist.sweep(Date.now() + 29 * 60_000)).toBe(0);
+    // 31 minutes: let go — Bob gets 09:00 held; Anna stays on the list.
+    expect(await waitlist.sweep(Date.now() + 31 * 60_000)).toBe(1);
+    const annaNow = await ctx.http().get('/v1/client/waitlist').set(anna).expect(200);
+    expect(annaNow.body.items[0]).toMatchObject({ id: annaId, status: 'waiting', offer: null });
+    expectError(
+      (
+        await ctx
+          .http()
+          .post(`/v1/client/waitlist/${annaId}/confirm`)
+          .set(anna)
+          .send({})
+          .expect(410)
+      ).body,
+      'OFFER_GONE',
+    );
+    const bobNow = await ctx.http().get('/v1/client/waitlist').set(bob).expect(200);
+    expect(bobNow.body.items[0]).toMatchObject({ id: bobId, status: 'offered' });
+    expect(bobNow.body.items[0].offer.time).toBe('09:00');
+    await outbox.drain();
+    expect(ctx.mail.lastTo(BOB)!.subject).toBe('Termin czeka na Ciebie: Barber Centrum');
+
+    // Bob says no in the app: the time is released; he stays on the list (no "Wypisz się").
+    const declined = await ctx
+      .http()
+      .post(`/v1/client/waitlist/${bobId}/decline`)
+      .set(bob)
+      .expect(200);
+    expect(declined.body).toMatchObject({ status: 'waiting', offer: null });
+    await ctx.http().post(`/v1/client/waitlist/${bobId}/decline`).set(bob).expect(200);
     expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'held' } })).toBe(0);
-    const after = await ctx.http().get(`${base}/waitlist`).set(owner.auth).expect(200);
-    expect(after.body.items.map((e: { email: string }) => e.email)).toEqual([BOB]);
+    // Neither is offered 09:00 again; it is free on the booking page.
+    expect(await waitlist.sweep()).toBe(0);
+    const free = await ctx
+      .http()
+      .get(`/v1/public/locations/${slug}/availability`)
+      .query({ serviceId, staffId, from: day, to: day })
+      .expect(200);
+    expect(free.body.slots.map((x: { time: string }) => x.time)).toEqual(['09:00']);
+
+    // 13:00 frees up later: Anna (first in the queue) gets it and confirms in the app.
+    await cancelVisit(one);
+    expect(await waitlist.sweep()).toBe(1);
+    const taken = await ctx
+      .http()
+      .post(`/v1/client/waitlist/${annaId}/confirm`)
+      .set(anna)
+      .send({})
+      .expect(200);
+    expect(taken.body.status).toBe('booked');
+    const visit = await ctx.prisma.appointment.findFirstOrThrow({
+      where: { locationId, status: 'confirmed', customer: { email: ANNA } },
+    });
+    expect(new Date(visit.startAt).toISOString()).toBe(
+      new Date(zonedToInstant(day, 13 * 60, TZ)).toISOString(),
+    );
+    // "Wypisz się" still leaves the list for good.
+    const left = await ctx.http().post(`/v1/client/waitlist/${bobId}/cancel`).set(bob).expect(200);
+    expect(left.body.status).toBe('cancelled');
   });
 });
