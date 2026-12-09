@@ -46,7 +46,11 @@ for (const width of [320, 390]) {
           }
           await expect(button(disabled.name)).toContainText('Wyłączona');
           await expect(label).toHaveCount(1);
-          await button('Aktywne').click();
+          const activeFilter = button('Aktywne');
+          const box = await activeFilter.boundingBox();
+          expect(box!.width).toBeGreaterThanOrEqual(44);
+          expect(box!.height).toBeGreaterThanOrEqual(44);
+          await activeFilter.click();
           await expect(button(disabled.name)).toHaveCount(0);
           await expect(row).toBeVisible();
           await button('Wszystkie').click();
