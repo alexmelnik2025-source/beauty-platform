@@ -1,5 +1,4 @@
-import { WEB_URL } from '../config';
-import { QrView } from '../QrView';
+import { visitCopy } from '../locales/visitCopy';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -42,6 +41,7 @@ import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui
 import { WishesPicker } from '../WishesPicker';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
+import { VisitLinkButton } from './VisitLinkButton';
 import { VisitProductsCard } from './VisitProductsCard';
 import { MoveProductsCard } from './MoveProductsCard';
 import { UsedProductsCard } from './UsedProductsCard';
@@ -50,32 +50,27 @@ import { asksWishes, wishesToSend, type VisitWishes } from '../wishes';
 // Copy specific to the visits flow, including every supported client locale.
 export const visitLabels = {
   pl: {
-    qr: 'Kod QR',
     rate: 'Oceń wizytę',
     again: 'Zapisz ponownie',
   },
-  en: { qr: 'QR code', rate: 'Rate visit', again: 'Book again' },
+  en: { rate: 'Rate visit', again: 'Book again' },
   uk: {
-    qr: 'QR-код',
     rate: 'Оцінити візит',
     again: 'Записатися знову',
   },
   ru: {
-    qr: 'QR-код',
     rate: 'Оценить визит',
     again: 'Записаться снова',
   },
   tr: {
-    qr: 'QR kodu',
     rate: 'Ziyareti değerlendir',
     again: 'Tekrar randevu al',
   },
   sq: {
-    qr: 'Kodi QR',
     rate: 'Vlerëso vizitën',
     again: 'Rezervo përsëri',
   },
-} satisfies Record<Locale, Record<'qr' | 'rate' | 'again', string>>;
+} satisfies Record<Locale, Record<'rate' | 'again', string>>;
 
 export function visitDrink(visit: ClientAppointment, t: Dictionary) {
   if (!visit.wishes) return null;
@@ -84,20 +79,6 @@ export function visitDrink(visit: ClientAppointment, t: Dictionary) {
     drinkName ||
     visit.wishQuestions?.drinkMenu?.find((item) => item.id === drinkId)?.name ||
     (drink && drink !== 'none' ? t.wishStep.drink[drink] : null)
-  );
-}
-
-export function VisitQr({ visit, locale }: { visit: ClientAppointment; locale: Locale }) {
-  const [shown, setShown] = useState(false);
-  const label = visitLabels[locale].qr;
-  const url = new URL(`/${locale}/c/${encodeURIComponent(visit.id)}`, WEB_URL).href;
-  return (
-    <View style={{ gap: 8 }}>
-      <Button kind="secondary" label={label} expanded={shown} onPress={() => setShown(!shown)} />
-      {shown && (
-        <QrView text={url} label={`${label} · ${visit.salon.name} · ${visit.date} ${visit.time}`} />
-      )}
-    </View>
   );
 }
 
@@ -137,8 +118,7 @@ export function VisitScreen(props: {
   // Keep only fields edited on this screen. Untouched wishes follow the refreshed appointment.
   const [wishEdits, setWishEdits] = useState<Partial<VisitWishes>>({});
   const wishDraft = { ...visit.wishes, ...wishEdits };
-  const openingCalendar = useRef(false);
-  const [calendarBusy, setCalendarBusy] = useState(false);
+
   const [asking, setAsking] = useState(false);
   const changingVisit = useRef(false);
   const [changeFailure, setChangeFailure] = useState<ReturnType<typeof visitChangeRetry>>(null);
@@ -214,24 +194,6 @@ export function VisitScreen(props: {
       live = false;
     };
   }, [api, visitId]);
-
-  /** Task 22: the phone opens the visit's .ics file and offers to add it to its calendar. */
-  async function addToCalendar() {
-    if (openingCalendar.current) return;
-    openingCalendar.current = true;
-    setCalendarBusy(true);
-    setError('');
-    try {
-      const { url } = await api.calendarLink(visit.id);
-      await Linking.openURL(url);
-    } catch (e) {
-      if (!api.signedIn) return onSessionEnded();
-      setError(errorText(e, t));
-    } finally {
-      openingCalendar.current = false;
-      setCalendarBusy(false);
-    }
-  }
 
   /** Task 411: "Udostępnij wizytę" — when and where, with the route, for a friend or family. */
   const [shareInfo, setShareInfo] = useState('');
@@ -557,10 +519,9 @@ export function VisitScreen(props: {
         <Text style={styles.muted}>{v.tooLateHint}</Text>
       ) : null}
 
-      {actions.move && !moving && !asking ? <Button label={v.move} onPress={startMoving} /> : null}
-      {visit.status === 'confirmed' && Date.parse(visit.end) > Date.now() && !moving && !asking && (
-        <VisitQr locale={locale} visit={visit} />
-      )}
+      {actions.move && !moving && !asking ? (
+        <Button kind="secondary" label={v.move} onPress={startMoving} />
+      ) : null}
       {actions.move && moving ? (
         <View role="region" aria-label={v.moveTitle} style={styles.move}>
           <Text role="heading" aria-level={2} style={styles.moveTitle}>
@@ -851,12 +812,16 @@ export function VisitScreen(props: {
       ) : null}
 
       {visit.status === 'confirmed' && !moving ? (
-        <Button
-          kind="secondary"
+        <VisitLinkButton
           label={v.addToCalendar}
-          busy={calendarBusy}
+          success={visitCopy[locale].calendarOpened}
+          openError={visitCopy[locale].openLinkError}
           disabled={busy}
-          onPress={() => void addToCalendar()}
+          getUrl={async () => (await withNetworkTimeout(api.calendarLink(visit.id))).url}
+          requestError={(cause) => {
+            if (!api.signedIn) onSessionEnded();
+            return errorText(cause, t);
+          }}
         />
       ) : null}
       {visit.salon.phone ? (
@@ -875,10 +840,11 @@ export function VisitScreen(props: {
         </Text>
       ) : null}
       {visit.status === 'confirmed' ? (
-        <Button
-          kind="secondary"
+        <VisitLinkButton
           label={v.directions}
-          onPress={() => void Linking.openURL(directionsUrl(visit.salon, Platform.OS))}
+          success={visitCopy[locale].directionsOpened}
+          openError={visitCopy[locale].openLinkError}
+          getUrl={() => directionsUrl(visit.salon, Platform.OS)}
         />
       ) : null}
       {visit.status !== 'cancelled' && visit.status !== 'completed' ? rebook : null}

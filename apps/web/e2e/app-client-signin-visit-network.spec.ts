@@ -99,7 +99,7 @@ async function openVisit(page: Page, completed = false) {
   await reply(page, base + '/products/used', { products: [] });
   await reply(page, base + '/review', { canReview: true, review: null });
   await page.goto(app.url);
-  if (completed) await page.getByRole('tab', { name: 'Historia' }).click();
+  if (completed) await page.getByRole('tab', { name: 'Minione' }).click();
   await page
     .getByRole('button', { name: new RegExp(service.name + ', ' + salon.name + '$') })
     .click();

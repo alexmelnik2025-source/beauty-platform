@@ -97,8 +97,8 @@ for (const width of [320, 390]) {
     await page.getByRole('button', { name: 'Produkty do odbioru' }).click();
     await expect(page.getByText(/Pomada × 2/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Zmień termin' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Kod QR' }).click();
-    await expect(page.getByRole('img', { name: /Kod QR.*Salon NL/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Kod QR', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('img', { name: /Kod QR.*Salon NL/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.getByText('Zamówienia', { exact: true }).click();
     await expect(page.getByText('Szampon × 1')).toBeVisible();

@@ -1,0 +1,64 @@
+import { useRef, useState } from 'react';
+import { Linking, Platform, Text, View } from 'react-native';
+import { Button, colors, ErrorText } from '../ui';
+
+export function VisitLinkButton(props: {
+  label: string;
+  success: string;
+  openError: string;
+  disabled?: boolean;
+  getUrl: () => string | Promise<string>;
+  requestError?: (cause: unknown) => string;
+}) {
+  const opening = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<'success' | { error: string } | null>(null);
+
+  async function open() {
+    if (opening.current) return;
+    opening.current = true;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      let url: string;
+      try {
+        url = await props.getUrl();
+      } catch (cause) {
+        setFeedback({ error: props.requestError?.(cause) ?? props.openError });
+        return;
+      }
+      if (Platform.OS === 'web') {
+        const tab = window.open(url, '_blank');
+        if (!tab) throw new Error('Popup blocked');
+        tab.opener = null;
+      } else {
+        await Linking.openURL(url);
+      }
+      setFeedback('success');
+    } catch {
+      setFeedback({ error: props.openError });
+    } finally {
+      opening.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={{ gap: 6 }}>
+      <Button
+        kind="secondary"
+        label={props.label}
+        busy={busy}
+        disabled={props.disabled}
+        onPress={() => void open()}
+      />
+      {feedback === 'success' ? (
+        <Text role="status" accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
+          {props.success}
+        </Text>
+      ) : feedback ? (
+        <ErrorText>{feedback.error}</ErrorText>
+      ) : null}
+    </View>
+  );
+}

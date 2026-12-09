@@ -208,7 +208,7 @@ test('used products distinguish a sellout from a lost pickup confirmation', asyn
     return r.abort('connectionreset');
   });
   await page.goto(app.url);
-  await page.getByRole('tab', { name: pl.visits.past }).click();
+  await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Strzyżenie, Salon IB/ }).click();
   const card = page.getByRole('region', { name: labels.usedTitle });
   await enlargeText(card.getByRole('heading', { name: labels.usedTitle }));

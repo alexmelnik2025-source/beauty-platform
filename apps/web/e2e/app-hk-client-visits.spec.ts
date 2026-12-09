@@ -201,10 +201,12 @@ test('successful cancellation releases the pickup even when the opening request 
   await reply(page, '**/v1/client/appointments?scope=past', { items: [] });
   await reply(page, upcoming, { items: [visit] });
   const opening = await pendingRequests(page, base);
-  const productReads = await pendingRequests(page, base + '/products');
+  await reply(page, base + '/products', products);
   await reply(page, base + '/cancel', { ...visit, status: 'cancelled', canChange: false });
   await reply(page, base + '/photos', { items: [] });
   await page.goto(app.url);
+  await expect(page.getByText('Studio Wax × 2', { exact: true })).toBeVisible();
+  const productReads = await pendingRequests(page, base + '/products');
   await button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name).click();
   await expect.poll(() => opening.length).toBe(1);
   await button(page, t.visit.cancel).click();

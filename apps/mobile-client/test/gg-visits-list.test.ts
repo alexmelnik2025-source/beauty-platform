@@ -1,9 +1,12 @@
 import { expect, it, vi } from 'vitest';
-import type { ClientAppointment } from '../src/api';
-import { updateListedVisit } from '../src/screens/VisitsScreen';
+import { createElement, type ReactNode } from 'react';
+import { DICTIONARIES } from '../src/i18n';
+import { VisitScreen } from '../src/screens/VisitScreen';
+import { ClientApi, type ClientAppointment } from '../src/api';
+import { VisitCard, updateListedVisit } from '../src/screens/VisitsScreen';
 
 vi.mock('react-native', () => vi.importActual('react-native-web'));
-vi.mock('../src/screens/VisitScreen', () => ({ VisitScreen: () => null }));
+vi.mock('../src/WishPhotosPicker', () => ({ VisitPhotos: () => null }));
 
 function appointment(id: string, hour: number): ClientAppointment {
   const date = '2027-01-05';
@@ -52,6 +55,38 @@ it('keeps the confirmed time in list order and removes only the cancelled row be
     expect(afterMove.items).toEqual([other, moved]);
     expect(updateListedVisit(afterMove, { ...moved, status: 'cancelled' }).items).toEqual([other]);
     expect(list.items).toEqual([original, other]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('omits the visit QR control from both the upcoming card and its detail screen', async () => {
+  const { renderToStaticMarkup } = await vi.importActual<{
+    renderToStaticMarkup(node: ReactNode): string;
+  }>('react-dom/server');
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2027-01-01T10:00:00Z'));
+    const props = {
+      api: new ClientApi('', { get: vi.fn(), set: vi.fn() }),
+      visit: appointment('a', 9),
+      t: DICTIONARIES.pl,
+      locale: 'pl' as const,
+    };
+    for (const screen of [
+      createElement(VisitCard, { ...props, onOpen: vi.fn() }),
+      createElement(VisitScreen, {
+        ...props,
+        onBack: vi.fn(),
+        onBook: vi.fn(),
+        onChanged: vi.fn(),
+        onSessionEnded: vi.fn(),
+      }),
+    ]) {
+      const html = renderToStaticMarkup(screen);
+      expect(html).toContain(props.t.visit.move);
+      expect(html).not.toContain('Kod QR');
+    }
   } finally {
     vi.useRealTimers();
   }

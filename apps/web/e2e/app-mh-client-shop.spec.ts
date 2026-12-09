@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -68,7 +69,7 @@ for (const width of [320, 1280]) {
       });
     });
     await page.goto(app.url);
-    const orders = button(page, t.shipping.orders);
+    const orders = page.getByRole('tab', { name: 'Zamówienia', exact: true });
     await expect(orders).toBeVisible();
     const heading = page.getByRole('heading', { name: t.visits.title, exact: true });
     const fontSize = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -136,7 +137,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
     await account(page, locale);
     await page.route('**/v1/client/shop/orders', (r) => r.fulfill({ json: { orders: [] } }));
     await page.goto(app.url);
-    await button(page, t.shipping.orders).click();
+    await page.getByRole('tab', { name: visitCopy[locale].ordersTab, exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: t.shipping.empty })).toBeVisible();
     await button(page, t.shop.entry).click();
     await expect(page.getByRole('status')).toHaveText(t.shop.empty);

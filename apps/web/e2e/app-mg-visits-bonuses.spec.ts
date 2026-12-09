@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Page, type Locator, type Route } from '@playwright/test';
 import type { ClientAppointment, Locale } from '../../mobile-client/src/api';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -121,8 +122,8 @@ for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
     const tab = (name: string) => page.getByRole('tab', { name, exact: true });
-    await target(tab(t.visits.past));
-    await tab(t.visits.past).click();
+    await target(tab('Minione'));
+    await tab('Minione').click();
     const row = button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name);
     await target(row);
     await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
@@ -268,7 +269,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     await reply(page, '**/v1/client/loyalty', { items: [] });
     await page.goto(app.url);
     await expect(page.getByText(dict.visits.emptyUpcoming, { exact: true })).toBeVisible();
-    await page.getByRole('tab', { name: dict.visits.past, exact: true }).click();
+    await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
     await expect(page.getByText(dict.visits.emptyPast, { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: dict.visits.profile, exact: true }).click();
     await page.getByRole('tab', { name: dict.bonuses.tab, exact: true }).click();

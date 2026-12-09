@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -170,7 +171,7 @@ for (const [index, locale] of auditLocales.entries()) {
           page.getByRole('heading', { name: t.visits.title, exact: true }),
         ).toBeVisible();
         if (status !== 'confirmed')
-          await page.getByRole('tab', { name: t.visits.past, exact: true }).click();
+          await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
         const entry = button(item.time + ' ' + item.service.name + ', ' + salonName);
         await expect(entry).toContainText(t.visits.status[status]);
         await checkRenderedCopy(page.locator('body'));

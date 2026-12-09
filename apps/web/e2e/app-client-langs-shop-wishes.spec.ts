@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { en } from '../../mobile-client/src/locales/en';
@@ -380,7 +381,7 @@ for (const { code, tag, t, name } of locales) {
       await expect(pickup.getByText(price, { exact: true })).toHaveCount(2);
       await expectReadable(pickup);
       await page.getByRole('button', { name: t.visit.back, exact: true }).click();
-      await page.getByRole('tab', { name: t.visits.past }).click();
+      await page.getByRole('tab', { name: visitCopy[code].pastTab }).click();
       await visit.click();
       const used = page.getByRole('region', { name: s.usedTitle });
       await expect(

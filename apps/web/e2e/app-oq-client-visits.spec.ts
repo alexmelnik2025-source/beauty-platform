@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test';
+import { enlargeText } from './app-audit-client-fixture';
+import { serveApp } from './mobile-app';
+
+let app: Awaited<ReturnType<typeof serveApp>>;
+test.beforeAll(async () => {
+  app = await serveApp('mobile-client');
+});
+test.afterAll(() => app?.server.close());
+
+for (const width of [320, 390]) {
+  test('pickup and visit actions at ' + width + 'px with large Polish text', async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'oq'));
+    const visit = {
+      id: 'oq',
+      time: '10:00',
+      date: '2099-12-10',
+      start: '2099-12-10T09:00:00Z',
+      end: '2099-12-10T09:30:00Z',
+      changeableUntil: '2099-12-09T09:00:00Z',
+      status: 'confirmed',
+      canChange: true,
+      timezone: 'Europe/Warsaw',
+      currency: 'PLN',
+      salon: { name: 'Salon OQ', slug: 'oq', addressLine: 'Prosta 1', city: 'Warszawa' },
+      staff: { displayName: 'Ola' },
+      service: { name: 'Strzyżenie', priceGrosze: 6000, durationMinutes: 30 },
+      coupons: [],
+      discountGrosze: 0,
+    };
+    const reply = (path: string, json: unknown) =>
+      page.route('**/v1/client/' + path, (route) => route.fulfill({ json }));
+    await reply('me', { email: 'oq@example.test', locale: 'pl' });
+    await reply('appointments?scope=upcoming', { items: [visit] });
+    await reply('appointments?scope=past', { items: [] });
+    await reply('waitlist', { items: [] });
+    await reply('appointments/oq', visit);
+    await reply('appointments/oq/photos', { items: [] });
+    await reply('appointments/oq/coupons', { available: [], applied: [] });
+    await reply('appointments/oq/products', {
+      currency: 'PLN',
+      totalGrosze: 4500,
+      available: [],
+      reservations: [
+        { id: 'a', status: 'reserved', name: 'Szampon', quantity: 2, totalGrosze: 3000 },
+        { id: 'b', status: 'reserved', name: 'Olejek', quantity: 1, totalGrosze: 1500 },
+      ],
+    });
+    const calendarUrl = app.url + '/visit.ics';
+    await reply('appointments/oq/calendar-link', { url: calendarUrl });
+    await page.goto(app.url);
+    await enlargeText(page.getByRole('heading', { name: 'Moje wizyty', exact: true }), width);
+    for (const name of ['Minione', 'Zamówienia']) {
+      await expect(page.getByRole('tab', { name, exact: true })).toHaveText(name);
+    }
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await expect(button('Produkty do odbioru')).toHaveAttribute('aria-expanded', 'false');
+    for (const line of ['Szampon × 2', 'Olejek × 1']) {
+      await expect(page.getByText(line, { exact: true })).toBeVisible();
+    }
+    const move = button('Zmień termin');
+    await expect(move).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(move).toHaveCSS('border-top-width', '1px');
+    await button('10:00 Strzyżenie, Salon OQ').click();
+    await expect(move).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    for (const [label, success, url] of [
+      ['Dodaj do kalendarza', 'Otwarto plik kalendarza.', calendarUrl],
+      ['Jak dojechać', 'Otwarto trasę.', 'https://www.google.com/maps/dir/'],
+    ] as const) {
+      const action = button(label);
+      const group = action.locator('..');
+      await page.evaluate(() => {
+        window.open = () => null;
+      });
+      await action.scrollIntoViewIfNeeded();
+      await action.hover();
+      await page.mouse.down();
+      try {
+        await expect(action).toHaveCSS('opacity', '0.6');
+      } finally {
+        await page.mouse.up();
+      }
+      await expect(group.getByRole('alert')).toHaveText('Nie udało się otworzyć linku.');
+      await page.evaluate(() => {
+        window.open = (url) => {
+          document.documentElement.dataset.lastOpened = String(url);
+          return window;
+        };
+      });
+      await action.click();
+      await expect(group.getByRole('status')).toHaveText(success);
+      await expect(group.getByRole('alert')).toHaveCount(0);
+      expect(await page.locator('html').getAttribute('data-last-opened')).toContain(url);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  });
+}

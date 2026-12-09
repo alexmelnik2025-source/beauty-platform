@@ -196,7 +196,7 @@ test('"Twoi specjaliści" in the client app books the usual specialist in one ta
     await expect(mine.getByText('Marek', { exact: true })).toHaveCount(0);
     await shot(app, '165d-client-app-my-specialists');
     // Task 293: "Twoje wizyty" on top of the history in the app.
-    await app.getByRole('tab', { name: 'Historia', exact: true }).click();
+    await app.getByRole('tab', { name: 'Minione', exact: true }).click();
     const summary = app.getByRole('region', { name: 'Twoje wizyty' });
     await expect(
       summary.getByText(/^Odbyte wizyty: 4 · w salonach: 2 · od \d{1,2} \S+ \d{4}$/),

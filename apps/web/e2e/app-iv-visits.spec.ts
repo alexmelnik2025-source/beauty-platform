@@ -193,7 +193,7 @@ test('history loads purchases for displayed rows, and filters across the entire 
     };
   });
   const upcoming = page.getByRole('tab', { name: t.visits.upcoming });
-  const past = page.getByRole('tab', { name: t.visits.past });
+  const past = page.getByRole('tab', { name: 'Minione' });
   await reply(page, appointments + '?scope=upcoming', { items: [] });
   await reply(page, appointments + '?scope=past', { items: history });
   const reads: string[] = [];

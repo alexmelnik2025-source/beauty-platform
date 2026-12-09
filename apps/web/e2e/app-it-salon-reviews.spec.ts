@@ -183,7 +183,7 @@ test('moves focus to a missing rating and retries the same draft once', async ({
     return route.fulfill({ json: { canReview: true, review: null } });
   });
   await page.goto(app.url);
-  await page.getByRole('tab', { name: pl.visits.past }).click();
+  await page.getByRole('tab', { name: 'Minione' }).click();
   await page
     .getByRole('button', { name: visit.time + ' ' + service.name + ', ' + salon.name })
     .click();

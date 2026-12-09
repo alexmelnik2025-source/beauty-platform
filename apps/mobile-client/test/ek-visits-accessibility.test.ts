@@ -1,3 +1,4 @@
+import { visitCopy } from '../src/locales/visitCopy';
 import { createElement, type ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { ClientApi } from '../src/api';
@@ -47,7 +48,8 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
         section === 'visits'
           ? [
               [t.visits.upcoming, true],
-              [t.visits.past, false],
+              [visitCopy[locale].pastTab, false],
+              [visitCopy[locale].ordersTab, false],
             ]
           : [
               [t.bonuses.tab, false],

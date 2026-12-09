@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { ClientLoyaltyCard, FavoriteSalon } from '../../mobile-client/src/api';
@@ -174,7 +175,7 @@ for (const locale of auditLocales) {
       await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
 
       for (const [name, empty, endpoint] of [
-        [t.visits.past, t.visits.emptyPast, '/appointments?scope=past'],
+        [visitCopy[locale].pastTab, t.visits.emptyPast, '/appointments?scope=past'],
         [t.bonuses.tab, t.bonuses.empty, '/loyalty'],
         [t.favorites.tab, t.favorites.empty, '/favorites'],
         [t.visits.upcoming, t.visits.emptyUpcoming, '/appointments?scope=upcoming'],

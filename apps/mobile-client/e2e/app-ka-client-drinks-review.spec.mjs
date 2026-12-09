@@ -90,7 +90,7 @@ for (const width of [320, 1280]) {
         return r.fulfill({ json: { canReview: true, review: body } });
       });
       await page.goto(app.url);
-      await page.getByRole('tab', { name: pl.visits.past }).click();
+      await page.getByRole('tab', { name: 'Minione' }).click();
       await page.getByRole('button', { name: /Strzyżenie, Studio KA$/ }).click();
       const juice = page.getByRole('button', { name: 'Sok jabłkowy' });
       const review = page.getByRole('region', { name: pl.review.title });

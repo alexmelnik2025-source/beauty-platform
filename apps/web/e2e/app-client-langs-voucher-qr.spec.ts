@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
 import { formatPrice } from '../../mobile-client/src/format';
@@ -268,7 +269,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         const heading = page.getByRole('heading', { name: t.visits.title, exact: true });
         await expect(heading).toBeVisible();
         await enlargeText(page, heading);
-        await page.getByRole('tab', { name: t.visits.past, exact: true }).click();
+        await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
         const openVisit = button(`${visit.time} ${visit.service.name}, ${salon.name}`);
         await openVisit.click();
         const empty = page.getByRole('status').filter({ hasText: `${t.visitProducts.title}: 0` });

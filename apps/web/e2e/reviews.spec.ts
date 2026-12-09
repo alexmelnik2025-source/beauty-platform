@@ -511,7 +511,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
     await app.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(appMail.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByText(`Zalogowano jako ${OLA}`)).toBeVisible();
-    await app.getByRole('tab', { name: 'Historia' }).click();
+    await app.getByRole('tab', { name: 'Minione' }).click();
     await app
       .getByRole('button', { name: new RegExp(`Strzyżenie fade, ${SALON}`) })
       .first()
@@ -537,7 +537,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
       }),
     );
     await app.getByRole('button', { name: '‹ Wróć' }).click();
-    await app.getByRole('tab', { name: 'Historia' }).click();
+    await app.getByRole('tab', { name: 'Minione' }).click();
     await app
       .getByRole('button', { name: new RegExp(`Strzyżenie fade, ${SALON}`) })
       .first()

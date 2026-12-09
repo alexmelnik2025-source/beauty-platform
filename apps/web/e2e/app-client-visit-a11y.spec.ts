@@ -1,3 +1,4 @@
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import {
   expect,
   test,
@@ -272,7 +273,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     await cancel.getByRole('button', { name: t.visit.cancelNo, exact: true }).click();
 
     await button(t.visit.back).click();
-    await page.getByRole('tab', { name: t.visits.past, exact: true }).click();
+    await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
     await row.click();
     const stars = page.getByRole('radiogroup', { name: t.review.rating });
     await button(t.review.send).click();

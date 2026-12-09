@@ -84,7 +84,7 @@ test('returning to a slow visit shares reads and the review rating is one keyboa
       });
     });
     await page.goto(app.url);
-    const past = page.getByRole('tab', { name: t.visits.past });
+    const past = page.getByRole('tab', { name: 'Minione' });
     const open = page.getByRole('button', { name: '10:00 Classic, Studio' });
     const save = page.getByRole('button', {
       name: t.visitProducts.saveForNext + ': Serum',
@@ -160,7 +160,7 @@ test('both product lists offer a retry after a stalled read and ignore its late 
       });
     }
     await page.goto(app.url);
-    await page.getByRole('tab', { name: t.visits.past }).click();
+    await page.getByRole('tab', { name: 'Minione' }).click();
     await page.getByRole('button', { name: '10:00 Classic, Studio' }).click();
     await expect.poll(() => held.length).toBe(2);
     await page.clock.fastForward(30_001);
