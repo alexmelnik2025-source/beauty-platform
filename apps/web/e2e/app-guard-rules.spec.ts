@@ -95,17 +95,20 @@ test('business app: the owner sets the cancellation protection rules', async ({
 
     await openBusinessMenu(phone, 'Ochrona przed odwołaniami');
     await phone.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important; }' });
-    await expect(phone.getByText('Żadna zasada nie jest ustawiona.')).toBeVisible();
+    await expect(phone.getByText('Ochrona wyłączona', { exact: true })).toBeVisible();
     await phone.getByRole('button', { name: 'Włącz ochronę' }).click();
     await expect(
       phone.getByText('Najpierw ustaw co najmniej jedną zasadę — „Zmień zasady”.'),
     ).toBeVisible();
 
     await phone.getByRole('button', { name: 'Zmień zasady', exact: true }).click();
-    await phone.getByRole('checkbox', { name: 'Częste odwołania i przeniesienia' }).click();
+    const frequentRule = phone.getByRole('checkbox', { name: 'Częste odwołania i przeniesienia' });
     const lateRule = phone.getByRole('checkbox', { name: 'Późne odwołanie' });
-    await lateRule.click();
-    await phone.getByRole('checkbox', { name: 'Nieobecności' }).click();
+    const noShowRule = phone.getByRole('checkbox', { name: 'Nieobecności' });
+    for (const rule of [frequentRule, lateRule, noShowRule]) {
+      await expect(rule).not.toBeChecked();
+      await rule.click();
+    }
     const action = phone.getByRole('radio', { name: 'Tylko telefonicznie' });
     await action.click();
     await expect(action).toBeChecked();
@@ -148,12 +151,12 @@ test('business app: the owner sets the cancellation protection rules', async ({
     await shot(phone, '349-business-app-guard-rules');
     await phone.getByRole('button', { name: 'Zapisz zasady' }).click();
     await expect(phone.getByText('Zasady ochrony zapisane.')).toBeVisible();
+    await phone.getByRole('button', { name: 'Włącz ochronę' }).click();
+    await expect(phone.getByText('Ochrona jest włączona.')).toBeVisible();
     await expect(phone.getByText('• Odwołania lub przeniesienia: 3 w ciągu 14 dni')).toBeVisible();
     await expect(phone.getByText('• Nieobecności: 2')).toBeVisible();
     await expect(phone.getByText('Co wtedy: Tylko telefonicznie')).toBeVisible();
 
-    await phone.getByRole('button', { name: 'Włącz ochronę' }).click();
-    await expect(phone.getByText('Ochrona jest włączona.')).toBeVisible();
     await context.close();
   } finally {
     businessApp.server.close();
