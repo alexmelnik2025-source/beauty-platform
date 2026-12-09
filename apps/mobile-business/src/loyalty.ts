@@ -139,6 +139,7 @@ export function operationLine(
   t: Dictionary,
   locale: DayLocale,
   timeZone: string,
+  currency = 'PLN',
 ): string {
   const when = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
     timeZone,
@@ -148,7 +149,7 @@ export function operationLine(
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(entry.createdAt));
-  const money = (amount: number) => formatPrice(Math.round(amount * 100), 'PLN', locale);
+  const money = (amount: number) => formatPrice(Math.round(amount * 100), currency, locale);
   return [
     `${entry.points > 0 ? '+' : ''}${money(entry.points)}`,
     fill(t.loyalty.balanceAfter, { count: money(entry.balanceAfter) }),

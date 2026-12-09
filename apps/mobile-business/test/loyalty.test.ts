@@ -130,6 +130,19 @@ describe('texts', () => {
       note: null,
       createdAt: '2026-11-05T13:05:00.000Z',
     };
+    for (const [currency, expected] of [
+      ['EUR', '100,00 €'],
+      ['PLN', '100,00 zł'],
+    ]) {
+      const line = operationLine(
+        { ...entry, points: 100, balanceAfter: 100 },
+        pl,
+        'pl',
+        'UTC',
+        currency,
+      );
+      expect(line.replace(/\s/g, ' ')).toContain(`+${expected} · saldo: ${expected}`);
+    }
     expect(operationTitle(entry, pl)).toBe('Naliczenie za wizytę · Jan Kowalski');
     expect(operationLine(entry, pl, 'pl', 'Europe/Warsaw')).toMatch(
       /^\+1,00\s*zł · saldo: 3,00\s*zł · 5 lis 2026.*14:05$/,
