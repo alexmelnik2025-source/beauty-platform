@@ -1,6 +1,11 @@
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { Location, PermissionCatalog, StaffList } from '../../mobile-business/src/api';
+import type {
+  Location,
+  PermissionCatalog,
+  StaffList,
+  StaffStatement,
+} from '../../mobile-business/src/api';
 import { serveApp } from './mobile-app';
 
 export function useAuditPreview() {
@@ -158,6 +163,28 @@ export async function installAuditSession(
       if (url.pathname in reads) {
         await route.fulfill({ json: reads[url.pathname] });
         return;
+      }
+      if (role === 'staff' && url.pathname === `${auditBase}/my-statement`) {
+        const month = url.searchParams.get('month');
+        if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+          await route.fulfill({
+            json: {
+              month,
+              currency: salon.currency,
+              staffName: 'Anna',
+              visits: 0,
+              revenueGrosze: 0,
+              commissionPercent: null,
+              commissionGrosze: 0,
+              productsGrosze: 0,
+              productCommissionPercent: 0,
+              productCommissionGrosze: 0,
+              tipsGrosze: 0,
+              payoutGrosze: 0,
+            } satisfies StaffStatement,
+          });
+          return;
+        }
       }
       if (url.pathname === `${auditBase}/calendar`) {
         await route.fulfill({
