@@ -129,7 +129,17 @@ test('business app shows new bookings and keeps their read state', async ({ brow
     await expect(phone.getByRole('heading', { name: 'Powiadomienia' })).toBeVisible();
     await expect(phone.getByText('Nie ma powiadomień w tym salonie.')).toBeVisible();
     await expect(readAll).toBeHidden();
-    await expect(phone.getByRole('button')).toHaveCount(1);
+    const settings = phone.getByRole('button', { name: 'Ustawienia powiadomień', exact: true });
+    await expect(back).toBeVisible();
+    await expect(settings).toHaveAttribute('aria-expanded', 'false');
+    await expect(phone.getByRole('button')).toHaveCount(2);
+    await settings.click();
+    await expect(phone.getByRole('switch')).toHaveCount(8);
+    await expect(phone.getByRole('button', { name: '10 zł', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await settings.click();
     await back.click();
 
     const publicPath = `/v1/public/locations/${location.slug}`;
