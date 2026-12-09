@@ -1224,6 +1224,7 @@
 
 ## В работе у Codex
 
+- **QI · В работе у Codex** — Jest-тест листа выбора товаров в визите, пункт 114. Ветка `codex/qi-business-product-picker-test`.
 - **OM · В работе у Codex** — Market и Koszyk клиентского приложения, пункт 102. Ветка `codex/om-client-market-cart`. Запросы к API: нужен самовывоз произвольного товара салона без визита.
 - **OG · В работе у Codex** — поиск и выбор товаров в карточке визита, пункт 101. Ветка `codex/og-business-visit-products-search`.
 - **OV · В работе у Codex** — шаг пожеланий при записи, пункт 105. Ветка `codex/ov-client-booking-mood-step`.
