@@ -198,7 +198,8 @@ test('an empty price list can be retried and a free service stays visible after 
   const row = button(page, 'Porada');
   await expect(row).toHaveAccessibleDescription(/30 min.*0,00/);
   const search = field(page, pl.navigation.searchServices);
-  for (const control of [row, search, button(page, pl.navigation.active)]) {
+  await expect(button(page, pl.navigation.active)).toHaveCount(0);
+  for (const control of [row, search]) {
     const box = await control.boundingBox();
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
