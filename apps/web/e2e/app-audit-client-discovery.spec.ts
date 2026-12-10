@@ -181,7 +181,7 @@ for (const locale of auditLocales) {
         const nearby = page.getByRole('link', { name: neighbor.name, exact: true });
         await expectFits(nearby);
         const reviewPanel = page.getByRole('region', { name: t.salonReviews.title });
-        await expect(reviewPanel.getByRole('status')).toHaveText(t.salonReviews.title + ': 0');
+        await expect(reviewPanel.getByRole('status')).toHaveText(t.salonReviews.empty);
         await expectFits(reviewPanel.getByRole('status'));
         await button(t.salon.about + ' ▸').click();
         await button(t.salon.qrShow).click();
