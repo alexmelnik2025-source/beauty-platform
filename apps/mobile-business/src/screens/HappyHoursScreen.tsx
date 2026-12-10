@@ -281,6 +281,7 @@ export function HappyHoursScreen(props: {
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded: staffExpanded }}
+                aria-expanded={staffExpanded}
                 onPress={() => setStaffExpanded(!staffExpanded)}
                 style={styles.staffToggle}
               >
