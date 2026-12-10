@@ -218,14 +218,22 @@ for (const locale of LOCALES) {
         await button(t.loyalty.open).click();
         await expectAuditTextFits(heading(t.loyalty.title));
         await button(t.loyalty.moreSettings + ' ▸').click();
-        for (const message of [
-          t.loyalty.spendOn,
-          t.loyalty.noHistory,
-          t.loyalty.noServices,
-          t.loyalty.bonusNone,
-          t.loyalty.tiersNone,
-        ]) {
-          await expectAuditTextFits(text(message));
+        await expectAuditTextFits(text(t.loyalty.spendOn));
+        for (const [label, empty] of [
+          [t.loyalty.history, t.loyalty.noHistory],
+          [t.loyalty.earn, t.loyalty.noServices],
+        ] as const) {
+          await expect(button(label + ' ▸')).toHaveCount(0);
+          await expect(text(empty)).toHaveCount(0);
+        }
+        for (const [label, empty] of [
+          [t.loyalty.bonusRules, t.loyalty.bonusNone],
+          [t.loyalty.tiers, t.loyalty.tiersNone],
+        ] as const) {
+          const disclosure = button(label + ' ▸');
+          await expectAuditTextFits(disclosure);
+          await disclosure.click();
+          await expectAuditTextFits(text(empty));
         }
         await doubleTapOffline(page, button(t.loyalty.rulesSave), loyalty + '/program');
         await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
