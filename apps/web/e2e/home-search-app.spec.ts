@@ -153,7 +153,7 @@ test('the app searches from the start screen and lists the nearest salons first'
     // "W pobliżu": the list, nearest first, with the distance from the client.
     await app.getByTestId('catalog-filters').click();
     await app.getByRole('button', { name: /W pobliżu/ }).click();
-    await expect(app.getByRole('button', { name: /W pobliżu/ })).toHaveAttribute(
+    await expect(app.getByRole('button', { name: 'W pobliżu', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -166,7 +166,7 @@ test('the app searches from the start screen and lists the nearest salons first'
     await shot(app, '180b-c-client-app-near-me');
 
     // Off again, and a search that finds nothing says so.
-    await app.getByRole('button', { name: /W pobliżu/ }).click();
+    await app.getByRole('button', { name: 'W pobliżu ×', exact: true }).click();
     await expect(cards.first().getByText(/km od Ciebie/)).toHaveCount(0);
     await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(`gdansk ${run}`);
     await expect(app.getByText('Nic nie znaleziono. Zmień wyszukiwanie.')).toBeVisible();

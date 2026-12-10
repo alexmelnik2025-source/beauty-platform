@@ -101,7 +101,7 @@ async function salon(
   return location.slug;
 }
 
-test('the client app opens the catalogue on a map with language and kind-of-place chips', async ({
+test('the client app switches from the catalogue list to a map with language and kind-of-place chips', async ({
   browser,
   request,
 }) => {
@@ -127,20 +127,19 @@ test('the client app opens the catalogue on a map with language and kind-of-plac
     await app.goto(clientApp.url);
     await app.getByRole('button', { name: 'Znajdź salon' }).click();
     await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
-    // The map first, with both salons on it.
+    await expect(app.getByRole('article', { name: BARBER })).toBeVisible();
+    await app.getByRole('button', { name: 'Mapa', exact: true }).click();
     await expect(app.getByRole('region', { name: 'Mapa salonów' })).toBeVisible();
-    await expect(app.getByRole('button', { name: 'Mapa', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect(app.getByRole('button', { name: 'Lista', exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: `Salon na mapie: ${BARBER}` })).toBeVisible();
     await expect(app.getByRole('button', { name: `Salon na mapie: ${NAILS}` })).toBeVisible();
-    await app.getByRole('button', { name: /^Język obsługi/ }).click();
+    await app.getByTestId('catalog-filters').click();
     await expect(app.getByRole('button', { name: /^ukraiński \(\d+\)$/ })).toContainText('UA (');
     await shot(app, '160-client-app-catalogue-map');
 
     // Ukrainian: the nail salon leaves the map; the barber's marker says 2 specialists speak it.
     await app.getByRole('button', { name: /^ukraiński \(\d+\)$/ }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(app.getByRole('button', { name: `Salon na mapie: ${NAILS}` })).toHaveCount(0);
     const marker = app.getByRole('button', { name: `Salon na mapie: ${BARBER}` });
     await expect(marker).toHaveText('2');
@@ -152,14 +151,17 @@ test('the client app opens the catalogue on a map with language and kind-of-plac
     await shot(app, '160a-client-app-map-card');
 
     // Task 192: Ukrainian or Polish - both salons; a specialist counts once.
+    await app.getByTestId('catalog-filters').click();
     await app.getByRole('button', { name: /^polski \(\d+\)$/ }).click();
     await expect(app.getByRole('button', { name: /^polski \(\d+\)$/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(app.getByRole('button', { name: `Salon na mapie: ${NAILS}` })).toHaveText('1');
     await expect(app.getByRole('button', { name: `Salon na mapie: ${BARBER}` })).toHaveText('3');
     await shot(app, '192a-client-app-languages-or');
+    await app.getByTestId('catalog-filters').click();
     await app.getByRole('button', { name: 'Wyczyść' }).click();
     await expect(app.getByRole('button', { name: /^Wszystkie języki/ })).toHaveAttribute(
       'aria-pressed',
@@ -167,8 +169,8 @@ test('the client app opens the catalogue on a map with language and kind-of-plac
     );
 
     // The kind of place: nails only (with every language).
-    await app.getByRole('button', { name: /^Kategoria/ }).click();
     await app.getByRole('button', { name: /^Manicure i pedicure \(\d+\)$/ }).click();
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(app.getByRole('button', { name: `Salon na mapie: ${NAILS}` })).toBeVisible();
     await expect(app.getByRole('button', { name: `Salon na mapie: ${BARBER}` })).toHaveCount(0);
     await shot(app, '160b-client-app-map-nails');
@@ -278,6 +280,7 @@ test('both salons at the same address can be selected on the 320px app map', asy
     );
     await app.goto(preview.url);
     await app.getByRole('button', { name: 'Znajdź salon' }).click();
+    await app.getByRole('button', { name: 'Mapa', exact: true }).click();
     await expect(app.getByRole('button', { name: /^Salon na mapie: Salon / })).toHaveCount(2);
     for (const { name } of items) {
       await app.getByRole('button', { name: `Salon na mapie: ${name}`, exact: true }).click();
