@@ -116,6 +116,7 @@ for (const locale of auditLocales) {
       });
       await page.goto(app.url);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
+      await button(t.signIn.title).click();
       const address = page.getByRole('textbox', { name: t.signIn.email, exact: true });
       await enlargeText(address);
       await expectFits(button(t.signIn.sendCode));
@@ -239,6 +240,7 @@ for (const locale of auditLocales) {
       await expect(alert).toHaveCount(0);
       expect(saves).toEqual([{ locale: nextLocale }, { locale: nextLocale }]);
       await button(next.visits.signOut).click();
+      await button(next.signIn.title).click();
       await expect(
         page.getByRole('textbox', { name: next.signIn.email, exact: true }),
       ).toBeVisible();
