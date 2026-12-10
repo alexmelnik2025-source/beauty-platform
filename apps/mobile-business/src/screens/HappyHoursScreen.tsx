@@ -1,3 +1,4 @@
+import { promotionStaffCopy } from './promotionStaffCopy';
 import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
@@ -46,6 +47,7 @@ export function HappyHoursScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const h = t.happyHours;
+  const staffCopy = promotionStaffCopy[props.locale];
   const daysErrorId = useId();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [staffNames, setStaffNames] = useState(new Map<string, string>());
@@ -54,6 +56,7 @@ export function HappyHoursScreen(props: {
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [info, setInfo] = useState('');
+  const [staffExpanded, setStaffExpanded] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [problem, setProblem] = useState<
     import('../happyHours').RuleProblem | 'lastMinuteHours' | null
@@ -138,6 +141,7 @@ export function HappyHoursScreen(props: {
 
   function startForm(kind: PromotionDraft['kind']) {
     setForm({ ...EMPTY_FORM, kind });
+    setStaffExpanded(false);
     setChoosing(false);
     setProblem(null);
     setError('');
@@ -189,23 +193,30 @@ export function HappyHoursScreen(props: {
                 accessibilityLabel={h.days}
                 aria-invalid={problem === 'days'}
                 aria-describedby={problem === 'days' ? daysErrorId : undefined}
-                style={[styles.row, problem === 'days' && styles.invalidDays]}
+                style={problem === 'days' && styles.invalidDays}
               >
-                {WEEK.map((d) => {
-                  const on = form.weekdays.includes(d);
-                  return (
-                    <Chip
-                      key={d}
-                      label={shortWeekday(d, props.locale)}
-                      on={on}
-                      hint={problem === 'days' ? h.problem.days : undefined}
-                      onPress={() => {
-                        setForm({ ...form, weekdays: toggled(form.weekdays, d) });
-                        if (problem === 'days') setProblem(null);
-                      }}
-                    />
-                  );
-                })}
+                <ScrollView
+                  horizontal
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={styles.daysRow}
+                >
+                  {WEEK.map((d) => {
+                    const on = form.weekdays.includes(d);
+                    return (
+                      <Chip
+                        key={d}
+                        compact
+                        label={shortWeekday(d, props.locale)}
+                        on={on}
+                        hint={problem === 'days' ? h.problem.days : undefined}
+                        onPress={() => {
+                          setForm({ ...form, weekdays: toggled(form.weekdays, d) });
+                          if (problem === 'days') setProblem(null);
+                        }}
+                      />
+                    );
+                  })}
+                </ScrollView>
               </View>
               {problem === 'days' ? (
                 <ErrorText nativeID={daysErrorId}>! {h.problem.days}</ErrorText>
@@ -267,18 +278,35 @@ export function HappyHoursScreen(props: {
           />
           {staffOrder.length > 0 ? (
             <>
-              <Text style={styles.label}>{h.staff}</Text>
-              <View style={styles.row}>
-                {staffOrder.map((s) => (
-                  <Chip
-                    key={s.id}
-                    label={s.name}
-                    on={form.staffIds.includes(s.id)}
-                    onPress={() => setForm({ ...form, staffIds: toggled(form.staffIds, s.id) })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.muted}>{h.staffHint}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: staffExpanded }}
+                aria-expanded={staffExpanded}
+                onPress={() => setStaffExpanded(!staffExpanded)}
+                style={styles.staffToggle}
+              >
+                <Text style={[styles.text, { flexShrink: 1 }]}>
+                  {form.staffIds.length
+                    ? fill(staffCopy.selected, { count: String(form.staffIds.length) })
+                    : staffCopy.everyone}
+                </Text>
+                <Text aria-hidden>{staffExpanded ? '▴' : '▾'}</Text>
+              </Pressable>
+              {staffExpanded ? (
+                <>
+                  <View style={styles.row}>
+                    {staffOrder.map((s) => (
+                      <Chip
+                        key={s.id}
+                        label={s.name}
+                        on={form.staffIds.includes(s.id)}
+                        onPress={() => setForm({ ...form, staffIds: toggled(form.staffIds, s.id) })}
+                      />
+                    ))}
+                  </View>
+                  <Text style={styles.muted}>{h.staffHint}</Text>
+                </>
+              ) : null}
             </>
           ) : null}
           <Text style={styles.muted}>{h.onlyNew}</Text>
@@ -373,7 +401,13 @@ function toggled<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
-function Chip(props: { label: string; hint?: string; on: boolean; onPress: () => void }) {
+function Chip(props: {
+  label: string;
+  compact?: boolean;
+  hint?: string;
+  on: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityLabel={props.label}
@@ -382,7 +416,7 @@ function Chip(props: { label: string; hint?: string; on: boolean; onPress: () =>
       aria-pressed={props.on}
       accessibilityState={{ selected: props.on }}
       onPress={props.onPress}
-      style={[styles.chip, props.on && styles.chipOn]}
+      style={[styles.chip, props.compact && styles.dayChip, props.on && styles.chipOn]}
     >
       <Text style={[styles.chipText, props.on && { color: '#fff' }]}>{props.label}</Text>
     </Pressable>
@@ -392,6 +426,16 @@ function Chip(props: { label: string; hint?: string; on: boolean; onPress: () =>
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+  daysRow: { gap: 2 },
+  dayChip: { paddingHorizontal: 4 },
+  staffToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 44,
+    minWidth: 44,
+  },
   timeField: { flexGrow: 1, flexBasis: 180, minWidth: 0 },
   invalidDays: { borderWidth: 1, borderColor: colors.danger, padding: 8, borderRadius: 12 },
   name: { fontSize: 17, fontWeight: '600', color: colors.ink },

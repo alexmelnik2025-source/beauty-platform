@@ -100,6 +100,7 @@ for (const width of [320, 1280]) {
       async function addHours(start: string, end: string, amount: string) {
         await choose(h.scheduled);
         const day = button(page, 'wt.');
+        await button(page, 'Mistrzowie: wszyscy').click();
         for (const control of [day, button(page, 'I'), save, percent]) {
           const box = await control.boundingBox();
           expect(box!.width).toBeGreaterThanOrEqual(44);
