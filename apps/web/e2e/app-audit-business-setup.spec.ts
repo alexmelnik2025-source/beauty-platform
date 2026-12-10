@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { scheduleSummaryCopy } from '../../mobile-business/src/screens/scheduleSummary';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -141,7 +142,13 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await expectAuditTextFits(heading(fill(t.schedule.staffTitle, { name: 'Anna' })));
             await expect(text(t.staffProfile.noBio)).toBeVisible();
           }
-          await expect(text(t.schedule.dayOff)).toHaveCount(7);
+          const days = scheduleSummaryCopy[locale].days;
+          const fullWeek = text(`${days[0]}–${days[6]}`);
+          await expect(fullWeek).toBeVisible();
+          await expect(
+            fullWeek.locator('..').getByText(t.schedule.dayOff, { exact: true }),
+          ).toBeVisible();
+          await expect(text(t.schedule.dayOff)).toHaveCount(1);
           await expect(text(t.schedule.noTimeOff)).toBeVisible();
           if (role === 'staff') {
             await expect(text(t.schedule.readOnly)).toBeVisible();

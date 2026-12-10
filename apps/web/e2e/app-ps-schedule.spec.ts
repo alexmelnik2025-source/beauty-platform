@@ -6,7 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
-import { openBusinessMenu } from './mobile-app';
+import { openBusinessTeamHours } from './mobile-app';
 
 test.use({ isMobile: true, locale: 'pl-PL', timezoneId: 'Europe/Warsaw' });
 const appUrl = useAuditPreview();
@@ -62,7 +62,7 @@ for (const width of [320, 390]) {
     const s = pl.schedule;
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const text = (value: string) => page.getByText(value, { exact: true });
-    await openBusinessMenu(page, s.teamOpen);
+    await openBusinessTeamHours(page);
     await button('Anna').click();
     const weekdays = text('Pn–Pt');
     await expect(weekdays).toBeVisible();
