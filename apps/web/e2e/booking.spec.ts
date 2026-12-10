@@ -2390,10 +2390,11 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     const salonCard = phone.getByRole('article', { name: 'Gestalt Barbershop' });
     await expect(salonCard).toBeVisible();
     // Only Alex speaks English, and that is enough to find the salon.
-    await phone.getByRole('button', { name: /^Język obsługi/ }).click();
+    await phone.getByTestId('catalog-filters').click();
     const english = phone.getByRole('button', { name: /^angielski \(\d+\)$/ });
     await english.click();
     await expect(english).toHaveAttribute('aria-pressed', 'true');
+    await phone.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(salonCard).toBeVisible();
     // The owner added Belarusian above; the catalogue lists the specialists' languages too.
     await expect(salonCard.getByRole('note')).toHaveAttribute(
@@ -2401,7 +2402,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       'Mówimy po: polski, ukraiński, rosyjski, białoruski, angielski',
     );
     await shot(phone, '60-client-app-catalogue');
-    await phone.getByRole('button', { name: 'Wszystkie języki' }).click();
+    await phone.getByRole('button', { name: 'angielski ×', exact: true }).click();
     // Search by street, without Polish letters; a wrong city finds nothing.
     const search = phone.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica');
     await search.fill('jozefa bema');

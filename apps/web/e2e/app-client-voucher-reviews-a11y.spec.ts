@@ -1,3 +1,4 @@
+import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -136,11 +137,13 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       const status = card.getByRole('status', { name: t.salon.openUntilMidnight, exact: true });
       await enlargeText(page, status);
       await expectFits(status);
+      await page.getByTestId('catalog-filters').click();
       const filter = button(t.catalog.openNow + ' (1)');
       await expectTarget(filter);
       await expect(filter).toHaveAttribute('aria-pressed', 'false');
       await filter.click();
       await expect(filter).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('button', { name: catalogFilters[locale].showResults }).click();
       await card.getByRole('button', { name: t.catalog.open }).click();
 
       const openVoucher = button(t.voucherCheck.open);

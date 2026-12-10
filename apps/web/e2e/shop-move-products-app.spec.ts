@@ -162,7 +162,7 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
       data: {
         days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
           weekday,
-          intervals: [{ start: '08:00', end: '20:00' }],
+          intervals: [{ start: '00:00', end: '24:00' }],
         })),
       },
     }),
@@ -231,8 +231,10 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
     const salonCard = app.getByRole('article', { name: SALON });
     const status = salonCard.getByLabel(/^(Otwarte|Zamknięte)/);
     await expectLargeTextToFit(status);
+    await app.getByTestId('catalog-filters').click();
     const openFilter = app.getByRole('button', { name: /^Otwarte teraz/ });
     await expectTouchTarget(openFilter);
+    await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await salonCard.getByRole('button', { name: 'Zobacz salon' }).click();
     await app.getByRole('button', { name: /^O salonie/ }).click();
     const showQr = app.getByRole('button', { name: 'Pokaż kod QR' });

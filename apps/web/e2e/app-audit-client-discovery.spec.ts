@@ -1,3 +1,4 @@
+import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { auditLocales, enlargeText, expectFits } from './app-audit-client-fixture';
@@ -34,8 +35,8 @@ const empty = {
   total: 0,
   page: 1,
   pageCount: 0,
-  openNowCount: 0,
-  languageCounts: {},
+  openNowCount: 1,
+  languageCounts: { uk: 1 },
   specialtyCounts: {},
 };
 const reviews = {
@@ -138,27 +139,30 @@ for (const locale of auditLocales) {
         ).toBeVisible();
         expect(searches).toBe(2);
         await expect(page.getByRole('article')).toHaveCount(0);
-        await button(t.catalog.filterLanguage).click();
-        const ukrainian = button(t.spoken.uk + ' (0)');
+        await page.getByTestId('catalog-filters').click();
+        const ukrainian = button(t.spoken.uk + ' (1)');
         const filtered = page.waitForResponse(
           (response) => new URL(response.url()).searchParams.get('language') === 'uk',
         );
         await ukrainian.click();
         await filtered;
         await expect(ukrainian).toHaveAttribute('aria-pressed', 'true');
+        await page.getByRole('button', { name: catalogFilters[locale].showResults }).click();
         await expectFits(page.getByText(t.catalog.empty, { exact: true }));
+        await page.getByTestId('catalog-filters').click();
         await button(t.catalog.clearLanguages).click();
-        await button(t.catalog.filterLanguage).click();
-        const openNow = button(t.catalog.openNow + ' (0)');
+        const openNow = button(t.catalog.openNow + ' (1)');
         await openNow.click();
+        await page.getByRole('button', { name: catalogFilters[locale].showResults }).click();
         await expectFits(page.getByText(t.catalog.openNowEmpty, { exact: true }));
-        await openNow.click();
+        await button(t.catalog.openNow + ' ×').click();
         const search = page.getByRole('searchbox', { name: t.catalog.search, exact: true });
         await search.fill('missing salon');
         await expect(page.getByText(t.catalog.noMatch, { exact: true })).toBeVisible();
         await search.fill(salon.name);
         const card = page.getByRole('article', { name: salon.name });
         await expectFits(card.getByRole('button', { name: t.catalog.open }));
+        await button(t.catalog.viewMap).click();
         const map = page.getByRole('region', { name: t.catalog.mapTitle });
         await expect(map.getByRole('alert')).toHaveText(t.catalog.mapOffline);
         await map

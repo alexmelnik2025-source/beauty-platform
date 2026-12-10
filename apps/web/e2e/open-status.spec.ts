@@ -174,6 +174,7 @@ test('"Otwarte teraz" on the salon page and in the client app', async ({ browser
       await shot(start, '370-client-app-start-open-now');
       await startOpen.click();
       await expect(start.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
+      await start.getByTestId('catalog-filters').click();
       await expect(start.getByRole('button', { name: /^Otwarte teraz \(\d+\)$/ })).toHaveAttribute(
         'aria-pressed',
         'true',
@@ -189,9 +190,12 @@ test('"Otwarte teraz" on the salon page and in the client app', async ({ browser
       await expect(appCard.getByLabel('Otwarte · do północy')).toBeVisible();
       await shot(app, '363a-client-app-catalogue-open-now');
       // Task 365: the same filter in the client app.
+      await app.getByTestId('catalog-filters').click();
       const appChip = app.getByRole('button', { name: 'Otwarte teraz (1)' });
       await appChip.click();
+
       await expect(appChip).toHaveAttribute('aria-pressed', 'true');
+      await app.getByRole('button', { name: 'Pokaż wyniki' }).click();
       await expect(appCard.getByLabel('Otwarte · do północy')).toBeVisible();
       await shot(app, '365a-client-app-open-now-filter');
       await appCard.getByRole('button', { name: 'Zobacz salon' }).click();

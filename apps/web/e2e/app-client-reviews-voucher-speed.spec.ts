@@ -77,7 +77,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
   page,
 }) => {
   const requests: string[] = [];
-  await page.clock.setFixedTime(new Date('2026-11-24T15:00:00Z'));
+  await page.clock.install({ time: new Date('2026-11-24T15:00:00Z') });
   await mockSalon(page);
   await page.route(base + '/reviews*', (route) => {
     const query = new URL(route.request().url()).search;
@@ -107,11 +107,10 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
   const card = page.getByRole('article', { name: salon.name });
   const status = card.getByRole('status');
   await expect(status).toHaveAccessibleName(/18:00/);
-  await button(t.catalog.filterKind).click();
-  await button(t.catalog.filterKind).click();
+  await page.getByTestId('catalog-filters').click();
+  await page.getByRole('button', { name: /^Pokaż wyniki/ }).click();
   await expect(status).toHaveAccessibleName(/18:00/);
-  await page.clock.setFixedTime(new Date('2026-11-24T17:01:00Z'));
-  await button(t.catalog.filterKind).click();
+  await page.clock.fastForward('02:01:00');
   await expect(status).toHaveAccessibleName(t.salon.closedNow);
   const open = card.getByRole('button', { name: t.catalog.open });
   await open.click();

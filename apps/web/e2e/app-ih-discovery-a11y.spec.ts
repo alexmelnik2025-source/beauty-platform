@@ -1,3 +1,4 @@
+import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
@@ -104,19 +105,25 @@ for (const mode of ['denied', 'unavailable'] as const) {
     await page.goto(app.url);
     await enlargeText(page.getByText(t.catalog.startLead));
     await button(page, t.catalog.searchGo).click();
+    await page.getByTestId('catalog-filters').click();
     const open = button(page, t.catalog.openNow + ' (1)');
     await open.click();
+    await page.getByRole('button', { name: catalogFilters['pl'].showResults }).click();
     const article = page.getByRole('article', { name: salon.name });
     await expect(article).toBeVisible();
     const near = button(page, t.catalog.near);
+    await page.getByTestId('catalog-filters').click();
     await near.press('Enter');
     const message = page.getByRole('alert');
     await expect(message).toHaveText(t.catalog.locationFailed);
     await expectFits(message);
     await expect(article).toHaveCount(0);
-    await expect(near).toHaveAttribute('aria-pressed', 'false');
-    await near.press('Tab');
+    await expect(page.getByTestId('catalog-filters')).toHaveAccessibleName(
+      catalogFilters['pl'].filters + ' (1)',
+    );
     const manual = button(page, t.catalog.searchGo);
+    await page.getByTestId('catalog-filters').focus();
+    await page.keyboard.press('Tab');
     await expect(manual).toBeFocused();
     await manual.press('Enter');
     const search = page.getByRole('searchbox', { name: t.catalog.search });
@@ -152,8 +159,10 @@ test('a late permission denial leaves manual results and keyboard focus in place
   });
   await page.goto(app.url);
   await button(page, t.catalog.searchGo).click();
+  await page.getByTestId('catalog-filters').click();
   await button(page, t.catalog.near).click();
   await expect(button(page, t.catalog.locating)).toBeDisabled();
+  await page.getByRole('button', { name: catalogFilters['pl'].showResults }).click();
   const search = page.getByRole('searchbox', { name: t.catalog.search });
   await search.fill('Warszawa');
   const result = page.getByRole('article', { name: salon.name });
@@ -171,6 +180,7 @@ test('map selection focuses the card before its action and nearby links describe
   await page.goto(app.url);
   await enlargeText(page.getByText(t.catalog.startLead));
   await button(page, t.catalog.searchGo).click();
+  await button(page, t.catalog.viewMap).click();
   const marker = button(page, fill(t.catalog.marker, { name: salon.name }));
   await marker.press('Enter');
   await expect(marker).toHaveAttribute('aria-pressed', 'true');
