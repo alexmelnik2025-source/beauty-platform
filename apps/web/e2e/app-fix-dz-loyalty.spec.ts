@@ -16,8 +16,13 @@ const salon = {
 const reply = (page: Page, path: string, json: unknown) =>
   page.route(path, (route) => route.fulfill({ json }));
 const sections = [
-  { path: '/tiers', empty: l.tiersNone, data: { basis: 'visits', periodDays: 90, tiers: [] } },
-  { path: '/bonus-rules', empty: l.bonusNone, data: { rules: [] } },
+  {
+    label: l.tiers,
+    path: '/tiers',
+    empty: l.tiersNone,
+    data: { basis: 'visits', periodDays: 90, tiers: [] },
+  },
+  { label: l.bonusRules, path: '/bonus-rules', empty: l.bonusNone, data: { rules: [] } },
 ];
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -82,7 +87,9 @@ for (const section of sections) {
       element.click();
     });
     await expect(page.getByText(l.on, { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: l.moreSettings + ' ▸' }).click();
+    for (const current of sections) {
+      await page.getByRole('button', { name: current.label + ' ▸', exact: true }).click();
+    }
     await expect(alert).toHaveText(pl.offline.title);
     await expect(page.getByText(section.empty, { exact: true })).toHaveCount(0);
     await refresh.click();
