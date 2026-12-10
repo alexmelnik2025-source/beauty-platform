@@ -72,7 +72,8 @@ test('retry opens an empty salon and announces that there are no reviews', async
   await expect(page.getByRole('heading', { name: pl.salon.hours })).toBeVisible();
   await expect(page.getByRole('img')).toHaveCount(0);
   const reviews = page.getByRole('region', { name: pl.salonReviews.title });
-  await expect(reviews.getByRole('status')).toHaveText(pl.salonReviews.title + ': 0');
+  await expect(reviews.getByRole('status')).toHaveText(pl.salonReviews.empty);
+  await expect(reviews).toHaveText(pl.salonReviews.empty);
   await expect(reviews.getByRole('button')).toHaveCount(0);
   expect(salonReads).toBe(2);
 });

@@ -103,7 +103,8 @@ for (const width of [320, 1280]) {
       .getByRole('button', { name: t.salon.book + ': ' + studio.name })
       .click();
     const reviews = page.getByRole('region', { name: t.salonReviews.title });
-    await expect(reviews.getByRole('status')).toHaveText(t.salonReviews.title + ': 0');
+    await expect(reviews.getByRole('status')).toHaveText(t.salonReviews.empty);
+    await expect(reviews).toHaveText(t.salonReviews.empty);
     await page.getByRole('button', { name: t.retry, exact: true }).click();
     const links = page.getByRole('link', { name: /^Studio \d+$/ });
     await expect(links).toHaveCount(3);
@@ -132,10 +133,10 @@ for (const locale of LOCALES.filter((locale) => locale !== 'pl')) {
         route.fulfill({ json: emptyReviews }),
       );
       await page.goto(app.url + '/' + locale + '/b/jv');
-      const title = DICTIONARIES[locale].salonReviews.title;
-      await expect(page.getByRole('region', { name: title }).getByRole('status')).toHaveText(
-        title + ': 0',
-      );
+      const { title, empty } = DICTIONARIES[locale].salonReviews;
+      const reviews = page.getByRole('region', { name: title, exact: true });
+      await expect(reviews.getByRole('status')).toHaveText(empty);
+      await expect(reviews).toHaveText(empty);
     });
   });
 }
