@@ -121,7 +121,7 @@ test('business app: the owner sees what the salon still needs for online booking
     const code = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await phone.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
 
     await expect(phone.getByRole('alert').filter({ hasText: 'Coś poszło nie tak' })).toBeVisible();
     await phone.getByRole('button', { name: 'Odśwież: Pierwsze kroki', exact: true }).click();
@@ -167,7 +167,7 @@ test('business app: the owner sees what the salon still needs for online booking
     );
     await phone.getByRole('button', { name: '‹ Ustawienia', exact: true }).click();
     await phone.getByRole('button', { name: '‹ Wróć', exact: true }).click();
-    await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     await phone.waitForLoadState('networkidle');
     await expect(phone.getByText('Pierwsze kroki')).toHaveCount(0);
     await context.close();

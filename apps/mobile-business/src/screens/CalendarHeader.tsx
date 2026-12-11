@@ -55,84 +55,88 @@ export function CalendarHeader(props: {
   const monday = weekStart(date);
   return (
     <>
-      <View testID="calendar-header" style={s.row}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+      <View testID="calendar-header">
+        <View style={s.row}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Pressable
+              testID="calendar-date"
+              accessibilityRole="button"
+              accessibilityLabel={title}
+              aria-expanded={!!month}
+              onPress={openDate}
+            >
+              <Text numberOfLines={1} adjustsFontSizeToFit style={s.title}>
+                {title} ⌄
+              </Text>
+            </Pressable>
+            <Text
+              numberOfLines={1}
+              accessibilityRole="header"
+              accessibilityLabel={dayTitle(date, locale)}
+              style={s.subtitle}
+            >
+              {format(date, { weekday: 'long' })}
+              {props.hours && ' · ' + props.hours}
+            </Text>
+          </View>
+          <View style={s.switcher}>
+            <Text style={s.selectedMode}>{t.newVisit.day}</Text>
+            <Button compact kind="link" label={t.week.open} onPress={props.onWeek} />
+          </View>
           <Pressable
-            testID="calendar-date"
             accessibilityRole="button"
-            accessibilityLabel={title}
-            aria-expanded={!!month}
-            onPress={openDate}
+            accessibilityLabel={
+              props.unread
+                ? `${t.notifications.open} (${badge(props.unread)})`
+                : t.notifications.open
+            }
+            onPress={props.onBell}
+            style={s.bell}
           >
-            <Text numberOfLines={1} adjustsFontSizeToFit style={s.title}>
-              {title} ⌄
+            <View aria-hidden style={s.bellDome} />
+            <View aria-hidden style={s.bellRim} />
+            <View aria-hidden style={s.bellClapper} />
+            {props.unread > 0 && <Text style={s.count}>{badge(props.unread)}</Text>}
+          </Pressable>
+        </View>
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          {date !== today && (
+            <Button kind="link" compact label={t.day.today} onPress={() => select(today)} />
+          )}
+          {props.canFilter && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.navigation.specialist + ': ' + props.staffLabel}
+              aria-expanded={props.filtering}
+              style={[s.circle, props.filtered && s.active]}
+              onPress={props.onFilter}
+            >
+              <View style={s.filter}>
+                {[18, 12, 6].map((w) => (
+                  <View
+                    key={w}
+                    style={{
+                      width: w,
+                      height: 2,
+                      backgroundColor: props.filtered ? 'white' : colors.ink,
+                    }}
+                  />
+                ))}
+              </View>
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.day.list + ' / ' + t.day.grid}
+            aria-pressed={props.list}
+            style={[s.circle, props.list && s.active]}
+            onPress={props.onToggle}
+          >
+            <Text style={{ fontSize: 21, color: props.list ? 'white' : colors.ink }}>
+              {props.list ? '☰' : '▦'}
             </Text>
           </Pressable>
-          <Text
-            numberOfLines={1}
-            accessibilityRole="header"
-            accessibilityLabel={dayTitle(date, locale)}
-            style={s.subtitle}
-          >
-            {format(date, { weekday: 'long' })}
-            {props.hours && ' · ' + props.hours}
-          </Text>
         </View>
-        {date !== today && (
-          <Button kind="link" compact label={t.day.today} onPress={() => select(today)} />
-        )}
-        {props.canFilter && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.navigation.specialist + ': ' + props.staffLabel}
-            aria-expanded={props.filtering}
-            style={[s.circle, props.filtered && s.active]}
-            onPress={props.onFilter}
-          >
-            <View style={s.filter}>
-              {[18, 12, 6].map((w) => (
-                <View
-                  key={w}
-                  style={{
-                    width: w,
-                    height: 2,
-                    backgroundColor: props.filtered ? 'white' : colors.ink,
-                  }}
-                />
-              ))}
-            </View>
-          </Pressable>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.day.list + ' / ' + t.day.grid}
-          aria-pressed={props.list}
-          style={[s.circle, props.list && s.active]}
-          onPress={props.onToggle}
-        >
-          <Text style={{ fontSize: 21, color: props.list ? 'white' : colors.ink }}>
-            {props.list ? '☰' : '▦'}
-          </Text>
-        </Pressable>
-      </View>
-      <View style={s.row}>
-        <View style={s.switcher}>
-          <Text style={s.selectedMode}>{t.newVisit.day}</Text>
-          <Button compact kind="link" label={t.week.open} onPress={props.onWeek} />
-        </View>{' '}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            props.unread ? `${t.notifications.open} (${badge(props.unread)})` : t.notifications.open
-          }
-          onPress={props.onBell}
-          style={s.bell}
-        >
-          <View aria-hidden style={s.bellDome} />
-          <View aria-hidden style={s.bellRim} />
-          <View aria-hidden style={s.bellClapper} />
-          {props.unread > 0 && <Text style={s.count}>{badge(props.unread)}</Text>}
-        </Pressable>
       </View>
       {month && (
         <View testID="calendar-month" style={s.picker}>

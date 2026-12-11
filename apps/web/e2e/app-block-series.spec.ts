@@ -106,7 +106,7 @@ test('business app: the owner blocks time every week and removes the whole serie
     const code = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await phone.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
 
     // Tomorrow, so a new block starts at 12:00.
     await stepCalendarDay(phone, 1);

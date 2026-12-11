@@ -100,7 +100,9 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
     const { reads, requests } = await mockSalon(page, 'confirmed');
     const open = page.getByRole('button', { name: /Ewa · Strzyżenie/ });
     await page.goto(app.url);
-    await expect(page.getByRole('heading', { name: pl.waitlist.title + ' (0)' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
+    ).toBeVisible();
     await open.click();
     await expect(page.getByTestId('visit-to-hand')).toBeVisible();
     await expect(
@@ -116,7 +118,9 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
     expect(requests.slice(beforeTyping)).toEqual([]);
     await expect(code).toHaveValue(product.barcode);
     await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
-    await expect(page.getByRole('heading', { name: pl.waitlist.title + ' (0)' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
+    ).toBeVisible();
     await open.click();
     await expect(code).toBeVisible();
     await expect(page.getByTestId('visit-to-hand')).toBeVisible();
@@ -125,7 +129,9 @@ test('status, barcode typing and reopening reuse visit section reads', async ({ 
       page.getByRole('button', { name: fill(pl.visit.coupons.useOne, { code: coupon.code }) }),
     ).toBeVisible();
     await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
-    await expect(page.getByRole('heading', { name: pl.waitlist.title + ' (0)' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '0 · ' + pl.day.waiting, exact: true }),
+    ).toBeVisible();
     // The attendance write refreshed the day once. The second return was read-only.
     expect(reads).toEqual({
       coupons: 1,
