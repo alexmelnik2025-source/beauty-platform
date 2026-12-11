@@ -1,4 +1,4 @@
-import { refreshCalendarDay, stepCalendarDay } from './calendar-day-navigation';
+import { stepCalendarDay } from './calendar-day-navigation';
 import { randomUUID } from 'node:crypto';
 import type { BookingConfirmed, Location, Staff } from '@beauty/api-client';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
@@ -149,7 +149,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await button(client, '11:00').click();
     await client.getByRole('alertdialog').getByRole('button', { name: 'Tak, przenieś' }).click();
     await expect(client.getByText('Termin zmieniony.')).toBeVisible();
-    await Promise.all([desk.reload(), refreshCalendarDay(business)]);
+    await Promise.all([desk.reload(), button(business, 'Odśwież').click()]);
     await expect(event).toContainText('11:00–11:30');
     await expect(businessVisit).toContainText('11:00');
     const emptyCoupons = business.waitForResponse('**/appointments/*/coupons');
@@ -168,7 +168,10 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await client.getByRole('alertdialog').getByRole('button', { name: 'Tak, odwołaj' }).click();
     await expect(client.getByText('Odwołana', { exact: true })).toBeVisible();
     await Promise.all([desk.reload(), button(business, '‹ Wróć').click()]);
-    await Promise.all([desk.getByLabel('Pokaż odwołane').check(), refreshCalendarDay(business)]);
+    await Promise.all([
+      desk.getByLabel('Pokaż odwołane').check(),
+      button(business, 'Odśwież').click(),
+    ]);
     await event.click();
     await expect(
       desk.getByRole('dialog').getByText('Odwołana', { exact: true }).first(),
@@ -193,7 +196,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     });
     await Promise.all([
       desk.goto(calendar),
-      refreshCalendarDay(business),
+      button(business, 'Odśwież').click(),
       site.goto('/pl/m/' + first.manageToken),
     ]);
     await desk.getByLabel('Pokaż odwołane').uncheck();
