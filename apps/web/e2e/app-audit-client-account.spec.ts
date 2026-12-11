@@ -1,3 +1,4 @@
+import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -115,6 +116,7 @@ for (const locale of auditLocales) {
         });
       });
       await page.goto(app.url);
+      await openVisitsSignIn(page);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const address = page.getByRole('textbox', { name: t.signIn.email, exact: true });
       await enlargeText(address);
@@ -172,6 +174,7 @@ for (const locale of auditLocales) {
       await enlargeText(alert);
       await expectFits(alert);
       await button(t.retry).click();
+      await openClientTab(page, 'visits');
       await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
 
       for (const [name, empty, endpoint] of [
@@ -213,7 +216,7 @@ for (const locale of auditLocales) {
 
       // After PR #127 (DI) "Pobierz moje dane" sits under the collapsed profile section.
       await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
-      const profile = button(t.visits.profile);
+      const profile = button(t.discovery.settings);
       if ((await profile.getAttribute('aria-expanded')) !== 'true') await profile.click();
       const [download] = await Promise.all([
         page.waitForEvent('download'),
@@ -275,6 +278,7 @@ for (const locale of auditLocales) {
           : route.fulfill({ status: 204 });
       });
       await page.goto(app.url);
+      await openClientTab(page, 'visits');
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const tab = (name: string) => page.getByRole('tab', { name, exact: true });
       await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));

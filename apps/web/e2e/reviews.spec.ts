@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import {
   expect,
   test,
@@ -505,6 +506,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
   try {
     const app = await appContext.newPage();
     await app.goto(clientApp.url);
+    await openVisitsSignIn(app);
     await app.getByLabel('E-mail', { exact: true }).fill(OLA);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
     const appMail = await waitForEmail(OLA, /Kod logowania/);

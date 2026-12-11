@@ -2,6 +2,14 @@ import { dayCount } from './dayCount';
 import type { Dictionary } from './pl';
 
 export const en: Dictionary = {
+  discovery: {
+    recommended: 'Recommended',
+    emptyVisits: 'Your visits will appear here',
+    emailCode: 'Sign in with an email code',
+    settings: 'Data and consent',
+    confirm: 'Confirm',
+    decline: 'Decline',
+  },
   navigation: { home: 'Home', search: 'Search', market: 'Market' },
   appTitle: 'Visits',
   loading: 'Loading…',

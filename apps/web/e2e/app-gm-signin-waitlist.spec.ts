@@ -1,3 +1,4 @@
+import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { formatDay } from '../../mobile-client/src/format';
@@ -77,6 +78,7 @@ for (const locale of ['pl', 'en'] as const) {
       );
       await reply(page, '**/v1/client/auth/verify', { error: { code: 'CODE_EXPIRED' } }, 410);
       await page.goto(app.url);
+      await openVisitsSignIn(page);
       const email = page.getByRole('textbox', { name: t.signIn.email });
       await enlargeText(email);
       await email.fill('anna@example.com');
@@ -253,6 +255,7 @@ for (const locale of ['pl', 'en'] as const) {
       await writes[1]!.fulfill({ json: { alreadyWaiting: false } });
       await expect(day).toHaveAttribute('aria-pressed', 'true');
       await page.goto(app.url);
+      await openClientTab(page, 'visits');
       await reply(page, list + '/gm-entry/cancel', { ...entry(), status: 'cancelled' });
       const leave = page.getByRole('button', { name: new RegExp('^' + t.waitlist.leave + ':') });
       await leave.click();

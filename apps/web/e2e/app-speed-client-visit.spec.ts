@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { bookingUrl } from '../../mobile-client/src/api';
 import { encodeQr } from '../../mobile-client/src/qr';
@@ -84,6 +85,7 @@ test('returning to a slow visit shares reads and the review rating is one keyboa
       });
     });
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     const past = page.getByRole('tab', { name: 'Minione' });
     const open = page.getByRole('button', { name: '10:00 Classic, Studio' });
     const save = page.getByRole('button', {
@@ -160,6 +162,7 @@ test('both product lists offer a retry after a stalled read and ignore its late 
       });
     }
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     await page.getByRole('tab', { name: 'Minione' }).click();
     await page.getByRole('button', { name: '10:00 Classic, Studio' }).click();
     await expect.poll(() => held.length).toBe(2);
@@ -228,7 +231,7 @@ test('the salon QR retains every module and four-module quiet zone in one path',
     }
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.goto(app.url);
-    await button(t.catalog.searchGo).click();
+    await button(t.catalog.search).click();
     await page
       .getByRole('article', { name: salon.name })
       .getByRole('button', { name: t.catalog.open })

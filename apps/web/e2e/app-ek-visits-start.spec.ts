@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -44,6 +45,7 @@ test('an unreadable profile keeps the saved session and retries once', async ({ 
   await doublePressRetry(page);
   await expect.poll(() => Boolean(retry)).toBe(true);
   await retry!.fulfill({ json: profile });
+  await openClientTab(page, 'visits');
   await expect(page.getByText(t.visits.emptyUpcoming)).toBeVisible();
   expect(profiles).toBe(2);
 });
@@ -60,6 +62,7 @@ test('quick tab switches reuse visits and history at 320 px and 130% text', asyn
     route.fulfill({ json: { completed: 0, salons: 0, firstVisitAt: null, spent: [] } }),
   );
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
   await expect(page.getByText(t.visits.emptyUpcoming)).toBeVisible();
   const upcoming = page.getByRole('tab', { name: t.visits.upcoming });
@@ -155,6 +158,7 @@ test('retry leaves the waitlist after reconnection without reloading the list', 
     return ++cancels === 1 ? route.abort('internetdisconnected') : route.fulfill({ status: 204 });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   const leave = page.getByRole('button', { name: new RegExp('^' + t.waitlist.leave + ':') });
   await leave.click();
   await page.getByRole('button', { name: t.waitlist.leaveYes, exact: true }).click();

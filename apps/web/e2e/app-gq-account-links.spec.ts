@@ -66,7 +66,7 @@ for (const locale of ['pl', 'en'] as const) {
       await page.goto(app.url);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
-      await button(t.visits.profile).click();
+      await button(t.discovery.settings).click();
       await enlargeText(page.getByText(t.visits.downloadDataHint, { exact: true }));
       const download = button(t.visits.downloadData);
       await expectFits(download);
@@ -100,7 +100,7 @@ for (const locale of ['pl', 'en'] as const) {
       await patched;
       await page.reload();
       await expect(
-        page.getByRole('heading', { name: DICTIONARIES[next].visits.title, exact: true }),
+        page.getByRole('heading', { name: DICTIONARIES[next].discovery.recommended, exact: true }),
       ).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', next);
       expect(requests).toHaveLength(2);

@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { expect, test, type Locator, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
@@ -50,6 +51,7 @@ test('pastes all six digits and requires a changed code after a rejected attempt
   );
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: app.url });
   await page.goto(app.url);
+  await openVisitsSignIn(page);
   const email = page.getByRole('textbox', { name: t.signIn.email, exact: true });
   const send = page.getByRole('button', { name: t.signIn.sendCode, exact: true });
   await enlargeText(email);
@@ -112,6 +114,7 @@ test('double tapping resend makes one request and retrying restores the timer', 
     route.fulfill({ status: 410, json: { error: { code: 'CODE_EXPIRED' } } }),
   );
   await page.goto(app.url);
+  await openVisitsSignIn(page);
   const email = page.getByRole('textbox', { name: t.signIn.email, exact: true });
   await enlargeText(email);
   await email.fill(account);

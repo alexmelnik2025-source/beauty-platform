@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Page, type Locator, type Route } from '@playwright/test';
 import type { ClientAppointment, Locale } from '../../mobile-client/src/api';
@@ -118,6 +119,7 @@ for (const width of [320, 1280]) {
       reads.push(route);
     });
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
     await page.setViewportSize({ width, height: 844 });
     await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
@@ -268,6 +270,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     await session(page, locale);
     await reply(page, '**/v1/client/loyalty', { items: [] });
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     await expect(page.getByText(dict.visits.emptyUpcoming, { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
     await expect(page.getByText(dict.visits.emptyPast, { exact: true })).toBeVisible();

@@ -49,7 +49,7 @@ for (const width of [320, 390]) {
       await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
       await page.goto(app.url);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      await button('Szukaj').click();
+      await button('Czego szukasz? Usługa, salon, miasto lub ulica').click();
       const cards = page.getByRole('article');
       await expect(cards.first().getByRole('heading')).toBeInViewport({ ratio: 1 });
       await expect(cards).toHaveCount(2);

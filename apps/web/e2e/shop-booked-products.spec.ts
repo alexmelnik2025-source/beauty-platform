@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import {
   expect,
   test,
@@ -176,6 +177,7 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
     });
     const app = await phone.newPage();
     await app.goto(clientApp.url);
+    await openVisitsSignIn(app);
     await app.getByLabel('E-mail', { exact: true }).fill(CLIENT);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);
@@ -222,7 +224,7 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
       }),
     );
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
-    await app.getByRole('button', { name: /Sklep — kosmetyki z salonów/ }).click();
+    await app.getByRole('tab', { name: 'Market', exact: true }).click();
     await app.getByLabel('Szukaj produktu lub marki').fill(balm);
     await app.getByRole('button', { name: new RegExp('^' + balm) }).click();
     await expect(app.getByRole('heading', { name: balm })).toBeVisible();

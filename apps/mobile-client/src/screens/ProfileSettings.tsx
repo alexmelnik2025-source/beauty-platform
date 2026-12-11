@@ -83,35 +83,37 @@ export function ProfileSettings(props: {
   }
 
   return (
-    <Disclosure label={t.visits.profile}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Text style={{ flex: 1, color: colors.ink }}>{t.visits.receiveVisitSummary}</Text>
-        <Switch
-          accessibilityLabel={t.visits.receiveVisitSummary}
-          value={summary ?? true}
-          disabled={pending || summary === undefined}
-          onValueChange={toggleSummary}
-        />
-      </View>
-      {summaryError && <ErrorText>{errorText(summaryError.cause, t)}</ErrorText>}
-      {summaryError && summary === undefined && (
+    <>
+      <Disclosure label={t.discovery.settings}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text style={{ flex: 1, color: colors.ink }}>{t.visits.receiveVisitSummary}</Text>
+          <Switch
+            accessibilityLabel={t.visits.receiveVisitSummary}
+            value={summary ?? true}
+            disabled={pending || summary === undefined}
+            onValueChange={toggleSummary}
+          />
+        </View>
+        {summaryError && <ErrorText>{errorText(summaryError.cause, t)}</ErrorText>}
+        {summaryError && summary === undefined && (
+          <Button
+            kind="link"
+            label={t.retry}
+            onPress={() => {
+              setSummaryError(undefined);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        )}
+        <Text style={styles.muted}>{t.visits.downloadDataHint}</Text>
+        {downloadError ? <ErrorText>{errorText(downloadError.cause, t)}</ErrorText> : null}
         <Button
           kind="link"
-          label={t.retry}
-          onPress={() => {
-            setSummaryError(undefined);
-            setAttempt((n) => n + 1);
-          }}
+          label={downloadError ? t.retry : t.visits.downloadData}
+          busy={busy.has('export')}
+          onPress={() => runAction('export', downloadData)}
         />
-      )}
-      <Text style={styles.muted}>{t.visits.downloadDataHint}</Text>
-      {downloadError ? <ErrorText>{errorText(downloadError.cause, t)}</ErrorText> : null}
-      <Button
-        kind="link"
-        label={downloadError ? t.retry : t.visits.downloadData}
-        busy={busy.has('export')}
-        onPress={() => runAction('export', downloadData)}
-      />
+      </Disclosure>
       {signOutError ? <ErrorText>{errorText(signOutError.cause, t)}</ErrorText> : null}
       <Button
         kind="link"
@@ -121,7 +123,7 @@ export function ProfileSettings(props: {
         onPress={() => runAction('signOut', signOut)}
       />
       <LanguageRow label={t.language} locale={locale} onLocale={props.onLocale} />
-    </Disclosure>
+    </>
   );
 }
 

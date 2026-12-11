@@ -845,6 +845,14 @@ export class ClientApi {
     );
   }
 
+  respondToOffer(id: string, action: 'confirm' | 'decline', phone?: string) {
+    return this.authed<ClientWaitlistEntry>(
+      'POST',
+      `/v1/client/waitlist/${encodeURIComponent(id)}/${action}`,
+      phone ? { phone } : {},
+    );
+  }
+
   /** Leaves one waiting list (leaving twice is fine). */
   leaveWaitlist(id: string): Promise<ClientWaitlistEntry> {
     return this.authed<ClientWaitlistEntry>(

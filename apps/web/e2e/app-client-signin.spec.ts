@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { freshAddress } from './addresses';
@@ -42,7 +43,8 @@ for (const [from, to] of [
           localStorage.setItem('beauty.catalog.recent', JSON.stringify([salon]));
         }, salon);
         await page.goto(app.url);
-        const brand = page.getByText(before.appTitle.toUpperCase(), { exact: true });
+        await openVisitsSignIn(page);
+        const brand = page.getByText(before.discovery.emailCode, { exact: true });
         await brand.scrollIntoViewIfNeeded();
         await expect(brand).toBeInViewport();
         await page.getByRole('textbox', { name: before.signIn.email, exact: true }).fill(email);
@@ -90,6 +92,7 @@ for (const [from, to] of [
         await expect(
           page.getByText(fill(after.visits.signedInAs, { email }), { exact: true }),
         ).toBeVisible();
+        await page.getByRole('tab', { name: after.navigation.home, exact: true }).click();
         const recent = page.getByRole('group', { name: after.catalog.recent, exact: true });
         await expect(recent.getByRole('button', { name: salon.name, exact: true })).toBeVisible();
         await recent.getByRole('button', { name: after.catalog.recentClear, exact: true }).click();

@@ -33,7 +33,7 @@ for (const width of [320, 390]) {
       });
       const openSettings = async () => {
         await page.getByRole('tab', { name: 'Profil', exact: true }).click();
-        await page.getByRole('button', { name: 'Profil', exact: true }).click();
+        await page.getByRole('button', { name: 'Dane i zgody', exact: true }).click();
       };
       await page.goto(app.url);
       await openSettings();

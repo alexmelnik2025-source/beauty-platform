@@ -75,7 +75,7 @@ test('leaving the catalogue cancels pagination and returning resumes it without 
   try {
     await page.goto(app.url);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    await button(pl.catalog.searchGo).click();
+    await button(pl.catalog.search).click();
     const firstCard = page.getByRole('article', { name: salon.name });
     await expect(firstCard).toBeVisible();
     // Hold the first request for page two until the actual screen signal cancels it.

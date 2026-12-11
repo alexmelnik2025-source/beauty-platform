@@ -1,3 +1,4 @@
+import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot } from '../../mobile-client/src/api';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -99,6 +100,7 @@ async function openVisit(page: Page, completed = false) {
   await reply(page, base + '/products/used', { products: [] });
   await reply(page, base + '/review', { canReview: true, review: null });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   if (completed) await page.getByRole('tab', { name: 'Minione' }).click();
   await page
     .getByRole('button', { name: new RegExp(service.name + ', ' + salon.name + '$') })
@@ -155,6 +157,7 @@ async function checkRetry(
 test('send and resend keep the sign-in fields after a dropped request', async ({ page }) => {
   await reply(page, '**/v1/public/locations?*', { openNowCount: 0 });
   await page.goto(app.url);
+  await openVisitsSignIn(page);
   const address = page.getByRole('textbox', { name: t.signIn.email });
   const code = page.getByRole('textbox', { name: t.signIn.code });
   const path = '**/v1/client/auth/code';

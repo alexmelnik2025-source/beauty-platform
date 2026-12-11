@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ClientLoyaltyCard, FavoriteSalon } from '../../mobile-client/src/api';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -165,6 +166,7 @@ test('sign-in works before the directory responds and moves keyboard focus betwe
   });
   try {
     await page.goto(app.url);
+    await openClientTab(page, 'profile');
     const address = page.getByRole('textbox', { name: t.signIn.email, exact: true });
     await expectTarget(address);
     await address.fill(email);
@@ -190,6 +192,7 @@ test('sign-in works before the directory responds and moves keyboard focus betwe
     await expect(address).toBeFocused();
     await expect(address).toHaveValue(email);
     release();
+    await openClientTab(page, 'home');
     await expect(page.getByRole('button', { name: t.catalog.openNow + ' (3)' })).toBeVisible();
     expect([reads, sends]).toEqual([1, 1]);
   } finally {

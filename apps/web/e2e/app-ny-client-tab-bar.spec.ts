@@ -32,7 +32,13 @@ for (const width of [320, 390]) {
         label.style.fontSize = parseFloat(getComputedStyle(label).fontSize) * 1.3 + 'px';
       }
     });
-    for (const label of ['Główna', 'Szukaj', 'Wizyty', 'Market', 'Profil']) {
+    const labels = ['Główna', 'Market', 'Wizyty', 'Profil'];
+    await expect(bar.getByRole('tab')).toHaveText(labels);
+    const search = page.getByRole('button', { name: pl.catalog.search, exact: true });
+    await search.click();
+    await expect(heading(pl.catalog.title)).toBeVisible();
+    await tab('Główna').click();
+    for (const label of labels) {
       const control = tab(label);
       await control.click();
       await expect(control).toHaveAttribute('aria-selected', 'true');
@@ -49,12 +55,24 @@ for (const width of [320, 390]) {
         return text.left >= box.left && text.right <= box.right && box.bottom <= innerHeight;
       });
       expect(fits).toBe(true);
-      if (label === 'Market' || label === 'Szukaj')
-        await expect(heading(label === 'Market' ? 'Market' : pl.catalog.title)).toBeVisible();
-      else await expect(page.getByRole('textbox', { name: pl.signIn.email })).toBeVisible();
+      if (label === 'Główna') await expect(search).toBeVisible();
+      else {
+        await expect(search).toHaveCount(0);
+        const title =
+          label === 'Market'
+            ? label
+            : label === 'Wizyty'
+              ? pl.discovery.emptyVisits
+              : pl.discovery.emailCode;
+        await expect(heading(title)).toBeVisible();
+        if (label === 'Wizyty')
+          await expect(page.getByRole('textbox', { name: pl.signIn.email })).toHaveCount(0);
+      }
     }
     const destination = width === 320 ? 'Profil' : 'Wizyty';
     await tab(destination).click();
+    if (destination === 'Wizyty')
+      await page.getByRole('button', { name: pl.signIn.confirm, exact: true }).click();
     await page.getByLabel(pl.signIn.email, { exact: true }).fill(person.email);
     await page.getByRole('button', { name: pl.signIn.sendCode }).click();
     await page.getByLabel(pl.signIn.code, { exact: true }).fill('123456');
@@ -62,8 +80,7 @@ for (const width of [320, 390]) {
     await expect(tab(destination)).toHaveAttribute('aria-selected', 'true');
     await expect(heading(destination === 'Profil' ? 'Profil' : pl.visits.title)).toBeVisible();
     for (const [label, title] of [
-      ['Główna', pl.visits.title],
-      ['Szukaj', pl.catalog.title],
+      ['Główna', pl.discovery.recommended],
       ['Wizyty', pl.visits.title],
       ['Market', 'Market'],
       ['Profil', 'Profil'],
@@ -96,5 +113,5 @@ test('service deep link opens booking over the tabs and Back returns home', asyn
   await expect(page.getByRole('tab', { name: 'Główna' })).toHaveCount(0);
   await page.getByRole('button', { name: pl.book.back, exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Główna', selected: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: pl.signIn.title })).toBeVisible();
+  await expect(page.getByRole('heading', { name: pl.discovery.recommended })).toBeVisible();
 });

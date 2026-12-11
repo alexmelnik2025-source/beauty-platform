@@ -1,6 +1,14 @@
 import { dayCount } from './dayCount';
 /** Polish — the base dictionary; the other languages must have exactly the same keys. */
 export const pl = {
+  discovery: {
+    recommended: 'Polecane',
+    emptyVisits: 'Tu zobaczysz swoje wizyty',
+    emailCode: 'Zaloguj się kodem z e-maila',
+    settings: 'Dane i zgody',
+    confirm: 'Potwierdź',
+    decline: 'Odrzuć',
+  },
   navigation: { home: 'Główna', search: 'Szukaj', market: 'Market' },
   appTitle: 'Wizyty',
   loading: 'Ładowanie…',

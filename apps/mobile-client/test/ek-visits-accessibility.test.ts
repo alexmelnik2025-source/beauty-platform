@@ -31,12 +31,10 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
           person: { id: 'ek', email: 'ek@example.com', locale, receiveVisitSummary: true },
           section,
           favoritesVersion: 0,
-          onFindSalon: vi.fn(),
           onBook: vi.fn(),
           onLocale: vi.fn(),
           onOpenSalon: vi.fn(),
           onSessionEnded: vi.fn(),
-          onShop: vi.fn(),
           onSignOut: vi.fn(),
         }),
       );

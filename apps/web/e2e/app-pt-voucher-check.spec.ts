@@ -42,7 +42,7 @@ async function openSalon(page: Page) {
   await reply(page, base + '/free-today', { staffIds: [] });
   await reply(page, base + '/reviews', { enabled: false, items: [] });
   await page.goto(app.url);
-  await page.getByRole('button', { name: t.catalog.searchGo, exact: true }).click();
+  await page.getByRole('button', { name: t.catalog.search, exact: true }).click();
   const card = page.getByRole('article', { name: salon.name });
   await card.getByRole('button', { name: t.catalog.open }).click();
 }

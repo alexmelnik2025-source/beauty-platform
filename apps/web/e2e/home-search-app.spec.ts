@@ -128,20 +128,12 @@ test('the app searches from the start screen and lists the nearest salons first'
     const app = await phone.newPage();
     await app.goto(clientApp.url);
     await expect(app.locator('html')).toHaveAttribute('lang', 'pl');
-    // The start screen: the search comes first, signing in is below it.
-    const what = app.getByLabel('Czego szukasz?', { exact: true });
-    await expect(what).toBeVisible();
-    await expect(
-      app.getByText(
-        'Szukaj salonu bez logowania — konto założy się samo przy pierwszej rezerwacji.',
-      ),
-    ).toBeVisible();
-    await expect(app.getByLabel('E-mail', { exact: true })).toBeVisible();
-    await what.fill(`kujawski app ${run}`);
+    const searchLabel = 'Czego szukasz? Usługa, salon, miasto lub ulica';
+    await expect(app.getByRole('heading', { name: 'Polecane' })).toBeVisible();
+    await expect(app.getByRole('textbox', { name: 'E-mail' })).toHaveCount(0);
     await shot(app, '180b-b-client-app-start-search');
-    await app.getByRole('button', { name: 'Szukaj', exact: true }).click();
-
-    // The catalogue keeps what was typed and finds both salons (the city, without Polish letters).
+    await app.getByRole('button', { name: searchLabel, exact: true }).click();
+    await app.getByRole('searchbox', { name: searchLabel }).fill(`kujawski app ${run}`);
     await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     await expect(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica')).toHaveValue(
       `kujawski app ${run}`,

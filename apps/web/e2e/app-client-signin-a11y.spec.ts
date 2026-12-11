@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, LANGUAGE_NAMES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -75,6 +76,7 @@ for (const [initial, locale] of [
           }),
         );
         await page.goto(app.url);
+        await openClientTab(page, 'profile');
         const picker = button(DICTIONARIES[initial].language);
         await expectTouchTarget(picker);
         await picker.click();
@@ -96,8 +98,10 @@ for (const [initial, locale] of [
 
         const email = page.getByRole('textbox', { name: t.signIn.email, exact: true });
         await expectTouchTarget(email);
+        await openClientTab(page, 'home');
         await expectTouchTarget(button(salon.name));
         await expectTouchTarget(button(t.catalog.recentClear));
+        await openClientTab(page, 'profile');
         await email.fill('invalid');
         await button(t.signIn.sendCode).click();
         await expect(email).toBeFocused();

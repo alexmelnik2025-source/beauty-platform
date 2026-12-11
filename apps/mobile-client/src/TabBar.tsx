@@ -1,7 +1,7 @@
 import { TabBarLens } from './TabBarLens';
 import type { Dictionary } from './i18n';
 
-const tabs = ['home', 'search', 'visits', 'market', 'profile'] as const;
+const tabs = ['home', 'market', 'visits', 'profile'] as const;
 export type ClientTab = (typeof tabs)[number];
 
 export function TabBar({

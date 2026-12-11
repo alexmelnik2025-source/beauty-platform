@@ -355,9 +355,9 @@ for (const locale of auditLocales) {
         }),
         { foreign, keys },
       );
-      await enlargeText(page.getByText(t.catalog.startLead, { exact: true }));
+      await enlargeText(page.getByText(t.catalog.search, { exact: true }));
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
-      await button(t.catalog.searchGo).click();
+      await button(t.catalog.search).click();
       const open = page
         .getByRole('article', { name: salon.name })
         .getByRole('button', { name: t.catalog.open });
