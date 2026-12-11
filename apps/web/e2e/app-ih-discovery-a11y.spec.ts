@@ -103,8 +103,8 @@ for (const mode of ['denied', 'unavailable'] as const) {
       });
     }, mode);
     await page.goto(app.url);
-    await enlargeText(page.getByText(t.catalog.startLead));
-    await button(page, t.catalog.searchGo).click();
+    await enlargeText(page.getByText(t.catalog.search));
+    await button(page, t.catalog.search).click();
     await page.getByTestId('catalog-filters').click();
     const open = button(page, t.catalog.openNow + ' (1)');
     await open.click();
@@ -158,7 +158,7 @@ test('a late permission denial leaves manual results and keyboard focus in place
     });
   });
   await page.goto(app.url);
-  await button(page, t.catalog.searchGo).click();
+  await button(page, t.catalog.search).click();
   await page.getByTestId('catalog-filters').click();
   await button(page, t.catalog.near).click();
   await expect(button(page, t.catalog.locating)).toBeDisabled();
@@ -178,8 +178,8 @@ test('map selection focuses the card before its action and nearby links describe
 }) => {
   await mockDirectory(page);
   await page.goto(app.url);
-  await enlargeText(page.getByText(t.catalog.startLead));
-  await button(page, t.catalog.searchGo).click();
+  await enlargeText(page.getByText(t.catalog.search));
+  await button(page, t.catalog.search).click();
   await button(page, t.catalog.viewMap).click();
   const marker = button(page, fill(t.catalog.marker, { name: salon.name }));
   await marker.press('Enter');

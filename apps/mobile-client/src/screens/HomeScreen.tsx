@@ -4,7 +4,8 @@ import type { ClientApi, DirectorySalon, Locale, Specialty } from '../api';
 import { API_URL } from '../config';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
-import { locate, nearestSalons } from '../location';
+import { clientLocation } from '../clientLocation';
+import { nearestSalons } from '../location';
 import { SalonRating } from '../OpenNow';
 import type { RecentSalon } from '../recent';
 import { addressText } from '../salon';
@@ -37,6 +38,9 @@ export function HomeScreen(props: {
   onClear: () => void;
   onOpenNow: () => void;
   onBestRated: () => void;
+  visible: boolean;
+  active: boolean;
+  onShop: () => void;
 }) {
   const { api, locale, t } = props;
   const [recommended, setRecommended] = useState<DirectorySalon[]>([]);
@@ -64,19 +68,19 @@ export function HomeScreen(props: {
   useEffect(() => {
     const controller = new AbortController();
     async function readNearby() {
-      if (
-        (await globalThis.navigator?.permissions?.query({ name: 'geolocation' }))?.state !==
-        'granted'
-      )
+      const near = await clientLocation(false);
+      if (controller.signal.aborted) return;
+      if (!near) {
+        setNearby([]);
         return;
-      const near = await locate();
-      if (!near || controller.signal.aborted) return;
+      }
       const res = await api.directory({ near, pageSize: 4 }, { locale, signal: controller.signal });
       if (!controller.signal.aborted) setNearby(nearestSalons(res.items, 4));
     }
+    if (!props.visible) return;
     void readNearby().catch(() => undefined);
     return () => controller.abort();
-  }, [api, locale]);
+  }, [api, locale, props.visible]);
   function cards(salons: DirectorySalon[]) {
     return (
       <ScrollView horizontal contentContainerStyle={styles.row}>
@@ -99,6 +103,7 @@ export function HomeScreen(props: {
       </ScrollView>
     );
   }
+  if (!props.active) return null;
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <Pressable
@@ -152,6 +157,7 @@ export function HomeScreen(props: {
         />
       )}
       <Button kind="link" label={t.catalog.bestRated} onPress={props.onBestRated} />
+      <Button kind="link" label={t.shop.entry} onPress={props.onShop} />
     </ScrollView>
   );
 }

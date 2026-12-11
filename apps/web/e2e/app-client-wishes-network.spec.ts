@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -261,6 +262,7 @@ test('a visit recovers from a stalled list, broken thumbnail and lost delete res
   });
   await page.clock.install();
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /10:00 Strzyżenie, Studio/ }).click();
   const photos = page.getByRole('region', { name: w.photosQ });
   const retry = photos.getByRole('button', { name: pl.retry });

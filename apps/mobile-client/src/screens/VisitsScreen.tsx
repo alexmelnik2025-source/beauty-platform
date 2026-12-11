@@ -516,7 +516,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 : t.visits.title}
         </Heading>
         {profile ? (
-          <ProfileCard api={api} email={props.person.email} />
+          <ProfileCard api={api} email={props.person.email} onSessionEnded={onSessionEnded} />
         ) : (
           <Text style={styles.muted}>
             {fill(t.visits.signedInAs, { email: props.person.email })}
@@ -665,9 +665,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                   {day} · {entry.staffName ?? t.waitlist.any}
                 </Text>
                 <Text style={styles.salon}>{entry.salon.name}</Text>
-                <Text style={entry.status === 'notified' ? styles.notified : styles.muted}>
-                  {entry.status === 'notified' ? t.waitlist.notified : t.waitlist.waiting}
-                </Text>
+                {entry.status !== 'offered' && (
+                  <Text style={entry.status === 'notified' ? styles.notified : styles.muted}>
+                    {entry.status === 'notified' ? t.waitlist.notified : t.waitlist.waiting}
+                  </Text>
+                )}
                 {entry.status === 'offered' && entry.offer && (
                   <OfferActions
                     entry={entry}
@@ -803,7 +805,15 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   );
 });
 
-function ProfileCard({ api, email }: { api: ClientApi; email: string }) {
+function ProfileCard({
+  api,
+  email,
+  onSessionEnded,
+}: {
+  api: ClientApi;
+  email: string;
+  onSessionEnded: () => void;
+}) {
   const [name, setName] = useState('');
   useEffect(() => {
     let active = true;
@@ -812,11 +822,13 @@ function ProfileCard({ api, email }: { api: ClientApi; email: string }) {
       .then((contact) => {
         if (active) setName(contact.name?.trim() || '');
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active && !api.signedIn) onSessionEnded();
+      });
     return () => {
       active = false;
     };
-  }, [api, email]);
+  }, [api, email, onSessionEnded]);
   const initials = (name || email)
     .split(/\s+/)
     .slice(0, 2)

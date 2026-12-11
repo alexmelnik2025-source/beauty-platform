@@ -19,7 +19,8 @@ import { LanguageRow } from '../LanguageRow';
 import { SalonMap } from '../SalonMap';
 import { catalogLanguagesStore } from '../storage';
 import { formatKm, formatPrice } from '../format';
-import { locate, type Place } from '../location';
+import { clientLocation } from '../clientLocation';
+import type { Place } from '../location';
 import { addressText, catalogSearch } from '../salon';
 import { OpenNow, SalonRating } from '../OpenNow';
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
@@ -231,7 +232,7 @@ export function CatalogScreen(props: {
       return;
     }
     setLocationState('locating');
-    const place = await locate();
+    const place = await clientLocation(true);
     if (locationAttempt.current !== attempt) return;
     if (place) {
       setLocationState('idle');

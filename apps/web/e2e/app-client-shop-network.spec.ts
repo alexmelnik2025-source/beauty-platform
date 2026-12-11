@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -169,6 +170,7 @@ test('adding and cancelling a visit product survive a failed refresh and retry o
     return r.fulfill({ json: pickup(false) });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /Strzyżenie, Studio/ }).click();
   const card = page.getByRole('region', { name: pl.visitProducts.title });
   await card.getByRole('button', { name: pl.visitProducts.add }).click();
@@ -224,6 +226,7 @@ test('used products stay visible after disconnection and can be put aside for th
     return r.fulfill({ json: used(true) });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Strzyżenie, Studio/ }).click();
   const card = page.getByRole('region', { name: pl.visitProducts.usedTitle });

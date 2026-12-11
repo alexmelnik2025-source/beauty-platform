@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
@@ -166,6 +167,7 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
     const visitRow = page.getByRole('button', { name: new RegExp(`${serviceName}, ${name}$`) });
     await page.setExtraHTTPHeaders(freshAddress());
     await page.goto(app.url);
+    await openVisitsSignIn(page);
     expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(320);
     await page.getByLabel('E-mail', { exact: true }).fill(email);
     await button('Wyślij kod').click();

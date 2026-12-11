@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -211,6 +212,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         return r.abort('connectionreset');
       });
       await page.goto(app.url);
+      await openClientTab(page, 'visits');
       await page
         .getByRole('button', {
           name: visit.time + ' ' + service.name + ', ' + salon.name,

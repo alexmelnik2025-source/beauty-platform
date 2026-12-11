@@ -845,7 +845,6 @@ export class ClientApi {
     );
   }
 
-  /** Leaves one waiting list (leaving twice is fine). */
   respondToOffer(id: string, action: 'confirm' | 'decline', phone?: string) {
     return this.authed<ClientWaitlistEntry>(
       'POST',
@@ -854,6 +853,7 @@ export class ClientApi {
     );
   }
 
+  /** Leaves one waiting list (leaving twice is fine). */
   leaveWaitlist(id: string): Promise<ClientWaitlistEntry> {
     return this.authed<ClientWaitlistEntry>(
       'POST',

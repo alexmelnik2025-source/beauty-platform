@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -53,6 +54,7 @@ test('booking reuses a pending salon load, allows a retry and ignores a reply af
       pending.push(route);
     });
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
     await page.getByRole('tab', { name: t.favorites.tab }).click();

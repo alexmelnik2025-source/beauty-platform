@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -341,6 +342,7 @@ for (const { code, tag, t, name } of locales) {
     test('visit products, wishes, field errors and photos fit at 130%', async ({ page }) => {
       await mockVisits(page, code, product);
       await page.goto(app.url);
+      await openClientTab(page, 'visits');
       const visit = page.getByRole('button', { name: '10:00 Haircut, Studio Magnolia' });
       await visit.click();
       const w = t.wishStep;

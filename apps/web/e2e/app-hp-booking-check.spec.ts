@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { randomUUID } from 'node:crypto';
 import type { BookingConfirmed, Location, Staff } from '@beauty/api-client';
@@ -129,6 +130,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
       })(),
       (async () => {
         await client.goto(clientApp.url);
+        await openVisitsSignIn(client);
         await client.getByLabel('E-mail', { exact: true }).fill(email);
         await Promise.all([
           client.waitForResponse(

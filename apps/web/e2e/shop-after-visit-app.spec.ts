@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { execFileSync } from 'node:child_process';
 import {
@@ -248,6 +249,7 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     });
     const app = await phone.newPage();
     await app.goto(clientApp.url);
+    await openVisitsSignIn(app);
     await app.getByLabel('E-mail', { exact: true }).fill(CLIENT);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);

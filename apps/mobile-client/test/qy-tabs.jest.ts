@@ -1,11 +1,11 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it, jest } from '@jest/globals';
 import { TabBar } from '../src/TabBar';
 import { pl } from '../src/locales/pl';
 
-vi.mock('../src/TabBarLens', () => ({ TabBarLens: () => null }));
+jest.mock('../src/TabBarLens', () => ({ TabBarLens: () => null }));
 
 it('keeps the home, market, visits and profile destinations in order', () => {
-  const view = TabBar({ t: pl, selected: 'visits', onSelect: vi.fn() });
+  const view = TabBar({ t: pl, selected: 'visits', onSelect: jest.fn() });
   expect(view.props.tabs).toEqual([
     { id: 'home', label: 'Główna' },
     { id: 'market', label: 'Market' },

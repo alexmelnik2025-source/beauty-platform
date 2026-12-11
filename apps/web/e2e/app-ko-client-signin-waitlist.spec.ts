@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { formatDay } from '../../mobile-client/src/format';
@@ -121,6 +122,7 @@ for (const [locale, width] of [
         });
       });
       await page.goto(app.url);
+      await openVisitsSignIn(page);
       const email = page.getByRole('textbox', { name: t.signIn.email, exact: true });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await scale(email);
@@ -241,6 +243,7 @@ for (const [locale, width] of [
       await expectTranslated(panel);
       expect(phones).toEqual(['+48600111222', '+48600111333']);
       await page.getByRole('button', { name: t.book.back, exact: true }).click();
+      await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
       const leave = page.getByRole('button', {
         name: t.waitlist.leave + ': ' + service.name + ', ' + formatDay(today, locale),
       });

@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -103,7 +104,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
   });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.goto(app.url);
-  await button(t.catalog.searchGo).click();
+  await button(t.catalog.search).click();
   const card = page.getByRole('article', { name: salon.name });
   const status = card.getByRole('status');
   await expect(status).toHaveAccessibleName(/18:00/);
@@ -224,6 +225,7 @@ test('cancelled visit reuses reserved products on return', async ({ page }) => {
     });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Minione', exact: true }).click();
   await page.getByRole('button', { name: '12:00 Classic, ' + salon.name }).click();
   const products = page.getByRole('region', { name: t.visitProducts.moveTitle });
@@ -260,7 +262,7 @@ test('leaving the salon aborts pending reviews and voucher balance', async ({ pa
   await page.route(voucherUrl, () => {});
   await page.goto(app.url);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button(t.catalog.searchGo).click();
+  await button(t.catalog.search).click();
   const open = page
     .getByRole('article', { name: salon.name })
     .getByRole('button', { name: t.catalog.open });
@@ -318,6 +320,7 @@ test('reopening a visit waits for the save and then fetches the salon reply', as
     });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   const past = page.getByRole('tab', { name: 'Minione', exact: true });
   const open = page.getByRole('button', { name: '12:00 Classic, ' + salon.name });
   await past.click();
@@ -365,6 +368,7 @@ test('a late product list cannot replace the reopened visit', async ({ page }) =
     return route.fulfill({ json: list('Nowa pomada') });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   const past = page.getByRole('tab', { name: 'Minione', exact: true });
   const open = page.getByRole('button', { name: '12:00 Classic, ' + salon.name });
   await past.click();

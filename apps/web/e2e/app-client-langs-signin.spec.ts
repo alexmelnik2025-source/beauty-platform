@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -112,6 +113,7 @@ for (const [locale, badge, option] of [
         route.fulfill({ json: { items: [] } }),
       );
       await page.goto(app.url);
+      await openClientTab(page, 'profile');
       await enlargeText(page, textbox(DICTIONARIES.pl.signIn.email));
       await button(DICTIONARIES.pl.language).click();
       await expect(button('UA · Українська')).toHaveText('UA · Українська');
@@ -120,6 +122,7 @@ for (const [locale, badge, option] of [
       await expect(button(t.language)).toHaveText(badge + ' ▾');
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
 
+      await openClientTab(page, 'home');
       const recent = page.getByRole('group', { name: t.catalog.recent, exact: true });
       await expect(recent.getByRole('button')).toHaveText([
         ...salons.map((s) => s.name),
@@ -130,6 +133,7 @@ for (const [locale, badge, option] of [
       await recent.getByRole('button', { name: t.catalog.recentClear, exact: true }).click();
       await expect(recent).toHaveCount(0);
 
+      await openClientTab(page, 'profile');
       const email = textbox(t.signIn.email);
       await expectFits(email);
       await email.fill('invalid');
@@ -159,9 +163,7 @@ for (const [locale, badge, option] of [
 
       await code.fill('654321');
       await button(t.signIn.confirm).click();
-      await expect(
-        page.getByText(fill(t.visits.signedInAs, { email: address }), { exact: true }),
-      ).toBeVisible();
+      await expect(page.getByText(address, { exact: true })).toBeVisible();
       await expect(recent).toHaveCount(0);
     } finally {
       app.server.close();

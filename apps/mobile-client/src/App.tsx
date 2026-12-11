@@ -16,6 +16,7 @@ import { errorText } from './errors';
 import { appLocale, DICTIONARIES, pickLocale } from './i18n';
 import { useClientPush } from './push';
 import { PushVisit } from './screens/PushVisit';
+import { TabIcon } from './TabBarLens';
 import { TabBar, type ClientTab } from './TabBar';
 import { BookingScreen } from './screens/BookingScreen';
 import { CatalogScreen } from './screens/CatalogScreen';
@@ -70,11 +71,13 @@ export default function App() {
     setFinderPath([{ kind: 'pushVisit', id }]);
   });
   const [visitsLogin, setVisitsLogin] = useState(false);
+  const [startedLogin, setStartedLogin] = useState(false);
   const selectedTab = finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
   const back = useCallback(() => setFinderPath((path) => path.slice(0, -1)), []);
   const selectTab = (next: ClientTab) => {
     if (next === selectedTab && !catalog) return;
     setVisitsLogin(false);
+    if (next === 'profile') setStartedLogin(true);
     if (next === 'market') {
       setFinderPath([{ kind: 'shop' }]);
     } else {
@@ -174,6 +177,7 @@ export default function App() {
     // The language the client chose last time (it is also the language of the salons' emails).
     setLocale(appLocale(person.locale));
     setVisitsLogin(false);
+    setStartedLogin(false);
     setStage({ kind: 'visits', person });
   }, []);
 
@@ -232,6 +236,22 @@ export default function App() {
                 : styles.fill
             }
           >
+            {(stage.kind === 'signIn' || stage.kind === 'visits') && (
+              <HomeScreen
+                active={baseTab === 'home'}
+                visible={!finder && baseTab === 'home'}
+                api={api}
+                locale={locale}
+                t={t}
+                recent={recent}
+                onOpen={openRecent}
+                onSearch={(specialty) => setFinderPath([{ kind: 'catalog', specialty }])}
+                onOpenNow={openCatalogOpenNow}
+                onBestRated={openCatalogBestRated}
+                onShop={() => selectTab('market')}
+                onClear={clearRecent}
+              />
+            )}
             {stage.kind === 'loading' ? (
               <View style={{ padding: 20 }}>
                 <LoadingCards label={t.loading} />
@@ -241,42 +261,23 @@ export default function App() {
                 <ErrorText>{errorText(stage.error, t)}</ErrorText>
                 <Button label={t.retry} onPress={start} />
               </View>
-            ) : baseTab === 'home' ? (
-              <HomeScreen
-                api={api}
-                locale={locale}
-                t={t}
-                recent={recent}
-                onOpen={openRecent}
-                onSearch={(specialty) => setFinderPath([{ kind: 'catalog', specialty }])}
-                onOpenNow={openCatalogOpenNow}
-                onBestRated={openCatalogBestRated}
-                onClear={clearRecent}
-              />
-            ) : stage.kind === 'signIn' ? (
+            ) : baseTab === 'home' ? null : stage.kind === 'signIn' ? (
               baseTab === 'visits' && !visitsLogin ? (
                 <View style={styles.guest}>
-                  <Text style={{ fontSize: 32 }}>▦</Text>
+                  <TabIcon id="visits" color={colors.accent} />
                   <Text role="heading" style={styles.title}>
                     {t.discovery.emptyVisits}
                   </Text>
-                  <Button label={t.signIn.confirm} onPress={() => setVisitsLogin(true)} />
+                  <Button
+                    label={t.signIn.confirm}
+                    onPress={() => {
+                      setStartedLogin(true);
+                      setVisitsLogin(true);
+                    }}
+                  />
                   <Button kind="secondary" label={t.catalog.title} onPress={() => openCatalog()} />
                 </View>
-              ) : (
-                <ScrollView
-                  contentContainerStyle={styles.guest}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  <SignInForm
-                    api={api}
-                    t={{ ...t, signIn: { ...t.signIn, title: t.discovery.emailCode } }}
-                    locale={locale}
-                    onSignedIn={signedIn}
-                  />
-                  <LanguageRow label={t.language} locale={locale} onLocale={changeLocale} />
-                </ScrollView>
-              )
+              ) : null
             ) : (
               <VisitsScreen
                 key={visitsKey}
@@ -293,6 +294,22 @@ export default function App() {
                 favoritesVersion={favoritesVersion}
                 visible={!finder}
               />
+            )}
+            {stage.kind === 'signIn' && (startedLogin || baseTab === 'profile' || visitsLogin) && (
+              <View style={baseTab === 'profile' || visitsLogin ? styles.fill : styles.hidden}>
+                <ScrollView
+                  contentContainerStyle={styles.guest}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  <SignInForm
+                    api={api}
+                    t={{ ...t, signIn: { ...t.signIn, title: t.discovery.emailCode } }}
+                    locale={locale}
+                    onSignedIn={signedIn}
+                  />
+                  <LanguageRow label={t.language} locale={locale} onLocale={changeLocale} />
+                </ScrollView>
+              </View>
             )}
           </View>
           {catalog ? (

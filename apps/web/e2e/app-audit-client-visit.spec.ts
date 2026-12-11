@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot } from '../../mobile-client/src/api';
@@ -104,6 +105,7 @@ async function prepare(
   await reply(page, base + '/coupons', { applied: [], available: [], tier: null });
   if (mockProducts) await reply(page, base + '/products', emptyProducts);
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   const t = DICTIONARIES[locale];
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
   await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
