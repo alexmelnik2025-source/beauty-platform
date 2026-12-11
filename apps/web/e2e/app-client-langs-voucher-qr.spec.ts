@@ -202,7 +202,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         await expectFits(result);
 
         const reviews = page.getByRole('region', { name: t.salonReviews.title, exact: true });
-        await expect(reviews.getByRole('status')).toHaveText(`${t.salonReviews.title}: 0`);
+        await expect(reviews.getByRole('status')).toHaveText(t.salonReviews.empty);
         await expectFits(reviews);
         await reply(page, reviewsUrl, {
           ...empty,
