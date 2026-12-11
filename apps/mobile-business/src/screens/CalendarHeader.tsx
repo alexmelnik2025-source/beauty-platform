@@ -4,9 +4,13 @@ import type { Locale } from '../api';
 import { addDays, dayTitle } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
+import { badge } from '../notifications';
 import { weekStart } from '../week';
 
 export function CalendarHeader(props: {
+  unread: number;
+  onWeek: () => void;
+  onBell: () => void;
   date: string;
   today: string;
   locale: Locale;
@@ -51,65 +55,88 @@ export function CalendarHeader(props: {
   const monday = weekStart(date);
   return (
     <>
-      <View testID="calendar-header" style={s.row}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+      <View testID="calendar-header">
+        <View style={s.row}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Pressable
+              testID="calendar-date"
+              accessibilityRole="button"
+              accessibilityLabel={title}
+              aria-expanded={!!month}
+              onPress={openDate}
+            >
+              <Text numberOfLines={1} adjustsFontSizeToFit style={s.title}>
+                {title} ⌄
+              </Text>
+            </Pressable>
+            <Text
+              numberOfLines={1}
+              accessibilityRole="header"
+              accessibilityLabel={dayTitle(date, locale)}
+              style={s.subtitle}
+            >
+              {format(date, { weekday: 'long' })}
+              {props.hours && ' · ' + props.hours}
+            </Text>
+          </View>
+          <View style={s.switcher}>
+            <Text style={s.selectedMode}>{t.newVisit.day}</Text>
+            <Button compact kind="link" label={t.week.open} onPress={props.onWeek} />
+          </View>
           <Pressable
-            testID="calendar-date"
             accessibilityRole="button"
-            accessibilityLabel={title}
-            aria-expanded={!!month}
-            onPress={openDate}
+            accessibilityLabel={
+              props.unread
+                ? `${t.notifications.open} (${badge(props.unread)})`
+                : t.notifications.open
+            }
+            onPress={props.onBell}
+            style={s.bell}
           >
-            <Text numberOfLines={1} adjustsFontSizeToFit style={s.title}>
-              {title} ⌄
+            <View aria-hidden style={s.bellDome} />
+            <View aria-hidden style={s.bellRim} />
+            <View aria-hidden style={s.bellClapper} />
+            {props.unread > 0 && <Text style={s.count}>{badge(props.unread)}</Text>}
+          </Pressable>
+        </View>
+        <View style={[s.row, { justifyContent: 'flex-end' }]}>
+          {date !== today && (
+            <Button kind="link" compact label={t.day.today} onPress={() => select(today)} />
+          )}
+          {props.canFilter && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.navigation.specialist + ': ' + props.staffLabel}
+              aria-expanded={props.filtering}
+              style={[s.circle, props.filtered && s.active]}
+              onPress={props.onFilter}
+            >
+              <View style={s.filter}>
+                {[18, 12, 6].map((w) => (
+                  <View
+                    key={w}
+                    style={{
+                      width: w,
+                      height: 2,
+                      backgroundColor: props.filtered ? 'white' : colors.ink,
+                    }}
+                  />
+                ))}
+              </View>
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.day.list + ' / ' + t.day.grid}
+            aria-pressed={props.list}
+            style={[s.circle, props.list && s.active]}
+            onPress={props.onToggle}
+          >
+            <Text style={{ fontSize: 21, color: props.list ? 'white' : colors.ink }}>
+              {props.list ? '☰' : '▦'}
             </Text>
           </Pressable>
-          <Text
-            numberOfLines={1}
-            accessibilityRole="header"
-            accessibilityLabel={dayTitle(date, locale)}
-            style={s.subtitle}
-          >
-            {format(date, { weekday: 'long' })}
-            {props.hours && ' · ' + props.hours}
-          </Text>
         </View>
-        {date !== today && (
-          <Button kind="link" compact label={t.day.today} onPress={() => select(today)} />
-        )}
-        {props.canFilter && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.navigation.specialist + ': ' + props.staffLabel}
-            aria-expanded={props.filtering}
-            style={[s.circle, props.filtered && s.active]}
-            onPress={props.onFilter}
-          >
-            <View style={s.filter}>
-              {[18, 12, 6].map((w) => (
-                <View
-                  key={w}
-                  style={{
-                    width: w,
-                    height: 2,
-                    backgroundColor: props.filtered ? 'white' : colors.ink,
-                  }}
-                />
-              ))}
-            </View>
-          </Pressable>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.day.list + ' / ' + t.day.grid}
-          aria-pressed={props.list}
-          style={[s.circle, props.list && s.active]}
-          onPress={props.onToggle}
-        >
-          <Text style={{ fontSize: 21, color: props.list ? 'white' : colors.ink }}>
-            {props.list ? '☰' : '▦'}
-          </Text>
-        </Pressable>
       </View>
       {month && (
         <View testID="calendar-month" style={s.picker}>
@@ -186,6 +213,57 @@ export function CalendarHeader(props: {
 }
 
 const s = StyleSheet.create({
+  switcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#e9e9e6',
+    borderRadius: 22,
+    paddingHorizontal: 4,
+  },
+  selectedMode: {
+    backgroundColor: 'white',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    fontWeight: '700',
+  },
+  bell: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 22,
+  },
+  bellDome: {
+    width: 16,
+    height: 15,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderTopLeftRadius: 9,
+    borderTopRightRadius: 9,
+    borderBottomWidth: 0,
+  },
+  bellRim: { width: 20, height: 2, backgroundColor: colors.ink, borderRadius: 1 },
+  bellClapper: {
+    width: 6,
+    height: 3,
+    marginTop: 1,
+    backgroundColor: colors.ink,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+  },
+  count: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    color: '#fff',
+    backgroundColor: colors.ink,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    fontSize: 12,
+  },
+
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: { fontSize: 26, fontWeight: '800', color: colors.ink },
   subtitle: { fontSize: 12, color: colors.muted },

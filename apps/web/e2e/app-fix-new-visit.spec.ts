@@ -69,7 +69,7 @@ test.beforeEach(async ({ page }) => {
       : route.fulfill({ status: 404 });
   });
   await page.goto(app.url);
-  await expect(button(page, pl.newVisit.open)).toBeVisible();
+  await expect(button(page, pl.day.actions)).toBeVisible();
   const day = page.getByRole('heading', { name: dayTitle(today, 'pl'), exact: true });
   const size = () => day.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const normal = await size();
@@ -78,7 +78,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openNewVisit(page: Page) {
-  await button(page, pl.newVisit.open).click();
+  await button(page, pl.day.actions).click();
+  await button(page, pl.newVisit.title).click();
   await expect(page.getByRole('heading', { name: pl.newVisit.title })).toBeVisible();
 }
 

@@ -82,7 +82,7 @@ export function BlockScreen(props: {
   const touch = !!selection || !!edit;
   const step = selection?.step ?? STEP;
   const [wholeDay, setWholeDay] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<'single' | 'series' | null>(null);
   const [first, setFirst] = useState(edit ? todayIn(props.timeZone, new Date(edit.start)) : date);
   const [last, setLast] = useState(edit ? todayIn(props.timeZone, new Date(edit.end)) : date);
   const [staffId, setStaffId] = useState<string | null>(() =>
@@ -264,9 +264,11 @@ export function BlockScreen(props: {
     saving.current = true;
     setBusy(true);
     try {
-      await api.removeTimeBlock(salon.orgId, salon.locationId, edit.id);
+      if (confirmRemove === 'series' && edit.seriesId)
+        await api.removeTimeBlockSeries(salon.orgId, salon.locationId, edit.seriesId);
+      else await api.removeTimeBlock(salon.orgId, salon.locationId, edit.id);
       clearDraft();
-      props.onSaved(b.removed);
+      props.onSaved(confirmRemove === 'series' ? b.seriesRemoved : b.removed);
     } catch (e) {
       setError(errorText(e, t));
     } finally {
@@ -637,22 +639,36 @@ export function BlockScreen(props: {
       {edit &&
         (confirmRemove ? (
           <View style={styles.stepper}>
-            <Text>{t.touch.irreversible}</Text>
-            <Button label={t.schedule.yes} busy={busy} onPress={remove} />
+            <Text>{confirmRemove === 'series' ? b.removeSeriesAsk : t.touch.irreversible}</Text>
+            <Button
+              label={confirmRemove === 'series' ? b.removeSeriesYes : t.schedule.yes}
+              busy={busy}
+              onPress={remove}
+            />
             <Button
               kind="secondary"
               label={b.cancel}
               disabled={busy}
-              onPress={() => setConfirmRemove(false)}
+              onPress={() => setConfirmRemove(null)}
             />
           </View>
         ) : (
-          <Button
-            kind="link"
-            label={t.schedule.remove}
-            disabled={busy}
-            onPress={() => setConfirmRemove(true)}
-          />
+          <>
+            <Button
+              kind="link"
+              label={t.schedule.remove}
+              disabled={busy}
+              onPress={() => setConfirmRemove('single')}
+            />
+            {edit.seriesId && (
+              <Button
+                kind="link"
+                label={b.removeSeries}
+                disabled={busy}
+                onPress={() => setConfirmRemove('series')}
+              />
+            )}
+          </>
         ))}
     </ScrollView>
   );

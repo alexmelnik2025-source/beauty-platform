@@ -230,7 +230,8 @@ for (const [index, [lang, locale]] of languages.entries()) {
       await fits(text(visit.status.cancelled));
       await button(visit.back).click();
 
-      await button(`+ ${blocks.add}`).click();
+      await button(day.actions).click();
+      await button(blocks.add).click();
       await fits(page.getByRole('heading', { name: blocks.add }));
       const end = page.getByRole('group', { name: blocks.to, exact: true });
       const earlier = button(`${blocks.to}: ${blocks.earlier}`);

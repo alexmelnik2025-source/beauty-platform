@@ -103,7 +103,8 @@ test('retry availability for the selected day and book a past visit at the first
   page,
 }) => {
   await page.route('**/availability?*', (route) => route.abort('connectionreset'), { times: 1 });
-  await button(page, pl.newVisit.open).click();
+  await button(page, pl.day.actions).click();
+  await button(page, pl.newVisit.title).click();
   await button(page, /^Strzyżenie ·/).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(page.getByText(pl.newVisit.noTimes)).toHaveCount(0);
@@ -135,7 +136,8 @@ test('retry availability for the selected day and book a past visit at the first
 });
 
 test('a reopened visit can retry its saved client without choosing again', async ({ page }) => {
-  await button(page, pl.newVisit.open).click();
+  await button(page, pl.day.actions).click();
+  await button(page, pl.newVisit.title).click();
   await button(page, /^Strzyżenie ·/).click();
   await page.getByLabel(pl.newVisit.search).fill('Ja');
   await button(page, customer.name + ' · ' + customer.phone).click();
@@ -143,7 +145,8 @@ test('a reopened visit can retry its saved client without choosing again', async
   await page.route('**' + org + '/customers/jan', (route) => route.abort('connectionreset'), {
     times: 1,
   });
-  await button(page, pl.newVisit.open).click();
+  await button(page, pl.day.actions).click();
+  await button(page, pl.newVisit.title).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(button(page, pl.newVisit.save + ' · 50 zł')).toBeDisabled();
   await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();

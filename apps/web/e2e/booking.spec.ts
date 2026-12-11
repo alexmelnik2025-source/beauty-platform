@@ -1991,7 +1991,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       await phone.getByRole('button', { name: 'Zaloguj się' }).click();
       // Today first, then forward to the day of Anna's visit.
       await expect(phone.getByTestId('calendar-header')).not.toContainText('Gestalt Barbershop');
-      await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
+      await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
       for (let i = 0; i < daysAhead; i++) {
         await stepCalendarDay(phone, 1);
       }
@@ -2020,7 +2020,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       kasiaApp.getByRole('button', { name: 'Karta klienta', exact: true }),
     ).toBeVisible();
     await kasiaApp.getByRole('button', { name: '‹ Wróć' }).click();
-    await expect(kasiaApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(kasiaApp.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     await expect(kasiaApp.getByRole('tab', { name: 'Klienci', exact: true })).toHaveCount(0);
     // Her own schedule: weekly hours and time off, read only for a specialist.
     await openBusinessMenu(kasiaApp, 'Mój grafik');
@@ -2033,9 +2033,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await shot(kasiaApp, '32b-business-app-staff-schedule');
     await kasiaApp.getByRole('button', { name: '‹ Wróć' }).click();
     await kasiaApp.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
-    await expect(kasiaApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(kasiaApp.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     // "New visit" for a specialist: only herself, and no search in the salon's clients.
-    await kasiaApp.getByRole('button', { name: '+ Nowa wizyta' }).click();
+    await kasiaApp.getByRole('button', { name: 'Działania kalendarza' }).click();
+    await kasiaApp.getByRole('button', { name: 'Nowa wizyta', exact: true }).click();
     await expect(kasiaApp.getByRole('heading', { name: 'Nowa wizyta' })).toBeVisible();
     await kasiaApp.getByRole('button', { name: /^Strzyżenie męskie ·/ }).click();
     await expect(kasiaApp.getByText('✓ Kasia')).toBeVisible();
@@ -2043,10 +2044,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(kasiaApp.getByLabel('Szukaj: imię, telefon lub e-mail')).toHaveCount(0);
     await expect(kasiaApp.getByLabel('Imię i nazwisko')).toBeVisible();
     await kasiaApp.getByRole('button', { name: '‹ Wróć' }).click();
-    await expect(kasiaApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(kasiaApp.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     // The refresh token is kept: opening the app again needs no new code.
     await kasiaApp.reload();
-    await expect(kasiaApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(kasiaApp.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     await openBusinessMenu(kasiaApp, 'Wyloguj się');
     await expect(kasiaApp.getByRole('heading', { name: 'Zaloguj się' })).toBeVisible();
 
@@ -2071,7 +2072,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(ownerApp.getByText('✍️ Wrażliwa skóra głowy')).toBeVisible();
     await shot(ownerApp, '33a-business-app-owner-visit');
     await ownerApp.getByRole('button', { name: '‹ Wróć' }).click();
-    await expect(ownerApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(ownerApp.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     // Clients: search, the card with contacts, the note and tags saved from the phone.
     await ownerApp.getByRole('tab', { name: 'Klienci', exact: true }).click();
     await expect(ownerApp.getByRole('heading', { name: 'Klienci' })).toBeVisible();
@@ -2110,13 +2111,14 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await ownerApp.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(annaRow).toBeVisible();
     await ownerApp.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
-    await expect(ownerApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(ownerApp.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     // Blocked time (task 18c): a month later, when nothing is booked, the whole salon 12:00–12:30.
     for (let i = 0; i < 30; i++) {
       await stepCalendarDay(ownerApp, 1);
     }
     await expect(ownerApp.getByText('Brak wizyt tego dnia.')).toBeVisible();
-    await ownerApp.getByRole('button', { name: '+ Zablokuj czas' }).click();
+    await ownerApp.getByRole('button', { name: 'Działania kalendarza' }).click();
+    await ownerApp.getByRole('button', { name: 'Zablokuj czas', exact: true }).click();
     await expect(ownerApp.getByRole('heading', { name: 'Zablokuj czas' })).toBeVisible();
     await ownerApp.getByRole('button', { name: 'Cały salon' }).click();
     await ownerApp.getByRole('button', { name: 'Do: 15 minut wcześniej' }).click();
@@ -2128,13 +2130,20 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(
       ownerApp.getByText('Czas zablokowany — klienci nie zapiszą się w tych godzinach.'),
     ).toBeVisible();
-    await expect(ownerApp.getByText('12:00–12:30 · Cały salon')).toBeVisible();
-    await expect(ownerApp.getByText('Szkolenie zespołu')).toBeVisible();
+    const blockedTime = ownerApp.getByRole('button', {
+      name: /Zablokowany czas .*Szkolenie zespołu.*12:00–12:30$/,
+    });
+    await expect(blockedTime.first()).toContainText('Zablokowane');
     await shot(ownerApp, '33e-business-app-blocked-day');
-    await ownerApp.getByRole('button', { name: 'Odblokuj 12:00–12:30' }).click();
-    await ownerApp.getByRole('button', { name: 'Tak, odblokuj' }).click();
+    await blockedTime.first().click();
+    await expect(ownerApp.getByRole('button', { name: 'Cały salon', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await ownerApp.getByRole('button', { name: 'Usuń', exact: true }).click();
+    await ownerApp.getByRole('button', { name: 'Tak, usuń' }).click();
     await expect(ownerApp.getByText('Czas odblokowany.')).toBeVisible();
-    await expect(ownerApp.getByText('12:00–12:30 · Cały salon')).toHaveCount(0);
+    await expect(blockedTime).toHaveCount(0);
     // The bell (task 18d): Anna's online booking, opening it shows the visit card.
     await ownerApp.getByRole('button', { name: /^Powiadomienia/ }).click();
     await expect(ownerApp.getByRole('heading', { name: 'Powiadomienia' })).toBeVisible();
@@ -2148,11 +2157,12 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await ownerApp.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(ownerApp.getByRole('heading', { name: 'Powiadomienia' })).toBeVisible();
     await ownerApp.getByRole('button', { name: '‹ Wróć' }).click();
-    await expect(ownerApp.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(ownerApp.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     // Back to today for the new visit (task 17).
-    await ownerApp.getByRole('button', { name: 'Dziś' }).click();
+    await ownerApp.getByRole('button', { name: 'Dziś', exact: true }).click();
     // The owner books a client who phoned: service → specialist → day and free time → client.
-    await ownerApp.getByRole('button', { name: '+ Nowa wizyta' }).click();
+    await ownerApp.getByRole('button', { name: 'Działania kalendarza' }).click();
+    await ownerApp.getByRole('button', { name: 'Nowa wizyta', exact: true }).click();
     await expect(ownerApp.getByRole('heading', { name: 'Nowa wizyta' })).toBeVisible();
     await shot(ownerApp, '74-business-app-new-visit-services');
     await ownerApp.getByRole('button', { name: /^Strzyżenie męskie ·/ }).click();

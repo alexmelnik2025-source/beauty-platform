@@ -586,7 +586,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     const mail = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await app.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
     await expect(app.getByRole('heading', { name: 'Raporty' })).toBeVisible();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
@@ -706,7 +706,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await expect(app.getByText('Najlepsi klienci')).toBeVisible();
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
-    await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
 
     // "Tydzień" (task 214): the visits' day shows 4 visits and both specialists at work.
     const visitDay = new Intl.DateTimeFormat('pl-PL', {
@@ -734,10 +734,10 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await shot(app, '75e-business-app-week');
     await dayCard.click();
     await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
-    await expect(app.getByText('Wizyty (4)')).toBeVisible();
+    await expect(app.getByRole('group', { name: 'Wizyty (4)', exact: true })).toBeVisible();
 
     // Task 358: a day of "Dzień po dniu" opens in the calendar. Back to today first.
-    await app.getByRole('button', { name: 'Dziś' }).click();
+    await app.getByRole('button', { name: 'Dziś', exact: true }).click();
     const visitDayShort = new Intl.DateTimeFormat('pl-PL', {
       timeZone: 'UTC',
       weekday: 'short',
@@ -759,7 +759,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await shot(app, '358-business-app-report-day');
     await dayRow.click();
     await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
-    await expect(app.getByText('Wizyty (4)')).toBeVisible();
+    await expect(app.getByRole('group', { name: 'Wizyty (4)', exact: true })).toBeVisible();
   } finally {
     businessApp.server.close();
   }

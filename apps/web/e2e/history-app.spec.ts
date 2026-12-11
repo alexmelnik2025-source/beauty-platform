@@ -57,7 +57,7 @@ async function signInToApp(app: Page, url: string, email: string) {
   const mail = await waitForEmail(email, /Kod logowania do aplikacji salonu/);
   await app.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
   await app.getByRole('button', { name: 'Zaloguj się' }).click();
-  await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
+  await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
 }
 
 test('the owner reads the change log in the business app (task 150)', async ({
@@ -136,7 +136,7 @@ test('the owner reads the change log in the business app (task 150)', async ({
     await shot(app, '150-business-app-history');
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
-    await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     // A new app session reads the log afresh. Hold the empty response to inspect its loading state.
     await app.reload();
     let release!: () => void;

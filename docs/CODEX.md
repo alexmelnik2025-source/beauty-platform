@@ -1291,6 +1291,8 @@
 
 ## В работе у Codex
 
+- **QZ · В работе у Codex** — низ календаря дня в приложении салона, пункт 120, задача 0b. Ветка `codex/qz-business-day-bottom`.
+
 - **QI · В работе у Codex** — Jest-тест листа выбора товаров в визите, пункт 114. Ветка `codex/qi-business-product-picker-test`.
 - **OM · В работе у Codex** — Market и Koszyk клиентского приложения, пункт 102. Ветка `codex/om-client-market-cart`. Запросы к API: нужен самовывоз произвольного товара салона без визита.
 - **OG · В работе у Codex** — поиск и выбор товаров в карточке визита, пункт 101. Ветка `codex/og-business-visit-products-search`.

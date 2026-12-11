@@ -108,7 +108,8 @@ test('large salon books a late catalogue entry once with the latest customer sea
   });
   await page.goto(app.url);
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-  const opening = await measureChoices(button(n.open), 'Usługa');
+  await button(pl.day.actions).click();
+  const opening = await measureChoices(button(n.title), 'Usługa');
   const lastService = button(/^Usługa 150 ·/);
   await scrollToLast(page, lastService);
   const team = await measureChoices(lastService, 'Mistrz');

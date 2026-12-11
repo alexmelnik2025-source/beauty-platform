@@ -206,6 +206,7 @@ test('visit section labels, errors and touch targets at 320 px with 130% text', 
       visit.refreshToken,
     );
     await page.goto(app.url);
+    await page.getByRole('button', { name: new RegExp(pl.day.waiting + '$') }).click();
     const waitlist = page.getByLabel(w.title, { exact: true });
     const heading = waitlist.getByRole('heading', { name: `${w.title} (1)` });
     await expect(heading).toBeVisible();

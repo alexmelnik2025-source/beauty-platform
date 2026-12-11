@@ -86,10 +86,13 @@ test.beforeEach(async ({ page }) => {
 test('a block reason survives a failed save and a calendar round trip until saved or discarded', async ({
   page,
 }) => {
-  const open = button(page, '+ ' + pl.blocks.add);
+  const open = async () => {
+    await button(page, pl.day.actions).click();
+    await button(page, pl.blocks.add).click();
+  };
   const reason = page.getByRole('textbox', { name: pl.blocks.reason });
   const note = 'Szkolenie zespołu';
-  await open.click();
+  await open();
   await reason.fill(note);
   const endpoint = '**' + salon + '/time-blocks';
   await page.route(endpoint, (route) => route.abort(), { times: 1 });
@@ -99,11 +102,11 @@ test('a block reason survives a failed save and a calendar round trip until save
   await button(page, pl.schedule.back).click();
 
   await stepCalendarDay(page, 1);
-  await open.click();
+  await open();
   await expect(reason).toHaveValue('');
   await button(page, pl.schedule.back).click();
   await stepCalendarDay(page, -1);
-  await open.click();
+  await open();
   await expect(reason).toHaveValue(note);
   await expect(networkError(page)).toHaveCount(0);
 
@@ -114,11 +117,11 @@ test('a block reason survives a failed save and a calendar round trip until save
   });
   await button(page, pl.blocks.save).click();
   await expect(page.getByText(pl.blocks.added)).toBeVisible();
-  await open.click();
+  await open();
   await expect(reason).toHaveValue('');
   await reason.fill('Przerwa');
   await button(page, pl.blocks.cancel).click();
-  await open.click();
+  await open();
   await expect(reason).toHaveValue('');
 });
 

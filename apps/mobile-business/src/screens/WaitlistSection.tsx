@@ -1,5 +1,5 @@
 import { screenRead } from '../network';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type SalonWaitlist } from '../api';
 import { todayIn } from '../day';
@@ -17,7 +17,8 @@ function checkedWaitlist(list: SalonWaitlist) {
   return list;
 }
 
-interface Props {
+export interface DayWaitlistProps {
+  renderSummary?: (count: number | null, details: ReactNode) => ReactNode;
   api: BusinessApi;
   t: Dictionary;
   salon: SalonChoice;
@@ -35,7 +36,7 @@ interface Props {
  * "+ Nowa wizyta" opens the new-visit form filled in for the client; "Usuń z listy" removes
  * them without a message. Past days have no waiting list.
  */
-export function WaitlistSection(props: Props) {
+export function WaitlistSection(props: DayWaitlistProps) {
   if (props.salon.role === 'staff') return null;
   const key = JSON.stringify([
     props.salon.orgId,
@@ -47,7 +48,7 @@ export function WaitlistSection(props: Props) {
   return <DayWaitlist key={key} {...props} />;
 }
 
-function DayWaitlist(props: Props) {
+function DayWaitlist(props: DayWaitlistProps) {
   const { api, t, salon, date } = props;
   const w = t.waitlist;
   const [entries, setEntries] = useState<WaitlistEntry[] | null>(null);
@@ -202,9 +203,9 @@ function DayWaitlist(props: Props) {
     }
   }
 
-  if (!entries && !readFailure) return null;
+  if (!entries && !readFailure) return props.renderSummary?.(null, null) ?? null;
 
-  return (
+  const details = (
     <View style={styles.wrap} accessibilityLabel={w.title}>
       <Text role="heading" aria-level={2} style={styles.section}>
         {entries ? `${w.title} (${entries.length})` : w.title}
@@ -283,6 +284,9 @@ function DayWaitlist(props: Props) {
       ))}
     </View>
   );
+  return props.renderSummary
+    ? props.renderSummary(readFailure ? null : (entries?.length ?? null), details)
+    : details;
 }
 
 const WaitlistDetails = memo(function WaitlistDetails({

@@ -171,6 +171,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
     );
     await page.goto(app.url);
     await test.step('waitlist removal keeps the confirmation ready for retry', async () => {
+      await page.getByRole('button', { name: new RegExp(pl.day.waiting + '$') }).click();
       const list = page.getByLabel(w.title, { exact: true });
       await button(list, `${w.remove}: ${customer}`).click();
       await interruptWrite(page, `${base}/waitlist/ce/remove`, button(list, w.removeYes));

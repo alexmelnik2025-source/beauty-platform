@@ -753,7 +753,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     const mail = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await app.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     // Task 397: "Sklep" → "Produkty" — a new product from the phone.
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
     const appList = app.getByTestId('products');
@@ -856,7 +856,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     );
     await appList.getByTestId('products-search').fill('');
     await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
-    await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     const jan = app.getByRole('button', { name: /Jan Kowalski/ }).first();
     for (let back = 0; back < 3 && !(await jan.isVisible()); back++) {
       await stepCalendarDay(app, -1);

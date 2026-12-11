@@ -140,6 +140,7 @@ test('waitlist retry stays busy until the recovered empty list arrives', async (
     retry = route;
   });
   await page.goto(app.url);
+  await page.getByRole('button', { name: new RegExp(pl.day.waiting + '$') }).click();
   const section = page.getByLabel(pl.waitlist.title, { exact: true });
   await scaleAuditText(page, section.getByRole('heading'));
   const refresh = button(page, pl.offline.retry);
