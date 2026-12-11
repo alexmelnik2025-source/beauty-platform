@@ -106,12 +106,7 @@ export function HomeScreen(props: {
   if (!props.active) return null;
   return (
     <ScrollView contentContainerStyle={styles.screen}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t.catalog.search}
-        onPress={() => props.onSearch()}
-        style={styles.search}
-      >
+      <Pressable accessibilityRole="button" onPress={() => props.onSearch()} style={styles.search}>
         <Text style={styles.name}>{t.catalog.search}</Text>
       </Pressable>
       <ScrollView horizontal contentContainerStyle={styles.row}>
