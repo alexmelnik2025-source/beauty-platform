@@ -133,7 +133,7 @@ test('"Wolne dziś" over the price list and in the client app', async ({ browser
     try {
       const app = await phone.newPage();
       await app.goto(clientApp.url);
-      await app.getByRole('button', { name: 'Znajdź salon' }).click();
+      await app.getByRole('button', { name: 'Szukaj' }).click();
       await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
       await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(NAME);
       await app

@@ -172,7 +172,7 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
     try {
       const app = await phone.newPage();
       await app.goto(clientApp.url);
-      await app.getByRole('button', { name: 'Znajdź salon' }).click();
+      await app.getByRole('button', { name: 'Szukaj' }).click();
       await app
         .getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica')
         .fill(`${PREFIX} Główny`);
@@ -216,17 +216,8 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
         )
         .toBe(main);
 
-      // Task 414: the directory response can insert "Otwarte teraz" above the clear button.
-      const directory = app.waitForResponse('**/v1/public/locations?page=1&pageSize=1');
       await app.reload();
-      const response = await directory;
-      expect(response.ok()).toBeTruthy();
-      const { openNowCount } = (await response.json()) as { openNowCount: number };
-      if (openNowCount > 0) {
-        await expect(
-          app.getByRole('button', { name: `Otwarte teraz (${openNowCount})`, exact: true }),
-        ).toBeVisible();
-      }
+      await expect(app.getByRole('button', { name: /^Otwarte teraz/ })).toHaveCount(0);
       await expect(recentApp.getByRole('button', { name: new RegExp(PREFIX) })).toHaveText([
         `${PREFIX} Główny`,
         `${PREFIX} Wrzeszcz`,
@@ -237,7 +228,7 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
         .poll(() => app.evaluate(() => localStorage.getItem('beauty.catalog.recent')))
         .toBe('[]');
       await app.reload();
-      await expect(app.getByRole('button', { name: 'Znajdź salon' }).first()).toBeVisible();
+      await expect(app.getByRole('button', { name: 'Szukaj' }).first()).toBeVisible();
       await expect(recentApp).toHaveCount(0);
       await app.close();
     } finally {

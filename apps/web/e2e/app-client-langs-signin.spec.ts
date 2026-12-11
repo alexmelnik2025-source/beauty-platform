@@ -112,6 +112,7 @@ for (const [locale, badge, option] of [
         route.fulfill({ json: { items: [] } }),
       );
       await page.goto(app.url);
+      await page.getByRole('button', { name: DICTIONARIES.pl.signIn.title, exact: true }).click();
       await enlargeText(page, textbox(DICTIONARIES.pl.signIn.email));
       await button(DICTIONARIES.pl.language).click();
       await expect(button('UA · Українська')).toHaveText('UA · Українська');

@@ -16,9 +16,9 @@ import { serveApp } from './mobile-app';
  * first; with the chip on, Beta (★ 5) goes first — on the site (screenshot 378) and in the
  * client app (378a). The file name sorts after booking.spec.ts and price-rows.spec.ts, which count
  * every salon in the catalogue (the specs run one after another, by name).
- * Task 379: "★ Najlepiej oceniane" on the home page (379) and on the client app's start screen
- * (379a) opens the catalogue with the chip on. Task 410: Beta's stars in its page's schema.org
- * data for search engines.
+ * Task 379: "★ Najlepiej oceniane" on the home page (379) opens the catalogue with the chip on. In the
+ * client app, guests search from the start screen (379a) and sort in the catalogue filters.
+ * Task 410: Beta's stars in its page's schema.org data for search engines.
  */
 
 const PASSWORD = 'e2e-password-123';
@@ -188,39 +188,30 @@ test('"Najlepiej oceniane" puts the best stars first, on the site and in the cli
 
     const clientApp = await serveApp('mobile-client');
     try {
-      // Task 379: from the start screen, with the chip on.
-      const start = await phone.newPage();
-      await start.goto(clientApp.url);
-      const startButton = start.getByRole('button', { name: '★ Najlepiej oceniane' });
-      await expect(startButton).toBeVisible();
-      await shot(start, '379a-client-app-start-best-rated');
-      await startButton.click();
-      await expect(start.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
-      await start.getByTestId('catalog-filters').click();
-      await expect(
-        start.getByRole('button', { name: '★ Najlepiej oceniane', exact: true }),
-      ).toHaveAttribute('aria-pressed', 'true');
-      await start.close();
-
       const app = await phone.newPage();
       await app.goto(clientApp.url);
-      // A click before the app is ready to answer it does nothing (seen once in CI): try again.
-      await expect(async () => {
-        await app.getByRole('button', { name: 'Znajdź salon', exact: true }).click();
-        await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible({
-          timeout: 3_000,
-        });
-      }).toPass({ timeout: 20_000 });
-      await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(PREFIX);
+      await app.getByLabel('Czego szukasz?', { exact: true }).fill(PREFIX);
+      await expect(app.getByRole('button', { name: '★ Najlepiej oceniane' })).toHaveCount(0);
+      await shot(app, '379a-client-app-start-best-rated');
+      await app.getByRole('button', { name: 'Szukaj', exact: true }).click();
+      await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
+
       const cards = app.getByRole('article', { name: new RegExp(`^${PREFIX}`) });
       await expect(cards).toHaveCount(2);
+      await expect(cards.first()).toHaveAttribute('aria-label', `${PREFIX} Alfa`);
+      await expect(cards.last()).toHaveAttribute('aria-label', `${PREFIX} Beta`);
       await app.getByTestId('catalog-filters').click();
       const appChip = app.getByRole('button', { name: '★ Najlepiej oceniane', exact: true });
+      await expect(appChip).toHaveAttribute('aria-pressed', 'false');
       await appChip.click();
 
       await expect(appChip).toHaveAttribute('aria-pressed', 'true');
       await app.getByRole('button', { name: 'Pokaż wyniki' }).click();
       await expect(cards.first()).toHaveAttribute('aria-label', `${PREFIX} Beta`);
+      await expect(cards.last()).toHaveAttribute('aria-label', `${PREFIX} Alfa`);
+      await app.getByTestId('catalog-filters').click();
+      await expect(appChip).toHaveAttribute('aria-pressed', 'true');
+      await app.getByRole('button', { name: 'Pokaż wyniki' }).click();
       await shot(app, '378a-client-app-best-rated');
     } finally {
       clientApp.server.close();

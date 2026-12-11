@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
+import { enlargeText } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -26,12 +27,14 @@ for (const width of [320, 390]) {
     const heading = (name: string) => page.getByRole('heading', { name, exact: true });
     await expect(tab('Główna')).toHaveAttribute('aria-selected', 'true');
     const bar = page.getByRole('tablist').filter({ has: tab('Główna') });
-    await bar.evaluate((el) => {
-      for (const control of el.querySelectorAll('[role=tab]')) {
-        const label = control.lastElementChild as HTMLElement;
-        label.style.fontSize = parseFloat(getComputedStyle(label).fontSize) * 1.3 + 'px';
-      }
-    });
+    const visits = page.getByRole('button', { name: pl.signIn.title, exact: true });
+    const search = page.getByLabel(pl.catalog.startSearch, { exact: true });
+    await enlargeText(search, width);
+    await expect(search).toBeInViewport();
+    await expect(visits).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByLabel(pl.signIn.email, { exact: true })).toBeHidden();
+    await expect(page.getByRole('button', { name: pl.catalog.bestRated })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     for (const label of ['Główna', 'Szukaj', 'Wizyty', 'Market', 'Profil']) {
       const control = tab(label);
       await control.click();
@@ -51,10 +54,12 @@ for (const width of [320, 390]) {
       expect(fits).toBe(true);
       if (label === 'Market' || label === 'Szukaj')
         await expect(heading(label === 'Market' ? 'Market' : pl.catalog.title)).toBeVisible();
-      else await expect(page.getByRole('textbox', { name: pl.signIn.email })).toBeVisible();
+      else await expect(visits).toHaveAttribute('aria-expanded', 'false');
     }
     const destination = width === 320 ? 'Profil' : 'Wizyty';
     await tab(destination).click();
+    await visits.click();
+    await expect(visits).toHaveAttribute('aria-expanded', 'true');
     await page.getByLabel(pl.signIn.email, { exact: true }).fill(person.email);
     await page.getByRole('button', { name: pl.signIn.sendCode }).click();
     await page.getByLabel(pl.signIn.code, { exact: true }).fill('123456');
@@ -96,5 +101,8 @@ test('service deep link opens booking over the tabs and Back returns home', asyn
   await expect(page.getByRole('tab', { name: 'Główna' })).toHaveCount(0);
   await page.getByRole('button', { name: pl.book.back, exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Główna', selected: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: pl.signIn.title })).toBeVisible();
+  await expect(page.getByRole('button', { name: pl.signIn.title })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
 });

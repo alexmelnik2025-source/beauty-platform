@@ -94,6 +94,7 @@ for (const [initial, locale] of [
         await choices.getByRole('button', { name: languageName(locale), exact: true }).click();
         await expect(button(t.language)).toHaveAttribute('aria-expanded', 'false');
 
+        await page.getByRole('button', { name: t.signIn.title, exact: true }).click();
         const email = page.getByRole('textbox', { name: t.signIn.email, exact: true });
         await expectTouchTarget(email);
         await expectTouchTarget(button(salon.name));

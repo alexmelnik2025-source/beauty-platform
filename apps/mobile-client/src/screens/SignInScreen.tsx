@@ -24,7 +24,7 @@ import { fill, type Dictionary } from '../i18n';
 import { LanguageRow } from '../LanguageRow';
 import type { RecentSalon } from '../recent';
 import { RecentSalons } from './RecentSalons';
-import { Button, colors, ErrorText, Heading } from '../ui';
+import { Button, colors, Disclosure, ErrorText, Heading } from '../ui';
 
 function SignInField({
   error,
@@ -87,22 +87,6 @@ const noop = () => {};
 export function SignInScreen(props: SignInProps) {
   const { api, t, locale } = props;
   const [what, setWhat] = useState('');
-  // Task 370: how many salons are open right now; the button is there only when some are.
-  const [openNowCount, setOpenNowCount] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    api
-      .directory({ page: 1, pageSize: 1 })
-      .then((res) => {
-        if (alive) setOpenNowCount(res.openNowCount);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [api]);
-
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <Text style={styles.brand}>{t.appTitle.toUpperCase()}</Text>
@@ -121,16 +105,6 @@ export function SignInScreen(props: SignInProps) {
           style={styles.input}
         />
         <Button label={t.catalog.searchGo} onPress={() => props.onFindSalon(what.trim())} />
-        {openNowCount > 0 ? (
-          <Button
-            kind="secondary"
-            label={`● ${t.catalog.openNow} (${openNowCount})`}
-            a11yLabel={`${t.catalog.openNow} (${openNowCount})`}
-            onPress={props.onOpenNow}
-          />
-        ) : null}
-        {/* Task 379: the catalogue with the best rated salons first. */}
-        <Button kind="secondary" label={t.catalog.bestRated} onPress={props.onBestRated} />
       </View>
       <RecentSalons
         t={t}
@@ -138,14 +112,15 @@ export function SignInScreen(props: SignInProps) {
         onOpen={props.onOpenRecent ?? noop}
         onClear={props.onClearRecent ?? noop}
       />
-      <SignInForm
-        api={api}
-        t={t}
-        locale={locale}
-        initialEmail={props.initialEmail}
-        onSignedIn={props.onSignedIn}
-      />
-      <Button kind="secondary" label={t.catalog.title} onPress={() => props.onFindSalon()} />
+      <Disclosure label={t.signIn.title}>
+        <SignInForm
+          api={api}
+          t={t}
+          locale={locale}
+          initialEmail={props.initialEmail}
+          onSignedIn={props.onSignedIn}
+        />
+      </Disclosure>
       <Button kind="link" label={t.shop.entry} onPress={props.onShop} />
       <LanguageRow label={t.language} locale={locale} onLocale={props.onLocale} />
     </ScrollView>

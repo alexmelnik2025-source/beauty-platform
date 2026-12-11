@@ -138,9 +138,9 @@ test('a link opens the client app at the salon, service and specialist (task Q2)
     await expect(app.getByRole('button', { name: 'Umów wizytę' })).toBeVisible();
     await shot(app, 'Q2-app-link-salon');
 
-    // Any other address: the app starts as usual.
+    // An unrelated address restores the signed-in home after booking authentication.
     await app.goto(`${clientApp.url}/pl/salons`);
-    await expect(app.getByRole('button', { name: 'Znajdź salon' })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Znajdź salon', exact: true })).toBeVisible();
   } finally {
     await phone.close();
     clientApp.server.close();
