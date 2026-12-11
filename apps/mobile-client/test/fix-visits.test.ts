@@ -35,8 +35,6 @@ it('starts only one sign-out even when two presses reach the button before a re-
       onSignOut,
       onSessionEnded: vi.fn(),
       onLocale: vi.fn(),
-      onFindSalon: vi.fn(),
-      onShop: vi.fn(),
       onBook: vi.fn(),
       onOpenSalon: vi.fn(),
       favoritesVersion: 0,

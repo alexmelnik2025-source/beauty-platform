@@ -109,6 +109,7 @@ export function CatalogScreen(props: {
   onBack: () => void;
   /** Task 180b: what the client typed on the start screen. */
   initialQuery?: string;
+  initialSpecialty?: Specialty;
   /** Task 370: opened from "Otwarte teraz (n)" on the start screen — the filter is on. */
   initialOpenNow?: boolean;
   /** Task 379: opened from "★ Najlepiej oceniane" on the start screen. */
@@ -119,7 +120,7 @@ export function CatalogScreen(props: {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [languages, setLanguages] = useState<SpokenLanguage[] | null>(null);
   const [view, setView] = useState<'map' | 'list'>('list');
-  const [specialty, setSpecialty] = useState<Specialty | null>(null);
+  const [specialty, setSpecialty] = useState<Specialty | null>(props.initialSpecialty ?? null);
   const [languageCounts, setLanguageCounts] = useState<Partial<Record<SpokenLanguage, number>>>({});
   const [specialtyCounts, setSpecialtyCounts] = useState<Partial<Record<Specialty, number>>>({});
   // Task 365: "Otwarte teraz" - only salons open right now, with their number on the chip.

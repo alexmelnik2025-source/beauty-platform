@@ -1,12 +1,23 @@
 import { visitCopy } from '../locales/visitCopy';
 import { VisitProductsCard } from './VisitProductsCard';
 import { TrackingAction } from './ShippingOrders';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  lazy,
+  Suspense,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import {
   AccessibilityInfo,
   Platform,
   RefreshControl,
   ScrollView,
+  TextInput,
   StyleSheet,
   Text,
   View,
@@ -42,8 +53,10 @@ import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } fro
 import { BonusesView } from './BonusesView';
 import { FavoritesView } from './FavoritesView';
 import { VisitScreen, visitLabels, visitDrink } from './VisitScreen';
-import { RecentSalons } from './RecentSalons';
-import type { RecentSalon } from '../recent';
+const VoucherCheck = lazy(() =>
+  import('./VoucherCheck').then((module) => ({ default: module.VoucherCheck })),
+);
+import { normalizePhone, dialForTimeZone } from '../phone';
 
 type Tab = Scope | 'orders' | 'bonuses' | 'favorites';
 
@@ -267,27 +280,20 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   locale: Locale;
   person: ClientPerson;
   onLocale: (locale: Locale) => void;
-  /** Opens the catalogue of salons (no sign-in needed). */
-  onFindSalon: () => void;
-  /** Task Q3: "Sklep" — a quiet link under "Znajdź salon". */
-  onShop: () => void;
   /** The booking in the app: "Book again" on a visit, "Book" on a loyalty card. */
   onBook: (slug: string, name: string, preset?: BookingPreset) => void;
   /** A salon's page (from "Favourites"). */
   onOpenSalon: (slug: string, name: string) => void;
   /** Grows when a salon is saved or removed elsewhere (its page): "Favourites" reloads. */
   favoritesVersion: number;
-  section?: 'home' | 'visits' | 'profile';
+  section: 'visits' | 'profile';
   visible?: boolean;
-  /** Task 415: "Ostatnio oglądane" under "Znajdź salon", as on the start screen. */
-  recent?: RecentSalon[];
-  onClearRecent?: () => void;
   onSignOut: () => Promise<void>;
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
 }) {
   const { api, t, locale, onSessionEnded, visible = true } = props;
-  const section = props.section ?? 'home';
+  const section = props.section;
   const profile = section === 'profile';
   const [previousSection, setPreviousSection] = useState(section);
   const [tab, setTab] = useState<Tab>(profile ? 'bonuses' : 'upcoming');
@@ -509,7 +515,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 ? t.favorites.tab
                 : t.visits.title}
         </Heading>
-        <Text style={styles.muted}>{fill(t.visits.signedInAs, { email: props.person.email })}</Text>
+        {profile ? (
+          <ProfileCard api={api} email={props.person.email} />
+        ) : (
+          <Text style={styles.muted}>
+            {fill(t.visits.signedInAs, { email: props.person.email })}
+          </Text>
+        )}
       </View>
 
       <View style={styles.tabs} accessibilityRole="tablist">
@@ -656,6 +668,19 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                 <Text style={entry.status === 'notified' ? styles.notified : styles.muted}>
                   {entry.status === 'notified' ? t.waitlist.notified : t.waitlist.waiting}
                 </Text>
+                {entry.status === 'offered' && entry.offer && (
+                  <OfferActions
+                    entry={entry}
+                    api={api}
+                    t={t}
+                    locale={locale}
+                    onSaved={() => {
+                      cache.current.clear();
+                      void load(true);
+                    }}
+                    onSessionEnded={onSessionEnded}
+                  />
+                )}
                 {entry.autoBook ? <Text style={styles.muted}>{t.waitlist.autoStatus}</Text> : null}
                 <View style={styles.waitActions}>
                   {entry.status === 'notified' ? (
@@ -753,18 +778,15 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         />
       ) : null}
 
-      {section === 'home' && (
-        <>
-          <Button label={t.catalog.title} onPress={() => props.onFindSalon()} />
-          <Button kind="link" label={t.shop.entry} onPress={props.onShop} />
-          <RecentSalons
-            t={t}
-            recent={props.recent ?? []}
-            onOpen={(salon) => props.onOpenSalon(salon.slug, salon.name)}
-            onClear={() => props.onClearRecent?.()}
-          />
-        </>
-      )}
+      {items &&
+        salonsOf(items).map((s) => (
+          <View key={s.slug} style={{ gap: 4 }}>
+            <Text style={styles.salon}>{s.name}</Text>
+            <Suspense fallback={null}>
+              <VoucherCheck api={api} t={t} locale={locale} slug={s.slug} />
+            </Suspense>
+          </View>
+        ))}
       {profile && (
         <ProfileSettings
           api={api}
@@ -780,6 +802,105 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     </ScrollView>
   );
 });
+
+function ProfileCard({ api, email }: { api: ClientApi; email: string }) {
+  const [name, setName] = useState('');
+  useEffect(() => {
+    let active = true;
+    api
+      .clientContact()
+      .then((contact) => {
+        if (active) setName(contact.name?.trim() || '');
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [api, email]);
+  const initials = (name || email)
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0])
+    .join('')
+    .toLocaleUpperCase();
+  return (
+    <Card>
+      <Text style={styles.time}>{initials}</Text>
+      {name && <Text style={styles.service}>{name}</Text>}
+      <Text style={styles.muted}>{email}</Text>
+    </Card>
+  );
+}
+
+function OfferActions({
+  entry,
+  api,
+  t,
+  locale,
+  onSaved,
+  onSessionEnded,
+}: {
+  entry: ClientWaitlistEntry;
+  api: ClientApi;
+  t: Dictionary;
+  locale: Locale;
+  onSaved: () => void;
+  onSessionEnded: () => void;
+}) {
+  const [phone, setPhone] = useState('');
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const offer = entry.offer!;
+  async function respond(action: 'confirm' | 'decline') {
+    if (sending.current) return;
+    const number =
+      action === 'confirm' && offer.needsPhone
+        ? normalizePhone(phone, dialForTimeZone(entry.salon.timezone))
+        : undefined;
+    if (number !== undefined && !/^\+[1-9]\d{6,14}$/.test(number)) {
+      setFailure(t.book.badPhone);
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    setFailure('');
+    try {
+      await api.respondToOffer(entry.id, action, number);
+      onSaved();
+    } catch (error) {
+      if (!api.signedIn) onSessionEnded();
+      else setFailure(errorText(error, t));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={styles.service}>
+        {formatDay(offer.date, locale)} · {offer.time} · {offer.staffName}
+      </Text>
+      {offer.needsPhone && (
+        <TextInput
+          accessibilityLabel={t.book.phone}
+          placeholder={t.book.phone}
+          keyboardType="phone-pad"
+          value={phone}
+          onChangeText={setPhone}
+        />
+      )}
+      {failure && <ErrorText>{failure}</ErrorText>}
+      <Button label={t.discovery.confirm} disabled={busy} onPress={() => void respond('confirm')} />
+      <Button
+        kind="secondary"
+        label={t.discovery.decline}
+        disabled={busy}
+        onPress={() => void respond('decline')}
+      />
+    </View>
+  );
+}
 
 /** Task 293: how many visits took place, in how many salons, since when, and what they cost. */
 function SummaryCard({

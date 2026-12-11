@@ -1,8 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Linking, Platform, StyleSheet, View } from 'react-native';
+import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { ClientApi, type ClientPerson, type Locale, type PublicLocation } from './api';
+import {
+  ClientApi,
+  type ClientPerson,
+  type Locale,
+  type Specialty,
+  type PublicLocation,
+} from './api';
 import type { BookingPreset } from './booking';
 import { API_URL } from './config';
 import { parseDeepLink } from './deepLink';
@@ -16,7 +22,9 @@ import { CatalogScreen } from './screens/CatalogScreen';
 import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
 import { ShopScreen } from './screens/ShopScreen';
-import { SignInScreen } from './screens/SignInScreen';
+import { HomeScreen } from './screens/HomeScreen';
+import { LanguageRow } from './LanguageRow';
+import { SignInForm } from './screens/SignInScreen';
 import { VisitsScreen } from './screens/VisitsScreen';
 import { rememberViewed, type RecentSalon } from './recent';
 import { recentSalonsStore, tokenStore } from './storage';
@@ -30,7 +38,13 @@ type Stage =
 
 /** Screens opened over sign-in or "My visits". Back reveals the preceding screen. */
 type Finder =
-  | { kind: 'catalog'; query?: string; openNow?: boolean; bestRated?: boolean }
+  | {
+      kind: 'catalog';
+      query?: string;
+      specialty?: Specialty;
+      openNow?: boolean;
+      bestRated?: boolean;
+    }
   | { kind: 'pushVisit'; id: string }
   | { kind: 'shop' }
   | { kind: 'salon'; slug: string; name: string }
@@ -55,12 +69,14 @@ export default function App() {
     setBaseTab('visits');
     setFinderPath([{ kind: 'pushVisit', id }]);
   });
-  const selectedTab = catalog ? 'search' : finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
+  const [visitsLogin, setVisitsLogin] = useState(false);
+  const selectedTab = finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
   const back = useCallback(() => setFinderPath((path) => path.slice(0, -1)), []);
   const selectTab = (next: ClientTab) => {
-    if (next === selectedTab) return;
-    if (next === 'search' || next === 'market') {
-      setFinderPath([{ kind: next === 'search' ? 'catalog' : 'shop' }]);
+    if (next === selectedTab && !catalog) return;
+    setVisitsLogin(false);
+    if (next === 'market') {
+      setFinderPath([{ kind: 'shop' }]);
     } else {
       setBaseTab(next);
       setFinderPath([]);
@@ -70,12 +86,13 @@ export default function App() {
     if (Platform.OS !== 'android' || finder?.kind === 'book') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (finder) back();
+      else if (visitsLogin) setVisitsLogin(false);
       else if (baseTab !== 'home') setBaseTab('home');
       else return false;
       return true;
     });
     return () => sub.remove();
-  }, [back, baseTab, finder]);
+  }, [back, baseTab, finder, visitsLogin]);
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
   // A new key reloads "My visits" (after booking).
@@ -103,8 +120,6 @@ export default function App() {
     () => setFinderPath([{ kind: 'catalog', bestRated: true }]),
     [],
   );
-  // Task Q3: "Sklep" — products from salons, under "Znajdź salon" on the start screen.
-  const openShop = useCallback(() => setFinderPath([{ kind: 'shop' }]), []);
   const openBooking = useCallback(
     (slug: string, name: string, preset?: BookingPreset) =>
       setFinderPath([{ kind: 'open', slug, name, preset }]),
@@ -158,6 +173,7 @@ export default function App() {
   const signedIn = useCallback((person: ClientPerson) => {
     // The language the client chose last time (it is also the language of the salons' emails).
     setLocale(appLocale(person.locale));
+    setVisitsLogin(false);
     setStage({ kind: 'visits', person });
   }, []);
 
@@ -225,21 +241,42 @@ export default function App() {
                 <ErrorText>{errorText(stage.error, t)}</ErrorText>
                 <Button label={t.retry} onPress={start} />
               </View>
-            ) : stage.kind === 'signIn' ? (
-              <SignInScreen
+            ) : baseTab === 'home' ? (
+              <HomeScreen
                 api={api}
-                t={t}
                 locale={locale}
-                onLocale={changeLocale}
-                onSignedIn={signedIn}
-                onFindSalon={openCatalog}
+                t={t}
+                recent={recent}
+                onOpen={openRecent}
+                onSearch={(specialty) => setFinderPath([{ kind: 'catalog', specialty }])}
                 onOpenNow={openCatalogOpenNow}
                 onBestRated={openCatalogBestRated}
-                onShop={openShop}
-                recent={recent}
-                onOpenRecent={openRecent}
-                onClearRecent={clearRecent}
+                onClear={clearRecent}
               />
+            ) : stage.kind === 'signIn' ? (
+              baseTab === 'visits' && !visitsLogin ? (
+                <View style={styles.guest}>
+                  <Text style={{ fontSize: 32 }}>▦</Text>
+                  <Text role="heading" style={styles.title}>
+                    {t.discovery.emptyVisits}
+                  </Text>
+                  <Button label={t.signIn.confirm} onPress={() => setVisitsLogin(true)} />
+                  <Button kind="secondary" label={t.catalog.title} onPress={() => openCatalog()} />
+                </View>
+              ) : (
+                <ScrollView
+                  contentContainerStyle={styles.guest}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  <SignInForm
+                    api={api}
+                    t={{ ...t, signIn: { ...t.signIn, title: t.discovery.emailCode } }}
+                    locale={locale}
+                    onSignedIn={signedIn}
+                  />
+                  <LanguageRow label={t.language} locale={locale} onLocale={changeLocale} />
+                </ScrollView>
+              )
             ) : (
               <VisitsScreen
                 key={visitsKey}
@@ -251,14 +288,10 @@ export default function App() {
                 onLocale={changeLocale}
                 onSignOut={signOut}
                 onSessionEnded={sessionEnded}
-                onFindSalon={openCatalog}
-                onShop={openShop}
                 onBook={openBooking}
                 onOpenSalon={openSalonFromHome}
                 favoritesVersion={favoritesVersion}
                 visible={!finder}
-                recent={recent}
-                onClearRecent={clearRecent}
               />
             )}
           </View>
@@ -270,6 +303,7 @@ export default function App() {
                 locale={locale}
                 onLocale={changeLocale}
                 initialQuery={catalog.query}
+                initialSpecialty={catalog.specialty}
                 initialOpenNow={catalog.openNow}
                 initialBestRated={catalog.bestRated}
                 onOpen={openSalon}
@@ -391,5 +425,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   content: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
   fill: { flex: 1 },
+  guest: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 16 },
+  title: { fontSize: 22, fontWeight: '700', color: colors.ink },
   hidden: { display: 'none' },
 });
