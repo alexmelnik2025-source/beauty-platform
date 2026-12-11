@@ -138,7 +138,8 @@ test('business app: the owner shares tomorrow’s day plan', async ({ browser, r
     } finally {
       releaseNotifications();
     }
-    await phone.getByRole('button', { name: 'Udostępnij plan dnia' }).click();
+    await phone.getByRole('button', { name: 'Działania kalendarza' }).click();
+    await phone.getByRole('button', { name: 'Wyślij plan dnia', exact: true }).click();
     await expect(phone.getByText(/^Plan dnia skopiowany/)).toBeVisible();
     await shot(phone, '351-business-app-day-plan');
     const plan = await phone.evaluate(() => navigator.clipboard.readText());

@@ -1,3 +1,4 @@
+import { refreshCalendarDay } from './calendar-day-navigation';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { dayTitle } from '../../mobile-business/src/day';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
@@ -129,7 +130,7 @@ for (const lang of LOCALES) {
         await scaleAuditText(page, empty);
         await Promise.all([
           expectAuditTextFits(empty),
-          expectAuditTextFits(text(t.day.nobodyWorks)),
+          expectAuditTextFits(text(t.day.windowsToday)),
         ]);
         const todayHeading = page.getByRole('heading', {
           name: dayTitle(date, lang),
@@ -137,6 +138,7 @@ for (const lang of LOCALES) {
         });
         await expect(todayHeading).toBeVisible();
         if (role !== 'staff') {
+          await page.getByRole('button', { name: new RegExp(t.day.waiting + '$') }).click();
           const waiting = page.getByLabel(t.waitlist.title, { exact: true });
           await expect(waiting.page().getByTestId('offline-banner').getByRole('alert')).toHaveText(
             t.offline.title,
@@ -162,19 +164,21 @@ for (const lang of LOCALES) {
           (route) => route.abort('internetdisconnected'),
           { times: 1 },
         );
-        await button(t.day.refresh).click();
+        await refreshCalendarDay(page);
         await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toBeVisible();
         await expect(empty).toBeVisible();
         await doubleTap(page.getByRole('button', { name: t.offline.retry, exact: true }));
         await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toHaveCount(0);
-        await button(t.newVisit.open).click();
+        await button(t.day.actions).click();
+        await button(t.newVisit.title).click();
         await expectAuditTextFits(text(t.newVisit.noServices));
         await expect(page.getByRole('button', { name: t.newVisit.save })).toHaveCount(0);
         await button(t.newVisit.back).click();
         await page.route('**' + auditBase + '/services', (r) => r.abort('internetdisconnected'), {
           times: 1,
         });
-        await button(t.newVisit.open).click();
+        await button(t.day.actions).click();
+        await button(t.newVisit.title).click();
         await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
           t.offline.title,
         );
@@ -199,7 +203,8 @@ for (const lang of LOCALES) {
           .click();
         const card = page.getByRole('button', { name: /12:00 .*Cut/ });
         await expect(card).toBeVisible();
-        await button('+ ' + t.blocks.add).click();
+        await button(t.day.actions).click();
+        await button(t.blocks.add).click();
         await expectAuditTextFits(page.getByRole('heading', { name: t.blocks.add }));
         await expect(button(t.blocks.wholeSalon)).toHaveCount(role === 'staff' ? 0 : 1);
         const save = button(t.blocks.save);
@@ -289,7 +294,8 @@ for (const lang of LOCALES) {
           });
         });
         await openAuditSalon(page, auditUrl());
-        await button(n.open).click();
+        await button(t.day.actions).click();
+        await button(n.title).click();
         const save = button(
           n.save +
             ' · ' +

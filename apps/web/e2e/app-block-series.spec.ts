@@ -110,7 +110,8 @@ test('business app: the owner blocks time every week and removes the whole serie
 
     // Tomorrow, so a new block starts at 12:00.
     await stepCalendarDay(phone, 1);
-    await phone.getByRole('button', { name: '+ Zablokuj czas' }).click();
+    await phone.getByRole('button', { name: 'Działania kalendarza' }).click();
+    await phone.getByRole('button', { name: 'Zablokuj czas', exact: true }).click();
     await expect(phone.getByRole('heading', { name: 'Zablokuj czas' })).toBeVisible();
     await expect(phone.getByLabel('Od 12:00')).toBeVisible();
     await phone.getByRole('button', { name: 'Powtarzaj co tydzień' }).click();
@@ -153,8 +154,14 @@ test('business app: the owner blocks time every week and removes the whole serie
     await shot(phone, '342-business-app-weekly-block');
     await phone.getByRole('button', { name: 'Zablokuj', exact: true }).click();
     await expect(phone.getByText('Zablokowano 3 razy, co tydzień.')).toBeVisible();
-    await expect(phone.getByText('12:00–13:00 · Cały salon')).toBeVisible();
-    await expect(phone.getByText('Co tydzień', { exact: true })).toBeVisible();
+    await expect(
+      phone.getByRole('button', { name: /Zablokowany czas .*Szkolenie.*12:00–13:00$/ }).first(),
+    ).toBeVisible();
+    await phone
+      .getByRole('button', { name: /Zablokowany czas .*Szkolenie.*12:00–13:00$/ })
+      .first()
+      .click();
+    await expect(phone.getByRole('button', { name: 'Usuń całą serię' })).toBeVisible();
 
     const made = await live();
     expect(made.map((b) => [b.date, b.time])).toEqual([
@@ -166,14 +173,16 @@ test('business app: the owner blocks time every week and removes the whole serie
     expect(made[0]!.seriesId).not.toBeNull();
 
     // ── The whole series goes, after a question ────────────────────────
-    await phone.getByRole('button', { name: 'Usuń całą serię 12:00–13:00' }).click();
+    await phone.getByRole('button', { name: 'Usuń całą serię' }).click();
     await expect(
       phone.getByText('Odblokować ten czas we wszystkich tygodniach serii?'),
     ).toBeVisible();
     await shot(phone, '342a-business-app-weekly-block-remove');
     await phone.getByRole('button', { name: 'Tak, usuń serię' }).click();
     await expect(phone.getByText('Seria odblokowana.')).toBeVisible();
-    await expect(phone.getByText('12:00–13:00 · Cały salon')).toHaveCount(0);
+    await expect(
+      phone.getByRole('button', { name: /Zablokowany czas .*Szkolenie.*12:00–13:00$/ }).first(),
+    ).toHaveCount(0);
     await context.close();
   } finally {
     businessApp.server.close();

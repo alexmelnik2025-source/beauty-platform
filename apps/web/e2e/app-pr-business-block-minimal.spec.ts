@@ -31,7 +31,8 @@ for (const width of [320, 390]) {
       const b = pl.blocks;
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await page.goto(app.url);
-      await button('+ ' + b.add).click();
+      await button(pl.day.actions).click();
+      await button(b.add).click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await expect(button('Dorota')).toHaveCount(0);
       await expect(button(b.moreWeeks)).toHaveCount(0);

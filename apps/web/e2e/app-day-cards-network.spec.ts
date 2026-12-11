@@ -72,7 +72,7 @@ test('a failed setup card retries independently and returning to the day reuses 
 }) => {
   const setup = page.getByRole('group', { name: t.setup.title });
   const now = page.getByTestId('clients-now').getByRole('heading');
-  const calendar = page.getByRole('button', { name: t.day.sharePlan });
+  const calendar = page.getByRole('button', { name: t.day.actions });
   let setupReads = 0;
   let locationReads = 0;
   page.on('request', (request) => {

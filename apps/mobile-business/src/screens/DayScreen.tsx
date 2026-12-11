@@ -24,7 +24,7 @@ import type {
 import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
 import { activeServices } from '../newVisit';
-import { blockTargets, canRemoveBlock } from '../blocks';
+import { blockTargets } from '../blocks';
 import { dayTitle, formatPrice, myStaffId, todayIn } from '../day';
 import { CalendarHeader } from './CalendarHeader';
 import { calendarVisit } from '../calendarVisit';
@@ -34,7 +34,7 @@ import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
 import { errorText } from '../errors';
-import { badge } from '../notifications';
+import { DayOverview } from './DayOverview';
 import { fill, type Dictionary } from '../i18n';
 import {
   BusinessTabBar,
@@ -71,7 +71,7 @@ import { maySeeSalon } from '../salon';
 import { TeamHoursScreen } from './TeamHoursScreen';
 import { VisitScreen } from './VisitScreen';
 import { WeekScreen } from './WeekScreen';
-import { WaitlistSection } from './WaitlistSection';
+
 import { TillCloseSection, TillReminder } from './TillCloseSection';
 import { ClientsNowCard } from './ClientsNowCard';
 import { SetupCard } from './SetupCard';
@@ -119,6 +119,8 @@ export function DayScreen(props: {
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollOffset = useRef(0);
+  const pullStart = useRef<{ x: number; y: number } | null>(null);
   const [locked, setLocked] = useState(false);
   const [slot, setSlot] = useState<{
     selection: CalendarSelection;
@@ -132,7 +134,7 @@ export function DayScreen(props: {
   const [blocks, setBlocks] = useState<{ date: string; list: TimeBlockList } | null>(null);
   const [staffList, setStaffList] = useState<StaffList>([]);
   const [myPerms, setMyPerms] = useState<PermissionCatalog['me'] | null>(null);
-  const [removeId, setRemoveId] = useState<string | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [info, setInfo] = useState('');
   const [canChange, setCanChange] = useState(salon.role !== 'staff');
   const [mineId, setMineId] = useState<string | null>(null);
@@ -299,14 +301,51 @@ export function DayScreen(props: {
       <View style={styles.shell}>
         <View style={styles.shell}>
           {content}
-          {tab === 'calendar' && !detail && rights && mayAddVisits(rights, mineId) && (
-            <NewVisitButton label={t.newVisit.open} onPress={() => setAdding(true)} />
+          {tab === 'calendar' && !detail && (
+            <>
+              {actionsOpen && (
+                <View style={styles.actions}>
+                  {rights && mayAddVisits(rights, mineId) && (
+                    <Button
+                      kind="link"
+                      label={t.newVisit.title}
+                      onPress={() => {
+                        setActionsOpen(false);
+                        setAdding(true);
+                      }}
+                    />
+                  )}
+                  {targets.length > 0 && (
+                    <Button
+                      kind="link"
+                      label={t.blocks.add}
+                      onPress={() => {
+                        setActionsOpen(false);
+                        setInfo('');
+                        setBlockOpen(true);
+                      }}
+                    />
+                  )}
+                  <Button
+                    kind="link"
+                    label={t.day.send}
+                    disabled={!visits}
+                    onPress={() => {
+                      setActionsOpen(false);
+                      void sharePlan();
+                    }}
+                  />
+                </View>
+              )}
+              <NewVisitButton label={t.day.actions} onPress={() => setActionsOpen((v) => !v)} />
+            </>
           )}
         </View>
         <BusinessTabBar
           tabs={tabs}
           selected={tab}
           onSelect={(id) => {
+            setActionsOpen(false);
             setStaffPicker(false);
             setDetail(null);
             setTab(id);
@@ -776,18 +815,6 @@ export function DayScreen(props: {
     setInfo(result === 'copied' ? t.day.planCopied : result === 'failed' ? t.day.planFailed : '');
   }
 
-  async function unblock(id: string, seriesId?: string) {
-    setRemoveId(null);
-    try {
-      if (seriesId) await api.removeTimeBlockSeries(salon.orgId, salon.locationId, seriesId);
-      else await api.removeTimeBlock(salon.orgId, salon.locationId, id);
-      setInfo(seriesId ? t.blocks.seriesRemoved : t.blocks.removed);
-      await load();
-    } catch (e) {
-      setError(errorText(e, t));
-    }
-  }
-
   if (tab === 'more') {
     const destinations: Record<MenuDestination, () => void> = {
       team: () => setTeamOpen(true),
@@ -878,11 +905,35 @@ export function DayScreen(props: {
   return withNavigation(
     <ScrollView
       ref={calendarViewport}
+      testID="day-scroll"
+      {...(Platform.OS === 'web' && {
+        onScroll: (event) => {
+          scrollOffset.current = event.nativeEvent.contentOffset.y;
+        },
+        scrollEventThrottle: 16,
+        onTouchStart: (event) => {
+          const { pageX: x, pageY: y } = event.nativeEvent.touches[0] ?? event.nativeEvent;
+          pullStart.current = !locked && scrollOffset.current <= 0 ? { x, y } : null;
+        },
+        onTouchEnd: (event) => {
+          const start = pullStart.current;
+          pullStart.current = null;
+          const { pageX: x, pageY: y } = event.nativeEvent.changedTouches[0] ?? event.nativeEvent;
+          if (start && !locked && y - start.y >= 64 && y - start.y > Math.abs(x - start.x) * 1.5)
+            void load();
+        },
+        onTouchCancel: () => {
+          pullStart.current = null;
+        },
+      })}
       scrollEnabled={!locked}
       contentContainerStyle={styles.screen}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
     >
       <CalendarHeader
+        unread={unread}
+        onBell={() => setBellOpen(true)}
+        onWeek={() => setWeekOpen(true)}
         date={date}
         today={today}
         locale={props.locale}
@@ -927,18 +978,23 @@ export function DayScreen(props: {
         calendar.staff.length > 0 &&
         renderGrid(calendar, date, load, setLocked)}
       {listOpen && visitCards}
-      <View style={styles.row}>
-        <Button
-          kind="link"
-          label={unread ? t.notifications.open + ' (' + badge(unread) + ')' : t.notifications.open}
-          onPress={() => setBellOpen(true)}
+      {calendar?.from === date && (
+        <DayOverview
+          key={date}
+          {...props}
+          calendar={calendar}
+          date={date}
+          today={today}
+          reload={reloads}
+          canReport={canReport}
+          mineId={mineId}
+          staffId={staffId}
+          onBook={(entry) => {
+            setPreset(presetFromEntry(entry));
+            setAdding(true);
+          }}
         />
-        <Button kind="link" label={t.week.open} onPress={() => setWeekOpen(true)} />
-        <Button kind="link" label={t.day.refresh} onPress={load} />
-        {visits ? (
-          <Button kind="link" label={t.day.sharePlan} onPress={() => void sharePlan()} />
-        ) : null}
-      </View>
+      )}
       {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? <Text style={styles.info}>{info}</Text> : null}
 
@@ -972,86 +1028,6 @@ export function DayScreen(props: {
 
       {visits ? (
         <>
-          <Text style={styles.section}>{t.day.working}</Text>
-          <Text style={styles.muted}>
-            {working.length === 0
-              ? t.day.nobodyWorks
-              : working.map((w) => `${w.name} ${w.hours}`).join(' · ')}
-          </Text>
-
-          {dayBlocks.length > 0 || targets.length > 0 ? (
-            <View style={[styles.row, styles.sectionRow]}>
-              <Text style={styles.section}>{t.blocks.title}</Text>
-              {targets.length > 0 ? (
-                <Button
-                  kind="link"
-                  label={`+ ${t.blocks.add}`}
-                  onPress={() => {
-                    setInfo('');
-                    setBlockOpen(true);
-                  }}
-                />
-              ) : null}
-            </View>
-          ) : null}
-          {dayBlocks.map((block) => (
-            <View key={block.id} style={styles.block}>
-              <Text style={styles.blockTime}>
-                {block.start}–{block.end} · {block.staff ?? t.blocks.wholeSalon}
-              </Text>
-              {block.reason ? <Text style={styles.muted}>{block.reason}</Text> : null}
-              {block.seriesId ? <Text style={styles.muted}>{t.blocks.weekly}</Text> : null}
-              {canRemoveBlock(block, targets) ? (
-                removeId === block.id ? (
-                  <View style={styles.row}>
-                    <Text style={styles.muted}>{t.blocks.removeAsk}</Text>
-                    <Button label={t.blocks.yes} onPress={() => void unblock(block.id)} />
-                    <Button
-                      kind="secondary"
-                      label={t.blocks.no}
-                      onPress={() => setRemoveId(null)}
-                    />
-                  </View>
-                ) : block.seriesId && removeId === `series:${block.id}` ? (
-                  <View style={styles.row}>
-                    <Text style={styles.muted}>{t.blocks.removeSeriesAsk}</Text>
-                    <Button
-                      label={t.blocks.removeSeriesYes}
-                      onPress={() => void unblock(block.id, block.seriesId ?? undefined)}
-                    />
-                    <Button
-                      kind="secondary"
-                      label={t.blocks.no}
-                      onPress={() => setRemoveId(null)}
-                    />
-                  </View>
-                ) : (
-                  <View style={styles.row}>
-                    <Button
-                      kind="link"
-                      label={t.blocks.remove}
-                      a11yLabel={`${t.blocks.remove} ${block.start}–${block.end}`}
-                      onPress={() => setRemoveId(block.id)}
-                    />
-                    {block.seriesId ? (
-                      <Button
-                        kind="link"
-                        label={t.blocks.removeSeries}
-                        a11yLabel={`${t.blocks.removeSeries} ${block.start}–${block.end}`}
-                        onPress={() => setRemoveId(`series:${block.id}`)}
-                      />
-                    ) : null}
-                  </View>
-                )
-              ) : null}
-            </View>
-          ))}
-
-          <View style={[styles.row, styles.sectionRow]}>
-            <Text style={styles.section}>
-              {t.day.visits} ({visits.length})
-            </Text>
-          </View>
           {till ? (
             <View style={styles.till} testID="till" accessibilityRole="summary">
               <Text style={styles.tillTotal}>
@@ -1109,21 +1085,6 @@ export function DayScreen(props: {
             />
           ) : null}
           {!listOpen && visitCards}
-          {salon.role !== 'staff' && rights ? (
-            <WaitlistSection
-              api={api}
-              t={t}
-              salon={salon}
-              date={date}
-              today={today}
-              timeZone={props.timeZone}
-              reload={reloads}
-              onBook={(entry) => {
-                setPreset(presetFromEntry(entry));
-                setAdding(true);
-              }}
-            />
-          ) : null}
         </>
       ) : !error ? (
         <LoadingCards label={t.loading} />
@@ -1157,8 +1118,17 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   menuText: { color: colors.ink, fontSize: 14, flexShrink: 1 },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
-  sectionRow: { justifyContent: 'space-between', marginTop: 8 },
+  actions: {
+    position: 'absolute',
+    right: 12,
+    bottom: 60,
+    backgroundColor: 'white',
+    borderRadius: 16,
+    padding: 8,
+    elevation: 5,
+    borderColor: colors.line,
+    borderWidth: 1,
+  },
   till: {
     gap: 2,
     padding: 12,
@@ -1169,20 +1139,10 @@ const styles = StyleSheet.create({
   },
   tillTotal: { fontSize: 16, fontWeight: '700', color: colors.ink },
   tillUnpaid: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   muted: { color: colors.muted, fontSize: 15 },
   light: { color: '#fff' },
   visit: { padding: 12, borderRadius: 14, overflow: 'hidden' },
   time: { fontSize: 16, fontWeight: '700', color: colors.ink },
   customer: { fontSize: 17, fontWeight: '600', color: colors.ink },
   info: { color: '#2e7d32', fontSize: 15 },
-  block: {
-    backgroundColor: colors.soft,
-    borderRadius: 12,
-    padding: 12,
-    gap: 4,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.muted,
-  },
-  blockTime: { fontSize: 16, fontWeight: '600', color: colors.ink },
 });

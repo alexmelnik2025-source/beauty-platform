@@ -1,4 +1,4 @@
-import { stepCalendarDay } from './calendar-day-navigation';
+import { refreshCalendarDay, stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -137,7 +137,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
 
     const card = phone.getByTestId('clients-now');
     const open = card.getByLabel('Klienci widzą teraz: Otwarte · do północy', { exact: true });
-    await expect(phone.getByRole('button', { name: 'Udostępnij plan dnia' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Działania kalendarza' })).toBeVisible();
     await expect(open).toBeVisible();
     const loading = phone.getByRole('progressbar', { name: 'Klienci widzą teraz: Ładowanie…' });
     await phone.route(
@@ -148,7 +148,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
       },
       { times: 1 },
     );
-    await phone.getByRole('button', { name: 'Odśwież', exact: true }).click();
+    await refreshCalendarDay(phone);
     await expect(phone.getByRole('alert').filter({ hasText: 'Coś poszło nie tak' })).toBeVisible();
     await phone.getByRole('button', { name: 'Odśwież: Klienci widzą teraz', exact: true }).click();
     // React Native Web emits fixed pixel sizes. Enlarge the card text to at least 130%.
@@ -176,7 +176,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
         data: { start: `${today}T00:00`, end: `${tomorrow}T00:00`, note: 'Urlop' },
       }),
     );
-    await phone.getByRole('button', { name: 'Odśwież', exact: true }).click();
+    await refreshCalendarDay(phone);
     const closed = card.getByLabel('Klienci widzą teraz: Zamknięte · otwarcie: jutro, 00:00');
     await expect(closed).toHaveCSS('font-size', '22.1px');
     // Refresh replaces the status line with a spinner inside the same card.
@@ -196,7 +196,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
         data: { version: current.version, onlineBookingEnabled: false },
       }),
     );
-    await phone.getByRole('button', { name: 'Odśwież', exact: true }).click();
+    await refreshCalendarDay(phone);
     await expect(card).toContainText('Wyłączona — strona rezerwacji jest niedostępna.');
     await expect(card.getByRole('button')).toHaveCount(0);
     await context.close();

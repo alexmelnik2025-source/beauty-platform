@@ -150,6 +150,17 @@ export const pl = {
     hint: 'To tylko ostrzeżenie — kasa i wizyty się nie zmieniają.',
   },
   day: {
+    ifAll: 'Jeśli wszyscy przyjdą',
+    arrived: 'Przyszło {x} z {y}',
+    earned: 'zarobione {amount}',
+    windowsToday: 'wolne okna dziś',
+    windows: 'wolne okna',
+    waiting: 'na liście oczekujących',
+    send: 'Wyślij plan dnia',
+    blocked: 'Zablokowane',
+    actions: 'Działania kalendarza',
+    noWindows: 'Brak wolnych okien',
+
     list: 'Lista',
     grid: 'Siatka',
     newVisitHint: 'Nowa · potwierdź',

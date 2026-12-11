@@ -150,7 +150,8 @@ for (const weekly of [false, true]) {
   }) => {
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await stepCalendarDay(page, 1);
-    await button('+ Zablokuj czas').click();
+    await button('Działania kalendarza').click();
+    await button('Zablokuj czas').click();
     await button('Od: 15 minut później').click();
     await button('Do: 15 minut wcześniej').click();
     if (weekly) {

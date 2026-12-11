@@ -524,7 +524,7 @@ function StaffGrid(
                 ? label(item)
                 : clock(item.start) +
                   ' · ' +
-                  (item.block && props.dayVisits ? t.blocks.title : item.title)}
+                  (item.block && props.dayVisits ? t.day.blocked : item.title)}
             </Text>
             {visit && (
               <>

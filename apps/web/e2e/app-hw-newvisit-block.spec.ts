@@ -54,7 +54,8 @@ test.beforeEach(async ({ page }) => {
 
 async function openVisit(page: Page) {
   await page.goto(app.url);
-  await button(page, n.open).click();
+  await button(page, pl.day.actions).click();
+  await button(page, n.title).click();
   await scaleAuditText(page, page.getByRole('heading', { name: n.title }));
   await button(page, /^Strzyżenie ·/).click();
 }

@@ -52,7 +52,7 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
         );
         expect(clipped).toEqual([]);
         await aboveBar(
-          page.getByRole('button', { name: salon ? '+ Nowa wizyta' : 'Język', exact: true }),
+          page.getByRole('button', { name: salon ? 'Działania kalendarza' : 'Język', exact: true }),
           bar,
         );
         const last = bar.getByRole('tab').last();

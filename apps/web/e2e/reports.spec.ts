@@ -734,7 +734,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await shot(app, '75e-business-app-week');
     await dayCard.click();
     await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
-    await expect(app.getByText('Wizyty (4)')).toBeVisible();
+    await expect(app.getByRole('group', { name: 'Wizyty (4)', exact: true })).toBeVisible();
 
     // Task 358: a day of "Dzień po dniu" opens in the calendar. Back to today first.
     await app.getByRole('button', { name: 'Dziś' }).click();
@@ -759,7 +759,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await shot(app, '358-business-app-report-day');
     await dayRow.click();
     await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
-    await expect(app.getByText('Wizyty (4)')).toBeVisible();
+    await expect(app.getByRole('group', { name: 'Wizyty (4)', exact: true })).toBeVisible();
   } finally {
     businessApp.server.close();
   }

@@ -154,6 +154,17 @@ export const en: Dictionary = {
     hint: 'Only a warning — the till and the visits do not change.',
   },
   day: {
+    ifAll: 'If everyone comes',
+    arrived: 'Arrived {x} of {y}',
+    earned: 'earned {amount}',
+    windowsToday: 'free windows today',
+    windows: 'free windows',
+    waiting: 'on the waiting list',
+    send: 'Send day plan',
+    blocked: 'Blocked',
+    actions: 'Calendar actions',
+    noWindows: 'No free windows',
+
     list: 'List',
     grid: 'Grid',
     newVisitHint: 'New · confirm',

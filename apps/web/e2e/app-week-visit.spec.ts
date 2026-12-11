@@ -255,17 +255,34 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await stepCalendarDay(page, 1);
     await expect(button('09:00 Ewa Lis · Strzyżenie')).toBeVisible();
 
-    await button('+ Zablokuj czas').click();
+    await button('Działania kalendarza').click();
+    await button('Zablokuj czas').click();
     await button('Cały salon').click();
     await page.getByLabel('Powód (np. przerwa)').fill('Przerwa obiadowa');
     await expectFitsPhone(page);
     await button('Zablokuj').click();
-    await expect(page.getByText('12:00–13:00 · Cały salon')).toBeVisible();
-    await expect(page.getByText('Przerwa obiadowa')).toBeVisible();
-    await button('Odblokuj 12:00–13:00').click();
-    await button('Tak, odblokuj').click();
+    await expect(
+      page
+        .getByRole('button', { name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/ })
+        .first(),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole('button', { name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/ })
+        .first(),
+    ).toHaveAccessibleName(/Przerwa obiadowa/);
+    await page
+      .getByRole('button', { name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Usuń', exact: true }).click();
+    await button('Tak, usuń').click();
     await expect(page.getByText('Czas odblokowany.')).toBeVisible();
-    await expect(page.getByText('Przerwa obiadowa')).toHaveCount(0);
+    await expect(
+      page
+        .getByRole('button', { name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/ })
+        .first(),
+    ).toHaveCount(0);
   } finally {
     app.server.close();
   }

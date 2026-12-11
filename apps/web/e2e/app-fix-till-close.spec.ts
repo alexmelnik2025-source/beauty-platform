@@ -1,3 +1,4 @@
+import { refreshCalendarDay } from './calendar-day-navigation';
 import { expect, test } from '@playwright/test';
 import type { TillClose } from '../../mobile-business/src/api';
 import { fill } from '../../mobile-business/src/i18n';
@@ -88,13 +89,12 @@ test('a failed till refresh keeps the reminder and saved count for their day', a
     const till = page.getByTestId('till');
     const reminder = page.getByTestId('till-reminder');
     const start = till.getByRole('button', { name: pl.day.tillClose, exact: true });
-    const refreshDay = page.getByRole('button', { name: pl.day.refresh, exact: true });
     const error = page.getByTestId('offline-banner').getByRole('alert');
     await expect(start).toBeVisible();
     await expect(reminder).toBeVisible();
 
     offline = true;
-    await refreshDay.click();
+    await refreshCalendarDay(page);
     await expect(error).toHaveText(pl.offline.title);
     await expect(start).toBeEnabled();
     await reminder.getByRole('button', { name: pl.day.tillUnclosedOpen }).click();
@@ -114,7 +114,7 @@ test('a failed till refresh keeps the reminder and saved count for their day', a
     await expect(till.getByTestId('till-diff')).toHaveText(pl.day.tillMatches);
 
     offline = true;
-    await refreshDay.click();
+    await refreshCalendarDay(page);
     await expect(error).toHaveText(pl.offline.title);
     await expect(till.getByRole('button', { name: pl.day.tillRecount })).toBeEnabled();
     await expect(start).toHaveCount(0);
