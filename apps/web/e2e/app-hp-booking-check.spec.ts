@@ -1,4 +1,4 @@
-import { openVisitsSignIn } from './client-tabs';
+import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { randomUUID } from 'node:crypto';
 import type { BookingConfirmed, Location, Staff } from '@beauty/api-client';
@@ -163,6 +163,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await button(business, 'Tak').click();
     await expect(business.getByRole('heading', { name: '12:00–12:30' })).toBeVisible();
     await Promise.all([desk.reload(), client.goto(clientApp.url)]);
+    await openClientTab(client, 'visits');
     await expect(event).toContainText('12:00–12:30');
     await expect(row).toHaveAccessibleName(/^12:00 /);
     await row.click();

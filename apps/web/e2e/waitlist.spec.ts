@@ -439,6 +439,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
 
     // "Moje wizyty": the waiting list above the visits; leaving takes it away.
     await phone.reload();
+    await openClientTab(phone, 'visits');
     await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toBeVisible();
     await expect(phone.getByRole('heading', { name: 'Lista oczekujących' })).toBeVisible();
     await expect(phone.getByText('Czekamy na wolny termin')).toBeVisible();
@@ -450,6 +451,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
     await phone.getByRole('button', { name: 'Tak, wypisz', exact: true }).click();
     await expect(phone.getByRole('heading', { name: 'Lista oczekujących' })).toHaveCount(0);
     await phone.reload();
+    await openClientTab(phone, 'visits');
     await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toBeVisible();
     await expect(phone.getByText('Czekamy na wolny termin')).toHaveCount(0);
     const businessApp = await serveApp('mobile-business');
