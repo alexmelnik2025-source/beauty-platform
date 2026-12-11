@@ -2130,29 +2130,20 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(
       ownerApp.getByText('Czas zablokowany — klienci nie zapiszą się w tych godzinach.'),
     ).toBeVisible();
-    await expect(
-      ownerApp
-        .getByRole('button', { name: /Zablokowany czas .*Szkolenie zespołu.*12:00–12:30$/ })
-        .first(),
-    ).toBeVisible();
-    await expect(
-      ownerApp
-        .getByRole('button', { name: /Zablokowany czas .*Szkolenie zespołu.*12:00–12:30$/ })
-        .first(),
-    ).toHaveAccessibleName(/Szkolenie zespołu/);
+    const blockedTime = ownerApp.getByRole('button', {
+      name: /Zablokowany czas .*Szkolenie zespołu.*12:00–12:30$/,
+    });
+    await expect(blockedTime.first()).toContainText('Zablokowane');
     await shot(ownerApp, '33e-business-app-blocked-day');
-    await ownerApp
-      .getByRole('button', { name: /Zablokowany czas .*Szkolenie zespołu.*12:00–12:30$/ })
-      .first()
-      .click();
+    await blockedTime.first().click();
+    await expect(ownerApp.getByRole('button', { name: 'Cały salon', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await ownerApp.getByRole('button', { name: 'Usuń', exact: true }).click();
     await ownerApp.getByRole('button', { name: 'Tak, usuń' }).click();
     await expect(ownerApp.getByText('Czas odblokowany.')).toBeVisible();
-    await expect(
-      ownerApp
-        .getByRole('button', { name: /Zablokowany czas .*Szkolenie zespołu.*12:00–12:30$/ })
-        .first(),
-    ).toHaveCount(0);
+    await expect(blockedTime).toHaveCount(0);
     // The bell (task 18d): Anna's online booking, opening it shows the visit card.
     await ownerApp.getByRole('button', { name: /^Powiadomienia/ }).click();
     await expect(ownerApp.getByRole('heading', { name: 'Powiadomienia' })).toBeVisible();

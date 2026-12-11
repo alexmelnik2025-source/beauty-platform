@@ -261,28 +261,21 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await page.getByLabel('Powód (np. przerwa)').fill('Przerwa obiadowa');
     await expectFitsPhone(page);
     await button('Zablokuj').click();
-    await expect(
-      page
-        .getByRole('button', { name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/ })
-        .first(),
-    ).toBeVisible();
-    await expect(
-      page
-        .getByRole('button', { name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/ })
-        .first(),
-    ).toHaveAccessibleName(/Przerwa obiadowa/);
-    await page
-      .getByRole('button', { name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/ })
-      .first()
-      .click();
+    await listMode.click();
+    await expect(listMode).toHaveAttribute('aria-pressed', 'false');
+    const blockedTime = page.getByRole('button', {
+      name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/,
+    });
+    await expect(blockedTime.first()).toContainText('Zablokowane');
+    await blockedTime.first().click();
+    await expect(page.getByRole('button', { name: 'Cały salon', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await page.getByRole('button', { name: 'Usuń', exact: true }).click();
     await button('Tak, usuń').click();
     await expect(page.getByText('Czas odblokowany.')).toBeVisible();
-    await expect(
-      page
-        .getByRole('button', { name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/ })
-        .first(),
-    ).toHaveCount(0);
+    await expect(blockedTime).toHaveCount(0);
   } finally {
     app.server.close();
   }

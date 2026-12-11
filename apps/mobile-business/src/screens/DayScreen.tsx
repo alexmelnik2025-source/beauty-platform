@@ -975,12 +975,13 @@ export function DayScreen(props: {
       ) : null}
       {!listOpen &&
         calendar?.from === date &&
-        calendar.staff.length > 0 &&
+        (calendar.staff.length > 0 ||
+          calendar.blocks?.some((block) => !block.deleted && !block.staffId)) &&
         renderGrid(calendar, date, load, setLocked)}
       {listOpen && visitCards}
       {calendar?.from === date && (
         <DayOverview
-          key={date}
+          key={'overview-' + date}
           {...props}
           calendar={calendar}
           date={date}
