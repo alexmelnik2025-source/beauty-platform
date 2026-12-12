@@ -95,6 +95,7 @@ test('business app: the owner changes the loyalty program’s rules', async ({
     await openBusinessMenu(phone, 'Program lojalnościowy');
     const rate = phone.getByLabel('Bonus (% od zapłaconej kwoty)');
     await rate.fill('51');
+    await phone.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
     await phone.getByLabel('Od salda (zł)').fill('10,25');
     await phone.getByLabel('Ważność (mies.)').fill('18');
     await phone.getByLabel('Maksymalnie % wizyty bonusami').fill('40');

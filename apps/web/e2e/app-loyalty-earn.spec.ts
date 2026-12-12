@@ -105,9 +105,9 @@ test('business app: the owner sets cashback per service', async ({ browser, requ
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
-    await phone.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
+    await phone.getByRole('button', { name: 'Bonus za usługę (%) ▸' }).click();
     await expect(phone.getByText('Wszystkie usługi według zasady ogólnej.')).toBeVisible();
-    await phone.getByRole('button', { name: 'Bonus za usługę (%)' }).click();
+    await phone.getByRole('button', { name: 'Bonus za usługę (%)', exact: true }).click();
     await phone.getByLabel('Broda: % (puste — zasada ogólna)').fill('2,5');
     await phone.getByLabel('Strzyżenie: % (puste — zasada ogólna)').fill('0');
     await phone.getByRole('button', { name: 'Zapisz za usługi' }).click();

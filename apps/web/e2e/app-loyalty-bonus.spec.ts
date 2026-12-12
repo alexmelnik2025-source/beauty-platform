@@ -97,7 +97,7 @@ test('business app: the owner adds an extra bonus rule', async ({ browser, reque
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
-    await phone.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
+    await phone.getByRole('button', { name: 'Dodatkowe bonusy ▸' }).click();
     await expect(phone.getByText(/^Brak dodatkowych zasad/)).toBeVisible();
     await phone.getByRole('button', { name: 'Zmień zasady dodatkowe' }).click();
     await phone.getByRole('button', { name: '+ Dodaj zasadę' }).click();
