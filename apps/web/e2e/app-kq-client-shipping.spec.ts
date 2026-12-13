@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { recentMarketSalons } from './market-fixture';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -184,6 +185,7 @@ for (const width of [320, 1280]) {
       }
       await page.getByRole('button', { name: '‹ Sklep' }).click();
       await page.getByRole('button', { name: '‹ Wróć', exact: true }).first().click();
+      await openClientTab(page, 'visits');
       await page.getByRole('tab', { name: 'Zamówienia' }).click();
       await expect(page.getByText(/Wysłane ·/)).toBeVisible();
       await expect(page.getByText('DPD KQ123')).toBeVisible();

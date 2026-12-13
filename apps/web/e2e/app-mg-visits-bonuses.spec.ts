@@ -71,6 +71,12 @@ const reply = (page: Page, path: string, json: unknown) =>
 async function session(page: Page, locale: Locale = 'pl') {
   await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'mg'));
   await reply(page, '**/v1/client/me', { email: 'mg@example.test', locale });
+  // The Profil tab's client card reads the name from the latest salon card.
+  await reply(page, '**/v1/client/me/contact', {
+    email: 'mg@example.test',
+    name: null,
+    phone: null,
+  });
   await reply(page, '**/v1/client/waitlist', { items: [] });
   await reply(page, '**/v1/client/me/summary', {
     completed: 0,

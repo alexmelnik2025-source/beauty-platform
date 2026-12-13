@@ -217,7 +217,8 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
         .toBe(main);
 
       // Task 414: the directory response can insert "Otwarte teraz" above the clear button.
-      const directory = app.waitForResponse('**/v1/public/locations?page=1&pageSize=1');
+      // Główna reads the count with its "recommended" (best rated) salons.
+      const directory = app.waitForResponse('**/v1/public/locations?page=1&pageSize=6&sort=rating');
       await app.reload();
       const response = await directory;
       expect(response.ok()).toBeTruthy();

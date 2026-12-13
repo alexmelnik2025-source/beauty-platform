@@ -24,6 +24,10 @@ for (const width of [320, 390]) {
         route.fulfill({ json: { items: [] } }),
       );
       await page.route('**/v1/client/waitlist', (route) => route.fulfill({ json: { items: [] } }));
+      // The Profil tab's client card reads the name from the latest salon card.
+      await page.route('**/v1/client/me/contact', (route) =>
+        route.fulfill({ json: { email: person.email, name: null, phone: null } }),
+      );
       await page.route('**/v1/client/me', (route) => {
         if (route.request().method() === 'PATCH') {
           expect(route.request().postDataJSON()).toEqual({ receiveVisitSummary: false });
