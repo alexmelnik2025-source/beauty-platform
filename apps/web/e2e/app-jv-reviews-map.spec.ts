@@ -87,9 +87,9 @@ for (const width of [320, 1280]) {
       route.fulfill({ json: { staffIds: [] } }),
     );
     await page.goto(app.url);
-    await enlargeText(page.getByText(t.catalog.startLead));
+    await enlargeText(page.getByText(t.catalog.search));
     await page.setViewportSize({ width, height: 844 });
-    await page.getByRole('button', { name: t.catalog.searchGo, exact: true }).click();
+    await page.getByRole('button', { name: t.catalog.search, exact: true }).click();
     await page.getByRole('button', { name: t.catalog.viewMap }).click();
     const map = page.getByRole('region', { name: t.catalog.mapTitle });
     await expect(map.getByRole('alert')).toHaveText(t.catalog.mapOffline);

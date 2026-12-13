@@ -98,7 +98,7 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
   });
   await page.clock.install();
   await page.goto(app.url);
-  await page.getByRole('button', { name: pl.catalog.searchGo, exact: true }).click();
+  await page.getByRole('button', { name: pl.catalog.search, exact: true }).click();
   await expect(page.getByRole('button', { name: pl.catalog.viewMap })).toBeVisible();
   for (let pageNumber = 1; pageNumber <= 6; pageNumber++) {
     const last = page.getByRole('article', {

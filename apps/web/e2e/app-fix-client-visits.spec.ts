@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { ClientAppointment, ClientWaitlistEntry, Locale } from '../../mobile-client/src/api';
@@ -58,6 +59,7 @@ async function openVisits(page: Page, locale: Locale) {
     route.fulfill({ json: { id: 'dw', email, locale } }),
   );
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   const t = DICTIONARIES[locale];
   const heading = page.getByRole('heading', { name: t.visits.title, exact: true });
   await expect(heading).toBeVisible();
@@ -162,7 +164,7 @@ test('double tapping Sign out ends the session with one request', async ({ page 
   );
   const t = await openVisits(page, 'ru');
   await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
-  await page.getByRole('button', { name: t.visits.profile, exact: true }).click();
+  await page.getByRole('button', { name: t.discovery.settings, exact: true }).click();
   const signOut = page.getByRole('button', { name: t.visits.signOut, exact: true });
   await doubleTap(signOut);
   await expect(signOut).toBeDisabled();
@@ -186,7 +188,7 @@ test('retry beneath an export error downloads the requested file', async ({ page
   });
   const t = await openVisits(page, 'en');
   await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
-  await page.getByRole('button', { name: t.visits.profile, exact: true }).click();
+  await page.getByRole('button', { name: t.discovery.settings, exact: true }).click();
   await page.getByRole('button', { name: t.visits.downloadData, exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
   const [download] = await Promise.all([

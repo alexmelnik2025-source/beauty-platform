@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { mockBookingAccount } from './booking-account';
 import { expect, test, type Route } from '@playwright/test';
@@ -82,6 +83,7 @@ for (const locale of ['pl', 'en'] as const) {
     });
     async function openReview() {
       await page.goto(app.url);
+      await openClientTab(page, 'visits');
       await page.getByRole('tab', { name: visitCopy[locale].pastTab }).click();
       await page
         .getByRole('button', { name: new RegExp(service.name + ', ' + salon.name + '$') })

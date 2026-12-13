@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { test, expect, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -69,6 +70,7 @@ async function history(
   await reply(page, card + '/photos', { items: [] });
   await reply(page, card + '/review', { canReview: false, review: null });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: visitCopy[locale].pastTab }).click();
   return page.getByRole('button', { name: /Cięcie, Salon JW/ });
 }

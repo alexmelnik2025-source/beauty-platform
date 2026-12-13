@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import {
   expect,
@@ -240,11 +241,12 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         data: { locale },
       }),
     ).toBeOK();
+    await page.goto(app.url);
     await Promise.all([
       page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/v1/client/appointments',
       ),
-      page.goto(app.url),
+      openClientTab(page, 'visits'),
     ]);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const row = page.getByRole('button', { name: new RegExp(serviceName) });

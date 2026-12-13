@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -166,6 +167,7 @@ for (const [index, locale] of auditLocales.entries()) {
 
       async function open(item: Visit, status: 'confirmed' | 'completed' | 'cancelled') {
         await page.goto(app.url);
+        await openClientTab(page, 'visits');
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         await expect(
           page.getByRole('heading', { name: t.visits.title, exact: true }),

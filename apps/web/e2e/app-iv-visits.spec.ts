@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot } from '../../mobile-client/src/api';
 import { formatDay } from '../../mobile-client/src/format';
@@ -112,6 +113,7 @@ for (const action of ['move', 'cancel'] as const) {
         requests.push(route);
       });
       await page.goto(app.url);
+      await openClientTab(page, 'visits');
       await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
       await button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name).click();
       await button(page, t.visit[action]).click();
@@ -202,6 +204,7 @@ test('history loads purchases for displayed rows, and filters across the entire 
     return route.fulfill({ json: emptyProducts });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
   await expectFits(page.getByText(t.visits.emptyUpcoming, { exact: true }));
   await expectTarget(past);

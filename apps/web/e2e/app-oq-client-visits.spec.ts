@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { enlargeText } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
@@ -50,6 +51,7 @@ for (const width of [320, 390]) {
     const calendarUrl = app.url + '/visit.ics';
     await reply('appointments/oq/calendar-link', { url: calendarUrl });
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     await enlargeText(page.getByRole('heading', { name: 'Moje wizyty', exact: true }), width);
     for (const name of ['Minione', 'Zamówienia']) {
       await expect(page.getByRole('tab', { name, exact: true })).toHaveText(name);

@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serveApp } from './mobile-app';
@@ -234,6 +235,7 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   await expect(page.getByRole('alert')).toContainText('Odłożone na wizytę');
   await page.getByRole('button', { name: '‹ Sklep' }).click();
   await page.getByRole('button', { name: '‹ Wróć' }).click();
+  await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /Strzyżenie, Pracownia/ }).click();
   const wishes = page.getByRole('region', { name: 'Twoje życzenia' });
   await expectLargeTextFits(wishes);
@@ -282,6 +284,7 @@ test('a used product has a named photo and a readable next-visit reservation but
     }),
   );
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Strzyżenie, Pracownia/ }).click();
   const used = page.getByRole('region', { name: 'Na wizycie użyto' });

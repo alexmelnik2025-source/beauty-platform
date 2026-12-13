@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
@@ -184,6 +185,7 @@ test('moves focus to a missing rating and retries the same draft once', async ({
     return route.fulfill({ json: { canReview: true, review: null } });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Minione' }).click();
   await page
     .getByRole('button', { name: visit.time + ' ' + service.name + ', ' + salon.name })

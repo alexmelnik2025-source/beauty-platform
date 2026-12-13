@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -208,6 +209,7 @@ test('moving products keeps every reserved piece through booking confirmation', 
     return route.fulfill({ json: {} });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await enlargeText(page.getByRole('heading', { name: pl.visits.title, exact: true }));
   await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Strzyżenie, Studio EY/ }).click();

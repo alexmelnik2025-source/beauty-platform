@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { execFileSync } from 'node:child_process';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { freshAddress } from './addresses';
@@ -185,6 +186,7 @@ test('"Twoi specjaliści" in the client app books the usual specialist in one ta
   try {
     const app = await phone.newPage();
     await app.goto(clientApp.url);
+    await openVisitsSignIn(app);
     await app.getByLabel('E-mail', { exact: true }).fill(CLIENT);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);

@@ -51,8 +51,12 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
             .map((tab) => tab.getAttribute('aria-label')),
         );
         expect(clipped).toEqual([]);
+        // The last control on Główna (the shop link) stays above the floating bar.
         await aboveBar(
-          page.getByRole('button', { name: salon ? '+ Nowa wizyta' : 'Język', exact: true }),
+          page.getByRole('button', {
+            name: salon ? '+ Nowa wizyta' : 'Sklep — kosmetyki z salonów ›',
+            exact: true,
+          }),
           bar,
         );
         const last = bar.getByRole('tab').last();
@@ -62,8 +66,11 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
           'color',
           'rgb(47, 85, 212)',
         );
-        if (salon)
-          await aboveBar(page.getByRole('button', { name: 'Wyloguj się', exact: true }), bar);
+        // The language row moved from the start screen to Profil (four tabs, QY).
+        await aboveBar(
+          page.getByRole('button', { name: salon ? 'Wyloguj się' : 'Język', exact: true }),
+          bar,
+        );
         const from = await last.boundingBox(),
           to = await first.boundingBox();
         const touch = await page.context().newCDPSession(page);

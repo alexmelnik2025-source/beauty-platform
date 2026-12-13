@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Page } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -84,6 +85,7 @@ test.beforeEach(async ({ page }) => {
     totalGrosze: 0,
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
   await expectFits(row(page));
   await row(page).click();

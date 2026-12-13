@@ -69,7 +69,7 @@ for (const locale of auditLocales) {
         if (params.get('nearSalon') === salon.slug)
           return route.fulfill({ json: { ...empty, pageCount: 1, total: 1, items: [neighbor] } });
         if (
-          params.get('pageSize') === '1' ||
+          params.get('sort') === 'rating' ||
           params.has('nearSalon') ||
           params.has('language') ||
           params.has('openNow')
@@ -122,13 +122,13 @@ for (const locale of auditLocales) {
       const app = await serveApp('mobile-client');
       try {
         await page.goto(app.url);
-        const lead = page.getByText(t.catalog.startLead, { exact: true });
+        const lead = page.getByText(t.catalog.search, { exact: true });
         await expect(lead).toBeVisible();
         await enlargeText(lead);
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         const recentlyViewed = page.getByRole('group', { name: t.catalog.recent });
         await expect(recentlyViewed).toHaveCount(0);
-        await button(t.catalog.searchGo).click();
+        await button(t.catalog.search).click();
         await expect(page.getByRole('alert')).toHaveText(t.error.network);
         await button(t.retry).dblclick();
         await expect.poll(() => Boolean(pendingSearch)).toBe(true);

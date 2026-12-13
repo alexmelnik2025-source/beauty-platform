@@ -83,8 +83,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           return route.fulfill({ json: empty });
         });
         await page.goto(app.url);
-        await scale(page, page.getByText(t.catalog.startLead), width);
-        await button(t.catalog.searchGo).click();
+        await scale(page, page.getByText(t.catalog.search), width);
+        await button(t.catalog.search).click();
         await expect(button(t.catalog.viewMap)).toBeVisible();
         await expect(page.getByText(t.catalog.noMatch, { exact: true })).toBeVisible();
         await page.getByTestId('catalog-filters').click();
@@ -126,10 +126,13 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             localStorage.setItem('beauty.catalog.recent', JSON.stringify([s]));
         }, salon);
         await page.route('**/v1/client/me', (r) => r.fulfill({ json: person }));
+        let expireOnBooking = false;
         await page.route('**/v1/client/me/contact', (r) => {
-          if (r.request().headers().authorization === 'Bearer lx-client')
+          if (expireOnBooking && r.request().headers().authorization === 'Bearer lx-client')
             return r.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED' } } });
-          expect(r.request().headers().authorization).toBe('Bearer lx-renewed');
+          expect(r.request().headers().authorization).toBe(
+            expireOnBooking ? 'Bearer lx-renewed' : 'Bearer lx-client',
+          );
           return r.fulfill({ json: { email: person.email, name: null, phone: null } });
         });
         await page.route('**/v1/client/auth/code', (r) =>
@@ -230,6 +233,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect(page.getByText(t.favorites.empty)).toBeVisible();
         await page.getByRole('tab', { name: t.navigation.home, exact: true }).click();
         await recent.getByRole('button', { name: salon.name }).click();
+        expireOnBooking = true;
         await button(t.salon.book).click();
         await page.getByRole('textbox', { name: t.signIn.email, exact: true }).fill(person.email);
         await button(t.signIn.sendCode).click();

@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { serveApp } from './mobile-app';
 
@@ -80,6 +81,7 @@ for (const width of [320, 390]) {
       ],
     });
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     await expect(page.getByText('Nadchodzące', { exact: true })).toBeVisible();
     await page.evaluate(() => {
       for (const sheet of document.styleSheets)

@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -66,6 +67,7 @@ test('retries on the same tab and keeps PLN history and legacy coupons with thei
         : route.fulfill({ json: { items: [gestalt, studio] } }),
     );
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     await expect(page.getByText(pl.visits.emptyUpcoming, { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: pl.visits.profile, exact: true }).click();
     const tab = page.getByRole('tab', { name: pl.bonuses.tab });

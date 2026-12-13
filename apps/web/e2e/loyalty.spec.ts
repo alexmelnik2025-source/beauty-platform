@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { randomUUID } from 'node:crypto';
 import {
   expect,
@@ -574,6 +575,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
   try {
     const app = await appContext.newPage();
     await app.goto(clientApp.url);
+    await openVisitsSignIn(app);
     await app.getByLabel('E-mail', { exact: true }).fill(ANNA);
     const loginCode = /Kod logowania/;
     const codesBefore = (await listTo(ANNA)).filter((m) => loginCode.test(m.Subject)).length;
@@ -610,7 +612,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await appCard.getByRole('list', { name: 'Moje kupony' }).scrollIntoViewIfNeeded();
     await shot(app, '63a-client-app-bonus-history');
     // In Ukrainian too.
-    await app.getByRole('button', { name: 'Profil', exact: true }).click();
+    await app.getByRole('button', { name: 'Dane i zgody', exact: true }).click();
     await app.getByRole('button', { name: 'Język', exact: true }).click();
     await app.getByRole('button', { name: 'UA · Українська' }).click();
     await expect(app.getByRole('tab', { name: 'Мої бонуси', selected: true })).toBeVisible();
@@ -723,6 +725,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
   try {
     const app = await couponContext.newPage();
     await app.goto(couponApp.url);
+    await openVisitsSignIn(app);
     await app.getByLabel('E-mail', { exact: true }).fill(ANNA);
     const codesSent = (await listTo(ANNA)).filter((m) => loginSubject.test(m.Subject)).length;
     await app.getByRole('button', { name: 'Wyślij kod' }).click();

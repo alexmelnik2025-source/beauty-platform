@@ -132,7 +132,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await mockSalon(page);
       await page.goto(app.url);
-      await button(t.catalog.searchGo).click();
+      await button(t.catalog.search).click();
       const card = page.getByRole('article', { name: salon.name });
       const status = card.getByRole('status', { name: t.salon.openUntilMidnight, exact: true });
       await enlargeText(page, status);

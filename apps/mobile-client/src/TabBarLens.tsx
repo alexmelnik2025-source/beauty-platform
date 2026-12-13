@@ -89,7 +89,7 @@ const paths: Record<string, Point[][]> = {
     ],
   ],
 };
-function Icon({ id, color }: { id: string; color: string }) {
+export function TabIcon({ id, color }: { id: string; color: string }) {
   return (
     <View style={styles.icon} accessible={false} aria-hidden>
       {(paths[id] ?? []).flatMap((points, path) =>
@@ -266,7 +266,7 @@ export function TabBarLens<T extends string>({
               onPress={() => onSelect(id)}
               style={styles.tab}
             >
-              <Icon id={id} color={color} />
+              <TabIcon id={id} color={color} />
               <Text style={[styles.label, { color, fontWeight: '600' }]}>{label}</Text>
             </Pressable>
           );

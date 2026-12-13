@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot, VisitProducts } from '../../mobile-client/src/api';
 import { formatDay } from '../../mobile-client/src/format';
@@ -110,6 +111,7 @@ for (const locale of auditLocales) {
       await reply(page, upcoming, { items: [] });
       await page.route(upcoming, (route) => route.abort('internetdisconnected'), { times: 1 });
       await page.goto(app.url);
+      await openClientTab(page, 'visits');
       const alert = page.getByRole('alert');
       await expect(alert).toHaveText(t.error.network);
       await enlargeText(alert);
@@ -140,6 +142,7 @@ for (const locale of auditLocales) {
       const moves = await pendingRequests(page, base + '/reschedule');
       const cancels = await pendingRequests(page, base + '/cancel');
       await page.goto(app.url);
+      await openClientTab(page, 'visits');
       await enlargeText(page.getByRole('heading', { name: t.visits.title, exact: true }));
       await button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name).click();
       const card = page.getByRole('region', { name: t.visitProducts.title, exact: true });
@@ -205,6 +208,7 @@ test('successful cancellation releases the pickup even when the opening request 
   await reply(page, base + '/cancel', { ...visit, status: 'cancelled', canChange: false });
   await reply(page, base + '/photos', { items: [] });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await expect(page.getByText('Studio Wax × 2', { exact: true })).toBeVisible();
   const productReads = await pendingRequests(page, base + '/products');
   await button(page, visit.time + ' ' + visit.service.name + ', ' + visit.salon.name).click();

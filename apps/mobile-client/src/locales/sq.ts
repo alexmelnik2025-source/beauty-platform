@@ -3,6 +3,14 @@ import type { Dictionary } from './pl';
 
 /** Albanian. To be proofread by a native speaker before the beta. */
 export const sq: Dictionary = {
+  discovery: {
+    recommended: 'Të rekomanduara',
+    emptyVisits: 'Këtu do të shihni vizitat tuaja',
+    emailCode: 'Hyni me kodin nga emaili',
+    settings: 'Të dhënat dhe pëlqimet',
+    confirm: 'Konfirmo',
+    decline: 'Refuzo',
+  },
   navigation: { home: 'Kreu', search: 'Kërko', market: 'Tregu' },
   appTitle: 'Takimet',
   loading: 'Po ngarkohet…',

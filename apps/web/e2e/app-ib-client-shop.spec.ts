@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -74,7 +75,7 @@ test('an offline catalog retries to empty and distinguishes a sold-out item from
     return r.fulfill({ json: salonStock(items) });
   });
   await page.goto(app.url);
-  const entry = page.getByRole('button', { name: pl.shop.entry });
+  const entry = page.getByRole('tab', { name: pl.navigation.market, exact: true });
   await entry.click();
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
   await page.getByRole('button', { name: pl.retry }).click();
@@ -137,7 +138,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
     return r.fulfill({ json: visitProducts() });
   });
   await page.goto(app.url);
-  const entry = page.getByRole('button', { name: pl.shop.entry });
+  const entry = page.getByRole('tab', { name: pl.navigation.market, exact: true });
   await entry.click();
   await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   const row = page.getByRole('button', { name: /^Serum regenerujące,/ });
@@ -156,6 +157,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
   await expect(reserve).toHaveCount(0);
   await page.getByRole('button', { name: pl.shop.backToShop }).click();
   await page.getByRole('button', { name: pl.salon.back }).click();
+  await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /Strzyżenie, Salon IB/ }).click();
   const card = page.getByRole('region', { name: labels.title, exact: true });
   await expect(card).toContainText(/Razem za produkty: 12,99\s*zł/);
@@ -208,7 +210,9 @@ test('used products distinguish a sellout from a lost pickup confirmation', asyn
     return r.abort('connectionreset');
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Minione' }).click();
+  await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /Strzyżenie, Salon IB/ }).click();
   const card = page.getByRole('region', { name: labels.usedTitle });
   await enlargeText(card.getByRole('heading', { name: labels.usedTitle }));

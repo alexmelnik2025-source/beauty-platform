@@ -1,3 +1,4 @@
+import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { signInForBooking } from './booking-account';
 import {
@@ -2205,7 +2206,9 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       await browser.newContext({ viewport: PHONE, locale: 'pl-PL', isMobile: true })
     ).newPage();
     await phone.goto(clientApp.url);
-    await expect(phone.getByRole('heading', { name: 'Moje wizyty' })).toBeVisible();
+    // Four tabs (QY): signing in starts from the guest card on "Wizyty".
+    await openVisitsSignIn(phone);
+    await expect(phone.getByRole('heading', { name: 'Zaloguj się kodem z e-maila' })).toBeVisible();
     await phone.getByLabel('E-mail', { exact: true }).fill(CLIENT);
     await shot(phone, '58-client-app-sign-in');
     const visitCode = /Kod logowania do Twoich wizyt/;
@@ -2231,7 +2234,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await shot(phone, '58b-client-app-visits');
     // Task 97: "Download my data" (GDPR) in the app too — the web preview downloads the JSON file.
     await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
-    await phone.getByRole('button', { name: 'Profil', exact: true }).click();
+    await phone.getByRole('button', { name: 'Dane i zgody', exact: true }).click();
     const appDataButton = phone.getByRole('button', { name: 'Pobierz moje dane' });
     await appDataButton.scrollIntoViewIfNeeded();
     await expect(phone.getByText(/Plik z danymi, które salony przechowują o Tobie/)).toBeVisible();
@@ -2249,7 +2252,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       'Strzyżenie męskie',
     );
     await shot(phone, '58c-client-app-download-data');
-    await phone.getByRole('tab', { name: 'Główna', exact: true }).click();
+    await openClientTab(phone, 'visits');
     await phone.getByRole('heading', { name: 'Moje wizyty' }).scrollIntoViewIfNeeded();
     // The visit card: details, cancel (asks first), call the salon, book the same again.
     await phone
@@ -2338,7 +2341,11 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await phone.waitForLoadState('networkidle');
     await shot(phone, '58c-client-app-history');
     // Task 61: a signed-in client saves a salon to "Favourites" on its page and books from there.
-    await phone.getByRole('tab', { name: 'Szukaj', exact: true }).click();
+    // The catalogue opens from the search on "Główna" (no separate "Szukaj" tab).
+    await openClientTab(phone, 'home');
+    await phone
+      .getByRole('button', { name: 'Czego szukasz? Usługa, salon, miasto lub ulica', exact: true })
+      .click();
     await phone
       .getByRole('article', { name: 'Gestalt Barbershop' })
       .getByRole('button', { name: 'Zobacz salon' })
@@ -2350,7 +2357,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     );
     await phone.getByRole('button', { name: '‹ Wróć' }).click();
     await phone.getByRole('button', { name: '‹ Wróć' }).click();
-    // Task 415: "Ostatnio oglądane" in "Moje wizyty" too.
+    // Task 402/415: "Ostatnio oglądane" on "Główna", where back from the catalogue returns.
     await expect(
       phone
         .getByRole('group', { name: 'Ostatnio oglądane' })
@@ -2377,15 +2384,19 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     ).toBeVisible();
     // The session is kept on the phone: opening the app again needs no new code.
     await phone.reload();
+    await openClientTab(phone, 'visits');
     await expect(phone.getByText(`Zalogowano jako ${CLIENT}`)).toBeVisible();
     await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
-    await phone.getByRole('button', { name: 'Profil', exact: true }).click();
     await phone.getByRole('button', { name: 'Wyloguj się' }).click();
-    await expect(phone.getByRole('heading', { name: 'Moje wizyty' })).toBeVisible();
+    // Signed out, "Profil" offers signing in with a code from an email.
+    await expect(phone.getByRole('heading', { name: 'Zaloguj się kodem z e-maila' })).toBeVisible();
     await expect(phone.getByLabel('E-mail', { exact: true })).toBeVisible();
 
     // The catalogue needs no sign-in: by spoken language and search, then the salon's page.
-    await phone.getByRole('tab', { name: 'Szukaj', exact: true }).click();
+    await openClientTab(phone, 'home');
+    await phone
+      .getByRole('button', { name: 'Czego szukasz? Usługa, salon, miasto lub ulica', exact: true })
+      .click();
     await expect(phone.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     const salonCard = phone.getByRole('article', { name: 'Gestalt Barbershop' });
     await expect(salonCard).toBeVisible();
@@ -2513,9 +2524,11 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await phone.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await expect(phone.getByText('Zalogowano jako ' + CLIENT4)).toBeVisible();
     await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
-    await phone.getByRole('button', { name: 'Profil', exact: true }).click();
     await phone.getByRole('button', { name: 'Wyloguj się' }).click();
-    await phone.getByRole('tab', { name: 'Szukaj', exact: true }).click();
+    await openClientTab(phone, 'home');
+    await phone
+      .getByRole('button', { name: 'Czego szukasz? Usługa, salon, miasto lub ulica', exact: true })
+      .click();
     await expect(phone.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     await expect(salonCard).toBeVisible();
     await phone.getByRole('button', { name: 'Język', exact: true }).click();
@@ -2536,6 +2549,9 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await phone.getByRole('button', { name: 'UA · Українська' }).click();
     await expect(phone.getByRole('heading', { name: 'Знайти салон' })).toBeVisible();
     await phone.getByRole('button', { name: '‹ Назад' }).click();
+    // Back returns to "Główna"; signing in (the e-mail field) is in "Profil", in Ukrainian too.
+    await expect(phone.getByRole('tab', { name: 'Головна', selected: true })).toBeVisible();
+    await openClientTab(phone, 'profile');
     await expect(phone.getByLabel('E-mail', { exact: true })).toBeVisible();
   } finally {
     clientApp.server.close();

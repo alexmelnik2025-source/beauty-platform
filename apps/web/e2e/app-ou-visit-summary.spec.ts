@@ -24,6 +24,10 @@ for (const width of [320, 390]) {
         route.fulfill({ json: { items: [] } }),
       );
       await page.route('**/v1/client/waitlist', (route) => route.fulfill({ json: { items: [] } }));
+      // The Profil tab's client card reads the name from the latest salon card.
+      await page.route('**/v1/client/me/contact', (route) =>
+        route.fulfill({ json: { email: person.email, name: null, phone: null } }),
+      );
       await page.route('**/v1/client/me', (route) => {
         if (route.request().method() === 'PATCH') {
           expect(route.request().postDataJSON()).toEqual({ receiveVisitSummary: false });
@@ -33,7 +37,7 @@ for (const width of [320, 390]) {
       });
       const openSettings = async () => {
         await page.getByRole('tab', { name: 'Profil', exact: true }).click();
-        await page.getByRole('button', { name: 'Profil', exact: true }).click();
+        await page.getByRole('button', { name: 'Dane i zgody', exact: true }).click();
       };
       await page.goto(app.url);
       await openSettings();

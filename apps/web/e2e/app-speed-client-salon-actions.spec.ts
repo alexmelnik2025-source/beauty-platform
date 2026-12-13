@@ -185,6 +185,7 @@ test('a confirmed waitlist day does not submit twice and a second day can still 
   await days.nth(2).click();
   await expect.poll(() => joinedDates.at(-1)).toBe('2026-11-28');
   await page.getByRole('button', { name: t.book.back, exact: true }).click();
+  await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
   await expect(page.getByText(t.visits.emptyUpcoming, { exact: true })).toBeVisible();
   const readsBeforeConfirmation = listReads;
   const confirmation = page.waitForResponse(joinPath);

@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -57,7 +58,7 @@ async function openSalon(page: Page) {
   });
   await reply(page, base + '/free-today', { staffIds: [] });
   await page.goto(app.url);
-  await page.getByRole('button', { name: t.catalog.searchGo, exact: true }).click();
+  await page.getByRole('button', { name: t.catalog.search, exact: true }).click();
   const card = page.getByRole('article', { name: salon.name });
   await expect(card.getByRole('status')).toHaveAccessibleName(t.salon.openUntilMidnight);
   await card.getByRole('button', { name: t.catalog.open }).click();
@@ -238,6 +239,7 @@ test('cancelled visit recovers its products after a disconnect', async ({ page }
     });
   });
   await page.goto(app.url);
+  await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Minione', exact: true }).click();
   await page.getByRole('button', { name: '12:00 Classic, ' + salon.name }).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);

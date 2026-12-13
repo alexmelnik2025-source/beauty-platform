@@ -3,6 +3,14 @@ import type { Dictionary } from './pl';
 
 /** Turkish. To be proofread by a native speaker before the beta. */
 export const tr: Dictionary = {
+  discovery: {
+    recommended: 'Önerilenler',
+    emptyVisits: 'Randevularınızı burada göreceksiniz',
+    emailCode: 'E-posta koduyla giriş yapın',
+    settings: 'Veriler ve onaylar',
+    confirm: 'Onayla',
+    decline: 'Reddet',
+  },
   navigation: { home: 'Ana sayfa', search: 'Ara', market: 'Market' },
   appTitle: 'Randevular',
   loading: 'Yükleniyor…',

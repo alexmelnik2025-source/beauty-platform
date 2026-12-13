@@ -67,7 +67,7 @@ async function openStart(page: Page, t: Dictionary) {
   );
   await page.goto(app.url);
   // React Native Web uses fixed pixel sizes. Enlarge text and line spacing across screens.
-  const heading = page.getByRole('heading', { name: t.visits.title, exact: true });
+  const heading = page.getByRole('heading', { name: t.discovery.recommended, exact: true });
   const original = await heading.evaluate((element) => {
     const size = parseFloat(getComputedStyle(element).fontSize);
     for (const sheet of document.styleSheets) {
@@ -128,14 +128,16 @@ test('back from a recent salon returns directly to the start screen and its sear
     r.fulfill({ json: { enabled: false, stars: [], staff: [], items: [], nextBefore: null } }),
   );
   await openStart(page, t);
-  const homeSearch = page.getByLabel(t.catalog.startSearch, { exact: true });
-  await homeSearch.fill('Bema');
+  const homeSearch = page.getByRole('button', { name: t.catalog.search, exact: true });
+  await homeSearch.click();
+  await page.getByRole('searchbox', { name: t.catalog.search }).fill('Bema');
+  await page.getByRole('button', { name: t.salon.back, exact: true }).click();
   const recent = page.getByRole('group', { name: t.catalog.recent, exact: true });
   await recent.getByRole('button', { name: salon.name }).click();
   await expect(page.getByRole('button', { name: t.salon.book, exact: true })).toBeVisible();
   await page.getByRole('button', { name: t.salon.back, exact: true }).click();
   await expect(homeSearch).toBeVisible();
-  await expect(homeSearch).toHaveValue('Bema');
+  await expect(homeSearch).toHaveAccessibleName(t.catalog.search);
   await expect(recent.getByRole('button', { name: salon.name })).toBeVisible();
 });
 

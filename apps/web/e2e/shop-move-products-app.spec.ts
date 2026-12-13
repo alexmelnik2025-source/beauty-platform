@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import {
   expect,
   test,
@@ -250,6 +251,7 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
       await qr.evaluate((el) => el.parentElement!.clientWidth),
     );
     await app.reload();
+    await openVisitsSignIn(app);
     await app.getByLabel('E-mail', { exact: true }).fill(CLIENT);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);

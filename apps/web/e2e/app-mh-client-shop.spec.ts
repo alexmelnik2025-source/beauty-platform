@@ -1,3 +1,4 @@
+import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
@@ -69,6 +70,7 @@ for (const width of [320, 1280]) {
       });
     });
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     const orders = page.getByRole('tab', { name: 'Zamówienia', exact: true });
     await expect(orders).toBeVisible();
     const heading = page.getByRole('heading', { name: t.visits.title, exact: true });
@@ -107,10 +109,10 @@ for (const width of [320, 1280]) {
       .poll(() => urls)
       .toEqual(Array(2).fill('https://tracktrace.dpd.com.pl/parcelDetails?p1=MH%2F25'));
     expect(reads).toBe(3);
-    await button(page, t.shop.entry).click();
+    await openClientTab(page, 'market');
     await expect(page.getByRole('status')).toHaveText(t.shop.empty);
     await button(page, t.salon.back).click();
-    await button(page, t.shop.entry).click();
+    await openClientTab(page, 'market');
     const field = page.getByLabel(t.shop.search, { exact: true });
     await field.fill('serum');
     await expect(page.getByRole('alert')).toHaveText(t.error.network);
@@ -137,9 +139,10 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
     await account(page, locale);
     await page.route('**/v1/client/shop/orders', (r) => r.fulfill({ json: { orders: [] } }));
     await page.goto(app.url);
+    await openClientTab(page, 'visits');
     await page.getByRole('tab', { name: visitCopy[locale].ordersTab, exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: t.shipping.empty })).toBeVisible();
-    await button(page, t.shop.entry).click();
+    await openClientTab(page, 'market');
     await expect(page.getByRole('status')).toHaveText(t.shop.empty);
   });
 }

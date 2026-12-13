@@ -1,3 +1,4 @@
+import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { execFileSync } from 'node:child_process';
 import {
@@ -248,6 +249,7 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     });
     const app = await phone.newPage();
     await app.goto(clientApp.url);
+    await openVisitsSignIn(app);
     await app.getByLabel('E-mail', { exact: true }).fill(CLIENT);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
     const signIn = await waitForEmail(CLIENT, /Kod logowania do Twoich wizyt/);
@@ -272,6 +274,7 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
       .filter({ hasText: 'Odłożymy na Twoją następną wizytę' });
     await expect(chosen).toHaveCount(2);
     await app.reload();
+    await openClientTab(app, 'visits');
     await history.click();
     await completedVisit.click();
     await expect(chosen).toHaveCount(2);
@@ -305,6 +308,7 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
       await request.post(reservationsUrl + '/' + wax.id + '/hand-over', { headers: salon.auth }),
     );
     await app.reload();
+    await openClientTab(app, 'visits');
     await history.click();
     await expect(completedVisit).toContainText('Kupione: Wosk matowy');
     await completedVisit.click();

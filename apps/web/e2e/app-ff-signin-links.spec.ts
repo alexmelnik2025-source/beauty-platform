@@ -1,3 +1,4 @@
+import { openVisitsSignIn } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -20,6 +21,7 @@ test('retrying a dropped resend focuses the cleared code field', async ({ page }
     return sends === 2 ? route.abort('connectionreset') : route.fulfill({ json: {} });
   });
   await page.goto(app.url);
+  await openVisitsSignIn(page);
   const email = page.getByRole('textbox', { name: t.signIn.email });
   const code = page.getByRole('textbox', { name: t.signIn.code });
   await email.fill('anna@example.com');
@@ -54,7 +56,7 @@ test('the same unknown salon link can be opened again after a network failure an
   await page.getByRole('button', { name: t.retry }).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.notFound);
   await page.getByRole('button', { name: t.book.back }).click();
-  await expect(page.getByRole('textbox', { name: t.signIn.email })).toBeVisible();
+  await expect(page.getByRole('button', { name: t.catalog.search })).toBeVisible();
   await page.goto(url);
   await expect(page.getByRole('alert')).toHaveText(t.error.notFound);
   expect(loads).toBe(3);
