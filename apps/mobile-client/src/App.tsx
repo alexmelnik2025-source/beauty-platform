@@ -1,7 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaInsetsContext,
+  SafeAreaProvider,
+  SafeAreaView,
+} from 'react-native-safe-area-context';
 import {
   ClientApi,
   type ClientPerson,
@@ -430,7 +434,16 @@ export default function App() {
           ) : null}
           {(!finder || finder.kind === 'catalog' || finder.kind === 'shop') &&
             (stage.kind === 'signIn' || stage.kind === 'visits') && (
-              <TabBar t={t} selected={selectedTab} onSelect={selectTab} />
+              <SafeAreaInsetsContext.Consumer>
+                {(insets) => (
+                  <TabBar
+                    t={t}
+                    selected={selectedTab}
+                    onSelect={selectTab}
+                    bottomInset={insets?.bottom ?? 0}
+                  />
+                )}
+              </SafeAreaInsetsContext.Consumer>
             )}
         </View>
       </SafeAreaView>

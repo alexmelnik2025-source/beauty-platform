@@ -53,12 +53,16 @@ export function BusinessTabBar<T extends string>({
   tabs,
   selected,
   onSelect,
+  bottomInset,
 }: {
   tabs: readonly { id: T; icon: string; label: string }[];
   selected: T;
   onSelect: (id: T) => void;
+  bottomInset?: number;
 }) {
-  return <TabBarLens tabs={tabs} selected={selected} onSelect={onSelect} />;
+  return (
+    <TabBarLens tabs={tabs} selected={selected} onSelect={onSelect} bottomInset={bottomInset} />
+  );
 }
 
 export function NewVisitButton({ label, onPress }: { label: string; onPress: () => void }) {
