@@ -54,6 +54,17 @@ for (const width of [320, 390]) {
         wishes: {},
         wishQuestions: { drinks: [] },
       };
+      await page.route('**/v1/client/appointments/booked/products', (route) =>
+        route.fulfill({
+          json: {
+            currency: 'PLN',
+            canChange: false,
+            reservations: [],
+            available: [],
+            totalGrosze: 0,
+          },
+        }),
+      );
       await page.route('**/v1/client/me', (route) =>
         route.fulfill({ json: { id: 'rj', email: 'rj@example.test', locale: 'pl' } }),
       );
