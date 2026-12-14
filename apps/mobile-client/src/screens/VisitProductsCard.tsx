@@ -452,7 +452,6 @@ const ProductDetails = memo(function ProductDetails({
       {photoId ? (
         <Image
           accessible
-          accessibilityRole="image"
           accessibilityLabel={name}
           resizeMethod="resize"
           source={{ uri: `${API_URL}/v1/public/photos/${photoId}` }}
