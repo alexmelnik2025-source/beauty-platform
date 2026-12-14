@@ -1368,6 +1368,8 @@
 
 ## В работе у Codex
 
+- **RK · В работе у Codex** — починка сценария самовывоза в PR #517, пункт 127. Ветка `codex/rb-client-visit-used-products`.
+
 - **RJ · В работе у Codex** — лист ожидания: предложение времени в «Wizyty» и push, пункт 126. Ветка `codex/rj-client-waitlist-offer`.
 
 - **QI · В работе у Codex** — Jest-тест листа выбора товаров в визите, пункт 114. Ветка `codex/qi-business-product-picker-test`.

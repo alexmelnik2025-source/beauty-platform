@@ -1,11 +1,24 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import type { ClientApi, Locale, VisitProducts } from '../api';
+import type { BookingPreset } from '../booking';
+import { visitProductsWords } from './visitProductsWords';
+import {
+  ApiError,
+  type UsedProducts,
+  type ClientApi,
+  type Locale,
+  type VisitProducts,
+} from '../api';
 import { API_URL } from '../config';
 import { errorText } from '../errors';
-import { formatPrice } from '../format';
+import { formatDay, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { visitProductLists, invalidateProductLists, type recentReads } from '../shop';
+import {
+  usedProductLists,
+  visitProductLists,
+  invalidateProductLists,
+  type recentReads,
+} from '../shop';
 import { Button, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
@@ -282,10 +295,139 @@ function VisitProductsContent(props: Props) {
   );
 }
 
+export function CompletedVisitProducts({
+  api,
+  visitId,
+  locale,
+  t,
+  onBookNext,
+}: Pick<Props, 'api' | 'visitId' | 'locale' | 't'> & {
+  onBookNext: (preset: BookingPreset) => void;
+}) {
+  const { data, setData, feedback, refresh } = useVisitProductList(
+    api,
+    visitId,
+    t,
+    usedProductLists,
+    api.usedProducts,
+  );
+  const lock = useProductLock();
+  const words = visitProductsWords[locale];
+  const s = t.visitProducts;
+  if (!data)
+    return (
+      feedback && (
+        <View role="region" aria-label={s.usedTitle} style={styles.card}>
+          <Text role="heading" aria-level={2} style={styles.usedTitle}>
+            {words.title}
+          </Text>
+          {feedback}
+        </View>
+      )
+    );
+  if (!data.products.length) return null;
+  const next = data.nextVisit;
+  async function update(productId: string, request: Promise<UsedProducts>) {
+    try {
+      setData(await request);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'OUT_OF_STOCK')) throw e;
+      setData(
+        (current) =>
+          current && {
+            ...current,
+            products: current.products.map((p) =>
+              p.id === productId ? { ...p, available: false } : p,
+            ),
+          },
+      );
+    }
+  }
+  return (
+    <View role="region" aria-label={s.usedTitle} style={styles.card} testID="used-products">
+      <Text role="heading" aria-level={2} style={styles.usedTitle}>
+        {words.title}
+      </Text>
+      {feedback}
+      {data.products.map((p) => (
+        <View key={p.id} style={styles.item}>
+          <View style={styles.row}>
+            <ProductDetails
+              name={p.name}
+              photoId={p.photoId}
+              brand={p.brand}
+              amount={p.priceGrosze}
+              currency={data.currency}
+              locale={locale}
+              featured
+              available={p.available || !!p.pickupStatus || p.reservedForNext}
+              status={s.unavailable}
+            />
+          </View>
+          {p.description ? <Text style={styles.muted}>{p.description}</Text> : null}
+          {p.pickupStatus ? (
+            <Text role="status">
+              {p.pickupStatus === 'handed' ? s.statusHanded : s.pickupOrdered}
+            </Text>
+          ) : (
+            <ProductActionButton
+              lock={lock}
+              api={api}
+              t={t}
+              refresh={refresh}
+              disabled={!p.available}
+              label={words.pickup}
+              a11yLabel={`${words.pickup}: ${p.name}`}
+              action={() => update(p.id, api.orderPickup(visitId, p.id))}
+            />
+          )}
+          {p.reservedForNext ? (
+            <Text role="status">
+              {next
+                ? fill(s.savedForNext, { when: `${next.time} · ${formatDay(next.date, locale)}` })
+                : s.chosenForNext}
+            </Text>
+          ) : (
+            <ProductActionButton
+              kind="link"
+              lock={lock}
+              api={api}
+              t={t}
+              refresh={refresh}
+              disabled={!p.available}
+              label={s.saveForNext}
+              a11yLabel={`${s.saveForNext}: ${p.name}`}
+              action={() => update(p.id, api.reserveForNext(visitId, p.id))}
+            />
+          )}
+        </View>
+      ))}
+      <Text style={styles.muted}>{s.payAtPickup}</Text>
+      {!next && (
+        <>
+          <Text style={styles.muted}>
+            {s.noNext}
+            {data.products.some((p) => p.reservedForNext) ? ` ${s.bookNextHint}` : ''}
+          </Text>
+          <Button
+            kind="link"
+            label={s.bookNext}
+            disabled={lock.busy}
+            onPress={() =>
+              onBookNext({ serviceId: data.rebook.serviceId, staffId: data.rebook.staffId })
+            }
+          />
+        </>
+      )}
+    </View>
+  );
+}
+
 const ProductDetails = memo(function ProductDetails({
   name,
   photoId,
   quantity,
+  featured,
   brand,
   amount,
   currency,
@@ -296,6 +438,7 @@ const ProductDetails = memo(function ProductDetails({
   name: string;
   photoId: string | null;
   quantity?: number;
+  featured?: boolean;
   brand?: string | null;
   amount: number;
   currency: string;
@@ -309,14 +452,15 @@ const ProductDetails = memo(function ProductDetails({
       {photoId ? (
         <Image
           accessible
+          accessibilityRole="image"
           accessibilityLabel={name}
           resizeMethod="resize"
           source={{ uri: `${API_URL}/v1/public/photos/${photoId}` }}
-          style={styles.photo}
+          style={featured ? styles.usedPhoto : styles.photo}
         />
       ) : null}
       <View style={styles.grow}>
-        <Text style={styles.name}>
+        <Text style={featured ? styles.usedName : styles.name}>
           {quantity && quantity > 1 ? `${name} × ${quantity}` : name}
           {brand ? <Text style={styles.muted}> · {brand}</Text> : null}
         </Text>
@@ -326,7 +470,7 @@ const ProductDetails = memo(function ProductDetails({
             <Text style={styles.muted}>{status}</Text>
           </>
         ) : (
-          <Text style={styles.muted}>
+          <Text role={featured && !available ? 'status' : undefined} style={styles.muted}>
             {price}
             {!available ? ` · ${status}` : ''}
           </Text>
@@ -356,6 +500,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   grow: { flexGrow: 1, flexShrink: 1, gap: 2, flexBasis: 140, minWidth: 0 },
+  item: { gap: 8 },
+  usedTitle: { fontSize: 22, fontWeight: '700', color: colors.ink },
+  usedName: { fontSize: 18, fontWeight: '600', color: colors.ink },
+  usedPhoto: { width: 80, height: 80, borderRadius: 12 },
   photo: { width: 48, height: 48, borderRadius: 8 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   price: { fontSize: 15, color: colors.ink },
