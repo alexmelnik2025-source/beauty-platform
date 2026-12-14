@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type {
   BusinessApi,
   Calendar,
@@ -98,6 +99,7 @@ export function DayScreen(props: {
   onLocale: (locale: Locale) => void;
 }) {
   const { api, t, salon } = props;
+  const insets = useSafeAreaInsets();
   const today = todayIn(props.timeZone);
   const [date, setDate] = useState(today);
   const [calendar, setCalendar] = useState<Calendar | null>(null);
@@ -306,6 +308,7 @@ export function DayScreen(props: {
         <BusinessTabBar
           tabs={tabs}
           selected={tab}
+          bottomInset={insets.bottom}
           onSelect={(id) => {
             setStaffPicker(false);
             setDetail(null);

@@ -8,10 +8,12 @@ export function TabBar({
   t,
   selected,
   onSelect,
+  bottomInset,
 }: {
   t: Dictionary;
   selected: ClientTab;
   onSelect: (tab: ClientTab) => void;
+  bottomInset?: number;
 }) {
   const labels = { ...t.navigation, visits: t.appTitle, profile: t.visits.profile };
   return (
@@ -19,6 +21,7 @@ export function TabBar({
       tabs={tabs.map((id) => ({ id, label: labels[id] }))}
       selected={selected}
       onSelect={onSelect}
+      bottomInset={bottomInset}
     />
   );
 }

@@ -118,10 +118,13 @@ export function TabBarLens<T extends string>({
   tabs,
   selected,
   onSelect,
+  bottomInset = 0,
 }: {
   tabs: readonly { id: T; label: string }[];
   selected: T;
   onSelect: (id: T) => void;
+  /** Home-indicator inset: the docked bar's background runs under it. */
+  bottomInset?: number;
 }) {
   const track = useRef<ComponentRef<typeof View>>(null);
   const left = useRef(0);
@@ -203,7 +206,14 @@ export function TabBarLens<T extends string>({
   const scale = (outputRange: number[]) =>
     shape.interpolate({ inputRange: [-1, 0, 1], outputRange, extrapolate: 'clamp' });
   return (
-    <Animated.View style={[styles.bar, { transform: [{ scaleY: scale([0.97, 1, 1.02]) }] }]}>
+    <Animated.View
+      style={[
+        styles.bar,
+        // Docked to the screen edge (owner 13.12): the bar's background runs under the home
+        // indicator, the tabs stay above it.
+        { marginBottom: -bottomInset, paddingBottom: Math.max(bottomInset, 6) },
+      ]}
+    >
       <View
         ref={track}
         accessibilityRole="tablist"
@@ -264,15 +274,11 @@ export function TabBarLens<T extends string>({
 }
 const styles = StyleSheet.create({
   bar: {
-    marginHorizontal: 8,
-    marginTop: 6,
-    marginBottom: 6,
-    padding: 4,
-    borderRadius: 32,
-    borderWidth: 1,
+    paddingTop: 4,
+    paddingHorizontal: 8,
+    borderTopWidth: 1,
     borderColor: '#e2e2e2',
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    boxShadow: '0px 3px 12px rgba(0,0,0,0.13)',
+    backgroundColor: 'rgba(255,255,255,0.97)',
   },
   track: {
     ...(Platform.OS === 'web' ? { touchAction: 'pan-y' } : {}),
