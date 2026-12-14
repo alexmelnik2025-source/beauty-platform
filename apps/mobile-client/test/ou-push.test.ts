@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { ClientApi } from '../src/api';
-import { appointmentFromPush } from '../src/push';
+import { appointmentFromPush, waitlistEntryFromPush } from '../src/push';
 import { saveSummaryPreference } from '../src/visitSummaryPreference';
 
 vi.mock('react-native', () => ({}));
@@ -39,4 +39,14 @@ it('restores the previous switch value when the server refuses the change', asyn
   await expect(saveSummaryPreference(api, true, false, update)).rejects.toThrow('offline');
   expect(save).toHaveBeenCalledWith(false);
   expect(update.mock.calls).toEqual([[false], [true]]);
+});
+
+it('opens a waiting list card only for a typed offer with an entry id', () => {
+  expect(waitlistEntryFromPush({ type: 'waitlist_offer', waitlistEntryId: ' row ' })).toBe('row');
+  for (const data of [
+    { waitlistEntryId: 'row' },
+    { type: 'waitlist_offer', waitlistEntryId: ' ' },
+    { type: 'waitlist_offer', appointmentId: 'visit' },
+  ])
+    expect(waitlistEntryFromPush(data)).toBeNull();
 });
