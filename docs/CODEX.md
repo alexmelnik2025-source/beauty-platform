@@ -1386,6 +1386,10 @@
 
 ## В работе у Codex
 
+- **RN · В работе у Codex** — разрешение конфликта журнала в PR #517 (RG), пункт 129.
+
+- **RK · В работе у Codex** — починка сценария самовывоза в PR #517, пункт 127. Ветка `codex/rb-client-visit-used-products`.
+
 - **RH · В работе у Codex** — окно листа ожидания при записи, пункт 125. Ветка `codex/rh-client-waitlist-window`.
 
 - **RJ · В работе у Codex** — лист ожидания: предложение времени в «Wizyty» и push, пункт 126. Ветка `codex/rj-client-waitlist-offer`.
