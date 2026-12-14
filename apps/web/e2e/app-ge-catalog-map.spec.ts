@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -87,8 +88,9 @@ for (const locale of ['pl', 'en'] as const) {
           return route.fulfill({ json: params.get('q') === 'new' ? results : empty });
         });
         await page.goto(app.url);
-        if (width === 320) await enlargeText(page.getByText(t.catalog.search, { exact: true }));
-        await button(t.catalog.search).click();
+        if (width === 320)
+          await enlargeText(page.getByText(homeWords(locale).search, { exact: true }));
+        await button(homeWords(locale).search).click();
         const near = button(t.catalog.near);
         const filters = page.getByTestId('catalog-filters');
         const field = page.getByRole('searchbox', { name: t.catalog.search });

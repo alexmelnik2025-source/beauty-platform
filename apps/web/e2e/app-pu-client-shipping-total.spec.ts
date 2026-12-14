@@ -30,7 +30,7 @@ for (const { width, product, fee, total } of [
       );
       await page.goto(app.url);
       const button = (name: RegExp) => page.getByRole('button', { name });
-      await button(/Sklep — kosmetyki/).click();
+      await button(/^Kosmetyki z salonów, Odbiór w salonie$/).click();
       await button(/^Serum PU,/).click();
       await button(/Dostawa kurierem/).click();
       const sum = page.getByText(`Razem z dostawą ${total} zł`, { exact: true });

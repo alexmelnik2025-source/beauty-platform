@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill, LOCALES } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
@@ -87,9 +88,9 @@ for (const width of [320, 1280]) {
       route.fulfill({ json: { staffIds: [] } }),
     );
     await page.goto(app.url);
-    await enlargeText(page.getByText(t.catalog.search));
+    await enlargeText(page.getByText(homeWords('pl').search));
     await page.setViewportSize({ width, height: 844 });
-    await page.getByRole('button', { name: t.catalog.search, exact: true }).click();
+    await page.getByRole('button', { name: homeWords('pl').search, exact: true }).click();
     await page.getByRole('button', { name: t.catalog.viewMap }).click();
     const map = page.getByRole('region', { name: t.catalog.mapTitle });
     await expect(map.getByRole('alert')).toHaveText(t.catalog.mapOffline);

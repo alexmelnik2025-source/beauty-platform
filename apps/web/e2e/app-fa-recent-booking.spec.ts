@@ -67,7 +67,10 @@ test('starts another booking from the same recent salon after reopening the app'
       ).toBeVisible();
       await expect(page.getByText('Cięcie FA', { exact: true })).toBeVisible();
       await page.reload();
-      await expect(recent.getByRole('button')).toHaveText([salon.name, t.catalog.recentClear]);
+      const actions = recent.getByRole('button');
+      await expect(actions).toHaveCount(2);
+      await expect(actions.first()).toHaveAccessibleName(t.catalog.clearLanguages);
+      await expect(actions.last()).toHaveAccessibleName(salon.name);
     }
   } finally {
     app.server.close();
