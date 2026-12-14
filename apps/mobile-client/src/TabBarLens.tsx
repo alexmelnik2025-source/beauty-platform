@@ -219,79 +219,81 @@ export function TabBarLens<T extends string>({
   const scale = (outputRange: number[]) =>
     shape.interpolate({ inputRange: [-1, 0, 1], outputRange, extrapolate: 'clamp' });
   return (
-    <Animated.View
-      style={[
-        styles.bar,
-        // Docked to the screen edge (owner 13.12): the bar's background runs under the home
-        // indicator, the tabs stay above it.
-        { marginBottom: -bottomInset, paddingBottom: Math.max(bottomInset, 6) },
-      ]}
-    >
-      <View
-        ref={track}
-        accessibilityRole="tablist"
-        style={styles.track}
-        onLayout={(e) => {
-          setWidth(e.nativeEvent.layout.width);
-          track.current?.measureInWindow((x) => {
-            left.current = x;
-          });
-        }}
-        {...(Platform.OS === 'web' ? webDrag : pan.panHandlers)}
-      >
-        {width > 0 && index >= 0 && (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.lens,
-              {
-                width: lensWidth,
-                transform: [
-                  { translateX: position },
-                  { scaleX: scale([0.85, 1, 1.25]) },
-                  { scaleY: scale([0.85, 1, 0.9]) },
-                ],
-              },
-            ]}
-          >
-            <View style={styles.highlight} />
-          </Animated.View>
-        )}
-        {tabs.map(({ id, label }) => {
-          const active = selected === id;
-          const color = active ? '#2F55D4' : INACTIVE_TAB_COLOR;
-          return (
-            <Pressable
-              key={id}
-              onLayout={(event) => {
-                const tabWidth = event.nativeEvent.layout.width;
-                setMeasured((current) =>
-                  current[id] === tabWidth ? current : { ...current, [id]: tabWidth },
-                );
-              }}
-              accessibilityRole="tab"
-              accessibilityLabel={label}
-              accessibilityState={{ selected: active }}
-              aria-selected={active}
-              onPress={() => onSelect(id)}
-              style={styles.tab}
+    <View style={{ marginBottom: -bottomInset }}>
+      <Animated.View style={[styles.bar, { marginBottom: Math.max(bottomInset - 22, 8) }]}>
+        <View
+          ref={track}
+          accessibilityRole="tablist"
+          style={styles.track}
+          onLayout={(e) => {
+            setWidth(e.nativeEvent.layout.width);
+            track.current?.measureInWindow((x) => {
+              left.current = x;
+            });
+          }}
+          {...(Platform.OS === 'web' ? webDrag : pan.panHandlers)}
+        >
+          {width > 0 && index >= 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.lens,
+                {
+                  width: lensWidth,
+                  transform: [
+                    { translateX: position },
+                    { scaleX: scale([0.85, 1, 1.25]) },
+                    { scaleY: scale([0.85, 1, 0.9]) },
+                  ],
+                },
+              ]}
             >
-              <TabIcon id={id} color={color} />
-              <Text style={[styles.label, { color, fontWeight: '600' }]}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </Animated.View>
+              <View style={styles.highlight} />
+            </Animated.View>
+          )}
+          {tabs.map(({ id, label }) => {
+            const active = selected === id;
+            const color = active ? '#2F55D4' : INACTIVE_TAB_COLOR;
+            return (
+              <Pressable
+                key={id}
+                onLayout={(event) => {
+                  const tabWidth = event.nativeEvent.layout.width;
+                  setMeasured((current) =>
+                    current[id] === tabWidth ? current : { ...current, [id]: tabWidth },
+                  );
+                }}
+                accessibilityRole="tab"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: active }}
+                aria-selected={active}
+                onPress={() => onSelect(id)}
+                style={styles.tab}
+              >
+                <TabIcon id={id} color={color} />
+                <Text style={[styles.label, { color, fontWeight: '600' }]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 const styles = StyleSheet.create({
   bar: {
-    paddingTop: 4,
+    marginHorizontal: 12,
+    paddingVertical: 4,
     paddingHorizontal: 8,
-    borderTopWidth: 1,
+    borderRadius: 32,
+    borderWidth: 1,
     borderColor: '#e2e2e2',
-    backgroundColor: 'rgba(255,255,255,0.97)',
+    backgroundColor: 'rgba(255,255,255,1)',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   track: {
     ...(Platform.OS === 'web' ? { touchAction: 'pan-y' } : {}),
