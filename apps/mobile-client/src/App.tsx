@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   SafeAreaInsetsContext,
@@ -21,7 +21,7 @@ import { appLocale, DICTIONARIES, pickLocale } from './i18n';
 import { useClientPush } from './push';
 import { PushVisit } from './screens/PushVisit';
 import { TabIcon } from './TabBarLens';
-import { ClientTabPager, MarketRootContext, type SectionSwipe } from './ClientTabPager';
+import { ClientTabPager } from './ClientTabPager';
 import { TabBar, type ClientTab } from './TabBar';
 import { BookingScreen } from './screens/BookingScreen';
 import { CatalogScreen } from './screens/CatalogScreen';
@@ -34,7 +34,7 @@ import { SignInForm } from './screens/SignInScreen';
 import { VisitsScreen } from './screens/VisitsScreen';
 import { rememberViewed, type RecentSalon } from './recent';
 import { recentSalonsStore, tokenStore } from './storage';
-import { Button, colors, ErrorText, LoadingCards } from './ui';
+import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
 
 type Stage =
   | { kind: 'loading' }
@@ -58,6 +58,31 @@ type Finder =
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
 
 const deviceLocale = pickLocale(Intl.DateTimeFormat().resolvedOptions().locale);
+
+// Pre-render data-backed tabs without starting their effects until first opened.
+// Subsequent swipes reuse the live list, its scroll position and any form draft.
+function DataTab({
+  active,
+  label,
+  children,
+}: {
+  active: boolean;
+  label: string;
+  children: ReactNode;
+}) {
+  const [opened, setOpened] = useState(active);
+  if (active && !opened) setOpened(true);
+  return (
+    <>
+      {!opened && (
+        <View style={{ padding: 20 }}>
+          <LoadingCards label={label} />
+        </View>
+      )}
+      <Activity mode={opened ? 'visible' : 'hidden'}>{children}</Activity>
+    </>
+  );
+}
 
 /**
  * Client app: sign-in with an emailed code → my visits in every salon; the catalogue of
@@ -87,21 +112,24 @@ export default function App() {
     },
   );
   const [visitsLogin, setVisitsLogin] = useState(false);
-  const marketRoot = useRef(false);
+  const [marketRoot, setMarketRoot] = useState(false);
   const reopenMarket = useRef(false);
   const [marketKey, setMarketKey] = useState(0);
-  const sectionSwipe = useRef<SectionSwipe | null>(null);
+  const [visitDetail, setVisitDetail] = useState(false);
   const selectedTab = finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
   const back = useCallback(() => setFinderPath((path) => path.slice(0, -1)), []);
   const closeMarket = useCallback(() => {
     reopenMarket.current = true;
     back();
   }, [back]);
-  const marketRoute = useMemo(() => ({ back: closeMarket, mounted: marketRoot }), [closeMarket]);
+  const marketRoute = useMemo(
+    () => ({ back: closeMarket, setMounted: setMarketRoot }),
+    [closeMarket],
+  );
   const selectTab = (next: ClientTab) => {
     if (next === selectedTab && !catalog) return;
     setVisitsLogin(false);
-    if (selectedTab === 'market' && !marketRoot.current) reopenMarket.current = true;
+    if (selectedTab === 'market' && !marketRoot) reopenMarket.current = true;
     if (next === 'market') {
       if (reopenMarket.current) {
         setMarketKey((k) => k + 1);
@@ -256,7 +284,7 @@ export default function App() {
         key={visitsPage.key}
         offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}
         section={section}
-        swipe={sectionSwipe}
+        onDetailChange={section === 'visits' ? setVisitDetail : undefined}
         api={api}
         t={t}
         locale={locale}
@@ -304,9 +332,10 @@ export default function App() {
                   visits: t.appTitle,
                   profile: visitsLogin ? t.appTitle : t.visits.profile,
                 }}
-                section={sectionSwipe}
-                canSwipe={() =>
-                  !visitsLogin && (!finder || (finder.kind === 'shop' && marketRoot.current))
+                swipeEnabled={
+                  !visitsLogin &&
+                  !(selectedTab === 'visits' && visitDetail) &&
+                  (!finder || (finder.kind === 'shop' && marketRoot))
                 }
               >
                 {{
@@ -327,28 +356,30 @@ export default function App() {
                     />
                   ),
                   market: (
-                    <MarketRootContext.Provider value={marketRoute}>
-                      <ShopScreen
-                        api={api}
-                        t={t}
-                        locale={locale}
-                        key={marketKey}
-                        onBack={closeMarket}
-                        signedIn={stage.kind === 'visits'}
-                        onOpenSalon={openSalon}
-                        onBookWith={(s, productId) =>
-                          setFinderPath([
-                            ...finderPath,
-                            {
-                              kind: 'open',
-                              slug: s.slug,
-                              name: s.name,
-                              preset: { productIds: [productId] },
-                            },
-                          ])
-                        }
-                      />
-                    </MarketRootContext.Provider>
+                    <DataTab active={selectedTab === 'market'} label={t.navigation.market}>
+                      <MarketRootContext.Provider value={marketRoute}>
+                        <ShopScreen
+                          api={api}
+                          t={t}
+                          locale={locale}
+                          key={marketKey}
+                          onBack={closeMarket}
+                          signedIn={stage.kind === 'visits'}
+                          onOpenSalon={openSalon}
+                          onBookWith={(s, productId) =>
+                            setFinderPath([
+                              ...finderPath,
+                              {
+                                kind: 'open',
+                                slug: s.slug,
+                                name: s.name,
+                                preset: { productIds: [productId] },
+                              },
+                            ])
+                          }
+                        />
+                      </MarketRootContext.Provider>
+                    </DataTab>
                   ),
                   visits:
                     stage.kind === 'visits' ? (
@@ -374,7 +405,9 @@ export default function App() {
                     ),
                   profile:
                     stage.kind === 'visits' ? (
-                      accountScreen('profile')
+                      <DataTab active={selectedTab === 'profile'} label={t.visits.profile}>
+                        {accountScreen('profile')}
+                      </DataTab>
                     ) : (
                       <ScrollView
                         contentContainerStyle={styles.guest}
