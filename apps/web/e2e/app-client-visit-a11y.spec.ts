@@ -1,3 +1,5 @@
+import { waitlistWords } from '../../mobile-client/src/screens/waitlistWords';
+import { windowControls } from './waitlist-window-controls';
 import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import {
@@ -231,7 +233,7 @@ async function expectTarget(element: Locator) {
 }
 
 for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
-  test(`visit, review and automatic waitlist at 320 px and 130% text (${locale})`, async ({
+  test(`visit, review and waitlist window at 320 px and 130% text (${locale})`, async ({
     request,
   }) => {
     const t = DICTIONARIES[locale];
@@ -293,12 +295,13 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
 
     await button(t.visit.bookAgain).click();
     await button(t.waitlist.open).click();
-    const auto = page.getByRole('switch', { name: t.waitlist.autoBook, exact: true });
-    await expectFits(page.getByText(t.waitlist.autoBook, { exact: true }));
-    await expectTarget(auto);
-    await expect(auto).not.toBeChecked();
-    await auto.tap();
-    await expect(auto).toBeChecked();
-    await expect(page.getByRole('textbox', { name: t.book.phone, exact: true })).toBeVisible();
+    const hours = windowControls(page, locale);
+    await expectFits(page.getByText(waitlistWords[locale].toggle, { exact: true }));
+    await expectTarget(hours.toggle);
+    await expect(hours.toggle).not.toBeChecked();
+    await hours.toggle.tap();
+    await expect(hours.toggle).toBeChecked();
+    await expectTarget(hours.from);
+    await expectTarget(hours.to);
   });
 }

@@ -10,15 +10,29 @@ export function appointmentFromPush(data: unknown): string | null {
   return typeof data.appointmentId === 'string' ? data.appointmentId.trim() || null : null;
 }
 
+export function waitlistEntryFromPush(data: unknown): string | null {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('type' in data) ||
+    data.type !== 'waitlist_offer' ||
+    !('waitlistEntryId' in data)
+  )
+    return null;
+  return typeof data.waitlistEntryId === 'string' ? data.waitlistEntryId.trim() || null : null;
+}
+
 export function useClientPush(
   api: ClientApi,
   personId: string | null,
   locale: Locale,
   open: (id: string) => void,
+  openOffer: (id: string) => void,
 ) {
   const [device, setDevice] = useState<{ personId: string; token: string } | null>(null);
   const writes = useRef(Promise.resolve());
   const openVisit = useEffectEvent(open);
+  const showOffer = useEffectEvent(openOffer);
   const labels = useEffectEvent(() => DICTIONARIES[locale].visits);
 
   useEffect(() => {
@@ -46,7 +60,9 @@ export function useClientPush(
         handled = request.identifier;
         const appointment = appointmentFromPush(request.content.data);
         notifications.clearLastNotificationResponse();
-        if (appointment) openVisit(appointment);
+        const entry = waitlistEntryFromPush(request.content.data);
+        if (entry) showOffer(entry);
+        else if (appointment) openVisit(appointment);
       }
       subscription = notifications.addNotificationResponseReceivedListener(tapped);
       tapped(notifications.getLastNotificationResponse());

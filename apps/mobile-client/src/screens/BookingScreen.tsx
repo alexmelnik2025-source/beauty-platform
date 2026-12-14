@@ -107,7 +107,7 @@ const PROBLEM_TEXT: Record<ContactProblem, (t: Dictionary) => string> = {
 };
 
 const AVAILABILITY_TTL = 30_000;
-type CachedDay = { slots: Slot[]; loadedAt: number };
+type CachedDay = { slots: Slot[]; durationMinutes: number; loadedAt: number };
 type AvailabilityQuery = Parameters<ClientApi['availability']>[1];
 type ProductReservationResult = { confirmed: number; unconfirmed: number };
 
@@ -179,7 +179,7 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
       fetch(url, { ...init, signal: controller.signal }),
     );
     const load = async (range: string[]) => {
-      const { slots } = await withNetworkTimeout(
+      const { slots, durationMinutes } = await withNetworkTimeout(
         reader.availability(slug, {
           ...query,
           from: range[0]!,
@@ -189,7 +189,8 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
       if (controller.signal.aborted) return;
       const grouped = new Map(slotsByDay(slots).map((day) => [day.date, day.slots]));
       const loadedAt = Date.now();
-      for (const date of range) days.set(date, { slots: grouped.get(date) ?? [], loadedAt });
+      for (const date of range)
+        days.set(date, { slots: grouped.get(date) ?? [], durationMinutes, loadedAt });
       publish();
     };
     async function loadMissing() {
@@ -1121,16 +1122,17 @@ export function BookingScreen(props: {
                 />
               </>
             )}
-            {complete && serviceId ? (
+            {complete && service ? (
               <WaitlistPanel
                 key={`${serviceId}-${staffId ?? ''}`}
                 api={api}
                 t={t}
                 locale={locale}
                 salon={salon}
-                serviceId={serviceId}
+                serviceId={service.id}
                 staffId={staffId}
-                freeDates={freeDates}
+                days={result.days}
+                duration={service.durationMinutes}
                 signedIn={!!person}
               />
             ) : null}

@@ -22,7 +22,6 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
-  TextInput,
   StyleSheet,
   Text,
   View,
@@ -61,7 +60,9 @@ import { VisitScreen, visitLabels, visitDrink } from './VisitScreen';
 const VoucherCheck = lazy(() =>
   import('./VoucherCheck').then((module) => ({ default: module.VoucherCheck })),
 );
-import { normalizePhone, dialForTimeZone } from '../phone';
+import { WaitlistOfferCard, type OfferResult } from './WaitlistOfferCard';
+import { waitlistOfferWords } from './waitlistOfferWords';
+import { windowLabel } from '../waitlistOffer';
 
 type Tab = Scope | 'orders' | 'bonuses' | 'favorites';
 
@@ -296,12 +297,18 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   favoritesVersion: number;
   section: 'visits' | 'profile';
   visible?: boolean;
+  offerEntryId?: string;
   swipe?: RefObject<SectionSwipe | null>;
   onSignOut: () => Promise<void>;
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
 }) {
   const { api, t, locale, onSessionEnded, visible = true } = props;
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const target = useRef(props.offerEntryId);
+  const [outcomes, setOutcomes] = useState<
+    Record<string, { expiresAt: string; result: OfferResult }>
+  >({});
   const section = props.section;
   const profile = section === 'profile';
   const [previousSection, setPreviousSection] = useState(section);
@@ -332,7 +339,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     promise: Promise<TabData>;
     removals: Removal[];
   } | null>(null);
-  const version = tab === 'favorites' ? props.favoritesVersion : 0;
+  const [offerVersion, setOfferVersion] = useState(0);
+  const version =
+    tab === 'favorites' ? props.favoritesVersion : tab === 'upcoming' ? offerVersion : 0;
   const latestLoad = useRef(0);
   const pending = useRef(new Set<string>());
   const [leaveId, setLeaveId] = useState<string | null>(null);
@@ -538,6 +547,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
 
   return (
     <ScrollView
+      ref={scroll}
       contentContainerStyle={styles.screen}
       refreshControl={
         profileOverview ? undefined : (
@@ -738,70 +748,107 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
 
       {panel?.tab === 'upcoming' && panel.waitlist.length > 0 ? (
-        <View style={{ gap: 8 }}>
+        <>
           <Text role="heading" aria-level={2} style={styles.day}>
             {t.waitlist.title}
           </Text>
           {panel.waitlist.map((entry) => {
             const day = formatDay(entry.date, locale);
+            const previous = outcomes[entry.id];
+            const outcome =
+              !entry.offer || previous?.expiresAt === entry.offer.expiresAt
+                ? previous?.result
+                : undefined;
             return (
-              <Card key={entry.id}>
-                <Text style={styles.service}>{entry.serviceName}</Text>
-                <Text style={styles.muted}>
-                  {day} · {entry.staffName ?? t.waitlist.any}
-                </Text>
-                <Text style={styles.salon}>{entry.salon.name}</Text>
-                {entry.status !== 'offered' && (
-                  <Text style={entry.status === 'notified' ? styles.notified : styles.muted}>
-                    {entry.status === 'notified' ? t.waitlist.notified : t.waitlist.waiting}
-                  </Text>
-                )}
-                {entry.status === 'offered' && entry.offer && (
-                  <OfferActions
-                    entry={entry}
-                    api={api}
-                    t={t}
-                    locale={locale}
-                    onSaved={() => {
-                      cache.current.clear();
-                      void load(true);
-                    }}
-                    onSessionEnded={onSessionEnded}
-                  />
-                )}
-                {entry.autoBook ? <Text style={styles.muted}>{t.waitlist.autoStatus}</Text> : null}
-                <View style={styles.waitActions}>
-                  {entry.status === 'notified' ? (
-                    <Button
-                      kind="link"
-                      label={t.salon.book}
-                      a11yLabel={`${t.salon.book}: ${entry.salon.name}`}
-                      onPress={() =>
-                        props.onBook(entry.salon.slug, entry.salon.name, {
-                          serviceId: entry.serviceId,
-                          ...(entry.staffId ? { staffId: entry.staffId } : {}),
-                        })
+              <View
+                key={entry.id}
+                onLayout={
+                  target.current === entry.id
+                    ? (event) => {
+                        if (target.current !== entry.id) return;
+                        scroll.current?.scrollTo({
+                          y: event.nativeEvent.layout.y,
+                          animated: false,
+                        });
+                        target.current = undefined;
                       }
+                    : undefined
+                }
+              >
+                <Card>
+                  <Text style={styles.service}>{entry.serviceName}</Text>
+                  <Text style={styles.muted}>
+                    {day} · {windowLabel(entry, locale)} · {entry.staffName ?? t.waitlist.any}
+                  </Text>
+                  <Text style={styles.salon}>{entry.salon.name}</Text>
+                  {entry.status !== 'offered' && (
+                    <Text style={entry.status === 'notified' ? styles.notified : styles.muted}>
+                      {entry.status === 'notified' ? t.waitlist.notified : t.waitlist.waiting}
+                    </Text>
+                  )}
+                  {outcome && outcome !== 'confirm' && (
+                    <Text accessibilityLiveRegion="polite">
+                      {
+                        waitlistOfferWords[locale][
+                          outcome === 'decline' ? 'declinedStay' : 'offerGone'
+                        ]
+                      }
+                    </Text>
+                  )}
+                  {entry.status === 'offered' && entry.offer && !outcome && (
+                    <WaitlistOfferCard
+                      key={entry.offer.expiresAt}
+                      entry={entry}
+                      api={api}
+                      t={t}
+                      locale={locale}
+                      onResult={(result) => {
+                        setOutcomes((old) => ({
+                          ...old,
+                          [entry.id]: { expiresAt: entry.offer!.expiresAt, result },
+                        }));
+                        cache.current.delete('upcoming');
+                        setOfferVersion((v) => v + 1);
+                      }}
+                      onSessionEnded={onSessionEnded}
                     />
+                  )}
+                  {entry.autoBook ? (
+                    <Text style={styles.muted}>{t.waitlist.autoStatus}</Text>
                   ) : null}
-                  <WaitlistLeaveAction
-                    t={t}
-                    label={`${t.waitlist.leave}: ${entry.serviceName}, ${day}`}
-                    asking={leaveId === entry.id}
-                    busy={busy.has(`upcoming:${entry.id}`)}
-                    onAsk={() => setLeaveId(entry.id)}
-                    onDismiss={() => setLeaveId(null)}
-                    onConfirm={() => {
-                      setLeaveId(null);
-                      focusControl(upcomingTab.current);
-                      void remove({ tab: 'upcoming', id: entry.id });
-                    }}
-                  />
-                </View>
-              </Card>
+                  <View style={styles.waitActions}>
+                    {entry.status === 'notified' ? (
+                      <Button
+                        kind="link"
+                        label={t.salon.book}
+                        a11yLabel={`${t.salon.book}: ${entry.salon.name}`}
+                        onPress={() =>
+                          props.onBook(entry.salon.slug, entry.salon.name, {
+                            serviceId: entry.serviceId,
+                            ...(entry.staffId ? { staffId: entry.staffId } : {}),
+                          })
+                        }
+                      />
+                    ) : null}
+                    <WaitlistLeaveAction
+                      t={t}
+                      label={`${t.waitlist.leave}: ${entry.serviceName}, ${day}`}
+                      asking={leaveId === entry.id}
+                      busy={busy.has(`upcoming:${entry.id}`)}
+                      onAsk={() => setLeaveId(entry.id)}
+                      onDismiss={() => setLeaveId(null)}
+                      onConfirm={() => {
+                        setLeaveId(null);
+                        focusControl(upcomingTab.current);
+                        void remove({ tab: 'upcoming', id: entry.id });
+                      }}
+                    />
+                  </View>
+                </Card>
+              </View>
             );
           })}
-        </View>
+        </>
       ) : null}
 
       {panel?.tab === 'past' && panel.summary.completed > 0 ? (
@@ -927,76 +974,6 @@ function ProfileCard({
       {name && <Text style={styles.service}>{name}</Text>}
       <Text style={styles.muted}>{email}</Text>
     </Card>
-  );
-}
-
-function OfferActions({
-  entry,
-  api,
-  t,
-  locale,
-  onSaved,
-  onSessionEnded,
-}: {
-  entry: ClientWaitlistEntry;
-  api: ClientApi;
-  t: Dictionary;
-  locale: Locale;
-  onSaved: () => void;
-  onSessionEnded: () => void;
-}) {
-  const [phone, setPhone] = useState('');
-  const [failure, setFailure] = useState('');
-  const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
-  const offer = entry.offer!;
-  async function respond(action: 'confirm' | 'decline') {
-    if (sending.current) return;
-    const number =
-      action === 'confirm' && offer.needsPhone
-        ? normalizePhone(phone, dialForTimeZone(entry.salon.timezone))
-        : undefined;
-    if (number !== undefined && !/^\+[1-9]\d{6,14}$/.test(number)) {
-      setFailure(t.book.badPhone);
-      return;
-    }
-    sending.current = true;
-    setBusy(true);
-    setFailure('');
-    try {
-      await api.respondToOffer(entry.id, action, number);
-      onSaved();
-    } catch (error) {
-      if (!api.signedIn) onSessionEnded();
-      else setFailure(errorText(error, t));
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
-  }
-  return (
-    <View style={{ gap: 8 }}>
-      <Text style={styles.service}>
-        {formatDay(offer.date, locale)} · {offer.time} · {offer.staffName}
-      </Text>
-      {offer.needsPhone && (
-        <TextInput
-          accessibilityLabel={t.book.phone}
-          placeholder={t.book.phone}
-          keyboardType="phone-pad"
-          value={phone}
-          onChangeText={setPhone}
-        />
-      )}
-      {failure && <ErrorText>{failure}</ErrorText>}
-      <Button label={t.discovery.confirm} disabled={busy} onPress={() => void respond('confirm')} />
-      <Button
-        kind="secondary"
-        label={t.discovery.decline}
-        disabled={busy}
-        onPress={() => void respond('decline')}
-      />
-    </View>
   );
 }
 
