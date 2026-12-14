@@ -77,6 +77,7 @@ test('home shows recommended, recent and permitted nearby salons and opens a fil
 
 for (const action of ['confirm', 'decline'] as const) {
   test('responds to a held waitlist time: ' + action, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2027-01-05T12:45:00Z'));
     const offer = {
       date: '2027-01-05',
       time: '13:45',
@@ -114,7 +115,8 @@ for (const action of ['confirm', 'decline'] as const) {
     });
     await page.goto(app.url);
     await page.getByRole('tab', { name: pl.appTitle, exact: true }).click();
-    await expect(page.getByText(/13:45 · Ola/)).toBeVisible();
+    await expect(page.getByText(/13:45 — potwierdź do 14:00/)).toBeVisible();
+    await expect(page.getByText('Zostało 15 min · Ola')).toBeVisible();
     if (action === 'confirm')
       await page.getByRole('textbox', { name: pl.book.phone }).fill('600111222');
     const respond = page.getByRole('button', { name: pl.discovery[action], exact: true });
