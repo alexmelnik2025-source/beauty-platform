@@ -21,6 +21,7 @@ import { appLocale, DICTIONARIES, pickLocale } from './i18n';
 import { useClientPush } from './push';
 import { PushVisit } from './screens/PushVisit';
 import { TabIcon } from './TabBarLens';
+import { ClientTabPager, MarketRootContext, type SectionSwipe } from './ClientTabPager';
 import { TabBar, type ClientTab } from './TabBar';
 import { BookingScreen } from './screens/BookingScreen';
 import { CatalogScreen } from './screens/CatalogScreen';
@@ -75,14 +76,26 @@ export default function App() {
     setFinderPath([{ kind: 'pushVisit', id }]);
   });
   const [visitsLogin, setVisitsLogin] = useState(false);
-  const [startedLogin, setStartedLogin] = useState(false);
+  const marketRoot = useRef(false);
+  const reopenMarket = useRef(false);
+  const [marketKey, setMarketKey] = useState(0);
+  const sectionSwipe = useRef<SectionSwipe | null>(null);
   const selectedTab = finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
   const back = useCallback(() => setFinderPath((path) => path.slice(0, -1)), []);
+  const closeMarket = useCallback(() => {
+    reopenMarket.current = true;
+    back();
+  }, [back]);
+  const marketRoute = useMemo(() => ({ back: closeMarket, mounted: marketRoot }), [closeMarket]);
   const selectTab = (next: ClientTab) => {
     if (next === selectedTab && !catalog) return;
     setVisitsLogin(false);
-    if (next === 'profile') setStartedLogin(true);
+    if (selectedTab === 'market' && !marketRoot.current) reopenMarket.current = true;
     if (next === 'market') {
+      if (reopenMarket.current) {
+        setMarketKey((k) => k + 1);
+        reopenMarket.current = false;
+      }
       setFinderPath([{ kind: 'shop' }]);
     } else {
       setBaseTab(next);
@@ -92,14 +105,15 @@ export default function App() {
   useEffect(() => {
     if (Platform.OS !== 'android' || finder?.kind === 'book') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (finder) back();
+      if (finder?.kind === 'shop') closeMarket();
+      else if (finder) back();
       else if (visitsLogin) setVisitsLogin(false);
       else if (baseTab !== 'home') setBaseTab('home');
       else return false;
       return true;
     });
     return () => sub.remove();
-  }, [back, baseTab, finder, visitsLogin]);
+  }, [back, baseTab, closeMarket, finder, visitsLogin]);
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
   // A new key reloads "My visits" (after booking).
@@ -181,7 +195,6 @@ export default function App() {
     // The language the client chose last time (it is also the language of the salons' emails).
     setLocale(appLocale(person.locale));
     setVisitsLogin(false);
-    setStartedLogin(false);
     setStage({ kind: 'visits', person });
   }, []);
 
@@ -226,36 +239,42 @@ export default function App() {
     [api],
   );
 
+  function accountScreen(section: 'visits' | 'profile') {
+    if (stage.kind !== 'visits') return null;
+    return (
+      <VisitsScreen
+        key={visitsKey}
+        section={section}
+        swipe={sectionSwipe}
+        api={api}
+        t={t}
+        locale={locale}
+        person={stage.person}
+        onLocale={changeLocale}
+        onSignOut={signOut}
+        onSessionEnded={sessionEnded}
+        onBook={openBooking}
+        onOpenSalon={openSalonFromHome}
+        favoritesVersion={favoritesVersion}
+        visible={!finder && selectedTab === section}
+      />
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root}>
         <StatusBar style="dark" />
         <View style={styles.content}>
-          {/* Sign-in / "My visits" and the catalogue stay mounted: going back keeps what was typed. */}
           <View
             style={
-              finder &&
-              !(finder.kind === 'book' && (stage.kind === 'loading' || stage.kind === 'failed'))
-                ? styles.hidden
-                : styles.fill
+              !finder ||
+              finder.kind === 'shop' ||
+              (finder.kind === 'book' && (stage.kind === 'loading' || stage.kind === 'failed'))
+                ? styles.fill
+                : styles.hidden
             }
           >
-            {(stage.kind === 'signIn' || stage.kind === 'visits') && (
-              <HomeScreen
-                active={baseTab === 'home'}
-                visible={!finder && baseTab === 'home'}
-                api={api}
-                locale={locale}
-                t={t}
-                recent={recent}
-                onOpen={openRecent}
-                onSearch={(specialty) => setFinderPath([{ kind: 'catalog', specialty }])}
-                onOpenNow={openCatalogOpenNow}
-                onBestRated={openCatalogBestRated}
-                onShop={() => selectTab('market')}
-                onClear={clearRecent}
-              />
-            )}
             {stage.kind === 'loading' ? (
               <View style={{ padding: 20 }}>
                 <LoadingCards label={t.loading} />
@@ -265,55 +284,97 @@ export default function App() {
                 <ErrorText>{errorText(stage.error, t)}</ErrorText>
                 <Button label={t.retry} onPress={start} />
               </View>
-            ) : baseTab === 'home' ? null : stage.kind === 'signIn' ? (
-              baseTab === 'visits' && !visitsLogin ? (
-                <View style={styles.guest}>
-                  <TabIcon id="visits" color={colors.accent} />
-                  <Text role="heading" style={styles.title}>
-                    {t.discovery.emptyVisits}
-                  </Text>
-                  <Button
-                    label={t.signIn.confirm}
-                    onPress={() => {
-                      setStartedLogin(true);
-                      setVisitsLogin(true);
-                    }}
-                  />
-                  <Button kind="secondary" label={t.catalog.title} onPress={() => openCatalog()} />
-                </View>
-              ) : null
             ) : (
-              <VisitsScreen
-                key={visitsKey}
-                section={baseTab}
-                api={api}
-                t={t}
-                locale={locale}
-                person={stage.person}
-                onLocale={changeLocale}
-                onSignOut={signOut}
-                onSessionEnded={sessionEnded}
-                onBook={openBooking}
-                onOpenSalon={openSalonFromHome}
-                favoritesVersion={favoritesVersion}
-                visible={!finder}
-              />
-            )}
-            {stage.kind === 'signIn' && (startedLogin || baseTab === 'profile' || visitsLogin) && (
-              <View style={baseTab === 'profile' || visitsLogin ? styles.fill : styles.hidden}>
-                <ScrollView
-                  contentContainerStyle={styles.guest}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  <SignInForm
-                    api={api}
-                    t={{ ...t, signIn: { ...t.signIn, title: t.discovery.emailCode } }}
-                    locale={locale}
-                    onSignedIn={signedIn}
-                  />
-                  <LanguageRow label={t.language} locale={locale} onLocale={changeLocale} />
-                </ScrollView>
-              </View>
+              <ClientTabPager
+                selected={visitsLogin && selectedTab === 'visits' ? 'profile' : selectedTab}
+                onSelect={selectTab}
+                section={sectionSwipe}
+                canSwipe={() =>
+                  !visitsLogin && (!finder || (finder.kind === 'shop' && marketRoot.current))
+                }
+              >
+                {{
+                  home: (
+                    <HomeScreen
+                      active
+                      visible={!finder && baseTab === 'home'}
+                      api={api}
+                      locale={locale}
+                      t={t}
+                      recent={recent}
+                      onOpen={openRecent}
+                      onSearch={(specialty) => setFinderPath([{ kind: 'catalog', specialty }])}
+                      onOpenNow={openCatalogOpenNow}
+                      onBestRated={openCatalogBestRated}
+                      onShop={() => selectTab('market')}
+                      onClear={clearRecent}
+                    />
+                  ),
+                  market: (
+                    <MarketRootContext.Provider value={marketRoute}>
+                      <ShopScreen
+                        api={api}
+                        t={t}
+                        locale={locale}
+                        key={marketKey}
+                        onBack={closeMarket}
+                        signedIn={stage.kind === 'visits'}
+                        onOpenSalon={openSalon}
+                        onBookWith={(s, productId) =>
+                          setFinderPath([
+                            ...finderPath,
+                            {
+                              kind: 'open',
+                              slug: s.slug,
+                              name: s.name,
+                              preset: { productIds: [productId] },
+                            },
+                          ])
+                        }
+                      />
+                    </MarketRootContext.Provider>
+                  ),
+                  visits:
+                    stage.kind === 'visits' ? (
+                      accountScreen('visits')
+                    ) : (
+                      <View style={styles.guest}>
+                        <TabIcon id="visits" color={colors.accent} />
+                        <Text role="heading" style={styles.title}>
+                          {t.discovery.emptyVisits}
+                        </Text>
+                        <Button
+                          label={t.signIn.confirm}
+                          onPress={() => {
+                            setVisitsLogin(true);
+                          }}
+                        />
+                        <Button
+                          kind="secondary"
+                          label={t.catalog.title}
+                          onPress={() => openCatalog()}
+                        />
+                      </View>
+                    ),
+                  profile:
+                    stage.kind === 'visits' ? (
+                      accountScreen('profile')
+                    ) : (
+                      <ScrollView
+                        contentContainerStyle={styles.guest}
+                        keyboardShouldPersistTaps="handled"
+                      >
+                        <SignInForm
+                          api={api}
+                          t={{ ...t, signIn: { ...t.signIn, title: t.discovery.emailCode } }}
+                          locale={locale}
+                          onSignedIn={signedIn}
+                        />
+                        <LanguageRow label={t.language} locale={locale} onLocale={changeLocale} />
+                      </ScrollView>
+                    ),
+                }}
+              </ClientTabPager>
             )}
           </View>
           {catalog ? (
@@ -329,30 +390,6 @@ export default function App() {
                 initialBestRated={catalog.bestRated}
                 onOpen={openSalon}
                 onBack={back}
-              />
-            </View>
-          ) : null}
-          {/* Keep the product and search mounted while its salon or booking is open. */}
-          {finderPath.some((screen) => screen.kind === 'shop') ? (
-            <View style={finder?.kind === 'shop' ? styles.fill : styles.hidden}>
-              <ShopScreen
-                api={api}
-                t={t}
-                locale={locale}
-                onBack={back}
-                signedIn={stage.kind === 'visits'}
-                onOpenSalon={openSalon}
-                onBookWith={(s, productId) =>
-                  setFinderPath([
-                    ...finderPath,
-                    {
-                      kind: 'open',
-                      slug: s.slug,
-                      name: s.name,
-                      preset: { productIds: [productId] },
-                    },
-                  ])
-                }
               />
             </View>
           ) : null}
