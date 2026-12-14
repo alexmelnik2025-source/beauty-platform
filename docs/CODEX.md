@@ -1356,6 +1356,7 @@
 
 ## В работе у Codex
 
+- **HM3 · В работе у Codex** — свайпы главных вкладок и переключателей внутри экранов. Ветка `codex/hm3-client-tab-swipe`.
 - **HM0 · В работе у Codex** — нижнее меню обоих приложений, пункт 123. Ветка `codex/hm0-tabbar-capsule`.
 
 - **QI · В работе у Codex** — Jest-тест листа выбора товаров в визите, пункт 114. Ветка `codex/qi-business-product-picker-test`.

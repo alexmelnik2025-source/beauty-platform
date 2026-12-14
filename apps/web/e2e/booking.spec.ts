@@ -2226,11 +2226,12 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await shot(phone, '58a-client-app-code');
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
     // Upcoming visits in every salon: the booked haircut at Gestalt with Kasia.
-    await expect(phone.getByText(`Zalogowano jako ${CLIENT}`)).toBeVisible();
-    await expect(phone.getByText('Strzyżenie męskie').first()).toBeVisible();
-    await expect(phone.getByText('Gestalt Barbershop').first()).toBeVisible();
-    await expect(phone.getByText('u: Kasia').first()).toBeVisible();
-    await expect(phone.getByText('Potwierdzona').first()).toBeVisible();
+    const visitsPanel = phone.getByRole('tabpanel', { name: 'Wizyty', exact: true });
+    await expect(visitsPanel.getByText(`Zalogowano jako ${CLIENT}`)).toBeVisible();
+    await expect(visitsPanel.getByText('Strzyżenie męskie').first()).toBeVisible();
+    await expect(visitsPanel.getByText('Gestalt Barbershop').first()).toBeVisible();
+    await expect(visitsPanel.getByText('u: Kasia').first()).toBeVisible();
+    await expect(visitsPanel.getByText('Potwierdzona').first()).toBeVisible();
     await shot(phone, '58b-client-app-visits');
     // Task 97: "Download my data" (GDPR) in the app too — the web preview downloads the JSON file.
     await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
@@ -2372,7 +2373,11 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       phone.getByRole('button', { name: 'Usuń z ulubionych: Gestalt Barbershop' }),
     ).toBeVisible();
     // Task 367: "Otwarte teraz" on the saved salon, as in the catalogue.
-    await expect(phone.getByLabel(/^(Otwarte · do |Zamknięte)/)).toBeVisible();
+    await expect(
+      phone
+        .getByRole('tabpanel', { name: 'Profil', exact: true })
+        .getByLabel(/^(Otwarte · do |Zamknięte)/),
+    ).toBeVisible();
     await shot(phone, '80f-client-app-favourites');
     // The salon's page opens from the list; taking it off empties the list.
     await phone.getByRole('button', { name: 'Zobacz salon: Gestalt Barbershop' }).click();

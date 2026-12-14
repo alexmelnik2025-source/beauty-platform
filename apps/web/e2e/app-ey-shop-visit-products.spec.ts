@@ -215,7 +215,9 @@ test('moving products keeps every reserved piece through booking confirmation', 
   await page.getByRole('button', { name: /Strzyżenie, Studio EY/ }).click();
   await expect.poll(() => reads.length).toBe(1);
   await reads[0]!.abort('internetdisconnected');
-  await expect(page.getByText(pl.error.network, { exact: true })).toBeVisible();
+  const error = page.getByRole('tabpanel', { name: pl.appTitle }).getByRole('alert');
+  await expect(error).toBeVisible();
+  await expect(error).toHaveText(pl.error.network);
   await expect(page.getByRole('button', { name: pl.visit.bookAgain })).toHaveCount(0);
   await doublePress(page.getByRole('button', { name: pl.retry, exact: true }));
   await expect.poll(() => reads.length).toBe(2);

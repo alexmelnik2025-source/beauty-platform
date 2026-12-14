@@ -1,3 +1,4 @@
+import { useMarketRootButton } from './ClientTabPager';
 import {
   Children,
   useEffect,
@@ -68,6 +69,7 @@ export function Button(props: {
   /** For a button that shows or hides a section: a screen reader says "expanded" / "collapsed". */
   expanded?: boolean;
 }) {
+  useMarketRootButton(props.onPress);
   const kind = props.kind ?? 'primary';
   return (
     <Pressable

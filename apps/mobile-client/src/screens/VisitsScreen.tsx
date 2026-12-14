@@ -1,3 +1,4 @@
+import type { Direction, SectionSwipe } from '../ClientTabPager';
 import { visitCopy } from '../locales/visitCopy';
 import { VisitProductsCard } from './VisitProductsCard';
 import { TrackingAction } from './ShippingOrders';
@@ -8,12 +9,16 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useLayoutEffect,
+  type RefObject,
   useRef,
   useState,
   type ComponentRef,
 } from 'react';
 import {
   AccessibilityInfo,
+  Animated,
+  type LayoutRectangle,
   Platform,
   RefreshControl,
   ScrollView,
@@ -59,6 +64,9 @@ const VoucherCheck = lazy(() =>
 import { normalizePhone, dialForTimeZone } from '../phone';
 
 type Tab = Scope | 'orders' | 'bonuses' | 'favorites';
+
+const visitTabs: readonly Tab[] = ['upcoming', 'past', 'orders'];
+const profileTabs: readonly Tab[] = ['bonuses', 'favorites'];
 
 type TabData =
   | {
@@ -288,6 +296,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   favoritesVersion: number;
   section: 'visits' | 'profile';
   visible?: boolean;
+  swipe?: RefObject<SectionSwipe | null>;
   onSignOut: () => Promise<void>;
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
@@ -412,6 +421,43 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     setTab(next);
   }
 
+  const tabs = profile ? profileTabs : visitTabs;
+  const index = profileOverview ? -1 : tabs.indexOf(tab);
+  const [progress] = useState(() => new Animated.Value(0));
+  const [frames, setFrames] = useState<Partial<Record<Tab, LayoutRectangle>>>({});
+  const currentFrame = frames[tab];
+  const next = (direction: Direction) => tabs[index + direction];
+  useLayoutEffect(() => {
+    const swipe = props.swipe;
+    if (!visible || !swipe) return;
+    swipe.current = {
+      blocked: Boolean(open),
+      canStep: (direction) => Boolean(next(direction)),
+      preview: (value) => progress.setValue(value),
+      select: (direction) => {
+        const target = next(direction);
+        if (target) selectTab(target);
+      },
+    };
+    return () => {
+      swipe.current = null;
+      progress.setValue(0);
+    };
+  }, [props.swipe, visible, open, progress, index, tabs, profileOverview, tab]);
+
+  function indicator(property: keyof LayoutRectangle) {
+    const center = currentFrame![property];
+    return progress.interpolate({
+      inputRange: [-1, 0, 1],
+      outputRange: [
+        frames[tabs[index - 1]!]?.[property] ?? center,
+        center,
+        frames[tabs[index + 1]!]?.[property] ?? center,
+      ],
+      extrapolate: 'clamp',
+    });
+  }
+
   const remove = useCallback(
     (removal: Removal) => {
       const { tab: target, id } = removal;
@@ -525,10 +571,22 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       </View>
 
       <View style={styles.tabs} accessibilityRole="tablist">
-        {(profile
-          ? (['bonuses', 'favorites'] as const)
-          : (['upcoming', 'past', 'orders'] as const)
-        ).map((s) => {
+        {currentFrame && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.indicator,
+              {
+                left: indicator('x'),
+                top: indicator('y'),
+                width: indicator('width'),
+                height: indicator('height'),
+                opacity: profileOverview ? progress : 1,
+              },
+            ]}
+          />
+        )}
+        {tabs.map((s, i) => {
           const label = {
             upcoming: t.visits.upcoming,
             past: visitCopy[locale].pastTab,
@@ -544,12 +602,40 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
               accessibilityRole="tab"
               accessibilityState={{ selected: !profileOverview && s === tab }}
               aria-selected={!profileOverview && s === tab}
+              onLayout={(e) => {
+                const frame = e.nativeEvent.layout;
+                setFrames((old) => {
+                  const f = old[s];
+                  return f &&
+                    f.x === frame.x &&
+                    f.y === frame.y &&
+                    f.width === frame.width &&
+                    f.height === frame.height
+                    ? old
+                    : { ...old, [s]: frame };
+                });
+              }}
               onPress={() => selectTab(s)}
-              style={[styles.tab, !profileOverview && s === tab && styles.tabActive]}
+              style={[
+                styles.tab,
+                currentFrame ? styles.tabClear : !profileOverview && s === tab && styles.tabActive,
+              ]}
             >
-              <Text style={[styles.tabText, !profileOverview && s === tab && styles.tabTextActive]}>
+              <Animated.Text
+                style={[
+                  styles.tabText,
+                  {
+                    color: progress.interpolate({
+                      inputRange: [-1, 0, 1],
+                      outputRange: [-1, 0, 1].map((step) =>
+                        i === index + step ? colors.card : colors.ink,
+                      ),
+                    }),
+                  },
+                ]}
+              >
                 {label}
-              </Text>
+              </Animated.Text>
             </Pressable>
           );
         })}
@@ -1046,6 +1132,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  tabClear: { backgroundColor: 'transparent' },
+  indicator: { position: 'absolute', backgroundColor: colors.ink, borderRadius: 999 },
   tabActive: { backgroundColor: colors.ink },
   tabText: {
     maxWidth: '100%',
