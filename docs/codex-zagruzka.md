@@ -24,11 +24,12 @@
 
 Для каждого открытого PR из веток `codex/*`:
 
-- Все проверки CI зелёные (`gh api repos/.../commits/<sha>/check-runs`), mergeable=true, не черновик, меняет только `apps/mobile-client/**`, `apps/mobile-business/**`, `apps/web/e2e/app-*`, `docs/CODEX.md`, `docs/audit/**`, тесты мобильных приложений → влей: `gh api -X PUT repos/alexmelnik2025-source/beauty-platform/pulls/<n>/merge -f merge_method=merge`. Вливай по одному, после каждого перепроверяй mergeable остальных.
+- Все проверки CI зелёные (`gh api repos/.../commits/<sha>/check-runs`), mergeable=true, не черновик, меняет только `apps/mobile-client/**`, `apps/mobile-business/**`, `apps/web/e2e/**` (сценарии и помощники тестов), `apps/web/playwright.config.ts` (только добавление имён новых тестов в списки), `docs/CODEX.md`, `docs/audit/**`, тесты мобильных приложений → влей: `gh api -X PUT repos/alexmelnik2025-source/beauty-platform/pulls/<n>/merge -f merge_method=merge`. Вливай по одному, после каждого перепроверяй mergeable остальных.
 - Также влей зелёные PR из веток claude/*, которые меняют только docs/** (заметки владельца для Codex и этот файл).
 - PR трогает сервер (apps/api), базу или веб-кабинет — не вливай, назови в push.
 - PR вводит НОВУЮ функцию (не ошибка/тест/скорость/доступность/перевод/полировка) — не вливай, назови в push.
 - Красный CI или конфликт — не вливай; если PR старше 24 часов — назови в push.
+- **НИКОГДА НЕ ЗАКРЫВАТЬ PR** (ни через `gh api`, ни кнопкой в Codex/GitHub) и не выбирать в Codex действие, которое закрывает старый PR и открывает новый, — только обновлять существующий PR в той же ветке. Закрывает PR только владелец. (14.12 в 16:58 и 18:59 PR #510/#511 закрылись во время запуска загрузки без решения владельца.)
 - Никогда не пушить в main напрямую (кроме docs/CODEX.md, см. ниже), не вливать красное.
 
 ## 3. Новые задачи
