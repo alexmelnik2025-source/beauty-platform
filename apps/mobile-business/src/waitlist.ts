@@ -5,6 +5,7 @@ import {
   type ServiceList,
   type StaffList,
 } from './api';
+import { fill, type Dictionary } from './i18n';
 import { timeIn } from './day';
 
 /**
@@ -34,7 +35,10 @@ export function waitlistOfDay(list: SalonWaitlist, date: string): WaitlistEntry[
     .filter(
       (e) =>
         e.date === date &&
-        (e.status === 'waiting' || e.status === 'notified' || e.status === 'offered'),
+        (e.status === 'waiting' ||
+          e.status === 'notified' ||
+          e.status === 'offered' ||
+          e.status === 'booked'),
     )
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }
@@ -70,6 +74,25 @@ export function waitlistStatus(
       ? w.notified.replace('{time}', timeIn(entry.notifiedAt, timeZone))
       : w.waiting;
   return `${state} · ${asked}`;
+}
+
+export function waitlistEntryStatus(
+  entry: Pick<
+    WaitlistEntry,
+    'status' | 'createdAt' | 'notifiedAt' | 'offerExpiresAt' | 'offerTime'
+  >,
+  timeZone: string,
+  w: Dictionary['waitlist'],
+  words: { offered: string; booked: string },
+  held: string,
+): string {
+  if (entry.status === 'booked') return words.booked;
+  if (entry.status !== 'offered') return waitlistStatus(entry, timeZone, w);
+  if (!entry.offerTime || !entry.offerExpiresAt) return held;
+  return fill(words.offered, {
+    time: entry.offerTime,
+    until: timeIn(entry.offerExpiresAt, timeZone),
+  });
 }
 
 /** The waiting client's details for the "New visit" form. */

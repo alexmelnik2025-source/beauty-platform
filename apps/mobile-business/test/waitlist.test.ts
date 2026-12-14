@@ -73,7 +73,7 @@ describe('waiting list of a day', () => {
     expect(waitlistOfDay({ from: '2026-11-06', items: [] }, '2026-11-06')).toEqual([]);
   });
 
-  it('keeps the automatic booking choice while waiting and drops the entry once booked', () => {
+  it('keeps the automatic booking choice while waiting and keeps the entry visible once booked', () => {
     const automatic = entry({ id: 'auto', autoBook: true, createdAt: '2026-11-05T09:00:00.000Z' });
     const manual = entry({ id: 'manual', autoBook: false });
     const list = { from: '2026-11-06', items: [automatic, manual] };
@@ -83,7 +83,7 @@ describe('waiting list of a day', () => {
         { ...list, items: [{ ...automatic, status: 'booked' }, manual] },
         automatic.date,
       ),
-    ).toEqual([manual]);
+    ).toEqual([manual, { ...automatic, status: 'booked' }]);
   });
 
   it('orders by the instant requested and keeps server order for simultaneous entries', () => {
@@ -99,7 +99,7 @@ describe('waiting list of a day', () => {
     ]);
   });
 
-  it('labels only automatic entries, including when an older response omits the flag', () => {
+  it('shows legacy and booked entries without an automatic booking label', () => {
     const legacy = entry({ id: 'old', name: 'Legacy' });
     Reflect.deleteProperty(legacy, 'autoBook');
     const items = [
@@ -134,9 +134,12 @@ describe('waiting list of a day', () => {
     );
     const rows = html.replace(/<[^>]+>/g, '');
     expect(rows).toContain('ManualStrzyżenie');
-    expect(rows).toContain('Automatic' + DICTIONARIES.pl.waitlist.automaticBooking + 'Strzyżenie');
+    expect(rows).toContain('AutomaticStrzyżenie');
+    expect(rows).not.toContain(DICTIONARIES.pl.waitlist.automaticBooking);
     expect(rows).toContain('LegacyStrzyżenie');
-    expect(rows).not.toContain('Already booked');
+    expect(rows).toContain('Already booked');
+    expect(rows).toContain('Zarezerwowano z listy');
+    expect(rows).toContain('cały dzień');
   });
 
   it('says when the client joined and was told, in the salon time zone', () => {

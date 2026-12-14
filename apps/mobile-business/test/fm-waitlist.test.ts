@@ -30,19 +30,19 @@ const offered: WaitlistEntry = {
 };
 
 describe('active offers in the salon waiting list', () => {
-  it('keeps a held offer on its salon day until it is booked, declined or missed', () => {
+  it('keeps a held offer on its salon day after booking and excludes declined, missed and cancelled entries', () => {
     const items = (['booked', 'declined', 'missed', 'cancelled'] as const).map((status) => ({
       ...offered,
       id: status,
       status,
     }));
-    expect(waitlistOfDay({ from: date, items }, date)).toEqual([]);
+    expect(waitlistOfDay({ from: date, items }, date)).toEqual([items[0]]);
     expect(
       waitlistOfDay(
         { from: date, items: [...items, offered, { ...offered, date: '2026-10-26' }] },
         date,
       ),
-    ).toEqual([offered]);
+    ).toEqual([items[0], offered]);
   });
 
   it.each([
