@@ -288,6 +288,7 @@ export default function App() {
               <ClientTabPager
                 selected={visitsLogin && selectedTab === 'visits' ? 'profile' : selectedTab}
                 onSelect={selectTab}
+                labels={{ ...t.navigation, visits: t.appTitle, profile: t.visits.profile }}
                 section={sectionSwipe}
                 canSwipe={() =>
                   !visitsLogin && (!finder || (finder.kind === 'shop' && marketRoot.current))

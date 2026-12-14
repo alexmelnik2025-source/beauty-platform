@@ -76,12 +76,14 @@ type Drag = {
 
 export function ClientTabPager({
   selected,
+  labels,
   onSelect,
   canSwipe,
   section,
   children,
 }: {
   selected: ClientTab;
+  labels: Record<ClientTab, string>;
   onSelect: (tab: ClientTab) => void;
   canSwipe: () => boolean;
   section: RefObject<SectionSwipe | null>;
@@ -269,6 +271,8 @@ export function ClientTabPager({
           return (
             <View
               key={tab}
+              role="tabpanel"
+              aria-label={labels[tab]}
               accessibilityElementsHidden={!interactive}
               importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
               aria-hidden={!interactive}
