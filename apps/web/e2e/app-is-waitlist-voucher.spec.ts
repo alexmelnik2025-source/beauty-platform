@@ -1,3 +1,4 @@
+import { windowControls } from './waitlist-window-controls';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { addDays } from '../../mobile-client/src/api';
 import { BOOKING_DAYS } from '../../mobile-client/src/booking';
@@ -116,14 +117,14 @@ test('waitlist explains a refusal on the chosen date and retries a different dat
   await first.click();
   await expect(name).toHaveAccessibleDescription('! ' + pl.waitlist.nameNeeded);
   await name.fill(' Anna ');
-  const auto = panel.getByRole('switch', { name: pl.waitlist.autoBook });
-  await expectTarget(auto);
-  await auto.check();
-  const phone = panel.getByRole('textbox', { name: pl.book.phone });
+  const hours = windowControls(panel);
+  await expectTarget(hours.toggle);
+  await hours.toggle.check();
+  await hours.pick('to', '12:00');
   await first.click();
-  await expect(phone).toHaveAccessibleDescription('! ' + pl.waitlist.phoneForAuto);
+  await expect(hours.to).toHaveAccessibleDescription(hours.error);
   expect(writes).toHaveLength(0);
-  await phone.fill('600 123 456');
+  await hours.pick('to', '12:30');
   await first.click();
   await expect(first).toHaveAccessibleDescription('! ' + pl.waitlist.slotsAvailable);
   await expect(first).toHaveAttribute('aria-invalid', 'true');
@@ -133,8 +134,8 @@ test('waitlist explains a refusal on the chosen date and retries a different dat
   await expect(panel.getByRole('alert')).toHaveText(pl.error.network);
   await expect(first).toHaveAccessibleDescription('');
   await expect(name).toHaveValue(' Anna ');
-  await expect(phone).toHaveValue('600 123 456');
-  await expect(auto).toBeChecked();
+  await expect(hours.to).toContainText('12:30');
+  await expect(hours.toggle).toBeChecked();
   const retry = panel.getByRole('button', { name: pl.retry });
   await expectTarget(retry);
   await retry.evaluate((button: HTMLElement) => {
@@ -142,15 +143,15 @@ test('waitlist explains a refusal on the chosen date and retries a different dat
     button.click();
   });
   await expect(panel.getByRole('status')).toHaveText(
-    fill(pl.waitlist.joinedAuto, { day: formatDay(tomorrow, 'pl') }),
+    fill(pl.waitlist.joined, { day: formatDay(tomorrow, 'pl') }),
   );
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   expect(writes).toHaveLength(3);
   expect(writes[1]).toMatchObject({
     date: tomorrow,
     name: 'Anna',
-    phone: '+48600123456',
-    autoBook: true,
+    windowFrom: '12:00',
+    windowTo: '12:30',
   });
   expect(writes[2]).toEqual(writes[1]);
 });

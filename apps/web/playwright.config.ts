@@ -145,6 +145,7 @@ const mockedApps = [
   'messages-history-speed',
   'messages-reviews-network',
   'permissions-link-speed',
+  'rh-client-waitlist-window',
   'salon-settings-network',
   'speed-client-account',
   'speed-client-discovery',

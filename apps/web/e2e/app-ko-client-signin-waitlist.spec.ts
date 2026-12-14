@@ -1,3 +1,4 @@
+import { windowControls } from './waitlist-window-controls';
 import { openVisitsSignIn } from './client-tabs';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -166,16 +167,14 @@ for (const [locale, width] of [
       expect(sends).toEqual(Array(2).fill({ email: emailAddress, locale }));
     });
 
-    test('corrects automatic booking phone errors, joins and leaves the waiting list', async ({
-      page,
-    }) => {
+    test('corrects time window errors, joins and leaves the waiting list', async ({ page }) => {
       await page.clock.setFixedTime(new Date(today + 'T10:00:00Z'));
       await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'ko-session'));
       await reply(page, '**/v1/client/me', { id: 'ko', email: 'ko@example.com', locale });
       await reply(page, '**/v1/client/appointments?scope=*', { items: [] });
       await reply(page, base, salon);
       await reply(page, base + '/availability?*', { slots: [] });
-      const phones: string[] = [];
+      const endTimes: string[] = [];
       const entry = {
         id: 'ko-entry',
         salon,
@@ -185,7 +184,7 @@ for (const [locale, width] of [
         staffName: null,
         date: today,
         status: 'waiting',
-        autoBook: true,
+        autoBook: false,
       };
       let joined = false;
       await page.route(waitlist, (route) =>
@@ -193,15 +192,15 @@ for (const [locale, width] of [
       );
       await page.route(waitlist + '/locations/studio', (route) => {
         const body = route.request().postDataJSON();
-        expect(body).toMatchObject({ name: 'Anna', autoBook: true, date: today, locale });
-        phones.push(body.phone);
-        if (phones.length === 1)
+        expect(body).toMatchObject({ name: 'Anna', windowFrom: '12:00', date: today, locale });
+        endTimes.push(body.windowTo);
+        if (endTimes.length === 1)
           return route.fulfill({
             status: 400,
             json: {
               error: {
                 code: 'VALIDATION_ERROR',
-                details: [{ path: 'phone', message: 'invalid phone' }],
+                details: [{ path: 'windowTo', message: 'invalid window' }],
               },
             },
           });
@@ -216,32 +215,32 @@ for (const [locale, width] of [
       const panel = page.getByRole('region', { name: t.waitlist.title });
       await scale(panel.getByRole('heading'));
       const name = panel.getByRole('textbox', { name: t.book.name });
-      const auto = panel.getByRole('switch', { name: t.waitlist.autoBook });
+      const hours = windowControls(panel, locale);
       const day = panel.getByRole('button', {
         name: t.waitlist.wait + ': ' + formatDay(today, locale),
         exact: true,
       });
       await target(name);
       await name.fill('Anna');
-      await target(auto);
-      await auto.check();
-      const phone = panel.getByRole('textbox', { name: t.book.phone });
-      await target(phone);
+      await target(hours.toggle);
+      await hours.toggle.check();
+
+      await target(hours.to);
       await target(day);
-      for (const value of ['', 'bad', '600 111 222']) {
-        await phone.fill(value);
+      for (const value of ['12:00', '11:30', '12:30']) {
+        await hours.pick('to', value);
         await day.click();
-        await expect(phone).toHaveAccessibleDescription('! ' + t.waitlist.phoneForAuto);
-        await expect(phone).toBeFocused();
+        await expect(hours.to).toHaveAccessibleDescription(hours.error);
+        await expect(hours.to).toBeFocused();
         await expectAuditTextFits(panel.getByRole('alert'));
       }
-      await phone.fill('600 111 333');
+      await hours.pick('to', '13:00');
       await day.click();
       await expect(panel.getByRole('status')).toHaveText(
-        fill(t.waitlist.joinedAuto, { day: formatDay(today, locale) }),
+        fill(t.waitlist.joined, { day: formatDay(today, locale) }),
       );
       await expectTranslated(panel);
-      expect(phones).toEqual(['+48600111222', '+48600111333']);
+      expect(endTimes).toEqual(['12:30', '13:00']);
       await page.getByRole('button', { name: t.book.back, exact: true }).click();
       await page.getByRole('tab', { name: t.appTitle, exact: true }).click();
       const leave = page.getByRole('button', {

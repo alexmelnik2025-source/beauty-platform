@@ -1,14 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { ApiError, todayIn, type ClientApi, type Locale, type PublicLocation } from '../api';
-import { BOOKING_DAYS } from '../booking';
+import { ApiError, type ClientApi, type Locale, type PublicLocation } from '../api';
+import { waitlistWords } from './waitlistWords';
 import { errorText, formFailure, validationField, type FormFailure } from '../errors';
 import { FieldGroup, FormFeedback } from '../FormFeedback';
 import { dayChip, formatDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { savedWaitlistState, waitlistChoice, waitlistDays, type JoinedState } from '../waitlist';
+import { savedWaitlistState, type JoinedState } from '../waitlist';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -20,11 +20,69 @@ function waitlistErrorText(error: unknown, t: Dictionary): string {
   return errorText(error, t);
 }
 
-/**
- * Task 51: under the free times — "No day that suits you? Tell me when a time frees up". The
- * signed-in client picks a day without free times and gets one email (to the email they signed
- * in with) when a time frees up then. Not signed in: the web booking page has the same form.
- */
+function minutes(time: string) {
+  const [hours, mins] = time.split(':').map(Number);
+  return Number(hours) * 60 + Number(mins);
+}
+
+const times = Array.from(
+  { length: 49 },
+  (_, i) => String(Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
+);
+
+function TimeChoice(props: {
+  label: string;
+  value: string;
+  options: string[];
+  disabled: boolean;
+  error?: string;
+  controlRef?: React.Ref<ComponentRef<typeof View>>;
+  change: (time: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const errorId = useId();
+  return (
+    <FieldGroup error={props.error} errorId={errorId}>
+      <Pressable
+        ref={props.controlRef}
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        accessibilityValue={{ text: props.value }}
+        accessibilityState={{ expanded: open, disabled: props.disabled }}
+        aria-invalid={Boolean(props.error)}
+        aria-describedby={props.error ? errorId : undefined}
+        disabled={props.disabled}
+        style={styles.day}
+        onPress={() => setOpen(!open)}
+      >
+        <Text>
+          {props.label} · {props.value}
+        </Text>
+      </Pressable>
+      {open && (
+        <ScrollView horizontal contentContainerStyle={styles.days}>
+          {props.options.map((time) => (
+            <Pressable
+              key={time}
+              accessibilityRole="button"
+              accessibilityLabel={props.label + ' ' + time}
+              aria-pressed={props.value === time}
+              style={styles.day}
+              disabled={props.disabled}
+              onPress={() => {
+                props.change(time);
+                setOpen(false);
+              }}
+            >
+              <Text>{time}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+    </FieldGroup>
+  );
+}
+
 export function WaitlistPanel(props: {
   api: ClientApi;
   t: Dictionary;
@@ -33,22 +91,24 @@ export function WaitlistPanel(props: {
   serviceId: string;
   /** undefined = any specialist. */
   staffId?: string;
-  /** The days that have free times (they are booked, not waited for). */
-  freeDates: string[];
+  days: ReadonlyMap<string, { durationMinutes: number; slots: { time: string }[] }>;
+  duration: number;
   signedIn: boolean;
 }) {
   const { api, t, locale, salon } = props;
   const w = t.waitlist;
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
-  const [autoBook, setAutoBook] = useState(false);
-  const [phone, setPhone] = useState('');
-  const [invalidPhone, setInvalidPhone] = useState(false);
+  const words = waitlistWords[locale];
+  const [limited, setLimited] = useState(false);
+  const [from, setFrom] = useState('12:00');
+  const [to, setTo] = useState('19:00');
+  const [windowError, setWindowError] = useState(false);
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
-  const phoneInput = useRef<ComponentRef<typeof TextInput>>(null);
-  const focusIssue = useRef<'phone' | 'name' | null>(null);
+  const toInput = useRef<ComponentRef<typeof View>>(null);
+  const focusIssue = useRef<'window' | 'name' | null>(null);
   const submitting = useRef(false);
-  const awaitingPreferences = useRef(new Set<string>());
+  const pendingReads = useRef(new Map<string, string>());
   useEffect(
     () => () => {
       submitting.current = false;
@@ -58,29 +118,43 @@ export function WaitlistPanel(props: {
   const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => {
     if (busy === null && focusIssue.current) {
-      (focusIssue.current === 'phone' ? phoneInput : nameInput).current?.focus();
+      (focusIssue.current === 'window' ? toInput : nameInput).current?.focus();
       focusIssue.current = null;
     }
   }, [busy]);
   const [nameError, setNameError] = useState('');
-  const [joinedDates, setJoinedDates] = useState<Record<string, JoinedState>>({});
+  const [joinedDates, setJoinedDates] = useState<
+    Record<string, { windowKey: string; state: JoinedState }>
+  >({});
   const [lastDate, setLastDate] = useState<string | null>(null);
   const [failure, setFailure] = useState<FormFailure | null>(null);
   const [dateError, setDateError] = useState<{ date: string; message: string } | null>(null);
   const dateErrorId = useId();
 
-  const today = open && props.signedIn ? todayIn(salon.timezone) : null;
   const days = useMemo(
     () =>
-      today
-        ? waitlistDays(today, props.freeDates, BOOKING_DAYS).map((date) => ({
-            date,
-            chip: dayChip(date, locale),
-            label: formatDay(date, locale),
-          }))
-        : [],
-    [today, props.freeDates, locale],
+      Array.from(props.days)
+        .filter(
+          ([, day]) =>
+            !day.slots.some(
+              (slot) =>
+                !limited ||
+                (slot.time >= from &&
+                  minutes(slot.time) + (day.durationMinutes ?? props.duration) <= minutes(to)),
+            ),
+        )
+        .map(([date]) => date)
+        .sort()
+        .map((date) => ({ date, chip: dayChip(date, locale), label: formatDay(date, locale) })),
+    [props.days, props.duration, limited, from, to, locale],
   );
+  const windowKey = limited ? from + '/' + to : 'all';
+  function clearWindowFeedback() {
+    setWindowError(false);
+    setFailure(null);
+    setDateError(null);
+    setLastDate(null);
+  }
 
   if (!open)
     return <Button expanded={false} kind="link" label={w.open} onPress={() => setOpen(true)} />;
@@ -96,57 +170,59 @@ export function WaitlistPanel(props: {
     setFailure(null);
     setDateError(null);
     setNameError('');
-    setInvalidPhone(false);
-    const choice = waitlistChoice(date in joinedDates, name, autoBook, phone, salon.timezone);
-    if (choice.kind === 'joined') {
+    setWindowError(false);
+    if (!pendingReads.current.has(date) && joinedDates[date]?.windowKey === windowKey) {
       setLastDate(date);
       return;
     }
     setLastDate(null);
-    if (choice.kind === 'name') {
+    if (!name.trim()) {
       setNameError(w.nameNeeded);
       nameInput.current?.focus();
       return;
     }
-    if (choice.kind === 'phone') {
-      setInvalidPhone(true);
-      phoneInput.current?.focus();
+    if (limited && minutes(to) - minutes(from) < 30) {
+      setWindowError(true);
+      toInput.current?.focus();
       return;
     }
     submitting.current = true;
     setBusy(date);
     try {
-      let state: JoinedState = autoBook ? 'automatic' : 'waiting';
-      if (!awaitingPreferences.current.has(date)) {
+      let state: JoinedState = 'waiting';
+      if (pendingReads.current.get(date) !== windowKey) {
+        pendingReads.current.delete(date);
         const result = await withNetworkTimeout(
           api.joinWaitlist(salon.slug, {
             serviceId: props.serviceId,
             ...(props.staffId ? { staffId: props.staffId } : {}),
             date,
-            name: choice.name,
+            name: name.trim(),
             locale,
-            ...(choice.phone ? { autoBook: true, phone: choice.phone } : {}),
+            ...(limited ? { windowFrom: from, windowTo: to } : {}),
           }),
         );
         if (!submitting.current) return;
-        if (result.alreadyWaiting) awaitingPreferences.current.add(date);
+        if (result.alreadyWaiting) pendingReads.current.set(date, windowKey);
       }
-      // A repeat join keeps the original preference. Only retry the read if it fails.
-      if (awaitingPreferences.current.has(date)) {
+      // An offer can arrive during a repeat join. Retry only the status read if it fails.
+      if (pendingReads.current.get(date) === windowKey) {
         const { items } = await withNetworkTimeout(api.waitlist());
         if (!submitting.current) return;
         state = savedWaitlistState(items, salon.slug, props.serviceId, props.staffId, date);
-        awaitingPreferences.current.delete(date);
+        pendingReads.current.delete(date);
       }
-      setJoinedDates((dates) => ({ ...dates, [date]: state }));
+      setJoinedDates((dates) => ({ ...dates, [date]: { windowKey, state } }));
       setLastDate(date);
     } catch (e) {
       if (!submitting.current) return;
-      const field = validationField(e, ['name', 'phone', 'date']);
-      if (field === 'phone' || field === 'name') focusIssue.current = field;
+      const field = validationField(e, ['name', 'windowFrom', 'windowTo', 'date']);
+      if (field === 'name') focusIssue.current = field;
       if (field === 'name') setNameError(w.nameNeeded);
-      else if (field === 'phone') setInvalidPhone(true);
-      else if (
+      else if (field === 'windowFrom' || field === 'windowTo') {
+        setWindowError(true);
+        focusIssue.current = 'window';
+      } else if (
         field === 'date' ||
         (e instanceof ApiError && ['WAITLIST_DATE', 'SLOTS_AVAILABLE'].includes(e.code ?? ''))
       ) {
@@ -165,7 +241,48 @@ export function WaitlistPanel(props: {
       <Text role="heading" aria-level={3} style={styles.title}>
         {w.title}
       </Text>
-      <Text style={styles.muted}>{autoBook ? w.autoLead : w.lead}</Text>
+      <Text style={styles.muted}>{words.lead}</Text>
+      <View style={styles.windowRow}>
+        <Text aria-hidden style={[styles.muted, styles.windowLabel]}>
+          {words.toggle}
+        </Text>
+        <Switch
+          style={switchTouchTarget}
+          accessibilityLabel={words.toggle}
+          disabled={busy !== null}
+          value={limited}
+          onValueChange={(value) => {
+            setLimited(value);
+            clearWindowFeedback();
+          }}
+        />
+      </View>
+      {limited && (
+        <>
+          <TimeChoice
+            label={words.from}
+            value={from}
+            disabled={busy !== null}
+            options={times.slice(0, -1)}
+            change={(value) => {
+              setFrom(value);
+              clearWindowFeedback();
+            }}
+          />
+          <TimeChoice
+            label={words.to}
+            value={to}
+            disabled={busy !== null}
+            controlRef={toInput}
+            options={times.slice(1)}
+            error={windowError ? words.invalid : undefined}
+            change={(value) => {
+              setTo(value);
+              clearWindowFeedback();
+            }}
+          />
+        </>
+      )}
       {days.length === 0 ? (
         <Text role="status" style={styles.muted}>
           {w.noFullDays}
@@ -190,42 +307,6 @@ export function WaitlistPanel(props: {
             autoComplete="name"
             style={styles.input}
           />
-          <View style={styles.autoRow}>
-            <Text aria-hidden style={[styles.muted, styles.autoLabel]}>
-              {w.autoBook}
-            </Text>
-            <Switch
-              style={switchTouchTarget}
-              accessibilityLabel={w.autoBook}
-              accessibilityState={{ checked: autoBook, disabled: busy !== null }}
-              disabled={busy !== null}
-              value={autoBook}
-              onValueChange={(value) => {
-                setAutoBook(value);
-                setFailure(null);
-                setInvalidPhone(false);
-              }}
-            />
-          </View>
-          {autoBook ? (
-            <FieldInput
-              placeholderTextColor={colors.muted}
-              {...{ ref: phoneInput }}
-              accessibilityLabel={t.book.phone}
-              error={invalidPhone ? w.phoneForAuto : undefined}
-              placeholder={t.book.phone}
-              editable={busy === null}
-              value={phone}
-              onChangeText={(value) => {
-                setPhone(value);
-                setFailure(null);
-                setInvalidPhone(false);
-              }}
-              autoComplete="tel"
-              inputMode="tel"
-              style={styles.input}
-            />
-          ) : null}
           <FieldGroup error={dateError?.message} errorId={dateErrorId}>
             <ScrollView
               horizontal
@@ -233,7 +314,7 @@ export function WaitlistPanel(props: {
               contentContainerStyle={styles.days}
             >
               {days.map(({ date, chip, label }) => {
-                const on = date in joinedDates;
+                const on = joinedDates[date]?.windowKey === windowKey;
                 const error = dateError?.date === date ? dateError.message : undefined;
                 return (
                   <Pressable
@@ -269,9 +350,9 @@ export function WaitlistPanel(props: {
       )}
       {lastDate ? (
         <Text role="status" aria-live="polite" accessibilityLiveRegion="polite" style={styles.ok}>
-          {joinedDates[lastDate] === 'notified'
+          {joinedDates[lastDate]?.state === 'notified'
             ? w.notified
-            : fill(joinedDates[lastDate] === 'automatic' ? w.joinedAuto : w.joined, {
+            : fill(w.joined, {
                 day: formatDay(lastDate, locale),
               })}
         </Text>
@@ -282,8 +363,8 @@ export function WaitlistPanel(props: {
 }
 
 const styles = StyleSheet.create({
-  autoRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  autoLabel: { flexGrow: 1, flexBasis: 140 },
+  windowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  windowLabel: { flexGrow: 1, flexBasis: 140 },
   panel: {
     gap: 8,
     borderTopWidth: 1,

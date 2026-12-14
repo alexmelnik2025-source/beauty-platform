@@ -1376,6 +1376,8 @@
 
 ## В работе у Codex
 
+- **RH · В работе у Codex** — окно листа ожидания при записи, пункт 125. Ветка `codex/rh-client-waitlist-window`.
+
 - **RJ · В работе у Codex** — лист ожидания: предложение времени в «Wizyty» и push, пункт 126. Ветка `codex/rj-client-waitlist-offer`.
 
 - **QI · В работе у Codex** — Jest-тест листа выбора товаров в визите, пункт 114. Ветка `codex/qi-business-product-picker-test`.

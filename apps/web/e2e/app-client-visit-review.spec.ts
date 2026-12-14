@@ -1,3 +1,4 @@
+import { windowControls } from './waitlist-window-controls';
 import { openVisitsSignIn } from './client-tabs';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { freshAddress } from './addresses';
@@ -152,7 +153,7 @@ test.use({
   timezoneId: 'Europe/Warsaw',
 });
 
-test('client reviews a completed visit, moves and cancels an upcoming visit and joins the automatic waitlist', async ({
+test('client reviews a completed visit, moves and cancels an upcoming visit and joins the waitlist for selected hours', async ({
   page,
   request,
 }) => {
@@ -233,32 +234,29 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
       await expect(button('Zmień termin')).toBeHidden();
     });
 
-    await test.step('Join the waitlist for a full day with automatic booking', async () => {
+    await test.step('Join the waitlist for a time window on a full day', async () => {
       await button('Umów ponownie').click();
       await button('Nie ma dogodnego dnia? Powiadom mnie, gdy zwolni się termin').click();
       await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
-      const auto = page.getByRole('switch', {
-        name: 'Zapisz mnie automatycznie, gdy zwolni się termin',
-      });
-      await expect(auto).not.toBeChecked();
-      await auto.check();
+      const hours = windowControls(page);
+      await expect(hours.toggle).not.toBeChecked();
+      await hours.toggle.check();
+      await hours.pick('to', '12:00');
       const join = button(`Czekam na termin: ${dayLabel(full)}`);
       await join.click();
-      const phone = page.getByLabel('Telefon', { exact: true });
-      await expect(phone).toHaveAttribute('aria-invalid', 'true');
-      await phone.fill('600 111 023');
+      await expect(hours.to).toHaveAttribute('aria-invalid', 'true');
+      await hours.pick('to', '19:00');
       await join.click();
       const joined = page.getByRole('status').filter({ hasText: 'Zapisano na listę oczekujących' });
-      const confirmation = `Zapisano na listę oczekujących: ${dayLabel(full)}. Gdy zwolni się termin, zarezerwujemy go automatycznie.`;
+      const confirmation = `Zapisano na listę oczekujących: ${dayLabel(full)}. Dostaniesz e-mail, gdy zwolni się termin.`;
       await expect(joined).toHaveText(confirmation);
-      // Returning to the same day reports what the server saved. Owner 08.12.2026: the server no
-      // longer books automatically, so the saved entry is a plain one (a held time to confirm).
       await page.goto(
         `${app.url}/pl/b/${salon.location.slug}?service=${selection.serviceId}&staff=${selection.staffId}`,
       );
       await button('Nie ma dogodnego dnia? Powiadom mnie, gdy zwolni się termin').click();
       await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
-      await expect(auto).not.toBeChecked();
+      await expect(hours.toggle).not.toBeChecked();
+      await hours.toggle.check();
       await join.click();
       await expect(joined).toHaveText(
         `Zapisano na listę oczekujących: ${dayLabel(full)}. Dostaniesz e-mail, gdy zwolni się termin.`,
@@ -269,10 +267,14 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
           params: { from: full.date },
         }),
       );
-      // Owner 08.12.2026: the server no longer books automatically (the app's switch is ignored;
-      // a freed time is held for the client to confirm).
       expect(list.items).toContainEqual(
-        expect.objectContaining({ date: full.date, email, phone: '+48600111023', autoBook: false }),
+        expect.objectContaining({
+          date: full.date,
+          email,
+          windowFrom: '12:00',
+          windowTo: '19:00',
+          autoBook: false,
+        }),
       );
     });
   } finally {
