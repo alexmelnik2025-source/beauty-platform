@@ -206,11 +206,12 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
       await page.getByRole('tab', { name: 'Nadchodzące' }).click();
       await expect(visitRow).toContainText('Potwierdzona');
       await visitRow.click();
-      await expect(page.getByRole('heading', { name: serviceName })).toBeVisible();
-      await expect(page.getByText(name, { exact: true })).toBeVisible();
-      await expect(page.getByText(`${dayLabel(original)}, godz. ${original.time}`)).toBeVisible();
-      await expect(page.getByText(staffName, { exact: true })).toBeInViewport({ ratio: 1 });
-      await expect(page.getByText(/90\s*zł/)).toBeVisible();
+      const visits = page.getByRole('tabpanel', { name: 'Wizyty', exact: true });
+      await expect(visits.getByRole('heading', { name: serviceName })).toBeVisible();
+      await expect(visits.getByText(name, { exact: true })).toBeVisible();
+      await expect(visits.getByText(`${dayLabel(original)}, godz. ${original.time}`)).toBeVisible();
+      await expect(visits.getByText(staffName, { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(visits.getByText(/90\s*zł/)).toBeVisible();
       await button('Zmień termin').click();
       await button(dayLabel(target)).click();
       await button(target.time).click();
