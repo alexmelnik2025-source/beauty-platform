@@ -227,8 +227,12 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
     });
     const app = await phone.newPage();
     await app.goto(clientApp.url);
-    await app.getByRole('button', { name: 'Znajdź salon', exact: true }).click();
-    await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(SALON);
+    const searchLabel = 'Czego szukasz? Usługa, salon, miasto lub ulica';
+    await app
+      .getByRole('tabpanel', { name: 'Główna' })
+      .getByRole('button', { name: searchLabel, exact: true })
+      .click();
+    await app.getByLabel(searchLabel, { exact: true }).fill(SALON);
     const salonCard = app.getByRole('article', { name: SALON });
     const status = salonCard.getByLabel(/^(Otwarte|Zamknięte)/);
     await expectLargeTextToFit(status);
