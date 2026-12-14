@@ -108,9 +108,14 @@ for (const width of [320, 390]) {
     await page.getByText('Minione', { exact: true }).click();
     await page.getByRole('button', { name: 'Oceń wizytę' }).click();
     await expect(page.getByText('Twoja opinia', { exact: true })).toBeVisible();
-    await expect(page.getByText('Użyte podczas Twojej wizyty', { exact: true })).toBeVisible();
-    await expect(page.getByText('Odłóż', { exact: true })).toBeVisible();
-    await expect(page.getByText('Zapisz ponownie', { exact: true })).toBeVisible();
+    const used = page.getByTestId('used-products');
+    await expect(used.getByRole('heading', { name: 'Czym Cię stylizowaliśmy' })).toBeVisible();
+    await expect(
+      used.getByRole('button', { name: 'Odłóż na następną wizytę: Olejek', exact: true }),
+    ).toBeVisible();
+    await expect(
+      used.getByRole('button', { name: 'Umów kolejną wizytę', exact: true }),
+    ).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
