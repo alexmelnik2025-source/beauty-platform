@@ -111,12 +111,9 @@ for (const lang of ['pl', 'en'] as const) {
       const list = { from: date, items: [waiting] };
       await reply(page, waitlist, list);
       await openSalon(page);
-      const badge = page.getByRole('group', {
-        name: customer.name + ', ' + t.waitlist.automaticBooking,
-        exact: true,
-      });
-      await scaleAuditText(page, badge);
-      await expect(badge.getByText(t.waitlist.automaticBooking, { exact: true })).toHaveCount(1);
+      const clientName = page.getByText(customer.name, { exact: true });
+      await scaleAuditText(page, clientName);
+      await expect(page.getByText(t.waitlist.automaticBooking, { exact: true })).toHaveCount(0);
       const book = button(page, fill(t.waitlist.bookFor, { name: customer.name }));
       await expectAuditTextFits(book);
       const reads: Route[] = [];
@@ -144,7 +141,7 @@ for (const lang of ['pl', 'en'] as const) {
       await reads[0]!.fulfill({ json: list });
       // The denial may already have aborted this older request.
       await (await response)?.finished();
-      await expect(badge).toHaveCount(0);
+      await expect(clientName).toHaveCount(0);
       await expect(button(page, waiting.email)).toHaveCount(0);
       await reply(page, waitlist, { from: date, items: [] });
       await button(page, t.day.refresh + ': ' + t.waitlist.title).click();

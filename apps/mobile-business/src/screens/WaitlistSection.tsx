@@ -5,8 +5,14 @@ import { ApiError, type BusinessApi, type SalonWaitlist } from '../api';
 import { todayIn } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
+import { waitlistWords } from '../waitlistWords';
 import { Button, Card, colors, ErrorText } from '../ui';
-import { removeWaitingEntry, waitlistOfDay, waitlistStatus, type WaitlistEntry } from '../waitlist';
+import {
+  removeWaitingEntry,
+  waitlistOfDay,
+  waitlistEntryStatus,
+  type WaitlistEntry,
+} from '../waitlist';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 
@@ -50,6 +56,7 @@ export function WaitlistSection(props: Props) {
 function DayWaitlist(props: Props) {
   const { api, t, salon, date } = props;
   const w = t.waitlist;
+  const words = waitlistWords(t);
   const [entries, setEntries] = useState<WaitlistEntry[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -166,7 +173,8 @@ function DayWaitlist(props: Props) {
         setEntries(next);
         setReadFailure(null);
         const current = next.find((item) => item.id === entry.id);
-        if (current && current.status !== 'offered') props.onBook(current);
+        if (current && current.status !== 'offered' && current.status !== 'booked')
+          props.onBook(current);
         else setNotice('changed');
         return;
       }
@@ -231,9 +239,15 @@ function DayWaitlist(props: Props) {
       ) : null}
       {entries?.map((e) => (
         <Card key={e.id}>
-          <WaitlistDetails entry={e} timeZone={props.timeZone} w={w} held={t.clients.status.held} />
+          <WaitlistDetails
+            entry={e}
+            timeZone={props.timeZone}
+            w={w}
+            words={words}
+            held={t.clients.status.held}
+          />
           {error?.id === e.id ? <ErrorText>{errorText(error.cause, t)}</ErrorText> : null}
-          {confirm === e.id ? (
+          {e.status === 'booked' ? null : confirm === e.id ? (
             <>
               <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
                 {fill(w.removeAsk, { name: e.name })}
@@ -289,32 +303,18 @@ const WaitlistDetails = memo(function WaitlistDetails({
   entry,
   timeZone,
   w,
+  words,
   held,
 }: {
   entry: WaitlistEntry;
   timeZone: string;
   w: Dictionary['waitlist'];
+  words: ReturnType<typeof waitlistWords>;
   held: string;
 }) {
   return (
     <>
-      <View
-        accessible
-        role="group"
-        accessibilityLabel={
-          entry.autoBook === true ? `${entry.name}, ${w.automaticBooking}` : entry.name
-        }
-        style={styles.row}
-      >
-        <Text aria-hidden style={styles.name}>
-          {entry.name}
-        </Text>
-        {entry.autoBook === true ? (
-          <Text aria-hidden style={styles.autoBadge}>
-            {w.automaticBooking}
-          </Text>
-        ) : null}
-      </View>
+      <Text style={styles.name}>{entry.name}</Text>
       <Text style={styles.muted}>
         {entry.serviceName} · {entry.staffName ?? w.anyStaff}
       </Text>
@@ -337,9 +337,11 @@ const WaitlistDetails = memo(function WaitlistDetails({
         </View>
       ) : null}
       <Text style={styles.small}>
-        {entry.status === 'offered' ? `${held} · ` : ''}
-        {waitlistStatus(entry, timeZone, w)}
+        {entry.windowFrom && entry.windowTo
+          ? `${entry.windowFrom}–${entry.windowTo}`
+          : words.allDay}
       </Text>
+      <Text style={styles.small}>{waitlistEntryStatus(entry, timeZone, w, words, held)}</Text>
     </>
   );
 });
@@ -348,14 +350,6 @@ const styles = StyleSheet.create({
   wrap: { gap: 10, marginTop: 8 },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
-  autoBadge: {
-    backgroundColor: colors.soft,
-    color: colors.ink,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    fontWeight: '600',
-  },
   muted: { color: colors.muted, fontSize: 15 },
   readError: { color: colors.danger, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
