@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { recentMarketSalons, salonStock } from './market-fixture';
@@ -46,7 +47,9 @@ for (const width of [320, 390]) {
       }),
     );
     await page.goto(app.url);
-    await page.getByRole('button', { name: pl.shop.entry }).click();
+    await page
+      .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
+      .click();
     const heading = page.getByRole('heading', { name: 'Market', exact: true });
     await expect(heading).toBeVisible();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });

@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { openClientTab } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { bookingUrl } from '../../mobile-client/src/api';
@@ -231,7 +232,7 @@ test('the salon QR retains every module and four-module quiet zone in one path',
     }
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.goto(app.url);
-    await button(t.catalog.search).click();
+    await button(homeWords('pl').search).click();
     await page
       .getByRole('article', { name: salon.name })
       .getByRole('button', { name: t.catalog.open })

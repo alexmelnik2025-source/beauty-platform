@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -75,7 +76,7 @@ test('leaving the catalogue cancels pagination and returning resumes it without 
   try {
     await page.goto(app.url);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    await button(pl.catalog.search).click();
+    await button(homeWords('pl').search).click();
     const firstCard = page.getByRole('article', { name: salon.name });
     await expect(firstCard).toBeVisible();
     // Hold the first request for page two until the actual screen signal cancels it.

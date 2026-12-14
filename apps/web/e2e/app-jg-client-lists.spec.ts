@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Page } from '@playwright/test';
@@ -38,7 +39,9 @@ test('browse, scroll and filter 200 products', async ({ page }) => {
   );
   await page.clock.install();
   await page.goto(app.url);
-  await page.getByRole('button', { name: pl.shop.entry }).click();
+  await page
+    .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
+    .click();
   const rows = page.getByRole('button', { name: /^JG Product / });
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeLessThan(100);
@@ -98,7 +101,7 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
   });
   await page.clock.install();
   await page.goto(app.url);
-  await page.getByRole('button', { name: pl.catalog.search, exact: true }).click();
+  await page.getByRole('button', { name: homeWords('pl').search, exact: true }).click();
   await expect(page.getByRole('button', { name: pl.catalog.viewMap })).toBeVisible();
   for (let pageNumber = 1; pageNumber <= 6; pageNumber++) {
     const last = page.getByRole('article', {

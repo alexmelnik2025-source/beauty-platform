@@ -24,12 +24,13 @@ export function HomeSalonCard(props: {
   const { width } = useWindowDimensions();
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const compact = variant === 'recent';
+  const cardWidth = Math.min(width - 40, compact ? 184 : 280);
   const photo = details?.photoUrl;
   const score =
     details?.rating != null && details.reviewCount > 0
       ? '★ ' + oneDecimal(details.rating, locale)
       : '';
-  const count = details && reviewCount(locale, details.reviewCount);
+  const count = details?.reviewCount != null && reviewCount(locale, details.reviewCount);
   const badge =
     variant === 'recommended'
       ? t.discovery.recommended
@@ -38,13 +39,13 @@ export function HomeSalonCard(props: {
         : '';
   const location = [details?.addressLine, details?.city].filter(Boolean).join(', ');
   const info = [
-    details?.specialties.map((kind) => t.specialty[kind]).join(', '),
+    details?.specialties?.map((kind) => t.specialty[kind]).join(', '),
     variant !== 'ranked' && count,
   ]
     .filter(Boolean)
     .join(' · ');
   return (
-    <View style={{ width: Math.min(width - 40, compact ? 184 : 280) }}>
+    <View style={{ width: cardWidth }}>
       <Pressable
         role="button"
         accessibilityLabel={salon.name}
@@ -52,7 +53,7 @@ export function HomeSalonCard(props: {
         onPress={() => props.onOpen(salon)}
         style={styles.card}
       >
-        <View style={[styles.cover, { aspectRatio: compact ? 1.8 : 280 / 180 }]}>
+        <View style={[styles.cover, { minHeight: cardWidth / (compact ? 1.8 : 280 / 180) }]}>
           {photo && failedPhoto !== photo ? (
             <Image
               source={{ uri: API_URL + photo }}
@@ -103,9 +104,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   photo: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
-  placeholder: { color: '#54534e', fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  placeholder: {
+    width: '100%',
+    color: '#54534e',
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
   badge: {
     position: 'absolute',
     left: 10,
@@ -127,8 +135,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heartText: { color: colors.ink, fontSize: 23 },
-  title: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 4 },
-  name: { flex: 1, fontWeight: '700', fontSize: 17, color: colors.ink },
+  title: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    paddingHorizontal: 8,
+    gap: 6,
+    marginTop: 4,
+  },
+  name: { flex: 1, minWidth: 0, fontWeight: '700', fontSize: 17, color: colors.ink },
   score: { fontWeight: '600', color: colors.ink },
   detail: { color: colors.muted, fontSize: 14 },
 });

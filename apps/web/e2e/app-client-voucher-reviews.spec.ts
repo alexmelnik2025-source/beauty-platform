@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import {
   expect,
   test,
@@ -165,7 +166,7 @@ test('client app checks voucher balance and browses salon reviews in Polish at 3
     const phone = await context.newPage();
     await phone.goto(app.url);
     await expect(async () => {
-      await phone.getByRole('button', { name: 'Znajdź salon', exact: true }).click();
+      await phone.getByRole('button', { name: homeWords('pl').search, exact: true }).click();
       await expect(phone.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible({
         timeout: 3000,
       });

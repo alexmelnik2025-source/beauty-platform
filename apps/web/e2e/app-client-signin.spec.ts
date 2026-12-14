@@ -95,7 +95,9 @@ for (const [from, to] of [
         await page.getByRole('tab', { name: after.navigation.home, exact: true }).click();
         const recent = page.getByRole('group', { name: after.catalog.recent, exact: true });
         await expect(recent.getByRole('button', { name: salon.name, exact: true })).toBeVisible();
-        await recent.getByRole('button', { name: after.catalog.recentClear, exact: true }).click();
+        await recent
+          .getByRole('button', { name: after.catalog.clearLanguages, exact: true })
+          .click();
         await expect(recent).toHaveCount(0);
       } finally {
         app.server.close();

@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { openClientTab } from './client-tabs';
@@ -28,7 +29,14 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
     await page.route('**/v1/**', (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === '/v1/public/locations') {
-        requests.push(url.searchParams.get('sort') === 'rating' ? 'recommended' : 'catalogue');
+        const query = url.searchParams.get('q');
+        requests.push(
+          query
+            ? 'recent: ' + query
+            : url.searchParams.get('sort') === 'rating'
+              ? 'recommended'
+              : 'catalogue',
+        );
         return route.fulfill({
           json: {
             items: [],
@@ -42,6 +50,8 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
         });
       }
       requests.push(url.pathname);
+      if (url.pathname === '/v1/public/shop/products')
+        return route.fulfill({ json: { products: [] } });
       if (url.pathname === '/v1/client/auth/code') return route.fulfill({ json: {} });
       return route.abort();
     });
@@ -51,6 +61,10 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
     const recent = (name: string) => page.getByRole('group', { name, exact: true });
     await expect(recent(pl.catalog.recent).getByRole('button', { name: salon.name })).toBeVisible();
     await expect(button(pl.catalog.openNow + ' (3)')).toBeVisible();
+    await expect
+      .poll(() => requests.slice().sort())
+      .toEqual(['/v1/public/shop/products', 'recent: ' + salon.name, 'recommended']);
+    const initialRequestCount = requests.length;
     await openClientTab(page, 'profile');
     await textbox(pl.signIn.email).pressSequentially(email);
     await button(pl.signIn.sendCode).click();
@@ -58,7 +72,7 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
     await expect(button(pl.signIn.confirm)).toBeEnabled();
 
     await openClientTab(page, 'home');
-    await button(pl.catalog.title).click();
+    await button(homeWords('pl').search).click();
     await expect(page.getByText(pl.catalog.noMatch, { exact: true })).toBeVisible();
     await button(pl.salon.back).click();
     await expect(recent(pl.catalog.recent).getByRole('button', { name: salon.name })).toBeVisible();
@@ -72,10 +86,17 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
     await expect(button(en.catalog.openNow + ' (3)')).toBeVisible();
     const translated = recent(en.catalog.recent);
     await expect(translated.getByRole('button', { name: salon.name })).toBeVisible();
-    await translated.getByRole('button', { name: en.catalog.recentClear }).click();
+    await translated.getByRole('button', { name: en.catalog.clearLanguages }).click();
     await expect(translated).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-recent-reads', '1');
-    expect(requests).toEqual(['recommended', '/v1/client/auth/code', 'catalogue', 'recommended']);
+    expect(requests.slice(initialRequestCount, initialRequestCount + 2)).toEqual([
+      '/v1/client/auth/code',
+      'catalogue',
+    ]);
+    expect(requests.slice(initialRequestCount + 2).sort()).toEqual([
+      'recent: ' + salon.name,
+      'recommended',
+    ]);
   } finally {
     app.server.close();
   }

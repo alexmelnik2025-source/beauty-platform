@@ -66,6 +66,8 @@ export function HomeScreen(props: {
   const [saving, setSaving] = useState<string[]>([]);
   const [favoriteFailure, setFavoriteFailure] = useState('');
   const signedIn = api.signedIn;
+  const [loadedLocale, setLoadedLocale] = useState<Locale>();
+  const hasRecommended = recommended.length > 0;
   useEffect(() => {
     const controller = new AbortController();
     setFailure('');
@@ -76,12 +78,17 @@ export function HomeScreen(props: {
       )
       .then((res) => {
         if (!controller.signal.aborted) {
-          setRecommended(res.items);
+          setRecommended(res.items ?? []);
+          setLoadedLocale(locale);
           setOpenCount(res.openNowCount);
         }
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setFailure(errorText(err, t));
+        if (!controller.signal.aborted) {
+          setRecommended([]);
+          setFailure(errorText(err, t));
+          setLoadedLocale(locale);
+        }
       });
     return () => controller.abort();
   }, [api, locale, t, attempt]);
@@ -112,6 +119,7 @@ export function HomeScreen(props: {
   }, [api, locale, visible]);
   useEffect(() => {
     const controller = new AbortController();
+    if (loadedLocale !== locale) return;
     // Device history contains only names and slugs. Keep it usable when a salon goes offline.
     const missing = recent.filter((s) => !recommended.some((item) => item.slug === s.slug));
     void Promise.all(
@@ -129,7 +137,7 @@ export function HomeScreen(props: {
         setRecentDetails(items.filter((s): s is DirectorySalon => !!s));
     });
     return () => controller.abort();
-  }, [api, locale, recent, recommended]);
+  }, [api, locale, recent, recommended, loadedLocale]);
   useEffect(() => {
     let live = true;
     api
@@ -147,7 +155,7 @@ export function HomeScreen(props: {
     let live = true;
     setFavorites(null);
     setFavoriteFailure('');
-    if (signedIn && visible)
+    if (signedIn && visible && hasRecommended)
       api
         .favorites()
         .then((res) => {
@@ -159,7 +167,7 @@ export function HomeScreen(props: {
     return () => {
       live = false;
     };
-  }, [api, signedIn, visible, t]);
+  }, [api, signedIn, visible, hasRecommended, t]);
   async function toggleFavorite(slug: string) {
     if (!favorites || pending.current.has(slug)) return;
     pending.current.add(slug);
@@ -232,7 +240,7 @@ export function HomeScreen(props: {
         <Text style={styles.searchButton}>{t.catalog.searchGo}</Text>
       </Pressable>
       <HomeCategories t={t} onSearch={props.onSearch} />
-      <View style={styles.section}>
+      <View role="group" aria-label={t.discovery.recommended} style={styles.section}>
         <SectionTitle title={t.discovery.recommended} />
         {failure ? (
           <>

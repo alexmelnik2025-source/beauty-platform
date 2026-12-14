@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -122,13 +123,13 @@ for (const locale of auditLocales) {
       const app = await serveApp('mobile-client');
       try {
         await page.goto(app.url);
-        const lead = page.getByText(t.catalog.search, { exact: true });
+        const lead = page.getByText(homeWords(locale).search, { exact: true });
         await expect(lead).toBeVisible();
         await enlargeText(lead);
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         const recentlyViewed = page.getByRole('group', { name: t.catalog.recent });
         await expect(recentlyViewed).toHaveCount(0);
-        await button(t.catalog.search).click();
+        await button(homeWords(locale).search).click();
         await expect(page.getByRole('alert')).toHaveText(t.error.network);
         await button(t.retry).dblclick();
         await expect.poll(() => Boolean(pendingSearch)).toBe(true);
@@ -218,7 +219,7 @@ for (const locale of auditLocales) {
         await button(t.salon.back).click();
         await expect(recentlyViewed.getByRole('button', { name: salon.name })).toBeVisible();
         await expect(recentlyViewed.getByRole('button', { name: neighbor.name })).toBeVisible();
-        await recentlyViewed.getByRole('button', { name: t.catalog.recentClear }).click();
+        await recentlyViewed.getByRole('button', { name: t.catalog.clearLanguages }).click();
         await expect(recentlyViewed).toHaveCount(0);
       } finally {
         app.server.close();

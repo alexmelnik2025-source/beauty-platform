@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
@@ -42,7 +43,7 @@ async function openSalon(page: Page) {
   await reply(page, base + '/free-today', { staffIds: [] });
   await reply(page, base + '/reviews', { enabled: false, items: [] });
   await page.goto(app.url);
-  await page.getByRole('button', { name: t.catalog.search, exact: true }).click();
+  await page.getByRole('button', { name: homeWords('pl').search, exact: true }).click();
   const card = page.getByRole('article', { name: salon.name });
   await card.getByRole('button', { name: t.catalog.open }).click();
 }

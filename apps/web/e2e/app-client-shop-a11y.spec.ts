@@ -11,7 +11,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 
-const shopEntry = /Sklep — kosmetyki z salonów/;
+const shopEntry = 'Kosmetyki z salonów, Odbiór w salonie';
 const product = {
   id: 'mask',
   category: 'beard',
