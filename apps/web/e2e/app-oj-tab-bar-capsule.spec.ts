@@ -36,6 +36,14 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
           14.3,
           1,
         );
+        const capsule = bar.locator('..');
+        await expect(capsule).toHaveCSS('border-radius', '32px');
+        await expect(capsule).toHaveCSS('border-bottom-color', 'rgb(226, 226, 226)');
+        await expect(capsule).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+        const bounds = (await capsule.boundingBox())!;
+        expect(bounds.x).toBeCloseTo(12);
+        expect(width - bounds.x - bounds.width).toBeCloseTo(12);
+        expect(640 - bounds.y - bounds.height).toBeCloseTo(8);
         await expect(bar).toBeInViewport({ ratio: 1 });
         if (salon && width === 320)
           await expect(bar.getByRole('tab', { name: 'Zamówienia', exact: true })).toBeVisible();
