@@ -1,3 +1,4 @@
+import { windowControls } from './waitlist-window-controls';
 import { openClientTab } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
@@ -415,23 +416,18 @@ test('a full day: the client joins the waiting list and leaves it from the email
       .getByRole('textbox', { name: 'Imię i nazwisko' })
       .filter({ visible: true })
       .fill('Cara Nowak');
-    await phone
-      .getByRole('switch', { name: 'Zapisz mnie automatycznie, gdy zwolni się termin' })
-      .click();
+    const hours = windowControls(phone);
+    await hours.toggle.check();
+    await hours.pick('to', '12:00');
     await appFullDay.first().click();
-    const appPhone = phone.getByRole('textbox', { name: 'Telefon', exact: true });
-    await expect(appPhone).toHaveAttribute('aria-invalid', 'true');
-    await expect(
-      phone
-        .getByRole('alert')
-        .filter({ hasText: 'Do automatycznej rezerwacji potrzebny jest prawidłowy telefon.' }),
-    ).toBeVisible();
-    await appPhone.fill('600 321 432');
+    await expect(hours.to).toHaveAttribute('aria-invalid', 'true');
+    await expect(hours.to).toHaveAccessibleDescription(hours.error);
+    await hours.pick('to', '19:00');
     await appFullDay.first().click();
     await expect(
       phone.getByText('Zapisano na listę oczekujących:', { exact: false }),
     ).toBeVisible();
-    await expect(phone.getByText(/zarezerwujemy go automatycznie/)).toBeVisible();
+    await expect(phone.getByText(/Dostaniesz e-mail, gdy zwolni się termin/)).toBeVisible();
     await expect(appFullDay.first()).toHaveAttribute('aria-pressed', 'true');
     await shot(phone, '80g-client-app-waitlist-join');
     const joinedMail = await waitForEmail(CARA, /Jesteś na liście oczekujących/);

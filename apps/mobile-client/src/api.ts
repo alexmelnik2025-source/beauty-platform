@@ -834,6 +834,8 @@ export class ClientApi {
       date: string;
       name: string;
       locale: Locale;
+      windowFrom?: string;
+      windowTo?: string;
       autoBook?: boolean;
       phone?: string;
     },

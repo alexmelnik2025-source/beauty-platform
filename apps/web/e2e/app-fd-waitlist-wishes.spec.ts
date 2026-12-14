@@ -1,3 +1,4 @@
+import { windowControls } from './waitlist-window-controls';
 import { expect, test, type Page } from '@playwright/test';
 import { formatDay } from '../../mobile-client/src/format';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -71,16 +72,16 @@ test('retrying an existing waitlist date reads its saved preference without post
   const panel = page.getByRole('region', { name: w.title });
   await enlargeText(panel.getByRole('heading'));
   await panel.getByRole('textbox', { name: pl.book.name }).fill('Anna');
-  const auto = panel.getByRole('switch', { name: w.autoBook });
-  await auto.check();
-  const phone = panel.getByRole('textbox', { name: pl.book.phone });
-  await phone.fill('+00000000');
+  const hours = windowControls(panel);
+  await hours.toggle.check();
+  await hours.pick('to', '12:00');
+
   const day = panel.getByRole('button', { name: new RegExp('^' + w.wait) }).first();
   await day.click();
-  await expect(phone).toHaveAttribute('aria-invalid', 'true');
-  await expectFits(phone.locator('..').getByRole('alert'));
+  await expect(hours.to).toHaveAttribute('aria-invalid', 'true');
+  await expectFits(hours.to.locator('..').getByRole('alert'));
   expect(writes).toBe(0);
-  await phone.fill('600 111 023');
+  await hours.pick('to', '12:30');
   let reads = 0;
   await page.route(list, (r) => {
     if (++reads === 1) return r.abort('connectionreset');
@@ -95,8 +96,8 @@ test('retrying an existing waitlist date reads its saved preference without post
     el.click();
   });
   await expect(panel.getByRole('alert')).toHaveText(pl.error.network);
-  await expect(auto).toBeChecked();
-  await expect(phone).toHaveValue('600 111 023');
+  await expect(hours.toggle).toBeChecked();
+  await expect(hours.to).toContainText('12:30');
   await panel.getByRole('button', { name: pl.retry }).click();
   await expect(day).toHaveAttribute('aria-pressed', 'true');
   await expect(panel.getByRole('status')).toHaveText(
@@ -134,7 +135,9 @@ test('keeps confirmed days and retries the chosen day after a double press witho
   expect(writes).toHaveLength(3);
   expect(writes[1]).toEqual(writes[2]);
   expect(writes[0]!.date).not.toBe(writes[1]!.date);
-  expect(writes[1]).not.toHaveProperty('autoBook');
+  for (const key of ['windowFrom', 'windowTo', 'autoBook', 'phone']) {
+    expect(writes[1]).not.toHaveProperty(key);
+  }
 });
 
 test('checks the photo size locally and aborts the current upload on leaving', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { windowControls } from './waitlist-window-controls';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot } from '../../mobile-client/src/api';
@@ -250,7 +251,7 @@ test('review keeps the selected stars and text until the retry succeeds', async 
   await expect(review.getByRole('status')).toHaveText(t.review.thanks);
 });
 
-test('automatic waitlist keeps the phone and chosen day for retry', async ({ page }) => {
+test('waitlist keeps the time window and chosen day for retry', async ({ page }) => {
   await restoreSession(page);
   await reply(page, '**/v1/public/locations/studio', {
     ...salon,
@@ -264,10 +265,10 @@ test('automatic waitlist keeps the phone and chosen day for retry', async ({ pag
   await page.goto(`${app.url}/pl/b/studio?service=${service.id}&staff=${staff.id}`);
   await page.getByRole('button', { name: t.waitlist.open }).click();
   await page.getByLabel(t.book.name, { exact: true }).fill('Anna');
-  const auto = page.getByRole('switch', { name: t.waitlist.autoBook });
-  await auto.check();
-  const phone = page.getByRole('textbox', { name: t.book.phone });
-  await phone.fill('600 111 023');
+  const hours = windowControls(page);
+  await hours.toggle.check();
+
+  await hours.pick('to', '12:30');
   const days = page.getByRole('button', { name: new RegExp('^' + t.waitlist.wait + ':') });
   const writes = await checkRetry(
     page,
@@ -276,11 +277,11 @@ test('automatic waitlist keeps the phone and chosen day for retry', async ({ pag
     page,
     { alreadyWaiting: false },
     async () => {
-      await expect(auto).toBeChecked();
-      await expect(phone).toHaveValue('600 111 023');
+      await expect(hours.toggle).toBeChecked();
+      await expect(hours.to).toContainText('12:30');
     },
   );
-  expect(writes[1]!.postDataJSON()).toMatchObject({ phone: '+48600111023', autoBook: true });
+  expect(writes[1]!.postDataJSON()).toMatchObject({ windowFrom: '12:00', windowTo: '12:30' });
   await expect(days.first()).toHaveAttribute('aria-pressed', 'true');
   await expect(
     page.getByRole('status').filter({ hasText: 'Zapisano na listę oczekujących' }),

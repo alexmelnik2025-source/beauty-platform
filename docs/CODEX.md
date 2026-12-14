@@ -1356,6 +1356,8 @@
 
 ## В работе у Codex
 
+- **RH · В работе у Codex** — окно листа ожидания при записи, пункт 125. Ветка `codex/rh-client-waitlist-window`.
+
 - **HM0 · В работе у Codex** — нижнее меню обоих приложений, пункт 123. Ветка `codex/hm0-tabbar-capsule`.
 
 - **QI · В работе у Codex** — Jest-тест листа выбора товаров в визите, пункт 114. Ветка `codex/qi-business-product-picker-test`.
