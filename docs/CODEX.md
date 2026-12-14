@@ -1327,6 +1327,8 @@
 
 ## В работе у Codex
 
+- **HM1 · В работе у Codex** — главная клиентского приложения, пункт 122. Ветка `codex/hm1-client-home-layout`.
+
 - **QI · В работе у Codex** — Jest-тест листа выбора товаров в визите, пункт 114. Ветка `codex/qi-business-product-picker-test`.
 - **OM · В работе у Codex** — Market и Koszyk клиентского приложения, пункт 102. Ветка `codex/om-client-market-cart`. Запросы к API: нужен самовывоз произвольного товара салона без визита.
 - **OG · В работе у Codex** — поиск и выбор товаров в карточке визита, пункт 101. Ветка `codex/og-business-visit-products-search`.
