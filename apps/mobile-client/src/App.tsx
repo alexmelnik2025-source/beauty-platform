@@ -71,10 +71,21 @@ export default function App() {
   const finder = finderPath.at(-1);
   const catalog = finderPath.find((screen) => screen.kind === 'catalog');
   const [baseTab, setBaseTab] = useState<'home' | 'visits' | 'profile'>('home');
-  useClientPush(api, stage.kind === 'visits' ? stage.person.id : null, locale, (id) => {
-    setBaseTab('visits');
-    setFinderPath([{ kind: 'pushVisit', id }]);
-  });
+  const [visitsPage, setVisitsPage] = useState<{ key: number; offerEntryId?: string }>({ key: 0 });
+  useClientPush(
+    api,
+    stage.kind === 'visits' ? stage.person.id : null,
+    locale,
+    (id) => {
+      setBaseTab('visits');
+      setFinderPath([{ kind: 'pushVisit', id }]);
+    },
+    (id) => {
+      setVisitsPage(({ key }) => ({ key: key + 1, offerEntryId: id }));
+      setBaseTab('visits');
+      setFinderPath([]);
+    },
+  );
   const [visitsLogin, setVisitsLogin] = useState(false);
   const marketRoot = useRef(false);
   const reopenMarket = useRef(false);
@@ -116,8 +127,7 @@ export default function App() {
   }, [back, baseTab, closeMarket, finder, visitsLogin]);
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
-  // A new key reloads "My visits" (after booking).
-  const [visitsKey, setVisitsKey] = useState(0);
+  const reloadVisits = () => setVisitsPage(({ key }) => ({ key: key + 1 }));
 
   // Grows when a salon is saved to or removed from "Favourites" on its page.
   const [favoritesVersion, setFavoritesVersion] = useState(0);
@@ -243,7 +253,8 @@ export default function App() {
     if (stage.kind !== 'visits') return null;
     return (
       <VisitsScreen
-        key={visitsKey}
+        key={visitsPage.key}
+        offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}
         section={section}
         swipe={sectionSwipe}
         api={api}
@@ -408,7 +419,7 @@ export default function App() {
               onBack={back}
               onBook={openBooking}
               onSessionEnded={sessionEnded}
-              onChanged={() => setVisitsKey((k) => k + 1)}
+              onChanged={reloadVisits}
             />
           )}
           {finder?.kind === 'open' ? (
@@ -443,7 +454,7 @@ export default function App() {
               onFinished={() => {
                 setFinderPath([]);
                 setBaseTab('visits');
-                setVisitsKey((k) => k + 1);
+                reloadVisits();
               }}
             />
           ) : null}
