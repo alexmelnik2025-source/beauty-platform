@@ -227,7 +227,6 @@ export const marketText = {
   pl: {
     title: 'Market',
     cart: 'Koszyk',
-    banner: 'Z Twojego salonu — odbierz przy następnej wizycie',
     add: 'Dodaj do koszyka',
     remove: 'Usuń z koszyka',
     empty: 'Koszyk jest pusty',
@@ -235,7 +234,6 @@ export const marketText = {
   en: {
     title: 'Market',
     cart: 'Basket',
-    banner: 'From your salon — pick up at your next visit',
     add: 'Add to basket',
     remove: 'Remove from basket',
     empty: 'Your basket is empty',
@@ -243,7 +241,6 @@ export const marketText = {
   uk: {
     title: 'Market',
     cart: 'Кошик',
-    banner: 'З вашого салону — заберіть під час наступного візиту',
     add: 'Додати до кошика',
     remove: 'Видалити з кошика',
     empty: 'Кошик порожній',
@@ -251,7 +248,6 @@ export const marketText = {
   ru: {
     title: 'Market',
     cart: 'Корзина',
-    banner: 'Из вашего салона — заберите при следующем визите',
     add: 'Добавить в корзину',
     remove: 'Убрать из корзины',
     empty: 'Корзина пуста',
@@ -259,7 +255,6 @@ export const marketText = {
   tr: {
     title: 'Market',
     cart: 'Sepet',
-    banner: 'Salonunuzdan — bir sonraki ziyaretinizde teslim alın',
     add: 'Sepete ekle',
     remove: 'Sepetten çıkar',
     empty: 'Sepetiniz boş',
@@ -267,15 +262,11 @@ export const marketText = {
   sq: {
     title: 'Market',
     cart: 'Shporta',
-    banner: 'Nga salloni juaj — merreni në vizitën e ardhshme',
     add: 'Shto në shportë',
     remove: 'Hiq nga shporta',
     empty: 'Shporta është bosh',
   },
-} satisfies Record<
-  Locale,
-  Record<'title' | 'cart' | 'banner' | 'add' | 'remove' | 'empty', string>
->;
+} satisfies Record<Locale, Record<'title' | 'cart' | 'add' | 'remove' | 'empty', string>>;
 
 export function marketCategories(items: Pick<ShopProduct, 'category'>[]) {
   const present = new Set(items.map((item) => item.category));
