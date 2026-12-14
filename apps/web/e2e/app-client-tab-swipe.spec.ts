@@ -85,6 +85,15 @@ test('a finger slides between roots, leaves the lens selected until release and 
   await selected(page, pl.visits.profile);
   await swipe(touch, 190);
   await selected(page, pl.appTitle);
+  await page.getByRole('button', { name: pl.signIn.confirm, exact: true }).click();
+  const login = page.getByRole('tabpanel', { name: pl.appTitle, exact: true });
+  await login.getByRole('textbox', { name: pl.signIn.email }).fill('draft@example.test');
+  await openClientTab(page, 'profile');
+  await expect(
+    page
+      .getByRole('tabpanel', { name: pl.visits.profile })
+      .getByRole('textbox', { name: pl.signIn.email }),
+  ).toHaveValue('draft@example.test');
 });
 
 test('a category rail and a vertical list keep their own gestures and scroll positions', async ({
