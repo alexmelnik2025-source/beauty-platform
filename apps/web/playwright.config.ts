@@ -13,6 +13,7 @@ const mockedApps = [
   'audit-client-discovery',
   'audit-client-offline',
   'audit-client-visit',
+  'business-large-font',
   'business-salon-speed',
   'business-signin-profile-network',
   'business-signin-speed',

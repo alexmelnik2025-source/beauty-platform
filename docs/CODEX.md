@@ -1411,7 +1411,11 @@
 
 ## В работе у Codex
 
+- **RQ · В работе у Codex** — устранение конфликта PR #524 с main, пункт 131. Ветка `codex/rp-business-large-font`.
+
 - **RO · В работе у Codex** — Jest-тесты геолокации клиента и панели вкладок, пункт 130. Ветка `codex/ro-client-location-tabbar-tests`.
+
+- **RP · В работе у Codex** — крупный шрифт на главных вкладках приложения салона, пункт 130. Ветка `codex/rp-business-large-font`.
 
 - **RH · В работе у Codex** — окно листа ожидания при записи, пункт 125. Ветка `codex/rh-client-waitlist-window`.
 

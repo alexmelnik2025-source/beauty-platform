@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
   },
-  label: { fontSize: 11, textAlign: 'center' },
+  label: { maxWidth: '100%', fontSize: 11, textAlign: 'center' },
   icon: { width: 22, height: 22 },
   circle: { position: 'absolute', borderRadius: 10, borderWidth: 1.75 },
 });
