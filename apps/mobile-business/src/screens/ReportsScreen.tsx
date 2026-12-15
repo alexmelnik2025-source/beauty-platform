@@ -313,7 +313,7 @@ export function ReportsScreen(props: {
                 </Text>
               </View>
             ))}
-            <Text style={styles.muted}>{r.tipsHint}</Text>
+            <ReportHint text={r.tipsHint} />
           </View>
         ),
       });
@@ -372,13 +372,13 @@ export function ReportsScreen(props: {
                 })}
               </Text>
             ) : null}
-            <Text style={styles.muted}>{r.productsHint}</Text>
+            <ReportHint text={r.productsHint} />
             <ProductCsvButton
               label={r.productsCsv}
               loadingLabel={t.loading}
               onPress={() => void downloadCsv('products')}
             />
-            <Text style={styles.small}>{r.productsCsvHint}</Text>
+            <ReportHint text={r.productsCsvHint} />
           </View>
         ),
       });
@@ -406,7 +406,7 @@ export function ReportsScreen(props: {
                 </Text>
               </View>
             ))}
-            <Text style={styles.muted}>{r.writeOffsHint}</Text>
+            <ReportHint text={r.writeOffsHint} />
           </View>
         ),
       });
@@ -457,7 +457,7 @@ export function ReportsScreen(props: {
                 ))}
               </View>
             ) : null}
-            <Text style={styles.muted}>{r.deliveriesHint}</Text>
+            <ReportHint text={r.deliveriesHint} />
           </View>
         ),
       });
@@ -499,7 +499,7 @@ export function ReportsScreen(props: {
                 </Text>
               </View>
             ))}
-            <Text style={styles.muted}>{r.stocktakesHint}</Text>
+            <ReportHint text={r.stocktakesHint} />
           </View>
         ),
       });
@@ -531,7 +531,7 @@ export function ReportsScreen(props: {
                 </Text>
               </View>
             ))}
-            <Text style={styles.muted}>{r.idleProductsHint}</Text>
+            <ReportHint text={r.idleProductsHint} />
           </View>
         ),
       });
@@ -583,7 +583,7 @@ export function ReportsScreen(props: {
                 })}
               </Text>
             ) : null}
-            <Text style={styles.muted}>{r.vouchersHint}</Text>
+            <ReportHint text={r.vouchersHint} />
           </View>
         ),
       });
@@ -607,7 +607,7 @@ export function ReportsScreen(props: {
                   </Text>
                 </View>
               ))}
-            <Text style={styles.muted}>{r.discountHint}</Text>
+            <ReportHint text={r.discountHint} />
           </View>
         ),
       });
@@ -648,7 +648,7 @@ export function ReportsScreen(props: {
                 ) : null}
               </View>
             ))}
-            <Text style={styles.muted}>{r.tillClosesHint}</Text>
+            <ReportHint text={r.tillClosesHint} />
           </View>
         ),
       });
@@ -667,7 +667,7 @@ export function ReportsScreen(props: {
                 <Text style={styles.muted}>{fill(r.weekdayVisits, { n: String(c.visits) })}</Text>
               </View>
             ))}
-            <Text style={styles.small}>{r.busyHoursHint}</Text>
+            <ReportHint text={r.busyHoursHint} />
           </View>
         ),
       });
@@ -697,7 +697,7 @@ export function ReportsScreen(props: {
                 </Card>
               </Pressable>
             ))}
-            <Text style={styles.small}>{r.topClientsHint}</Text>
+            <ReportHint text={r.topClientsHint} />
           </View>
         ),
       });
@@ -717,7 +717,7 @@ export function ReportsScreen(props: {
                 {s.categoryName ? <Text style={styles.muted}>{s.categoryName}</Text> : null}
               </Card>
             ))}
-            <Text style={styles.small}>{r.unbookedHint}</Text>
+            <ReportHint text={r.unbookedHint} />
           </View>
         ),
       });
@@ -744,7 +744,7 @@ export function ReportsScreen(props: {
                 <Text style={styles.small}>{fill(r.weekdayVisits, { n: String(b.visits) })}</Text>
               </View>
             ))}
-            <Text style={styles.small}>{r.leadHint}</Text>
+            <ReportHint text={r.leadHint} />
           </View>
         ),
       });
@@ -771,7 +771,7 @@ export function ReportsScreen(props: {
                 </Text>
               </View>
             ))}
-            <Text style={styles.small}>{r.noticeHint}</Text>
+            <ReportHint text={r.noticeHint} />
           </View>
         ),
       });
@@ -807,7 +807,7 @@ export function ReportsScreen(props: {
                   .join(', ')}
               </Text>
             ) : null}
-            <Text style={styles.small}>{r.channelsHint}</Text>
+            <ReportHint text={r.channelsHint} />
           </View>
         ),
       });
@@ -865,7 +865,7 @@ export function ReportsScreen(props: {
                 <Text style={styles.dayVisits}>{d.completed || ''}</Text>
               </Pressable>
             ))}
-            <Text style={styles.small}>{r.byDayHint}</Text>
+            <ReportHint text={r.byDayHint} />
           </View>
         ),
       });
@@ -910,8 +910,8 @@ export function ReportsScreen(props: {
                 })}
               </Text>
             ) : null}
-            <Text style={styles.small}>{r.occupancyHint}</Text>
-            <Text style={styles.small}>{r.occupancyPerHourHint}</Text>
+            <ReportHint text={r.occupancyHint} />
+            <ReportHint text={r.occupancyPerHourHint} />
           </View>
         ),
       });
@@ -972,7 +972,7 @@ export function ReportsScreen(props: {
                 </Text>
               </View>
             ))}
-            <Text style={styles.small}>{r.ratingsHint}</Text>
+            <ReportHint text={r.ratingsHint} />
           </View>
         ),
       });
@@ -1013,7 +1013,7 @@ export function ReportsScreen(props: {
                   </View>
                 ))
               : null}
-            <Text style={styles.small}>{r.rebookingHint}</Text>
+            <ReportHint text={r.rebookingHint} />
           </View>
         ),
       });
@@ -1058,7 +1058,7 @@ export function ReportsScreen(props: {
             {shown.scope !== 'own' ? (
               <Button kind="link" label={r.newcomersList} onPress={() => setNewcomersOpen(true)} />
             ) : null}
-            <Text style={styles.small}>{r.newcomersHint}</Text>
+            <ReportHint text={r.newcomersHint} />
           </View>
         ),
       });
@@ -1088,7 +1088,7 @@ export function ReportsScreen(props: {
                   </Text>
                 ))
               : null}
-            <Text style={styles.small}>{r.returnIntervalHint}</Text>
+            <ReportHint text={r.returnIntervalHint} />
           </View>
         ),
       });
@@ -1102,7 +1102,7 @@ export function ReportsScreen(props: {
               ⏰ {fill(r.overdueClients, { n: String(shown.overdueClients) })}
             </Text>
             <Button kind="link" label={r.overdueClientsList} onPress={() => setOverdueOpen(true)} />
-            <Text style={styles.small}>{r.overdueClientsHint}</Text>
+            <ReportHint text={r.overdueClientsHint} />
           </View>
         ),
       });
@@ -1116,7 +1116,7 @@ export function ReportsScreen(props: {
               🚫 {fill(r.noShowClients, { n: String(shown.noShowClients) })}
             </Text>
             <Button kind="link" label={r.noShowClientsList} onPress={() => setNoShowsOpen(true)} />
-            <Text style={styles.small}>{r.noShowClientsHint}</Text>
+            <ReportHint text={r.noShowClientsHint} />
           </View>
         ),
       });
@@ -1130,7 +1130,7 @@ export function ReportsScreen(props: {
               👋 {fill(r.onceClients, { n: String(shown.onceClients) })}
             </Text>
             <Button kind="link" label={r.onceClientsList} onPress={() => setOnceOpen(true)} />
-            <Text style={styles.small}>{r.onceClientsHint}</Text>
+            <ReportHint text={r.onceClientsHint} />
           </View>
         ),
       });
@@ -1166,7 +1166,7 @@ export function ReportsScreen(props: {
                   })}`
                 : null}
             </Text>
-            <Text style={styles.small}>{r.marketingHint}</Text>
+            <ReportHint text={r.marketingHint} />
           </View>
         ),
       });
@@ -1255,17 +1255,6 @@ export function ReportsScreen(props: {
         <Text style={styles.salon}>{salon.locationName}</Text>
       </View>
       <Heading>{r.title}</Heading>
-      {role === 'staff' && (
-        <MyStatementSection
-          key={JSON.stringify([orgId, locationId])}
-          api={api}
-          orgId={orgId}
-          locationId={locationId}
-          today={today}
-          locale={locale}
-          t={t}
-        />
-      )}
       <View style={styles.row}>
         {REPORT_PERIODS.map((p) => (
           <Button
@@ -1390,11 +1379,11 @@ export function ReportsScreen(props: {
               })}
             </Text>
           ) : null}
-          <Text style={styles.small}>{r.note}</Text>
+          <ReportHint text={r.note} />
           {totals.visits > 0 ? (
             <View style={{ gap: 4 }}>
               <Button label={csvBusy ? t.loading : r.csv} onPress={() => void downloadCsv()} />
-              <Text style={styles.small}>{Platform.OS === 'web' ? r.csvHint : r.csvHintPhone}</Text>
+              <ReportHint text={Platform.OS === 'web' ? r.csvHint : r.csvHintPhone} />
             </View>
           ) : null}
 
@@ -1406,19 +1395,19 @@ export function ReportsScreen(props: {
                   label={csvBusy ? t.loading : r.tillCsv}
                   onPress={() => void downloadCsv('till')}
                 />
-                <Text style={styles.small}>{r.tillCsvHint}</Text>
+                <ReportHint text={r.tillCsvHint} />
                 <Button
                   kind="secondary"
                   label={csvBusy ? t.loading : r.payoutCsv}
                   onPress={() => void downloadCsv('payout')}
                 />
-                <Text style={styles.small}>{r.payoutCsvHint}</Text>
+                <ReportHint text={r.payoutCsvHint} />
                 <Button
                   kind="secondary"
                   label={csvBusy ? t.loading : r.stockHistoryCsv}
                   onPress={() => void downloadCsv('stock-history')}
                 />
-                <Text style={styles.small}>{r.stockHistoryCsvHint}</Text>
+                <ReportHint text={r.stockHistoryCsvHint} />
               </View>
             </Disclosure>
           ) : null}
@@ -1440,6 +1429,17 @@ export function ReportsScreen(props: {
       ) : !shown && !error ? (
         <LoadingCards label={t.loading} />
       ) : null}
+      {role === 'staff' && (
+        <MyStatementSection
+          key={JSON.stringify([orgId, locationId])}
+          api={api}
+          orgId={orgId}
+          locationId={locationId}
+          today={today}
+          locale={locale}
+          t={t}
+        />
+      )}
       {shown && (
         <CommissionsSection
           api={api}
@@ -1471,6 +1471,23 @@ export function ReportsScreen(props: {
         keyExtractor={reportSectionKey}
       />
     </CsvBusy.Provider>
+  );
+}
+
+function ReportHint({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ alignItems: 'flex-start' }}>
+      <Button
+        kind="link"
+        compact
+        label="i"
+        a11yLabel={text}
+        expanded={open}
+        onPress={() => setOpen(!open)}
+      />
+      {open && <Text style={styles.small}>{text}</Text>}
+    </View>
   );
 }
 
