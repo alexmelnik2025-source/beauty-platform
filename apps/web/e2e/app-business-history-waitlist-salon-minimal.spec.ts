@@ -68,9 +68,10 @@ for (const width of [320, 390]) {
       await expect(hint).toHaveCount(0);
       await button(pl.history.back).click();
       await button(pl.waitlist.title).click();
-      await expectAuditTextFits(
-        page.getByRole('heading', { name: pl.waitlist.title + ' (0)', exact: true }),
-      );
+      const emptyWaitlist = page.getByRole('heading', { name: pl.waitlist.title, exact: true });
+      await expect(emptyWaitlist).toHaveText(pl.waitlist.title + ' (0)');
+      await expect(emptyWaitlist).toHaveAccessibleDescription('(0)');
+      await expectAuditTextFits(emptyWaitlist);
       await expect(page.getByRole('heading', { name: pl.waitlist.title })).toHaveCount(1);
       await button(pl.shop.back).click();
       await button(pl.navigation.settings).click();

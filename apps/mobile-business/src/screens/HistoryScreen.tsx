@@ -275,13 +275,15 @@ export function HistoryScreen(props: {
         <View style={styles.header}>
           <View style={styles.actions}>
             <Button kind="link" label={h.back} onPress={onBack} />
-            <Button
-              kind="link"
-              label="ⓘ"
-              a11yLabel={`${t.navigation.more}: ${h.title}`}
-              expanded={showHint}
-              onPress={() => setShowHint((open) => !open)}
-            />
+            {page?.items.length ? (
+              <Button
+                kind="link"
+                label="ⓘ"
+                a11yLabel={`${t.navigation.more}: ${h.title}`}
+                expanded={showHint}
+                onPress={() => setShowHint((open) => !open)}
+              />
+            ) : null}
           </View>
           <Heading>{h.title}</Heading>
           {showHint ? <Text style={styles.muted}>{h.hint}</Text> : null}

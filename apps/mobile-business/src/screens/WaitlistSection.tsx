@@ -1,5 +1,5 @@
 import { screenRead } from '../network';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type SalonWaitlist } from '../api';
 import { todayIn } from '../day';
@@ -57,6 +57,7 @@ export function WaitlistSection(props: Props) {
 function DayWaitlist(props: Props) {
   const { api, t, salon, date } = props;
   const w = t.waitlist;
+  const countId = useId();
   const words = waitlistWords(t);
   const [entries, setEntries] = useState<WaitlistEntry[] | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -211,15 +212,22 @@ function DayWaitlist(props: Props) {
     }
   }
 
-  const pageHeading = props.standalone ? <Heading>{w.title}</Heading> : null;
-  if (!entries && !readFailure) return pageHeading;
+  if (!props.standalone && !entries && !readFailure) return null;
+  const emptyPage = props.standalone && entries?.length === 0;
 
   return (
     <View style={styles.wrap} accessibilityLabel={w.title}>
-      {entries?.length !== 0 && pageHeading}
+      {props.standalone && !emptyPage && <Heading>{w.title}</Heading>}
       {(entries || !props.standalone) && (
-        <Text role="heading" aria-level={2} style={styles.section}>
-          {entries ? `${w.title} (${entries.length})` : w.title}
+        <Text
+          role="heading"
+          aria-level={2}
+          accessibilityLabel={emptyPage ? w.title : undefined}
+          aria-describedby={emptyPage ? countId : undefined}
+          style={styles.section}
+        >
+          {w.title}
+          {entries && <Text nativeID={countId}>{` (${entries.length})`}</Text>}
         </Text>
       )}
       {readError ? (
