@@ -555,7 +555,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
     try {
       const look = await guest.newPage();
       await look.goto(clientApp.url);
-      await look.getByRole('button', { name: 'Znajdź salon' }).click();
+      await look.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
       await look.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(SALON);
       await look
         .getByRole('article', { name: SALON })

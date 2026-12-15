@@ -2344,9 +2344,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     // Task 61: a signed-in client saves a salon to "Favourites" on its page and books from there.
     // The catalogue opens from the search on "Główna" (no separate "Szukaj" tab).
     await openClientTab(phone, 'home');
-    await phone
-      .getByRole('button', { name: 'Czego szukasz? Usługa, salon, miasto lub ulica', exact: true })
-      .click();
+    await phone.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
     await phone
       .getByRole('article', { name: 'Gestalt Barbershop' })
       .getByRole('button', { name: 'Zobacz salon' })
@@ -2399,9 +2397,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
 
     // The catalogue needs no sign-in: by spoken language and search, then the salon's page.
     await openClientTab(phone, 'home');
-    await phone
-      .getByRole('button', { name: 'Czego szukasz? Usługa, salon, miasto lub ulica', exact: true })
-      .click();
+    await phone.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
     await expect(phone.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     const salonCard = phone.getByRole('article', { name: 'Gestalt Barbershop' });
     await expect(salonCard).toBeVisible();
@@ -2531,9 +2527,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
     await phone.getByRole('button', { name: 'Wyloguj się' }).click();
     await openClientTab(phone, 'home');
-    await phone
-      .getByRole('button', { name: 'Czego szukasz? Usługa, salon, miasto lub ulica', exact: true })
-      .click();
+    await phone.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
     await expect(phone.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     await expect(salonCard).toBeVisible();
     await phone.getByRole('button', { name: 'Język', exact: true }).click();

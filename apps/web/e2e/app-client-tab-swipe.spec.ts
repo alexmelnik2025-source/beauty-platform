@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
@@ -59,7 +60,7 @@ test('a finger slides between roots, leaves the lens selected until release and 
   const touch = await page.context().newCDPSession(page);
   await page.goto(app.url);
   await selected(page, pl.navigation.home);
-  const search = page.getByRole('button', { name: pl.catalog.search, exact: true });
+  const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
   const start = (await search.boundingBox())!.x;
   await swipe(touch, -32);
   await selected(page, pl.navigation.home);
@@ -109,7 +110,7 @@ test('a category rail and a vertical list keep their own gestures and scroll pos
   await expect.poll(async () => (await category.boundingBox())!.x).toBeLessThan(first.x - 20);
   await selected(page, pl.navigation.home);
 
-  const search = page.getByRole('button', { name: pl.catalog.search, exact: true });
+  const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
   const top = (await search.boundingBox())!.y;
   await drag(touch, 190, 350, 8, -210);
   await release(touch);
@@ -133,7 +134,7 @@ for (const width of [320, 390]) {
       );
       await page.goto(app.url);
       const touch = await page.context().newCDPSession(page);
-      const search = page.getByRole('button', { name: pl.catalog.search, exact: true });
+      const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
       const x = (await search.boundingBox())!.x;
       await drag(touch, 290, 520, -190);
       expect((await search.boundingBox())!.x).toBe(x);

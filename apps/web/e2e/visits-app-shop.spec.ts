@@ -107,7 +107,9 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     const app = await phone.newPage();
     await recentMarketSalons(app, { slug, name: NAME });
     await app.goto(clientApp.url);
-    await app.getByRole('button', { name: /Sklep — kosmetyki z salonów/ }).click();
+    await app
+      .getByRole('button', { name: 'Kosmetyki z salonów, Odbiór w salonie', exact: true })
+      .click();
     await expect(app.getByRole('heading', { name: 'Market' })).toBeVisible();
     await app.getByLabel('Szukaj produktu lub marki').fill(PRODUCT);
     const item = app.getByRole('button', { name: new RegExp('^' + PRODUCT) });

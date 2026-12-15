@@ -172,7 +172,7 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
     try {
       const app = await phone.newPage();
       await app.goto(clientApp.url);
-      await app.getByRole('button', { name: 'Znajdź salon' }).click();
+      await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
       await app
         .getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica')
         .fill(`${PREFIX} Główny`);
@@ -200,10 +200,12 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
       // Task 402: the start screen remembers the salons opened on this device, newest first.
       await app.reload();
       const recentApp = app.getByRole('group', { name: 'Ostatnio oglądane' });
-      await expect(recentApp.getByRole('button', { name: new RegExp(PREFIX) })).toHaveText([
-        `${PREFIX} Wrzeszcz`,
-        `${PREFIX} Główny`,
-      ]);
+      const cards = recentApp.getByRole('button', { name: new RegExp(PREFIX) });
+      await expect(cards).toHaveCount(2);
+      await expect(cards.nth(0)).toHaveAccessibleName(`${PREFIX} Wrzeszcz`);
+      await expect(cards.nth(0)).toContainText(`${PREFIX} Wrzeszcz`);
+      await expect(cards.nth(1)).toHaveAccessibleName(`${PREFIX} Główny`);
+      await expect(cards.nth(1)).toContainText(`${PREFIX} Główny`);
       await shot(app, '402-client-app-recent');
       await recentApp.getByRole('button', { name: `${PREFIX} Główny` }).click();
       await expect(app.getByRole('heading', { name: `${PREFIX} Główny` })).toBeVisible();
@@ -228,17 +230,20 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
           app.getByRole('button', { name: `Otwarte teraz (${openNowCount})`, exact: true }),
         ).toBeVisible();
       }
-      await expect(recentApp.getByRole('button', { name: new RegExp(PREFIX) })).toHaveText([
-        `${PREFIX} Główny`,
-        `${PREFIX} Wrzeszcz`,
-      ]);
-      await recentApp.getByRole('button', { name: 'Wyczyść listę' }).click();
+      await expect(cards).toHaveCount(2);
+      await expect(cards.nth(0)).toHaveAccessibleName(`${PREFIX} Główny`);
+      await expect(cards.nth(0)).toContainText(`${PREFIX} Główny`);
+      await expect(cards.nth(1)).toHaveAccessibleName(`${PREFIX} Wrzeszcz`);
+      await expect(cards.nth(1)).toContainText(`${PREFIX} Wrzeszcz`);
+      await recentApp.getByRole('button', { name: 'Wyczyść', exact: true }).click();
       await expect(recentApp).toHaveCount(0);
       await expect
         .poll(() => app.evaluate(() => localStorage.getItem('beauty.catalog.recent')))
         .toBe('[]');
       await app.reload();
-      await expect(app.getByRole('button', { name: 'Znajdź salon' }).first()).toBeVisible();
+      await expect(
+        app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).first(),
+      ).toBeVisible();
       await expect(recentApp).toHaveCount(0);
       await app.close();
     } finally {

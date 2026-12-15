@@ -183,7 +183,7 @@ test('"Otwarte teraz" on the salon page and in the client app', async ({ browser
 
       const app = await phone.newPage();
       await app.goto(clientApp.url);
-      await app.getByRole('button', { name: 'Znajdź salon' }).click();
+      await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
       await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
       await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(NAME);
       const appCard = app.getByRole('article', { name: NAME });

@@ -205,7 +205,7 @@ test('the catalogue map draws tiles and markers; salons without a place stay in 
     const app = await phone.newPage();
     const appTiles = countTiles(app);
     await app.goto(clientApp.url, { waitUntil: 'domcontentloaded' });
-    await app.getByRole('button', { name: 'Znajdź salon' }).click();
+    await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
     await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(ON_MAP);
     await app.getByRole('button', { name: 'Mapa', exact: true }).click();
     await expect(app.getByRole('region', { name: 'Mapa salonów' })).toBeVisible();

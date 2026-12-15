@@ -132,7 +132,7 @@ test('the app searches from the start screen and lists the nearest salons first'
     await expect(app.getByRole('heading', { name: 'Polecane' })).toBeVisible();
     await expect(app.getByRole('textbox', { name: 'E-mail' })).toHaveCount(0);
     await shot(app, '180b-b-client-app-start-search');
-    await app.getByRole('button', { name: searchLabel, exact: true }).click();
+    await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
     await app.getByRole('searchbox', { name: searchLabel }).fill(`kujawski app ${run}`);
     await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
     await expect(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica')).toHaveValue(
