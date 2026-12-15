@@ -14,6 +14,7 @@ const mockedApps = [
   'audit-client-offline',
   'audit-client-visit',
   'business-large-font',
+  'business-orders-check',
   'business-reviews-minimal',
   'business-salon-speed',
   'business-signin-profile-network',
