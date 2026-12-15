@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { openClientTab } from './client-tabs';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
@@ -70,7 +71,9 @@ test('a stalled catalog search retries the same filters once', async ({ page }) 
     });
   });
   await page.goto(app.url);
-  await page.getByRole('button', { name: pl.shop.entry }).click();
+  await page
+    .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
+    .click();
   await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   await page.getByRole('button', { name: pl.shop.categories.styling, exact: true }).click();
   const previous = page.getByRole('button', { name: /^Maska,/ });
@@ -109,7 +112,9 @@ test('a late visit list cannot replace pickup at the existing visit after retry'
     salonStock([{ id: 'oil', name: 'Olejek', available: true, priceGrosze: 3000 }]),
   );
   await page.goto(app.url);
-  await page.getByRole('button', { name: pl.shop.entry }).click();
+  await page
+    .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
+    .click();
   await expect(page.getByRole('button', { name: /^Olejek,/ })).toBeVisible();
   const reads: Route[] = [];
   await page.route(upcoming, (route) => {

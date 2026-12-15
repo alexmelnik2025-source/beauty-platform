@@ -51,8 +51,8 @@ export function CalendarHeader(props: {
   const monday = weekStart(date);
   return (
     <>
-      <View testID="calendar-header" style={s.row}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+      <View testID="calendar-header" style={[s.row, s.header]}>
+        <View style={s.dateColumn}>
           <Pressable
             testID="calendar-date"
             accessibilityRole="button"
@@ -60,12 +60,9 @@ export function CalendarHeader(props: {
             aria-expanded={!!month}
             onPress={openDate}
           >
-            <Text numberOfLines={1} adjustsFontSizeToFit style={s.title}>
-              {title} ⌄
-            </Text>
+            <Text style={s.title}>{title} ⌄</Text>
           </Pressable>
           <Text
-            numberOfLines={1}
             accessibilityRole="header"
             accessibilityLabel={dayTitle(date, locale)}
             style={s.subtitle}
@@ -187,6 +184,8 @@ export function CalendarHeader(props: {
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  header: { flexWrap: 'wrap' },
+  dateColumn: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, maxWidth: '100%' },
   title: { fontSize: 26, fontWeight: '800', color: colors.ink },
   subtitle: { fontSize: 12, color: colors.muted },
   circle: {

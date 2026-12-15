@@ -1,4 +1,5 @@
 import { cartText } from '../../mobile-client/src/shop';
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { mockBookingAccount } from './booking-account';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
@@ -99,7 +100,12 @@ async function bookFromSearch(page: Page, locale: keyof typeof DICTIONARIES) {
     }),
   );
   await openStart(page, t);
-  await page.getByRole('button', { name: t.shop.entry, exact: true }).click();
+  await page
+    .getByRole('button', {
+      name: homeWords(locale).cosmetics + ', ' + t.shipping.pickup,
+      exact: true,
+    })
+    .click();
   const productSearch = page.getByLabel(t.shop.search, { exact: true });
   await page.clock.install();
   await productSearch.fill(search);
@@ -131,7 +137,7 @@ test('back from a recent salon returns directly to the start screen and its sear
     r.fulfill({ json: { enabled: false, stars: [], staff: [], items: [], nextBefore: null } }),
   );
   await openStart(page, t);
-  const homeSearch = page.getByRole('button', { name: t.catalog.search, exact: true });
+  const homeSearch = page.getByRole('button', { name: homeWords('pl').search, exact: true });
   await homeSearch.click();
   await page.getByRole('searchbox', { name: t.catalog.search }).fill('Bema');
   await page.getByRole('button', { name: t.salon.back, exact: true }).click();
@@ -140,7 +146,7 @@ test('back from a recent salon returns directly to the start screen and its sear
   await expect(page.getByRole('button', { name: t.salon.book, exact: true })).toBeVisible();
   await page.getByRole('button', { name: t.salon.back, exact: true }).click();
   await expect(homeSearch).toBeVisible();
-  await expect(homeSearch).toHaveAccessibleName(t.catalog.search);
+  await expect(homeSearch).toHaveAccessibleName(homeWords('pl').search);
   await expect(recent.getByRole('button', { name: salon.name })).toBeVisible();
 });
 

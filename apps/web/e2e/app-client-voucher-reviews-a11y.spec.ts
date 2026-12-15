@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -132,7 +133,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await mockSalon(page);
       await page.goto(app.url);
-      await button(t.catalog.search).click();
+      await button(homeWords(locale).search).click();
       const card = page.getByRole('article', { name: salon.name });
       const status = card.getByRole('status', { name: t.salon.openUntilMidnight, exact: true });
       await enlargeText(page, status);

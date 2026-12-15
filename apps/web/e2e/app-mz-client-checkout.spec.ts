@@ -1,4 +1,5 @@
 import { mockMarketSalon, openSalonProductFromMarket, recentMarketSalons } from './market-fixture';
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { shippingSummary } from '../../mobile-client/src/locales/shippingSummary';
@@ -42,7 +43,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
         );
         await page.goto(app.url);
         const button = (name: string | RegExp) => page.getByRole('button', { name });
-        await button(t.shop.entry).click();
+        await button(homeWords(locale).cosmetics + ', ' + t.shipping.pickup).click();
         await button(/^Serum MZ,/).click();
         await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Serum MZ,/);
         await button(fill(t.shipping.courier, { price: '0 zł' })).click();

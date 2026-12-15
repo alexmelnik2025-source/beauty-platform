@@ -13,10 +13,8 @@ import { listTo, textOf, waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 
 /**
- * Task Q3 (screen C in the client app): the card of a visit that took place shows "Na wizycie
- * użyto"; "Umów kolejną wizytę" books the same specialist and the products come along — put aside
- * for the new visit (Q3-C-app, Q3-C-app-booked); back in the old visit's card they show as put
- * aside on it (Q3-C-app-saved).
+ * Task Q3, screen C: order salon pickup from a completed visit in one tap, then book the
+ * same specialist and carry both selected products over to the next visit.
  */
 
 const PASSWORD = 'e2e-password-123';
@@ -104,7 +102,10 @@ async function owner(api: APIRequestContext) {
   };
 }
 
-test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ browser, request }) => {
+test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async ({
+  browser,
+  request,
+}) => {
   const salon = await owner(request);
   const description = 'Matowe wykończenie do krótkich włosów.';
   const card = await json<{ id: string }>(
@@ -259,13 +260,17 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     const completedVisit = app.getByRole('button', { name: /Strzyżenie, Po Wizycie Apka/ });
     await history.click();
     await completedVisit.click();
-    const used = app.getByRole('region', { name: 'Na wizycie użyto' });
+    const used = app.getByRole('region', { name: 'Na wizycie użyto', exact: true });
+    await expect(
+      used.getByRole('heading', { name: 'Czym Cię stylizowaliśmy', exact: true }),
+    ).toBeVisible();
     await expect(used.getByText('Pomada Reuzel różowa')).toBeVisible();
     await expect(used.getByText('Wosk matowy')).toBeVisible();
     await expect(used.getByText(description)).toBeVisible();
     await expect(used.getByText(/Nie masz jeszcze kolejnej wizyty/)).toBeVisible();
-    await used.getByRole('button', { name: 'Kup: Wosk matowy' }).click();
-    await used.getByRole('button', { name: /Zamów z płatnością przy odbiorze w salonie/ }).click();
+    await used
+      .getByRole('button', { name: 'Odłóż do odbioru w salonie: Wosk matowy', exact: true })
+      .click();
     await expect(used.getByText('Zamówiono. Odbiór i płatność w salonie.')).toBeVisible();
     await used.getByRole('button', { name: /Odłóż na następną wizytę: Pomada/ }).click();
     await used.getByRole('button', { name: /Odłóż na następną wizytę: Wosk/ }).click();
@@ -303,6 +308,7 @@ test('"Na wizycie użyto" in the client app (task Q3, screen C)', async ({ brows
     const { reservations } = await json<{ reservations: { id: string; name: string }[] }>(
       await request.get(reservationsUrl, { headers: salon.auth }),
     );
+    expect(reservations.map((item) => item.name)).toEqual(['Wosk matowy']);
     const wax = reservations.find((item) => item.name === 'Wosk matowy')!;
     await json(
       await request.post(reservationsUrl + '/' + wax.id + '/hand-over', { headers: salon.auth }),

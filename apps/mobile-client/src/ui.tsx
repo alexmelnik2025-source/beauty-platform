@@ -1,6 +1,8 @@
-import { useMarketRootButton } from './ClientTabPager';
 import {
   Children,
+  createContext,
+  useContext,
+  useLayoutEffect,
   useEffect,
   useId,
   useState,
@@ -56,6 +58,21 @@ export const switchTouchTarget = Platform.select({
   web: { height: 44 },
   default: { minHeight: 44, minWidth: 44 },
 });
+
+// Only the Market root's back button receives the route's back action.
+export const MarketRootContext = createContext<{
+  back: () => void;
+  setMounted: (mounted: boolean) => void;
+} | null>(null);
+
+function useMarketRootButton(action: () => void) {
+  const market = useContext(MarketRootContext);
+  const mark = market?.back === action ? market.setMounted : undefined;
+  useLayoutEffect(() => {
+    mark?.(true);
+    return () => mark?.(false);
+  }, [mark]);
+}
 
 export function Button(props: {
   ref?: Ref<ComponentRef<typeof View>>;

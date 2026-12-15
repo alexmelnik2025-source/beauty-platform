@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { openClientTab } from './client-tabs';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -100,7 +101,9 @@ test('a failed second salon retains the first salon and a retry loads both', asy
       : r.fulfill({ json: salonStock([{ ...product, id: 'mask', name: 'Maska' }]) }),
   );
   await page.goto(app.url);
-  await page.getByRole('button', { name: pl.shop.entry }).click();
+  await page
+    .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
+    .click();
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
   await expect(page.getByRole('button', { name: /^Serum,/ })).toBeVisible();
   await page.getByRole('button', { name: pl.retry }).click();
@@ -125,7 +128,9 @@ test('a lost shop confirmation is reconciled without reserving a second piece', 
     return r.abort('connectionreset');
   });
   await page.goto(app.url);
-  await page.getByRole('button', { name: pl.shop.entry }).click();
+  await page
+    .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
+    .click();
   await page.getByRole('button', { name: /^Serum,/ }).click();
   const reserve = page.getByRole('button', { name: /^Odłóż na wizytę/ });
   await doubleTap(reserve, () => writes);

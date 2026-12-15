@@ -59,10 +59,10 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
             .map((tab) => tab.getAttribute('aria-label')),
         );
         expect(clipped).toEqual([]);
-        // The last control on Główna (the shop link) stays above the floating bar.
+        // The last control on Główna (the shop card) stays above the floating bar.
         await aboveBar(
           page.getByRole('button', {
-            name: salon ? '+ Nowa wizyta' : 'Sklep — kosmetyki z salonów ›',
+            name: salon ? '+ Nowa wizyta' : 'Kosmetyki z salonów, Odbiór w salonie',
             exact: true,
           }),
           bar,

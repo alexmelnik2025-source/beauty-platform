@@ -532,10 +532,10 @@ export function ClientsScreen(props: {
           </View>
         </Card>
       ) : null}
+      <Text style={styles.searchLabel}>{c.search}</Text>
       <View style={styles.searchRow}>
         <TextInput
           accessibilityLabel={c.search}
-          placeholder={c.search}
           placeholderTextColor={colors.placeholder}
           value={query}
           onChangeText={setQuery}
@@ -843,6 +843,7 @@ const styles = StyleSheet.create({
   avatarText: { fontSize: 16, fontWeight: '700', color: colors.ink },
   header: { gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+  searchLabel: { fontSize: 16, color: colors.ink },
   searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   addTitle: { fontSize: 16, fontWeight: '700', color: colors.ink, marginBottom: 10 },
   input: {

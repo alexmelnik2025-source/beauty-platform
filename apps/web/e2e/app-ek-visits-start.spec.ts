@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { openClientTab } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -175,7 +176,7 @@ test('Find a salon opens the catalogue with an empty search', async ({ page }) =
   );
   await page.goto(app.url);
   const search = page.waitForRequest('**/v1/public/locations?*');
-  await page.getByRole('button', { name: t.catalog.title, exact: true }).click();
+  await page.getByRole('button', { name: homeWords('pl').search, exact: true }).click();
   expect(new URL((await search).url()).searchParams.get('q')).toBeNull();
   await expect(page.getByRole('searchbox', { name: t.catalog.search })).toHaveValue('');
 });

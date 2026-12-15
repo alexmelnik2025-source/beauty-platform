@@ -55,7 +55,8 @@ test('home shows recommended, recent and permitted nearby salons and opens a fil
     });
   });
   await page.goto(app.url);
-  await expect(page.getByRole('button', { name: salon.name })).toContainText('Długa 2');
+  const recommended = page.getByRole('group', { name: pl.discovery.recommended, exact: true });
+  await expect(recommended.getByRole('button', { name: salon.name })).toContainText('Długa 2');
   await expect(
     page
       .getByRole('group', { name: pl.catalog.recent })

@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
@@ -59,12 +60,14 @@ test('a finger slides between roots, leaves the lens selected until release and 
   const touch = await page.context().newCDPSession(page);
   await page.goto(app.url);
   await selected(page, pl.navigation.home);
-  const search = page.getByRole('button', { name: pl.catalog.search, exact: true });
-  const start = (await search.boundingBox())!.x;
-  await swipe(touch, -32);
+  const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
+  const { x: start, y, height } = (await search.boundingBox())!;
+  const searchY = y + height / 2;
+  await drag(touch, 290, searchY, -32);
+  await release(touch);
   await selected(page, pl.navigation.home);
   await expect.poll(async () => (await search.boundingBox())!.x).toBeCloseTo(start, 0);
-  await drag(touch, 290, 520, -160);
+  await drag(touch, 290, searchY, -160);
   await expect.poll(async () => (await search.boundingBox())!.x).toBeLessThan(start - 90);
   await selected(page, pl.navigation.home);
   await release(touch);
@@ -109,7 +112,7 @@ test('a category rail and a vertical list keep their own gestures and scroll pos
   await expect.poll(async () => (await category.boundingBox())!.x).toBeLessThan(first.x - 20);
   await selected(page, pl.navigation.home);
 
-  const search = page.getByRole('button', { name: pl.catalog.search, exact: true });
+  const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
   const top = (await search.boundingBox())!.y;
   await drag(touch, 190, 350, 8, -210);
   await release(touch);
@@ -124,7 +127,7 @@ test('a category rail and a vertical list keep their own gestures and scroll pos
 for (const width of [320, 390]) {
   test.describe('sections at ' + width + ' px', () => {
     test.use({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
-    test('visits and profile consume swipes first and hand off at their boundaries', async ({
+    test('swipes change only the root while tapped sections keep their selections', async ({
       page,
     }) => {
       await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'hm-session'));
@@ -133,31 +136,47 @@ for (const width of [320, 390]) {
       );
       await page.goto(app.url);
       const touch = await page.context().newCDPSession(page);
-      const search = page.getByRole('button', { name: pl.catalog.search, exact: true });
-      const x = (await search.boundingBox())!.x;
-      await drag(touch, 290, 520, -190);
+      const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
+      const { x, y, height } = (await search.boundingBox())!;
+      await drag(touch, 290, y + height / 2, -190);
       expect((await search.boundingBox())!.x).toBe(x);
       await release(touch);
       await selected(page, pl.navigation.market);
       await openClientTab(page, 'visits');
       await enlargeText(page.getByRole('heading', { name: pl.visits.title, exact: true }), width);
       await selected(page, pl.visits.upcoming);
+      const upcoming = page.getByRole('tab', { name: pl.visits.upcoming, exact: true });
+      const box = (await upcoming.boundingBox())!;
+      await drag(touch, box.x + box.width / 2, box.y + box.height / 2, 140);
+      await release(touch);
+      await selected(page, pl.navigation.market);
       await swipe(touch, -190);
-      await selected(page, visitCopy.pl.pastTab);
-      await swipe(touch, -190);
-      await selected(page, visitCopy.pl.ordersTab);
-      await selected(page, pl.appTitle);
+      await selected(page, pl.visits.upcoming);
       await swipe(touch, -190);
       await selected(page, pl.visits.profile);
-      await swipe(touch, -190);
-      await selected(page, pl.bonuses.tab);
-      await swipe(touch, -190);
-      await selected(page, pl.favorites.tab);
-      await swipe(touch, 190);
-      await selected(page, pl.bonuses.tab);
+      await expect(page.getByRole('tab', { name: pl.bonuses.tab, exact: true })).toHaveAttribute(
+        'aria-selected',
+        'false',
+      );
       await swipe(touch, 190);
       await selected(page, pl.appTitle);
-      await page.getByRole('tab', { name: pl.visits.upcoming, exact: true }).click();
+      await selected(page, pl.visits.upcoming);
+      await page.getByRole('tab', { name: visitCopy.pl.pastTab, exact: true }).click();
+      await selected(page, visitCopy.pl.pastTab);
+      await page.getByRole('tab', { name: visitCopy.pl.ordersTab, exact: true }).click();
+      await selected(page, visitCopy.pl.ordersTab);
+      await swipe(touch, -190);
+      await selected(page, pl.visits.profile);
+      await page.getByRole('tab', { name: pl.bonuses.tab, exact: true }).click();
+      await selected(page, pl.bonuses.tab);
+      await swipe(touch, -190);
+      await selected(page, pl.visits.profile);
+      await selected(page, pl.bonuses.tab);
+      await page.getByRole('tab', { name: pl.favorites.tab, exact: true }).click();
+      await selected(page, pl.favorites.tab);
+      await swipe(touch, 190);
+      await selected(page, pl.appTitle);
+      await selected(page, visitCopy.pl.ordersTab);
       await swipe(touch, 190);
       await selected(page, pl.navigation.market);
     });

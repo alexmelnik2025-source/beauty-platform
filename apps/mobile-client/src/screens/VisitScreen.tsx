@@ -42,9 +42,8 @@ import { WishesPicker } from '../WishesPicker';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
 import { VisitLinkButton } from './VisitLinkButton';
-import { VisitProductsCard } from './VisitProductsCard';
+import { VisitProductsCard, CompletedVisitProducts } from './VisitProductsCard';
 import { MoveProductsCard } from './MoveProductsCard';
-import { UsedProductsCard } from './UsedProductsCard';
 import { asksWishes, wishesToSend, type VisitWishes } from '../wishes';
 
 // Copy specific to the visits flow, including every supported client locale.
@@ -488,6 +487,17 @@ export function VisitScreen(props: {
         {address ? <Text style={styles.muted}>{address}</Text> : null}
         {drink ? <Text style={styles.value}>{drink}</Text> : null}
       </Card>
+      {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
+      {details?.status === 'completed' ? (
+        <CompletedVisitProducts
+          key={`used-${visit.id}`}
+          api={api}
+          t={t}
+          locale={locale}
+          visitId={visit.id}
+          onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
+        />
+      ) : null}
       {visit.awaitingApproval ? <Text style={styles.value}>{t.visit.waitingLead}</Text> : null}
       {done ? (
         <Text role="status" style={styles.done}>
@@ -695,18 +705,6 @@ export function VisitScreen(props: {
           locale={locale}
           visitId={visit.id}
           completed={details.status === 'completed'}
-        />
-      ) : null}
-
-      {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
-      {details?.status === 'completed' ? (
-        <UsedProductsCard
-          key={`used-${visit.id}`}
-          api={api}
-          t={t}
-          locale={locale}
-          visitId={visit.id}
-          onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
         />
       ) : null}
 
