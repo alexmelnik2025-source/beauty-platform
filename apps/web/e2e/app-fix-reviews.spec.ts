@@ -62,6 +62,7 @@ test('two review settings submissions send one PUT and a failed save can be retr
 
     await page.goto(app.url);
     await openBusinessMenu(page, pl.reviews.open);
+    await page.getByRole('button', { name: pl.reviews.options }).click();
     const heading = page.getByRole('heading', { name: pl.reviews.settings, exact: true });
     const fontSize = () =>
       heading.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));

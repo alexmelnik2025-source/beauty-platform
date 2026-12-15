@@ -164,6 +164,7 @@ test('typing and publishing touch only the chosen review, and returning reuses t
     return route.fulfill({ json: items[0] });
   });
   await button(page, pl.reviews.open).click();
+  await button(page, pl.reviews.options).click();
   const row = page.getByRole('group', { name: /^Klient 0 ·/ });
   const unanswered = page.getByRole('button', { name: /^Bez odpowiedzi/ });
   await expect(row).toBeVisible();
@@ -219,6 +220,7 @@ test('typing and publishing touch only the chosen review, and returning reuses t
   await expect(unanswered).toHaveText(/6/);
   await button(page, pl.reviews.back).click();
   await button(page, pl.reviews.open).click();
+  await button(page, pl.reviews.options).click();
   await expect(row.getByText(draft, { exact: true })).toBeVisible();
   await unanswered.click();
   await expect(row).toHaveCount(0);

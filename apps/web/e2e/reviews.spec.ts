@@ -623,6 +623,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
     await expect(app.getByText('Najlepszy fade w Warszawie. Polecam!')).toBeVisible();
     await shot(app, '201-app-reviews');
     // Task 381: the owner looks only at the four-star reviews.
+    await app.getByRole('button', { name: 'Opcje opinii' }).click();
     await app.getByRole('button', { name: '★ 4 (2)' }).click();
     await expect(app.getByText('Dobra broda, polecam.')).toBeVisible();
     await expect(app.getByText('Najlepszy fade w Warszawie. Polecam!')).toHaveCount(0);

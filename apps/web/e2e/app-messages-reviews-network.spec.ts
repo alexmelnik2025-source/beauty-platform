@@ -238,6 +238,7 @@ test('reviews survive a failed filter request and publish the preserved reply on
   await expect(text).toBeVisible();
   await page.route(path + '?unanswered=true', (route) => route.fulfill({ json: list }));
   await page.route(path + '?unanswered=true', (route) => route.abort(), { times: 1 });
+  await button(page, r.options).click();
   await button(page, 'Bez odpowiedzi (1)').click();
   await readError(page);
   await expect(text).toBeVisible();

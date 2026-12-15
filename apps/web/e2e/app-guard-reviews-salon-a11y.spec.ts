@@ -209,6 +209,7 @@ test('guard, reviews and salon controls stay accessible at 320 px and 130% text'
     await button(g.back).click();
 
     await button(r.open).click();
+    await button(r.options).click();
     await button(r.collect).click();
     await expect(button(r.collect)).toHaveAttribute('aria-pressed', 'true');
     const hours = page.getByRole('group', { name: r.askAfter }).getByRole('button', {

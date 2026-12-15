@@ -141,6 +141,7 @@ for (const locale of LOCALES) {
           await refresh.click();
           const empty = page.getByRole('status').filter({ hasText: t.reviews.none });
           await expectAuditTextFits(empty);
+          if (role !== 'staff') await button(page, t.reviews.options).click();
           await expect(
             page.getByRole('heading', { name: t.reviews.settings, exact: true }),
           ).toHaveCount(role === 'staff' ? 0 : 1);

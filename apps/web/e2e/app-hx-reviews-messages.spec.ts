@@ -132,6 +132,7 @@ test('retries the reply in its rating filter and offers the next unanswered page
   await openBusinessMenu(page, r.open);
   await enlargeText(page, r.title);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByRole('button', { name: r.options }).click();
   const group = page.getByRole('group', { name: r.byStars });
   const fourStars = group.getByRole('button', { name: '★ 4 (2)' });
   await expect(page.getByText(five.text, { exact: true })).toBeVisible();
