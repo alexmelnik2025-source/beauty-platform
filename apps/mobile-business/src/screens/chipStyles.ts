@@ -7,5 +7,6 @@ export const chipStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  selectedButton: { borderWidth: 2 },
   label: { maxWidth: '100%', textAlign: 'center', includeFontPadding: false },
 });
