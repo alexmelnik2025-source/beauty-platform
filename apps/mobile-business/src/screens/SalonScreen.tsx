@@ -5,6 +5,7 @@ import {
   BackHandler,
   FlatList,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -560,6 +561,7 @@ export function SalonScreen(props: {
       placeholder?: string;
     },
   ) => {
+    const wrap = key === 'name' || key === 'addressLine';
     const problem = fieldProblem === problemByField[key] ? problems[fieldProblem] : null;
     return draft ? (
       <View style={styles.field}>
@@ -574,12 +576,15 @@ export function SalonScreen(props: {
           aria-describedby={problem ? `salon-error-${key}` : undefined}
           autoCapitalize={key === 'email' ? 'none' : undefined}
           autoCorrect={key === 'email' ? false : undefined}
+          multiline={wrap}
+          submitBehavior={wrap ? 'blurAndSubmit' : undefined}
+          scrollEnabled={wrap ? false : undefined}
           maxLength={options.maxLength}
           keyboardType={options.keyboardType}
           placeholder={options.placeholder}
           placeholderTextColor={colors.placeholder}
           onEdited={problem ? () => setFieldProblem(null) : undefined}
-          style={[styles.input, problem && styles.invalid]}
+          style={[styles.input, wrap && styles.wrappedInput, problem && styles.invalid]}
         />
         {problem ? (
           <View nativeID={`salon-error-${key}`}>
@@ -1292,6 +1297,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     backgroundColor: colors.card,
     color: colors.ink,
+  },
+  wrappedInput: {
+    textAlignVertical: 'top',
+    ...Platform.select({ web: { fieldSizing: 'content' } }),
   },
   multiline: { minHeight: 96, textAlignVertical: 'top' },
   photoBox: { width: 140, gap: 4 },
