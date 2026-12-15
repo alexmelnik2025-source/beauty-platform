@@ -52,13 +52,16 @@ async function open(
   await page.goto(app.url);
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   await button(page, t.loyalty.open).click();
-  await expect(page.getByText(t.loyalty.noHistory, { exact: true })).toBeVisible();
+  await expect(button(page, t.loyalty.off)).toBeVisible();
+  await expect(page.getByText(t.loyalty.noHistory, { exact: true })).toHaveCount(0);
   return writes;
 }
 
 async function advanced(page: Page, l: Dictionary['loyalty']) {
-  await button(page, l.moreSettings + ' ▸').click();
-  await expect(button(page, l.moreSettings + ' ▾')).toHaveAttribute('aria-expanded', 'true');
+  for (const label of [l.tiers, l.bonusRules, l.earn]) {
+    await button(page, label + ' ▸').click();
+    await expect(button(page, label + ' ▾')).toHaveAttribute('aria-expanded', 'true');
+  }
   for (const label of [l.noServices, l.bonusNone, l.tiersNone])
     await expect(page.getByText(label, { exact: true })).toBeVisible();
 }
@@ -90,6 +93,7 @@ for (const width of [320, 1280]) {
       await expect(rate).toHaveAttribute('aria-invalid', 'true');
       expect(writes).toHaveLength(0);
       await rate.fill('0');
+      await button(page, l.moreSettings + ' ▸').click();
       await page.getByLabel(l.spendCap, { exact: true }).fill('100');
       await save.click();
       await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
@@ -138,7 +142,7 @@ test.describe('advanced editors', () => {
     const l = t.loyalty;
     const service = { id: 'cut', name: 'Strzyżenie', active: true };
     await open(page, t, [service]);
-    await button(page, l.moreSettings + ' ▸').click();
+    for (const label of [l.tiers, l.bonusRules, l.earn]) await button(page, label + ' ▸').click();
     await expect(page.getByText(l.bonusNone)).toBeVisible();
     await expect(page.getByText(l.tiersNone)).toBeVisible();
     const requests: Record<string, unknown>[] = [];

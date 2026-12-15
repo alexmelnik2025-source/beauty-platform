@@ -1,7 +1,8 @@
+import { loyaltyInfo } from '../locales/loyaltyInfo';
 import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
@@ -44,6 +45,7 @@ export function LoyaltyScreen(props: {
     `loyalty.cashback.${salon.orgId}.${salon.locationId}`,
     {},
   );
+  const [helpOpen, setHelpOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState('');
@@ -93,7 +95,10 @@ export function LoyaltyScreen(props: {
   async function save() {
     if (!program || !form || pending.current) return;
     const result = cashbackToSave(form, program.version);
-    if (!result.body) return setProblem(result.field);
+    if (!result.body) {
+      if (result.field !== 'cashback') setAdvanced(true);
+      return setProblem(result.field);
+    }
     pending.current = true;
     setBusy(true);
     setError('');
@@ -144,25 +149,22 @@ export function LoyaltyScreen(props: {
           onPress={() => edit({ [category]: !form[category] })}
         />
         {form[category] && items.length > 0 && (
-          <>
-            <Text style={styles.muted}>{l.selectedOnly}</Text>
-            <View style={styles.row}>
-              {items.map((item) => (
-                <Chip
-                  key={item.id}
-                  label={item.name}
-                  on={selected.includes(item.id)}
-                  onPress={() =>
-                    edit({
-                      [ids]: selected.includes(item.id)
-                        ? selected.filter((id) => id !== item.id)
-                        : [...selected, item.id],
-                    })
-                  }
-                />
-              ))}
-            </View>
-          </>
+          <View style={styles.row}>
+            {items.map((item) => (
+              <Chip
+                key={item.id}
+                label={item.name}
+                on={selected.includes(item.id)}
+                onPress={() =>
+                  edit({
+                    [ids]: selected.includes(item.id)
+                      ? selected.filter((id) => id !== item.id)
+                      : [...selected, item.id],
+                  })
+                }
+              />
+            ))}
+          </View>
         )}
       </View>
     );
@@ -172,7 +174,16 @@ export function LoyaltyScreen(props: {
       <View style={styles.row}>
         <Button kind="link" label={l.back} onPress={onBack} />
       </View>
-      <Heading>{l.title}</Heading>
+      <View style={styles.row}>
+        <Heading>{l.title}</Heading>
+        <Button
+          kind="link"
+          label="i"
+          a11yLabel={loyaltyInfo[props.locale]}
+          expanded={helpOpen}
+          onPress={() => setHelpOpen(!helpOpen)}
+        />
+      </View>
       {loadError ? (
         <>
           <ErrorText>{loadError}</ErrorText>
@@ -190,12 +201,31 @@ export function LoyaltyScreen(props: {
               onPress={() => edit({ enabled: !form.enabled })}
             />
             {field('cashback', 50)}
-            <Text style={styles.section}>{l.spendOn}</Text>
-            {choices(t.services.title, 'spendServices', 'spendServiceIds', services)}
-            {choices(t.products.title, 'spendProducts', 'spendProductIds', products)}
-            {field('spendCap', 100)}
-            {field('minBalance', 100000)}
-            {field('months', 1200)}
+            {helpOpen && (
+              <Card>
+                <Text style={styles.label}>{l.spendOn}</Text>
+                <Text style={styles.muted}>{l.selectedOnly}</Text>
+                <Text style={styles.muted}>{l.earnHint}</Text>
+                <Text style={styles.muted}>{l.tiersHint}</Text>
+                <Text style={styles.muted}>{l.bonusRulesHint}</Text>
+              </Card>
+            )}
+            <Button
+              kind="secondary"
+              label={l.moreSettings + (advanced ? ' ▾' : ' ▸')}
+              expanded={advanced}
+              onPress={() => setAdvanced(!advanced)}
+            />
+            {advanced && (
+              <>
+                <Text style={styles.section}>{l.spendOn}</Text>
+                {choices(t.services.title, 'spendServices', 'spendServiceIds', services)}
+                {choices(t.products.title, 'spendProducts', 'spendProductIds', products)}
+                {field('spendCap', 100)}
+                {field('minBalance', 100000)}
+                {field('months', 1200)}
+              </>
+            )}
             <Button label={l.rulesSave} busy={busy} onPress={save} />
             {error && <ErrorText>{error}</ErrorText>}
             {info && (
@@ -204,56 +234,53 @@ export function LoyaltyScreen(props: {
               </Text>
             )}
           </Card>
-          <Button
-            kind="secondary"
-            expanded={advanced}
-            label={l.moreSettings + (advanced ? ' ▾' : ' ▸')}
-            onPress={() => setAdvanced(!advanced)}
-          />
-          {advanced && (
-            <>
-              <Text style={styles.section} role="heading">
-                {l.earn}
-              </Text>
-              <EarnRulesSection
-                api={api}
-                t={t}
-                salon={salon}
-                program={program}
-                services={services}
-                onSaved={setProgram}
-              />
-
-              <Text style={styles.section} role="heading">
-                {l.tiers}
-              </Text>
-              <TiersSection api={api} t={t} locale={props.locale} salon={salon} />
-
-              <Text style={styles.section} role="heading">
-                {l.bonusRules}
-              </Text>
-              <BonusRulesSection api={api} t={t} locale={props.locale} salon={salon} />
-            </>
-          )}
-          <Text style={styles.section} role="heading">
-            {l.history}
-          </Text>
-          {operations.length === 0 ? (
-            <Text style={styles.muted}>{l.noHistory}</Text>
-          ) : (
-            operations.map((entry) => (
-              <Card key={entry.id}>
-                <Text style={styles.text}>{operationTitle(entry, t)}</Text>
-                <Text style={styles.muted}>
-                  {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
-                </Text>
-                {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
-              </Card>
-            ))
+          <Disclosure label={l.tiers}>
+            <TiersSection api={api} t={t} locale={props.locale} salon={salon} />
+          </Disclosure>
+          <Disclosure label={l.bonusRules}>
+            <BonusRulesSection api={api} t={t} locale={props.locale} salon={salon} />
+          </Disclosure>
+          <Disclosure label={l.earn}>
+            <EarnRulesSection
+              api={api}
+              t={t}
+              salon={salon}
+              program={program}
+              services={services}
+              onSaved={setProgram}
+            />
+          </Disclosure>
+          {operations.length > 0 && (
+            <Disclosure label={l.history}>
+              {operations.map((entry) => (
+                <Card key={entry.id}>
+                  <Text style={styles.text}>{operationTitle(entry, t)}</Text>
+                  <Text style={styles.muted}>
+                    {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
+                  </Text>
+                  {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
+                </Card>
+              ))}
+            </Disclosure>
           )}
         </>
       )}
     </ScrollView>
+  );
+}
+
+function Disclosure({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        kind="secondary"
+        label={label + (open ? ' ▾' : ' ▸')}
+        expanded={open}
+        onPress={() => setOpen(!open)}
+      />
+      {open && children}
+    </>
   );
 }
 

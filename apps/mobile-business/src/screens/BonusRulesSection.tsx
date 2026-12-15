@@ -124,7 +124,6 @@ export function BonusRulesSection(props: {
   if (!draft) {
     return (
       <Card>
-        <Text style={styles.muted}>{l.bonusRulesHint}</Text>
         {data.rules.length === 0 ? (
           <Text style={styles.text}>{l.bonusNone}</Text>
         ) : (

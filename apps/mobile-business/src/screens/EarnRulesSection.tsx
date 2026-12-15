@@ -84,7 +84,6 @@ export function EarnRulesSection(props: {
     const own = services.filter(({ id }) => defaults[id] !== undefined);
     return (
       <Card>
-        <Text style={styles.muted}>{l.earnHint}</Text>
         {own.length === 0 ? (
           <Text style={styles.text}>{l.earnNone}</Text>
         ) : (
@@ -110,7 +109,6 @@ export function EarnRulesSection(props: {
 
   return (
     <Card>
-      <Text style={styles.muted}>{l.earnHint}</Text>
       {services.map((s) => (
         <View key={s.id} style={styles.item}>
           <Text style={styles.text}>{s.name}</Text>

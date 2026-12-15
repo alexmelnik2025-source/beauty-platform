@@ -152,7 +152,7 @@ test.describe('loyalty tiers and extra rules', () => {
 
   test('a second tap keeps the edited tier period', async ({ page }) => {
     await openScreen(page, t, 'loyalty');
-    await button(page, l.moreSettings + ' ▸').click();
+    await button(page, l.tiers + ' ▸').click();
     await button(page, l.tiersChange).click();
     const period = page.getByLabel(l.tierPeriod, { exact: true });
     await period.fill('180');
@@ -171,7 +171,7 @@ test.describe('loyalty tiers and extra rules', () => {
 
   test('a second tap leaves the empty bonus rule list unchanged', async ({ page }) => {
     await openScreen(page, t, 'loyalty');
-    await button(page, l.moreSettings + ' ▸').click();
+    await button(page, l.bonusRules + ' ▸').click();
     await button(page, l.bonusChange).click();
     const retry = await failFirstSave(
       page,
@@ -197,6 +197,7 @@ test.describe('cashback settings', () => {
     const minimum = page.getByLabel(l.minBalance, { exact: true });
     const cap = page.getByLabel(l.spendCap, { exact: true });
     await rate.fill('51');
+    await button(page, l.moreSettings + ' ▸').click();
     await minimum.fill('25');
     await cap.fill('40');
     const save = button(page, l.rulesSave);

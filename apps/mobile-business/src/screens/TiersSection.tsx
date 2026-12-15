@@ -77,7 +77,6 @@ export function TiersSection(props: {
   if (!draft) {
     return (
       <Card>
-        <Text style={styles.muted}>{l.tiersHint}</Text>
         {data.tiers.length === 0 ? (
           <Text style={styles.text}>{l.tiersNone}</Text>
         ) : (
