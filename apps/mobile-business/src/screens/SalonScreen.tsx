@@ -21,6 +21,7 @@ import {
   type SalonPhoto,
   type SalonProfileSteps,
 } from '../api';
+import { allProfileSteps } from '../locales/salonProfileSteps';
 import { photosLeft, uploadErrorText } from '../salonPhotos';
 import { CURRENCIES, currencyName, matching, salonTimeZones } from '../country';
 import { errorText } from '../errors';
@@ -135,6 +136,7 @@ export function SalonScreen(props: {
   const [photos, setPhotos] = useState<SalonPhoto[] | null>(null);
   const [photoAttempt, setPhotoAttempt] = useState(0);
   const pendingPhotos = useRef<ImagePicker.ImagePickerAsset[]>([]);
+  const [showAllSteps, setShowAllSteps] = useState(false);
   const [steps, setSteps] = useState<SalonProfileSteps | null>(null);
   useEffect(() => {
     if (section !== null) return;
@@ -626,6 +628,8 @@ export function SalonScreen(props: {
     { key: 'legal', icon: '§', title: s.legal, hint: s.legalHint },
     { key: 'photos', icon: '▧', title: s.photos, hint: s.photosHint },
   ];
+  const stepKeys = Object.keys(steps ?? {}) as (keyof SalonProfileSteps)[];
+  const nextStep = stepKeys.find((key) => !steps?.[key]);
   const selected = sections.find((item) => item.key === section);
   const zones = useMemo(
     () =>
@@ -671,16 +675,13 @@ export function SalonScreen(props: {
             }}
           />
         )}
-        {!section && steps && Object.values(steps).some((done) => !done) && (
+        {!section && steps && nextStep && (
           <Card>
             <Text role="heading" style={styles.value}>
               {t.salonProfile.title} ·{' '}
-              {Math.round(
-                (100 * Object.values(steps).filter(Boolean).length) / Object.keys(steps).length,
-              )}
-              %
+              {Math.round((100 * Object.values(steps).filter(Boolean).length) / stepKeys.length)}%
             </Text>
-            {(Object.keys(steps) as (keyof SalonProfileSteps)[]).map((key) => {
+            {(showAllSteps ? stepKeys : [nextStep]).map((key) => {
               const open =
                 key === 'images' || key === 'services'
                   ? props.openServices
@@ -702,6 +703,13 @@ export function SalonScreen(props: {
                 />
               );
             })}
+            <Button
+              kind="link"
+              label={allProfileSteps[locale] + (showAllSteps ? ' ▾' : ' ▸')}
+              a11yLabel={allProfileSteps[locale]}
+              expanded={showAllSteps}
+              onPress={() => setShowAllSteps((open) => !open)}
+            />
           </Card>
         )}
         {error && section !== 'photos' && !showErrorBySave ? <ErrorText>{error}</ErrorText> : null}
