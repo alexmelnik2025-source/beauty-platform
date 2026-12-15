@@ -59,5 +59,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { color: colors.ink, textAlign: 'center', fontSize: 13, fontWeight: '500' },
+  label: {
+    maxWidth: '100%',
+    color: colors.ink,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '500',
+  },
 });

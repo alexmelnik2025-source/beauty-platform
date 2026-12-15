@@ -81,6 +81,7 @@ export function HomeSalonCard(props: {
         <Pressable
           role="button"
           aria-pressed={props.saved}
+          accessibilityState={{ selected: props.saved, disabled: props.saving }}
           accessibilityLabel={props.saved ? t.favorites.remove : t.favorites.add}
           accessibilityHint={props.favoriteHint}
           disabled={props.saving}

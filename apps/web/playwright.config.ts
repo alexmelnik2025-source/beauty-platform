@@ -20,6 +20,7 @@ const mockedApps = [
   'business-signin-speed',
   'client-booking-a11y',
   'client-booking-speed',
+  'client-home-check',
   'client-langs-booking',
   'client-langs-shop-wishes',
   'client-langs-signin',

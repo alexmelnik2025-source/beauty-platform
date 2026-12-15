@@ -9,7 +9,7 @@ const copy = {
   ],
   en: ['My location', 'Search salons and services', 'Top rated', 'Salon cosmetics'],
   uk: [
-    'Моє місцеположення',
+    'Моє місцезнаходження',
     'Пошук салонів і послуг',
     'Найкращі за відгуками',
     'Косметика із салонів',
