@@ -1,0 +1,169 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { calendarDate, dayTitle } from '../../mobile-business/src/day';
+import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { enlargeText } from './app-audit-client-fixture';
+import {
+  auditBase,
+  expectAuditTextFits,
+  installAuditSession,
+  useAuditPreview,
+} from './audit-business';
+
+const preview = useAuditPreview();
+const date = '2026-12-16';
+const customer = 'Aleksandra Katarzyna Kowalska-Wiśniewska Nowakowska';
+
+async function calendar(page: Page, role: 'owner' | 'staff') {
+  await installAuditSession(page, role, { blockOwnTime: true });
+  await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
+  const staff = {
+    id: 'staff',
+    displayName: 'Anna',
+    days: [{ date, intervals: [{ start: '09:00', end: '16:00' }] }],
+  };
+  const appointments = ['11', '15'].map((hour) => ({
+    id: hour,
+    staff,
+    date,
+    time: hour + ':00',
+    start: date + 'T' + hour + ':00:00+01:00',
+    end: date + 'T' + hour + ':55:00+01:00',
+    status: 'confirmed',
+    service: { name: 'Cut' },
+    customer: { name: hour === '15' ? customer : 'Anna' },
+  }));
+  await page.route('**' + auditBase + '/calendar?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const from = params.get('from')!;
+    const to = params.get('to')!;
+    return route.fulfill({
+      json: {
+        from,
+        to,
+        staff: [staff],
+        location: { timezone: 'Europe/Warsaw', slotStepMinutes: 15 },
+        appointments: from <= date && date <= to ? appointments : [],
+        blocks: [],
+        timeOff: [],
+      },
+    });
+  });
+  await page.route('**' + auditBase + '/waitlist?*', (route) =>
+    route.fulfill({ json: { from: date, items: [] } }),
+  );
+  await page.goto(preview());
+}
+
+async function reveal(control: Locator) {
+  await control.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(control).toBeInViewport({ ratio: 1 });
+  return (await control.boundingBox())!;
+}
+
+async function checkVisit(page: Page) {
+  const block = page.getByTestId('calendar-visit-15');
+  const box = await reveal(block);
+  const name = block.getByText(customer, { exact: true });
+  await expect(name).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(name).toHaveCSS('overflow', 'hidden');
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  const line = (await name.boundingBox())!;
+  expect(line.x).toBeGreaterThanOrEqual(box.x);
+  expect(line.x + line.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(line.y + line.height).toBeLessThanOrEqual(box.y + box.height);
+  return box;
+}
+
+for (const locale of ['pl', 'ru'] as const) {
+  const t = DICTIONARIES[locale];
+  for (const width of [320, 390]) {
+    test.describe(locale + ' ' + width + 'px / 130%', () => {
+      test.use({ locale, viewport: { width, height: 740 }, isMobile: true });
+      for (const role of ['owner', 'staff'] as const) {
+        test(role + ' day, week and block validation', async ({ page }) => {
+          const button = (name: string) => page.getByRole('button', { name, exact: true });
+          await calendar(page, role);
+          const header = page.getByTestId('calendar-header');
+          await enlargeText(header.getByText(t.day.today + ' ⌄'), width);
+          await expectAuditTextFits(header);
+          const dateButton = page.getByTestId('calendar-date');
+          expect((await reveal(dateButton)).height).toBeGreaterThanOrEqual(44);
+          await page.getByTestId('day-2026-12-17').click();
+          await expect(dateButton).toContainText('17');
+          await expectAuditTextFits(header);
+          await header.getByRole('button', { name: t.day.today, exact: true }).click();
+          await expectAuditTextFits(page.getByTestId('week-' + date));
+
+          await expect(
+            page.getByRole('tab', { name: t.navigation.calendar, exact: true }),
+          ).toBeVisible();
+          const bar = page.getByRole('tablist');
+          const plus = button(t.newVisit.open);
+          const gridVisit = await checkVisit(page);
+          expect(gridVisit.y + gridVisit.height).toBeLessThanOrEqual((await plus.boundingBox())!.y);
+          for (const tile of [
+            button(t.notifications.open),
+            button(t.week.open),
+            button(t.day.refresh),
+            button(t.day.sharePlan),
+            ...(role === 'owner' ? [page.getByTestId('clients-now'), button(t.day.summary)] : []),
+          ]) {
+            const box = await reveal(tile);
+            expect(box.height).toBeGreaterThanOrEqual(44);
+            expect(box.width).toBeGreaterThanOrEqual(44);
+            await expectAuditTextFits(tile);
+            expect(box.y + box.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+          }
+          const mode = button(t.day.list + ' / ' + t.day.grid);
+          await mode.click();
+          await expect(mode).toHaveAttribute('aria-pressed', 'true');
+          const last = page.getByRole('button', { name: customer + ' · Cut' });
+          const row = await reveal(last);
+          expect(row.y + row.height).toBeLessThanOrEqual((await plus.boundingBox())!.y);
+          await mode.click();
+          await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
+          await button(t.week.open).click();
+          await expectAuditTextFits(page.getByRole('heading', { name: t.week.title }));
+          await expectAuditTextFits(button(t.week.back));
+          await expectAuditTextFits(
+            page.getByText(
+              calendarDate('2026-12-14', locale) + '–' + calendarDate('2026-12-20', locale),
+            ),
+          );
+          await expectAuditTextFits(button(t.week.thisWeek));
+          const today = page
+            .getByRole('button')
+            .filter({ hasText: dayTitle(date, locale) + ' · ' + t.week.today });
+          await reveal(today);
+          await expectAuditTextFits(today);
+          await button(t.touch.grid + ' · ' + calendarDate(date, locale)).click();
+          await checkVisit(page);
+          await today.click();
+          await button('+ ' + t.blocks.add).click();
+          const b = t.blocks;
+          for (let i = 0; i < 4; i++) await button(b.to + ': ' + b.earlier).click();
+          await button(b.save).click();
+          const end = page.getByRole('group', { name: b.to, exact: true });
+          const reason = page.getByRole('textbox', { name: b.reason });
+          for (const [field, message] of [
+            [end, b.badRange],
+            [reason, b.reasonRequired],
+          ] as const) {
+            await expect(field).toHaveAttribute('aria-invalid', 'true');
+            await expect(field).toHaveAccessibleDescription('! ' + message);
+            const error = page.getByText('! ' + message, { exact: true });
+            await expectAuditTextFits(error);
+            const input = await reveal(field);
+            const gap = (await error.boundingBox())!.y - input.y - input.height;
+            expect(gap).toBeGreaterThanOrEqual(-1);
+            expect(gap).toBeLessThan(44);
+          }
+          await button(b.to + ': ' + b.later).click();
+          await reason.fill('Lunch');
+          for (const field of [end, reason])
+            await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+        });
+      }
+    });
+  }
+}
