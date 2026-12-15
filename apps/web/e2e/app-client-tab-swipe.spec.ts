@@ -61,11 +61,13 @@ test('a finger slides between roots, leaves the lens selected until release and 
   await page.goto(app.url);
   await selected(page, pl.navigation.home);
   const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
-  const start = (await search.boundingBox())!.x;
-  await swipe(touch, -32);
+  const { x: start, y, height } = (await search.boundingBox())!;
+  const searchY = y + height / 2;
+  await drag(touch, 290, searchY, -32);
+  await release(touch);
   await selected(page, pl.navigation.home);
   await expect.poll(async () => (await search.boundingBox())!.x).toBeCloseTo(start, 0);
-  await drag(touch, 290, 520, -160);
+  await drag(touch, 290, searchY, -160);
   await expect.poll(async () => (await search.boundingBox())!.x).toBeLessThan(start - 90);
   await selected(page, pl.navigation.home);
   await release(touch);
@@ -135,8 +137,8 @@ for (const width of [320, 390]) {
       await page.goto(app.url);
       const touch = await page.context().newCDPSession(page);
       const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
-      const x = (await search.boundingBox())!.x;
-      await drag(touch, 290, 520, -190);
+      const { x, y, height } = (await search.boundingBox())!;
+      await drag(touch, 290, y + height / 2, -190);
       expect((await search.boundingBox())!.x).toBe(x);
       await release(touch);
       await selected(page, pl.navigation.market);
