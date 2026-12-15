@@ -91,6 +91,10 @@ for (const locale of ['pl', 'ru'] as const) {
       test.use({ locale, viewport: { width, height: 844 }, isMobile: true });
       const t = DICTIONARIES[locale];
       test.beforeEach(async ({ page }) => {
+        await page.route('**/v1/client/**', (route) => {
+          throw new Error('Unmocked API request: ' + route.request().url());
+        });
+        await page.route('**/v1/public/shop/products?*', (route) => route.fulfill({ json: empty }));
         await page.route('**/v1/public/locations?*', (route) => {
           const query = new URL(route.request().url()).searchParams.get('q');
           return route.fulfill({
@@ -140,7 +144,11 @@ for (const locale of ['pl', 'ru'] as const) {
             ? route.fulfill({ json: { person, token: 'su-session' } })
             : route.fulfill({ status: 400, json: { error: { code: 'INVALID_CODE' } } }),
         );
-        await page.route('**/v1/client/{appointments?*,waitlist}', (route) =>
+        await page.route('**/v1/client/me', (route) => route.fulfill({ json: person }));
+        await page.route('**/v1/client/me/contact', (route) =>
+          route.fulfill({ json: { email: person.email, name: 'Anna', phone: null } }),
+        );
+        await page.route('**/v1/client/{appointments?*,waitlist,loyalty}', (route) =>
           route.fulfill({ json: { items: [] } }),
         );
         let saved = true;
