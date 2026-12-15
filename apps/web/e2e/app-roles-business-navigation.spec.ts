@@ -146,8 +146,10 @@ for (const locale of ['pl', 'en'] as const) {
             }
             if (section === t.vouchers) {
               await expect(button(t.vouchers.check)).toBeEnabled();
-              if (management) await expect(button(t.vouchers.sell)).toBeEnabled();
-              else await expect(button(t.vouchers.sell)).toHaveCount(0);
+              if (management) {
+                await button(t.vouchers.newTitle).click();
+                await expect(button(t.vouchers.sell)).toBeEnabled();
+              } else await expect(button(t.vouchers.sell)).toHaveCount(0);
             }
             await button(section.back).click();
             await expect(tab(t.navigation.more)).toHaveAttribute('aria-selected', 'true');

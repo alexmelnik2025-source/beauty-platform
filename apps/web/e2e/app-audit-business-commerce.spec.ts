@@ -166,6 +166,7 @@ for (const locale of LOCALES) {
           ]);
         } else {
           await expectAuditTextFits(text(t.vouchers.empty));
+          await button(t.vouchers.newTitle).click();
           const amount = page.getByLabel(t.vouchers.amount, { exact: true });
           await amount.fill('19,50');
           await doubleTapOffline(page, button(t.vouchers.sell), atSalon + '/gift-vouchers');

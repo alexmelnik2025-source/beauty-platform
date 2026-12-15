@@ -70,6 +70,7 @@ test('invalid voucher amounts stay local, a past expiry points to the date, and 
     });
   });
   await open(page, v.open);
+  await button(page, v.newTitle).click();
   const amount = field(page, v.amount);
   const sell = button(page, v.sell);
   for (const invalid of ['0', '100000,01']) {
