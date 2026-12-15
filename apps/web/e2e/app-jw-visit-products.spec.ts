@@ -124,13 +124,13 @@ for (const width of [320, 1280]) {
       await page.getByRole('button', { name: t.visit.back }).click();
       items = true;
       await open.click();
-      await expect(usedCard.getByRole('button', { name: s.buy + ': ' + hidden })).toHaveCount(0);
+      const pickupLabel = 'Odłóż do odbioru w salonie: ';
+      await expect(usedCard.getByRole('button', { name: pickupLabel + hidden })).toBeDisabled();
       await expect(
         usedCard.getByRole('button', { name: s.saveForNext + ': ' + hidden }),
       ).toBeDisabled();
-      const buy = usedCard.getByRole('button', { name: s.buy + ': ' + name });
-      await buy.click();
-      const pickup = usedCard.getByRole('button', { name: s.orderForPickup + ': ' + name });
+      const pickup = usedCard.getByRole('button', { name: pickupLabel + name });
+      await expect(pickup).toBeEnabled();
       const box = (await pickup.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.width).toBeGreaterThanOrEqual(44);
@@ -142,9 +142,7 @@ for (const width of [320, 1280]) {
       ).toBe(true);
       await pickup.click();
       await expect(usedCard.getByRole('alert')).toHaveText(t.error.network);
-      await usedCard
-        .getByRole('button', { name: t.retry + ': ' + s.orderForPickup + ': ' + name })
-        .click();
+      await usedCard.getByRole('button', { name: t.retry + ': ' + pickupLabel + name }).click();
       await expect(usedCard.getByRole('status').filter({ hasText: s.pickupOrdered })).toBeVisible();
       expect(posts).toBe(2);
     },
