@@ -44,6 +44,7 @@ for (const width of [320, 1280]) {
       await button(v.open).click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await expect(page.getByText(v.empty, { exact: true })).toBeVisible();
+      await button(v.newTitle).click();
       for (const invalid of ['0', '-1', '0,99', '100000,01']) {
         await field(v.amount).fill(invalid);
         await button(v.sell).click();

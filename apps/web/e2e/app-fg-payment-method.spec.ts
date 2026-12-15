@@ -26,6 +26,7 @@ test('a double tap selects one payment method at 320 px and 130% text', async ({
     );
     await page.goto(app.url);
     await openBusinessMenu(page, pl.vouchers.open);
+    await page.getByRole('button', { name: pl.vouchers.newTitle, exact: true }).click();
     const group = page.getByRole('radiogroup', { name: pl.vouchers.paymentLabel });
     const card = group.getByRole('radio', { name: pl.visit.paymentMethods.card, exact: true });
     await scaleAuditText(page, card.getByText(pl.visit.paymentMethods.card));

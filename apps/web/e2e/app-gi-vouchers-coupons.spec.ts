@@ -118,6 +118,7 @@ for (const [index, locale] of locales.entries()) {
       await Promise.all([page.waitForResponse('**/locations'), page.goto(app.url)]);
       await openVouchers();
       await scaleAuditText(page, page.getByRole('heading', { name: v.title, exact: true }));
+      await button(v.newTitle).click();
       await field(v.amount).fill(locale === 'pl' ? '20,01' : '20.01');
       await doubleTap(button(v.sell));
       await expect(page.getByRole('status')).toBeVisible();

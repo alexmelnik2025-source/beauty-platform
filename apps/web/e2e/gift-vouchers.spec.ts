@@ -487,6 +487,7 @@ test('business app: check a gift voucher, pay with it and sell a new one', async
     // Task 500: "Zmień bon" — a last day and the full name; the amount stays.
     const editUntil = `${new Date().getFullYear() + 1}-03-31`;
     await phone.getByRole('button', { name: 'Zmień bon' }).click();
+    await phone.getByRole('button', { name: 'Więcej: Zmień bon', exact: true }).click();
     await expect(phone.getByText('Kwoty bonu nie zmienisz.', { exact: false })).toBeVisible();
     // The card's fields come before the "Nowy bon" ones.
     await phone
@@ -506,6 +507,7 @@ test('business app: check a gift voucher, pay with it and sell a new one', async
 
     // A new voucher: 100 zł until the end of next year.
     const until = `${new Date().getFullYear() + 1}-12-31`;
+    await phone.getByRole('button', { name: 'Nowy bon', exact: true }).click();
     await phone.getByLabel('Kwota bonu').fill('100');
     await phone.getByLabel(/^Ważny do/).fill(until);
     await phone.getByLabel(/^Dla kogo/).fill('Piotr');

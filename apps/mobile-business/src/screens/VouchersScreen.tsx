@@ -40,6 +40,23 @@ import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { invalidateVisitVoucherPayments } from './VisitVoucherSection';
 import type { SalonChoice } from './SalonsScreen';
 
+function VoucherHint({ label, text }: { label: string; text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <Button
+        kind="link"
+        compact
+        label="ⓘ"
+        a11yLabel={label}
+        expanded={expanded}
+        onPress={() => setExpanded((open) => !open)}
+      />
+      {expanded ? <Text style={styles.muted}>{text}</Text> : null}
+    </>
+  );
+}
+
 function Input(props: {
   label: string;
   value: string;
@@ -298,7 +315,7 @@ function VoucherCard(props: {
         editDraft ? (
           <View style={styles.confirm}>
             <Text style={styles.subheading}>{v.edit}</Text>
-            <Text style={styles.muted}>{v.editHint}</Text>
+            <VoucherHint label={`${t.navigation.more}: ${v.edit}`} text={v.editHint} />
             <Input
               editable={!busy}
               error={dateError ? error : undefined}
@@ -447,6 +464,7 @@ export function VouchersScreen(props: {
   const [dateError, setDateError] = useState<'wrongDate' | 'errorDatePast' | null>(null);
   const [sellError, setSellError] = useState('');
   const [sold, setSold] = useState<GiftVoucher | null>(null);
+  const [saleOpen, setSaleOpen] = useState(false);
   const [selling, setSelling] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
   const cancellingRef = useRef(false);
@@ -622,7 +640,6 @@ export function VouchersScreen(props: {
     >
       <Button kind="link" label={v.back} onPress={onBack} />
       <Heading>{v.title}</Heading>
-      <Text style={styles.muted}>{v.hint}</Text>
 
       <Text role="heading" aria-level={2} style={styles.subheading}>
         {v.checkTitle}
@@ -640,7 +657,7 @@ export function VouchersScreen(props: {
         }}
         caps
       />
-      <Button kind="secondary" label={v.check} busy={checking} onPress={check} />
+      <Button label={v.check} busy={checking} onPress={check} />
 
       {found ? (
         <VoucherCard
@@ -662,54 +679,64 @@ export function VouchersScreen(props: {
         />
       ) : null}
 
+      <VoucherHint label={`${t.navigation.more}: ${v.title}`} text={v.hint} />
+
       {manager ? (
         <>
-          <Text role="heading" aria-level={2} style={styles.subheading}>
-            {v.newTitle}
-          </Text>
-          <Input
-            editable={!selling}
-            error={invalidAmount ? v.wrongAmount : undefined}
-            label={v.amount}
-            value={amount}
-            onChange={(amount) => {
-              setSale((draft) => ({ ...draft, amount }));
-              setInvalidAmount(false);
-            }}
-            numeric
-          />
-          <Input
-            editable={!selling}
-            error={dateError ? v[dateError] : undefined}
-            label={v.validUntilField}
-            value={validUntil}
-            onChange={(validUntil) => {
-              setSale((draft) => ({ ...draft, validUntil }));
-              setDateError(null);
-            }}
-          />
-          <Input
-            editable={!selling}
-            label={v.recipient}
-            value={recipient}
-            onChange={(recipient) => setSale((draft) => ({ ...draft, recipient }))}
-          />
-          <Input
-            editable={!selling}
-            label={v.note}
-            value={note}
-            onChange={(note) => setSale((draft) => ({ ...draft, note }))}
-          />
-          <PaymentMethodPicker
-            t={t}
-            label={v.paymentLabel}
-            value={payment}
-            onChange={(payment) => setSale((draft) => ({ ...draft, payment }))}
+          <Button
+            kind="secondary"
+            label={v.newTitle}
+            expanded={saleOpen}
             disabled={selling}
+            onPress={() => setSaleOpen((open) => !open)}
           />
-          <Text style={styles.muted}>{v.paymentHint}</Text>
-          {sellError ? <ErrorText>{sellError}</ErrorText> : null}
-          <Button label={v.sell} busy={selling} onPress={sell} />
+          {saleOpen ? (
+            <>
+              <Input
+                editable={!selling}
+                error={invalidAmount ? v.wrongAmount : undefined}
+                label={v.amount}
+                value={amount}
+                onChange={(amount) => {
+                  setSale((draft) => ({ ...draft, amount }));
+                  setInvalidAmount(false);
+                }}
+                numeric
+              />
+              <Input
+                editable={!selling}
+                error={dateError ? v[dateError] : undefined}
+                label={v.validUntilField}
+                value={validUntil}
+                onChange={(validUntil) => {
+                  setSale((draft) => ({ ...draft, validUntil }));
+                  setDateError(null);
+                }}
+              />
+              <Input
+                editable={!selling}
+                label={v.recipient}
+                value={recipient}
+                onChange={(recipient) => setSale((draft) => ({ ...draft, recipient }))}
+              />
+              <Input
+                editable={!selling}
+                label={v.note}
+                value={note}
+                onChange={(note) => setSale((draft) => ({ ...draft, note }))}
+              />
+              <PaymentMethodPicker
+                t={t}
+                label={v.paymentLabel}
+                value={payment}
+                onChange={(payment) => setSale((draft) => ({ ...draft, payment }))}
+                disabled={selling}
+              />
+              <VoucherHint label={`${t.navigation.more}: ${v.paymentLabel}`} text={v.paymentHint} />
+              {sellError ? <ErrorText>{sellError}</ErrorText> : null}
+              <Button label={v.sell} busy={selling} onPress={sell} />
+            </>
+          ) : null}
           {sold ? (
             <Text role="status" style={styles.info}>
               {fill(v.sold, { code: sold.code })}

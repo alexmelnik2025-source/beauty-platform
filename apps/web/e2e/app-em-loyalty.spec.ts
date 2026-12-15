@@ -155,6 +155,7 @@ test('manager corrects the voucher date and retries only the list after a confir
   await page.goto(app.url);
   await openBusinessMenu(page, v.open);
   await expect(page.getByText(v.empty)).toBeVisible();
+  await button(page, v.newTitle).click();
   await page.getByLabel(v.amount, { exact: true }).fill('100');
   const date = page.getByLabel(v.validUntilField, { exact: true });
   await date.fill('2025-01-01');

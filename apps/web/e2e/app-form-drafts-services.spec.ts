@@ -191,6 +191,7 @@ test('a voucher lookup refreshes on return and the next salon starts without dra
   );
   await page.route(lookup, (route) => route.fulfill({ json: { voucher, uses: [] } }));
   await openBusinessMenu(page, v.open);
+  await button(page, v.newTitle).click();
   await field(page, v.amount).fill('75');
   await field(page, v.code).fill(voucher.code);
   await button(page, v.check).click();
@@ -209,6 +210,7 @@ test('a voucher lookup refreshes on return and the next salon starts without dra
   try {
     await Promise.all([page.waitForRequest(lookup), button(page, v.open).click()]);
     await expect(field(page, v.code)).toHaveValue(voucher.code);
+    await button(page, v.newTitle).click();
     await expect(field(page, v.amount)).toHaveValue('75');
     await expect(page.getByText('Pierwsza notatka', { exact: true })).toHaveCount(0);
     await expect(field(page, v.payAmount)).toHaveCount(0);
@@ -223,6 +225,7 @@ test('a voucher lookup refreshes on return and the next salon starts without dra
   expect(vouchers[1]).toMatchObject({ amountGrosze: 7500, recipient: 'Basia' });
   await button(page, v.back).click();
   await button(page, v.open).click();
+  await button(page, v.newTitle).click();
   await expect(field(page, v.amount)).toHaveValue('');
   await expect(field(page, v.recipient)).toHaveValue('');
   await expect(field(page, v.code)).toHaveValue(voucher.code);
@@ -233,6 +236,7 @@ test('a voucher lookup refreshes on return and the next salon starts without dra
   await button(page, 'Wola').click();
   await openBusinessMenu(page, v.open);
   await expect(field(page, v.code)).toHaveValue('');
+  await button(page, v.newTitle).click();
   await expect(field(page, v.amount)).toHaveValue('');
   await expect(field(page, v.payAmount)).toHaveCount(0);
 });
