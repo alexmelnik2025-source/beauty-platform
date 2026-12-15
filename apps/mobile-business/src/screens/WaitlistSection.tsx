@@ -6,7 +6,7 @@ import { todayIn } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { waitlistWords } from '../waitlistWords';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import {
   removeWaitingEntry,
   waitlistOfDay,
@@ -24,6 +24,7 @@ function checkedWaitlist(list: SalonWaitlist) {
 }
 
 interface Props {
+  standalone?: boolean;
   api: BusinessApi;
   t: Dictionary;
   salon: SalonChoice;
@@ -210,13 +211,17 @@ function DayWaitlist(props: Props) {
     }
   }
 
-  if (!entries && !readFailure) return null;
+  const pageHeading = props.standalone ? <Heading>{w.title}</Heading> : null;
+  if (!entries && !readFailure) return pageHeading;
 
   return (
     <View style={styles.wrap} accessibilityLabel={w.title}>
-      <Text role="heading" aria-level={2} style={styles.section}>
-        {entries ? `${w.title} (${entries.length})` : w.title}
-      </Text>
+      {entries?.length !== 0 && pageHeading}
+      {(entries || !props.standalone) && (
+        <Text role="heading" aria-level={2} style={styles.section}>
+          {entries ? `${w.title} (${entries.length})` : w.title}
+        </Text>
+      )}
       {readError ? (
         <>
           <Text role="status" accessibilityLiveRegion="polite" style={styles.readError}>

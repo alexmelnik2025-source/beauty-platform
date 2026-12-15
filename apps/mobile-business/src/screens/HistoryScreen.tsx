@@ -171,6 +171,7 @@ export function HistoryScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const h = t.history;
+  const [showHint, setShowHint] = useState(false);
   const [page, setPage] = useState<AuditLog | null>(() => historyCache.peek(salon) ?? null);
   const [failure, setFailure] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -272,9 +273,18 @@ export function HistoryScreen(props: {
       renderItem={renderItem}
       ListHeaderComponent={
         <View style={styles.header}>
-          <Button kind="link" label={h.back} onPress={onBack} />
+          <View style={styles.actions}>
+            <Button kind="link" label={h.back} onPress={onBack} />
+            <Button
+              kind="link"
+              label="ⓘ"
+              a11yLabel={`${t.navigation.more}: ${h.title}`}
+              expanded={showHint}
+              onPress={() => setShowHint((open) => !open)}
+            />
+          </View>
           <Heading>{h.title}</Heading>
-          {page?.items.length ? <Text style={styles.muted}>{h.hint}</Text> : null}
+          {showHint ? <Text style={styles.muted}>{h.hint}</Text> : null}
           {!page && retry}
         </View>
       }
@@ -304,6 +314,7 @@ const styles = StyleSheet.create({
   skeleton: { backgroundColor: colors.card, borderRadius: 12, padding: 16, gap: 12 },
   skeletonLine: { backgroundColor: colors.soft, height: 14, borderRadius: 4 },
   screen: { padding: 20 },
+  actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   header: { gap: 12, marginBottom: 12 },
   row: {
     backgroundColor: colors.card,

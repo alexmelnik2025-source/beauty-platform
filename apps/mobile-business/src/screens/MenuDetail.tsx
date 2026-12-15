@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { BackHandler, ScrollView } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import type { Dictionary } from '../i18n';
-import { Button, Heading } from '../ui';
+import { Button } from '../ui';
 import type { WaitlistEntry } from '../waitlist';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { ShopOrdersScreen } from './ShopOrdersScreen';
@@ -40,8 +40,7 @@ export function MenuDetail(props: {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
       <Button label={t.shop.back} kind="link" onPress={onBack} />
-      <Heading>{t.waitlist.title}</Heading>
-      <WaitlistSection {...props} />
+      <WaitlistSection {...props} standalone />
     </ScrollView>
   );
 }
