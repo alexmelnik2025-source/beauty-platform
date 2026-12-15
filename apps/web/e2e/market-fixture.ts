@@ -25,7 +25,17 @@ export async function openSalonProductFromMarket(
 }
 
 export async function mockMarketSalon(page: Page, salon: { name: string; slug: string }) {
-  await page.route('**/v1/public/locations/' + salon.slug, (route) =>
+  const location = '**/v1/public/locations/' + salon.slug;
+  await page.route('**/v1/public/locations?*', (route) =>
+    route.fulfill({
+      json: { items: [], total: 0, page: 1, pageCount: 1, specialtyCounts: {}, languageCounts: {} },
+    }),
+  );
+  await page.route(location + '/reviews*', (route) =>
+    route.fulfill({ json: { enabled: false, items: [], stars: [], staff: [], nextBefore: null } }),
+  );
+  await page.route(location + '/free-today', (route) => route.fulfill({ json: { staffIds: [] } }));
+  await page.route(location, (route) =>
     route.fulfill({
       json: {
         ...salon,
