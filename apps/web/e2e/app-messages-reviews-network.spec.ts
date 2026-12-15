@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp } from './mobile-app';
 
@@ -110,6 +111,7 @@ test('a stalled template load can be retried and a failed save keeps the draft',
   await page.clock.fastForward(31_000);
   await readError(page);
   await button(page, pl.offline.retry).click();
+  await openMessageRow(page, m.rebook);
   const field = page.getByRole('textbox', { name: m.rebookText });
   await expect(field).toHaveValue(location.rebookReminderText);
   await stalled.fulfill({ json: { ...location, rebookReminderText: 'Stara wersja' } });

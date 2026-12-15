@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp } from './mobile-app';
 
@@ -142,6 +143,7 @@ test('message edits survive a failed save while untouched settings follow the se
   const days = page.getByRole('textbox', { name: m.rebookDays });
   const message = page.getByRole('textbox', { name: m.rebookText });
   await openBusinessMenu(page, m.open);
+  await openMessageRow(page, m.rebook);
   await days.fill('21');
   await page.getByRole('switch', { name: m.rebookText }).check();
   await message.fill(draft);
@@ -152,14 +154,17 @@ test('message edits survive a failed save while untouched settings follow the se
 
   await button(page, m.back).click();
   await openBusinessMenu(page, m.open);
+  await openMessageRow(page, m.rebook);
   await expect(message).toHaveValue(draft);
   await expect(days).toHaveValue('21');
+  await openMessageRow(page, m.hold);
   await expect(button(page, '30 min')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await button(page, m.save).click();
   await expect(page.getByText(m.saved, { exact: true })).toBeVisible();
   await button(page, m.back).click();
   await openBusinessMenu(page, m.open);
+  await openMessageRow(page, m.rebook);
   await expect(message).toHaveValue(draft.trim());
   const changed = { rebookReminderText: draft.trim(), rebookReminderDays: 21 };
   expect(writes).toEqual([

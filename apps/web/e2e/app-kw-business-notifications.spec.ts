@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { uk } from '../../mobile-business/src/locales/uk';
 import { auditBase, installAuditSession } from './audit-business';
@@ -65,9 +66,13 @@ for (const [locale, t] of Object.entries({ pl, uk })) {
             }
         });
         expect(await font()).toBeCloseTo(original * 1.3, 1);
+        await openMessageRow(page, m.birthday);
         await page.getByRole('switch', { name: m.birthday, exact: true }).check();
+        await openMessageRow(page, m.winback);
         await page.getByRole('switch', { name: m.winback, exact: true }).check();
+        await openMessageRow(page, m.daysReminder);
         await page.getByLabel(m.reminderDaysBefore, { exact: true }).fill('30');
+        await openMessageRow(page, m.winback);
         await page.getByLabel(m.winbackText, { exact: true }).fill('Zapraszamy!');
         const kinds = [
           ['days', m.daysReminder],
@@ -77,6 +82,7 @@ for (const [locale, t] of Object.entries({ pl, uk })) {
           ['winback', m.winback],
         ] as const;
         for (const [kind, label] of kinds) {
+          await openMessageRow(page, label);
           const preview = page.getByRole('button', {
             name: m.preview + ' — ' + label,
             exact: true,

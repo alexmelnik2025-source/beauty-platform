@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, scaleAuditText } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -30,6 +31,7 @@ test('retries the same notification settings and retries an offline inbox', asyn
     const save = page.getByRole('button', { name: m.save, exact: true });
     await scaleAuditText(page, page.getByRole('heading', { name: m.title, exact: true }));
     const rebook = page.getByRole('switch', { name: m.rebookOn });
+    await openMessageRow(page, m.rebook);
     await rebook.check();
     await page.getByRole('textbox', { name: m.rebookDays }).fill('30');
     await page.getByRole('switch', { name: m.rebookText }).check();
@@ -38,6 +40,7 @@ test('retries the same notification settings and retries an offline inbox', asyn
       '! ' + pl.salon.missing.replace('{list}', m.rebook),
     );
     await rebook.uncheck();
+    await openMessageRow(page, m.winback);
     await enabled.check();
     const template = 'Ż'.repeat(500);
     await text.fill(template + '!');

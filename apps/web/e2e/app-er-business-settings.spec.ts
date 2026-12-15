@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp } from './mobile-app';
 
@@ -49,6 +50,7 @@ test('manager sees the template validation error beside the submitted field', as
         }),
   );
   await openBusinessMenu(page, pl.messages.open);
+  await openMessageRow(page, pl.messages.rebook);
   const field = page.getByRole('textbox', { name: pl.messages.rebookText });
   await field.fill('Wiadomość'.repeat(40));
   await page.getByRole('button', { name: pl.messages.save, exact: true }).click();

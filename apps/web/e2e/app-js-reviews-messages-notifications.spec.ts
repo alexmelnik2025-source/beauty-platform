@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { en } from '../../mobile-business/src/locales/en';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { ru } from '../../mobile-business/src/locales/ru';
@@ -154,6 +155,7 @@ for (const width of [320, 1280]) {
             });
       });
       await openSection(m.open);
+      await openMessageRow(page, m.rebook);
       await page.getByRole('switch', { name: m.rebookOn }).check();
       const days = page.getByRole('textbox', { name: m.rebookDays });
       const save = page.getByRole('button', { name: m.save, exact: true });
@@ -243,9 +245,10 @@ for (const [locale, t] of Object.entries({ pl, en, uk, ru })) {
         if ((await more.getAttribute('aria-selected')) !== 'true') await more.click();
         await page.getByRole('button', { name: section.open, exact: true }).click();
         await expect(page.getByRole('heading', { name: section.title, exact: true })).toBeVisible();
-        if (section === t.messages)
+        if (section === t.messages) {
+          await openMessageRow(page, t.messages.rebook);
           await expect(page.getByRole('switch', { name: t.messages.rebookOn })).toBeVisible();
-        else
+        } else
           await expect(page.getByRole('status')).toHaveText(
             section === t.reviews ? t.reviews.none : t.notifications.empty,
           );

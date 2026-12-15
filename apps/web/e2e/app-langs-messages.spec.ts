@@ -7,6 +7,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { en } from '../../mobile-business/src/locales/en';
 import { ru } from '../../mobile-business/src/locales/ru';
 import { uk } from '../../mobile-business/src/locales/uk';
@@ -201,6 +202,7 @@ for (const { locale, t, service, reminder } of cases) {
         expect(
           await heading(m.title).evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
         ).toBeCloseTo(size * 1.3);
+        await openMessageRow(page, m.rebook);
         const save = button(m.save);
         const days = page.getByRole('textbox', { name: m.rebookDays });
         const template = page.getByRole('textbox', { name: m.rebookText });
@@ -222,6 +224,7 @@ for (const { locale, t, service, reminder } of cases) {
         await expect(page.getByRole('status')).toHaveText(m.saved);
         await button(m.back).click();
         await button(m.open).click();
+        await openMessageRow(page, m.rebook);
         await expect(template).toHaveValue(longTemplate);
         expect(
           await template.evaluate((el) => el.scrollHeight - el.clientHeight),

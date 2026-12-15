@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { DICTIONARIES, LOCALES, type Dictionary } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -168,6 +169,7 @@ for (const locale of LOCALES) {
             await expectAuditTextFits(save);
             await tapTwice(save);
             await expect(page.getByRole('status')).toHaveText(t.messages.nothing);
+            await openMessageRow(page, t.messages.reminder);
             await button(page, t.messages.reminderNone).click();
             await retryWrite(
               page,

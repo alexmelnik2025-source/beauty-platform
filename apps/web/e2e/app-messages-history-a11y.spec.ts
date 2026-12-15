@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
@@ -132,14 +133,17 @@ test('message controls and complete notification and history rows at 130% on a 3
     await page.goto(app.url);
     await openBusinessMenu(page, m.open);
     await enlargeText(page, page.getByRole('heading', { name: m.title }));
+    await openMessageRow(page, m.reminder);
     const choices = page.getByRole('group', { name: m.reminder });
     await choices.getByRole('button', { name: m.reminderNone }).click();
     await expect(choices.getByRole('button', { pressed: true })).toHaveAccessibleName(
       m.reminderNone,
     );
+    await openMessageRow(page, m.hold);
     await expect(
       page.getByRole('group', { name: m.hold }).getByRole('button', { name: m.holdOff }),
     ).toBeVisible();
+    await openMessageRow(page, m.rebook);
     await page.getByRole('switch', { name: m.rebookOn }).check();
     await expect(page.getByRole('textbox', { name: m.rebookDays })).toBeVisible();
     await page.getByRole('switch', { name: m.rebookText }).check();

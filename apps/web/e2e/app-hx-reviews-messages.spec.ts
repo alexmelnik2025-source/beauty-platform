@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -200,6 +201,7 @@ test('pasting a message preserves the whole draft and validates the trimmed text
   });
   await openBusinessMenu(page, m.open);
   await enlargeText(page, m.title);
+  await openMessageRow(page, m.rebook);
   const field = page.getByRole('textbox', { name: m.rebookText });
   await expect(field).toHaveCount(0);
   await page.getByRole('switch', { name: m.rebookText }).check();

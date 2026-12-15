@@ -222,9 +222,7 @@ export function MessagesScreen(props: {
             setSelected(expanded ? null : kind);
           }}
         >
-          <Text numberOfLines={1} style={styles.switchLabel}>
-            {title}
-          </Text>
+          <Text style={styles.switchLabel}>{title}</Text>
           <Text style={styles.small}>{value}</Text>
           <Text aria-hidden style={styles.small}>
             {expanded ? '▾' : '▸'}
