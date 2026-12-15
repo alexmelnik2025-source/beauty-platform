@@ -34,6 +34,8 @@ import {
   fromCurrency,
   nextVisitAt,
   marketCategories,
+  filterMarketProducts,
+  emptyMarketSelection,
   basketTotals,
   marketPrice,
   cartText,
@@ -42,7 +44,7 @@ import { ProductActionButton, reserveOne, useProductLock } from './VisitProducts
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
 
 import { CartPickup, PickupButton } from './CartPickup';
-import { MarketFilters, emptyMarketSelection } from './MarketFilters';
+import { MarketFilters } from './MarketFilters';
 import { marketWords, marketSummary } from './marketWords';
 import { ShippingCheckout } from './ShippingCheckout';
 
@@ -124,24 +126,9 @@ export function ShopScreen(props: {
       ),
     [items],
   );
-  const visible = items.filter((item) =>
-    showBasket
-      ? basket.includes(item.id)
-      : (!filters.brand || item.brand === filters.brand) &&
-        (!filters.salon || item.offers.some(({ salon }) => salon.slug === filters.salon)) &&
-        (!category || item.category === category) &&
-        [item.name, item.brand, item.offers[0]?.salon.name].some((value) =>
-          value?.toLocaleLowerCase(locale).includes(search),
-        ),
-  );
-
-  if (!showBasket && filters.price) {
-    visible.sort(
-      (a, b) =>
-        fromCurrency(a).localeCompare(fromCurrency(b)) ||
-        (filters.price === 'low' ? 1 : -1) * (a.fromPriceGrosze - b.fromPriceGrosze),
-    );
-  }
+  const visible = showBasket
+    ? items.filter((item) => basket.includes(item.id))
+    : filterMarketProducts(items, filters, category, search, locale);
 
   if (checkout) {
     return (

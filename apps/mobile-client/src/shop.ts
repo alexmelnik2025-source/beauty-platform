@@ -268,6 +268,34 @@ export const marketText = {
   },
 } satisfies Record<Locale, Record<'title' | 'cart' | 'add' | 'remove' | 'empty', string>>;
 
+export type MarketSelection = Record<'brand' | 'salon' | 'price', string>;
+export const emptyMarketSelection: MarketSelection = { brand: '', salon: '', price: '' };
+
+export function filterMarketProducts(
+  items: ShopProduct[],
+  filters: MarketSelection,
+  category: ShopCategory | null,
+  search: string,
+  locale: Locale,
+) {
+  const visible = items.filter(
+    (item) =>
+      (!filters.brand || item.brand === filters.brand) &&
+      (!filters.salon || item.offers.some(({ salon }) => salon.slug === filters.salon)) &&
+      (!category || item.category === category) &&
+      [item.name, item.brand, item.offers[0]?.salon.name].some((value) =>
+        value?.toLocaleLowerCase(locale).includes(search),
+      ),
+  );
+  if (filters.price)
+    visible.sort(
+      (a, b) =>
+        fromCurrency(a).localeCompare(fromCurrency(b)) ||
+        (filters.price === 'low' ? 1 : -1) * (a.fromPriceGrosze - b.fromPriceGrosze),
+    );
+  return visible;
+}
+
 export function marketCategories(items: Pick<ShopProduct, 'category'>[]) {
   const present = new Set(items.map((item) => item.category));
   return SHOP_CATEGORIES.filter((category) => present.has(category));
