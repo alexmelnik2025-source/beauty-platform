@@ -136,7 +136,8 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     await expect(app.getByRole('heading', { name: PRODUCT })).toBeVisible();
     await expect(app.getByText('Odbiór w salonie, płatność na miejscu.')).toBeVisible();
     await expect(app.getByText(/wysyłk|dostaw/i)).toHaveCount(0);
-    await expect(app.getByText('ul. Józefa Bema 91, Warszawa')).toBeVisible();
+    const market = app.getByRole('tabpanel', { name: 'Market', exact: true });
+    await expect(market.getByText('ul. Józefa Bema 91, Warszawa', { exact: true })).toBeVisible();
     await shot(app, 'Q3-app-shop-product');
 
     // "Umów wizytę" opens that salon; back returns to the shop, the search kept.
