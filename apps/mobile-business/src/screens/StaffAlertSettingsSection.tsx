@@ -127,6 +127,7 @@ export function StaffAlertSettingsSection({
                 <View key={key} style={{ gap: 4 }}>
                   <Pressable
                     accessibilityRole="switch"
+                    aria-checked={form[key]}
                     accessibilityState={{ checked: form[key], disabled: busy }}
                     accessibilityLabel={words[key]}
                     disabled={busy}
