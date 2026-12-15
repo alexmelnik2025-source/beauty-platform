@@ -1,3 +1,5 @@
+import { cartText } from '../../mobile-client/src/shop';
+import { marketWords } from '../../mobile-client/src/screens/marketWords';
 import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
@@ -245,18 +247,19 @@ for (const { code, tag, t, name } of locales) {
       stock = true;
       await entry.click();
       const marketPrice = new Intl.NumberFormat(tag).format(product.priceGrosze / 100) + ' zł';
-      const from = t.shop.from.replace('{price}', marketPrice);
-      const item = page.getByRole('button', { name: product.name + ', ' + from, exact: true });
-      await expect(item.getByText(from, { exact: true })).toBeVisible();
+      const pickup = marketWords[code].at.replace('{salon}', salon.name);
+      const item = page.getByRole('button', {
+        name: [product.name, product.brand, marketPrice, pickup].join(', '),
+        exact: true,
+      });
+      await expect(item.getByText(marketPrice, { exact: true })).toBeVisible();
       await expectReadable(item);
       await item.click();
       const title = page.getByRole('heading', { name: product.name });
       await expect(title).toHaveCSS('font-size', '33.8px');
       await expectReadable(title);
       await expectReadable(page.getByText(marketPrice, { exact: true }).locator('..'));
-      await expectReadable(
-        page.getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name }),
-      );
+      await expectReadable(page.getByRole('button', { name: cartText[code].pickup }));
       await page.getByRole('button', { name: t.shop.backToShop }).click();
       await page.getByLabel(t.shop.search).fill('missing');
       await page.clock.fastForward(350);

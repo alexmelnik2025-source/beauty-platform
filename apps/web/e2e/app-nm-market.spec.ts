@@ -50,7 +50,7 @@ for (const width of [320, 390]) {
     const heading = page.getByRole('heading', { name: 'Market', exact: true });
     await expect(heading).toBeVisible();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-    await expect(page.getByText('Z Twojego salonu — odbierz przy następnej wizycie')).toBeVisible();
+    await expect(page.getByText('2 produkty · odbiór w salonie')).toBeVisible();
     const serum = page.getByRole('button', { name: /^Serum,/ });
     const shampoo = page.getByRole('button', { name: /^Szampon,/ });
     await expect(serum).toContainText('Salon A');
@@ -66,9 +66,7 @@ for (const width of [320, 390]) {
     await page.getByRole('button', { name: 'Koszyk, 1' }).click();
     await expect(shampoo).toHaveCount(0);
     await serum.click();
-    await expect(
-      page.getByRole('button', { name: pl.shop.bookAndPickUp + ': Salon A' }),
-    ).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Odbiorę w salonie' })).toBeEnabled();
     await page.getByRole('button', { name: pl.shop.backToShop }).click();
     await page.getByRole('button', { name: 'Usuń z koszyka: Serum, Salon A' }).click();
     await expect(page.getByRole('status')).toHaveText('Koszyk jest pusty');

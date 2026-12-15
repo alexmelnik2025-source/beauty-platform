@@ -120,9 +120,9 @@ test('a late visit list cannot replace pickup at the existing visit after retry'
   await expect.poll(() => reads.length).toBe(1);
   await page.clock.fastForward(30_001);
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-  await expect(
-    page.getByRole('button', { name: pl.shop.bookAndPickUp + ': ' + salon.name }),
-  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: pl.shop.bookAndPickUp, exact: true })).toHaveCount(
+    0,
+  );
   await doublePress(page.getByRole('button', { name: pl.retry, exact: true }));
   await expect.poll(() => reads.length).toBe(2);
   await reads[1]!.fulfill({
@@ -138,7 +138,7 @@ test('a late visit list cannot replace pickup at the existing visit after retry'
       ],
     },
   });
-  const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
+  const reserve = page.getByRole('button', { name: /^Odłóż na wizytę/ });
   await expect(reserve).toBeEnabled();
   await reads[0]!.fulfill({ json: { items: [] } });
   await expect(reserve).toBeEnabled();

@@ -211,12 +211,12 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await page.getByRole('tab', { name: 'Market', exact: true }).click();
     await page.getByLabel('Szukaj produktu lub marki').fill(run);
     const item = page.getByRole('button', { name: new RegExp('^' + product) });
-    await expect(item).toContainText(/od 49\s*zł/);
+    await expect(item.getByText(/^49\s*zł$/)).toBeVisible();
     await expectNameFits(item.getByText(product, { exact: true }));
     await item.click();
     await expectNameFits(page.getByRole('heading', { name: product }));
     await expectNameFits(page.getByText(salonName, { exact: true }).filter({ visible: true }));
-    const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie ·/ });
+    const reserve = page.getByRole('button', { name: /^Odłóż na wizytę .+,/ });
     await reserve.click();
     await expect(page.getByRole('alert')).toContainText('Odłożone na wizytę');
     await expect(reserve).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { recentMarketSalons } from './market-fixture';
+import { openSalonProductFromMarket, recentMarketSalons } from './market-fixture';
 import { expect, test, type Locator } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -74,6 +74,8 @@ for (const width of [320, 1280]) {
         page.getByRole('button', { name, exact: typeof name === 'string' });
       await button(entry === 'shop' ? pl.shop.entry : pl.shop.title).click();
       await button(/^Serum KY/).click();
+      if (entry === 'shop')
+        await openSalonProductFromMarket(page, salon.name, pl.shop.title, /^Serum KY/);
       const courier = button(/Dostawa kurierem/);
       await expect(courier).toBeVisible();
       const courierText = courier.getByText(/Dostawa kurierem/);

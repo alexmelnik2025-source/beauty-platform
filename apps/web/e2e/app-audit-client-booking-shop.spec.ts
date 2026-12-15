@@ -1,3 +1,5 @@
+import { cartText } from '../../mobile-client/src/shop';
+import { marketWords } from '../../mobile-client/src/screens/marketWords';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -153,7 +155,9 @@ for (const locale of auditLocales) {
       await button(t.retry).click();
       await button(/^Serum,/).click();
       await expectFits(heading(product.name));
-      await button(t.shop.bookAndPickUp + ': ' + salon.name).click();
+      await button(cartText[locale].pickup).click();
+      await expect(heading(salon.name)).toBeVisible();
+      await button(t.shop.bookAndPickUp).click();
       await expectFits(heading(b.pickService));
       await button(/^Laminacja,/).click();
       await expectFits(heading(b.chooseMaster));
@@ -238,23 +242,30 @@ for (const locale of auditLocales) {
         },
         { times: 1 },
       );
-      const bookNew = page.getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name });
+      const bookNew = page.getByRole('button', { name: t.shop.bookAndPickUp, exact: true });
+      const reserve = page
+        .getByRole('button')
+        .filter({ hasText: marketWords[locale].reserve.split('{when}')[0]!.trim() });
       try {
         await row.click();
         await enlargeText(page.getByRole('heading', { name: product.name, exact: true }));
         await expect.poll(() => attempts).toBe(1);
         await expect(bookNew).toHaveCount(0);
+        await expect(reserve).toHaveCount(0);
       } finally {
         pending();
       }
       await expect(page.getByRole('alert')).toHaveText(t.error.network);
       await expect(bookNew).toHaveCount(0);
+      await expect(reserve).toHaveCount(0);
       await page.getByRole('button', { name: t.retry }).click();
-      const reserve = page
-        .getByRole('button')
-        .filter({ hasText: t.shop.reserve.split('{when}')[0]!.trim() });
       await expectFits(reserve);
       await expect(reserve).toBeEnabled();
+      await page.getByRole('button', { name: cartText[locale].pickup, exact: true }).click();
+      await expect(page.getByRole('heading', { name: salon.name, exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: cartText[locale].visit + ' ·', exact: false }),
+      ).toBeEnabled();
       await expect(bookNew).toHaveCount(0);
     });
 

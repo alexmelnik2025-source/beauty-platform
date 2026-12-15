@@ -129,7 +129,7 @@ for (const width of [320, 1280]) {
     await button(page, t.shop.backToShop).click();
     await page.getByRole('button', { name: /^Serum MH,/ }).click();
     await expect(page.getByRole('heading', { name: serum.name })).toBeVisible();
-    await target(button(page, t.shop.bookAndPickUp + ': Salon MH'));
+    await target(button(page, 'Odbiorę w salonie'));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }

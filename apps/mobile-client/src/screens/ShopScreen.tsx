@@ -153,8 +153,15 @@ export function ShopScreen(props: {
         locale={locale}
         onReserved={(id) => setBasket((ids) => ids.filter((other) => other !== id))}
         onSoldOut={markSoldOut}
-        onBookWith={props.onBookWith}
-        onBack={() => setCheckout(null)}
+        onBookWith={(salon, id) => {
+          if (open) setCheckout(null);
+          props.onBookWith(salon, id);
+        }}
+        onBack={() => {
+          setCheckout(null);
+          setOpenId(null);
+          setShowBasket(true);
+        }}
       />
     );
   }
@@ -165,8 +172,6 @@ export function ShopScreen(props: {
         onPickup={(offer) => {
           setBasket((ids) => (ids.includes(open.id) ? ids : [...ids, open.id]));
           setCheckout([{ ...open, offers: [offer] }]);
-          setOpenId(null);
-          setShowBasket(true);
         }}
         visitReads={visits}
         api={api}
@@ -591,7 +596,18 @@ const OfferRow = memo(function OfferRow({
   return (
     <Card>
       <View style={styles.offerTop}>
-        <Text style={[styles.name, styles.offerSalon]}>{o.salon.name}</Text>
+        {onPickup && onOpenSalon ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={o.salon.name}
+            style={[styles.offerSalon, { minHeight: 44, justifyContent: 'center' }]}
+            onPress={() => onOpenSalon(o.salon)}
+          >
+            <Text style={[styles.name, { textDecorationLine: 'underline' }]}>{o.salon.name}</Text>
+          </Pressable>
+        ) : (
+          <Text style={[styles.name, styles.offerSalon]}>{o.salon.name}</Text>
+        )}
         <Text style={styles.price}>{marketPrice(o.priceGrosze, o.currency, locale)}</Text>
       </View>
       <Text style={styles.small}>

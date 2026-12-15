@@ -1,3 +1,4 @@
+import { cartText } from '../../mobile-client/src/shop';
 import { mockBookingAccount } from './booking-account';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
@@ -103,7 +104,9 @@ async function bookFromSearch(page: Page, locale: keyof typeof DICTIONARIES) {
   await page.clock.install();
   await productSearch.fill(search);
   await page.getByRole('button', { name: /^Botanical serum,/ }).click();
-  await page.getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name }).click();
+  await page.getByRole('button', { name: cartText[locale].pickup, exact: true }).click();
+  await expect(page.getByRole('heading', { name: salon.name, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: t.shop.bookAndPickUp, exact: true }).click();
   await expect(page.getByRole('heading', { name: t.book.pickService, exact: true })).toBeVisible();
 }
 

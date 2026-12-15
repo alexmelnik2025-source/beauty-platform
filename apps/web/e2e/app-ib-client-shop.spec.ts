@@ -83,15 +83,13 @@ test('an offline catalog retries to empty and distinguishes a sold-out item from
   await page.getByRole('button', { name: pl.salon.back }).click();
   await entry.click();
   await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
-  await expectFits(page.getByRole('button', { name: /Serum regenerujące, od 0\s*zł/ }));
+  await expectFits(page.getByRole('button', { name: /Serum regenerujące, 0\s*zł/ }));
   const missing = page.getByRole('button', { name: /^Maska, .*Chwilowo brak$/, exact: true });
   await expectFits(missing);
   await expect(missing).toContainText(/99\s*zł/);
   await missing.click();
   await expect(page.getByRole('status')).toHaveText(pl.shop.soldOut);
-  await expect(page.getByRole('button', { name: new RegExp(pl.shop.bookAndPickUp) })).toHaveCount(
-    0,
-  );
+  await expect(page.getByRole('button', { name: 'Odbiorę w salonie' })).toHaveCount(0);
 });
 
 test('reserving the last piece updates the catalog until cancellation on the visit', async ({
@@ -142,10 +140,10 @@ test('reserving the last piece updates the catalog until cancellation on the vis
   await entry.click();
   await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   const row = page.getByRole('button', { name: /^Serum regenerujące,/ });
-  await expectFits(row.getByText(/od 12,99\s*zł/));
+  await expectFits(row.getByText(/^12,99\s*zł$/));
   await row.click();
   const reserve = page.getByRole('button', {
-    name: /^Odbiorę przy wizycie .*Serum regenerujące: Salon IB$/,
+    name: /^Odłóż na wizytę .*Serum regenerujące: Salon IB$/,
   });
   await expectFits(reserve);
   await reserve.click();
