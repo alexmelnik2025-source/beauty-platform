@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -34,7 +35,7 @@ for (const width of [320, 390]) {
     });
     const labels = ['Główna', 'Market', 'Wizyty', 'Profil'];
     await expect(bar.getByRole('tab')).toHaveText(labels);
-    const search = page.getByRole('button', { name: pl.catalog.search, exact: true });
+    const search = page.getByRole('button', { name: homeWords('pl').search, exact: true });
     await search.click();
     await expect(heading(pl.catalog.title)).toBeVisible();
     await tab('Główna').click();

@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { salonStock } from './market-fixture';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -59,7 +60,9 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
     });
   });
   await page.goto(app.url);
-  await page.getByRole('button', { name: pl.shop.entry }).click();
+  await page
+    .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
+    .click();
   await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   const row = page.getByRole('button', { name: new RegExp('^' + name) });
   await expectFits(row.getByText(name, { exact: true }));

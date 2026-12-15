@@ -230,7 +230,7 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
     const searchLabel = 'Czego szukasz? Usługa, salon, miasto lub ulica';
     await app
       .getByRole('tabpanel', { name: 'Główna' })
-      .getByRole('button', { name: searchLabel, exact: true })
+      .getByRole('button', { name: 'Szukaj salonów i usług', exact: true })
       .click();
     await app.getByLabel(searchLabel, { exact: true }).fill(SALON);
     const salonCard = app.getByRole('article', { name: SALON });

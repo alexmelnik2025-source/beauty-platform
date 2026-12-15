@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -103,8 +104,8 @@ for (const mode of ['denied', 'unavailable'] as const) {
       });
     }, mode);
     await page.goto(app.url);
-    await enlargeText(page.getByText(t.catalog.search));
-    await button(page, t.catalog.search).click();
+    await enlargeText(page.getByText(homeWords('pl').search));
+    await button(page, homeWords('pl').search).click();
     await page.getByTestId('catalog-filters').click();
     const open = button(page, t.catalog.openNow + ' (1)');
     await open.click();
@@ -158,7 +159,7 @@ test('a late permission denial leaves manual results and keyboard focus in place
     });
   });
   await page.goto(app.url);
-  await button(page, t.catalog.search).click();
+  await button(page, homeWords('pl').search).click();
   await page.getByTestId('catalog-filters').click();
   await button(page, t.catalog.near).click();
   await expect(button(page, t.catalog.locating)).toBeDisabled();
@@ -178,8 +179,8 @@ test('map selection focuses the card before its action and nearby links describe
 }) => {
   await mockDirectory(page);
   await page.goto(app.url);
-  await enlargeText(page.getByText(t.catalog.search));
-  await button(page, t.catalog.search).click();
+  await enlargeText(page.getByText(homeWords('pl').search));
+  await button(page, homeWords('pl').search).click();
   await button(page, t.catalog.viewMap).click();
   const marker = button(page, fill(t.catalog.marker, { name: salon.name }));
   await marker.press('Enter');
@@ -235,10 +236,13 @@ test('recent salons and favorite actions follow reading order and the heart togg
   await enlargeText(recent.getByRole('heading'));
   const first = recent.getByRole('button', { name: salon.name });
   await expectFits(first);
+  const clear = recent.getByRole('button', { name: t.catalog.clearLanguages });
+  await clear.focus();
+  await expect(clear).toBeFocused();
+  await clear.press('Tab');
+  await expect(first).toBeFocused();
   await first.press('Tab');
   await expect(recent.getByRole('button', { name: neighbor.name })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(recent.getByRole('button', { name: t.catalog.recentClear })).toBeFocused();
   await first.press('Enter');
   const add = button(page, t.favorites.add);
   await expectFits(add);

@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
@@ -209,6 +210,7 @@ async function prepare(page: Page, locale: Locale) {
     return r.fulfill({ json: { canReview: true, reviewUntil: null, review } });
   });
   await reply('**/v1/public/locations/' + salon.slug + '/products', salonStock([]));
+  await reply('**/v1/public/shop/products?*', { products: [] });
   await reply('**/v1/client/favorites', { items: [] });
 }
 
@@ -355,9 +357,9 @@ for (const locale of auditLocales) {
         }),
         { foreign, keys },
       );
-      await enlargeText(page.getByText(t.catalog.search, { exact: true }));
+      await enlargeText(page.getByText(homeWords(locale).search, { exact: true }));
       await expect(page.locator('html')).toHaveAttribute('lang', locale);
-      await button(t.catalog.search).click();
+      await button(homeWords(locale).search).click();
       const open = page
         .getByRole('article', { name: salon.name })
         .getByRole('button', { name: t.catalog.open });

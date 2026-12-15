@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { recentMarketSalons } from './market-fixture';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -41,7 +42,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
         );
         await page.goto(app.url);
         const button = (name: string | RegExp) => page.getByRole('button', { name });
-        await button(t.shop.entry).click();
+        await button(homeWords(locale).cosmetics + ', ' + t.shipping.pickup).click();
         await button(/^Serum MZ,/).click();
         await button(fill(t.shipping.courier, { price: '0 zł' })).click();
         await button(shippingSummary[locale].details).click();

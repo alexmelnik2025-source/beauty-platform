@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { openClientTab } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -104,7 +105,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
   });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.goto(app.url);
-  await button(t.catalog.search).click();
+  await button(homeWords('pl').search).click();
   const card = page.getByRole('article', { name: salon.name });
   const status = card.getByRole('status');
   await expect(status).toHaveAccessibleName(/18:00/);
@@ -262,7 +263,7 @@ test('leaving the salon aborts pending reviews and voucher balance', async ({ pa
   await page.route(voucherUrl, () => {});
   await page.goto(app.url);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button(t.catalog.search).click();
+  await button(homeWords('pl').search).click();
   const open = page
     .getByRole('article', { name: salon.name })
     .getByRole('button', { name: t.catalog.open });

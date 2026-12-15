@@ -260,7 +260,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     await expect(heading).toHaveCSS('font-size', (originalSize * 1.3).toFixed(1) + 'px');
     expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(320);
     await expectFits(heading);
-    await expectFits(page.getByText(`${addressLine}, Warszawa`, { exact: true }));
+    const visits = page.getByRole('tabpanel', { name: t.appTitle, exact: true });
+    await expectFits(visits.getByText(`${addressLine}, Warszawa`, { exact: true }));
     await expectFits(page.getByText(staffName, { exact: true }));
     await expectTarget(button(t.visit.move));
     await expectTarget(button(t.visit.cancel));

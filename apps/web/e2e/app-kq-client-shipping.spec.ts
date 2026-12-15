@@ -115,7 +115,7 @@ for (const width of [320, 1280]) {
     }
     await recentMarketSalons(page, { slug, name: 'Studio KQ ' + suffix });
     await page.goto(app.url);
-    await page.getByRole('button', { name: /Sklep — kosmetyki/ }).click();
+    await page.getByRole('button', { name: 'Kosmetyki z salonów, Odbiór w salonie' }).click();
     await page.getByLabel('Szukaj produktu lub marki').fill(product);
     await page.getByRole('button', { name: new RegExp('^' + product) }).click();
     const pickup = page.getByRole('button', { name: 'Odbiór w salonie', exact: true });

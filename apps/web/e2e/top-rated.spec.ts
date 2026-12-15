@@ -191,7 +191,7 @@ test('"Najlepiej oceniane" puts the best stars first, on the site and in the cli
       // Task 379: from the start screen, with the chip on.
       const start = await phone.newPage();
       await start.goto(clientApp.url);
-      const startButton = start.getByRole('button', { name: '★ Najlepiej oceniane' });
+      const startButton = start.getByRole('button', { name: 'Wszystkie ›', exact: true });
       await expect(startButton).toBeVisible();
       await shot(start, '379a-client-app-start-best-rated');
       await startButton.click();
@@ -206,7 +206,7 @@ test('"Najlepiej oceniane" puts the best stars first, on the site and in the cli
       await app.goto(clientApp.url);
       // A click before the app is ready to answer it does nothing (seen once in CI): try again.
       await expect(async () => {
-        await app.getByRole('button', { name: 'Znajdź salon', exact: true }).click();
+        await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
         await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible({
           timeout: 3_000,
         });

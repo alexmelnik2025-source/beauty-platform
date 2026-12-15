@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -145,8 +146,8 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       try {
         await page.goto(app.url);
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
-        await enlargeText(page, page.getByText(t.catalog.search, { exact: true }));
-        await button(t.catalog.search).click();
+        await enlargeText(page, page.getByText(homeWords(locale).search, { exact: true }));
+        await button(homeWords(locale).search).click();
         const card = page.getByRole('article', { name: salon.name });
         for (const [listingCard, status] of [
           [card, fill(t.salon.openUntil, { time: '18:00' })],

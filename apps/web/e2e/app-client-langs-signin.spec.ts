@@ -86,7 +86,7 @@ for (const [locale, badge, option] of [
         localStorage.setItem('beauty.catalog.recent', JSON.stringify(entries));
       }, salons);
       await page.route('**/v1/public/locations?**', (route) =>
-        route.fulfill({ json: { openNowCount: 0 } }),
+        route.fulfill({ json: { items: [], openNowCount: 0 } }),
       );
       await page.route('**/v1/client/auth/code', (route) => {
         requests.push(route.request().postDataJSON());
@@ -124,13 +124,15 @@ for (const [locale, badge, option] of [
 
       await openClientTab(page, 'home');
       const recent = page.getByRole('group', { name: t.catalog.recent, exact: true });
-      await expect(recent.getByRole('button')).toHaveText([
-        ...salons.map((s) => s.name),
-        t.catalog.recentClear,
-      ]);
+      const actions = recent.getByRole('button');
+      const labels = [t.catalog.clearLanguages, ...salons.map((s) => s.name)];
+      await expect(actions).toHaveCount(labels.length);
+      for (const [index, label] of labels.entries()) {
+        await expect(actions.nth(index)).toHaveAccessibleName(label);
+      }
       await expectFits(recent.getByRole('heading', { name: t.catalog.recent }));
       for (const item of await recent.getByRole('button').all()) await expectFits(item);
-      await recent.getByRole('button', { name: t.catalog.recentClear, exact: true }).click();
+      await recent.getByRole('button', { name: t.catalog.clearLanguages, exact: true }).click();
       await expect(recent).toHaveCount(0);
 
       await openClientTab(page, 'profile');

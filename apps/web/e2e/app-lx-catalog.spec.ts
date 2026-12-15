@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
@@ -83,8 +84,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           return route.fulfill({ json: empty });
         });
         await page.goto(app.url);
-        await scale(page, page.getByText(t.catalog.search), width);
-        await button(t.catalog.search).click();
+        await scale(page, page.getByText(homeWords(locale).search), width);
+        await button(homeWords(locale).search).click();
         await expect(button(t.catalog.viewMap)).toBeVisible();
         await expect(page.getByText(t.catalog.noMatch, { exact: true })).toBeVisible();
         await page.getByTestId('catalog-filters').click();
@@ -245,10 +246,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect(slot.getByText(/90/)).toHaveCSS('text-decoration-line', 'line-through');
         expect(mutations).toEqual(['PUT', 'DELETE']);
         await page.reload();
-        await recent.getByRole('button', { name: t.catalog.recentClear }).click();
+        await recent.getByRole('button', { name: t.catalog.clearLanguages }).click();
         await expect(recent).toHaveCount(0);
         await page.reload();
-        await expect(button(t.catalog.title)).toBeVisible();
+        await expect(button(homeWords(locale).search)).toBeVisible();
         await expect(recent).toHaveCount(0);
       });
     });

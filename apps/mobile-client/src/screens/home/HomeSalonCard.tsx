@@ -1,0 +1,148 @@
+import { useState } from 'react';
+import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import type { DirectorySalon, Locale } from '../../api';
+import { API_URL } from '../../config';
+import type { Dictionary } from '../../i18n';
+import type { RecentSalon } from '../../recent';
+import { oneDecimal } from '../../salonReviews';
+import { colors, Pressable } from '../../ui';
+import { reviewCount } from '../homeWords';
+
+export function HomeSalonCard(props: {
+  salon: RecentSalon;
+  details?: DirectorySalon;
+  variant: 'recommended' | 'recent' | 'ranked' | 'nearby';
+  locale: Locale;
+  t: Dictionary;
+  onOpen: (salon: RecentSalon) => void;
+  saved?: boolean;
+  onFavorite?: () => void;
+  saving?: boolean;
+  favoriteHint?: string;
+}) {
+  const { salon, details, variant, locale, t } = props;
+  const { width } = useWindowDimensions();
+  const [failedPhoto, setFailedPhoto] = useState<string>();
+  const compact = variant === 'recent';
+  const cardWidth = Math.min(width - 40, compact ? 184 : 280);
+  const photo = details?.photoUrl;
+  const score =
+    details?.rating != null && details.reviewCount > 0
+      ? '★ ' + oneDecimal(details.rating, locale)
+      : '';
+  const count = details?.reviewCount != null && reviewCount(locale, details.reviewCount);
+  const badge =
+    variant === 'recommended'
+      ? t.discovery.recommended
+      : variant === 'ranked' && score
+        ? [score, count].join(' · ')
+        : '';
+  const location = [details?.addressLine, details?.city].filter(Boolean).join(', ');
+  const info = [
+    details?.specialties?.map((kind) => t.specialty[kind]).join(', '),
+    variant !== 'ranked' && count,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <View style={{ width: cardWidth }}>
+      <Pressable
+        role="button"
+        accessibilityLabel={salon.name}
+        accessibilityHint={[score, location, info].filter(Boolean).join(', ')}
+        onPress={() => props.onOpen(salon)}
+        style={styles.card}
+      >
+        <View style={[styles.cover, { minHeight: cardWidth / (compact ? 1.8 : 280 / 180) }]}>
+          {photo && failedPhoto !== photo ? (
+            <Image
+              source={{ uri: API_URL + photo }}
+              resizeMode="cover"
+              style={styles.photo}
+              onError={() => setFailedPhoto(photo)}
+            />
+          ) : (
+            <Text style={styles.placeholder}>{salon.name}</Text>
+          )}
+          {!!badge && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{badge}</Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.title}>
+          <Text style={styles.name}>{salon.name}</Text>
+          {!!score && variant !== 'ranked' && <Text style={styles.score}>{score}</Text>}
+        </View>
+        {!!location && <Text style={styles.detail}>{location}</Text>}
+        {!!info && <Text style={styles.detail}>{info}</Text>}
+      </Pressable>
+      {props.saved !== undefined && (
+        <Pressable
+          role="button"
+          aria-pressed={props.saved}
+          accessibilityLabel={props.saved ? t.favorites.remove : t.favorites.add}
+          accessibilityHint={props.favoriteHint}
+          disabled={props.saving}
+          onPress={props.onFavorite}
+          style={styles.heart}
+        >
+          <Text style={styles.heartText}>{props.saved ? '♥' : '♡'}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { gap: 4, alignItems: 'stretch' },
+  cover: {
+    width: '100%',
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#e4e3df',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  photo: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  placeholder: {
+    width: '100%',
+    color: '#54534e',
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  badge: {
+    position: 'absolute',
+    left: 10,
+    top: 10,
+    maxWidth: '75%',
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  badgeText: { fontWeight: '600', color: colors.ink, fontSize: 12 },
+  heart: {
+    position: 'absolute',
+    right: 6,
+    top: 6,
+    backgroundColor: colors.card,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heartText: { color: colors.ink, fontSize: 23 },
+  title: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    paddingHorizontal: 8,
+    gap: 6,
+    marginTop: 4,
+  },
+  name: { flex: 1, minWidth: 0, fontWeight: '700', fontSize: 17, color: colors.ink },
+  score: { fontWeight: '600', color: colors.ink },
+  detail: { color: colors.muted, fontSize: 14 },
+});

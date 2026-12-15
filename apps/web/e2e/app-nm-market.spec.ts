@@ -1,3 +1,4 @@
+import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { recentMarketSalons, salonStock } from './market-fixture';
@@ -45,8 +46,15 @@ for (const width of [320, 390]) {
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32"/></svg>',
       }),
     );
+    await page.route('**/v1/public/shop/products?*', (route) =>
+      route.fulfill({ json: { products: [] } }),
+    );
     await page.goto(app.url);
-    await page.getByRole('button', { name: pl.shop.entry }).click();
+    const homePreview = app.url + '/v1/public/shop/products?page=1&pageSize=24';
+    await expect.poll(() => globalReads.slice()).toEqual([homePreview]);
+    await page
+      .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
+      .click();
     const heading = page.getByRole('heading', { name: 'Market', exact: true });
     await expect(heading).toBeVisible();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
@@ -81,6 +89,6 @@ for (const width of [320, 390]) {
     await page.getByRole('button', { name: pl.catalog.clearLanguages }).click();
     await expect(shampoo).toBeVisible();
     expect(reads.sort()).toEqual(salons.map((salon) => salon.slug));
-    expect(globalReads).toEqual([]);
+    expect(globalReads).toEqual([homePreview]);
   });
 }

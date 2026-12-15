@@ -100,7 +100,7 @@ for (const [initial, locale] of [
         await expectTouchTarget(email);
         await openClientTab(page, 'home');
         await expectTouchTarget(button(salon.name));
-        await expectTouchTarget(button(t.catalog.recentClear));
+        await expectTouchTarget(button(t.catalog.clearLanguages));
         await openClientTab(page, 'profile');
         await email.fill('invalid');
         await button(t.signIn.sendCode).click();
