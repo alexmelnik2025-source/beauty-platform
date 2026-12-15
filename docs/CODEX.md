@@ -1394,6 +1394,8 @@
 
 ## В работе у Codex
 
+- **RO · В работе у Codex** — Jest-тесты геолокации клиента и панели вкладок, пункт 130. Ветка `codex/ro-client-location-tabbar-tests`.
+
 - **RH · В работе у Codex** — окно листа ожидания при записи, пункт 125. Ветка `codex/rh-client-waitlist-window`.
 
 - **RJ · В работе у Codex** — лист ожидания: предложение времени в «Wizyty» и push, пункт 126. Ветка `codex/rj-client-waitlist-offer`.
