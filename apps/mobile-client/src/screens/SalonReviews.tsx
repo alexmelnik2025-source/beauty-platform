@@ -91,9 +91,11 @@ export const ReviewRow = memo(function ReviewRow({
 }) {
   const instant = parseInstant(review.createdAt);
   const days = Math.min(0, Math.ceil((instant - Date.now()) / 86400000));
-  const when = Number.isFinite(days)
-    ? new Intl.RelativeTimeFormat(LOCALE_TAGS[locale], { numeric: 'auto' }).format(days, 'day')
-    : '—';
+  const when = !Number.isFinite(days)
+    ? '—'
+    : typeof Intl.RelativeTimeFormat === 'function'
+      ? new Intl.RelativeTimeFormat(LOCALE_TAGS[locale], { numeric: 'auto' }).format(days, 'day')
+      : new Date(instant).toLocaleDateString(LOCALE_TAGS[locale]);
   const staff = review.staffName?.trim();
   return (
     <View style={[styles.row, divided && styles.divider]}>

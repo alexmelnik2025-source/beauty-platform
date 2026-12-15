@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { pluralForm } from '../plural';
 
 const copy = {
   pl: [
@@ -38,6 +39,6 @@ export function reviewCount(locale: Locale, count: number) {
     tr: ['yorum', 'yorum', 'yorum'],
     sq: ['vlerësim', 'vlerësime', 'vlerësime'],
   }[locale];
-  const plural = new Intl.PluralRules(locale).select(count);
+  const plural = pluralForm(locale, count);
   return count + ' ' + forms[plural === 'one' ? 0 : plural === 'few' ? 1 : 2];
 }
