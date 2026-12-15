@@ -1,4 +1,5 @@
 import { expect, test, type Route } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp } from './mobile-app';
 
@@ -71,6 +72,7 @@ test('typing and returning to message settings reuse the saved location', async 
   });
   const m = pl.messages;
   await openBusinessMenu(page, m.open);
+  await openMessageRow(page, m.rebook);
   const field = page.getByRole('textbox', { name: m.rebookText });
   await expect(field).toHaveValue(location.rebookReminderText);
   await field.press('End');
@@ -78,6 +80,7 @@ test('typing and returning to message settings reuse the saved location', async 
   await expect(field).toHaveValue(location.rebookReminderText + '12345');
   await page.getByRole('button', { name: m.back, exact: true }).click();
   await openBusinessMenu(page, m.open);
+  await openMessageRow(page, m.rebook);
   await expect(field).toHaveValue(location.rebookReminderText + '12345');
   expect(reads).toBe(1);
 });

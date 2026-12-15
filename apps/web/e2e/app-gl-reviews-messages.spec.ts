@@ -1,5 +1,6 @@
 import { seedBusinessLocale } from './business-locale';
 import { expect, test } from '@playwright/test';
+import { openMessageRow } from './message-row';
 import { en } from '../../mobile-business/src/locales/en';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -138,6 +139,7 @@ for (const [locale, t] of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       await button(t.reviews.back).click();
       await button(t.messages.open).click();
+      await openMessageRow(page, t.messages.rebook);
       const days = page.getByRole('textbox', { name: t.messages.rebookDays });
       await days.fill('1000');
       await button(t.messages.save).click();
