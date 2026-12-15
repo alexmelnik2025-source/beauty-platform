@@ -1,4 +1,3 @@
-import type { Direction, SectionSwipe } from '../ClientTabPager';
 import { visitCopy } from '../locales/visitCopy';
 import { VisitProductsCard } from './VisitProductsCard';
 import { TrackingAction } from './ShippingOrders';
@@ -10,15 +9,12 @@ import {
   useEffect,
   useMemo,
   useLayoutEffect,
-  type RefObject,
   useRef,
   useState,
   type ComponentRef,
 } from 'react';
 import {
   AccessibilityInfo,
-  Animated,
-  type LayoutRectangle,
   Platform,
   RefreshControl,
   ScrollView,
@@ -298,7 +294,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   section: 'visits' | 'profile';
   visible?: boolean;
   offerEntryId?: string;
-  swipe?: RefObject<SectionSwipe | null>;
+  onDetailChange?: (open: boolean) => void;
   onSignOut: () => Promise<void>;
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
@@ -431,41 +427,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   }
 
   const tabs = profile ? profileTabs : visitTabs;
-  const index = profileOverview ? -1 : tabs.indexOf(tab);
-  const [progress] = useState(() => new Animated.Value(0));
-  const [frames, setFrames] = useState<Partial<Record<Tab, LayoutRectangle>>>({});
-  const currentFrame = frames[tab];
-  const next = (direction: Direction) => tabs[index + direction];
+  const { onDetailChange } = props;
   useLayoutEffect(() => {
-    const swipe = props.swipe;
-    if (!visible || !swipe) return;
-    swipe.current = {
-      blocked: Boolean(open),
-      canStep: (direction) => Boolean(next(direction)),
-      preview: (value) => progress.setValue(value),
-      select: (direction) => {
-        const target = next(direction);
-        if (target) selectTab(target);
-      },
-    };
-    return () => {
-      swipe.current = null;
-      progress.setValue(0);
-    };
-  }, [props.swipe, visible, open, progress, index, tabs, profileOverview, tab]);
-
-  function indicator(property: keyof LayoutRectangle) {
-    const center = currentFrame![property];
-    return progress.interpolate({
-      inputRange: [-1, 0, 1],
-      outputRange: [
-        frames[tabs[index - 1]!]?.[property] ?? center,
-        center,
-        frames[tabs[index + 1]!]?.[property] ?? center,
-      ],
-      extrapolate: 'clamp',
-    });
-  }
+    onDetailChange?.(Boolean(open));
+    return () => onDetailChange?.(false);
+  }, [onDetailChange, open]);
 
   const remove = useCallback(
     (removal: Removal) => {
@@ -581,22 +547,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       </View>
 
       <View style={styles.tabs} accessibilityRole="tablist">
-        {currentFrame && (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.indicator,
-              {
-                left: indicator('x'),
-                top: indicator('y'),
-                width: indicator('width'),
-                height: indicator('height'),
-                opacity: profileOverview ? progress : 1,
-              },
-            ]}
-          />
-        )}
-        {tabs.map((s, i) => {
+        {tabs.map((s) => {
+          const selected = !profileOverview && s === tab;
           const label = {
             upcoming: t.visits.upcoming,
             past: visitCopy[locale].pastTab,
@@ -610,42 +562,12 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
               ref={s === 'upcoming' ? upcomingTab : undefined}
               accessibilityLabel={label}
               accessibilityRole="tab"
-              accessibilityState={{ selected: !profileOverview && s === tab }}
-              aria-selected={!profileOverview && s === tab}
-              onLayout={(e) => {
-                const frame = e.nativeEvent.layout;
-                setFrames((old) => {
-                  const f = old[s];
-                  return f &&
-                    f.x === frame.x &&
-                    f.y === frame.y &&
-                    f.width === frame.width &&
-                    f.height === frame.height
-                    ? old
-                    : { ...old, [s]: frame };
-                });
-              }}
+              accessibilityState={{ selected }}
+              aria-selected={selected}
               onPress={() => selectTab(s)}
-              style={[
-                styles.tab,
-                currentFrame ? styles.tabClear : !profileOverview && s === tab && styles.tabActive,
-              ]}
+              style={[styles.tab, selected && styles.tabActive]}
             >
-              <Animated.Text
-                style={[
-                  styles.tabText,
-                  {
-                    color: progress.interpolate({
-                      inputRange: [-1, 0, 1],
-                      outputRange: [-1, 0, 1].map((step) =>
-                        i === index + step ? colors.card : colors.ink,
-                      ),
-                    }),
-                  },
-                ]}
-              >
-                {label}
-              </Animated.Text>
+              <Text style={[styles.tabText, selected && styles.tabTextActive]}>{label}</Text>
             </Pressable>
           );
         })}
@@ -1109,8 +1031,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabClear: { backgroundColor: 'transparent' },
-  indicator: { position: 'absolute', backgroundColor: colors.ink, borderRadius: 999 },
   tabActive: { backgroundColor: colors.ink },
   tabText: {
     maxWidth: '100%',

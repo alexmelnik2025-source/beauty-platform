@@ -127,7 +127,7 @@ test('a category rail and a vertical list keep their own gestures and scroll pos
 for (const width of [320, 390]) {
   test.describe('sections at ' + width + ' px', () => {
     test.use({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
-    test('visits and profile consume swipes first and hand off at their boundaries', async ({
+    test('swipes change only the root while tapped sections keep their selections', async ({
       page,
     }) => {
       await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'hm-session'));
@@ -145,22 +145,38 @@ for (const width of [320, 390]) {
       await openClientTab(page, 'visits');
       await enlargeText(page.getByRole('heading', { name: pl.visits.title, exact: true }), width);
       await selected(page, pl.visits.upcoming);
+      const upcoming = page.getByRole('tab', { name: pl.visits.upcoming, exact: true });
+      const box = (await upcoming.boundingBox())!;
+      await drag(touch, box.x + box.width / 2, box.y + box.height / 2, 140);
+      await release(touch);
+      await selected(page, pl.navigation.market);
       await swipe(touch, -190);
-      await selected(page, visitCopy.pl.pastTab);
-      await swipe(touch, -190);
-      await selected(page, visitCopy.pl.ordersTab);
-      await selected(page, pl.appTitle);
+      await selected(page, pl.visits.upcoming);
       await swipe(touch, -190);
       await selected(page, pl.visits.profile);
-      await swipe(touch, -190);
-      await selected(page, pl.bonuses.tab);
-      await swipe(touch, -190);
-      await selected(page, pl.favorites.tab);
-      await swipe(touch, 190);
-      await selected(page, pl.bonuses.tab);
+      await expect(page.getByRole('tab', { name: pl.bonuses.tab, exact: true })).toHaveAttribute(
+        'aria-selected',
+        'false',
+      );
       await swipe(touch, 190);
       await selected(page, pl.appTitle);
-      await page.getByRole('tab', { name: pl.visits.upcoming, exact: true }).click();
+      await selected(page, pl.visits.upcoming);
+      await page.getByRole('tab', { name: visitCopy.pl.pastTab, exact: true }).click();
+      await selected(page, visitCopy.pl.pastTab);
+      await page.getByRole('tab', { name: visitCopy.pl.ordersTab, exact: true }).click();
+      await selected(page, visitCopy.pl.ordersTab);
+      await swipe(touch, -190);
+      await selected(page, pl.visits.profile);
+      await page.getByRole('tab', { name: pl.bonuses.tab, exact: true }).click();
+      await selected(page, pl.bonuses.tab);
+      await swipe(touch, -190);
+      await selected(page, pl.visits.profile);
+      await selected(page, pl.bonuses.tab);
+      await page.getByRole('tab', { name: pl.favorites.tab, exact: true }).click();
+      await selected(page, pl.favorites.tab);
+      await swipe(touch, 190);
+      await selected(page, pl.appTitle);
+      await selected(page, visitCopy.pl.ordersTab);
       await swipe(touch, 190);
       await selected(page, pl.navigation.market);
     });
