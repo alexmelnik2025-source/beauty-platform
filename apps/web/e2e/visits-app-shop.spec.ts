@@ -114,7 +114,7 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     await app.getByLabel('Szukaj produktu lub marki').fill(PRODUCT);
     const item = app.getByRole('button', { name: new RegExp('^' + PRODUCT) });
     await expect(item).toBeVisible();
-    await expect(item).toContainText('od 49 zł');
+    await expect(item.getByText('49 zł', { exact: true })).toBeVisible();
     await expect(item).toContainText(NAME);
     await shot(app, 'Q3-app-shop');
 
@@ -140,14 +140,18 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     await expect(market.getByText('ul. Józefa Bema 91, Warszawa', { exact: true })).toBeVisible();
     await shot(app, 'Q3-app-shop-product');
 
-    // "Umów wizytę" opens that salon; back returns to the shop, the search kept.
-    await app.getByRole('button', { name: `Umów wizytę: ${NAME}` }).click();
+    // The pickup location links to its salon and back to the same product.
+    await app.getByRole('link', { name: NAME, exact: true }).click();
     await expect(app.getByRole('heading', { name: NAME })).toBeVisible();
     expect(slug).toBeTruthy();
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await expect(app.getByRole('heading', { name: PRODUCT })).toBeVisible();
     // Without a visit at that salon: "Zapisz się i odbierz" (the product is put aside after booking).
-    await expect(app.getByRole('button', { name: `Zapisz się i odbierz: ${NAME}` })).toBeVisible();
+    await app.getByRole('button', { name: 'Odbiorę w salonie', exact: true }).click();
+    await expect(app.getByRole('heading', { name: NAME, exact: true })).toBeVisible();
+    await expect(
+      app.getByRole('button', { name: 'Zapisz się i odbierz', exact: true }),
+    ).toBeVisible();
   } finally {
     await phone.close();
     clientApp.server.close();

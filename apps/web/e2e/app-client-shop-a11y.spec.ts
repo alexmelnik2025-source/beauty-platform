@@ -227,7 +227,7 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   await expect(page.getByRole('img', { name: product.name })).toBeVisible();
   await expectLargeTextFits(page.getByRole('heading', { name: product.name }));
   const reserve = page.getByRole('button', {
-    name: new RegExp('^Odbiorę przy wizycie .*, ' + product.name + ': ' + salon.name + '$'),
+    name: new RegExp('^Odłóż na wizytę .*, ' + product.name + ': ' + salon.name + '$'),
   });
   await expectLargeTextFits(reserve);
   await expectTarget(reserve);

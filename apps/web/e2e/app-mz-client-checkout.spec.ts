@@ -1,5 +1,5 @@
+import { mockMarketSalon, openSalonProductFromMarket, recentMarketSalons } from './market-fixture';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
-import { recentMarketSalons } from './market-fixture';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { shippingSummary } from '../../mobile-client/src/locales/shippingSummary';
@@ -26,6 +26,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
         };
         await page.route('**/v1/**', (route) => route.fulfill({ json: {} }));
         await recentMarketSalons(page, salon);
+        await mockMarketSalon(page, salon);
         await page.route('**/v1/public/locations/studio/products', (r) =>
           r.fulfill({
             json: {
@@ -44,6 +45,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
         const button = (name: string | RegExp) => page.getByRole('button', { name });
         await button(homeWords(locale).cosmetics + ', ' + t.shipping.pickup).click();
         await button(/^Serum MZ,/).click();
+        await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Serum MZ,/);
         await button(fill(t.shipping.courier, { price: '0 zł' })).click();
         await button(shippingSummary[locale].details).click();
         await expect(page.getByText(fill(t.shipping.free, { price: product }))).toBeVisible();

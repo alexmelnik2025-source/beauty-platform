@@ -1,5 +1,5 @@
 import { openClientTab } from './client-tabs';
-import { recentMarketSalons } from './market-fixture';
+import { openSalonProductFromMarket, recentMarketSalons } from './market-fixture';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expectFits } from './app-audit-client-fixture';
@@ -118,6 +118,12 @@ for (const width of [320, 1280]) {
     await page.getByRole('button', { name: 'Kosmetyki z salonów, Odbiór w salonie' }).click();
     await page.getByLabel('Szukaj produktu lub marki').fill(product);
     await page.getByRole('button', { name: new RegExp('^' + product) }).click();
+    await openSalonProductFromMarket(
+      page,
+      'Studio KQ ' + suffix,
+      pl.shop.title,
+      new RegExp('^' + product),
+    );
     const pickup = page.getByRole('button', { name: 'Odbiór w salonie', exact: true });
     await expect(pickup).toHaveAttribute('aria-pressed', 'true');
     await page.evaluate(() => {
@@ -183,7 +189,7 @@ for (const width of [320, 1280]) {
           await request.post(base + '/shop/orders/' + orders[0].id + '/status', { headers, data }),
         ).toBeOK();
       }
-      await page.getByRole('button', { name: '‹ Sklep' }).click();
+      await page.getByRole('button', { name: pl.salon.back, exact: true }).click();
       await page.getByRole('button', { name: '‹ Wróć', exact: true }).first().click();
       await openClientTab(page, 'visits');
       await page.getByRole('tab', { name: 'Zamówienia' }).click();

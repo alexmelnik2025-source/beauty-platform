@@ -132,7 +132,7 @@ test('a lost shop confirmation is reconciled without reserving a second piece', 
     .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
     .click();
   await page.getByRole('button', { name: /^Serum,/ }).click();
-  const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
+  const reserve = page.getByRole('button', { name: /^Odłóż na wizytę/ });
   await doubleTap(reserve, () => writes);
   response.release();
   const retry = page.getByRole('button', { name: retryName });

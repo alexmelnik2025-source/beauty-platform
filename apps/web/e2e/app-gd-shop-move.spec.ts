@@ -68,7 +68,7 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
   await expectFits(row.getByText(name, { exact: true }));
   await expectFits(row.getByText(/999/));
   await row.click();
-  const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
+  const reserve = page.getByRole('button', { name: /^Odłóż na wizytę/ });
   await expectFits(reserve);
   await reserve.evaluate((el: HTMLElement) => {
     el.click();

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { enlargeText } from './app-audit-client-fixture';
-import { recentMarketSalons } from './market-fixture';
+import { mockMarketSalon, openSalonProductFromMarket, recentMarketSalons } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 for (const { width, product, fee, total } of [
@@ -13,8 +13,10 @@ for (const { width, product, fee, total } of [
     await page.setViewportSize({ width, height: 844 });
     const app = await serveApp('mobile-client');
     try {
-      await recentMarketSalons(page, { name: 'Studio', slug: 'studio' });
+      const salon = { name: 'Studio', slug: 'studio' };
+      await recentMarketSalons(page, salon);
       await page.route('**/v1/**', (route) => route.fulfill({ json: {} }));
+      await mockMarketSalon(page, salon);
       await page.route('**/v1/public/locations/studio/products', (route) =>
         route.fulfill({
           json: {
@@ -32,6 +34,7 @@ for (const { width, product, fee, total } of [
       const button = (name: RegExp) => page.getByRole('button', { name });
       await button(/^Kosmetyki z salonów, Odbiór w salonie$/).click();
       await button(/^Serum PU,/).click();
+      await openSalonProductFromMarket(page, 'Studio', 'Sklep', /^Serum PU,/);
       await button(/Dostawa kurierem/).click();
       const sum = page.getByText(`Razem z dostawą ${total} zł`, { exact: true });
       await enlargeText(sum, width);

@@ -42,6 +42,8 @@ import { ProductActionButton, reserveOne, useProductLock } from './VisitProducts
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
 
 import { CartPickup, PickupButton } from './CartPickup';
+import { MarketFilters, emptyMarketSelection } from './MarketFilters';
+import { marketWords, marketSummary } from './marketWords';
 import { ShippingCheckout } from './ShippingCheckout';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
@@ -63,6 +65,7 @@ export function ShopScreen(props: {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ShopCategory | null>(null);
   const [items, setItems] = useState<ShopProduct[]>([]);
+  const [filters, setFilters] = useState(emptyMarketSelection);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(true);
   const [failure, setFailure] = useState<unknown>(null);
@@ -107,14 +110,38 @@ export function ShopScreen(props: {
   const toggleProduct = (id: string) =>
     setBasket((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
   const search = query.trim().toLocaleLowerCase(locale);
+  const brands = useMemo(
+    () =>
+      [...new Set(items.flatMap((item) => (item.brand ? [item.brand] : [])))].sort((a, b) =>
+        a.localeCompare(b, locale),
+      ),
+    [items, locale],
+  );
+  const salons = useMemo(
+    () =>
+      new Map(
+        items.flatMap((item) => item.offers.map(({ salon }) => [salon.slug, salon.name] as const)),
+      ),
+    [items],
+  );
   const visible = items.filter((item) =>
     showBasket
       ? basket.includes(item.id)
-      : (!category || item.category === category) &&
+      : (!filters.brand || item.brand === filters.brand) &&
+        (!filters.salon || item.offers.some(({ salon }) => salon.slug === filters.salon)) &&
+        (!category || item.category === category) &&
         [item.name, item.brand, item.offers[0]?.salon.name].some((value) =>
           value?.toLocaleLowerCase(locale).includes(search),
         ),
   );
+
+  if (!showBasket && filters.price) {
+    visible.sort(
+      (a, b) =>
+        fromCurrency(a).localeCompare(fromCurrency(b)) ||
+        (filters.price === 'low' ? 1 : -1) * (a.fromPriceGrosze - b.fromPriceGrosze),
+    );
+  }
 
   if (checkout) {
     return (
@@ -126,8 +153,15 @@ export function ShopScreen(props: {
         locale={locale}
         onReserved={(id) => setBasket((ids) => ids.filter((other) => other !== id))}
         onSoldOut={markSoldOut}
-        onBookWith={props.onBookWith}
-        onBack={() => setCheckout(null)}
+        onBookWith={(salon, id) => {
+          if (open) setCheckout(null);
+          props.onBookWith(salon, id);
+        }}
+        onBack={() => {
+          setCheckout(null);
+          setOpenId(null);
+          setShowBasket(true);
+        }}
       />
     );
   }
@@ -135,6 +169,10 @@ export function ShopScreen(props: {
     return (
       <ProductView
         product={open}
+        onPickup={(offer) => {
+          setBasket((ids) => (ids.includes(open.id) ? ids : [...ids, open.id]));
+          setCheckout([{ ...open, offers: [offer] }]);
+        }}
         visitReads={visits}
         api={api}
         signedIn={props.signedIn}
@@ -154,9 +192,10 @@ export function ShopScreen(props: {
     );
   }
 
-  const filtered = Boolean(search || category);
+  const filtered = Boolean(search || category || filters.brand || filters.salon);
   const empty = !busy && !failure && visible.length === 0;
   function clearFilters() {
+    setFilters(emptyMarketSelection);
     setQuery('');
     setCategory(null);
   }
@@ -192,12 +231,19 @@ export function ShopScreen(props: {
           <View style={styles.header}>
             <Heading>{showBasket ? labels.cart : labels.title}</Heading>
             {!showBasket && (
-              <Button
-                kind="secondary"
-                label={`${labels.cart} · ${basket.length}`}
-                a11yLabel={`${labels.cart}, ${basket.length}`}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${labels.cart}, ${basket.length}`}
                 onPress={() => setShowBasket(true)}
-              />
+                style={styles.cartButton}
+              >
+                <Text accessible={false} style={{ fontSize: 22 }}>
+                  🛒
+                </Text>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{basket.length}</Text>
+                </View>
+              </Pressable>
             )}
           </View>
           {!showBasket && (
@@ -232,9 +278,19 @@ export function ShopScreen(props: {
                   />
                 ))}
               </ScrollView>
-              <View style={styles.banner}>
-                <Text style={styles.bannerText}>{labels.banner}</Text>
-              </View>
+              {items.length > 0 && (
+                <MarketFilters
+                  locale={locale}
+                  all={t.shop.all}
+                  brands={brands}
+                  salons={salons}
+                  selection={filters}
+                  onChange={setFilters}
+                />
+              )}
+              {!busy && !failure && (
+                <Text style={styles.small}>{marketSummary(locale, visible.length)}</Text>
+              )}
             </>
           )}
           {showBasket && visible.length > 0 && (
@@ -318,16 +374,22 @@ const ProductRow = memo(function ProductRow({
 }) {
   const offer = p.offers[0];
   const labels = marketText[locale];
-  const from = p.offers.length
-    ? fill(t.shop.from, { price: marketPrice(p.fromPriceGrosze, fromCurrency(p), locale) })
-    : null;
+  const offers = p.offers.some((o) => o.available) ? p.offers.filter((o) => o.available) : p.offers;
+  const price = marketPrice(p.fromPriceGrosze, fromCurrency(p), locale);
+  const from =
+    new Set(offers.map((o) => `${o.priceGrosze}-${o.currency}`)).size > 1
+      ? fill(t.shop.from, { price })
+      : offers.length
+        ? price
+        : null;
+  const pickup = offer?.available
+    ? fill(marketWords[locale].at, { salon: offer.salon.name })
+    : t.shop.soldOut;
   return (
     <View style={styles.tile}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[p.name, from, !offer?.available && t.shop.soldOut]
-          .filter(Boolean)
-          .join(', ')}
+        accessibilityLabel={[p.name, p.brand, from, pickup].filter(Boolean).join(', ')}
         onPress={() => onOpen(p.id)}
         style={({ pressed }) => [styles.tileContent, pressed && { opacity: 0.7 }]}
       >
@@ -341,10 +403,13 @@ const ProductRow = memo(function ProductRow({
         ) : (
           <View style={[styles.productPhoto, styles.noPhoto]} />
         )}
+        {p.brand && <Text style={styles.brand}>{p.brand.toLocaleUpperCase(locale)}</Text>}
         <Text style={styles.name}>{p.name}</Text>
-        <Text style={styles.small}>{offer?.salon.name}</Text>
         {from && <Text style={styles.price}>{from}</Text>}
-        {!offer?.available && <Text style={styles.small}>{t.shop.soldOut}</Text>}
+        <Text style={offer?.available ? styles.pickup : styles.small}>
+          {offer?.available ? '✓ ' : ''}
+          {pickup}
+        </Text>
       </Pressable>
       {(selected || offer?.available) && (
         <Pressable
@@ -368,6 +433,7 @@ const ProductRow = memo(function ProductRow({
  * aside right after the visit is booked.
  */
 export function ProductView(props: {
+  onPickup?: (offer: ShopOffer) => void;
   onOrdered: () => void;
   onReserved?: () => void;
   onSoldOut: (productId: string, offerId: string) => void;
@@ -434,11 +500,11 @@ export function ProductView(props: {
       {p.brand ? <Text style={styles.text}>{p.brand}</Text> : null}
       {p.description ? <Text style={styles.body}>{p.description}</Text> : null}
       <Text role="heading" aria-level={2} style={styles.subheading}>
-        {p.offers.some((o) => o.fulfillment?.includes('shipping'))
+        {!props.onPickup && p.offers.some((o) => o.fulfillment?.includes('shipping'))
           ? t.shipping.method
           : t.shop.where}
       </Text>
-      {!p.offers.some((o) => o.fulfillment?.includes('shipping')) && (
+      {(props.onPickup || !p.offers.some((o) => o.fulfillment?.includes('shipping'))) && (
         <Text style={styles.small}>{t.shop.pickup}</Text>
       )}
       {needsVisits && visits === null && !visitsError ? (
@@ -458,6 +524,7 @@ export function ProductView(props: {
       {p.offers.map((o) => (
         <OfferRow
           key={o.productId}
+          onPickup={props.onPickup}
           onDelivery={setDelivery}
           offer={o}
           productId={p.id}
@@ -480,6 +547,7 @@ export function ProductView(props: {
 const OfferRow = memo(function OfferRow({
   offer: o,
   onDelivery,
+  onPickup,
   onReserved,
   productId,
   onSoldOut,
@@ -494,6 +562,7 @@ const OfferRow = memo(function OfferRow({
 }: {
   offer: ShopOffer;
   onReserved?: () => void;
+  onPickup?: (offer: ShopOffer) => void;
   onDelivery: (offer: ShopOffer) => void;
   productId: string;
   onSoldOut: (productId: string, offerId: string) => void;
@@ -523,10 +592,22 @@ const OfferRow = memo(function OfferRow({
   const lock = useProductLock();
   const reserve = visit ? reserveOne(api, visit.id, o.productId) : null;
   const when = visit ? formatMoment(visit.start, visit.timezone, locale) : '';
+  const reserveLabel = fill(onPickup ? marketWords[locale].reserve : t.shop.reserve, { when });
   return (
     <Card>
       <View style={styles.offerTop}>
-        <Text style={[styles.name, styles.offerSalon]}>{o.salon.name}</Text>
+        {onPickup && onOpenSalon ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={o.salon.name}
+            style={[styles.offerSalon, { minHeight: 44, justifyContent: 'center' }]}
+            onPress={() => onOpenSalon(o.salon)}
+          >
+            <Text style={[styles.name, { textDecorationLine: 'underline' }]}>{o.salon.name}</Text>
+          </Pressable>
+        ) : (
+          <Text style={[styles.name, styles.offerSalon]}>{o.salon.name}</Text>
+        )}
         <Text style={styles.price}>{marketPrice(o.priceGrosze, o.currency, locale)}</Text>
       </View>
       <Text style={styles.small}>
@@ -537,7 +618,7 @@ const OfferRow = memo(function OfferRow({
           {t.shop.soldOut}
         </Text>
       )}
-      {o.available && o.fulfillment?.includes('shipping') && (
+      {!onPickup && o.available && o.fulfillment?.includes('shipping') && (
         <View style={styles.group}>
           <Chip label={t.shipping.pickup} pressed onPress={() => {}} />
           <Chip
@@ -556,6 +637,13 @@ const OfferRow = memo(function OfferRow({
           )}
         </View>
       )}
+      {onPickup && o.available && !reservedFor && (
+        <PickupButton
+          label={cartText[locale].pickup}
+          disabled={lock.busy}
+          onPress={() => onPickup(o)}
+        />
+      )}
       {reservedFor ? (
         <Text accessibilityRole="alert" style={styles.done}>
           {fill(t.shop.reserved, { when: reservedFor })}
@@ -566,8 +654,9 @@ const OfferRow = memo(function OfferRow({
             api={api}
             t={t}
             lock={lock}
-            label={fill(t.shop.reserve, { when })}
-            a11yLabel={`${fill(t.shop.reserve, { when })}, ${productName}: ${o.salon.name}`}
+            kind={onPickup ? 'secondary' : undefined}
+            label={reserveLabel}
+            a11yLabel={`${reserveLabel}, ${productName}: ${o.salon.name}`}
             action={async (retry) => {
               try {
                 const result = await reserve(retry);
@@ -583,7 +672,7 @@ const OfferRow = memo(function OfferRow({
             }}
           />
         </View>
-      ) : o.available && visitsKnown ? (
+      ) : !onPickup && o.available && visitsKnown ? (
         <View style={{ marginTop: 8 }}>
           <Button
             kind="secondary"
@@ -593,7 +682,7 @@ const OfferRow = memo(function OfferRow({
           />
         </View>
       ) : null}
-      {onOpenSalon && (
+      {!onPickup && onOpenSalon && (
         <View style={{ marginTop: 8 }}>
           <Button
             kind={o.available ? 'link' : 'secondary'}
@@ -635,10 +724,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   addText: { color: colors.card, fontSize: 24 },
-  banner: { backgroundColor: colors.ink, borderRadius: 16, padding: 16 },
-  bannerText: { color: colors.card, fontSize: 17, fontWeight: '700' },
+  cartButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.soft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badge: {
+    position: 'absolute',
+    right: -3,
+    top: -3,
+    borderRadius: 12,
+    paddingHorizontal: 5,
+    minWidth: 20,
+    backgroundColor: colors.ink,
+  },
+  badgeText: { color: colors.card, textAlign: 'center', fontSize: 12, fontWeight: '700' },
+  brand: { fontSize: 12, letterSpacing: 1, color: colors.muted, fontWeight: '600' },
+  pickup: { fontSize: 14, color: '#21633e' },
   group: { gap: 14 },
-  screen: { padding: 20, gap: 14 },
+  screen: { padding: 20, paddingBottom: 128, gap: 14 },
   top: { flexDirection: 'row', marginLeft: -8 },
   text: { color: colors.muted, fontSize: 15, lineHeight: 21 },
   body: { color: colors.ink, fontSize: 16, lineHeight: 23 },
