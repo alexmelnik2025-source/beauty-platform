@@ -1800,6 +1800,8 @@ export const en: Dictionary = {
     released: 'Block lifted.',
   },
   reviews: {
+    info: 'How reviews work',
+    options: 'Review options',
     privateMessage: '🔒 Private message',
     open: 'Reviews',
     back: '‹ Back',

@@ -1798,6 +1798,8 @@ export const pl = {
     released: 'Zdjęto blokadę.',
   },
   reviews: {
+    info: 'Jak działają opinie',
+    options: 'Opcje opinii',
     privateMessage: '🔒 Prywatna wiadomość',
     open: 'Opinie',
     back: '‹ Wróć',

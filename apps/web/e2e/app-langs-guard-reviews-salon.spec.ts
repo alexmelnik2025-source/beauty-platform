@@ -177,6 +177,7 @@ for (const [locale, t] of [
         await button(t.reviews.open).click();
         await expect(heading(t.reviews.title)).toBeVisible();
         await expect(page.getByText(reviewText, { exact: true })).toBeVisible();
+        await button(t.reviews.options).click();
         await button(t.reviews.collect).click();
         await button(t.reviews.reply).click();
         const reply = page.getByRole('textbox', { name: t.reviews.replyLabel });

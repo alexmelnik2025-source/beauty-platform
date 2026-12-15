@@ -125,6 +125,8 @@ export function ReviewsScreen(props: {
   const lifetime = useScreenLifetime(salon, key);
   const request = useRef<AbortSignal | null>(null);
   const [editors, setEditors] = useState<Record<string, ReplyEditor | undefined>>({});
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState('');
 
@@ -346,8 +348,39 @@ export function ReviewsScreen(props: {
       ListHeaderComponent={
         <View style={styles.header}>
           <Button kind="link" label={r.back} onPress={onBack} />
-          <Heading>{r.title}</Heading>
-          <Text style={styles.muted}>{r.hint}</Text>
+          <View style={styles.actions}>
+            <Heading>{r.title}</Heading>
+            <Button
+              kind="link"
+              label="i"
+              a11yLabel={r.info}
+              expanded={infoOpen}
+              onPress={() => setInfoOpen(!infoOpen)}
+            />
+            {manager ||
+            chips.length > 0 ||
+            team.length > 1 ||
+            staffId !== null ||
+            services.length > 1 ||
+            serviceId !== null ? (
+              <Button
+                kind="secondary"
+                label="⋯"
+                a11yLabel={r.options}
+                expanded={menuOpen}
+                onPress={() => setMenuOpen(!menuOpen)}
+              />
+            ) : null}
+          </View>
+          {infoOpen ? (
+            <View style={styles.gap}>
+              <Text style={styles.muted}>{r.hint}</Text>
+              <Text style={styles.muted}>{r.settingsHint}</Text>
+              {!manager && summary && !summary.enabled ? (
+                <Text style={styles.note}>{r.off}</Text>
+              ) : null}
+            </View>
+          ) : null}
           {failure?.message ? (
             <>
               <ErrorText>{failure.message}</ErrorText>
@@ -357,11 +390,6 @@ export function ReviewsScreen(props: {
                 onPress={() => void load(failure.older && page ? page : undefined)}
               />
             </>
-          ) : null}
-          {manager ? (
-            <ReviewSettingsCard api={api} t={t} salon={salon} onSaved={settingsSaved} />
-          ) : summary && !summary.enabled ? (
-            <Text style={styles.note}>{r.off}</Text>
           ) : null}
           {summary && summary.count > 0 ? (
             <View
@@ -374,110 +402,115 @@ export function ReviewsScreen(props: {
               <Text style={styles.summary}>{reviewSummary(summary, t, props.locale)}</Text>
             </View>
           ) : null}
-          {manager && summary && summary.count > 0 ? (
-            <Button
-              kind="secondary"
-              label={r.csv}
-              busy={csvBusy}
-              onPress={() => void downloadCsv()}
-            />
-          ) : null}
-          {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
-          {team.length > 1 || staffId !== null ? (
-            <View style={styles.actions} role="group" aria-label={r.bySpecialist}>
-              {[
-                { staffId: null, label: r.everyone },
-                ...team.map((s) => ({
-                  staffId: s.staffId,
-                  label: staffReviewChip(s, props.locale),
-                })),
-              ].map((chip) => (
-                <Pressable
-                  accessibilityLabel={chip.label}
-                  key={chip.staffId ?? 'all'}
-                  accessibilityRole="button"
-                  aria-pressed={staffId === chip.staffId}
-                  accessibilityState={{ selected: staffId === chip.staffId }}
-                  onPress={() => {
-                    if (staffId === chip.staffId) return;
-                    setStaffId(chip.staffId);
-                    setRating(null);
-                  }}
-                  style={[styles.chip, staffId === chip.staffId && styles.chipOn]}
-                >
-                  <Text style={[styles.chipText, staffId === chip.staffId && { color: '#fff' }]}>
-                    {chip.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-          {services.length > 1 || serviceId !== null ? (
-            <View style={styles.actions} role="group" aria-label={r.byService}>
-              {[
-                { serviceId: null, label: r.allServices },
-                ...services.map((s) => ({
-                  serviceId: s.serviceId,
-                  label: serviceReviewChip(s, props.locale),
-                })),
-              ].map((chip) => (
-                <Pressable
-                  accessibilityLabel={chip.label}
-                  key={chip.serviceId ?? 'all'}
-                  accessibilityRole="button"
-                  aria-pressed={serviceId === chip.serviceId}
-                  accessibilityState={{ selected: serviceId === chip.serviceId }}
-                  onPress={() => {
-                    if (serviceId === chip.serviceId) return;
-                    setServiceId(chip.serviceId);
-                    setRating(null);
-                  }}
-                  style={[styles.chip, serviceId === chip.serviceId && styles.chipOn]}
-                >
-                  <Text
-                    style={[styles.chipText, serviceId === chip.serviceId && { color: '#fff' }]}
+          <View style={menuOpen ? styles.header : styles.hidden}>
+            {manager ? (
+              <ReviewSettingsCard api={api} t={t} salon={salon} onSaved={settingsSaved} />
+            ) : null}
+            {manager && summary && summary.count > 0 ? (
+              <Button
+                kind="secondary"
+                label={r.csv}
+                busy={csvBusy}
+                onPress={() => void downloadCsv()}
+              />
+            ) : null}
+            {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
+            {team.length > 1 || staffId !== null ? (
+              <View style={styles.actions} role="group" aria-label={r.bySpecialist}>
+                {[
+                  { staffId: null, label: r.everyone },
+                  ...team.map((s) => ({
+                    staffId: s.staffId,
+                    label: staffReviewChip(s, props.locale),
+                  })),
+                ].map((chip) => (
+                  <Pressable
+                    accessibilityLabel={chip.label}
+                    key={chip.staffId ?? 'all'}
+                    accessibilityRole="button"
+                    aria-pressed={staffId === chip.staffId}
+                    accessibilityState={{ selected: staffId === chip.staffId }}
+                    onPress={() => {
+                      if (staffId === chip.staffId) return;
+                      setStaffId(chip.staffId);
+                      setRating(null);
+                    }}
+                    style={[styles.chip, staffId === chip.staffId && styles.chipOn]}
                   >
-                    {chip.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-          {chips.length > 0 ? (
-            <View style={styles.actions} role="group" aria-label={r.byStars}>
-              {[{ rating: null, label: r.allStars }, ...chips].map((chip) => (
+                    <Text style={[styles.chipText, staffId === chip.staffId && { color: '#fff' }]}>
+                      {chip.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            {services.length > 1 || serviceId !== null ? (
+              <View style={styles.actions} role="group" aria-label={r.byService}>
+                {[
+                  { serviceId: null, label: r.allServices },
+                  ...services.map((s) => ({
+                    serviceId: s.serviceId,
+                    label: serviceReviewChip(s, props.locale),
+                  })),
+                ].map((chip) => (
+                  <Pressable
+                    accessibilityLabel={chip.label}
+                    key={chip.serviceId ?? 'all'}
+                    accessibilityRole="button"
+                    aria-pressed={serviceId === chip.serviceId}
+                    accessibilityState={{ selected: serviceId === chip.serviceId }}
+                    onPress={() => {
+                      if (serviceId === chip.serviceId) return;
+                      setServiceId(chip.serviceId);
+                      setRating(null);
+                    }}
+                    style={[styles.chip, serviceId === chip.serviceId && styles.chipOn]}
+                  >
+                    <Text
+                      style={[styles.chipText, serviceId === chip.serviceId && { color: '#fff' }]}
+                    >
+                      {chip.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            {chips.length > 0 ? (
+              <View style={styles.actions} role="group" aria-label={r.byStars}>
+                {[{ rating: null, label: r.allStars }, ...chips].map((chip) => (
+                  <Pressable
+                    accessibilityLabel={chip.label}
+                    key={chip.rating ?? 'all'}
+                    accessibilityRole="button"
+                    aria-pressed={rating === chip.rating}
+                    accessibilityState={{ selected: rating === chip.rating }}
+                    onPress={() => setRating(chip.rating)}
+                    style={[styles.chip, rating === chip.rating && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipText, rating === chip.rating && { color: '#fff' }]}>
+                      {chip.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            {manager && (unansweredCount > 0 || unanswered) ? (
+              <View style={styles.actions}>
                 <Pressable
-                  accessibilityLabel={chip.label}
-                  key={chip.rating ?? 'all'}
+                  accessibilityLabel={fill(r.unanswered, { n: String(unansweredCount) })}
                   accessibilityRole="button"
-                  aria-pressed={rating === chip.rating}
-                  accessibilityState={{ selected: rating === chip.rating }}
-                  onPress={() => setRating(chip.rating)}
-                  style={[styles.chip, rating === chip.rating && styles.chipOn]}
+                  aria-pressed={unanswered}
+                  accessibilityState={{ selected: unanswered }}
+                  onPress={() => setUnanswered(!unanswered)}
+                  style={[styles.chip, unanswered && styles.chipOn]}
                 >
-                  <Text style={[styles.chipText, rating === chip.rating && { color: '#fff' }]}>
-                    {chip.label}
+                  <Text style={[styles.chipText, unanswered && { color: '#fff' }]}>
+                    {fill(r.unanswered, { n: String(unansweredCount) })}
                   </Text>
                 </Pressable>
-              ))}
-            </View>
-          ) : null}
-          {manager && (unansweredCount > 0 || unanswered) ? (
-            <View style={styles.actions}>
-              <Pressable
-                accessibilityLabel={fill(r.unanswered, { n: String(unansweredCount) })}
-                accessibilityRole="button"
-                aria-pressed={unanswered}
-                accessibilityState={{ selected: unanswered }}
-                onPress={() => setUnanswered(!unanswered)}
-                style={[styles.chip, unanswered && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, unanswered && { color: '#fff' }]}>
-                  {fill(r.unanswered, { n: String(unansweredCount) })}
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
+              </View>
+            ) : null}
+          </View>
         </View>
       }
       ListEmptyComponent={
@@ -735,7 +768,6 @@ const ReviewSettingsCard = memo(function ReviewSettingsCard(props: {
       <Text style={styles.replyTitle} role="heading">
         {r.settings}
       </Text>
-      <Text style={styles.muted}>{r.settingsHint}</Text>
       <View role="group" accessibilityLabel={r.settings} style={styles.actions}>
         <Chip
           disabled={busy}
@@ -809,6 +841,7 @@ function Chip(props: {
 }
 
 const styles = StyleSheet.create({
+  hidden: { display: 'none' },
   gap: { gap: 4, minWidth: 0 },
   skeletonLine: { height: 12, borderRadius: 6, backgroundColor: colors.soft },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },

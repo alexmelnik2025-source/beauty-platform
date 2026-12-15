@@ -96,6 +96,7 @@ for (const width of [320, 1280]) {
         });
         await openSection(r.open);
         if (unanswered) {
+          await page.getByRole('button', { name: r.options }).click();
           const filter = page.getByRole('button', { name: r.unanswered.replace('{n}', '1') });
           await Promise.all([
             page.waitForResponse((response) =>

@@ -1800,6 +1800,8 @@ export const ru: Dictionary = {
     released: 'Блокировка снята.',
   },
   reviews: {
+    info: 'Как работают отзывы',
+    options: 'Параметры отзывов',
     privateMessage: '🔒 Личное сообщение',
     open: 'Отзывы',
     back: '‹ Назад',

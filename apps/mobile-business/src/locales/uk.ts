@@ -1799,6 +1799,8 @@ export const uk: Dictionary = {
     released: 'Блокування знято.',
   },
   reviews: {
+    info: 'Як працюють відгуки',
+    options: 'Параметри відгуків',
     privateMessage: '🔒 Приватне повідомлення',
     open: 'Відгуки',
     back: '‹ Назад',

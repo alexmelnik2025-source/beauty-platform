@@ -113,6 +113,7 @@ for (const [locale, t] of [
       await expect(page.getByText('Second', { exact: true })).toBeVisible();
       await expect(first).toHaveCount(1);
       expect(queries).toEqual(['', '?before=one']);
+      await button(t.reviews.options).click();
       await page.getByRole('button', { name: /^Jan ★/ }).click();
       await expect(page.getByText(t.reviews.none, { exact: true })).toBeVisible();
       await button(t.reviews.everyone).click();

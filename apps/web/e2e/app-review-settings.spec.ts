@@ -117,6 +117,7 @@ test('business app: the owner configures reviews and answers a long review at 32
     }
     await expect(empty).toBeVisible();
     await expect(loading).toHaveCount(0);
+    await phone.getByRole('button', { name: 'Opcje opinii' }).click();
     await expect(phone.getByText('Ustawienia opinii')).toBeVisible();
     await expect(phone.getByRole('button', { name: 'Nie zbieraj' })).toHaveAttribute(
       'aria-pressed',
@@ -169,6 +170,7 @@ test('business app: the owner configures reviews and answers a long review at 32
       },
     );
     await openBusinessMenu(phone, 'Opinie');
+    await phone.getByRole('button', { name: 'Opcje opinii' }).click();
     await phone.getByRole('button', { name: 'Bez odpowiedzi (1)' }).click();
     await phone.addStyleTag({
       content:
