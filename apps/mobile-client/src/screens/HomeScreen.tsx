@@ -98,16 +98,13 @@ export function HomeScreen(props: {
     async function load() {
       const place = await clientLocation(false);
       if (controller.signal.aborted) return;
+      void homeDistrict(place).then((name) => {
+        if (!controller.signal.aborted) setDistrict(name);
+      });
       if (!place) {
         setNearby([]);
-        setDistrict(null);
         return;
       }
-      void homeDistrict(place)
-        .then((name) => {
-          if (!controller.signal.aborted) setDistrict(name);
-        })
-        .catch(() => undefined);
       const res = await api.directory(
         { near: place, pageSize: 4 },
         { locale, signal: controller.signal },
@@ -224,7 +221,12 @@ export function HomeScreen(props: {
   if (!props.active) return null;
   return (
     <ScrollView contentContainerStyle={styles.screen}>
-      <View style={styles.location}>
+      <View
+        accessible
+        role="group"
+        accessibilityLabel={district ? words.location + ', ' + district : words.location}
+        style={styles.location}
+      >
         <HomeIcon name="location" size={18} />
         <Text style={styles.locationText}>{district || words.location}</Text>
         <Text aria-hidden>⌄</Text>
