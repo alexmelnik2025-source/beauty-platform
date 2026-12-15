@@ -26,7 +26,7 @@ it.each(LOCALES)('keeps the day placeholder in every bonus message form for %s',
   }
 });
 
-it.each([
+it.each<[number, string, string, string]>([
   [1, 'dzień', 'день', 'день'],
   [2, 'dni', 'дні', 'дня'],
   [3, 'dni', 'дні', 'дня'],
@@ -35,7 +35,7 @@ it.each([
   [12, 'dni', 'днів', 'дней'],
   [21, 'dni', 'день', 'день'],
   [22, 'dni', 'дні', 'дня'],
-] as const)('formats the validity period for %i days', (count, pl, uk, ru) => {
+])('formats the validity period for %i days', (count, pl, uk, ru) => {
   const values = { days: String(count) };
   expect(fill(DICTIONARIES.pl.bonuses.validity, values)).toBe(`punkty ważne ${count} ${pl}`);
   expect(fill(DICTIONARIES.uk.bonuses.validity, values)).toBe(`бали діють ${count} ${uk}`);
