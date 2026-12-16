@@ -126,7 +126,7 @@ export function NewSalonScreen(props: NewSalonProps) {
           <>
             <ErrorText>{errorText(failure.cause, t)}</ErrorText>
             <Button
-              label={t.day.refresh}
+              label={t.retry}
               onPress={() => {
                 setFailure(null);
                 setAttempt((n) => n + 1);
@@ -364,11 +364,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             style={[styles.choice, invalid && styles.invalid]}
           >
             <Text style={styles.shortLabel}>{shortLabel}</Text>
-            <Text
-              accessibilityLabel={`${label}: ${value}`}
-              numberOfLines={1}
-              style={styles.selected}
-            >
+            <Text accessibilityLabel={`${label}: ${value}`} style={styles.selected}>
               {key === 'currency' ? form.currency : (value.match(/\(([^()]+)\)$/)?.[1] ?? value)}
             </Text>
             <Text accessibilityElementsHidden aria-hidden>
