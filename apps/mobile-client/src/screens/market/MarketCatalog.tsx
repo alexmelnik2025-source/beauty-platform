@@ -197,16 +197,18 @@ export function MarketCatalog(props: {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={labels.cart + ', ' + basket.length}
+              accessibilityLabel={basket.length ? labels.cart + ', ' + basket.length : labels.cart}
               onPress={props.onCart}
               style={styles.cart}
             >
               <View style={styles.bag}>
                 <View style={styles.loop} />
               </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{basket.length}</Text>
-              </View>
+              {basket.length > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{basket.length}</Text>
+                </View>
+              )}
             </Pressable>
           </View>
           {!!categories.length && (
@@ -287,7 +289,7 @@ export function MarketCatalog(props: {
                   />
                 )}
               </View>
-              {!busy && !failure && (
+              {!busy && !failure && visible.length > 0 && (
                 <Text style={styles.count}>
                   {home
                     ? marketSummary(locale, visible.length)
@@ -315,8 +317,12 @@ export function MarketCatalog(props: {
               <Text role="status" style={styles.count}>
                 {filtered ? t.shop.noMatch : savedOnly ? words.noSaved : t.shop.empty}
               </Text>
-              {filtered && (
-                <Button kind="secondary" label={t.catalog.clearLanguages} onPress={reset} />
+              {(filtered || savedOnly) && (
+                <Button
+                  kind="secondary"
+                  label={filtered ? t.catalog.clearLanguages : t.shop.backToShop}
+                  onPress={reset}
+                />
               )}
             </View>
           )}
@@ -382,6 +388,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minWidth: 0,
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
@@ -421,7 +428,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   badgeText: { fontSize: 12, color: colors.card, fontWeight: '700', textAlign: 'center' },
-  collection: { width: 82, alignItems: 'center', gap: 5 },
+  collection: { minWidth: 82, maxWidth: 132, alignItems: 'center', gap: 5 },
   circle: {
     width: 62,
     height: 62,

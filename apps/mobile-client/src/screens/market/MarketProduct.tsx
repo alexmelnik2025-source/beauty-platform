@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
@@ -16,6 +16,7 @@ import { Button, Chip, colors, Heading, Pressable } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { ProductActionButton, reserveOne, useProductLock } from '../VisitProductsCard';
 import { marketWords } from '../marketWords';
+import { adjacentOffer } from './catalog';
 import { Heart, ProductPhoto, productType } from './ProductCard';
 
 export type MarketActions = {
@@ -70,6 +71,7 @@ export function MarketProduct(
   const [distanceError, setDistanceError] = useState(false);
   const [reservations, setReservations] = useState(new Map<string, string>());
   const lock = useProductLock();
+  const radios = useRef(new Map<string, ComponentRef<typeof View>>());
   const offers = p.offers;
   const multi = offers.length > 1;
   const cheapest = offers.find((o) => o.available);
@@ -167,45 +169,66 @@ export function MarketProduct(
                   {words.noDistance}
                 </Text>
               )}
-              {sorted.map((o) => {
-                const active = selected?.productId === o.productId;
-                const km = distances.get(o.salon.slug);
-                return (
-                  <Pressable
-                    key={o.productId}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active, disabled: !o.available || lock.busy }}
-                    aria-checked={active}
-                    disabled={!o.available || lock.busy}
-                    onPress={() => choose(o.productId)}
-                    style={[
-                      styles.offer,
-                      active && styles.selected,
-                      !o.available && { opacity: 0.55 },
-                    ]}
-                  >
-                    <View style={[styles.radio, active && styles.checked]} />
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={styles.name}>{o.salon.name}</Text>
-                      {comparable && o.available && o.priceGrosze === cheapest?.priceGrosze && (
-                        <Text style={styles.deal}>{words.cheapest.toLocaleLowerCase(locale)}</Text>
-                      )}
-                      <Address api={api} offer={o} locale={locale} />
-                      {km != null && (
-                        <Text style={styles.small}>
-                          {fill(t.catalog.distance, { km: formatKm(km, locale) })}
+              <View role="radiogroup" aria-label={words.where} style={{ gap: 12 }}>
+                {sorted.map((o) => {
+                  const active = selected?.productId === o.productId;
+                  const km = distances.get(o.salon.slug);
+                  return (
+                    <Pressable
+                      key={o.productId}
+                      accessibilityRole="radio"
+                      ref={(node) => {
+                        if (node) radios.current.set(o.productId, node);
+                        else radios.current.delete(o.productId);
+                      }}
+                      tabIndex={Platform.OS === 'web' ? (active && !lock.busy ? 0 : -1) : undefined}
+                      onKeyDown={(event) => {
+                        if (Platform.OS !== 'web' || lock.busy || !o.available) return;
+                        const key = event.nativeEvent.key;
+                        const forward = key === 'ArrowRight' || key === 'ArrowDown';
+                        if (!forward && key !== 'ArrowLeft' && key !== 'ArrowUp') return;
+                        event.preventDefault();
+                        const next = adjacentOffer(sorted, o.productId, forward ? 1 : -1);
+                        if (next) {
+                          choose(next.productId);
+                          radios.current.get(next.productId)?.focus();
+                        }
+                      }}
+                      accessibilityState={{ checked: active, disabled: !o.available || lock.busy }}
+                      aria-checked={active}
+                      disabled={!o.available || lock.busy}
+                      onPress={() => choose(o.productId)}
+                      style={[
+                        styles.offer,
+                        active && styles.selected,
+                        !o.available && { opacity: 0.55 },
+                      ]}
+                    >
+                      <View style={[styles.radio, active && styles.checked]} />
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={styles.name}>{o.salon.name}</Text>
+                        {comparable && o.available && o.priceGrosze === cheapest?.priceGrosze && (
+                          <Text style={styles.deal}>
+                            {words.cheapest.toLocaleLowerCase(locale)}
+                          </Text>
+                        )}
+                        <Address api={api} offer={o} locale={locale} />
+                        {km != null && (
+                          <Text style={styles.small}>
+                            {fill(t.catalog.distance, { km: formatKm(km, locale) })}
+                          </Text>
+                        )}
+                      </View>
+                      <View style={{ alignItems: 'flex-end', maxWidth: '40%' }}>
+                        <Text style={styles.name}>{price(o)}</Text>
+                        <Text style={{ color: o.available ? '#21633e' : colors.danger }}>
+                          {o.available ? words.stock : words.sold}
                         </Text>
-                      )}
-                    </View>
-                    <View style={{ alignItems: 'flex-end', maxWidth: '40%' }}>
-                      <Text style={styles.name}>{price(o)}</Text>
-                      <Text style={{ color: o.available ? '#21633e' : colors.danger }}>
-                        {o.available ? words.stock : words.sold}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </>
           )}
           {current && (
@@ -344,10 +367,11 @@ const styles = StyleSheet.create({
   selected: { borderWidth: 2, padding: 11, borderColor: colors.ink },
   radio: { width: 18, height: 18, borderWidth: 1, borderRadius: 10, borderColor: colors.muted },
   checked: { borderWidth: 6, borderColor: colors.ink },
-  name: { fontWeight: '700', fontSize: 16 },
+  name: { maxWidth: '100%', fontWeight: '700', fontSize: 16 },
   small: { fontSize: 13, color: colors.muted },
   deal: {
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     backgroundColor: '#e4f3cd',
     fontSize: 12,
     fontWeight: '600',

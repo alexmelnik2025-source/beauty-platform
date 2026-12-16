@@ -1,4 +1,5 @@
 import {
+  adjacentOffer,
   catalogResults,
   groupProducts,
   priceRange,
@@ -156,4 +157,17 @@ it('matches search, stock, price and salon against the same offer and counts dis
     'south',
   ]);
   expect(results({ salon: 'north' })[0]?.offers[0]?.available).toBe(false);
+});
+
+it('moves between available salons in display order and wraps in both directions', () => {
+  const first = serum.offers[0]!;
+  const second = { ...first, productId: 'second' };
+  const last = { ...first, productId: 'last' };
+  const sold = { ...first, productId: 'sold', available: false };
+  const offers = [last, sold, first, second];
+  expect(adjacentOffer(offers, last.productId, 1)).toBe(first);
+  expect(adjacentOffer(offers, first.productId, -1)).toBe(last);
+  expect(adjacentOffer(offers, second.productId, 1)).toBe(last);
+  expect(adjacentOffer(offers, last.productId, -1)).toBe(second);
+  expect(adjacentOffer([sold], sold.productId, 1)).toBeUndefined();
 });
