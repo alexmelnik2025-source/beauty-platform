@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 16,
-    backgroundColor: '#e9e9e6',
+    backgroundColor: colors.categorySurface,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -834,7 +834,7 @@ function SalonStatus({
       aria-live="polite"
       accessibilityLabel={label}
     >
-      <Text style={{ color: status.kind === 'open' ? '#1f7a45' : colors.muted }}>● </Text>
+      <Text style={{ color: status.kind === 'open' ? colors.open : colors.muted }}>● </Text>
       {label}
     </Text>
   );
@@ -987,7 +987,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', marginLeft: -8 },
   text: { color: colors.muted, fontSize: 15, lineHeight: 21 },
   small: { color: colors.muted, fontSize: 14 },
-  freeToday: { color: '#1f7a45', fontSize: 14, fontWeight: '600' },
+  freeToday: { color: colors.open, fontSize: 14, fontWeight: '600' },
   openStatus: { fontWeight: '600' },
   body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },

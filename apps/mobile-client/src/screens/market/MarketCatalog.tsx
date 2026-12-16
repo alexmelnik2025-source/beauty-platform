@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   top: { marginHorizontal: -16, marginTop: -16, paddingTop: 6, paddingRight: 12 },
   hero: {
-    backgroundColor: '#465866',
+    backgroundColor: colors.catalogHeader,
     minHeight: 122,
     justifyContent: 'center',
     overflow: 'hidden',

@@ -79,7 +79,7 @@ export function OpenNow(props: {
         accessibilityLabel={text}
         style={styles.status}
       >
-        <Text aria-hidden style={{ color: status.kind === 'open' ? '#1f7a45' : colors.muted }}>
+        <Text aria-hidden style={{ color: status.kind === 'open' ? colors.open : colors.muted }}>
           ●{' '}
         </Text>
         {text}

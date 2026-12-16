@@ -1,3 +1,4 @@
+import { colors } from './ui';
 import { nearestTab, settle } from './tabBarMotion';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -11,8 +12,6 @@ import {
   Text,
   View,
 } from 'react-native';
-
-const INACTIVE_TAB_COLOR = '#6b6b6b';
 
 // Line segments in a 22-point viewport keep the outlines scalable on all three platforms.
 type Point = readonly [number, number];
@@ -253,7 +252,7 @@ export function TabBarLens<T extends string>({
           )}
           {tabs.map(({ id, label }) => {
             const active = selected === id;
-            const color = active ? '#2F55D4' : INACTIVE_TAB_COLOR;
+            const color = active ? colors.tabActive : colors.tabInactive;
             return (
               <Pressable
                 key={id}
@@ -287,9 +286,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 32,
     borderWidth: 1,
-    borderColor: '#e2e2e2',
-    backgroundColor: 'rgba(255,255,255,1)',
-    shadowColor: '#000',
+    borderColor: colors.line,
+    backgroundColor: colors.tabSurface,
+    shadowColor: colors.shadow,
     shadowOpacity: 0.12,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
@@ -307,7 +306,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     borderRadius: 26,
-    backgroundColor: 'rgba(120,120,120,0.14)',
+    backgroundColor: colors.soft,
   },
   highlight: {
     position: 'absolute',
@@ -316,7 +315,7 @@ const styles = StyleSheet.create({
     right: '19%',
     height: 1,
     borderRadius: 1,
-    backgroundColor: 'rgba(255,255,255,0.85)',
+    backgroundColor: colors.tabHighlight,
   },
   tab: {
     flexGrow: 1,

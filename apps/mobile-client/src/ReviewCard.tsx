@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: '700', color: colors.ink },
   ask: { fontSize: 15, color: colors.ink },
-  thanks: { color: '#1e6b3a', fontSize: 15, fontWeight: '600' },
+  thanks: { color: colors.success, fontSize: 15, fontWeight: '600' },
   audience: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   option: {
     maxWidth: '100%',

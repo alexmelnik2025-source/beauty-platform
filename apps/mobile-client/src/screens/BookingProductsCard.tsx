@@ -91,5 +91,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checked: { backgroundColor: colors.ink, borderColor: colors.ink },
-  mark: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  mark: { color: colors.card, fontSize: 14, fontWeight: '700' },
 });

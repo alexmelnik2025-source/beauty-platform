@@ -1,3 +1,4 @@
+import { colors } from './ui';
 import { StyleSheet, Text } from 'react-native';
 import type { ClientLoyaltyCard } from './api';
 import { fill, type Dictionary } from './i18n';
@@ -28,11 +29,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  top: { backgroundColor: '#111111', borderColor: '#111111', color: '#ffffff' },
+  top: { backgroundColor: colors.ink, borderColor: colors.ink, color: colors.card },
   silver: {
-    backgroundColor: '#e2e2e2',
-    borderColor: '#bcbcbc',
-    color: '#222222',
-    backgroundImage: 'linear-gradient(135deg, #d6d6d6, #f8f8f8, #d6d6d6)',
+    backgroundColor: colors.line,
+    borderColor: colors.silverBorder,
+    color: colors.silverText,
+    backgroundImage: `linear-gradient(135deg, ${colors.silverEdge}, ${colors.silverHighlight}, ${colors.silverEdge})`,
   },
 });
