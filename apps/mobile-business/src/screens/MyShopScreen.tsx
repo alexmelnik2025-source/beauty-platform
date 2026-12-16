@@ -110,7 +110,7 @@ export function MyShopScreen(props: {
       {error ? (
         <>
           <ErrorText>{error}</ErrorText>
-          <Button label={t.day.refresh} onPress={load} />
+          <Button label={t.retry} onPress={load} />
         </>
       ) : null}
     </View>

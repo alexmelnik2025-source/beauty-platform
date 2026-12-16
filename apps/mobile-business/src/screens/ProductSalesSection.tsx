@@ -145,7 +145,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         <VisitReadError
           title={p.sold}
           message={errorText(readFailure.cause, t)}
-          refresh={t.day.refresh}
+          refresh={t.retry}
           retrying={readFailure.attempt !== readAttempt}
           onRetry={() => setReadAttempt(readAttempt + 1)}
         />
