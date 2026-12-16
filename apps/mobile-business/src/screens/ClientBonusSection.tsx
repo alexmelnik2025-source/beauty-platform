@@ -185,11 +185,10 @@ export function ClientBonusSection(props: {
       {adjust ? (
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>{b.adjustTitle}</Text>
+          <Text style={styles.label}>{b.adjustPoints}</Text>
           <FormField
             error={adjustProblem === 'points' ? b.problem.points : undefined}
             accessibilityLabel={b.adjustPoints}
-            placeholder={b.adjustPoints}
-            placeholderTextColor={colors.placeholder}
             value={adjust.points}
             editable={!busy}
             onChangeText={(points) => {
@@ -199,11 +198,10 @@ export function ClientBonusSection(props: {
             keyboardType="numbers-and-punctuation"
             style={styles.input}
           />
+          <Text style={styles.label}>{b.adjustReason}</Text>
           <FormField
             error={adjustProblem === 'reason' ? b.problem.reason : undefined}
             accessibilityLabel={b.adjustReason}
-            placeholder={b.adjustReason}
-            placeholderTextColor={colors.placeholder}
             value={adjust.reason}
             editable={!busy}
             onChangeText={(reason) => {

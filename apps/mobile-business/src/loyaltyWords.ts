@@ -25,7 +25,7 @@ export const loyaltyWords = {
     allProducts: 'Wszystkie produkty',
     disabled: 'Wyłączone',
     allow: 'Zezwól na płatność bonusami',
-    empty: 'Nic nie wybrane = bonusami można zapłacić za wszystko.',
+    empty: 'Jeśli nic nie wybierzesz, bonusami można zapłacić za wszystko.',
     save: 'Zapisz',
     cap: 'Maks. część wizyty',
     balance: 'Od salda',
@@ -60,7 +60,7 @@ export const loyaltyWords = {
     generalHint:
       'This rate applies to all services without a separate group. Edit a group to move a service.',
     on: 'Clients earn and spend bonuses',
-    off: 'Earning and spending bonuses is off',
+    off: 'Earning and spending bonuses are disabled',
     earn: 'How much clients earn',
     earnHint: 'Which services earn bonuses and what percentage of the amount paid.',
     general: 'All other services',
@@ -251,7 +251,7 @@ const counts = {
   ru: {
     services: ['услуга', 'услуги', 'услуг'],
     selected: ['выбрана', 'выбраны', 'выбрано'],
-    products: ['выбран', 'выбрано', 'выбрано'],
+    products: ['выбран', 'выбраны', 'выбрано'],
     tiers: ['уровень', 'уровня', 'уровней'],
     active: ['активная', 'активные', 'активных'],
   },

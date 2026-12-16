@@ -103,7 +103,13 @@ test('business app: the owner restricts where bonuses can be spent', async ({
     await phone.getByRole('button', { name: 'Usługi', exact: true }).click();
     await phone.getByRole('checkbox', { name: 'Strzyżenie', exact: true }).click();
     await phone.getByRole('button', { name: /^Produkty ·/ }).click();
-    await phone.getByRole('checkbox', { name: 'Zezwól na płatność bonusami' }).click();
+    const allowProducts = phone.getByRole('switch', {
+      name: 'Zezwól na płatność bonusami',
+      exact: true,
+    });
+    await expect(allowProducts).toBeChecked();
+    await allowProducts.click();
+    await expect(allowProducts).not.toBeChecked();
     await phone.getByRole('button', { name: 'Zapisz', exact: true }).click();
     await expect(phone.getByRole('button', { name: 'Produkty', exact: true })).toContainText(
       'Wyłączone',
