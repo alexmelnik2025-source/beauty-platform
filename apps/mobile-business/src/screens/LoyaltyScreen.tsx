@@ -203,8 +203,9 @@ export function LoyaltyScreen(props: {
                   accessibilityRole="switch"
                   aria-checked={form.enabled}
                   accessibilityLabel={toggleLabel}
+                  accessibilityHint={form.enabled ? w.on : w.off}
                   disabled={busy}
-                  accessibilityState={{ checked: form.enabled }}
+                  accessibilityState={{ checked: form.enabled, disabled: busy }}
                   onPress={() => edit({ enabled: !form.enabled })}
                   style={styles.row}
                 >

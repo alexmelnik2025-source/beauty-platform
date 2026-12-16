@@ -110,6 +110,7 @@ export function EarnRulesSection(props: {
               <Pressable
                 accessibilityRole="button"
                 disabled={props.disabled || (rate === null && !!props.field)}
+                accessibilityHint={names || undefined}
                 accessibilityLabel={w.change + ' · ' + title + ' · ' + value + '%'}
                 onPress={() =>
                   setDraft({
@@ -119,7 +120,7 @@ export function EarnRulesSection(props: {
                     ids: items.map((s) => s.id),
                   })
                 }
-                style={[styles.row, styles.line]}
+                style={[styles.row, styles.wrap, styles.line]}
               >
                 <View
                   style={[
@@ -138,13 +139,9 @@ export function EarnRulesSection(props: {
                     {String(value).length > 3 ? '—' : value + '%'}
                   </Text>
                 </View>
-                <View style={styles.flex}>
+                <View style={styles.details}>
                   <Text style={styles.bold}>{title}</Text>
-                  {names ? (
-                    <Text numberOfLines={1} style={styles.muted}>
-                      {names}
-                    </Text>
-                  ) : null}
+                  {names ? <Text style={styles.muted}>{names}</Text> : null}
                 </View>
                 {!(rate === null && props.field) && (
                   <Text style={[styles.bold, styles.pill]}>{w.change}</Text>

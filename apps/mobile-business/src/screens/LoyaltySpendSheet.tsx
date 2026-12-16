@@ -59,6 +59,7 @@ export function LoyaltySpendSheet(props: {
       />
       <View>
         <Choice
+          role="switch"
           label={w.allow}
           disabled={busy}
           checked={current[enable]}

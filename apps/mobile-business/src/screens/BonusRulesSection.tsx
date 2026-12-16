@@ -202,11 +202,11 @@ export function BonusRulesSection(props: {
         {!saved.length && <Text style={layout.muted}>{l.bonusNone}</Text>}
         {data.rules.map((rule) => (
           <Card key={rule.id}>
-            <View style={layout.row}>
+            <View style={[layout.row, layout.wrap]}>
               <View style={[layout.badge, layout.black, { maxWidth: '40%' }]}>
                 <Text style={[layout.rate, layout.white]}>{bonusGives(rule)}</Text>
               </View>
-              <View style={layout.flex}>
+              <View style={layout.details}>
                 <Text style={layout.bold}>{rule.name}</Text>
                 <Text style={layout.muted}>
                   {[
@@ -257,13 +257,13 @@ export function BonusRulesSection(props: {
                 ]);
               return (
                 <Card key={idea.name}>
-                  <View style={layout.row}>
+                  <View style={[layout.row, layout.wrap]}>
                     <View style={layout.badge}>
                       <Text style={layout.rate}>
                         {bonusGives({ ...idea, extraPoints: idea.extraPoints ?? 0 })}
                       </Text>
                     </View>
-                    <View style={layout.flex}>
+                    <View style={layout.details}>
                       <Text style={layout.bold}>{idea.name}</Text>
                       <Text style={layout.muted}>{idea.hint}</Text>
                     </View>
@@ -318,12 +318,11 @@ export function BonusRulesSection(props: {
         const n = { n: String(i + 1) };
         return (
           <View key={key} style={styles.item}>
+            <Text style={styles.label}>{fill(l.bonusName, n)}</Text>
             <FormField
               editable={!busy}
               error={errorAt('name', i)}
               accessibilityLabel={fill(l.bonusName, n)}
-              placeholder={fill(l.bonusName, n)}
-              placeholderTextColor={colors.placeholder}
               value={row.name}
               maxLength={60}
               onChangeText={(name) => editor.change(key, { name })}

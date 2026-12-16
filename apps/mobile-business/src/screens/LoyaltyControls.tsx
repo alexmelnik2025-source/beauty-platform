@@ -44,18 +44,21 @@ export function Choice({
   checked,
   select,
   hint,
+  role = 'checkbox',
   disabled,
 }: {
   label: string;
   checked: boolean;
   select: () => void;
   hint?: string;
+  role?: 'checkbox' | 'switch';
   disabled?: boolean;
 }) {
   return (
     <Pressable
-      accessibilityRole="checkbox"
+      accessibilityRole={role}
       aria-checked={checked}
+      accessibilityHint={hint}
       accessibilityLabel={label}
       accessibilityState={{ checked, disabled }}
       disabled={disabled}
@@ -91,7 +94,7 @@ export function Segments({
             key={i}
             accessibilityRole="button"
             accessibilityLabel={label}
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, disabled }}
             aria-pressed={selected}
             disabled={disabled}
             onPress={() => select(i === 1)}
@@ -178,6 +181,8 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.line,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  wrap: { flexWrap: 'wrap' },
+  details: { flexBasis: 140, flexGrow: 1, minWidth: 0 },
   flex: { flex: 1, minWidth: 0 },
   line: {
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -223,8 +228,14 @@ export const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
   },
-  track: { flexDirection: 'row', backgroundColor: colors.soft, padding: 3, borderRadius: 12 },
-  segment: { flex: 1, justifyContent: 'center', padding: 5, borderRadius: 9 },
+  track: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: colors.soft,
+    padding: 3,
+    borderRadius: 12,
+  },
+  segment: { flexGrow: 1, flexBasis: 120, justifyContent: 'center', padding: 5, borderRadius: 9 },
   add: {
     borderRadius: 16,
     borderWidth: 1,
