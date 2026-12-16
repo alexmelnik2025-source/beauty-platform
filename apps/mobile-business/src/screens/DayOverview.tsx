@@ -83,12 +83,16 @@ export function DayOverview(props: Props) {
   );
   const waiting = !staff && date >= today && props.canWait;
   const amount = (value: number) =>
-    '~' + formatPrice(value, calendar.location.currency ?? salon.currency, locale);
+    '~' +
+    formatPrice(value, calendar.location.currency ?? salon.currency, locale).replace(
+      /\u00a0(?=\D)/g,
+      ' ',
+    );
   const metric = (value: string | number, label: string) => (
     <View
       role="group"
       accessibilityLabel={label + ' (' + value + ')'}
-      style={[styles.metric, typeof value === 'string' && { flex: 1.55 }]}
+      style={[styles.metric, typeof value === 'string' && { flex: 2.3 }]}
     >
       <Text style={styles.number}>{value}</Text>
       <Text style={styles.caption}>{label}</Text>

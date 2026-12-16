@@ -83,6 +83,74 @@ for (const width of [320, 390]) {
       await expect(sheet).toHaveCount(0);
       await expect(date).toHaveAccessibleName('Dziś');
     });
+    test('the forecast fits at large text size and counts a returning client once', async ({
+      page,
+    }) => {
+      const staff = {
+        id: 'a',
+        displayName: 'Anna',
+        active: true,
+        days: [{ date: today, intervals: [{ start: '09:00', end: '14:00' }] }],
+      };
+      const time = (hhmm: string) => today + 'T' + hhmm + ':00+01:00';
+      const visit = {
+        date: today,
+        staff,
+        customer: { id: 'client', name: 'Jan' },
+        service: { name: 'Strzyżenie' },
+      };
+      await page.route('**' + auditBase + '/calendar?*', (route) =>
+        route.fulfill({
+          json: {
+            from: today,
+            to: today,
+            location: {
+              id: 'loc',
+              currency: 'PLN',
+              timezone: 'Europe/Warsaw',
+              slotStepMinutes: 15,
+            },
+            staff: [staff],
+            timeOff: [],
+            blocks: [],
+            appointments: [
+              {
+                ...visit,
+                id: '1',
+                time: '09:00',
+                start: time('09:00'),
+                end: time('09:45'),
+                status: 'completed',
+                priceGrosze: 12500,
+              },
+              {
+                ...visit,
+                id: '2',
+                time: '11:00',
+                start: time('11:00'),
+                end: time('11:30'),
+                status: 'confirmed',
+                priceGrosze: 9000,
+              },
+            ],
+          },
+        }),
+      );
+      await expect(page.getByRole('group', { name: 'Wizyty (0)' })).toBeVisible();
+      await refreshCalendarDay(page);
+      await expect(page.getByRole('group', { name: 'Wizyty (2)' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Klienci (1)' })).toBeVisible();
+      await expect(page.getByText('Przyszło 1 z 2 · zarobione ~125,00 zł')).toBeVisible();
+      const forecast = page.getByText('~215,00 zł', { exact: true });
+      await expectAuditTextFits(forecast);
+      expect(
+        await forecast.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getClientRects().length;
+        }),
+      ).toBe(1);
+    });
     test('day tiles, pull to refresh, three actions and the unread bell', async ({ page }) => {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const windows = button('0 · wolne okna');
