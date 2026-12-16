@@ -36,6 +36,12 @@ test.beforeAll(async () => {
   app = await serveApp('mobile-client');
 });
 test.afterAll(() => app?.server.close());
+test.beforeEach(async ({ page }) => {
+  await page.route('**/v1/public/shop/products?*', (route) => route.fulfill({ json: empty }));
+  await page.route('**/v1/public/locations/te/free-today', (route) =>
+    route.fulfill({ json: { staffIds: [] } }),
+  );
+});
 
 async function checkControl(control: Locator) {
   await expect(control).toBeVisible();
@@ -114,6 +120,9 @@ for (const locale of ['pl', 'ru'] as const) {
           localStorage.setItem('beauty.client.session', 'te-client');
           localStorage.setItem('beauty.catalog.recent', JSON.stringify([item]));
         }, salon);
+        await page.route('**/v1/client/me/contact', (route) =>
+          route.fulfill({ json: { email: 'te@example.test', name: null, phone: null } }),
+        );
         await page.route('**/v1/client/me', (route) =>
           route.fulfill({ json: { id: 'te', email: 'te@example.test', locale } }),
         );
@@ -139,9 +148,6 @@ for (const locale of ['pl', 'ru'] as const) {
               staff: [],
             },
           }),
-        );
-        await page.route(base + '/free-today', (route) =>
-          route.fulfill({ json: { staffIds: [] } }),
         );
         await page.route(base + '/reviews*', (route) =>
           route.fulfill({ json: { enabled: false, items: [] } }),
