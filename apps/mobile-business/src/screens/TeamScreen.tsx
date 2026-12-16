@@ -381,6 +381,7 @@ export function TeamScreen(props: {
                   )}
                   {row.state === 'none' && form?.staffMemberId === row.staff.id ? inviteForm : null}
                   <StaffLanguagesField
+                    locale={props.locale}
                     staff={row.staff}
                     t={t}
                     editable={canManageAccess}

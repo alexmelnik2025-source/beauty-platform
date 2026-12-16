@@ -584,6 +584,7 @@ export function DayScreen(props: {
   if (profileOpen && mineId) {
     return (
       <ProfileScreen
+        locale={props.locale}
         api={api}
         t={t}
         salon={salon}
