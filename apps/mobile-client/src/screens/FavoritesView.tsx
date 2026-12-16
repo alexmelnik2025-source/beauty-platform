@@ -98,6 +98,6 @@ const styles = StyleSheet.create({
   empty: { color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 12 },
   name: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 8 },
-  status: { marginTop: -4, marginBottom: 8 },
-  paused: { color: colors.muted, fontSize: 14, fontStyle: 'italic' },
+  status: { marginBottom: 8 },
+  paused: { color: colors.muted, fontSize: 14, fontStyle: 'italic', marginBottom: 8 },
 });

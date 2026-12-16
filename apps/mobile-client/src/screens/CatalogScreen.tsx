@@ -88,6 +88,10 @@ export function availableOptions<T extends string>(
   return options.filter((option) => (counts[option] ?? 0) > 0);
 }
 
+export function catalogCount(label: string, count: number) {
+  return count > 0 ? `${label} (${count})` : label;
+}
+
 export function catalogEmptyMessage(search: string, openNow: boolean, languages: SpokenLanguage[]) {
   if (search) return 'noMatch';
   if (openNow) return 'openNowEmpty';
@@ -321,6 +325,12 @@ export function CatalogScreen(props: {
   if (openNow) selected.push({ label: t.catalog.openNow, remove: () => setOpenNow(false) });
   if (near) selected.push({ label: t.catalog.near, remove: () => setNear(null) });
   if (bestRated) selected.push({ label: t.catalog.bestRated, remove: () => setBestRated(false) });
+  const hasCriteria = Boolean(search || selected.length);
+  const focusSearch = () => {
+    const field = searchField.current;
+    field?.focus();
+    if (field && Platform.OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(field, 'focus');
+  };
   const clear = () => {
     choose([]);
     setSpecialty(null);
@@ -336,6 +346,7 @@ export function CatalogScreen(props: {
         keyExtractor={salonKey}
         windowSize={5}
         contentContainerStyle={styles.screen}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         onLayout={({ nativeEvent: { layout } }) => {
           if (!covered.current || layout.width <= 0 || layout.height <= 0) return;
@@ -356,7 +367,7 @@ export function CatalogScreen(props: {
                 accessibilityLabel={t.catalog.search}
                 aria-describedby={locationFailed ? locationMessageId : undefined}
                 accessibilityHint={locationFailed ? t.catalog.locationFailed : undefined}
-                placeholder={t.catalog.search}
+                placeholder={t.catalog.startSearch}
                 placeholderTextColor={colors.placeholder}
                 defaultValue={draft.current}
                 onChangeText={(text) => {
@@ -375,7 +386,7 @@ export function CatalogScreen(props: {
               <Pressable
                 testID="catalog-filters"
                 accessibilityRole="button"
-                accessibilityLabel={`${catalogFilters[locale].filters} (${selected.length})`}
+                accessibilityLabel={catalogCount(catalogFilters[locale].filters, selected.length)}
                 aria-expanded={sheetOpen}
                 onPress={() => setSheetOpen(true)}
                 style={styles.filterButton}
@@ -393,16 +404,7 @@ export function CatalogScreen(props: {
                 <Text nativeID={locationMessageId} role="alert" style={styles.small}>
                   {t.catalog.locationFailed}
                 </Text>
-                <Button
-                  kind="secondary"
-                  label={t.catalog.searchGo}
-                  onPress={() => {
-                    const field = searchField.current;
-                    field?.focus();
-                    if (field && Platform.OS !== 'web')
-                      AccessibilityInfo.sendAccessibilityEvent(field, 'focus');
-                  }}
-                />
+                <Button kind="secondary" label={t.catalog.searchGo} onPress={focusSearch} />
               </View>
             ) : null}
             <View style={styles.chips}>
@@ -424,7 +426,7 @@ export function CatalogScreen(props: {
                 onPress={() => selectView(view === 'list' ? 'map' : 'list')}
               />
             </View>
-            {view === 'map' && showResults && !error && (!busy || shown.length > 0) ? (
+            {view === 'map' && showResults && !error && shown.length > 0 ? (
               <SalonMap
                 api={api}
                 t={t}
@@ -446,14 +448,34 @@ export function CatalogScreen(props: {
               </View>
             ) : null}
             {showResults && !error && !busy ? (
-              <Text role="status" aria-live="polite" style={styles.text}>
-                {fill(t.catalog.found, { n: String(total) })}
-              </Text>
-            ) : null}
-            {showResults && !error && !busy && total === 0 ? (
-              <Text style={styles.text}>
-                {t.catalog[catalogEmptyMessage(search, openNow, chosen)]}
-              </Text>
+              <View style={{ gap: 12 }}>
+                {total > 0 || !hasCriteria ? (
+                  <Text role="status" aria-live="polite" style={styles.text}>
+                    {fill(t.catalog.found, { n: String(total) })}
+                  </Text>
+                ) : null}
+                {total === 0 ? (
+                  <Text role="status" aria-live="polite" style={styles.text}>
+                    {t.catalog[catalogEmptyMessage(search, openNow, chosen)]}
+                  </Text>
+                ) : null}
+                {total === 0 && !sheetOpen ? (
+                  hasCriteria ? (
+                    <Button
+                      kind="secondary"
+                      label={t.catalog.clearLanguages}
+                      onPress={() => {
+                        if (search) {
+                          searchField.current?.clear();
+                          edit('');
+                        } else clear();
+                      }}
+                    />
+                  ) : (
+                    <Button kind="secondary" label={t.catalog.searchGo} onPress={focusSearch} />
+                  )
+                ) : null}
+              </View>
             ) : null}
           </View>
         }
@@ -560,7 +582,7 @@ export function CatalogScreen(props: {
                 label={
                   busy || typing || error
                     ? catalogFilters[locale].showResults
-                    : `${catalogFilters[locale].showResults} (${total})`
+                    : catalogCount(catalogFilters[locale].showResults, total)
                 }
                 onPress={() => setSheetOpen(false)}
               />
@@ -582,6 +604,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 18, fontWeight: '700', color: colors.ink },
   input: {
     flex: 1,
+    minHeight: 48,
     minWidth: 0,
     backgroundColor: colors.card,
     borderWidth: 1,

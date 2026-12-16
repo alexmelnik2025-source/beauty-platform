@@ -101,7 +101,7 @@ export function NearbySalons(props: {
 
 const styles = StyleSheet.create({
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  item: { gap: 2, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line },
+  item: { gap: 4, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
   name: { color: colors.accent, fontSize: 16, fontWeight: '700' },
   small: { color: colors.muted, fontSize: 14 },
   strong: { color: colors.ink, fontSize: 14, fontWeight: '600' },
