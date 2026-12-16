@@ -1,3 +1,4 @@
+import { pluralForm } from '../plural';
 import {
   useCallback,
   useEffect,
@@ -303,7 +304,7 @@ export function SalonScreen(props: {
     about: t.salon.about,
   };
   const count = salon.services.length;
-  const plural = new Intl.PluralRules(locale).select(count);
+  const plural = pluralForm(locale, count);
   const countLabel =
     plural === 'one' ? t.salon.countOne : plural === 'few' ? t.salon.countFew : t.salon.countMany;
   const matching = groups.filter((g) => category === undefined || category === g.id);

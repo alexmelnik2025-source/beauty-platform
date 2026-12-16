@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { pluralForm } from '../plural';
 
 const marketWords = {
   pl: {
@@ -99,7 +100,7 @@ const marketWords = {
 
 export function marketSummary(locale: Locale, count: number) {
   const words = marketWords[locale];
-  const plural = new Intl.PluralRules(locale).select(count);
+  const plural = pluralForm(locale, count);
   const noun = plural === 'one' ? words.one : plural === 'few' ? words.few : words.other;
   return `${count} ${noun} · ${words.pickup}`;
 }
