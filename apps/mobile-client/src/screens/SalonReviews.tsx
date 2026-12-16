@@ -1,3 +1,4 @@
+import { useBatchedRows } from './useBatchedRows';
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ClientApi, type Locale, type PublicReviews } from '../api';
@@ -137,6 +138,20 @@ export const ReviewRow = memo(function ReviewRow({
       ) : null}
     </View>
   );
+});
+
+const ReviewRows = memo(function ReviewRows({
+  items,
+  t,
+  locale,
+}: {
+  items: SalonReview[];
+  t: Dictionary;
+  locale: Locale;
+}) {
+  return useBatchedRows(items).map((review, i) => (
+    <ReviewRow key={review.id} review={review} locale={locale} t={t} divided={i > 0} />
+  ));
 });
 
 function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
@@ -342,9 +357,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
             {r.empty}
           </Text>
         ) : null}
-        {items.map((review, i) => (
-          <ReviewRow key={review.id} review={review} locale={locale} t={t} divided={i > 0} />
-        ))}
+        <ReviewRows key={JSON.stringify([staffId, rating])} items={items} t={t} locale={locale} />
         <FormFeedback failure={failure} retryLabel={t.retry} />
         {next && !failure && loading !== 'page' ? (
           <Button

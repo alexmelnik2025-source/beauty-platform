@@ -1,3 +1,4 @@
+import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
 import { VisitProductsCard } from './VisitProductsCard';
 import { TrackingAction } from './ShippingOrders';
@@ -15,6 +16,7 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
+  FlatList,
   Platform,
   RefreshControl,
   ScrollView,
@@ -36,14 +38,7 @@ import {
 } from '../api';
 import type { BookingPreset } from '../booking';
 import { errorText } from '../errors';
-import {
-  formatDay,
-  formatPrice,
-  groupByDay,
-  salonAddress,
-  salonsOf,
-  visitSummaryLines,
-} from '../format';
+import { formatDay, formatPrice, salonAddress, salonsOf, visitSummaryLines } from '../format';
 import { favoriteSpecialists, type FavoriteSpecialist } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { ProfileSettings } from './ProfileSettings';
@@ -477,17 +472,15 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
 
   const items = panel?.tab === 'upcoming' || panel?.tab === 'past' ? panel.items : null;
   const history = panel?.tab === 'past' ? panel.items : null;
-  const salons = useMemo(() => (history ? salonsOf(history) : []), [history]);
+  const voucherSalons = useMemo(() => (items ? salonsOf(items) : []), [items]);
+  const salons = history ? voucherSalons : [];
   const selectedSalon = salons.some((s) => s.slug === salon) ? salon : null;
   const filteredVisits = useMemo(
     () =>
       (selectedSalon ? items?.filter((visit) => visit.salon.slug === selectedSalon) : items) ?? [],
     [items, selectedSalon],
   );
-  const groups = useMemo(
-    () => groupByDay(filteredVisits.slice(0, visitLimit)),
-    [filteredVisits, visitLimit],
-  );
+  const rows = useMemo(() => visitRows(filteredVisits, visitLimit), [filteredVisits, visitLimit]);
   const purchases = usePurchasedProducts(
     api,
     filteredVisits,
@@ -512,22 +505,17 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     );
   }
 
-  return (
-    <ScrollView
-      ref={scroll}
-      contentContainerStyle={styles.screen}
-      refreshControl={
-        profileOverview ? undefined : (
-          <RefreshControl
-            refreshing={loading}
-            onRefresh={() => {
-              if (tab === 'past' || tab === 'upcoming') visitProductLists.clear(api);
-              void load(true);
-            }}
-          />
-        )
-      }
-    >
+  const refreshControl = profileOverview ? undefined : (
+    <RefreshControl
+      refreshing={loading}
+      onRefresh={() => {
+        if (tab === 'past' || tab === 'upcoming') visitProductLists.clear(api);
+        void load(true);
+      }}
+    />
+  );
+  const heading = (
+    <>
       <View style={styles.header}>
         <Heading>
           {profileOverview
@@ -546,7 +534,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           </Text>
         )}
       </View>
-
       <View style={styles.tabs} accessibilityRole="tablist">
         {tabs.map((s) => {
           const selected = !profileOverview && s === tab;
@@ -573,51 +560,10 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           );
         })}
       </View>
-      {panel?.tab === 'orders' && (
-        <View style={{ gap: 8 }}>
-          {panel.items.length === 0 && (
-            <Text role="status" style={styles.empty}>
-              {t.shipping.empty}
-            </Text>
-          )}
-          {panel.items.map((order) => {
-            const tracking = trackingLink(order.carrier, order.trackingNumber);
-            const carrier =
-              order.carrier === 'other'
-                ? t.shipping.other
-                : order.carrier === 'poczta_polska'
-                  ? 'Poczta Polska'
-                  : order.carrier === 'inpost'
-                    ? 'InPost'
-                    : order.carrier?.toUpperCase();
-            return (
-              <Card key={order.id}>
-                <Text style={styles.service}>
-                  {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
-                </Text>
-                <Text>
-                  {t.shipping[order.status]} ·{' '}
-                  {formatPrice(order.totalGrosze, order.currency, locale)}
-                </Text>
-                {order.status === 'shipped' && (
-                  <>
-                    <Text>
-                      {carrier} {order.trackingNumber}
-                    </Text>
-                    {tracking && order.trackingNumber && (
-                      <TrackingAction url={tracking} number={order.trackingNumber} t={t} />
-                    )}
-                  </>
-                )}
-              </Card>
-            );
-          })}
-          {!error && (
-            <Button kind="link" label={t.visits.refresh} onPress={() => void load(true)} />
-          )}
-        </View>
-      )}
-
+    </>
+  );
+  const content = (
+    <>
       {error ? (
         <View style={{ gap: 12 }}>
           <ErrorText>{errorText(error.cause, t)}</ErrorText>
@@ -631,13 +577,10 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           />
         </View>
       ) : null}
-
       {!profileOverview && !error && !panel ? <LoadingCards label={t.loading} /> : null}
-
       {panel?.tab === 'bonuses' ? (
         <BonusesView t={t} locale={locale} items={panel.items} onBook={props.onBook} />
       ) : null}
-
       {panel?.tab === 'favorites' ? (
         <FavoritesView
           t={t}
@@ -648,7 +591,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           onRemove={removeFavorite}
         />
       ) : null}
-
       {panel?.tab === 'upcoming' && panel.mine.length > 0 ? (
         <View role="region" aria-label={t.visits.mySpecialists} style={{ gap: 8 }}>
           <Text role="heading" aria-level={2} style={styles.day}>
@@ -669,7 +611,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           ))}
         </View>
       ) : null}
-
       {panel?.tab === 'upcoming' && panel.waitlist.length > 0 ? (
         <>
           <Text role="heading" aria-level={2} style={styles.day}>
@@ -773,11 +714,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           })}
         </>
       ) : null}
-
       {panel?.tab === 'past' && panel.summary.completed > 0 ? (
         <SummaryCard summary={panel.summary} t={t} locale={locale} />
       ) : null}
-
       {(tab === 'upcoming' || tab === 'past') && items && items.length === 0 ? (
         <View style={{ gap: 8 }}>
           <Text role="status" style={styles.empty}>
@@ -794,7 +733,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             )}
         </View>
       ) : null}
-
       {salons.length > 1 ? (
         <View style={styles.salonChips} role="group" aria-label={t.visits.salonFilter}>
           {[{ slug: null, name: t.visits.allSalons }, ...salons].map((s) => (
@@ -819,26 +757,10 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           ))}
         </View>
       ) : null}
-
-      {groups.map((group) => (
-        <View key={group.items[0]!.id} style={{ gap: 8 }}>
-          <Text role="heading" aria-level={2} style={styles.day}>
-            {formatDay(group.date, locale)}
-          </Text>
-          {group.items.map((visit) => (
-            <VisitCard
-              key={visit.id}
-              visit={visit}
-              api={api}
-              purchased={purchases[visit.id]}
-              t={t}
-              locale={locale}
-              onOpen={openVisit}
-            />
-          ))}
-        </View>
-      ))}
-
+    </>
+  );
+  const footer = (
+    <>
       {filteredVisits.length > visitLimit ? (
         <Button
           kind="secondary"
@@ -846,9 +768,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           onPress={() => setVisitLimit(visitLimit + visitsPerPage)}
         />
       ) : null}
-
       {items &&
-        salonsOf(items).map((s) => (
+        voucherSalons.map((s) => (
           <View key={s.slug} style={{ gap: 4 }}>
             <Text style={styles.salon}>{s.name}</Text>
             <Suspense fallback={null}>
@@ -868,7 +789,132 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           runAction={runAction}
         />
       )}
+    </>
+  );
+
+  if (panel?.tab === 'orders') {
+    return (
+      <FlatList
+        refreshControl={refreshControl}
+        contentContainerStyle={{ padding: 20 }}
+        ListHeaderComponent={<View style={styles.stack}>{heading}</View>}
+        data={panel.items}
+        keyExtractor={(order) => order.id}
+        windowSize={7}
+        ListEmptyComponent={
+          <Text role="status" style={[styles.empty, { marginTop: 16 }]}>
+            {t.shipping.empty}
+          </Text>
+        }
+        renderItem={({ item, index }) => (
+          <View style={{ marginTop: index ? 8 : 16 }}>
+            <OrderCard order={item} t={t} locale={locale} />
+          </View>
+        )}
+        ListFooterComponent={
+          error ? (
+            <View style={{ marginTop: 16 }}>{content}</View>
+          ) : (
+            <View style={{ marginTop: 8 }}>
+              <Button kind="link" label={t.visits.refresh} onPress={() => void load(true)} />
+            </View>
+          )
+        }
+      />
+    );
+  }
+
+  const renderVisit = ({ visit, startsDay }: (typeof rows)[number], index: number) => (
+    <View
+      key={visit.id}
+      style={{ gap: 8, marginTop: !index && tab === 'upcoming' ? 0 : startsDay ? 16 : 8 }}
+    >
+      {startsDay && (
+        <Text role="heading" aria-level={2} style={styles.day}>
+          {formatDay(visit.date, locale)}
+        </Text>
+      )}
+      <VisitCard
+        visit={visit}
+        api={api}
+        purchased={purchases[visit.id]}
+        t={t}
+        locale={locale}
+        onOpen={openVisit}
+      />
+    </View>
+  );
+
+  if (panel?.tab === 'past') {
+    return (
+      <FlatList
+        contentContainerStyle={{ padding: 20 }}
+        refreshControl={refreshControl}
+        data={rows}
+        windowSize={7}
+        keyExtractor={(row) => row.visit.id}
+        ListHeaderComponent={
+          <View style={styles.stack}>
+            {heading}
+            {content}
+          </View>
+        }
+        renderItem={({ item, index }) => renderVisit(item, index)}
+        ListFooterComponent={
+          rows.length ? <View style={[styles.stack, { marginTop: 16 }]}>{footer}</View> : undefined
+        }
+      />
+    );
+  }
+
+  // Upcoming cards own expandable product lists. Keep them mounted across scrolls.
+  return (
+    <ScrollView ref={scroll} contentContainerStyle={styles.screen} refreshControl={refreshControl}>
+      {heading}
+      {content}
+      {rows.length > 0 && <View>{rows.map(renderVisit)}</View>}
+      {footer}
     </ScrollView>
+  );
+});
+
+const OrderCard = memo(function OrderCard({
+  order,
+  t,
+  locale,
+}: {
+  order: ShippingOrder;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  const tracking = trackingLink(order.carrier, order.trackingNumber);
+  const carrier =
+    order.carrier === 'other'
+      ? t.shipping.other
+      : order.carrier === 'poczta_polska'
+        ? 'Poczta Polska'
+        : order.carrier === 'inpost'
+          ? 'InPost'
+          : order.carrier?.toUpperCase();
+  return (
+    <Card>
+      <Text style={styles.service}>
+        {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
+      </Text>
+      <Text>
+        {t.shipping[order.status]} · {formatPrice(order.totalGrosze, order.currency, locale)}
+      </Text>
+      {order.status === 'shipped' && (
+        <>
+          <Text>
+            {carrier} {order.trackingNumber}
+          </Text>
+          {tracking && order.trackingNumber && (
+            <TrackingAction url={tracking} number={order.trackingNumber} t={t} />
+          )}
+        </>
+      )}
+    </Card>
   );
 });
 
@@ -1025,6 +1071,7 @@ export const VisitCard = memo(function VisitCard({
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 16 },
+  stack: { gap: 16 },
   header: { gap: 4 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   tabs: {
