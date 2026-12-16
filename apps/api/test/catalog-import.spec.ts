@@ -1,0 +1,259 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import sharp from 'sharp';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { AuditService } from '../src/common/audit.service';
+import { importCatalog } from '../src/shop/catalog-import';
+import { catalogDescription } from '../src/shop/catalog-media';
+import * as photos from '../src/shop/integrations/product-photos';
+import {
+  createOrgWithLocation,
+  createTestApp,
+  LEGAL_TEXTS,
+  resetState,
+  signUp,
+  type SignedInUser,
+  type TestContext,
+} from './helpers';
+
+const item = {
+  key: 'LGR0003',
+  name: 'Clay · 50 ml',
+  brand: 'London Grooming',
+  category: 'styling',
+  barcode: '6398539128734',
+  ean: null,
+  priceGrosze: 9000,
+  stock: 13,
+  offer: true,
+  inSalonShop: true,
+  inMarketplace: false,
+  sourceHandle: 'clay',
+  image: null,
+};
+let ctx: TestContext;
+let owner: SignedInUser;
+let salon: Awaited<ReturnType<typeof createOrgWithLocation>>;
+let base: string;
+const run = (items: unknown[], dryRun = false, as = owner.email) =>
+  importCatalog(ctx.app, { items }, { location: salon.slug, as, dryRun });
+
+beforeAll(async () => {
+  ctx = await createTestApp();
+});
+afterAll(async () => {
+  await ctx.app.close();
+});
+beforeEach(async () => {
+  await resetState(ctx);
+  owner = await signUp(ctx, 'owner@example.com');
+  salon = await createOrgWithLocation(ctx, owner, 'Gestalt');
+  base = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}`;
+  await ctx.prisma.location.update({
+    where: { id: salon.locationId },
+    data: { onlineBookingEnabled: true, ...LEGAL_TEXTS },
+  });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.json({ product: { body_html: '<p>OPIS: Glinka &amp; wosk.</p><p>🎁 Gratis!</p>' } }),
+  );
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it('imports as the owner, keeps shop codes private and supports ordinary price and stock edits', async () => {
+  expect(await run([item])).toEqual({ created: 1, updated: 0, skipped: [], warnings: [] });
+  expect(fetch).toHaveBeenCalledWith(
+    'https://hairgestalt.pl/products/clay.json',
+    expect.anything(),
+  );
+  const card = await ctx.prisma.catalogProduct.findFirstOrThrow();
+  expect(card).toMatchObject({
+    createdByLocationId: salon.locationId,
+    name: item.name,
+    brand: item.brand,
+    category: 'styling',
+    ean: null,
+    description: 'Glinka & wosk.',
+  });
+  const product = await ctx.prisma.product.findFirstOrThrow();
+  expect(product).toMatchObject({
+    locationId: salon.locationId,
+    catalogProductId: card.id,
+    barcode: item.barcode,
+    priceGrosze: 9000,
+    stockQuantity: 13,
+    inMarketplace: false,
+  });
+  expect(await ctx.prisma.auditLog.findFirst({ where: { entityId: product.id } })).toMatchObject({
+    organizationId: salon.orgId,
+    actorUserId: owner.userId,
+  });
+  expect(await ctx.prisma.stockMovement.findFirst()).toMatchObject({
+    createdByUserId: owner.userId,
+    kind: 'stocktake',
+    quantityAfter: 13,
+  });
+  const market = await ctx.http().get('/v1/public/shop/products').expect(200);
+  expect(market.body.products).toEqual([]);
+  const shop = await ctx.http().get(`/v1/public/locations/${salon.slug}/products`).expect(200);
+  expect(shop.body.products).toMatchObject([{ id: product.id }]);
+  const edited = await ctx
+    .http()
+    .patch(`${base}/products/${product.id}`)
+    .set(owner.auth)
+    .send({ priceGrosze: 8500, stockQuantity: 10 })
+    .expect(200);
+  expect(edited.body).toMatchObject({ stockQuantity: 10, priceGrosze: 8500 });
+  const history = await ctx
+    .http()
+    .get(`${base}/products/${product.id}/stock-history`)
+    .set(owner.auth)
+    .expect(200);
+  expect(history.body.movements).toMatchObject([
+    { kind: 'correction', change: -3, quantityAfter: 10, byName: 'Test Owner' },
+    { kind: 'stocktake', change: 13, quantityAfter: 13, byName: 'Test Owner' },
+  ]);
+});
+
+it('matches a manually added barcode, previews changes and preserves the offer on a card-only run', async () => {
+  const { body } = await ctx
+    .http()
+    .post(`${base}/products`)
+    .set(owner.auth)
+    .send({ name: 'Old name', barcode: item.barcode, priceGrosze: 1000, stockQuantity: 2 })
+    .expect(201);
+  expect(await run([item], true)).toMatchObject({ updated: 1, skipped: [] });
+  expect(await ctx.prisma.product.findMany()).toMatchObject([
+    { id: body.id, priceGrosze: 1000, stockQuantity: 2 },
+  ]);
+  expect(await ctx.prisma.catalogProduct.count()).toBe(0);
+  expect(await run([item])).toMatchObject({ updated: 1, skipped: [] });
+  expect(await run([{ ...item, offer: false, stock: 0, priceGrosze: 0 }])).toMatchObject({
+    updated: 1,
+    skipped: [],
+  });
+  expect(await ctx.prisma.product.findMany()).toMatchObject([
+    {
+      id: body.id,
+      name: item.name,
+      externalRef: 'catalog:' + item.key,
+      priceGrosze: item.priceGrosze,
+      stockQuantity: item.stock,
+    },
+  ]);
+  expect(await ctx.prisma.stockMovement.count({ where: { kind: 'stocktake' } })).toBe(1);
+});
+
+it('updates by EAN and key without a barcode, changing stock, channels and photo in place', async () => {
+  const bytes = await sharp({
+    create: { width: 40, height: 80, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0.5 } },
+  })
+    .png()
+    .toBuffer();
+  vi.spyOn(photos, 'fetchProductImage').mockResolvedValue({ bytes, type: 'image/png' });
+  const row = {
+    ...item,
+    ean: '0720171984953',
+    barcode: null,
+    image: 'https://cdn.shopify.com/photo.png',
+  };
+  expect((await run([row])).skipped).toEqual([]);
+  const first = await ctx.prisma.photo.findFirstOrThrow();
+  const { data, info } = await sharp(first.data).raw().toBuffer({ resolveWithObject: true });
+  expect(info).toMatchObject({ width: 1200, height: 1200, channels: 3 });
+  const pixel = (x: number, y: number) => data[(y * 1200 + x) * 3];
+  expect(pixel(290, 600)).toBe(255);
+  expect(pixel(310, 600)).toBeCloseTo(127, -1);
+  expect(pixel(600, 0)).toBeCloseTo(127, -1);
+  const updated = { ...row, name: 'Clay 50 ml', priceGrosze: 9500, stock: 4, inMarketplace: true };
+  expect(await run([updated])).toMatchObject({ created: 0, updated: 1, skipped: [] });
+  expect(await ctx.prisma.catalogProduct.findMany()).toMatchObject([
+    { id: first.catalogProductId, ean: row.ean, name: updated.name },
+  ]);
+  expect(await ctx.prisma.product.findMany()).toMatchObject([
+    { stockQuantity: 4, priceGrosze: 9500, inMarketplace: true, barcode: null },
+  ]);
+  expect(await ctx.prisma.photo.findMany()).toMatchObject([
+    { id: expect.not.stringMatching(first.id), catalogProductId: first.catalogProductId },
+  ]);
+  const market = await ctx.http().get('/v1/public/shop/products').expect(200);
+  expect(market.body.products).toMatchObject([{ id: first.catalogProductId }]);
+  expect((await run([updated])).skipped).toEqual([]);
+  expect(await ctx.prisma.stockMovement.count()).toBe(2);
+});
+
+it('creates and updates just the card by brand and name when offer is false, tolerating a site outage', async () => {
+  const row = { ...item, stock: 0, offer: false, inSalonShop: false };
+  vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+  expect(await run([row])).toMatchObject({ created: 1, skipped: [] });
+  expect(await run([{ ...row, category: 'hair_care' }])).toMatchObject({ updated: 1, skipped: [] });
+  expect(await ctx.prisma.catalogProduct.findMany()).toMatchObject([
+    {
+      name: item.name,
+      createdByLocationId: salon.locationId,
+      description: null,
+      category: 'hair_care',
+      ean: null,
+    },
+  ]);
+  expect(await ctx.prisma.product.count()).toBe(0);
+  expect(await ctx.prisma.photo.count()).toBe(0);
+  expect(await ctx.prisma.stockMovement.count()).toBe(0);
+});
+
+it('refuses a manager and rolls the entire item back if the audit fails, then continues', async () => {
+  const manager = await signUp(ctx, 'manager@example.com');
+  await ctx.prisma.membership.create({
+    data: { organizationId: salon.orgId, userId: manager.userId, role: 'manager' },
+  });
+  await expect(run([item], false, manager.email)).rejects.toThrow(/владельцем/);
+  expect(fetch).not.toHaveBeenCalled();
+  vi.spyOn(ctx.app.get(AuditService), 'record').mockRejectedValueOnce(new Error('audit failed'));
+  const next = { ...item, key: 'second', barcode: null, name: 'Clay 100 ml' };
+  const result = await run([item, next]);
+  expect(result).toMatchObject({ created: 1, skipped: ['LGR0003 — audit failed'] });
+  expect(await ctx.prisma.catalogProduct.findMany()).toMatchObject([{ name: next.name }]);
+  expect(await ctx.prisma.product.findMany()).toMatchObject([{ name: next.name }]);
+  expect(await ctx.prisma.stockMovement.count()).toBe(1);
+});
+
+it('previews all three files without network calls, cards, offers, photos, movements or audit entries', async () => {
+  const before = await ctx.prisma.auditLog.count();
+  for (const [brand, count] of [
+    ['london-grooming', 42],
+    ['solomons', 36],
+    ['mezzalama', 34],
+  ] as const) {
+    const file = JSON.parse(
+      readFileSync(
+        resolve(__dirname, '../../../data/catalog/2026-12-16-' + brand + '.json'),
+        'utf8',
+      ),
+    );
+    expect(await run(file.items, true)).toEqual({
+      created: count,
+      updated: 0,
+      skipped: [],
+      warnings: [],
+    });
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await ctx.prisma.catalogProduct.count()).toBe(0);
+  expect(await ctx.prisma.product.count()).toBe(0);
+  expect(await ctx.prisma.stockMovement.count()).toBe(0);
+  expect(await ctx.prisma.photo.count()).toBe(0);
+  expect(await ctx.prisma.auditLog.count()).toBe(before);
+});
+
+it('strips promotional lines and cuts at a sentence boundary', () => {
+  const text = 'Glinka do włosów. '.repeat(32).trim();
+  expect(
+    catalogDescription(`<p><b>OPIS:</b> ${text}</p>
+  💡 Gratis<br>🎁 Gratis<br>Produkt z darmową dostawą<br>Wybierz 100 ml<br>Rozmiar +30 zł<br>Dodaj ją do koszyka<br>
+  ${'Jeszcze więcej słów '.repeat(8)}.`),
+  ).toBe(text);
+  expect(catalogDescription('OPIS: To&nbsp;działa!<br>Wybierz 100 ml<br>Dodaj ją do koszyka')).toBe(
+    'To działa!',
+  );
+});

@@ -34,6 +34,7 @@ import {
   type PublicLocation,
 } from '../api';
 import { catalogLanguagesStore } from '../storage';
+import { ProductPhoto } from './market/ProductCard';
 import { ProductView } from './ShopScreen';
 import { recentReads, salonShopProduct } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -65,7 +66,7 @@ import { SalonReviews } from './SalonReviews';
 import { VoucherCheck } from './VoucherCheck';
 import { SalonMap } from '../SalonMap';
 import { hasCoordinates } from '../location';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { Button, Card, colors, ErrorText, Heading, Pressable, useProductSurface } from '../ui';
 
 /**
  * A salon's page: photos, address, languages, description, opening hours, price list and
@@ -97,6 +98,7 @@ export function SalonScreen(props: {
   const [freeToday, setFreeToday] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const surface = useProductSurface();
   const [shopOpen, setShopOpen] = useState(false);
   const [products, setProducts] = useState<Awaited<ReturnType<ClientApi['salonProducts']>> | null>(
     null,
@@ -686,20 +688,31 @@ export function SalonScreen(props: {
               ) : products.products.length === 0 ? (
                 <Text role="status">{t.shop.empty}</Text>
               ) : (
-                products.products.map((item) => (
-                  <Button
-                    key={item.id}
-                    kind="secondary"
-                    label={[
-                      item.name,
-                      formatPrice(item.priceGrosze, products.currency, locale),
-                      !item.available && t.shop.soldOut,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                    onPress={() => setProductId(item.id)}
-                  />
-                ))
+                products.products.map((item) => {
+                  const label = [
+                    item.name,
+                    formatPrice(item.priceGrosze, products.currency, locale),
+                    !item.available && t.shop.soldOut,
+                  ]
+                    .filter(Boolean)
+                    .join(', ');
+                  return (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      style={({ pressed }) => [styles.productRow, pressed && { opacity: 0.6 }]}
+                      onPress={() => setProductId(item.id)}
+                    >
+                      {item.photoId && (
+                        <View style={[styles.productPhoto, surface]}>
+                          <ProductPhoto id={item.photoId} />
+                        </View>
+                      )}
+                      <Text style={styles.productLabel}>{label}</Text>
+                    </Pressable>
+                  );
+                })
               ))}
 
             <View ref={voucherRow} collapsable={false}>
@@ -900,6 +913,18 @@ function Section(props: { title: string; children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  productRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  productPhoto: { width: 60, height: 60, borderRadius: 10, overflow: 'hidden' },
+  productLabel: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '600' },
   actions: {
     position: 'absolute',
     top: 10,

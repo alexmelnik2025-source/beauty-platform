@@ -245,6 +245,7 @@ export class ProductsService {
     userId: string,
     locationId: string,
     input: CreateProductInput,
+    transaction?: Prisma.TransactionClient,
   ): Promise<ProductResponse> {
     await this.access.writable(m, locationId, 'manageShop');
     checkOffer({
@@ -253,25 +254,21 @@ export class ProductsService {
       inMarketplace: input.inMarketplace ?? false,
     });
     return toProduct(
-      await this.prisma
-        .$transaction(async (tx) => {
-          if (input.catalogProductId) await this.cardExists(tx, input.catalogProductId);
-          const product = await tx.product.create({ data: { ...input, locationId } });
-          if (product.stockQuantity !== null && product.stockQuantity > 0) {
-            await movement(
-              tx,
-              product.id,
-              'correction',
-              product.stockQuantity,
-              product.stockQuantity,
-              userId,
-            );
-          }
-          return product;
-        })
-        .catch((error: unknown) => {
-          throw isUniqueViolation(error) ? barcodeTaken() : error;
-        }),
+      await this.writeProduct(transaction, async (tx) => {
+        if (input.catalogProductId) await this.cardExists(tx, input.catalogProductId);
+        const product = await tx.product.create({ data: { ...input, locationId } });
+        if (product.stockQuantity !== null && product.stockQuantity > 0) {
+          await movement(
+            tx,
+            product.id,
+            'correction',
+            product.stockQuantity,
+            product.stockQuantity,
+            userId,
+          );
+        }
+        return product;
+      }),
     );
   }
 
@@ -281,42 +278,51 @@ export class ProductsService {
     locationId: string,
     productId: string,
     input: UpdateProductInput,
+    transaction?: Prisma.TransactionClient,
   ): Promise<ProductResponse> {
     await this.access.writable(m, locationId, 'manageShop');
     return toProduct(
-      await this.prisma
-        .$transaction(async (tx) => {
-          // Task 622: locked, so a sale at the same moment does not make the correction wrong.
-          await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
-          const before = await tx.product.findFirst({ where: { id: productId, locationId } });
-          if (!before) throw notFound('Product');
-          checkOffer({ ...before, ...input });
-          if (input.catalogProductId && input.catalogProductId !== before.catalogProductId) {
-            await this.cardExists(tx, input.catalogProductId);
-          }
-          const result = await tx.product.updateMany({
-            where: { id: productId, locationId },
-            data: input,
-          });
-          if (result.count !== 1) throw notFound('Product');
-          const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });
-          // Task 440: a number written by hand (a sale at the same moment is its own movement).
-          if (input.stockQuantity !== undefined && after.stockQuantity !== before.stockQuantity) {
-            await movement(
-              tx,
-              productId,
-              'correction',
-              (after.stockQuantity ?? 0) - (before.stockQuantity ?? 0),
-              after.stockQuantity,
-              userId,
-            );
-          }
-          return after;
-        })
-        .catch((error: unknown) => {
-          throw isUniqueViolation(error) ? barcodeTaken() : error;
-        }),
+      await this.writeProduct(transaction, async (tx) => {
+        // Task 622: locked, so a sale at the same moment does not make the correction wrong.
+        await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
+        const before = await tx.product.findFirst({ where: { id: productId, locationId } });
+        if (!before) throw notFound('Product');
+        checkOffer({ ...before, ...input });
+        if (input.catalogProductId && input.catalogProductId !== before.catalogProductId) {
+          await this.cardExists(tx, input.catalogProductId);
+        }
+        const result = await tx.product.updateMany({
+          where: { id: productId, locationId },
+          data: input,
+        });
+        if (result.count !== 1) throw notFound('Product');
+        const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+        // Task 440: a number written by hand (a sale at the same moment is its own movement).
+        if (input.stockQuantity !== undefined && after.stockQuantity !== before.stockQuantity) {
+          await movement(
+            tx,
+            productId,
+            'correction',
+            (after.stockQuantity ?? 0) - (before.stockQuantity ?? 0),
+            after.stockQuantity,
+            userId,
+          );
+        }
+        return after;
+      }),
     );
+  }
+
+  /** The catalogue importer commits the card, offer and inventory count together. */
+  private async writeProduct(
+    transaction: Prisma.TransactionClient | undefined,
+    write: (tx: Prisma.TransactionClient) => Promise<Product>,
+  ): Promise<Product> {
+    try {
+      return await (transaction ? write(transaction) : this.prisma.$transaction(write));
+    } catch (error: unknown) {
+      throw isUniqueViolation(error) ? barcodeTaken() : error;
+    }
   }
 
   /** Task Q3: the card must exist before a product may point to it. */
@@ -375,37 +381,48 @@ export class ProductsService {
     input: StocktakeInput,
   ): Promise<StocktakeResponse> {
     await this.access.writable(m, locationId, 'manageShop');
-    const ids = input.counts.map((c) => c.productId);
-    const result = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) AND location_id = ${locationId}::uuid ORDER BY id FOR UPDATE`;
-      const found = await tx.product.findMany({ where: { id: { in: ids }, locationId } });
-      if (found.length !== ids.length) throw notFound('Product');
-      const before = new Map(found.map((p) => [p.id, p.stockQuantity]));
-      let changed = 0;
-      let missingPieces = 0;
-      let extraPieces = 0;
-      for (const { productId, quantity } of input.counts) {
-        const was = before.get(productId) ?? null;
-        if (was === quantity) continue;
-        await tx.product.update({ where: { id: productId }, data: { stockQuantity: quantity } });
-        const change = quantity - (was ?? 0);
-        // A product that did not count its pieces only starts counting: no difference to show.
-        await movement(
-          tx,
-          productId,
-          was === null ? 'correction' : 'stocktake',
-          change,
-          quantity,
-          userId,
-        );
-        changed += 1;
-        if (was !== null && change < 0) missingPieces -= change;
-        if (was !== null && change > 0) extraPieces += change;
-      }
-      return { changed, missingPieces, extraPieces };
-    });
+    const result = await this.prisma.$transaction((tx) =>
+      this.applyStocktake(tx, userId, locationId, input),
+    );
     const { products } = await this.list(m, locationId);
     return { ...result, products };
+  }
+
+  /** An imported inventory snapshot is a stocktake even for the first count. */
+  async applyStocktake(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    locationId: string,
+    input: StocktakeInput,
+    firstCount: 'correction' | 'stocktake' = 'correction',
+  ) {
+    const ids = input.counts.map((c) => c.productId);
+    await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) AND location_id = ${locationId}::uuid ORDER BY id FOR UPDATE`;
+    const found = await tx.product.findMany({ where: { id: { in: ids }, locationId } });
+    if (found.length !== ids.length) throw notFound('Product');
+    const before = new Map(found.map((p) => [p.id, p.stockQuantity]));
+    let changed = 0;
+    let missingPieces = 0;
+    let extraPieces = 0;
+    for (const { productId, quantity } of input.counts) {
+      const was = before.get(productId) ?? null;
+      if (was === quantity) continue;
+      await tx.product.update({ where: { id: productId }, data: { stockQuantity: quantity } });
+      const change = quantity - (was ?? 0);
+      // A product that did not count its pieces only starts counting: no difference to show.
+      await movement(
+        tx,
+        productId,
+        was === null ? firstCount : 'stocktake',
+        change,
+        quantity,
+        userId,
+      );
+      changed += 1;
+      if (was !== null && change < 0) missingPieces -= change;
+      if (was !== null && change > 0) extraPieces += change;
+    }
+    return { changed, missingPieces, extraPieces };
   }
 
   /**
