@@ -1,5 +1,6 @@
+import { FormScrollView as ScrollView } from '../FormScrollView';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Location } from '../api';
 import { reservationDaysValue } from '../businessMenu';
 import { canSeeBase } from '../baseStatus';

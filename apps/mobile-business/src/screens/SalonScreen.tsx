@@ -1,3 +1,4 @@
+import { FormScrollView as ScrollView } from '../FormScrollView';
 import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -6,7 +7,6 @@ import {
   FlatList,
   Modal,
   Platform,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,

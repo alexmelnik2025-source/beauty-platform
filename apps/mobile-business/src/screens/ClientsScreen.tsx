@@ -1,3 +1,4 @@
+import { FormScrollView } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Platform, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -622,6 +623,7 @@ export function ClientsScreen(props: {
   return (
     <>
       <FlatList
+        renderScrollComponent={(props) => <FormScrollView {...props} />}
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
         onViewableItemsChanged={onViewableItemsChanged}

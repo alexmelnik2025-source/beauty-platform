@@ -1,6 +1,7 @@
+import { FormScrollView as ScrollView } from '../FormScrollView';
 import { Portfolio } from './ProfilePhotos';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type StaffList } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';

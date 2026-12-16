@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import { FormScrollView as ScrollView } from '../FormScrollView';
+import type { ReactNode, Ref } from 'react';
+import { StyleSheet, View, type ScrollViewInstance, type ViewStyle } from 'react-native';
 import { colors } from '../ui';
 
 export function VisitActionLayout({
+  scrollRef,
   children,
   action,
   error,
   contentStyle,
 }: {
+  scrollRef?: Ref<ScrollViewInstance>;
   children: ReactNode;
   action: ReactNode;
   error?: ReactNode;
@@ -15,7 +18,11 @@ export function VisitActionLayout({
 }) {
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={contentStyle}
+        keyboardShouldPersistTaps="handled"
+      >
         {children}
       </ScrollView>
       {action && (
