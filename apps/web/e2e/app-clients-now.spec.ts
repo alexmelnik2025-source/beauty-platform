@@ -168,7 +168,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
     // Not on other days: it is about now.
     await stepCalendarDay(phone, 1);
     await expect(card).toHaveCount(0);
-    await phone.getByRole('button', { name: 'Dziś', exact: true }).click();
+    await stepCalendarDay(phone, -1);
     await expect(open).toBeVisible();
 
     // A vacation for the whole of today: after pulling to refresh, closed until tomorrow.

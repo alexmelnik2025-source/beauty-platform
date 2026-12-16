@@ -306,7 +306,8 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     await appForm.scrollIntoViewIfNeeded();
     await shot(phone, '548-business-app-till-with-vouchers');
 
-    await phone.getByRole('button', { name: 'Dziś' }).click();
+    await phone.getByTestId('calendar-date').click();
+    await phone.getByTestId('calendar-sheet').getByRole('button', { name: 'Dziś' }).click();
     await openBusinessMenu(phone, 'Bony podarunkowe');
     await expect(phone.getByRole('heading', { name: 'Bony podarunkowe' })).toBeVisible();
     await phone.getByRole('button', { name: 'Nowy bon', exact: true }).click();

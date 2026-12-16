@@ -1,6 +1,6 @@
 import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test, type Page, type Locator } from '@playwright/test';
-import { addDays, calendarDate } from '../../mobile-business/src/day';
+import { addDays } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
@@ -176,20 +176,22 @@ for (const width of [320, 1280]) {
         expect(await page.evaluate(() => window.knVisitModels)).toBe(builds);
         await button(page, pl.visit.back).click();
         await button(page, pl.week.open).click();
-        const grid = (from: string) =>
-          button(page, pl.touch.grid + ' · ' + calendarDate(from, 'pl'));
+        const grid = (from: string) => page.getByTestId('load-' + from + '-17');
         await checkTime(grid(monday), monday, addDays(monday, 6));
         await expect(
           page.getByText(pl.week.total.replace('{n}', '60'), { exact: true }),
         ).toBeVisible();
-        // A week card formats its weekday title during render. The toolbar also
-        // formats the two ends of the range, so only interior dates isolate rows.
+        const following = addDays(monday, 7);
+        await button(page, pl.week.next).click();
+        await checkTime(grid(following), following, addDays(following, 6));
+        // The map uses standalone long weekdays, as does the selected day header.
+        // Capture the cached map render, then check no other cells render on selection.
         await page.evaluate(() => {
           window.knWeekDates = [];
           Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
             construct(target, args) {
               const formatter = Reflect.construct(target, args);
-              if (args[1]?.weekday === 'long') {
+              if (args[1]?.weekday === 'long' && !args[1]?.month) {
                 const format = formatter.format;
                 Object.defineProperty(formatter, 'format', {
                   value(date: Date) {
@@ -202,25 +204,25 @@ for (const width of [320, 1280]) {
             },
           });
         });
-        await grid(monday).click();
-        await expect(page.getByTestId('resize-' + monday + '-9')).toBeVisible();
-        const rendered = await page.evaluate(() => window.knWeekDates);
-        expect(rendered).toContain(monday);
-        expect(rendered.filter((date) => date !== monday && date !== addDays(monday, 6))).toEqual(
-          [],
-        );
-        const following = addDays(monday, 7);
-        await button(page, pl.week.next).click();
-        await checkTime(grid(following), following, addDays(following, 6));
         await button(page, pl.week.previous).click();
         await expect(grid(monday)).toBeVisible();
+        const rendered = await page.evaluate(() => window.knWeekDates);
+        for (let i = 0; i < 7; i++) expect(rendered).toContain(addDays(monday, i));
+        await grid(monday).click();
+        await expect(page.getByTestId('resize-' + monday + '-9')).toBeVisible();
+        const selectedDates = (await page.evaluate(() => window.knWeekDates)).slice(
+          rendered.length,
+        );
+        expect(selectedDates).toContain(monday);
+        expect(selectedDates.filter((date) => date !== monday)).toEqual([]);
         expect(reads).toEqual([
           monday + '/' + monday,
           next + '/' + next,
           monday + '/' + addDays(monday, 6),
           following + '/' + addDays(following, 6),
+          monday + '/' + monday,
         ]);
-        expect(blockReads).toEqual([monday, next]);
+        expect(blockReads).toEqual([monday, next, monday]);
         expect(details).toEqual([selected.id]);
       } finally {
         app.server.close();

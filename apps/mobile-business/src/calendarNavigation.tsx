@@ -1,0 +1,73 @@
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { useWindowDimensions, type View } from 'react-native';
+import type { Calendar } from './api';
+import type { CalendarViewport } from './CalendarGrid';
+import { hourOffset } from './calendarLoad';
+
+type Mode = 'week' | 'month';
+type Jump = { date: string; hour: number; viewport: CalendarViewport };
+type Navigation = {
+  mode: Mode;
+  timeZone: string;
+  open: (mode: Mode) => void;
+  strip: RefObject<ComponentRef<typeof View> | null>;
+  jump: RefObject<Jump | null>;
+};
+
+const NavigationContext = createContext<Navigation | null>(null);
+
+/** The day and overview screens replace each other. Keep their handoff scoped to this salon. */
+export function CalendarNavigation({
+  timeZone,
+  children,
+}: {
+  timeZone: string;
+  children: ReactNode;
+}) {
+  const [mode, open] = useState<Mode>('week');
+  const strip = useRef<ComponentRef<typeof View>>(null);
+  const jump = useRef<Jump>(null);
+  return (
+    <NavigationContext.Provider value={{ mode, open, timeZone, strip, jump }}>
+      {children}
+    </NavigationContext.Provider>
+  );
+}
+
+export function useCalendarNavigation() {
+  const navigation = useContext(NavigationContext);
+  if (!navigation) throw new Error('Missing CalendarNavigation');
+  return navigation;
+}
+
+/** DayOverview mounts once the selected day's own data is ready, including on a retry. */
+export function useCalendarJump(calendar: Calendar, date: string, staffId: string | null) {
+  const { jump, strip } = useCalendarNavigation();
+  const { fontScale } = useWindowDimensions();
+  useLayoutEffect(() => {
+    const target = jump.current;
+    if (!target || target.date !== date) return;
+    const frame = requestAnimationFrame(() => {
+      const view = target.viewport.current;
+      if (!view) return;
+      view.measureInWindow((_, top) => {
+        strip.current?.measureInWindow((_, y, _width, height) => {
+          if (jump.current !== target || view !== target.viewport.current) return;
+          jump.current = null;
+          const offset = hourOffset(calendar, date, staffId, target.hour, fontScale);
+          view.scrollTo({ y: y + height - top + offset, animated: false });
+        });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [calendar, date, staffId, fontScale, jump, strip]);
+}

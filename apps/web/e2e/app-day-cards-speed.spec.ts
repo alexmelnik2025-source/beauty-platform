@@ -152,7 +152,7 @@ test('returning to today discards the old pending hours', async ({ page }) => {
   const card = page.getByTestId('clients-now');
   await stepCalendarDay(page, 1);
   await expect(card).toHaveCount(0);
-  await page.getByRole('button', { name: t.day.today, exact: true }).click();
+  await stepCalendarDay(page, -1);
   await expect(card.getByRole('heading')).toHaveAccessibleDescription(t.clientsNow.closedNow);
   const finished = page.waitForEvent('requestfinished', (r) => r === first!.request());
   await first!.fulfill({ json: hours(true) });

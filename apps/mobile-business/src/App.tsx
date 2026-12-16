@@ -9,6 +9,7 @@ import { BusinessApi, type Locale } from './api';
 import { API_URL } from './config';
 import { errorText } from './errors';
 import { DICTIONARIES } from './i18n';
+import { CalendarNavigation } from './calendarNavigation';
 import { DayScreen } from './screens/DayScreen';
 import { NewSalonScreen, type PendingOrganization } from './screens/NewSalonScreen';
 import { SalonsScreen, type SalonChoice } from './screens/SalonsScreen';
@@ -203,17 +204,19 @@ export default function App() {
                 />
               ) : (
                 <FormDrafts store={stage.salon.drafts}>
-                  <DayScreen
-                    api={api}
-                    t={t}
-                    locale={locale}
-                    salon={stage.salon}
-                    timeZone={stage.salon.timeZone}
-                    canChangeSalon={stage.choices.length > 1}
-                    onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
-                    onSignOut={signOut}
-                    onLocale={chooseLocale}
-                  />
+                  <CalendarNavigation timeZone={stage.salon.timeZone}>
+                    <DayScreen
+                      api={api}
+                      t={t}
+                      locale={locale}
+                      salon={stage.salon}
+                      timeZone={stage.salon.timeZone}
+                      canChangeSalon={stage.choices.length > 1}
+                      onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
+                      onSignOut={signOut}
+                      onLocale={chooseLocale}
+                    />
+                  </CalendarNavigation>
                 </FormDrafts>
               )}
             </View>

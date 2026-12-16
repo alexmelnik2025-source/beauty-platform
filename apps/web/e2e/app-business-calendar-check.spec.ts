@@ -92,7 +92,7 @@ for (const locale of ['pl', 'ru'] as const) {
           await page.getByTestId('day-2026-12-17').click();
           await expect(dateButton).toContainText('17');
           await expectAuditTextFits(header);
-          await header.getByRole('button', { name: t.day.today, exact: true }).click();
+          await page.getByTestId('day-' + date).click();
           await expectAuditTextFits(page.getByTestId('week-' + date));
 
           await expect(
@@ -112,6 +112,7 @@ for (const locale of ['pl', 'ru'] as const) {
           for (const tile of [
             button(t.notifications.open),
             button(t.week.open),
+            button(t.week.openMonth),
             plus,
             page.getByRole('button', { name: new RegExp(t.day.windows + '$') }),
             ...(role === 'owner' ? [page.getByTestId('clients-now'), button(t.day.summary)] : []),
@@ -139,13 +140,15 @@ for (const locale of ['pl', 'ru'] as const) {
             ),
           );
           await expectAuditTextFits(button(t.week.thisWeek));
-          const today = page
-            .getByRole('button')
-            .filter({ hasText: dayTitle(date, locale) + ' · ' + t.week.today });
+          const today = page.getByTestId('load-day-' + date);
+          await expect(today).toHaveAccessibleName(
+            new RegExp(dayTitle(date, locale) + ' · ' + t.week.today),
+          );
           await reveal(today);
           await expectAuditTextFits(today);
-          await button(t.touch.grid + ' · ' + calendarDate(date, locale)).click();
+          await page.getByTestId('load-' + date + '-15').click();
           await checkVisit(page);
+          await button(t.week.open).click();
           await today.click();
           await plus.click();
           await button(t.blocks.add).click();

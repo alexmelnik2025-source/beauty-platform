@@ -120,7 +120,7 @@ test('a specialist sees seven days off in their own schedule and the empty salon
   await page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
   await button(page, pl.week.open).click();
   const free = pl.week.free + ' · ' + pl.week.closed;
-  await expect(page.getByText(free, { exact: true })).toHaveCount(7);
+  await expect(page.getByRole('button', { name: new RegExp(free) })).toHaveCount(7);
   const sunday = button(page, 'niedziela, 29 marca · ' + pl.week.today + ': ' + free);
   await expectAuditTextFits(sunday);
   await sunday.click();
