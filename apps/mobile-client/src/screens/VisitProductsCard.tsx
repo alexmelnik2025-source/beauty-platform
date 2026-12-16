@@ -202,7 +202,7 @@ function VisitProductsContent(props: Props) {
     );
   const reserved = data.reservations.filter((r) => r.status !== 'cancelled');
   if (reserved.length === 0 && (!data.canChange || data.available.length === 0))
-    return props.showEmpty ? <Text role="status">{s.title}: 0</Text> : null;
+    return props.showEmpty ? <Text role="status">{visitProductsWords[locale].empty}</Text> : null;
   const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
   const money = (n: number) => formatPrice(n, data.currency, locale);
 

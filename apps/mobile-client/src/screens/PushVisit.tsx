@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import type { ClientAppointment } from '../api';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { errorText } from '../errors';
 import { Button, ErrorText, LoadingCards } from '../ui';
 import { VisitScreen } from './VisitScreen';
@@ -15,7 +16,7 @@ export function PushVisit({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    api.appointment(id).then(
+    withNetworkTimeout(api.appointment(id)).then(
       (result) => {
         if (active) setVisit(result);
       },

@@ -710,7 +710,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                     </Text>
                   )}
                   {outcome && outcome !== 'confirm' && (
-                    <Text accessibilityLiveRegion="polite">
+                    <Text role="status" accessibilityLiveRegion="polite">
                       {
                         waitlistOfferWords[locale][
                           outcome === 'decline' ? 'declinedStay' : 'offerGone'
@@ -779,9 +779,20 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       ) : null}
 
       {(tab === 'upcoming' || tab === 'past') && items && items.length === 0 ? (
-        <Text style={styles.empty}>
-          {tab === 'upcoming' ? t.visits.emptyUpcoming : t.visits.emptyPast}
-        </Text>
+        <View style={{ gap: 8 }}>
+          <Text role="status" style={styles.empty}>
+            {tab === 'upcoming' ? t.visits.emptyUpcoming : t.visits.emptyPast}
+          </Text>
+          {!error &&
+            (panel?.tab !== 'upcoming' || (!panel.waitlist.length && !panel.mine.length)) && (
+              <Button
+                kind="link"
+                label={t.visits.refresh}
+                busy={loading}
+                onPress={() => void load(true)}
+              />
+            )}
+        </View>
       ) : null}
 
       {salons.length > 1 ? (

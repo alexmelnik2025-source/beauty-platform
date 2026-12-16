@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { ClientApi, ClientWaitlistEntry, Locale } from '../api';
-import { errorText } from '../errors';
+import { withNetworkTimeout } from '../withNetworkTimeout';
+import { errorText, isNetworkError } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, FieldInput } from '../ui';
 import { answerOffer, minutesLeft, offerTitle } from '../waitlistOffer';
@@ -29,7 +30,7 @@ export function WaitlistOfferCard({
   const [left, setLeft] = useState(() => minutesLeft(offer.expiresAt));
   const [phone, setPhone] = useState('');
   const [badPhone, setBadPhone] = useState(false);
-  const [failure, setFailure] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown; action: 'confirm' | 'decline' }>();
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   useEffect(() => {
@@ -41,26 +42,34 @@ export function WaitlistOfferCard({
   }, [left, busy, onResult]);
   async function respond(action: 'confirm' | 'decline') {
     if (sending.current) return;
+    if (!minutesLeft(offer.expiresAt)) {
+      setLeft(0);
+      return;
+    }
     sending.current = true;
     setBusy(true);
-    setFailure('');
+    setFailure(undefined);
+    setBadPhone(false);
     try {
-      const result = await answerOffer(api, entry, action, phone);
+      const result = await withNetworkTimeout(answerOffer(api, entry, action, phone));
       if (result === 'badPhone') setBadPhone(true);
       else onResult(result);
     } catch (error) {
       if (!api.signedIn) onSessionEnded();
-      else setFailure(errorText(error, t));
+      else setFailure({ cause: error, action });
     } finally {
       sending.current = false;
       setBusy(false);
     }
   }
+  if (!left && !busy) return null;
+  const retry = failure && isNetworkError(failure.cause) ? failure.action : undefined;
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ fontWeight: '700' }}>{offerTitle(offer, entry.salon.timezone, locale)}</Text>
-      <Text>
-        {fill(words.offerLeft, { min: String(left) })} · {offer.staffName}
+      <Text accessibilityLiveRegion="polite">
+        {left ? fill(words.offerLeft, { min: String(left) }) + ' · ' : ''}
+        {offer.staffName}
       </Text>
       {offer.needsPhone && (
         <FieldInput
@@ -68,10 +77,12 @@ export function WaitlistOfferCard({
           placeholder={t.book.phone}
           keyboardType="phone-pad"
           autoComplete="tel"
+          editable={!busy}
           value={phone}
           error={badPhone ? t.book.badPhone : undefined}
           onChangeText={(value) => {
             setPhone(value);
+            if (failure?.action === 'confirm') setFailure(undefined);
             setBadPhone(false);
           }}
           style={{
@@ -83,15 +94,15 @@ export function WaitlistOfferCard({
           }}
         />
       )}
-      {failure ? <ErrorText>{failure}</ErrorText> : null}
+      {failure ? <ErrorText>{errorText(failure.cause, t)}</ErrorText> : null}
       <Button
-        label={words.confirm}
+        label={retry === 'confirm' ? t.retry + ': ' + words.confirm : words.confirm}
         disabled={busy || !left}
         onPress={() => void respond('confirm')}
       />
       <Button
         kind="secondary"
-        label={words.decline}
+        label={retry === 'decline' ? t.retry + ': ' + words.decline : words.decline}
         disabled={busy || !left}
         onPress={() => void respond('decline')}
       />
