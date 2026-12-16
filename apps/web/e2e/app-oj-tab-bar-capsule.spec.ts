@@ -25,6 +25,32 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
           await installAuditSession(page, width === 320 ? 'staff' : 'owner', { frontDesk: true });
           await openAuditSalon(page, preview.url);
         } else {
+          // Keep the bottommost Home action present regardless of salon opening hours.
+          await page.route('**/v1/public/locations?*', (route) =>
+            route.fulfill({
+              json: {
+                items: [
+                  {
+                    slug: 'studio',
+                    name: 'Studio',
+                    city: 'Warszawa',
+                    addressLine: 'Polna 2',
+                    languages: ['pl'],
+                    todayHours: [],
+                    rating: 5,
+                    reviewCount: 1,
+                    currency: 'PLN',
+                  },
+                ],
+                total: 1,
+                page: 1,
+                pageCount: 1,
+                openNowCount: 1,
+                languageCounts: { pl: 1 },
+                specialtyCounts: {},
+              },
+            }),
+          );
           await page.goto(preview.url);
         }
         const first = page.getByRole('tab', { name: salon ? 'Kalendarz' : 'Główna', exact: true });
@@ -59,10 +85,10 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
             .map((tab) => tab.getAttribute('aria-label')),
         );
         expect(clipped).toEqual([]);
-        // The last control on Główna (the shop card) stays above the floating bar.
+        // The last control on Główna stays above the floating bar.
         await aboveBar(
           page.getByRole('button', {
-            name: salon ? 'Działania kalendarza' : 'Kosmetyki z salonów, Odbiór w salonie',
+            name: salon ? 'Działania kalendarza' : 'Otwarte teraz (1)',
             exact: true,
           }),
           bar,

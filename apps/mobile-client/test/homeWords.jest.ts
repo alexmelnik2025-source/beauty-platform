@@ -6,7 +6,7 @@ import { homeWords, reviewCount } from '../src/screens/homeWords';
 it.each(LOCALES)('provides every home label in %s', (locale) => {
   const words = homeWords(locale);
   const label = expect.stringMatching(/\S/);
-  expect(words).toEqual({ location: label, search: label, best: label, cosmetics: label });
+  expect(words).toEqual({ location: label, search: label, best: label });
 });
 
 it.each([

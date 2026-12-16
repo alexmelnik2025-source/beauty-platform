@@ -32,7 +32,7 @@ for (const { width, product, fee, total } of [
       );
       await page.goto(app.url);
       const button = (name: RegExp) => page.getByRole('button', { name });
-      await button(/^Kosmetyki z salonów, Odbiór w salonie$/).click();
+      await page.getByRole('tab', { name: 'Market', exact: true }).click();
       await button(/^Serum PU,/).click();
       await openSalonProductFromMarket(page, 'Studio', 'Sklep', /^Serum PU,/);
       await button(/Dostawa kurierem/).click();

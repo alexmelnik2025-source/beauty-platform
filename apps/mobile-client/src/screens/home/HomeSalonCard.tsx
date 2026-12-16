@@ -104,11 +104,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#e4e3df',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
   },
   photo: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
   placeholder: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     width: '100%',
     color: '#54534e',
     fontSize: 18,
