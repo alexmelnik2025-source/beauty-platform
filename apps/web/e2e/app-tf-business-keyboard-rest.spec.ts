@@ -1,3 +1,4 @@
+import { ru } from '../../mobile-business/src/locales/ru';
 import { expect, test, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -195,3 +196,51 @@ for (const width of [320, 390]) {
     });
   });
 }
+
+test.describe('delivery with a wrapping error', () => {
+  test.use({ locale: 'ru-RU', viewport: { width: 320, height: 844 } });
+  test('keeps the quantity and error together as the row grows', async ({ page }) => {
+    await installAuditSession(page, 'owner');
+    const p = ru.products;
+    const name = 'Professional UltraRestorativeColourProtectionConditioner for long hair';
+    const supplier = 'Laboratorium Profesjonalnej Pielęgnacji Włosów i Skóry Głowy';
+    const product = {
+      id: 'one',
+      name,
+      supplier,
+      active: true,
+      stockQuantity: 0,
+      priceGrosze: 9876543,
+      lowStockAt: null,
+      barcode: '5901234567893',
+      catalogProductId: null,
+      purchasePriceGrosze: null,
+    };
+    await page.route('**' + auditBase + '/products', (route) =>
+      route.fulfill({ json: { products: [product], sold30Days: [], reserved: [] } }),
+    );
+    await page.goto(url());
+    await page.getByRole('tab', { name: ru.shop.open, exact: true }).click();
+    await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+    await button(page, p.delivery).click();
+    const delivery = page.getByTestId('delivery');
+    await delivery.getByRole('button', { name: supplier }).click();
+    const field = delivery.getByRole('textbox', { name: fill(p.deliveryCame, { name }) });
+    await field.clear();
+    await field.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await field.fill('0');
+    const error = delivery.getByRole('alert');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(field).toHaveAccessibleDescription('! ' + p.deliveryInvalid);
+    await expect(error).toHaveText('! ' + p.deliveryInvalid);
+    const box = (await field.boundingBox())!;
+    const gap = (await error.boundingBox())!.y - box.y - box.height;
+    expect(gap).toBeGreaterThanOrEqual(-1);
+    expect(gap).toBeLessThan(12);
+    await page.setViewportSize({ width: 320, height: 400 });
+    await expect(field).toBeFocused();
+    await expect(field).toBeInViewport({ ratio: 1 });
+    await expect(error).toBeInViewport({ ratio: 1 });
+    await expect(button(page, fill(p.deliverySave, { n: '0' }))).toBeInViewport({ ratio: 1 });
+  });
+});

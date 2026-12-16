@@ -87,6 +87,11 @@ export function FormGroup(props: ViewProps) {
   const group = useRef<ComponentRef<typeof View>>(null);
   const focused = useRef(false);
   const focus = useContext(FocusedField);
+  // On web a new validation message can grow the row before ResizeObserver
+  // fires. Scroll the whole group into place before that frame is painted.
+  useLayoutEffect(() => {
+    if (Platform.OS === 'web' && focused.current) focus?.(group);
+  }, [focus, props.children]);
   return (
     <View
       {...props}
@@ -183,7 +188,9 @@ export function FormScrollView({
     (field: Field | null, form?: string) => {
       if (field) select(form ?? null);
       focused.current = field;
-      if (field) requestAnimationFrame(reveal);
+      if (!field) return;
+      if (Platform.OS === 'web') reveal();
+      else requestAnimationFrame(reveal);
     },
     [reveal],
   );
