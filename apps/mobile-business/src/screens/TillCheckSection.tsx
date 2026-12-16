@@ -23,7 +23,7 @@ export function TillCheckSection({
   if (!showWeek && card.countedGrosze === null) return null;
   const day = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}`;
   return (
-    <View style={{ gap: 4 }} testID="till-check">
+    <View style={{ gap: 4, minWidth: 0, maxWidth: '100%' }} testID="till-check">
       {card.countedGrosze !== null && (
         <Text>
           {fill(t.tillCheck.cardLine, {

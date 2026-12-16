@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { memo, useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { Platform, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VisitVoucherPayments } from '../api';
 import { formatPrice } from '../day';
 import { useFormDraft } from '../formDrafts';
@@ -50,6 +50,20 @@ export function VisitVoucherSection(props: Props) {
   return <VoucherPayments key={key} {...props} />;
 }
 
+type VoucherError = { field: 'code' | 'amount'; text: string };
+
+export function validateVoucherPayment(
+  code: string,
+  amount: string,
+  v: Dictionary['vouchers'],
+): VoucherError | { wanted: string; grosze: number } {
+  const wanted = voucherLookupCode(code);
+  if (!wanted) return { field: 'code', text: code.trim() ? v.notFound : v.code };
+  const grosze = voucherAmount(amount, 'payment');
+  if (grosze === null) return { field: 'amount', text: v.wrongAmount };
+  return { wanted, grosze };
+}
+
 function VoucherPayments(props: Props) {
   const { api, t, salon, appointmentId } = props;
   const v = t.vouchers;
@@ -65,7 +79,7 @@ function VoucherPayments(props: Props) {
   const { code } = draft;
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ field: 'code' | 'amount'; text: string } | null>(null);
+  const [error, setError] = useState<VoucherError | null>(null);
   const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
   const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
@@ -119,10 +133,9 @@ function VoucherPayments(props: Props) {
     setLoadFailure(null);
     setError(null);
     setInfo('');
-    const wanted = voucherLookupCode(code);
-    if (!wanted) return setError({ field: 'code', text: code.trim() ? v.notFound : v.code });
-    const grosze = voucherAmount(amount, 'payment');
-    if (grosze === null) return setError({ field: 'amount', text: v.wrongAmount });
+    const result = validateVoucherPayment(code, amount, v);
+    if ('field' in result) return setError(result);
+    const { wanted, grosze } = result;
     if (props.toPayGrosze !== null && payments) {
       const remaining = Math.max(0, props.toPayGrosze - payments.totalGrosze);
       if (grosze > remaining) {
@@ -219,7 +232,7 @@ function VoucherPayments(props: Props) {
   };
 
   const confirmation = info ? (
-    <Text role="status" style={styles.info}>
+    <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
       {info}
     </Text>
   ) : null;
@@ -253,58 +266,40 @@ function VoucherPayments(props: Props) {
       {open ? (
         <View style={{ gap: 8 }}>
           {!payments.payments.length ? <Text style={styles.muted}>{v.noUses}</Text> : null}
-          <Text style={styles.label}>{v.code}</Text>
-          <TextInput
+
+          <VoucherField
             ref={codeInput}
-            accessibilityLabel={v.code}
-            accessibilityHint={error?.field === 'code' ? error.text : undefined}
+            label={v.code}
+            error={error?.field === 'code' ? error.text : undefined}
             placeholder="ABCD-EFGH"
             placeholderTextColor={colors.placeholder}
             value={code}
             maxLength={20}
-            multiline
-            numberOfLines={2}
             blurOnSubmit
             returnKeyType="done"
             autoCapitalize="characters"
             autoCorrect={false}
             editable={!busy}
-            aria-invalid={error?.field === 'code'}
-            aria-describedby={error?.field === 'code' ? 'visit-voucher-code-error' : undefined}
             onChangeText={(value) => {
               setDraft((current) => ({ ...current, code: value.replace(/[\r\n]/g, '') }));
               if (error?.field === 'code') setError(null);
             }}
-            style={[styles.input, error?.field === 'code' && styles.invalid]}
-            testID="visit-voucher-code"
+            field="code"
           />
-          {error?.field === 'code' ? (
-            <View nativeID="visit-voucher-code-error">
-              <ErrorText>! {error.text}</ErrorText>
-            </View>
-          ) : null}
-          <Text style={styles.label}>{v.payAmount}</Text>
-          <TextInput
+
+          <VoucherField
             ref={amountInput}
-            accessibilityLabel={v.payAmount}
-            accessibilityHint={error?.field === 'amount' ? error.text : undefined}
+            label={v.payAmount}
+            error={error?.field === 'amount' ? error.text : undefined}
             value={amount}
             keyboardType="decimal-pad"
             editable={!busy}
-            aria-invalid={error?.field === 'amount'}
-            aria-describedby={error?.field === 'amount' ? 'visit-voucher-amount-error' : undefined}
             onChangeText={(value) => {
               setDraft((current) => ({ ...current, amount: value }));
               if (error?.field === 'amount') setError(null);
             }}
-            style={[styles.input, error?.field === 'amount' && styles.invalid]}
-            testID="visit-voucher-amount"
+            field="amount"
           />
-          {error?.field === 'amount' ? (
-            <View nativeID="visit-voucher-amount-error">
-              <ErrorText>! {error.text}</ErrorText>
-            </View>
-          ) : null}
           <View style={styles.row}>
             <Button label={v.pay} busy={busy} onPress={pay} />
             <Button
@@ -332,6 +327,41 @@ function VoucherPayments(props: Props) {
         />
       )}
     </View>
+  );
+}
+
+export function VoucherField({
+  label,
+  error,
+  field,
+  ...input
+}: TextInputProps & {
+  ref: Ref<ComponentRef<typeof TextInput>>;
+  label: string;
+  error?: string;
+  field: VoucherError['field'];
+}) {
+  const testID = 'visit-voucher-' + field;
+  const code = field === 'code';
+  const errorId = error ? testID + '-error' : undefined;
+  return (
+    <>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        {...input}
+        testID={testID}
+        multiline={code}
+        scrollEnabled={!code}
+        numberOfLines={code && Platform.OS === 'web' ? 2 : undefined}
+        accessibilityLabel={label}
+        accessibilityHint={error}
+        accessibilityState={{ disabled: input.editable === false }}
+        aria-invalid={!!error}
+        aria-describedby={errorId}
+        style={[styles.input, code && styles.code, !!error && styles.invalid]}
+      />
+      {error ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
+    </>
   );
 }
 
@@ -387,13 +417,18 @@ const styles = StyleSheet.create({
   },
   name: { fontSize: 16, color: colors.ink, maxWidth: '100%', flexShrink: 1, flexGrow: 1 },
   muted: { color: colors.muted, fontSize: 14 },
-  amount: { maxWidth: '100%' },
+  amount: { flexShrink: 1, maxWidth: '100%' },
   undone: { textDecorationLine: 'line-through', opacity: 0.6 },
   info: { color: colors.ink, fontSize: 14 },
   invalid: { borderColor: colors.danger },
+  code: {
+    textAlignVertical: 'top',
+    ...Platform.select({ web: { fieldSizing: 'content' } }),
+  },
   input: {
+    width: '100%',
     minHeight: 44,
-    minWidth: 44,
+    minWidth: 0,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,

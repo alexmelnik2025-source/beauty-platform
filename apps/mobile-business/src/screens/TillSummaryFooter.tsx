@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { View } from 'react-native';
 import type { SalonChoice } from './SalonsScreen';
 
 // The day screen mounts the drawer and summary as siblings. While the summary is open,
@@ -25,7 +26,7 @@ export function TillSummaryFooter({ salon, date }: { salon: SalonChoice; date: s
       notify();
     };
   }, [salon, date]);
-  return <>{controls}</>;
+  return controls ? <View style={{ width: '100%', minWidth: 0 }}>{controls}</View> : null;
 }
 
 export function useTillSummaryFooter(salon: SalonChoice, date: string) {
