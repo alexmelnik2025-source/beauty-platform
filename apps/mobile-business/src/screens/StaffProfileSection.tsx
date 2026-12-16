@@ -477,7 +477,9 @@ export function StaffProfileSection(props: {
                     }
                     style={[styles.chip, on && styles.chipOn]}
                   >
-                    <Text style={[styles.chipText, on && { color: '#fff' }]}>{p.names[code]}</Text>
+                    <Text style={[styles.chipText, on && { color: colors.card }]}>
+                      {p.names[code]}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -624,7 +626,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     textAlign: 'center',
     lineHeight: 20,
-    color: '#fff',
+    color: colors.card,
     fontWeight: '700',
   },
   boxOn: { backgroundColor: colors.ink },

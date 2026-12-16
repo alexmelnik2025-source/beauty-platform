@@ -111,7 +111,7 @@ export function DaySummaryPanel({
               return (
                 <View
                   key={person.id}
-                  style={{ gap: 6, backgroundColor: '#fff', borderRadius: 16, padding: 14 }}
+                  style={{ gap: 6, backgroundColor: colors.card, borderRadius: 16, padding: 14 }}
                 >
                   <Text accessibilityRole="header" style={{ fontWeight: '700' }}>
                     {person.name}

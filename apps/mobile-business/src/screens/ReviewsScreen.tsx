@@ -439,7 +439,9 @@ export function ReviewsScreen(props: {
                     }}
                     style={[styles.chip, staffId === chip.staffId && styles.chipOn]}
                   >
-                    <Text style={[styles.chipText, staffId === chip.staffId && { color: '#fff' }]}>
+                    <Text
+                      style={[styles.chipText, staffId === chip.staffId && { color: colors.card }]}
+                    >
                       {chip.label}
                     </Text>
                   </Pressable>
@@ -469,7 +471,10 @@ export function ReviewsScreen(props: {
                     style={[styles.chip, serviceId === chip.serviceId && styles.chipOn]}
                   >
                     <Text
-                      style={[styles.chipText, serviceId === chip.serviceId && { color: '#fff' }]}
+                      style={[
+                        styles.chipText,
+                        serviceId === chip.serviceId && { color: colors.card },
+                      ]}
                     >
                       {chip.label}
                     </Text>
@@ -489,7 +494,9 @@ export function ReviewsScreen(props: {
                     onPress={() => setRating(chip.rating)}
                     style={[styles.chip, rating === chip.rating && styles.chipOn]}
                   >
-                    <Text style={[styles.chipText, rating === chip.rating && { color: '#fff' }]}>
+                    <Text
+                      style={[styles.chipText, rating === chip.rating && { color: colors.card }]}
+                    >
                       {chip.label}
                     </Text>
                   </Pressable>
@@ -506,7 +513,7 @@ export function ReviewsScreen(props: {
                   onPress={() => setUnanswered(!unanswered)}
                   style={[styles.chip, unanswered && styles.chipOn]}
                 >
-                  <Text style={[styles.chipText, unanswered && { color: '#fff' }]}>
+                  <Text style={[styles.chipText, unanswered && { color: colors.card }]}>
                     {fill(r.unanswered, { n: String(unansweredCount) })}
                   </Text>
                 </Pressable>
@@ -839,7 +846,7 @@ function Chip(props: {
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
-      <Text style={[styles.chipText, props.on && { color: '#fff' }]}>{props.label}</Text>
+      <Text style={[styles.chipText, props.on && { color: colors.card }]}>{props.label}</Text>
     </Pressable>
   );
 }
@@ -888,7 +895,7 @@ const styles = StyleSheet.create({
   text: { fontSize: 16, color: colors.ink },
   note: { fontSize: 14, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   chip: {
     minHeight: 44,
     minWidth: 44,

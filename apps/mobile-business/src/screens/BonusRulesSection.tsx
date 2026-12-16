@@ -446,7 +446,7 @@ function Chip(props: { disabled: boolean; label: string; on: boolean; onPress: (
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
-      <Text style={[styles.chipText, props.on && { color: '#fff' }]}>{props.label}</Text>
+      <Text style={[styles.chipText, props.on && { color: colors.card }]}>{props.label}</Text>
     </Pressable>
   );
 }
@@ -458,7 +458,7 @@ const styles = StyleSheet.create({
   text: { fontSize: 15, color: colors.ink },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
   muted: { color: colors.muted, fontSize: 15 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,

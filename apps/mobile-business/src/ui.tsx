@@ -1,3 +1,5 @@
+import { colors } from './colors';
+export { colors };
 import { TabBarLens } from './TabBarLens';
 import {
   createContext,
@@ -20,24 +22,6 @@ import {
 import type { BusinessNetwork } from './network';
 
 export const BusinessNetworkContext = createContext<BusinessNetwork | null>(null);
-
-/** Small shared building blocks and colours of the business app. */
-export const colors = {
-  /**
-   * Task 190: strict black and white (GESTALT): light grey page, white cards, black text and
-   * buttons, thin grey lines; no beige or brown. `accent` is the salon's accent colour (black
-   * for now); `placeholder` and `soft` are the greys of hints and quiet backgrounds.
-   */
-  background: '#f4f4f2',
-  card: '#ffffff',
-  ink: '#111111',
-  muted: '#666666',
-  line: '#e2e2e2',
-  accent: '#111111',
-  placeholder: '#696969',
-  soft: '#ececec',
-  danger: '#b3261e',
-};
 
 /** Keep the entire control tappable without extending into neighbouring controls. */
 export function Pressable({ style, ...props }: PressableProps) {
@@ -150,7 +134,7 @@ export function Button(props: {
       {props.busy && (
         <ActivityIndicator
           style={StyleSheet.absoluteFill}
-          color={kind === 'primary' && !props.selected ? '#fff' : colors.ink}
+          color={kind === 'primary' && !props.selected ? colors.card : colors.ink}
         />
       )}
     </Pressable>
@@ -226,7 +210,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 14,
     bottom: 4,
-    backgroundColor: '#000',
+    backgroundColor: colors.black,
     width: 52,
     height: 52,
     borderRadius: 26,
@@ -251,7 +235,7 @@ const styles = StyleSheet.create({
   compact: { paddingHorizontal: 10, paddingVertical: 7, minHeight: 44 },
   compactText: { fontSize: 14 },
   buttonText: {
-    color: '#fff',
+    color: colors.card,
     fontSize: 16,
     fontWeight: '600',
     maxWidth: '100%',

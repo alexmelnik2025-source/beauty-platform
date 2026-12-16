@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 8 },
   value: { fontSize: 16, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   item: { gap: 4, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.line },
   input: {
     backgroundColor: colors.card,

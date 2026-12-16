@@ -87,7 +87,7 @@ export function ClientContactsFields(props: {
                 onPress={() => onChange({ ...form, locale: code })}
                 style={[styles.chip, on && styles.chipOn]}
               >
-                <Text style={[styles.chipText, on && { color: '#fff' }]}>{name}</Text>
+                <Text style={[styles.chipText, on && { color: colors.card }]}>{name}</Text>
               </Pressable>
             );
           })}

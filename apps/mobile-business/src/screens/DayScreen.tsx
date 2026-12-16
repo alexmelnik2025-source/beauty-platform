@@ -1205,7 +1205,7 @@ function textShareTools(): TextShareTools {
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
-  screen: { padding: 12, paddingBottom: 64, gap: 8, backgroundColor: '#f4f4f2' },
+  screen: { padding: 12, paddingBottom: 64, gap: 8, backgroundColor: colors.background },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1221,7 +1221,7 @@ const styles = StyleSheet.create({
     right: 12,
     bottom: 60,
     maxWidth: '92%',
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 8,
     elevation: 5,
@@ -1239,9 +1239,9 @@ const styles = StyleSheet.create({
   tillTotal: { fontSize: 16, fontWeight: '700', color: colors.ink },
   tillUnpaid: { fontSize: 14, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
-  light: { color: '#fff' },
+  light: { color: colors.card },
   visit: { padding: 12, borderRadius: 14, overflow: 'hidden' },
   time: { fontSize: 16, fontWeight: '700', color: colors.ink },
   customer: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
 });

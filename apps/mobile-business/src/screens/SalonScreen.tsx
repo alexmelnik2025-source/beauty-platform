@@ -807,7 +807,7 @@ export function SalonScreen(props: {
                           }
                           style={[styles.chip, on && styles.chipOn]}
                         >
-                          <Text style={[styles.chipText, on && { color: '#fff' }]}>
+                          <Text style={[styles.chipText, on && { color: colors.card }]}>
                             {l.flag} {l.name}
                           </Text>
                         </Pressable>
@@ -1250,7 +1250,7 @@ function Chip(props: { label: string; on: boolean; onPress: () => void }) {
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
-      <Text style={[styles.chipText, props.on && { color: '#fff' }]}>{props.label}</Text>
+      <Text style={[styles.chipText, props.on && { color: colors.card }]}>{props.label}</Text>
     </Pressable>
   );
 }

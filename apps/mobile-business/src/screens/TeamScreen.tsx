@@ -277,7 +277,7 @@ export function TeamScreen(props: {
                 onPress={() => setRole(r)}
                 style={[styles.chip, role === r && styles.chipOn]}
               >
-                <Text style={[styles.chipText, role === r && { color: '#fff' }]}>
+                <Text style={[styles.chipText, role === r && { color: colors.card }]}>
                   {roleName(r)}
                 </Text>
               </Pressable>
@@ -513,9 +513,9 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, fontWeight: '600', color: colors.ink },
   text: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
-  ok: { color: '#2e7d32', fontSize: 15 },
+  ok: { color: colors.success, fontSize: 15 },
   waiting: { color: colors.accent, fontSize: 15, fontWeight: '600' },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   chip: {
     ...chipStyles.button,
     borderWidth: 1,

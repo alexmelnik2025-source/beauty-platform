@@ -180,9 +180,12 @@ export function TiersSection(props: {
                 >
                   <View
                     style={{
-                      backgroundColor: ['#eeeae6', '#e4e6ea', '#f5e3b1', colors.ink][
-                        Math.min(i, 3)
-                      ],
+                      backgroundColor: [
+                        colors.tierBronze,
+                        colors.tierSilver,
+                        colors.tierGold,
+                        colors.ink,
+                      ][Math.min(i, 3)],
                       width: 40,
                       height: 40,
                       borderRadius: 20,
@@ -293,7 +296,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   tier: { gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.line },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,

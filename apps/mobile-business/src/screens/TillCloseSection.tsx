@@ -624,7 +624,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     textAlign: 'center',
     lineHeight: 20,
-    color: '#fff',
+    color: colors.card,
   },
   checkBoxOn: { backgroundColor: colors.ink },
   checkLabel: { color: colors.ink, fontSize: 15, flexShrink: 1 },
@@ -655,7 +655,7 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.ink, fontSize: 14 },
-  chipTextOn: { color: '#fff', fontWeight: '600' },
+  chipTextOn: { color: colors.card, fontWeight: '600' },
   input: {
     borderWidth: 1,
     borderColor: colors.line,
