@@ -1,7 +1,7 @@
+import { useReducedMotion } from './useReducedMotion';
 import { nearestTab, settle } from './tabBarMotion';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
   PanResponder,
   Platform,
@@ -129,7 +129,7 @@ export function TabBarLens<T extends string>({
   const track = useRef<ComponentRef<typeof View>>(null);
   const left = useRef(0);
   const [width, setWidth] = useState(0);
-  const [reduce, setReduce] = useState(true);
+  const reduce = useReducedMotion();
   const [position] = useState(() => new Animated.Value(0));
   const [shape] = useState(() => new Animated.Value(0));
   const index = tabs.findIndex((tab) => tab.id === selected);
@@ -138,20 +138,6 @@ export function TabBarLens<T extends string>({
   const lensWidth = widths[index] ?? 0;
   const offset = widths.slice(0, index).reduce((sum, value) => sum + value, 0);
   const previous = useRef(index);
-  useEffect(() => {
-    let pending = true;
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
-      pending = false;
-      setReduce(value);
-    });
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (pending) setReduce(value);
-    });
-    return () => {
-      pending = false;
-      sub?.remove();
-    };
-  }, []);
   useEffect(() => {
     settle(position, shape, offset, !reduce && previous.current !== index);
     previous.current = index;
