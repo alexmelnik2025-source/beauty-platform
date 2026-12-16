@@ -944,7 +944,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     gap: 12,
   },
-  done: { color: '#1e6b3a', fontSize: 15, fontWeight: '600' },
+  done: { color: colors.success, fontSize: 15, fontWeight: '600' },
   ask: {
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -988,7 +988,7 @@ const styles = StyleSheet.create({
   dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: '#fff' },
+  onText: { color: colors.card },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: {
     maxWidth: '100%',
@@ -1002,6 +1002,10 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     overflow: 'hidden',
   },
-  badgeOk: { color: '#1e6b3a', borderColor: '#b9dcc4', backgroundColor: '#eef7f0' },
-  badgeOff: { color: colors.danger, borderColor: '#efc6c2' },
+  badgeOk: {
+    color: colors.success,
+    borderColor: colors.successBorder,
+    backgroundColor: colors.successSurface,
+  },
+  badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
 });

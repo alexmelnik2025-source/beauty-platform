@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
     aspectRatio: 1.04,
     borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: '#f2f2f1',
+    backgroundColor: colors.productSurface,
     marginBottom: 3,
   },
   controls: {
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   center: { alignItems: 'center', justifyContent: 'center', width: 44, height: 44 },
-  heart: { borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.75)' },
+  heart: { borderRadius: 22, backgroundColor: colors.favoriteSurface },
   plus: {
     width: 34,
     height: 34,

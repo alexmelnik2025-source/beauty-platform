@@ -4,6 +4,7 @@ import { DICTIONARIES } from '../src/i18n';
 
 jest.mock('react-native', () => ({
   Text: 'span',
+  Platform: { select: (options: { default: unknown }) => options.default },
   StyleSheet: { create: (styles: unknown) => styles },
 }));
 

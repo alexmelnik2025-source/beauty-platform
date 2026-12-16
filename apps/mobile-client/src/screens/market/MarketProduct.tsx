@@ -198,13 +198,15 @@ export function MarketProduct(
                       aria-checked={active}
                       disabled={!o.available || lock.busy}
                       onPress={() => choose(o.productId)}
-                      style={[
-                        styles.offer,
-                        active && styles.selected,
-                        !o.available && { opacity: 0.55 },
-                      ]}
+                      style={[styles.offer, active && styles.selected]}
                     >
-                      <View style={[styles.radio, active && styles.checked]} />
+                      <View
+                        style={[
+                          styles.radio,
+                          active && styles.checked,
+                          !o.available && { opacity: 0.55 },
+                        ]}
+                      />
                       <View style={{ flex: 1, gap: 4 }}>
                         <Text style={styles.name}>{o.salon.name}</Text>
                         {comparable && o.available && o.priceGrosze === cheapest?.priceGrosze && (
@@ -221,7 +223,7 @@ export function MarketProduct(
                       </View>
                       <View style={{ alignItems: 'flex-end', maxWidth: '40%' }}>
                         <Text style={styles.name}>{price(o)}</Text>
-                        <Text style={{ color: o.available ? '#21633e' : colors.danger }}>
+                        <Text style={{ color: o.available ? colors.inStock : colors.danger }}>
                           {o.available ? words.stock : words.sold}
                         </Text>
                       </View>
@@ -341,7 +343,12 @@ export function MarketProduct(
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.card },
-  hero: { backgroundColor: '#f2f2f1', width: '100%', padding: 12, alignItems: 'flex-start' },
+  hero: {
+    backgroundColor: colors.productSurface,
+    width: '100%',
+    padding: 12,
+    alignItems: 'flex-start',
+  },
   back: { backgroundColor: colors.card, borderRadius: 24 },
   body: { padding: 16, gap: 12 },
   type: { fontSize: 12, letterSpacing: 0.5, color: colors.muted },
@@ -372,7 +379,8 @@ const styles = StyleSheet.create({
   deal: {
     alignSelf: 'flex-start',
     maxWidth: '100%',
-    backgroundColor: '#e4f3cd',
+    backgroundColor: colors.dealSurface,
+    color: colors.ink,
     fontSize: 12,
     fontWeight: '600',
     borderRadius: 5,
