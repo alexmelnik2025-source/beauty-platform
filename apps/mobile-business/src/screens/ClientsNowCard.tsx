@@ -5,7 +5,7 @@ import type { DayLocale } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { openStatus, openStatusText, salonNow, todayHoursText, type PublicHours } from '../openNow';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
@@ -75,7 +75,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
   const today = hours && expanded ? todayHoursText(hours, now) : '';
   return (
     <View testID="clients-now" role="group" accessibilityLabel={c.label} accessible={false}>
-      <Card>
+      <View style={styles.compact}>
         <Text
           style={styles.title}
           role="heading"
@@ -114,7 +114,8 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
             {hours && (
               <>
                 <Button
-                  kind="secondary"
+                  kind="link"
+                  compact
                   label={`${t.navigation.more} ${expanded ? '▴' : '▸'}`}
                   a11yLabel={`${t.navigation.more}: ${c.label}`}
                   expanded={expanded}
@@ -132,14 +133,21 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
             )}
           </>
         )}
-      </Card>
+      </View>
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  title: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  line: { fontSize: 16, color: colors.ink },
+  compact: {
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    gap: 2,
+  },
+  title: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  line: { fontSize: 14, color: colors.ink },
   muted: { fontSize: 15, color: colors.muted },
   skeleton: { height: 16, width: '75%', borderRadius: 4, backgroundColor: colors.soft },
 });

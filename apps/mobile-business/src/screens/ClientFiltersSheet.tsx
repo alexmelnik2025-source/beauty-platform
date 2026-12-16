@@ -1,6 +1,6 @@
 import { chipStyles } from './chipStyles';
-import type { ReactNode } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, type ReactNode } from 'react';
+import { Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, colors, Heading, Pressable } from '../ui';
 
 export function FilterChip({
@@ -34,23 +34,56 @@ export function FilterChip({
 
 export function ClientFiltersSheet({
   title,
+  testID,
+  onShow,
   closeLabel,
   onClose,
   children,
 }: {
-  title: string;
+  title: ReactNode;
+  testID?: string;
+  onShow?: () => void;
   closeLabel: string;
   onClose: () => void;
   children: ReactNode;
 }) {
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose}>
+    <Modal transparent animationType="slide" onRequestClose={onClose} onShow={onShow}>
       <View style={styles.overlay}>
         <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
-        <View style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.title}>
-            <Heading>{title}</Heading>
-            <Button kind="link" label="×" a11yLabel={closeLabel} onPress={onClose} />
+        <View
+          testID={testID}
+          style={styles.sheet}
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+        >
+          <View
+            style={styles.dragArea}
+            onTouchStart={({ nativeEvent }) => {
+              const touch = nativeEvent.touches[0];
+              swipe.current =
+                touch && nativeEvent.touches.length === 1
+                  ? { x: touch.pageX, y: touch.pageY }
+                  : null;
+            }}
+            onTouchCancel={() => {
+              swipe.current = null;
+            }}
+            onTouchEnd={({ nativeEvent }) => {
+              const start = swipe.current;
+              swipe.current = null;
+              const touch = nativeEvent.changedTouches[0];
+              if (!touch || !start) return;
+              const dy = touch.pageY - start.y;
+              if (dy >= 48 && dy > Math.abs(touch.pageX - start.x) * 1.5) onClose();
+            }}
+          >
+            <View style={styles.handle} />
+            <View style={styles.title}>
+              {typeof title === 'string' ? <Heading>{title}</Heading> : title}
+              <Button kind="link" label="×" a11yLabel={closeLabel} onPress={onClose} />
+            </View>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
             {children}
@@ -62,6 +95,19 @@ export function ClientFiltersSheet({
 }
 
 const styles = StyleSheet.create({
+  dragArea: {
+    ...(Platform.OS === 'web' && { touchAction: 'none' }),
+    paddingTop: 8,
+    marginTop: -12,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    alignSelf: 'center',
+    borderRadius: 2,
+    backgroundColor: colors.line,
+    marginBottom: 6,
+  },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: {
     maxHeight: '90%',

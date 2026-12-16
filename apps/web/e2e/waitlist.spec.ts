@@ -466,7 +466,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
         const signIn = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
         await app.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(signIn.text)![1]!);
         await app.getByRole('button', { name: 'Zaloguj się' }).click();
-        await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
+        await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
         const now = new Intl.DateTimeFormat('en-CA', {
           timeZone: 'Europe/Warsaw',
           year: 'numeric',
@@ -477,6 +477,7 @@ test('a full day: the client joins the waiting list and leaves it from the email
         for (let i = 0; i < daysAhead; i++) {
           await stepCalendarDay(app, 1);
         }
+        await app.getByRole('button', { name: new RegExp('na liście oczekujących' + '$') }).click();
         await expect(app.getByText('Dana Lis', { exact: true })).toBeVisible();
         // Owner 08.12.2026: nobody is booked automatically any more.
         await expect(app.getByText('Zapis automatyczny', { exact: true })).toHaveCount(0);

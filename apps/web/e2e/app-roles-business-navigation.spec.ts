@@ -60,7 +60,8 @@ for (const locale of ['pl', 'en'] as const) {
         await ownVisit.click();
         await expect(page.getByText(t.visit.status.confirmed, { exact: true })).toBeVisible();
         await button(t.visit.back).click();
-        const addBlock = button('+ ' + t.blocks.add);
+        await button(t.day.actions).click();
+        const addBlock = button(t.blocks.add);
         if (management) {
           await addBlock.click();
           await screen(t.blocks.add);
@@ -68,11 +69,13 @@ for (const locale of ['pl', 'en'] as const) {
           await button(t.schedule.back).click();
         } else {
           await expect(addBlock).toHaveCount(0);
+          await button(t.day.actions).click();
         }
         await button(t.week.open).click();
         await screen(t.week.title);
         await button(t.week.back).click();
-        await button(t.newVisit.open).click();
+        await button(t.day.actions).click();
+        await button(t.newVisit.title).click();
         await screen(t.newVisit.title);
         await button(t.newVisit.back).click();
         for (const section of [t.clients, t.shop]) {

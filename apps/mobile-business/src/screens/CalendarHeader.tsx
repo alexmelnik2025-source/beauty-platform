@@ -1,12 +1,17 @@
-import { useMemo, useState } from 'react';
-import { PanResponder, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, Platform, PanResponder, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { addDays, dayTitle } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
-import { weekStart } from '../week';
+import { ClientFiltersSheet } from './ClientFiltersSheet';
+import { badge } from '../notifications';
+import { monthStart, weekStart } from '../week';
 
 export function CalendarHeader(props: {
+  unread: number;
+  onWeek: () => void;
+  onBell: () => void;
   date: string;
   today: string;
   locale: Locale;
@@ -23,7 +28,8 @@ export function CalendarHeader(props: {
 }) {
   const { date, today, locale, t, onDate } = props;
   const [month, setMonth] = useState<string | null>(null);
-  const openDate = () => setMonth(month ? null : date.slice(0, 7) + '-01');
+  const monthHeading = useRef<ComponentRef<typeof View>>(null);
+  const openDate = () => setMonth(monthStart(date));
   const select = (day: string) => {
     setMonth(null);
     onDate(day);
@@ -51,111 +57,173 @@ export function CalendarHeader(props: {
   const monday = weekStart(date);
   return (
     <>
-      <View testID="calendar-header" style={[s.row, s.header]}>
-        <View style={s.dateColumn}>
+      <View testID="calendar-header">
+        <View style={[s.row, s.header]}>
+          <View style={s.dateColumn}>
+            <Pressable
+              testID="calendar-date"
+              accessibilityRole="button"
+              accessibilityLabel={title}
+              aria-expanded={!!month}
+              onPress={openDate}
+            >
+              <Text style={s.title}>{title} ⌄</Text>
+            </Pressable>
+          </View>
+          {props.canFilter && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.navigation.specialist + ': ' + props.staffLabel}
+              aria-expanded={props.filtering}
+              style={[s.circle, props.filtered && s.active]}
+              onPress={props.onFilter}
+            >
+              <View style={s.filter}>
+                {[18, 12, 6].map((w) => (
+                  <View
+                    key={w}
+                    style={{
+                      width: w,
+                      height: 2,
+                      backgroundColor: props.filtered ? 'white' : colors.ink,
+                    }}
+                  />
+                ))}
+              </View>
+            </Pressable>
+          )}
           <Pressable
-            testID="calendar-date"
             accessibilityRole="button"
-            accessibilityLabel={title}
-            aria-expanded={!!month}
-            onPress={openDate}
+            accessibilityLabel={t.day.list + ' / ' + t.day.grid}
+            aria-pressed={props.list}
+            style={[s.circle, props.list && s.active]}
+            onPress={props.onToggle}
           >
-            <Text style={s.title}>{title} ⌄</Text>
+            <Text style={{ fontSize: 21, color: props.list ? 'white' : colors.ink }}>
+              {props.list ? '☰' : '▦'}
+            </Text>
           </Pressable>
-          <Text
-            accessibilityRole="header"
-            accessibilityLabel={dayTitle(date, locale)}
-            style={s.subtitle}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              props.unread
+                ? `${t.notifications.open} (${badge(props.unread)})`
+                : t.notifications.open
+            }
+            onPress={props.onBell}
+            style={s.bell}
           >
-            {format(date, { weekday: 'long' })}
-            {props.hours && ' · ' + props.hours}
-          </Text>
+            <View aria-hidden style={s.bellDome} />
+            <View aria-hidden style={s.bellRim} />
+            <View aria-hidden style={s.bellClapper} />
+            {props.unread > 0 && (
+              <Text aria-hidden style={s.count}>
+                {badge(props.unread)}
+              </Text>
+            )}
+          </Pressable>
         </View>
-        {date !== today && (
-          <Button kind="link" compact label={t.day.today} onPress={() => select(today)} />
-        )}
-        {props.canFilter && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.navigation.specialist + ': ' + props.staffLabel}
-            aria-expanded={props.filtering}
-            style={[s.circle, props.filtered && s.active]}
-            onPress={props.onFilter}
-          >
-            <View style={s.filter}>
-              {[18, 12, 6].map((w) => (
-                <View
-                  key={w}
-                  style={{
-                    width: w,
-                    height: 2,
-                    backgroundColor: props.filtered ? 'white' : colors.ink,
-                  }}
-                />
-              ))}
-            </View>
-          </Pressable>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.day.list + ' / ' + t.day.grid}
-          aria-pressed={props.list}
-          style={[s.circle, props.list && s.active]}
-          onPress={props.onToggle}
-        >
-          <Text style={{ fontSize: 21, color: props.list ? 'white' : colors.ink }}>
-            {props.list ? '☰' : '▦'}
-          </Text>
-        </Pressable>
+        <View style={[s.row, s.header]}>
+          <View style={{ flex: 1, minWidth: 74 }}>
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel={dayTitle(date, locale)}
+              style={s.subtitle}
+            >
+              {format(date, { weekday: 'long' })}
+              {props.hours && ' · ' + props.hours}
+            </Text>
+          </View>
+          {date !== today && (
+            <Button kind="link" compact label={t.day.today} onPress={() => select(today)} />
+          )}
+
+          <View style={s.switcher}>
+            <Text style={s.selectedMode}>{t.newVisit.day}</Text>
+            <Button compact kind="link" label={t.week.open} onPress={props.onWeek} />
+          </View>
+        </View>
       </View>
       {month && (
-        <View testID="calendar-month" style={s.picker}>
-          <View style={s.row}>
-            <Button
-              kind="link"
-              compact
-              label="‹"
-              a11yLabel={t.day.previousMonth}
-              onPress={() => setMonth(addDays(month, -1).slice(0, 7) + '-01')}
-            />
-            <Text style={s.monthName}>{format(month, { month: 'long', year: 'numeric' })}</Text>
-            <Button
-              kind="link"
-              compact
-              label="›"
-              a11yLabel={t.day.nextMonth}
-              onPress={() => setMonth(addDays(month, 32).slice(0, 7) + '-01')}
-            />
-          </View>
-          {Array.from({ length: 6 }, (_, w) => (
-            <View key={w} style={s.week}>
-              {Array.from({ length: 7 }, (_, i) => {
-                const day = addDays(weekStart(month), 7 * w + i);
-                return (
-                  <Pressable
-                    key={day}
-                    testID={'pick-' + day}
-                    accessibilityRole="button"
-                    accessibilityLabel={dayTitle(day, locale)}
-                    accessibilityState={{ selected: day === date }}
-                    onPress={() => select(day)}
-                    style={s.day}
-                  >
-                    <Text
-                      style={[
-                        s.number,
-                        day.slice(0, 7) !== month.slice(0, 7) && s.muted,
-                        day === date && s.today,
-                      ]}
-                    >
-                      {Number(day.slice(-2))}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+        <ClientFiltersSheet
+          testID="calendar-sheet"
+          onShow={() => {
+            const target = monthHeading.current;
+            if (!target) return;
+            if (Platform.OS === 'web') target.focus();
+            else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+          }}
+          closeLabel={t.visit.close}
+          onClose={() => setMonth(null)}
+          title={
+            <View style={[s.row, { flex: 1 }]} testID="calendar-month-header">
+              <Button
+                kind="link"
+                compact
+                label="‹"
+                a11yLabel={t.day.previousMonth}
+                onPress={() => setMonth(monthStart(month, -1))}
+              />
+              <View
+                ref={monthHeading}
+                accessible
+                tabIndex={-1}
+                style={{ flex: 1 }}
+                accessibilityRole="header"
+                accessibilityLiveRegion="polite"
+              >
+                <Text style={s.monthName}>{format(month, { month: 'long', year: 'numeric' })}</Text>
+              </View>
+              <Button
+                kind="link"
+                compact
+                label="›"
+                a11yLabel={t.day.nextMonth}
+                onPress={() => setMonth(monthStart(month, 1))}
+              />
             </View>
-          ))}
-        </View>
+          }
+        >
+          <View testID="calendar-month">
+            <View style={s.week}>
+              {Array.from({ length: 7 }, (_, i) => (
+                <Text key={i} style={[s.subtitle, { flex: 1, textAlign: 'center' }]}>
+                  {format(addDays(monday, i), { weekday: 'short' })}
+                </Text>
+              ))}
+            </View>
+            {Array.from({ length: 6 }, (_, w) => (
+              <View key={w} style={s.week}>
+                {Array.from({ length: 7 }, (_, i) => {
+                  const day = addDays(weekStart(month), 7 * w + i);
+                  return (
+                    <Pressable
+                      key={day}
+                      testID={'pick-' + day}
+                      accessibilityRole="button"
+                      accessibilityLabel={dayTitle(day, locale)}
+                      accessibilityState={{ selected: day === date }}
+                      onPress={() => select(day)}
+                      style={s.day}
+                    >
+                      <Text
+                        style={[
+                          s.number,
+                          day.slice(0, 7) !== month.slice(0, 7) && s.muted,
+                          day === today && s.selected,
+                          day === date && s.today,
+                        ]}
+                      >
+                        {Number(day.slice(-2))}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+          <Button label={t.day.today} kind="secondary" onPress={() => select(today)} />
+        </ClientFiltersSheet>
       )}
       <View testID={'week-' + date} style={s.week} {...swipe.panHandlers}>
         {Array.from({ length: 7 }, (_, i) => {
@@ -183,10 +251,61 @@ export function CalendarHeader(props: {
 }
 
 const s = StyleSheet.create({
+  switcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#e9e9e6',
+    borderRadius: 22,
+    paddingHorizontal: 4,
+  },
+  selectedMode: {
+    backgroundColor: 'white',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    fontWeight: '700',
+  },
+  bell: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 22,
+  },
+  bellDome: {
+    width: 16,
+    height: 15,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderTopLeftRadius: 9,
+    borderTopRightRadius: 9,
+    borderBottomWidth: 0,
+  },
+  bellRim: { width: 20, height: 2, backgroundColor: colors.ink, borderRadius: 1 },
+  bellClapper: {
+    width: 6,
+    height: 3,
+    marginTop: 1,
+    backgroundColor: colors.ink,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+  },
+  count: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    color: '#fff',
+    backgroundColor: colors.ink,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    fontSize: 12,
+  },
+
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   header: { flexWrap: 'wrap' },
-  dateColumn: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, maxWidth: '100%' },
-  title: { fontSize: 26, fontWeight: '800', color: colors.ink },
+  dateColumn: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, maxWidth: '100%' },
+  title: { fontSize: 23, fontWeight: '800', color: colors.ink },
   subtitle: { fontSize: 12, color: colors.muted },
   circle: {
     width: 44,
@@ -198,17 +317,17 @@ const s = StyleSheet.create({
   },
   active: { backgroundColor: colors.ink },
   filter: { gap: 3, alignItems: 'center' },
-  picker: { backgroundColor: 'white', padding: 6, borderRadius: 16 },
-  monthName: { flex: 1, textAlign: 'center', fontWeight: '600' },
+
+  monthName: { fontSize: 16, textAlign: 'center', fontWeight: '600' },
   week: { flexDirection: 'row' },
   day: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   number: {
     fontWeight: '700',
-    minWidth: 28,
+    minWidth: 32,
     textAlign: 'center',
-    borderRadius: 14,
+    borderRadius: 20,
     overflow: 'hidden',
-    lineHeight: 26,
+    lineHeight: 30,
     borderWidth: 1,
     borderColor: 'transparent',
   },

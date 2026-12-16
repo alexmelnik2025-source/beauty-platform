@@ -103,10 +103,11 @@ test('calendar date stays readable and opens the month at double text size', asy
   await fits(date);
   await date.click();
   await page.getByTestId('pick-2026-12-16').click();
-  const add = button(page, pl.newVisit.open);
+  const add = button(page, pl.day.actions);
   await expect(add).toBeInViewport({ ratio: 1 });
   await add.click();
-  await expect(page.getByText(pl.newVisit.title, { exact: true })).toBeVisible();
+  await button(page, pl.newVisit.title).click();
+  await expect(page.getByRole('heading', { name: pl.newVisit.title, exact: true })).toBeVisible();
 });
 
 test('clients can open the add form and use its labelled field at double text size', async ({

@@ -1,3 +1,4 @@
+import { refreshCalendarDay } from './calendar-day-navigation';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { EventEmitter, once } from 'node:events';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -111,6 +112,7 @@ for (const lang of ['pl', 'en'] as const) {
       const list = { from: date, items: [waiting] };
       await reply(page, waitlist, list);
       await openSalon(page);
+      await page.getByRole('button', { name: new RegExp(t.day.waiting + '$') }).click();
       const clientName = page.getByText(customer.name, { exact: true });
       await scaleAuditText(page, clientName);
       await expect(page.getByText(t.waitlist.automaticBooking, { exact: true })).toHaveCount(0);
@@ -122,7 +124,7 @@ for (const lang of ['pl', 'en'] as const) {
         reads.push(route);
         intercepted.emit('read');
       });
-      await Promise.all([once(intercepted, 'read'), button(page, t.day.refresh).click()]);
+      await Promise.all([once(intercepted, 'read'), refreshCalendarDay(page)]);
       expect(reads).toHaveLength(1);
       await Promise.all([
         once(intercepted, 'read'),

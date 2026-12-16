@@ -93,20 +93,23 @@ export function CalendarGrid(props: Props) {
     },
     [lock],
   );
-  const columns = useMemo(
-    () =>
-      calendar.staff
-        .filter((s) => (salon.role !== 'staff' || s.id === mine) && (!filter || s.id === filter))
-        .map((person) => ({
-          person,
-          items: gridItems(calendar, date, person.id, t.blocks.title, t.touch.absence),
-          shifts: (person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
-            start: minutes(i.start),
-            end: minutes(i.end),
-          })),
+  const columns = useMemo(() => {
+    // A salon can block the whole location before adding its first specialist.
+    const staff =
+      calendar.staff.length || salon.role === 'staff'
+        ? calendar.staff
+        : [{ id: '', displayName: t.blocks.wholeSalon, days: [] }];
+    return staff
+      .filter((s) => (salon.role !== 'staff' || s.id === mine) && (!filter || s.id === filter))
+      .map((person) => ({
+        person,
+        items: gridItems(calendar, date, person.id, t.blocks.title, t.touch.absence),
+        shifts: (person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
+          start: minutes(i.start),
+          end: minutes(i.end),
         })),
-    [calendar, date, salon.role, mine, filter, t],
-  );
+      }));
+  }, [calendar, date, salon.role, mine, filter, t]);
   const [picked, setPicked] = useState<string>();
   const [expanded, setExpanded] = useState<string | null>(null);
   const headerHeight = expanded ? 72 : 44;
@@ -524,7 +527,7 @@ function StaffGrid(
                 ? label(item)
                 : clock(item.start) +
                   ' · ' +
-                  (item.block && props.dayVisits ? t.blocks.title : item.title)}
+                  (item.block && props.dayVisits ? t.day.blocked : item.title)}
             </Text>
             {visit && (
               <>
@@ -665,13 +668,14 @@ const hatch = {
 };
 function Hatching() {
   return (
-    <ImageBackground
-      accessible={false}
-      pointerEvents="none"
-      resizeMode="repeat"
-      source={hatch}
-      style={StyleSheet.absoluteFill}
-    />
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <ImageBackground
+        accessible={false}
+        resizeMode="repeat"
+        source={hatch}
+        style={StyleSheet.absoluteFill}
+      />
+    </View>
   );
 }
 const styles = StyleSheet.create({

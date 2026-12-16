@@ -155,11 +155,12 @@ export function TillReminder(props: {
       {({ unclosedDay }) =>
         unclosedDay ? (
           <View style={styles.reminder} testID="till-reminder">
-            <Text role="status" style={styles.diff}>
+            <Text role="status" style={[styles.diff, { flex: 1 }]}>
               {fill(t.day.tillUnclosed, { day: dayTitle(unclosedDay, props.locale) })}
             </Text>
             <Button
               kind="link"
+              compact
               label={t.day.tillUnclosedOpen}
               onPress={() => props.onOpen(unclosedDay)}
             />
@@ -627,9 +628,11 @@ const styles = StyleSheet.create({
   checkBoxOn: { backgroundColor: colors.ink },
   checkLabel: { color: colors.ink, fontSize: 15, flexShrink: 1 },
   reminder: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
-    marginTop: 8,
-    padding: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderWidth: 1,
     borderColor: colors.ink,
     borderRadius: 8,

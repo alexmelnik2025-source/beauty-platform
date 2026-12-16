@@ -1,4 +1,4 @@
-import { stepCalendarDay } from './calendar-day-navigation';
+import { refreshCalendarDay, stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
   test,
@@ -13,7 +13,7 @@ import { serveApp } from './mobile-app';
 /**
  * Task 366: "Klienci widzą teraz" on the business app's day screen (web preview of
  * apps/mobile-business). Kasia works around the clock: clients see "Otwarte · do północy".
- * A vacation for today, and after "Odśwież" the owner sees what clients see — closed until
+ * A vacation for today, and after pulling to refresh the owner sees what clients see — closed until
  * tomorrow, "nieczynne" today. Screenshots 366, 366a. At the end online booking is switched off
  * again, so the salon does not show up in the catalogue of the specs that follow.
  */
@@ -133,11 +133,14 @@ test('business app: the owner sees the salon as clients see it now', async ({
     const code = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await phone.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
 
     const card = phone.getByTestId('clients-now');
     const open = card.getByLabel('Klienci widzą teraz: Otwarte · do północy', { exact: true });
-    await expect(phone.getByRole('button', { name: 'Udostępnij plan dnia' })).toBeVisible();
+    const actions = phone.getByRole('button', { name: 'Działania kalendarza' });
+    await actions.click();
+    await expect(phone.getByRole('button', { name: 'Wyślij plan dnia' })).toBeEnabled();
+    await actions.click();
     await expect(open).toBeVisible();
     const loading = phone.getByRole('progressbar', { name: 'Klienci widzą teraz: Ładowanie…' });
     await phone.route(
@@ -148,7 +151,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
       },
       { times: 1 },
     );
-    await phone.getByRole('button', { name: 'Odśwież', exact: true }).click();
+    await refreshCalendarDay(phone);
     await expect(phone.getByRole('alert').filter({ hasText: 'Coś poszło nie tak' })).toBeVisible();
     await phone.getByRole('button', { name: 'Odśwież: Klienci widzą teraz', exact: true }).click();
     // React Native Web emits fixed pixel sizes. Enlarge the card text to at least 130%.
@@ -165,10 +168,10 @@ test('business app: the owner sees the salon as clients see it now', async ({
     // Not on other days: it is about now.
     await stepCalendarDay(phone, 1);
     await expect(card).toHaveCount(0);
-    await phone.getByRole('button', { name: 'Dziś' }).click();
+    await phone.getByRole('button', { name: 'Dziś', exact: true }).click();
     await expect(open).toBeVisible();
 
-    // A vacation for the whole of today: after "Odśwież", closed until tomorrow.
+    // A vacation for the whole of today: after pulling to refresh, closed until tomorrow.
     const tomorrow = addDays(today, 1);
     await json(
       await request.post(`${base}/staff/${kasia.id}/time-off`, {
@@ -176,7 +179,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
         data: { start: `${today}T00:00`, end: `${tomorrow}T00:00`, note: 'Urlop' },
       }),
     );
-    await phone.getByRole('button', { name: 'Odśwież', exact: true }).click();
+    await refreshCalendarDay(phone);
     const closed = card.getByLabel('Klienci widzą teraz: Zamknięte · otwarcie: jutro, 00:00');
     await expect(closed).toHaveCSS('font-size', '22.1px');
     // Refresh replaces the status line with a spinner inside the same card.
@@ -196,7 +199,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
         data: { version: current.version, onlineBookingEnabled: false },
       }),
     );
-    await phone.getByRole('button', { name: 'Odśwież', exact: true }).click();
+    await refreshCalendarDay(phone);
     await expect(card).toContainText('Wyłączona — strona rezerwacji jest niedostępna.');
     await expect(card.getByRole('button')).toHaveCount(0);
     await context.close();

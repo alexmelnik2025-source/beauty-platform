@@ -220,7 +220,8 @@ for (const lang of LOCALES) {
       await expect(button(v.tipSave)).toBeEnabled();
       await button(v.back).click();
 
-      await button('+ ' + b.add).click();
+      await button(t.day.actions).click();
+      await button(b.add).click();
       await button(b.wholeSalon).click();
       await button(b.repeat).click();
       await expect(page.getByRole('button', { name: b.wholeSalon, pressed: true })).toBeVisible();

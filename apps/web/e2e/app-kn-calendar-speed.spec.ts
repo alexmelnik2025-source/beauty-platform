@@ -154,7 +154,7 @@ for (const width of [320, 1280]) {
           monday,
         );
         await expect(cards).toHaveCount(80);
-        await expect(page.getByText(/^Blok KN \d+$/)).toHaveCount(15);
+        await expect(page.getByLabel(/^Zablokowany czas · Blok KN \d+ /)).toHaveCount(15);
         await stepCalendarDay(page, 1);
         const first = page.getByText('Klient KN ' + next + '/0', { exact: true });
         await checkTime(first, next, next);

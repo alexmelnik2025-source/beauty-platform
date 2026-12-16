@@ -62,7 +62,7 @@ for (const app of ['mobile-client', 'mobile-business'] as const) {
         // The last control on Główna (the shop card) stays above the floating bar.
         await aboveBar(
           page.getByRole('button', {
-            name: salon ? '+ Nowa wizyta' : 'Kosmetyki z salonów, Odbiór w salonie',
+            name: salon ? 'Działania kalendarza' : 'Kosmetyki z salonów, Odbiór w salonie',
             exact: true,
           }),
           bar,

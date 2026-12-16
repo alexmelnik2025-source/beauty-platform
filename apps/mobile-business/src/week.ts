@@ -9,6 +9,13 @@ export function weekStart(date: string): string {
   return addDays(date, 1 - weekday);
 }
 
+/** Anchor month navigation on the first, so that January 31 always advances to February. */
+export function monthStart(date: string, offset: -1 | 0 | 1 = 0): string {
+  const first = new Date(date.slice(0, 7) + '-01T00:00:00Z');
+  first.setUTCMonth(first.getUTCMonth() + offset);
+  return first.toISOString().slice(0, 10);
+}
+
 export type WeekDay = {
   date: string;
   /** Visits that are not cancelled (also the ones waiting for the salon's answer). */
