@@ -18,6 +18,7 @@ export type WaitlistEntry = SalonWaitlist['items'][number];
 
 /** What "+ Nowa wizyta" fills in for a waiting client: service, specialist, day and contacts. */
 export interface NewVisitPreset {
+  waitlistId?: string;
   serviceId: string;
   /** null = the client takes any specialist. */
   staffId: string | null;
@@ -98,6 +99,7 @@ export function waitlistEntryStatus(
 /** The waiting client's details for the "New visit" form. */
 export function presetFromEntry(entry: WaitlistEntry): NewVisitPreset {
   return {
+    waitlistId: entry.id,
     serviceId: entry.serviceId,
     staffId: entry.staffId,
     date: entry.date,
@@ -119,4 +121,19 @@ export function presetChoice(
   const asked = preset.staffId ? options.find((s) => s.id === preset.staffId) : undefined;
   const staffId = asked?.id ?? (options.length === 1 ? options[0]!.id : '');
   return { serviceId: preset.serviceId, staffId };
+}
+
+// Manual appointments have no server-side waitlist link. Remember confirmed saves only
+// in this app session; never cancel the entry or overwrite a live server offer.
+const manualBookings = new WeakMap<BusinessApi, Set<string>>();
+export function rememberWaitlistBooking(api: BusinessApi, id: string) {
+  const ids = manualBookings.get(api) ?? new Set<string>();
+  ids.add(id);
+  manualBookings.set(api, ids);
+}
+export function displayedEntry(api: BusinessApi, entry: WaitlistEntry): WaitlistEntry {
+  return manualBookings.get(api)?.has(entry.id) &&
+    (entry.status === 'waiting' || entry.status === 'notified')
+    ? { ...entry, status: 'booked' }
+    : entry;
 }

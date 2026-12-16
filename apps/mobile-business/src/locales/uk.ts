@@ -774,6 +774,10 @@ export const uk: Dictionary = {
     photoAlt: 'Фото: {name}',
   },
   newVisit: {
+    beforeWork: 'До роботи',
+    afterWork: 'Після роботи',
+    outsideWork: 'поза робочими годинами',
+    chooseOutside: 'Вкажіть час поза графіком або виберіть вільний час вище.',
     open: '+ Новий візит',
     title: 'Новий візит',
     back: '‹ Назад',

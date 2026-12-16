@@ -183,6 +183,7 @@ export type Availability = components['schemas']['Availability'];
 export type SalonWaitlist = components['schemas']['SalonWaitlist'];
 /** What the salon sends to book a client (phone call, walk-in); see NewVisitScreen. */
 export interface NewAppointment {
+  allowOutsideHours?: boolean;
   serviceId: string;
   staffId: string;
   /** ISO instant on a 5-minute mark. */

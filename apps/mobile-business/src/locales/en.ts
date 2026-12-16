@@ -776,6 +776,10 @@ export const en: Dictionary = {
     photoAlt: 'Photo: {name}',
   },
   newVisit: {
+    beforeWork: 'Before work',
+    afterWork: 'After work',
+    outsideWork: 'outside working hours',
+    chooseOutside: 'Enter a time outside working hours or select a free slot above.',
     open: '+ New visit',
     title: 'New visit',
     back: '‹ Back',
