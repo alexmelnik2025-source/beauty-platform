@@ -127,7 +127,7 @@ export function VisitScreen(props: {
   const [moveError, setMoveError] = useState('');
   const [lateAction, setLateAction] = useState<'cancel' | 'move' | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FormFailure | null>(null);
   const [done, setDone] = useState('');
   const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
   /** "Change time": the specialist's free times (null while loading), the day and the time picked. */
@@ -149,12 +149,32 @@ export function VisitScreen(props: {
 
   function visitError(e: unknown) {
     if (!api.signedIn) return onSessionEnded();
-    setError(errorText(e, tRef.current));
+    setError(formFailure(e, tRef.current, retryRead));
+  }
+
+  async function retryRead() {
+    if (changingVisit.current) return;
+    changingVisit.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await refresh();
+    } finally {
+      changingVisit.current = false;
+      setBusy(false);
+    }
   }
 
   async function refresh() {
     try {
-      setVisit(await api.appointment(visitId));
+      const fresh = await withNetworkTimeout(api.appointment(visitId));
+      setVisit(fresh);
+      if (
+        fresh.start !== visit.start ||
+        fresh.status !== visit.status ||
+        fresh.canChange !== visit.canChange
+      )
+        props.onChanged(fresh);
     } catch (e) {
       visitError(e);
     }
@@ -184,7 +204,7 @@ export function VisitScreen(props: {
 
   useEffect(() => {
     let live = true;
-    api.appointment(visitId).then(
+    withNetworkTimeout(api.appointment(visitId)).then(
       (fresh) => {
         // A completed move or cancellation takes precedence over a slow opening request.
         if (live) opened(fresh);
@@ -267,7 +287,7 @@ export function VisitScreen(props: {
     setMoveError('');
     setMoving(true);
     setAsking(false);
-    setError('');
+    setError(null);
     setDone('');
     void loadSlots(visit);
   }
@@ -301,7 +321,7 @@ export function VisitScreen(props: {
     changingVisit.current = true;
     setChangeFailure(null);
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       if (moveKeyRef.current?.start !== slot.start) {
         moveKeyRef.current = { start: slot.start, key: newRequestKey() };
@@ -349,13 +369,13 @@ export function VisitScreen(props: {
     if (changingVisit.current || busy) return;
     changingVisit.current = true;
     setBusy(true);
-    setError('');
+    setError(null);
     setDone('');
     try {
       visitChanged(await action());
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
-      setError(errorText(e, t));
+      setError({ message: errorText(e, t) });
       await refresh();
     } finally {
       changingVisit.current = false;
@@ -368,7 +388,7 @@ export function VisitScreen(props: {
     changingVisit.current = true;
     setChangeFailure(null);
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       const cancelled = await withNetworkTimeout(
         api.cancel(visit.id, (keyRef.current ??= newRequestKey())),
@@ -381,7 +401,7 @@ export function VisitScreen(props: {
       if (!api.signedIn) return onSessionEnded();
       if (handleChangeFailure(e, 'cancel')) return;
       setAsking(false);
-      setError(errorText(e, t));
+      setError({ message: errorText(e, t) });
       keyRef.current = null;
       await refresh();
     } finally {
@@ -397,7 +417,7 @@ export function VisitScreen(props: {
     setWishFailure(null);
     setInvalidWish(undefined);
     setBusy(true);
-    setError('');
+    setError(null);
     setDone('');
     try {
       const saved = await api.updateWishes(visit.id, wishesToSend(wishes, visit.wishQuestions));
@@ -526,7 +546,7 @@ export function VisitScreen(props: {
           {done}
         </Text>
       ) : null}
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      <FormFeedback failure={error} retryLabel={t.retry} busy={busy} />
 
       {props.initialAction === 'review' && review}
 
