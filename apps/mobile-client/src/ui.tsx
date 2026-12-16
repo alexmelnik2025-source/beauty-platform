@@ -12,6 +12,7 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
+  useColorScheme,
   ActivityIndicator,
   Platform,
   Pressable as NativePressable,
@@ -58,12 +59,17 @@ export const colors = {
   salonPlaceholderText: '#54534e',
   catalogHeader: '#465866',
   inStock: '#21633e',
-  productSurface: '#f2f2f1',
+  productSurface: '#fff',
+  productSurfaceDark: '#f2f2f1',
   dealSurface: '#e4f3cd',
   tabHighlight: 'rgba(255,255,255,0.85)',
   mapOverlay: 'rgba(255,255,255,0.9)',
   favoriteSurface: 'rgba(255,255,255,0.75)',
 };
+
+export function useProductSurface() {
+  return useColorScheme() === 'dark' ? styles.darkProductPhoto : styles.productPhoto;
+}
 
 /** Keep the entire control tappable without extending into neighbouring controls. */
 export function Pressable({
@@ -289,6 +295,12 @@ export function LoadingCards({ label }: { label: string }) {
 
 const styles = StyleSheet.create({
   touchTarget: { minWidth: 44, minHeight: 44 },
+  productPhoto: {
+    backgroundColor: colors.productSurface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  darkProductPhoto: { backgroundColor: colors.productSurfaceDark },
   button: {
     backgroundColor: colors.accent,
     borderRadius: 12,

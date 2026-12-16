@@ -3,7 +3,7 @@ import type { Locale, ShopProduct } from '../../api';
 import { API_URL } from '../../config';
 import { fill, type Dictionary } from '../../i18n';
 import { marketPrice, marketText } from '../../shop';
-import { colors, Pressable } from '../../ui';
+import { colors, Pressable, useProductSurface } from '../../ui';
 import { marketWords } from '../marketWords';
 
 export function ProductPhoto({ id, name }: { id: string | null; name?: string }) {
@@ -69,6 +69,7 @@ export function ProductCard({
   saved: boolean;
   onSave: () => void;
 }) {
+  const surface = useProductSurface();
   const offer = p.offers[0];
   const multi = p.offers.length > 1;
   const labels = marketText[locale];
@@ -93,7 +94,7 @@ export function ProductCard({
         onPress={onOpen}
         style={({ pressed }) => [{ gap: 4 }, pressed && { opacity: 0.65 }]}
       >
-        <View style={styles.photo}>
+        <View style={[styles.photo, surface]}>
           <ProductPhoto id={p.photoId} name={p.name} />
         </View>
         {!!type && <Text style={styles.type}>{type}</Text>}
@@ -138,7 +139,6 @@ const styles = StyleSheet.create({
     aspectRatio: 1.04,
     borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: colors.productSurface,
     marginBottom: 3,
   },
   controls: {
