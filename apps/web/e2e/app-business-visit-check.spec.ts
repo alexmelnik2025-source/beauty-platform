@@ -145,7 +145,8 @@ for (const locale of ['pl', 'ru'] as const) {
         test(role + ' new visit', async ({ page }) => {
           await openDay(page, role);
           const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-          await button(n.open).click();
+          await button(t.day.actions).click();
+          await button(n.title).click();
           const heading = page.getByRole('heading', { name: n.title });
           await enlargeText(heading, width);
           await button(/^Strzyżenie/).click();
