@@ -87,6 +87,7 @@ export function MarketProduct(
       : offers;
   const comparable = offers.every((o) => o.currency === current?.currency);
   const type = productType(t, locale, p);
+  const [beforeSalon, afterSalon] = words.at.split('{salon}');
   const visit = selected && props.visits && nextVisitAt(props.visits, selected.salon.slug);
   const when = visit ? formatMoment(visit.start, visit.timezone, locale) : '';
   const label = fill(words.reserve, { when });
@@ -215,11 +216,18 @@ export function MarketProduct(
                 onPress={() => props.onOpenSalon(current.salon)}
                 style={{ justifyContent: 'center', gap: 4 }}
               >
-                <Text style={styles.name}>{fill(words.at, { salon: current.salon.name })} ›</Text>
+                <Text style={{ fontSize: 16 }}>
+                  {beforeSalon}
+                  <Text style={styles.name}>{current.salon.name}</Text>
+                  {afterSalon} ›
+                </Text>
                 {!multi && (
                   <Address key={current.productId} api={api} offer={current} locale={locale} />
                 )}
               </Pressable>
+              {selected && !selected.fulfillment?.includes('shipping') && (
+                <Text style={styles.small}>{t.shop.pickup}</Text>
+              )}
               {selected && selected.fulfillment?.includes('shipping') && (
                 <Pressable
                   accessibilityRole="button"
