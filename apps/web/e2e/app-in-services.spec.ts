@@ -64,11 +64,52 @@ test('editing one of 500 services leaves the other prices alone', async ({ page 
   });
   await open(page);
   const target = catalog[0]!;
-  await expect(page.getByRole('button', { name: /^Konsultacja \d+$/ })).toHaveCount(catalog.length);
+  // The list keeps only a window mounted. Check every name as each window appears.
+  const names = await page.evaluate(
+    async (expected) => {
+      const seen: string[] = [];
+      const start = performance.now();
+      while (seen.length < expected.length && performance.now() - start < 40000) {
+        const rows = document.querySelectorAll<HTMLElement>(
+          '[role="button"][aria-label^="Konsultacja "]',
+        );
+        let last: HTMLElement | undefined;
+        for (const row of rows) {
+          const name = row.getAttribute('aria-label')!;
+          if (name !== expected[seen.length]) continue;
+          seen.push(name);
+          last = row;
+        }
+        last?.scrollIntoView({ block: 'center' });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      return seen;
+    },
+    catalog.map((item) => item.name),
+  );
+  expect(names).toEqual(catalog.map((item) => item.name));
   const row = button(page, target.name);
   await row.click();
   await button(page, u.edit + ': ' + target.name).click();
   const description = field(page, u.description);
+  await description.focus();
+  // Let the list finish mounting the window around the open form before measuring typing.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const observer = new MutationObserver(settle);
+        let timer: number;
+        function settle() {
+          clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            observer.disconnect();
+            resolve();
+          }, 200);
+        }
+        observer.observe(document.body, { subtree: true, childList: true });
+        settle();
+      }),
+  );
   const before = reads;
   // Each service has a distinct price. Count formatting on the actual row render path.
   const formats = await page.evaluateHandle(() => {

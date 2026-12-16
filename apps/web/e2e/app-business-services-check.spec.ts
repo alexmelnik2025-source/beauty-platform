@@ -114,11 +114,11 @@ for (const locale of ['pl', 'ru'] as const) {
             for (const [i, category] of categories.entries()) {
               const heading = page.getByRole('heading', { name: category, exact: true });
               await expectAuditTextFits(heading);
-              await expect(
-                heading
-                  .locator('../..')
-                  .getByRole('button', { name: i === 0 ? name : 'Loki', exact: true }),
-              ).toBeVisible();
+              // Each heading and service now occupies its own list cell.
+              const next = heading.locator(
+                'xpath=following::*[@role="button" or @role="heading"][1]',
+              );
+              await expect(next.and(button(i === 0 ? name : 'Loki'))).toBeVisible();
             }
             await checkScreen(page);
             const lines = await button(name)
