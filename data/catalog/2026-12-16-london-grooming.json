@@ -14,7 +14,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingMattClay_0.png",
       "sourceHandle": "london-grooming-matt-clay",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0003",
@@ -28,7 +29,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingMattClay_0.png",
       "sourceHandle": "london-grooming-matt-clay",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0005",
@@ -42,7 +44,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingStylingCreme_0.png",
       "sourceHandle": "london-grooming-styling-creme",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0004",
@@ -56,7 +59,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingStylingCreme_0.png",
       "sourceHandle": "london-grooming-styling-creme",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0007",
@@ -70,7 +74,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingStylingPaste_0.png",
       "sourceHandle": "london-grooming-styling-paste",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0006",
@@ -84,7 +89,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingStylingPaste_0.png",
       "sourceHandle": "london-grooming-styling-paste",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0008",
@@ -98,7 +104,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingSeaSaltSpray_0.png",
       "sourceHandle": "london-grooming-sea-salt-spray",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0009",
@@ -112,7 +119,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingSeaSaltSpray_0.png",
       "sourceHandle": "london-grooming-sea-salt-spray",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0010",
@@ -126,7 +134,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingTeaTreeShampoo_0.png",
       "sourceHandle": "london-grooming-tea-tree-shampoo",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0011",
@@ -140,7 +149,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingTeaTreeShampoo_0.png",
       "sourceHandle": "london-grooming-tea-tree-shampoo",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0012",
@@ -154,7 +164,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingTeaTreeConditioner_0.png",
       "sourceHandle": "london-grooming-tea-tree-conditioner",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0013",
@@ -168,7 +179,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingTeaTreeConditioner_0.png",
       "sourceHandle": "london-grooming-tea-tree-conditioner",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0014",
@@ -182,7 +194,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingClassicPomade_0.png",
       "sourceHandle": "london-grooming-classic-pomade",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0016",
@@ -196,7 +209,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingDefine_0.png",
       "sourceHandle": "london-grooming-define",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0015",
@@ -210,7 +224,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingDefine_0.png",
       "sourceHandle": "london-grooming-define",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0017",
@@ -224,7 +239,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingVolumisingDust_0.png",
       "sourceHandle": "london-grooming-volumising-dust",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0018",
@@ -238,7 +254,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingHairTonic_0.png",
       "sourceHandle": "london-grooming-hair-tonic",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0019",
@@ -252,7 +269,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingMatteSpray_0.png",
       "sourceHandle": "london-grooming-matte-spray",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0020",
@@ -266,7 +284,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingSzampondoBrodyzOlejkiemArganowym_0.png",
       "sourceHandle": "london-grooming-szampon-do-brody-z-olejkiem-arganowym",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0021",
@@ -280,7 +299,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingSzampondoBrodyzOlejkiemArganowym_0.png",
       "sourceHandle": "london-grooming-szampon-do-brody-z-olejkiem-arganowym",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0022",
@@ -293,8 +313,9 @@
       "ean": "5060970031904",
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingOdzywkadoBrodyzOlejkiemArganowym_0.png",
       "sourceHandle": "london-grooming-odzywka-do-brody-z-olejkiem-arganowym",
-      "inSalonShop": true,
-      "inMarketplace": false
+      "inSalonShop": false,
+      "inMarketplace": false,
+      "offer": false
     },
     {
       "key": "LGR0023",
@@ -308,7 +329,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingOdzywkadoBrodyzOlejkiemArganowym_0.png",
       "sourceHandle": "london-grooming-odzywka-do-brody-z-olejkiem-arganowym",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0024",
@@ -322,7 +344,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingOlejekdoBrody_0.png",
       "sourceHandle": "london-grooming-olejek-do-brody",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0025",
@@ -336,7 +359,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingNawilzajacyBalsamdoBrody_0.png",
       "sourceHandle": "london-grooming-nawilzajacy-balsam-do-brody",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0026",
@@ -350,7 +374,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingWoskdoBrody_0.png",
       "sourceHandle": "london-grooming-wosk-do-brody",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0027",
@@ -364,7 +389,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingOlejekdoGolenia_0.png",
       "sourceHandle": "london-grooming-olejek-do-golenia",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0028",
@@ -378,7 +404,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingKremdoGolenia_0.png",
       "sourceHandle": "london-grooming-krem-do-golenia",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0029",
@@ -392,7 +419,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingBalsampoGoleniaiKremNawilzajacy_0.png",
       "sourceHandle": "london-grooming-balsam-po-golenia-i-krem-nawilzajacy",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0030",
@@ -406,7 +434,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingZeldoMyciaTwarzy_0.png",
       "sourceHandle": "london-grooming-zel-do-mycia-twarzy",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0031",
@@ -420,7 +449,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingMaseczkaOczyszczajacazWeglemAktywnym_0.png",
       "sourceHandle": "london-grooming-maseczka-oczyszczajaca-z-weglem-aktywnym",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0032",
@@ -434,7 +464,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingZelPodOczy_0.png",
       "sourceHandle": "london-grooming-zel-pod-oczy",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0033",
@@ -448,7 +479,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingSerumPrzeciwstarzeniowe_0.png",
       "sourceHandle": "london-grooming-serum-przeciwstarzeniowe",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0034",
@@ -462,7 +494,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingKremNawilzajacydoTwarzy_0.png",
       "sourceHandle": "london-grooming-krem-nawilzajacy-do-twarzy",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0035",
@@ -476,7 +509,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingZestawPielegnacyjny5Krokow_0.png",
       "sourceHandle": "london-grooming-zestaw-pielegnacyjny-5-krokow",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0036",
@@ -490,7 +524,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingPeelingdoTwarzy_0.png",
       "sourceHandle": "london-grooming-peeling-do-twarzy",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "LGR0037",
@@ -503,8 +538,9 @@
       "ean": null,
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGroomingWodaKolonska_0.png",
       "sourceHandle": "london-grooming-woda-kolonska",
-      "inSalonShop": true,
-      "inMarketplace": false
+      "inSalonShop": false,
+      "inMarketplace": false,
+      "offer": false
     },
     {
       "key": "LGR0001",
@@ -517,8 +553,9 @@
       "ean": "5060970032642",
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/LondonGrooming_Zestawminiproduktowdostylizacji_0.jpg",
       "sourceHandle": "london-grooming-zestaw-mini-produktow-do-stylizacji",
-      "inSalonShop": true,
-      "inMarketplace": false
+      "inSalonShop": false,
+      "inMarketplace": false,
+      "offer": false
     },
     {
       "key": "zestaw-london-grooming-pasta-sea-salt-grzebien",
@@ -532,7 +569,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/zestaw-1-london-grooming-pasta-sea-salt-grzebien.jpg",
       "sourceHandle": "zestaw-london-grooming-pasta-sea-salt-grzebien",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "zestaw-london-grooming-matowa-glinka-szampon-z-herbata",
@@ -546,7 +584,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/zestaw-2-london-grooming-glinka-szampon.jpg",
       "sourceHandle": "zestaw-london-grooming-matowa-glinka-szampon-z-herbata",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "zestaw-pielegnacyjny-london-grooming-szampon-odzywka-z-drzewem-herbacianym",
@@ -560,7 +599,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/zestaw-tea-tree-london-grooming.jpg",
       "sourceHandle": "zestaw-pielegnacyjny-london-grooming-szampon-odzywka-z-drzewem-herbacianym",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "zestaw-do-golenia-london-grooming-krem-olejek-balsam-po-goleniu",
@@ -574,7 +614,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/zestaw-golenie-london-grooming.jpg",
       "sourceHandle": "zestaw-do-golenia-london-grooming-krem-olejek-balsam-po-goleniu",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     },
     {
       "key": "zestaw-do-stylizacji-london-grooming-pasta-define-spray-matte",
@@ -588,7 +629,8 @@
       "image": "https://cdn.shopify.com/s/files/1/0948/3796/5145/files/zestaw-stylizacja-london-grooming.jpg",
       "sourceHandle": "zestaw-do-stylizacji-london-grooming-pasta-define-spray-matte",
       "inSalonShop": true,
-      "inMarketplace": false
+      "inMarketplace": false,
+      "offer": true
     }
   ]
 }
