@@ -147,6 +147,7 @@ for (const locale of ['pl', 'ru'] as const) {
           await reveal(today);
           await expectAuditTextFits(today);
           await page.getByTestId('load-' + date + '-15').click();
+          await expect(page.getByTestId('calendar-visit-15')).toBeInViewport({ ratio: 1 });
           await checkVisit(page);
           await button(t.week.open).click();
           await today.click();

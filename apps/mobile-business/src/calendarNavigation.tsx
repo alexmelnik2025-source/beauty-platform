@@ -58,14 +58,14 @@ export function useCalendarJump(calendar: Calendar, date: string, staffId: strin
     if (!target || target.date !== date) return;
     const frame = requestAnimationFrame(() => {
       const view = target.viewport.current;
-      if (!view) return;
-      view.measureInWindow((_, top) => {
-        strip.current?.measureInWindow((_, y, _width, height) => {
-          if (jump.current !== target || view !== target.viewport.current) return;
-          jump.current = null;
-          const offset = hourOffset(calendar, date, staffId, target.hour, fontScale);
-          view.scrollTo({ y: y + height - top + offset, animated: false });
-        });
+      const content = view?.getInnerViewRef();
+      if (!view || !content) return;
+      // Measure in content coordinates even if the user has already started scrolling.
+      strip.current?.measureLayout(content, (_, y, _width, height) => {
+        if (jump.current !== target || view !== target.viewport.current) return;
+        jump.current = null;
+        const offset = hourOffset(calendar, date, staffId, target.hour, fontScale);
+        view.scrollTo({ y: y + height + offset, animated: false });
       });
     });
     return () => cancelAnimationFrame(frame);
