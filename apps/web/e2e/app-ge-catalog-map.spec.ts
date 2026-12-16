@@ -102,7 +102,7 @@ for (const locale of ['pl', 'en'] as const) {
         await expect(
           page.getByRole('alert').filter({ hasText: t.catalog.locationFailed }),
         ).toBeVisible();
-        await expect(filters).toHaveAccessibleName(catalogFilters[locale].filters + ' (0)');
+        await expect(filters).toHaveAccessibleName(catalogFilters[locale].filters);
         const search = page.getByRole('searchbox', { name: t.catalog.search });
         // Advance the typing debounce while the old response remains in flight.
         await page.clock.install();

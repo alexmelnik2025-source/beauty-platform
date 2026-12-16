@@ -22,7 +22,7 @@ export const RecentSalons = memo(function RecentSalons(props: {
       <Text role="heading" aria-level={2} style={styles.recentTitle}>
         {t.catalog.recent}
       </Text>
-      <View style={width <= 320 || fontScale >= 1.3 ? styles.recentColumn : styles.recentRow}>
+      <View style={width <= 390 || fontScale >= 1.3 ? styles.recentColumn : styles.recentRow}>
         {props.recent.map((salon) => (
           <Button
             key={salon.slug}
@@ -40,6 +40,6 @@ export const RecentSalons = memo(function RecentSalons(props: {
 const styles = StyleSheet.create({
   recent: { gap: 2 },
   recentTitle: { color: colors.muted, fontSize: 13, fontWeight: '700', letterSpacing: 1 },
-  recentColumn: { alignItems: 'flex-start' },
+  recentColumn: { gap: 4 },
   recentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 4 },
 });

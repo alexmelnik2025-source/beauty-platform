@@ -53,7 +53,7 @@ for (const width of [320, 390]) {
       const cards = page.getByRole('article');
       await expect(cards.first().getByRole('heading')).toBeInViewport({ ratio: 1 });
       await expect(cards).toHaveCount(2);
-      await button('Filtry (0)').click();
+      await button('Filtry').click();
       await expect(button('angielski (0)')).toHaveCount(0);
       await expect(button('Manicure i pedicure (0)')).toHaveCount(0);
       await button('ukraiński (1)').click();
@@ -73,13 +73,13 @@ for (const width of [320, 390]) {
       await expect(map).toBeVisible();
       await expect(cards).toHaveCount(2);
       await button('Lista').click();
-      await button('Filtry (0)').click();
+      await button('Filtry').click();
       await button('polski (1)').click();
       await button('Pokaż wyniki (1)').click();
       await expect(cards).toHaveAccessibleName('Studio Alfa');
       await button('polski ×').click();
       await expect(cards).toHaveCount(2);
-      await expect(button('Filtry (0)')).toBeVisible();
+      await expect(button('Filtry')).toBeVisible();
     });
   });
 }

@@ -81,7 +81,7 @@ export function SalonMap(props: {
       <View
         role="region"
         aria-label={t.catalog.mapTitle}
-        style={[styles.map, { height }]}
+        style={[styles.map, { minHeight: height }]}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
         {layout?.tiles.map((tile) => (
@@ -123,7 +123,15 @@ export function SalonMap(props: {
           );
         })}
         {width > 0 && (!hasMarkers || tiles.failed) ? (
-          <View style={styles.empty} pointerEvents="none">
+          <View
+            style={[
+              styles.empty,
+              hasMarkers
+                ? { marginTop: height, backgroundColor: colors.soft }
+                : { minHeight: height },
+            ]}
+            pointerEvents="none"
+          >
             <Text
               role={tiles.failed && !props.directionsOnly ? 'alert' : 'status'}
               style={styles.emptyText}
@@ -137,7 +145,7 @@ export function SalonMap(props: {
         <View
           role="region"
           aria-label={salon.name}
-          style={[styles.card, (width < 320 || fontScale > 1) && { flexDirection: 'column' }]}
+          style={[styles.card, (width < 360 || fontScale > 1) && { flexDirection: 'column' }]}
         >
           {salon.photoUrl ? (
             <Image
@@ -190,7 +198,7 @@ export function SalonMap(props: {
             </View>
           </View>
         </View>
-      ) : hasMarkers && !props.directionsOnly ? (
+      ) : hasMarkers && !tiles.failed && !props.directionsOnly ? (
         <Text style={styles.small}>{t.catalog.mapHint}</Text>
       ) : null}
       {tiles.failed ? (
@@ -243,11 +251,6 @@ const styles = StyleSheet.create({
   pinOn: { minWidth: 30, minHeight: 30, borderRadius: 15, backgroundColor: colors.ink },
   markerText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   empty: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
