@@ -452,6 +452,11 @@ export const ru: Dictionary = {
     payAtSalon: 'Сертификатом платите в салоне, на визите.',
   },
   salon: {
+    shopTitle: 'Магазин салона',
+    shopHint: 'Косметика с самовывозом из салона',
+    voucherTitle: 'У меня есть сертификат',
+    voucherHint: 'Проверьте остаток на сертификате',
+    shareHint: 'Отправить ссылку',
     servicesTab: 'Услуги',
     teamTab: 'Команда',
     allServices: 'Все услуги',

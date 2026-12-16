@@ -241,7 +241,7 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
     await expectTouchTarget(openFilter);
     await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await salonCard.getByRole('button', { name: 'Zobacz salon' }).click();
-    await app.getByRole('button', { name: /^O salonie/ }).click();
+    await app.getByRole('tab', { name: 'O salonie', exact: true }).click();
     const showQr = app.getByRole('button', { name: 'Pokaż kod QR' });
     await expectLargeTextToFit(showQr);
     await expectTouchTarget(showQr);

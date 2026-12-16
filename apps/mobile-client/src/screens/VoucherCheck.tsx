@@ -1,3 +1,4 @@
+import { SalonAction } from './SalonAction';
 import { type ComponentRef, memo, useEffect, useId, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, ClientApi, type Locale, type PublicGiftVoucher } from '../api';
@@ -84,13 +85,14 @@ type VoucherProps = {
   t: Dictionary;
   locale: Locale;
   slug: string;
+  onSalonFocusChange?: (focused: boolean) => void;
 };
 
 export const VoucherCheck = memo(function VoucherCheck(props: VoucherProps) {
   return <VoucherForm key={props.slug} {...props} />;
 });
 
-function VoucherForm({ api, t, locale, slug }: VoucherProps) {
+function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps) {
   const pending = useRef<symbol | null>(null);
   const reader = useRef<ClientApi | null>(null);
   useEffect(() => {
@@ -148,6 +150,15 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
   }
 
   if (!open) {
+    if (onSalonFocusChange)
+      return (
+        <SalonAction
+          icon="gift"
+          title={t.salon.voucherTitle}
+          hint={t.salon.voucherHint}
+          onPress={() => setOpen(true)}
+        />
+      );
     return <Button kind="secondary" label={t.voucherCheck.open} onPress={() => setOpen(true)} />;
   }
 
@@ -172,7 +183,9 @@ function VoucherForm({ api, t, locale, slug }: VoucherProps) {
       {showHint ? <Text style={styles.small}>{t.voucherCheck.hint}</Text> : null}
       <TextInput
         ref={field}
-        autoFocus
+        autoFocus={!onSalonFocusChange}
+        onFocus={() => onSalonFocusChange?.(true)}
+        onBlur={() => onSalonFocusChange?.(false)}
         aria-labelledby={labelId}
         aria-invalid={invalidCode}
         aria-describedby={message ? errorId : inactiveStatus ? statusId : undefined}

@@ -237,7 +237,7 @@ test('the salon QR retains every module and four-module quiet zone in one path',
       .getByRole('article', { name: salon.name })
       .getByRole('button', { name: t.catalog.open })
       .click();
-    await button(t.salon.about + ' ▸').click();
+    await page.getByRole('tab', { name: t.salon.about, exact: true }).click();
     await button(t.salon.qrShow).click();
     const qr = page.getByRole('img', { name: t.salon.qrAlt, exact: true });
     const path = qr.locator('path');

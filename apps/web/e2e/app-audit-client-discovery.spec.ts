@@ -184,11 +184,11 @@ for (const locale of auditLocales) {
         const reviewPanel = page.getByRole('region', { name: t.salonReviews.title });
         await expect(reviewPanel.getByRole('status')).toHaveText(t.salonReviews.empty);
         await expectFits(reviewPanel.getByRole('status'));
-        await button(t.salon.about + ' ▸').click();
+        await page.getByRole('tab', { name: t.salon.about, exact: true }).click();
         await button(t.salon.qrShow).click();
         await expect(page.getByRole('img', { name: t.salon.qrAlt })).toBeVisible();
 
-        await button(t.voucherCheck.open).click();
+        await button(t.salon.voucherTitle).click();
         const code = page.getByRole('textbox', { name: t.voucherCheck.code });
         const check = button(t.voucherCheck.check);
         await expect(check).toBeDisabled();

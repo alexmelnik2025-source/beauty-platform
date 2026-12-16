@@ -74,7 +74,7 @@ for (const width of [320, 390]) {
     });
     await openSalon(page);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    await button(t.voucherCheck.open).click();
+    await button(t.salon.voucherTitle).click();
     const code = page.getByRole('textbox', { name: t.voucherCheck.code });
     await enlargeText(code, width);
     await expect(code).toHaveAttribute('placeholder', 'ABCD-EFGH');

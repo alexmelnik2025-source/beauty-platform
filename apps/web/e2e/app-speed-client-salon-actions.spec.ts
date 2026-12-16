@@ -37,7 +37,7 @@ async function expectTouchTarget(control: Locator) {
   expect(box.height).toBeGreaterThanOrEqual(44);
 }
 
-test('reselecting a review filter preserves loaded pages and opening the voucher moves focus to its code', async ({
+test('reselecting a review filter preserves loaded pages and opening the voucher leaves the code unfocused until tapped', async ({
   page,
 }) => {
   await reply(page, detail, { ...salon, services: [], staff: [] });
@@ -102,10 +102,12 @@ test('reselecting a review filter preserves loaded pages and opening the voucher
   releaseFour();
   await expect(four).toBeChecked();
   await four.click();
-  const open = page.getByRole('button', { name: t.voucherCheck.open });
+  const open = page.getByRole('button', { name: t.salon.voucherTitle });
   await open.focus();
   await open.press('Enter');
   const code = page.getByRole('textbox', { name: t.voucherCheck.code, exact: true });
+  await expect(code).not.toBeFocused();
+  await code.click();
   await expect(code).toBeFocused();
   await expectTouchTarget(code);
   expect(queries).toEqual(['', '?before=one', '?rating=4']);

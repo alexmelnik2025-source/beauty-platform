@@ -183,7 +183,7 @@ test('client app checks voucher balance and browses salon reviews in Polish at 3
     await expect(reviews.getByRole('status')).toHaveCount(0);
     finishLoading();
 
-    await phone.getByRole('button', { name: 'Masz bon podarunkowy? Sprawdź, ile zostało' }).click();
+    await phone.getByRole('button', { name: 'Mam bon podarunkowy', exact: true }).click();
     const code = phone.getByLabel('Kod bonu');
     const check = phone.getByRole('button', { name: 'Sprawdź', exact: true });
     await expect(check).toBeDisabled();

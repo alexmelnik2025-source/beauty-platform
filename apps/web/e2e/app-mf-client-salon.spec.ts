@@ -83,7 +83,7 @@ for (const width of [320, 1280]) {
       });
       await expect(page.getByText(pl.salon.noServices)).toBeVisible();
       expect(reads).toBe(2);
-      await page.getByRole('button', { name: pl.salon.about + ' ▸' }).click();
+      await page.getByRole('tab', { name: pl.salon.about, exact: true }).click();
       await expect(page.getByTestId('salon-open-status')).toHaveAccessibleName(pl.salon.closedNow);
       await expect(page.getByRole('img')).toHaveCount(0);
       await page.getByRole('button', { name: pl.shop.title, exact: true }).click();
@@ -137,7 +137,7 @@ for (const width of [320, 1280]) {
       await touchTarget(cut);
       await enlarge(page);
       await expect(cut.locator('img')).toHaveAttribute('src', /\/cut$/);
-      await page.getByRole('button', { name: pl.salon.about + ' ▸' }).click();
+      await page.getByRole('tab', { name: pl.salon.about, exact: true }).click();
       const status = page.getByTestId('salon-open-status');
       await expect(status).toHaveAccessibleName('Zamknięte · otwarcie o 10:00');
       await page.clock.runFor(2000);
@@ -174,7 +174,7 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
       await page.route(endpoint, (r) => r.fulfill({ json: salon }));
       await page.goto(app.url + '/' + locale + '/b/studio-mf');
       await expect(page.getByText(t.salon.noServices)).toBeVisible();
-      await page.getByRole('button', { name: t.salon.about + ' ▸' }).click();
+      await page.getByRole('tab', { name: t.salon.about, exact: true }).click();
       await expect(page.getByTestId('salon-open-status')).toHaveAccessibleName(t.salon.closedNow);
     });
   });

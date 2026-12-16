@@ -447,6 +447,11 @@ export const sq: Dictionary = {
     payAtSalon: 'Me kuponin paguani në sallon, në vizitë.',
   },
   salon: {
+    shopTitle: 'Dyqani i sallonit',
+    shopHint: 'Produkte për tërheqje në sallon',
+    voucherTitle: 'Kam një kupon dhuratë',
+    voucherHint: 'Kontrolloni shumën e mbetur në kupon',
+    shareHint: 'Dërgo lidhjen',
     servicesTab: 'Shërbime',
     teamTab: 'Ekipi',
     allServices: 'Të gjitha shërbimet',

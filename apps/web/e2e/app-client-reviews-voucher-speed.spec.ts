@@ -124,7 +124,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
   await more.click();
   await expect(lastRow).toBeVisible();
   await expect(reviews.getByRole('img')).toHaveCount(22);
-  await button(t.salon.about + ' ▸').click();
+  await page.getByRole('tab', { name: t.salon.about, exact: true }).click();
   await button(t.salon.qrShow).click();
   const qr = page.getByRole('img', { name: t.salon.qrAlt });
   await expect(qr).toBeVisible();
@@ -132,7 +132,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
   await expect(qr).toHaveCount(0);
   await button(t.salon.qrShow).click();
   await expect(qr).toBeVisible();
-  await button(t.voucherCheck.open).click();
+  await button(t.salon.voucherTitle).click();
   const code = page.getByRole('textbox', { name: t.voucherCheck.code });
   await code.pressSequentially('CT1234');
   await button(t.voucherCheck.check).dblclick();
@@ -270,7 +270,7 @@ test('leaving the salon aborts pending reviews and voucher balance', async ({ pa
   const pendingReviews = page.waitForRequest(reviewsUrl);
   await open.click();
   await pendingReviews;
-  await button(t.voucherCheck.open).click();
+  await button(t.salon.voucherTitle).click();
   await page.getByRole('textbox', { name: t.voucherCheck.code }).fill('CT1234');
   const pendingVoucher = page.waitForRequest(voucherUrl);
   await button(t.voucherCheck.check).click();
