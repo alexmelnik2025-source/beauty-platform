@@ -205,7 +205,9 @@ for (const [index, [lang, locale]] of languages.entries()) {
       const dates = Array.from({ length: 7 }, (_, i) =>
         format.format(monday.getTime() + i * 86_400_000),
       );
-      await Promise.all(dates.map((date) => fits(text(date))));
+      const dayButton = (date: string) =>
+        page.getByRole('button', { name: new RegExp('^' + date) });
+      await Promise.all(dates.map((date) => fits(dayButton(date))));
       const range = page.getByLabel(`${dates[0]} – ${dates[6]}`, { exact: true });
       const shortDate = new Intl.DateTimeFormat(locale, {
         day: '2-digit',
@@ -220,7 +222,7 @@ for (const [index, [lang, locale]] of languages.entries()) {
         sameRow([heading, range]),
         sameRow([button(week.previous), button(week.thisWeek), button(week.next)]),
       ]);
-      await text(dates[0]!).click();
+      await dayButton(dates[0]!).click();
       await page.getByRole('button', { name: /Ewa Lis · Strzyżenie/ }).click();
       await fits(text(visit.status.confirmed));
       await button(visit.cancel).click();
@@ -254,6 +256,7 @@ for (const [index, [lang, locale]] of languages.entries()) {
       await button(blocks.save).click();
       await expect(text(blocks.added)).toBeVisible();
 
+      await page.getByTestId('calendar-date').click();
       await button(day.today).click();
       await stepCalendarDay(page, -1);
       for (const [name, status] of [

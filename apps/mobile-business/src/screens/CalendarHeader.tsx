@@ -1,6 +1,7 @@
 import { useReducedMotion } from '../useReducedMotion';
+import { useCalendarNavigation } from '../calendarNavigation';
 import { weekStripId } from '../usePagerDrag';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, PanResponder, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { addDays, dayTitle } from '../day';
@@ -29,6 +30,16 @@ export function CalendarHeader(props: {
   onToggle: () => void;
 }) {
   const { date, today, locale, t, onDate } = props;
+  const navigation = useCalendarNavigation();
+  const openOverview = (mode: 'week' | 'month') => {
+    navigation.jump.current = null;
+    navigation.open(mode);
+    if (props.filtering) props.onFilter();
+    props.onWeek();
+  };
+  useLayoutEffect(() => {
+    if (navigation.jump.current?.date === date && props.list) props.onToggle();
+  }, [date, navigation, props.list, props.onToggle]);
   const [month, setMonth] = useState<string | null>(null);
   const reduced = useReducedMotion();
   const monthHeading = useRef<ComponentRef<typeof View>>(null);
@@ -137,13 +148,24 @@ export function CalendarHeader(props: {
               {props.hours && ' · ' + props.hours}
             </Text>
           </View>
-          {date !== today && (
-            <Button kind="link" compact label={t.day.today} onPress={() => select(today)} />
-          )}
-
-          <View style={s.switcher}>
-            <Text style={s.selectedMode}>{t.newVisit.day}</Text>
-            <Button compact kind="link" label={t.week.open} onPress={props.onWeek} />
+          <View style={s.links}>
+            <Button
+              compact
+              kind="link"
+              label={t.week.short}
+              a11yLabel={t.week.open}
+              onPress={() => openOverview('week')}
+            />
+            <Text aria-hidden style={s.subtitle}>
+              ·
+            </Text>
+            <Button
+              compact
+              kind="link"
+              label={t.week.shortMonth}
+              a11yLabel={t.week.openMonth}
+              onPress={() => openOverview('month')}
+            />
           </View>
         </View>
       </View>
@@ -230,7 +252,14 @@ export function CalendarHeader(props: {
           <Button label={t.day.today} kind="secondary" onPress={() => select(today)} />
         </ClientFiltersSheet>
       )}
-      <View nativeID={weekStripId} testID={'week-' + date} style={s.week} {...swipe.panHandlers}>
+      <View
+        ref={navigation.strip}
+        collapsable={false}
+        nativeID={weekStripId}
+        testID={'week-' + date}
+        style={s.week}
+        {...swipe.panHandlers}
+      >
         {Array.from({ length: 7 }, (_, i) => {
           const day = addDays(monday, i);
           return (
@@ -257,20 +286,7 @@ export function CalendarHeader(props: {
 }
 
 const s = StyleSheet.create({
-  switcher: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#e9e9e6',
-    borderRadius: 22,
-    paddingHorizontal: 4,
-  },
-  selectedMode: {
-    backgroundColor: 'white',
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    fontWeight: '700',
-  },
+  links: { flexDirection: 'row', alignItems: 'center' },
   bell: {
     minWidth: 44,
     minHeight: 44,

@@ -59,7 +59,7 @@ for (const width of [320, 390]) {
         const dateButton = header.getByRole('button', { name: 'Dziś', exact: true });
         const filter = header.getByRole('button', { name: /Specjalista/i });
         const mode = header.getByRole('button', { name: 'Lista / Siatka' });
-        await expect(header.getByRole('button')).toHaveCount(5);
+        await expect(header.getByRole('button')).toHaveCount(6);
         await expect(dateButton).toContainText('Dziś ⌄');
         const boxes = await Promise.all(
           [dateButton, filter, mode].map(async (el) => (await el.boundingBox())!),
@@ -81,7 +81,12 @@ for (const width of [320, 390]) {
         await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await input.detach();
         await expect(page.getByTestId('week-2026-12-19')).toBeVisible();
-        await header.getByRole('button', { name: 'Dziś', exact: true }).click();
+        await expect(header.getByRole('button', { name: 'Dziś', exact: true })).toHaveCount(0);
+        await page.getByTestId('calendar-date').click();
+        await page
+          .getByTestId('calendar-sheet')
+          .getByRole('button', { name: 'Dziś', exact: true })
+          .click();
         await dateButton.click();
         await page.getByTestId('pick-2026-12-13').click();
         await expect(header.getByText('13 grudnia ⌄')).toBeVisible();

@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { installAuditSession, auditBase } from './audit-business';
 import { serveApp } from './mobile-app';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
-import { calendarDate, dayTitle } from '../../mobile-business/src/day';
+import { dayTitle } from '../../mobile-business/src/day';
 
 const date = '2026-12-03';
 
@@ -160,7 +160,7 @@ for (const locale of ['pl', 'en'] as const)
           await expect(
             page.getByRole('button', { name: new RegExp(dayTitle(date, locale)) }),
           ).toHaveCount(1);
-          await button(t.touch.grid + ' · ' + calendarDate(date, locale)).click();
+          await page.getByTestId('load-' + date + '-11').click();
           await page.route('**' + auditBase + '/appointments/visit/reschedule', (route) => {
             writes.push(route.request().postDataJSON());
             return route.fulfill({ status: 409, json: { error: { code: 'SLOT_TAKEN' } } });
@@ -173,7 +173,9 @@ for (const locale of ['pl', 'en'] as const)
             version: 3,
             durationMinutes: 40,
           });
-          await expect(button(t.visit.title + ' · Cut 11:00–11:30')).toBeVisible();
+          const visit = page.getByTestId('calendar-visit-visit');
+          await expect(visit).toContainText('11:00–11:30');
+          await expect(visit.getByRole('button', { name: /^11:00 .*Cut$/ })).toBeVisible();
         } finally {
           app.server.close();
         }

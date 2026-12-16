@@ -67,7 +67,7 @@ const test = base.extend<{
         refreshToken,
       );
       await page.goto(app.url);
-      await expect(page.getByRole('button', { name: 'Tydzień', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Widok tygodnia', exact: true })).toBeVisible();
       await use({
         path: `${locations}/${location.id}`,
         headers,
@@ -115,7 +115,7 @@ test('week retries the selected range and keeps the last displayed days after a 
   };
   const alert = page.getByTestId('offline-banner').getByRole('alert');
   await page.route(range(monday), (route) => route.abort(), { times: 1 });
-  await button('Tydzień').click();
+  await button('Widok tygodnia').click();
   await expect(alert).toHaveText('Brak połączenia z serwerem');
   await button('Spróbuj ponownie').click();
   await expectWeek(monday);

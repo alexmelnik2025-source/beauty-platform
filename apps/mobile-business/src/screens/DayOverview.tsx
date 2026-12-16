@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Calendar, Locale, ServiceList } from '../api';
+import { useCalendarJump } from '../calendarNavigation';
 import { clock } from '../calendarTouch';
 import { DaySummaryPanel } from './DaySummaryPanel';
 import { calendarDate, formatPrice } from '../day';
@@ -41,6 +42,7 @@ function Tile(props: {
 
 export function DayOverview(props: Props) {
   const { api, salon, date, today, calendar, t, locale, staffId, mineId } = props;
+  useCalendarJump(calendar, date, salon.role === 'staff' ? mineId : staffId);
   const [services, setServices] = useState<ServiceList | null>(null);
   const [expanded, setExpanded] = useState<'windows' | 'waiting' | null>(null);
   const [failed, setFailed] = useState(false);

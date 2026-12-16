@@ -164,10 +164,12 @@ for (const lang of LOCALES) {
       await Promise.all(
         days.map(async (day) => {
           const title = dayTitle(day, lang);
-          const row = page.getByRole('button').filter({ hasText: title });
+          const row = page.getByTestId('load-day-' + day);
           await Promise.all([
             expect(row).toHaveAccessibleName(new RegExp(title)),
-            expect(row).toContainText(day === date ? '09:00–12:30' : t.week.free),
+            expect(row).toHaveAccessibleName(
+              new RegExp(day === date ? '09:00–12:30' : t.week.free),
+            ),
           ]);
         }),
       );
@@ -176,10 +178,7 @@ for (const lang of LOCALES) {
         expect(button(t.week.next)).toBeEnabled(),
         fits(heading.locator('../..')),
       ]);
-      await page
-        .getByRole('button')
-        .filter({ hasText: dayTitle(date, lang) })
-        .click();
+      await page.getByRole('button', { name: new RegExp(dayTitle(date, lang)) }).click();
 
       await page.getByRole('button', { name: /^12:00 / }).click();
       await expect(button(v.approve)).toBeVisible();
