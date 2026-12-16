@@ -21,16 +21,18 @@ it.each<[Locale, string]>([
   expect(marketPrice(9000, 'PLN', locale)).toBe('90 zł');
 });
 
-it('wraps ordinary names in two lines and shortens unbroken import tokens', () => {
+it('clamps grid titles to two lines and keeps the only result fully readable', () => {
   const name = 'Professional Beard Balm with Bergamot and Sandalwood Extra Strong Hold 100 ml';
   expect(ProductName({ name }).props).toMatchObject({
     numberOfLines: 2,
     ellipsizeMode: 'tail',
     children: name,
   });
-  expect(ProductName({ name: 'Balm ProfessionalExtraStrongHoldWithBergamot' }).props.children).toBe(
-    'Balm Profession…',
-  );
+  const longName = 'Balm ProfessionalExtraStrongHoldWithBergamot';
+  expect(ProductName({ name: longName, expanded: true }).props).toMatchObject({
+    numberOfLines: undefined,
+    children: longName,
+  });
 });
 
 it('shows a decorative placeholder without requesting a missing photo and contains real photos', () => {

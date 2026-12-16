@@ -117,6 +117,7 @@ export function MarketCatalog(props: {
   const card = (item: ShopProduct) => (
     <ProductCard
       product={item}
+      expanded={visible.length === 1}
       t={t}
       locale={locale}
       onOpen={() => props.onOpen(item)}

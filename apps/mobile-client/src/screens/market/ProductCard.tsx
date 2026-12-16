@@ -6,13 +6,10 @@ import { marketPrice, marketText } from '../../shop';
 import { colors, Pressable, useProductSurface } from '../../ui';
 import { marketWords } from '../marketWords';
 
-export function ProductName({ name }: { name: string }) {
-  // Imported labels can contain a whole phrase without spaces. Keep a readable
-  // prefix for such tokens, leaving normal word wrapping to the two-line clamp.
-  const title = name.replace(/(\S{10})\S{15,}.*/u, '$1…');
+export function ProductName({ name, expanded = false }: { name: string; expanded?: boolean }) {
   return (
-    <Text numberOfLines={2} ellipsizeMode="tail" style={styles.name}>
-      {title}
+    <Text numberOfLines={expanded ? undefined : 2} ellipsizeMode="tail" style={styles.name}>
+      {name}
     </Text>
   );
 }
@@ -68,6 +65,7 @@ export function productType(t: Dictionary, locale: Locale, p: ShopProduct) {
 
 export function ProductCard({
   product: p,
+  expanded,
   t,
   locale,
   basket,
@@ -77,6 +75,7 @@ export function ProductCard({
   onSave,
 }: {
   product: ShopProduct;
+  expanded?: boolean;
   t: Dictionary;
   locale: Locale;
   basket: string[];
@@ -114,7 +113,7 @@ export function ProductCard({
           <ProductPhoto id={p.photoId} name={p.name} />
         </View>
         {!!type && <Text style={styles.type}>{type}</Text>}
-        <ProductName name={p.name} />
+        <ProductName name={p.name} expanded={expanded} />
         {!!from && <Text style={styles.price}>{from}</Text>}
         <Text style={styles.small}>{pickup}</Text>
       </Pressable>
