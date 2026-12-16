@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     borderWidth: 1,
     borderColor: colors.line,
-    backgroundColor: colors.card,
+    backgroundColor: colors.tabSurface,
     shadowColor: colors.shadow,
     shadowOpacity: 0.12,
     shadowRadius: 6,

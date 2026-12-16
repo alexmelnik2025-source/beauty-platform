@@ -45,6 +45,7 @@ export const colors = {
   dangerBorder: '#efc6c2',
   open: '#1f7a45',
   mapPin: '#c72d43',
+  tabSurface: 'rgba(255,255,255,1)',
   tabActive: '#2F55D4',
   tabInactive: '#6b6b6b',
   shadow: '#000000',
