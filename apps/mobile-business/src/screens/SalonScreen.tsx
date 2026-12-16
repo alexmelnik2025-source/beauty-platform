@@ -1,3 +1,4 @@
+import { staffLanguageCodes } from '../staffLanguageCodes';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
 import * as ImagePicker from 'expo-image-picker';
@@ -613,6 +614,7 @@ export function SalonScreen(props: {
       </View>
     ) : null;
 
+  const languages = staffLanguageCodes(form?.languages ?? [], locale);
   const sections: { key: SettingsSection; icon: string; title: string; hint: string }[] = [
     {
       key: 'online',
@@ -1069,7 +1071,11 @@ export function SalonScreen(props: {
               {sections.map((item) => (
                 <Pressable
                   accessibilityLabel={item.title}
-                  accessibilityHint={item.hint}
+                  accessibilityHint={
+                    item.key === 'details' && languages
+                      ? item.hint + ' · ' + languages.label
+                      : item.hint
+                  }
                   key={item.key}
                   accessibilityRole="button"
                   onPress={() => {
@@ -1085,6 +1091,11 @@ export function SalonScreen(props: {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.value}>{item.title}</Text>
                     <Text style={styles.small}>{item.hint}</Text>
+                    {item.key === 'details' && languages && (
+                      <Text accessibilityLabel={languages.label} style={styles.small}>
+                        {languages.text}
+                      </Text>
+                    )}
                   </View>
                   <Text aria-hidden style={styles.small}>
                     ›

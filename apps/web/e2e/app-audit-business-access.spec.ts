@@ -140,7 +140,8 @@ for (const locale of LOCALES) {
           t.offline.title,
         );
         await page.getByRole('button', { name: t.offline.retry, exact: true }).dblclick();
-        await expectAuditTextFits(page.getByText(t.profile.none, { exact: true }));
+        await expectAuditTextFits(page.getByText(me.displayName, { exact: true }));
+        await expect(page.getByText(t.profile.none, { exact: true })).toHaveCount(0);
         await button(page, t.newVisit.change).click();
         await page.getByRole('checkbox', { name: 'UA · Українська' }).click();
         const save = button(page, t.profile.save);

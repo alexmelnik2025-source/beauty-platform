@@ -36,8 +36,9 @@ for (const width of [320, 390]) {
         await page.goto(url());
         await openBusinessMenu(page, 'Zespół i grafik');
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-        const summary = page.getByText('Języki: Polski', { exact: true });
+        const summary = page.getByText('PL', { exact: true });
         await expectAuditTextFits(summary);
+        await expect(summary).toHaveAttribute('aria-label', 'Mówi: polski');
         const toggle = page.getByRole('button', { name: /^Ola · Języki/ });
         if (role === 'staff') {
           await expect(toggle).toHaveCount(0);
@@ -55,11 +56,11 @@ for (const width of [320, 390]) {
         await expect(group.getByRole('alert')).toBeVisible();
         await expect(english).toBeChecked();
         await save.click();
-        await expectAuditTextFits(page.getByText('Języki: Polski, English', { exact: true }));
+        await expectAuditTextFits(page.getByText('PL EN', { exact: true }));
         expect(attempts).toBe(2);
         await page.reload();
         await openBusinessMenu(page, 'Zespół i grafik');
-        await expect(toggle).toHaveAccessibleName('Ola · Języki: Polski, English');
+        await expect(toggle).toHaveAccessibleName('Ola · Języki · Mówi: polski, angielski');
         await toggle.click();
         await expect(english).toBeChecked();
       });

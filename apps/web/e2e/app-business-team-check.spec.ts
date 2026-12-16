@@ -92,9 +92,13 @@ for (const locale of ['pl', 'ru'] as const) {
           await target(team);
           await team.click();
           await readable(label(name));
-          const summary = t.team.languages + ': Polski, Русский, English';
-          await readable(label(summary));
-          const languages = button(name + ' · ' + summary);
+          const summary =
+            locale === 'pl'
+              ? 'Mówi: polski, rosyjski, angielski'
+              : 'Говорит: по-польски, по-русски, по-английски';
+          await readable(label('PL RU EN'));
+          await expect(label('PL RU EN')).toHaveAttribute('aria-label', summary);
+          const languages = button(name + ' · ' + t.team.languages + ' · ' + summary);
           if (role === 'owner') {
             await target(languages);
             await languages.click();
