@@ -6,6 +6,8 @@ import { colors } from '../../ui';
 import { marketWords } from '../marketWords';
 import type { Filters } from './catalog';
 
+const targetSize = 44;
+
 export function PriceRange({
   range,
   selection,
@@ -18,6 +20,8 @@ export function PriceRange({
   locale: Locale;
 }) {
   const [width, setWidth] = useState(0);
+  // Offset the two tracks by one target so equal values leave both thumbs reachable.
+  const travel = Math.max(0, width - 2 * targetSize);
   const start = useRef(0);
   const { min, max, currency } = range;
   const span = max - min;
@@ -37,27 +41,28 @@ export function PriceRange({
         </Text>
       </View>
       <View
-        style={{ height: 44, justifyContent: 'center' }}
+        style={{ height: targetSize, justifyContent: 'center' }}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
-        <View style={{ height: 3, marginHorizontal: 12, backgroundColor: colors.line }}>
+        <View style={{ height: 3, marginHorizontal: targetSize / 2, backgroundColor: colors.line }}>
           <View
             style={{
               height: 3,
               backgroundColor: colors.ink,
-              marginLeft: `${fraction(low) * 100}%`,
-              marginRight: `${(1 - fraction(high)) * 100}%`,
+              marginLeft: fraction(low) * travel,
+              marginRight: (1 - fraction(high)) * travel,
             }}
           />
         </View>
         {Platform.OS === 'web' && (
           <style>{`
-        .market-range { position:absolute; width:100%; margin:0; height:44px; background:transparent; appearance:none; pointer-events:none; }
-        .market-range::-webkit-slider-thumb { appearance:none; cursor:grab; pointer-events:auto; background:white; width:24px; height:24px; border:2px solid #111; border-radius:50%; }
-        .market-range::-moz-range-thumb { cursor:grab; pointer-events:auto; background:white; width:20px; height:20px; border:2px solid #111; border-radius:50%; }
+        .market-range { position:absolute; width:calc(100% - ${targetSize}px); margin:0; height:${targetSize}px; background:transparent; appearance:none; pointer-events:none; }
+        .market-range::-webkit-slider-thumb { appearance:none; cursor:grab; pointer-events:auto; background:radial-gradient(circle, white 9px, #111 10px 11px, transparent 12px); width:${targetSize}px; height:${targetSize}px; border:none; border-radius:50%; }
+        .market-range::-moz-range-thumb { cursor:grab; pointer-events:auto; background:radial-gradient(circle, white 9px, #111 10px 11px, transparent 12px); width:${targetSize}px; height:${targetSize}px; border:none; border-radius:50%; }
       `}</style>
         )}
         {(['min', 'max'] as const).map((key) => {
+          const offset = key === 'min' ? 0 : targetSize;
           const value = key === 'min' ? low : high;
           const label = words.price + ' ' + words[key];
           const change = (next: number) => {
@@ -79,7 +84,7 @@ export function PriceRange({
                 min={min}
                 max={max}
                 value={value}
-                style={{ zIndex: key === 'min' && low === max ? 1 : 0 }}
+                style={{ left: offset }}
                 onChange={(event) => change(Number(event.target.value))}
                 onKeyDown={(event) => {
                   if (['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown'].includes(event.key)) {
@@ -108,19 +113,18 @@ export function PriceRange({
               style={[
                 styles.target,
                 {
-                  left: (width - 24) * fraction(value) - 10,
-                  zIndex: key === 'min' && low === max ? 1 : 0,
+                  left: travel * fraction(value) + offset,
                 },
               ]}
               onStartShouldSetResponder={() => true}
               onResponderTerminationRequest={() => false}
               onResponderGrant={(e) => {
-                start.current = e.nativeEvent.pageX - fraction(value) * (width - 24);
+                start.current = e.nativeEvent.pageX - fraction(value) * travel;
               }}
               onResponderMove={(e) =>
                 change(
                   Math.round(
-                    min + (span * (e.nativeEvent.pageX - start.current)) / Math.max(1, width - 24),
+                    min + (span * (e.nativeEvent.pageX - start.current)) / Math.max(1, travel),
                   ),
                 )
               }
@@ -136,8 +140,8 @@ export function PriceRange({
 const styles = StyleSheet.create({
   labels: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' },
   target: {
-    width: 44,
-    height: 44,
+    width: targetSize,
+    height: targetSize,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'absolute',

@@ -78,7 +78,7 @@ test('a finger slides between roots, leaves the lens selected until release and 
   await selected(page, pl.navigation.market);
   await expect(back).toBeVisible();
   await back.click();
-  await page.getByRole('button', { name: /^Koszyk, 0$/ }).click();
+  await page.getByRole('button', { name: /^Koszyk$/ }).click();
   await swipe(touch, 190);
   await selected(page, pl.navigation.market);
   await back.click();

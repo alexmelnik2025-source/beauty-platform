@@ -67,6 +67,7 @@ for (const locale of ['pl', 'ru'] as const) {
         await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }), width);
         const search = page.getByRole('searchbox', { name: t.shop.search });
         const category = button(t.shop.categories.beard);
+        await expect(button(cart).getByText('0', { exact: true })).toHaveCount(0);
         const oil = button(add + ': Oil, Studio');
         const serum = button(add + ': Serum, Studio');
         for (const control of [
@@ -74,7 +75,7 @@ for (const locale of ['pl', 'ru'] as const) {
           button(words.brand),
           button(words.salon),
           button(words.price),
-          button(cart + ', 0').getByText('0', { exact: true }),
+          button(cart),
         ]) {
           await expectFits(control, width);
         }

@@ -79,3 +79,11 @@ export function catalogResults(
     ? filterMarketProducts(cards, { brand: '', salon: '', price: filters.price }, null, '', locale)
     : cards;
 }
+
+// Follow the displayed order, including after a distance sort.
+export function adjacentOffer(offers: ShopOffer[], id: string, direction: 1 | -1) {
+  const available = offers.filter((offer) => offer.available);
+  const index = available.findIndex((offer) => offer.productId === id);
+  if (index < 0) return;
+  return available[(index + direction + available.length) % available.length];
+}

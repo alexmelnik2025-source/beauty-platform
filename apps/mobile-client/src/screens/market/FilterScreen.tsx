@@ -20,6 +20,7 @@ export function FilterScreen(
   const words = marketWords[locale];
   const [draft, setDraft] = useState(props.selection);
   const range = priceRange(items);
+  const count = props.count(draft);
   return (
     <View style={{ flex: 1, backgroundColor: colors.card, padding: 16 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -49,7 +50,7 @@ export function FilterScreen(
         <MarketFilters {...props} list selection={draft} onChange={setDraft} />
       </ScrollView>
       <Button
-        label={fill(words.show, { count: productCount(locale, props.count(draft)) })}
+        label={count ? fill(words.show, { count: productCount(locale, count) }) : words.apply}
         onPress={() => props.onChange(draft)}
       />
     </View>

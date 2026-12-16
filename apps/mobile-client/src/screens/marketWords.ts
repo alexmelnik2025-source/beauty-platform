@@ -3,6 +3,7 @@ import { pluralForm } from '../plural';
 
 const marketWords = {
   pl: {
+    apply: 'Zastosuj',
     recommended: 'Polecane',
     saved: 'Ulubione produkty',
     save: 'Dodaj do ulubionych',
@@ -36,6 +37,7 @@ const marketWords = {
     other: 'produktów',
   },
   en: {
+    apply: 'Apply',
     recommended: 'Recommended',
     saved: 'Favorite products',
     save: 'Save to favorites',
@@ -69,6 +71,7 @@ const marketWords = {
     other: 'products',
   },
   uk: {
+    apply: 'Застосувати',
     recommended: 'Рекомендуємо',
     saved: 'Обрані товари',
     save: 'Додати до обраного',
@@ -102,6 +105,7 @@ const marketWords = {
     other: 'товарів',
   },
   ru: {
+    apply: 'Применить',
     recommended: 'Рекомендуем',
     saved: 'Избранные товары',
     save: 'Добавить в избранное',
@@ -135,6 +139,7 @@ const marketWords = {
     other: 'товаров',
   },
   tr: {
+    apply: 'Uygula',
     recommended: 'Önerilenler',
     saved: 'Favori ürünler',
     save: 'Favorilere ekle',
@@ -168,6 +173,7 @@ const marketWords = {
     other: 'ürün',
   },
   sq: {
+    apply: 'Zbato',
     recommended: 'Të rekomanduara',
     saved: 'Produktet e preferuara',
     save: 'Shto te të preferuarat',
@@ -209,6 +215,7 @@ const marketWords = {
     | 'unsave'
     | 'filters'
     | 'available'
+    | 'apply'
     | 'show'
     | 'min'
     | 'max'
