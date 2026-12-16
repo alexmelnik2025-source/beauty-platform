@@ -183,7 +183,7 @@ export function WeekScreen({
         {control(w.back, onBack)}
         <Text style={[s.salon, { color: theme.muted }]}>{salon.locationName}</Text>
       </View>
-      <View style={[s.row, month && s.wrap]}>
+      <View style={[s.row, s.wrap]}>
         <Text accessibilityRole="header" style={[s.title, ink]}>
           {month ? w.month : w.title}
         </Text>
@@ -210,7 +210,7 @@ export function WeekScreen({
           <Text accessibilityRole="alert" style={{ color: theme.danger }}>
             {visible === from ? error : range(from, true) + '. ' + error}
           </Text>
-          {control(t.day.refresh, reload)}
+          {control(t.retry, reload)}
         </View>
       ) : null}
       {shown ? (
