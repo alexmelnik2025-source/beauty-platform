@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { calendarDate, dayTitle } from '../../mobile-business/src/day';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { refreshCalendarDay } from './calendar-day-navigation';
 import { enlargeText } from './app-audit-client-fixture';
 import {
   auditBase,
@@ -98,22 +99,29 @@ for (const locale of ['pl', 'ru'] as const) {
             page.getByRole('tab', { name: t.navigation.calendar, exact: true }),
           ).toBeVisible();
           const bar = page.getByRole('tablist');
-          const plus = button(t.newVisit.open);
+          const plus = button(t.day.actions);
           const gridVisit = await checkVisit(page);
           expect(gridVisit.y + gridVisit.height).toBeLessThanOrEqual((await plus.boundingBox())!.y);
-          for (const tile of [
-            button(t.notifications.open),
-            button(t.week.open),
-            button(t.day.refresh),
-            button(t.day.sharePlan),
-            ...(role === 'owner' ? [page.getByTestId('clients-now'), button(t.day.summary)] : []),
-          ]) {
+          async function checkControl(tile: Locator) {
             const box = await reveal(tile);
             expect(box.height).toBeGreaterThanOrEqual(44);
             expect(box.width).toBeGreaterThanOrEqual(44);
             await expectAuditTextFits(tile);
             expect(box.y + box.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
           }
+          for (const tile of [
+            button(t.notifications.open),
+            button(t.week.open),
+            plus,
+            page.getByRole('button', { name: new RegExp(t.day.windows + '$') }),
+            ...(role === 'owner' ? [page.getByTestId('clients-now'), button(t.day.summary)] : []),
+          ])
+            await checkControl(tile);
+          await Promise.all([page.waitForRequest('**/calendar?*'), refreshCalendarDay(page)]);
+          await plus.click();
+          await checkControl(button(t.day.send));
+          await checkControl(button(t.newVisit.title));
+          await plus.click();
           const mode = button(t.day.list + ' / ' + t.day.grid);
           await mode.click();
           await expect(mode).toHaveAttribute('aria-pressed', 'true');
@@ -139,7 +147,8 @@ for (const locale of ['pl', 'ru'] as const) {
           await button(t.touch.grid + ' · ' + calendarDate(date, locale)).click();
           await checkVisit(page);
           await today.click();
-          await button('+ ' + t.blocks.add).click();
+          await plus.click();
+          await button(t.blocks.add).click();
           const b = t.blocks;
           for (let i = 0; i < 4; i++) await button(b.to + ': ' + b.earlier).click();
           await button(b.save).click();
