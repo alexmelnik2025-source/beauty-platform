@@ -709,15 +709,21 @@ export function ReportsScreen(props: {
         render: () => (
           <View style={{ gap: 8 }} testID="report-unbooked">
             <Text style={styles.section}>{r.unbooked}</Text>
-            {shown.unbookedServices.map((s) => (
-              <Card key={s.id}>
-                <View style={styles.cardTop}>
-                  <Text style={styles.name}>{s.name}</Text>
-                  <Text style={styles.name}>{money(s.priceGrosze)}</Text>
-                </View>
-                {s.categoryName ? <Text style={styles.muted}>{s.categoryName}</Text> : null}
-              </Card>
-            ))}
+            <FlatList
+              data={shown.unbookedServices}
+              windowSize={5}
+              ItemSeparatorComponent={UnbookedSeparator}
+              keyExtractor={(row) => row.id}
+              renderItem={({ item: s }) => (
+                <Card>
+                  <View style={styles.cardTop}>
+                    <Text style={styles.name}>{s.name}</Text>
+                    <Text style={styles.name}>{money(s.priceGrosze)}</Text>
+                  </View>
+                  {s.categoryName ? <Text style={styles.muted}>{s.categoryName}</Text> : null}
+                </Card>
+              )}
+            />
             <ReportHint text={r.unbookedHint} />
           </View>
         ),
@@ -842,30 +848,35 @@ export function ReportsScreen(props: {
         render: () => (
           <View style={{ gap: 6 }} testID="report-days">
             <Text style={styles.section}>{r.byDay}</Text>
-            {days.map((d) => (
-              <Pressable
-                key={d.date}
-                style={styles.dayRow}
-                role="button"
-                disabled={!onOpenDay}
-                onPress={() => onOpenDay?.(d.date)}
-                accessibilityLabel={`${shortDay(d.date, locale)} · ${
-                  d.revenueGrosze ? money(d.revenueGrosze) : '—'
-                } · ${fill(r.weekdayVisits, { n: String(d.completed) })}`}
-                accessibilityHint={r.byDayOpen}
-              >
-                <Text style={[styles.dayName, d.best && styles.bestDay]}>
-                  {shortDay(d.date, locale)}
-                </Text>
-                <View style={styles.bar}>
-                  <View style={[styles.barFill, { width: `${d.share * 100}%` }]} />
-                </View>
-                <Text style={[styles.dayValue, d.best && styles.bestDay]}>
-                  {d.revenueGrosze ? money(d.revenueGrosze) : '—'}
-                </Text>
-                <Text style={styles.dayVisits}>{d.completed || ''}</Text>
-              </Pressable>
-            ))}
+            <FlatList
+              data={days}
+              windowSize={5}
+              ItemSeparatorComponent={ReportSeparator}
+              keyExtractor={(row) => row.date}
+              renderItem={({ item: d }) => (
+                <Pressable
+                  style={styles.dayRow}
+                  role="button"
+                  disabled={!onOpenDay}
+                  onPress={() => onOpenDay?.(d.date)}
+                  accessibilityLabel={`${shortDay(d.date, locale)} · ${
+                    d.revenueGrosze ? money(d.revenueGrosze) : '—'
+                  } · ${fill(r.weekdayVisits, { n: String(d.completed) })}`}
+                  accessibilityHint={r.byDayOpen}
+                >
+                  <Text style={[styles.dayName, d.best && styles.bestDay]}>
+                    {shortDay(d.date, locale)}
+                  </Text>
+                  <View style={styles.bar}>
+                    <View style={[styles.barFill, { width: `${d.share * 100}%` }]} />
+                  </View>
+                  <Text style={[styles.dayValue, d.best && styles.bestDay]}>
+                    {d.revenueGrosze ? money(d.revenueGrosze) : '—'}
+                  </Text>
+                  <Text style={styles.dayVisits}>{d.completed || ''}</Text>
+                </Pressable>
+              )}
+            />
             <ReportHint text={r.byDayHint} />
           </View>
         ),
@@ -962,17 +973,23 @@ export function ReportsScreen(props: {
                 {r.ratingsServices}
               </Text>
             ) : null}
-            {ratings.services.map((s) => (
-              <View key={s.id} style={styles.weekday}>
-                <Text style={[styles.weekdayName, { flexGrow: 1 }]}>{s.name}</Text>
-                <Text style={styles.small}>
-                  {fill(r.ratingsStaff, {
-                    stars: starsText(s.average, locale),
-                    n: String(s.reviews),
-                  })}
-                </Text>
-              </View>
-            ))}
+            <FlatList
+              data={ratings.services}
+              windowSize={5}
+              ItemSeparatorComponent={ReportSeparator}
+              keyExtractor={(row) => row.id}
+              renderItem={({ item: s }) => (
+                <View style={styles.weekday}>
+                  <Text style={[styles.weekdayName, { flexGrow: 1 }]}>{s.name}</Text>
+                  <Text style={styles.small}>
+                    {fill(r.ratingsStaff, {
+                      stars: starsText(s.average, locale),
+                      n: String(s.reviews),
+                    })}
+                  </Text>
+                </View>
+              )}
+            />
             <ReportHint text={r.ratingsHint} />
           </View>
         ),
@@ -1476,6 +1493,14 @@ export function ReportsScreen(props: {
   );
 }
 
+function ReportSeparator() {
+  return <View style={{ height: 6 }} />;
+}
+
+function UnbookedSeparator() {
+  return <View style={{ height: 8 }} />;
+}
+
 function ReportHint({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -1554,7 +1579,12 @@ const BreakdownTables = memo(function BreakdownTables({
           <View key={group.key} style={{ gap: 8 }}>
             <Text style={styles.section}>{group.title}</Text>
             <Card>
-              <FlatList data={group.rows} keyExtractor={breakdownKey} renderItem={renderRow} />
+              <FlatList
+                windowSize={5}
+                data={group.rows}
+                keyExtractor={breakdownKey}
+                renderItem={renderRow}
+              />
             </Card>
           </View>
         ))}

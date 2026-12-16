@@ -963,7 +963,7 @@ export const ClientHistory = memo(function ClientHistory({
   locale: Locale;
   t: Dictionary;
 }) {
-  const { upcoming, past } = splitVisits(visits, locationId);
+  const { upcoming, past } = useMemo(() => splitVisits(visits, locationId), [visits, locationId]);
   const c = t.clients;
   const [expanded, setExpanded] = useState<string | null>(null);
   const byVisit = useMemo(() => {
@@ -975,57 +975,18 @@ export const ClientHistory = memo(function ClientHistory({
     }
     return groups;
   }, [products.purchases]);
-  const visitRow = (visit: ClientVisit) => {
-    const when = visitWhen(visit.start, timeZone, locale);
-    const purchases = byVisit.get(visit.id);
-    const summary = (
-      <>
-        <View style={styles.visitTop}>
-          <Text style={styles.value}>{when}</Text>
-          <Text style={[styles.chip, visit.status === 'no_show' && styles.chipBad]}>
-            {c.status[visit.status]}
-          </Text>
-        </View>
-        <Text style={styles.muted}>
-          {visit.serviceName} · {visit.staffName}
-        </Text>
-      </>
-    );
-    if (!purchases)
-      return (
-        <View key={visit.id} style={styles.visit}>
-          {summary}
-        </View>
-      );
-    const open = expanded === visit.id;
-    return (
-      <View key={visit.id} style={styles.visit}>
-        <Pressable
-          accessibilityRole="button"
-          aria-expanded={open}
-          accessibilityLabel={[
-            when,
-            visit.serviceName,
-            visit.staffName,
-            c.status[visit.status],
-            t.navigation.products,
-          ].join(' · ')}
-          onPress={() => setExpanded(open ? null : visit.id)}
-        >
-          {summary}
-          <Text style={styles.small}>
-            {t.navigation.products} {open ? '▾' : '▸'}
-          </Text>
-        </Pressable>
-        {open &&
-          purchases.map((p, i) => (
-            <Text style={styles.muted} key={i}>
-              {purchaseName(p, t)} · {formatPrice(p.totalGrosze, p.currency, locale)}
-            </Text>
-          ))}
-      </View>
-    );
-  };
+  const visitRow = (visit: ClientVisit) => (
+    <VisitRow
+      key={visit.id}
+      visit={visit}
+      purchases={byVisit.get(visit.id)}
+      open={expanded === visit.id}
+      onExpand={setExpanded}
+      timeZone={timeZone}
+      locale={locale}
+      t={t}
+    />
+  );
   const total = productsTotal(products, locale);
   const productTitle = fill(c.productsTitle, { amount: total.amount });
   return (
@@ -1057,13 +1018,13 @@ export const ClientHistory = memo(function ClientHistory({
             title={productTitle}
             more={t.navigation.more}
             renderRow={(p, i) => (
-              <View key={p.appointmentId + '-' + i} style={styles.visit}>
-                <View style={styles.visitTop}>
-                  <Text style={styles.value}>{purchaseName(p, t)}</Text>
-                  <Text style={styles.muted}>{formatPrice(p.totalGrosze, p.currency, locale)}</Text>
-                </View>
-                <Text style={styles.muted}>{visitWhen(p.start, timeZone, locale)}</Text>
-              </View>
+              <PurchaseRow
+                key={p.appointmentId + '-' + i}
+                p={p}
+                t={t}
+                locale={locale}
+                timeZone={timeZone}
+              />
             )}
           />
           <Text style={styles.small}>{fill(c.productsHint, { n: String(total.pieces) })}</Text>
@@ -1073,6 +1034,83 @@ export const ClientHistory = memo(function ClientHistory({
   );
 });
 
+type HistoryFormat = { timeZone: string; locale: Locale; t: Dictionary };
+const PurchaseRow = memo(function PurchaseRow({
+  p,
+  t,
+  locale,
+  timeZone,
+}: HistoryFormat & { p: Purchase }) {
+  return (
+    <View style={styles.visit}>
+      <View style={styles.visitTop}>
+        <Text style={styles.value}>{purchaseName(p, t)}</Text>
+        <Text style={styles.muted}>{formatPrice(p.totalGrosze, p.currency, locale)}</Text>
+      </View>
+      <Text style={styles.muted}>{visitWhen(p.start, timeZone, locale)}</Text>
+    </View>
+  );
+});
+const VisitRow = memo(function VisitRow({
+  visit,
+  purchases,
+  open,
+  onExpand,
+  timeZone,
+  locale,
+  t,
+}: HistoryFormat & {
+  visit: ClientVisit;
+  purchases: Purchase[] | undefined;
+  open: boolean;
+  onExpand: (id: string | null) => void;
+}) {
+  const c = t.clients;
+  const when = visitWhen(visit.start, timeZone, locale);
+
+  const summary = (
+    <>
+      <View style={styles.visitTop}>
+        <Text style={styles.value}>{when}</Text>
+        <Text style={[styles.chip, visit.status === 'no_show' && styles.chipBad]}>
+          {c.status[visit.status]}
+        </Text>
+      </View>
+      <Text style={styles.muted}>
+        {visit.serviceName} · {visit.staffName}
+      </Text>
+    </>
+  );
+  if (!purchases) return <View style={styles.visit}>{summary}</View>;
+
+  return (
+    <View style={styles.visit}>
+      <Pressable
+        accessibilityRole="button"
+        aria-expanded={open}
+        accessibilityLabel={[
+          when,
+          visit.serviceName,
+          visit.staffName,
+          c.status[visit.status],
+          t.navigation.products,
+        ].join(' · ')}
+        onPress={() => onExpand(open ? null : visit.id)}
+      >
+        {summary}
+        <Text style={styles.small}>
+          {t.navigation.products} {open ? '▾' : '▸'}
+        </Text>
+      </Pressable>
+      {open &&
+        purchases.map((p, i) => (
+          <Text style={styles.muted} key={i}>
+            {purchaseName(p, t)} · {formatPrice(p.totalGrosze, p.currency, locale)}
+          </Text>
+        ))}
+    </View>
+  );
+});
 const styles = StyleSheet.create({
   ruleOption: { minHeight: 44, paddingVertical: 7, justifyContent: 'center', gap: 3 },
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },
