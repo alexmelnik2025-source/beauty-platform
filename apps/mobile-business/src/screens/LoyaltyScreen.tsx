@@ -1,8 +1,9 @@
+import { FormScrollView as ScrollView } from '../FormScrollView';
 import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,

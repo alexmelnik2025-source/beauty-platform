@@ -7,7 +7,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": { "bundleIdentifier": "dev.beautyplatform.business", "supportsTablet": true },
-    "android": { "package": "dev.beautyplatform.business" },
+    "android": { "softwareKeyboardLayoutMode": "resize", "package": "dev.beautyplatform.business" },
     "web": { "output": "single", "bundler": "metro" },
     "plugins": [
       "expo-secure-store",

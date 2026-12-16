@@ -282,3 +282,12 @@ export function mayBookAgain(
 ): boolean {
   return canAdd && visit.customer !== null && visit.status !== 'held' && visit.status !== 'expired';
 }
+
+/** Show only the first failed field from a save, never an untouched draft. */
+export function clientFieldProblem(
+  attempt: number,
+  problem: ClientProblem | 'client' | 'time' | null,
+) {
+  if (!attempt || !problem || problem === 'time') return null;
+  return { field: problem === 'client' ? 'name' : problem, problem };
+}

@@ -1,15 +1,9 @@
+import { FormScrollView as ScrollView } from '../FormScrollView';
 import { OfflineError, screenRead } from '../network';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  BackHandler,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type ScrollViewInstance,
-} from 'react-native';
+import { BackHandler, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
