@@ -88,8 +88,11 @@ export function ShippingSettingsCard({
     lock.current = true;
     setBusy(true);
     try {
+      const shopFulfillment: NonNullable<Location['shopFulfillment']> = enabled
+        ? ['pickup_at_salon', 'shipping']
+        : ['pickup_at_salon'];
       const updated = await api.updateLocation(salon.orgId, salon.locationId, location.version, {
-        shopFulfillment: enabled ? ['pickup_at_salon', 'shipping'] : ['pickup_at_salon'],
+        shopFulfillment,
         ...(enabled &&
           cost !== null && {
             shippingPriceGrosze: cost,
@@ -98,7 +101,12 @@ export function ShippingSettingsCard({
           }),
       });
       setDraft(null);
-      onSaved(updated);
+      // A partial PATCH response can omit the fulfillment modes we just saved.
+      onSaved({
+        ...location,
+        ...updated,
+        shopFulfillment: updated.shopFulfillment ?? shopFulfillment,
+      });
       setSaved(true);
     } catch (cause) {
       setExpanded(enabled);

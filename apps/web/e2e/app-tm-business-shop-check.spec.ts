@@ -164,6 +164,8 @@ for (const locale of LOCALES)
               if (writes.length === 1)
                 return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE' } } });
               location = { ...location, ...body, version: 2 };
+              if (role === 'owner')
+                return route.fulfill({ json: { version: 2, shippingPriceGrosze: 1250 } });
             }
             return route.fulfill({ json: location });
           });
@@ -263,6 +265,8 @@ for (const locale of LOCALES)
             button(t.shipping.save + ' · ' + (role === 'owner' ? t.visit.yes : t.visit.no)),
           );
           await expect(page.getByText(t.salon.saved, { exact: true })).toBeVisible();
+          await expect(toggle).toBeChecked({ checked: role === 'owner' });
+          if (role === 'owner') await expect(price).toHaveValue('12,50');
           expect(writes).toHaveLength(2);
           expect(writes[1]).toEqual(writes[0]);
           expect(writes[0]).not.toHaveProperty('shopReservationDays');
