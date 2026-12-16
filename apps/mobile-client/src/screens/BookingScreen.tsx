@@ -40,6 +40,8 @@ import {
   type ContactForm,
   type ContactProblem,
 } from '../booking';
+import { previousProducts, type BookingProducts } from '../bookingProducts';
+import { BookingProductsCard } from './BookingProductsCard';
 import { API_URL, WEB_URL } from '../config';
 import { FormFeedback } from '../FormFeedback';
 import { WishesPicker } from '../WishesPicker';
@@ -339,7 +341,28 @@ export function BookingScreen(props: {
   holdRef.current = hold;
   const doneRef = useRef(false);
   doneRef.current = done !== null;
-  const productIds = props.preset?.productIds;
+  const [suggestions, setSuggestions] = useState<BookingProducts | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const presetIds = props.preset?.productIds;
+  const productIds = presetIds?.length ? presetIds : selectedIds;
+  const suggestFor =
+    hold && !presetIds?.length && !props.preset?.productsSavedForNext ? person?.id : undefined;
+  useEffect(() => {
+    if (!suggestFor) return;
+    let active = true;
+    setSuggestions(null);
+    setSelectedIds([]);
+    // Start while contact details are on screen. Optional reads must never delay confirmation.
+    void previousProducts(api, salon.slug).then(
+      (items) => {
+        if (active) setSuggestions(items);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, salon.slug, suggestFor]);
   const reservation = useRef<Promise<ProductReservationResult> | null>(null);
   const [products, setProducts] = useState<ProductReservationResult | null>(null);
   useEffect(() => {
@@ -1363,6 +1386,20 @@ export function BookingScreen(props: {
             ) : null}
           </View>
         ) : null}
+
+        {step === 'summary' && ready && suggestFor && suggestions && (
+          <BookingProductsCard
+            items={suggestions}
+            locale={locale}
+            selected={selectedIds}
+            disabled={busy || !!failure?.confirmationPending}
+            toggle={(id) =>
+              setSelectedIds((ids) =>
+                ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id],
+              )
+            }
+          />
+        )}
 
         {step === 'wishes' && hasQuestions && (
           <View style={{ gap: 12 }}>

@@ -39,9 +39,10 @@ for (const width of [320, 390]) {
       await tab('Sklep').click();
       await tab('Ustawienia').click();
       await expect(heading(pl.businessMenu.shopSettings)).toBeVisible();
+      await expect(page.getByText(pl.shipping.enable, { exact: true })).toBeVisible();
       await expect(
         page.getByRole('textbox', { name: pl.businessMenu.reservationDays }),
-      ).toHaveValue('7');
+      ).toHaveCount(0);
     });
   });
 }

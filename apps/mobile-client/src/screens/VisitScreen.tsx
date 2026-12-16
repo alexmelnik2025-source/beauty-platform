@@ -1,3 +1,5 @@
+import { ShippingCheckout } from './ShippingCheckout';
+import { bookingProductsWords } from './bookingProductsWords';
 import { visitCopy } from '../locales/visitCopy';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -10,6 +12,7 @@ import {
   type ClientApi,
   type ClientAppointment,
   type Locale,
+  type ShopOffer,
   type Slot,
   type VisitCoupons,
 } from '../api';
@@ -126,6 +129,7 @@ export function VisitScreen(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
+  const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
   /** "Change time": the specialist's free times (null while loading), the day and the time picked. */
   const [moving, setMoving] = useState(false);
   const loadingSlots = useRef(false);
@@ -219,12 +223,13 @@ export function VisitScreen(props: {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (changingVisit.current) return true;
-      if (moving) setMoving(false);
+      if (delivery) setDelivery(null);
+      else if (moving) setMoving(false);
       else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, moving]);
+  }, [onBack, moving, delivery]);
 
   // Free times of the same specialist, from today in the salon's time zone.
   const loadSlots = useCallback(
@@ -460,6 +465,21 @@ export function VisitScreen(props: {
     </>
   ) : null;
 
+  if (delivery)
+    return (
+      <ShippingCheckout
+        api={api}
+        signedIn
+        t={t}
+        locale={locale}
+        offer={delivery.offer}
+        productName={delivery.productName}
+        onBack={() => setDelivery(null)}
+        onDone={() => setDelivery(null)}
+        doneLabel={bookingProductsWords[locale].back}
+      />
+    );
+
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.top}>
@@ -495,6 +515,8 @@ export function VisitScreen(props: {
           t={t}
           locale={locale}
           visitId={visit.id}
+          salon={visit.salon}
+          onDelivery={(offer, productName) => setDelivery({ offer, productName })}
           onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
         />
       ) : null}
