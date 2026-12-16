@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   type ComponentRef,
+  type ComponentProps,
 } from 'react';
 import {
   AccessibilityInfo,
@@ -824,57 +825,47 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     );
   }
 
-  const renderVisit = ({ visit, startsDay }: (typeof rows)[number], index: number) => (
-    <View
-      key={visit.id}
-      style={{ gap: 8, marginTop: !index && tab === 'upcoming' ? 0 : startsDay ? 16 : 8 }}
-    >
-      {startsDay && (
-        <Text role="heading" aria-level={2} style={styles.day}>
-          {formatDay(visit.date, locale)}
-        </Text>
-      )}
-      <VisitCard
-        visit={visit}
-        api={api}
-        purchased={purchases[visit.id]}
-        t={t}
-        locale={locale}
-        onOpen={openVisit}
-      />
-    </View>
-  );
-
-  if (panel?.tab === 'past') {
-    return (
-      <FlatList
-        contentContainerStyle={{ padding: 20 }}
-        refreshControl={refreshControl}
-        data={rows}
-        windowSize={7}
-        keyExtractor={(row) => row.visit.id}
-        ListHeaderComponent={
-          <View style={styles.stack}>
-            {heading}
-            {content}
-          </View>
-        }
-        renderItem={({ item, index }) => renderVisit(item, index)}
-        ListFooterComponent={
-          rows.length ? <View style={[styles.stack, { marginTop: 16 }]}>{footer}</View> : undefined
-        }
-      />
-    );
-  }
-
-  // Upcoming cards own expandable product lists. Keep them mounted across scrolls.
+  // Keep every requested page accessible, including expanded product cards.
   return (
     <ScrollView ref={scroll} contentContainerStyle={styles.screen} refreshControl={refreshControl}>
       {heading}
       {content}
-      {rows.length > 0 && <View>{rows.map(renderVisit)}</View>}
+      {rows.length > 0 && (
+        <View>
+          {rows.map(({ visit, startsDay }, index) => (
+            <VisitRow
+              key={visit.id}
+              first={index === 0}
+              startsDay={startsDay}
+              visit={visit}
+              api={api}
+              purchased={purchases[visit.id]}
+              t={t}
+              locale={locale}
+              onOpen={openVisit}
+            />
+          ))}
+        </View>
+      )}
       {footer}
     </ScrollView>
+  );
+});
+
+const VisitRow = memo(function VisitRow({
+  first,
+  startsDay,
+  ...props
+}: ComponentProps<typeof VisitCard> & { first: boolean; startsDay: boolean }) {
+  return (
+    <View style={{ gap: 8, marginTop: first ? 0 : startsDay ? 16 : 8 }}>
+      {startsDay && (
+        <Text role="heading" aria-level={2} style={styles.day}>
+          {formatDay(props.visit.date, props.locale)}
+        </Text>
+      )}
+      <VisitCard {...props} />
+    </View>
   );
 });
 
