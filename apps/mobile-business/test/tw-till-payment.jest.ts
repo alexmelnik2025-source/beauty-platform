@@ -53,8 +53,8 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
       expect(html).toContain(`aria-label="${label}"`);
       expect(html).toContain('aria-invalid="true"');
       expect(html).toContain(`aria-describedby="${id}"`);
-      expect(html).toContain(`id="${id}"`);
-      expect(html).toContain('role="alert"');
+      const afterInput = html.split(field === 'code' ? '</textarea>' : '/>')[1];
+      expect(afterInput).toMatch(new RegExp(`^<div[^>]*id="${id}"[^>]*><[^>]*role="alert"`));
       expect(html).toContain('! ' + error);
       expect(html.includes('<textarea')).toBe(field === 'code');
     }

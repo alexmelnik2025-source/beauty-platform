@@ -360,7 +360,11 @@ export function VoucherField({
         aria-describedby={errorId}
         style={[styles.input, code && styles.code, !!error && styles.invalid]}
       />
-      {error ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
+      {error ? (
+        <View nativeID={errorId}>
+          <ErrorText>! {error}</ErrorText>
+        </View>
+      ) : null}
     </>
   );
 }
