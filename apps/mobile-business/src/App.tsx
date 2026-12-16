@@ -3,7 +3,7 @@ import { BusinessNetwork, OfflineError } from './network';
 import { restoreSalonDrafts, FormDrafts } from './formDrafts';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BusinessApi, type Locale } from './api';
 import { API_URL } from './config';
@@ -141,79 +141,84 @@ export default function App() {
   return (
     <BusinessNetworkContext.Provider value={network}>
       <SafeAreaProvider>
-        <SafeAreaView style={styles.root}>
-          <StatusBar style="dark" />
-          <View style={styles.content}>
-            <OfflineBanner
-              t={t}
-              notice={
-                stage.kind === 'failed' && stage.error instanceof OfflineError
-                  ? { retry: start }
-                  : notice
-              }
-            />
-            {stage.kind === 'loading' ? (
-              notice ? null : (
-                <ActivityIndicator
-                  style={{ marginTop: 80 }}
-                  color={colors.ink}
-                  accessibilityLabel={t.loading}
-                  accessibilityState={{ busy: true }}
-                />
-              )
-            ) : stage.kind === 'failed' ? (
-              stage.error instanceof OfflineError ? null : (
-                <View style={{ padding: 24, gap: 16 }}>
-                  <ErrorText>{errorText(stage.error, t)}</ErrorText>
-                  <Button label={t.day.refresh} onPress={start} />
-                </View>
-              )
-            ) : stage.kind === 'signIn' ? (
-              <SignInScreen
-                api={api}
+        <KeyboardAvoidingView
+          style={styles.root}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <SafeAreaView style={styles.root}>
+            <StatusBar style="dark" />
+            <View style={styles.content}>
+              <OfflineBanner
                 t={t}
-                locale={locale}
-                onLocale={chooseLocale}
-                onSignedIn={openFreshSalonList}
+                notice={
+                  stage.kind === 'failed' && stage.error instanceof OfflineError
+                    ? { retry: start }
+                    : notice
+                }
               />
-            ) : stage.kind === 'salons' ? (
-              <SalonsScreen
-                t={t}
-                choices={stage.choices}
-                onSignOut={signOut}
-                onCreate={() => setStage({ kind: 'newSalon', choices: stage.choices })}
-                onChoose={(choice) => {
-                  const salon = stage.choices.find((item) => item === choice);
-                  if (salon) setStage({ kind: 'day', choices: stage.choices, salon });
-                }}
-              />
-            ) : stage.kind === 'newSalon' ? (
-              <NewSalonScreen
-                api={api}
-                t={t}
-                locale={locale}
-                organization={pendingOrganization}
-                onOrganizationCreated={setPendingOrganization}
-                onCreated={openFreshSalonList}
-                onBack={() => setStage({ kind: 'salons', choices: stage.choices })}
-              />
-            ) : (
-              <FormDrafts store={stage.salon.drafts}>
-                <DayScreen
+              {stage.kind === 'loading' ? (
+                notice ? null : (
+                  <ActivityIndicator
+                    style={{ marginTop: 80 }}
+                    color={colors.ink}
+                    accessibilityLabel={t.loading}
+                    accessibilityState={{ busy: true }}
+                  />
+                )
+              ) : stage.kind === 'failed' ? (
+                stage.error instanceof OfflineError ? null : (
+                  <View style={{ padding: 24, gap: 16 }}>
+                    <ErrorText>{errorText(stage.error, t)}</ErrorText>
+                    <Button label={t.day.refresh} onPress={start} />
+                  </View>
+                )
+              ) : stage.kind === 'signIn' ? (
+                <SignInScreen
                   api={api}
                   t={t}
                   locale={locale}
-                  salon={stage.salon}
-                  timeZone={stage.salon.timeZone}
-                  canChangeSalon={stage.choices.length > 1}
-                  onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
-                  onSignOut={signOut}
                   onLocale={chooseLocale}
+                  onSignedIn={openFreshSalonList}
                 />
-              </FormDrafts>
-            )}
-          </View>
-        </SafeAreaView>
+              ) : stage.kind === 'salons' ? (
+                <SalonsScreen
+                  t={t}
+                  choices={stage.choices}
+                  onSignOut={signOut}
+                  onCreate={() => setStage({ kind: 'newSalon', choices: stage.choices })}
+                  onChoose={(choice) => {
+                    const salon = stage.choices.find((item) => item === choice);
+                    if (salon) setStage({ kind: 'day', choices: stage.choices, salon });
+                  }}
+                />
+              ) : stage.kind === 'newSalon' ? (
+                <NewSalonScreen
+                  api={api}
+                  t={t}
+                  locale={locale}
+                  organization={pendingOrganization}
+                  onOrganizationCreated={setPendingOrganization}
+                  onCreated={openFreshSalonList}
+                  onBack={() => setStage({ kind: 'salons', choices: stage.choices })}
+                />
+              ) : (
+                <FormDrafts store={stage.salon.drafts}>
+                  <DayScreen
+                    api={api}
+                    t={t}
+                    locale={locale}
+                    salon={stage.salon}
+                    timeZone={stage.salon.timeZone}
+                    canChangeSalon={stage.choices.length > 1}
+                    onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
+                    onSignOut={signOut}
+                    onLocale={chooseLocale}
+                  />
+                </FormDrafts>
+              )}
+            </View>
+          </SafeAreaView>
+        </KeyboardAvoidingView>
       </SafeAreaProvider>
     </BusinessNetworkContext.Provider>
   );

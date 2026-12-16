@@ -1,10 +1,10 @@
+import { FormScrollView as ScrollView } from '../FormScrollView';
 import { onReadRetry, OfflineError } from '../network';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
   Modal,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,

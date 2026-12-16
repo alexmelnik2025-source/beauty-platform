@@ -1,3 +1,4 @@
+import { useTabPage } from '../tabPage';
 import { useEffect } from 'react';
 import { BackHandler, ScrollView } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
@@ -24,18 +25,21 @@ export function MenuDetail(props: {
   onBook: (entry: WaitlistEntry) => void;
 }) {
   const { page, onBack, t } = props;
+  const active = useTabPage();
   const salonKey = JSON.stringify([
     props.salon.orgId,
     props.salon.locationId,
     salonSelectionKey(props.salon),
   ]);
   useEffect(() => {
+    if (!active) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [active, onBack]);
+  if (!active) return null;
   if (page === 'orders') return <ShopOrdersScreen key={salonKey} {...props} />;
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>

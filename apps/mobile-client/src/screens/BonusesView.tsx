@@ -1,3 +1,4 @@
+import { TierBadge } from '../TierBadge';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientLoyaltyCard, Locale } from '../api';
@@ -63,9 +64,12 @@ function BonusCard({
   return (
     <View role="region" aria-label={card.organization.name}>
       <Card>
-        <Text role="heading" aria-level={2} style={styles.salon}>
-          {card.organization.name}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text role="heading" aria-level={2} style={styles.salon}>
+            {card.organization.name}
+          </Text>
+          {card.enabled && <TierBadge t={t} tier={card.tier} />}
+        </View>
         <Text style={styles.balance}>{bonusMoney(card.balance, locale, false, card.currency)}</Text>
         {!card.enabled ? <Text style={styles.muted}>{t.bonuses.programOff}</Text> : null}
 
@@ -217,7 +221,7 @@ function BonusDetails({
 
 const styles = StyleSheet.create({
   empty: { color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 12 },
-  salon: { fontSize: 19, fontWeight: '700', color: colors.ink },
+  salon: { flex: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
   balance: { fontSize: 17, fontWeight: '700', color: colors.ink },
   section: { fontSize: 15, fontWeight: '700', color: colors.ink },
   text: { color: colors.ink, fontSize: 15, lineHeight: 21 },

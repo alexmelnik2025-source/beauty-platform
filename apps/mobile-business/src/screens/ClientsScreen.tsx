@@ -1,3 +1,5 @@
+import { useTabPage } from '../tabPage';
+import { FormScrollView } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Platform, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -78,6 +80,7 @@ export function ClientsScreen(props: {
   const [adding, setAdding] = useFormDraft<ContactsForm | null>('clients.adding', null);
   const [formOpen, setFormOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const active = useTabPage(!!openId || formOpen || sheetOpen);
   const [addProblem, setAddProblem] = useState<ClientProblem | null>(null);
   const [exists, setExists] = useState<{ field: 'phone' | 'email'; id: string | null } | null>(
     null,
@@ -252,20 +255,26 @@ export function ClientsScreen(props: {
   }, [api, salon]);
 
   useEffect(() => {
+    if (!active) {
+      setOpenId(null);
+      setFormOpen(false);
+      setSheetOpen(false);
+      return;
+    }
     void search(submitted.current);
     return () => {
       generation.current++;
     };
-  }, [search]);
+  }, [active, search]);
 
   useEffect(() => {
     const term = clientSearchText(query);
-    if (submitted.current === term) return;
+    if (!active || submitted.current === term) return;
     const timer = setTimeout(() => {
       if (term !== submitted.current) void search(term);
     }, 300);
     return () => clearTimeout(timer);
-  }, [query, search]);
+  }, [active, query, search]);
 
   const loadSegments = useCallback(async () => {
     try {
@@ -276,22 +285,22 @@ export function ClientsScreen(props: {
   }, [api, salon]);
 
   useEffect(() => {
-    void loadTags();
-  }, [loadTags]);
+    if (active) void loadTags();
+  }, [active, loadTags]);
 
   useEffect(() => {
-    void loadSegments();
-  }, [loadSegments]);
+    if (active) void loadSegments();
+  }, [active, loadSegments]);
 
   // Android "back" goes to the day, unless a client card is open (it handles "back" itself).
   useEffect(() => {
-    if (openId) return;
+    if (!active || openId) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, openId]);
+  }, [active, onBack, openId]);
 
   async function addClient(allowDuplicatePhone = false) {
     if (!adding || saving.current) return;
@@ -622,6 +631,7 @@ export function ClientsScreen(props: {
   return (
     <>
       <FlatList
+        renderScrollComponent={(props) => <FormScrollView {...props} />}
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
         onViewableItemsChanged={onViewableItemsChanged}

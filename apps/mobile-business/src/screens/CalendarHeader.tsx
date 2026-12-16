@@ -1,3 +1,4 @@
+import { weekStripId } from '../usePagerDrag';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, PanResponder, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
@@ -225,7 +226,7 @@ export function CalendarHeader(props: {
           <Button label={t.day.today} kind="secondary" onPress={() => select(today)} />
         </ClientFiltersSheet>
       )}
-      <View testID={'week-' + date} style={s.week} {...swipe.panHandlers}>
+      <View nativeID={weekStripId} testID={'week-' + date} style={s.week} {...swipe.panHandlers}>
         {Array.from({ length: 7 }, (_, i) => {
           const day = addDays(monday, i);
           return (

@@ -292,6 +292,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   /** Grows when a salon is saved or removed elsewhere (its page): "Favourites" reloads. */
   favoritesVersion: number;
   section: 'visits' | 'profile';
+  initialBonuses?: boolean;
   visible?: boolean;
   offerEntryId?: string;
   onDetailChange?: (open: boolean) => void;
@@ -309,7 +310,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const profile = section === 'profile';
   const [previousSection, setPreviousSection] = useState(section);
   const [tab, setTab] = useState<Tab>(profile ? 'bonuses' : 'upcoming');
-  const [profileOverview, setProfileOverview] = useState(profile);
+  const [profileOverview, setProfileOverview] = useState(profile && !props.initialBonuses);
   const [data, setData] = useState<TabData | null>(null);
   const panel = !profileOverview && data?.tab === tab ? data : null;
   // Task 298: the history of one salon only (its slug); null = every salon.

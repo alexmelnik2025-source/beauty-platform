@@ -1,5 +1,6 @@
+import { FormScrollView as ScrollView } from '../FormScrollView';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type TimeBlock } from '../api';
 import {
   blockRange,

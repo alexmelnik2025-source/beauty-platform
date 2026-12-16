@@ -1,4 +1,6 @@
+import { FocusedField } from './FormScrollView';
 import {
+  useContext,
   useEffect,
   useId,
   useImperativeHandle,
@@ -58,29 +60,51 @@ export function FieldError({ message, nativeID }: { message?: string; nativeID?:
 
 export function FormField({
   error,
+  submitAttempt,
   containerStyle,
   style,
   'aria-describedby': description,
   ...input
 }: TextInputProps & {
   error?: string;
+  submitAttempt?: number;
   containerStyle?: StyleProp<ViewStyle>;
   'aria-describedby'?: string;
 }) {
   const errorId = useId();
+  const focus = useContext(FocusedField);
+  const group = useRef<ComponentRef<typeof View>>(null);
   const field = useRef<Input>(null);
   useImperativeHandle((input as { ref?: Ref<Input> }).ref, () => field.current!);
   const invalid = !!error;
   const editable = input.editable !== false && !input.readOnly;
   useEffect(() => {
-    if (invalid && editable && field.current) return focusFirstError(field.current);
-  }, [invalid, editable]);
+    if (invalid && editable && field.current) {
+      if (focus && field.current.isFocused()) focus(group);
+      return focusFirstError(field.current);
+    }
+  }, [invalid, editable, submitAttempt, focus]);
   return (
-    <View style={[{ minWidth: 0, flexShrink: 1 }, containerStyle]}>
+    <View
+      ref={group}
+      collapsable={false}
+      onLayout={() => {
+        if (field.current?.isFocused()) focus?.(group);
+      }}
+      style={[{ minWidth: 0, flexShrink: 1 }, containerStyle]}
+    >
       <TextInput
         placeholderTextColor={colors.placeholder}
         {...input}
         ref={field}
+        onFocus={(event) => {
+          focus?.(group);
+          input.onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          focus?.(null);
+          input.onBlur?.(event);
+        }}
         aria-describedby={error ? [description, errorId].filter(Boolean).join(' ') : description}
         accessibilityHint={
           error

@@ -1,0 +1,149 @@
+import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
+import { pl } from '../../mobile-business/src/locales/pl';
+import { addDays } from '../../mobile-business/src/day';
+import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+
+const url = useAuditPreview();
+const today = '2026-12-07';
+const { calendar, more } = pl.navigation;
+const clients = pl.clients.open;
+const shop = pl.shop.open;
+const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+const selected = (page: Page, name: string) =>
+  expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+
+async function middle(control: Locator) {
+  await expect(control).toBeVisible();
+  const box = (await control.boundingBox())!;
+  return box.y + box.height / 2;
+}
+
+async function drag(touch: CDPSession, dx: number, y: number) {
+  const x = dx < 0 ? 260 : 40;
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 6; i++) {
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: x + (dx * i) / 6, y }],
+    });
+  }
+}
+async function release(touch: CDPSession) {
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+async function swipe(touch: CDPSession, dx: number, y = 410) {
+  await drag(touch, dx, y);
+  await release(touch);
+}
+
+async function open(page: Page) {
+  await installAuditSession(page, 'owner');
+  await page.clock.setFixedTime(new Date(today + 'T08:00:00Z'));
+  await page.route('**' + auditBase + '/calendar?**', (r) => {
+    const date = new URL(r.request().url()).searchParams.get('from');
+    return r.fulfill({
+      json: {
+        from: date,
+        to: date,
+        location: { timezone: 'Europe/Warsaw', slotStepMinutes: 15 },
+        staff: Array.from({ length: 6 }, (_, i) => ({
+          id: 's' + i,
+          displayName: 'Staff ' + i,
+          days: [{ date, intervals: [{ start: '09:00', end: '11:00' }] }],
+        })),
+        appointments: [],
+        timeOff: [],
+        blocks: [],
+      },
+    });
+  });
+  await page.route('**' + auditBase + '/products', (r) =>
+    r.fulfill({ json: { products: [], sold30Days: [] } }),
+  );
+  const customer = {
+    id: 'bs',
+    name: 'Anna BS',
+    phone: '+48600100200',
+    tags: [],
+    visits: [],
+    summary: {},
+    products: { purchases: [], totals: [] },
+  };
+  await page.route('**/customers?*', (r) => r.fulfill({ json: [customer] }));
+  await page.route('**/customers/bs', (r) => r.fulfill({ json: customer }));
+  await page.goto(url());
+  await selected(page, calendar);
+  return page.context().newCDPSession(page);
+}
+
+for (const width of [320, 390]) {
+  test.describe(width + 'px', () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true, locale: 'pl-PL' });
+    test('week and staff gestures stay in the calendar, the date header swipes between roots', async ({
+      page,
+    }) => {
+      const touch = await open(page);
+      const week = page.getByTestId('week-' + today);
+      await swipe(touch, -175, await middle(week));
+      const next = page.getByTestId('week-' + addDays(today, 7));
+      await expect(next).toBeVisible();
+      await selected(page, calendar);
+      await swipe(touch, 175, await middle(next));
+      await expect(week).toBeVisible();
+      const column = page.getByRole('button', { name: /^Staff 0 ·/ });
+      const y = await middle(column);
+      const left = (await column.boundingBox())!.x;
+      await swipe(touch, -175, y);
+      await expect.poll(async () => (await column.boundingBox())!.x).toBeLessThan(left - 45);
+      await selected(page, calendar);
+      const date = page.getByTestId('calendar-date');
+      const headerY = await middle(date);
+      const start = (await date.boundingBox())!.x;
+      await drag(touch, -175, headerY);
+      await expect.poll(async () => (await date.boundingBox())!.x).toBeLessThan(start - 80);
+      await selected(page, calendar);
+      await release(touch);
+      await selected(page, clients);
+      for (const name of [shop, more]) {
+        await swipe(touch, -175);
+        await selected(page, name);
+      }
+      for (const name of [shop, clients, calendar]) {
+        await swipe(touch, 175);
+        await selected(page, name);
+      }
+      await expect(week).toBeVisible();
+    });
+
+    test('reduced motion waits for release, cards below the grid swipe, inner screens do not', async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const touch = await open(page);
+      const card = page.getByRole('group', { name: pl.day.visits + ' (0)' });
+      await card.scrollIntoViewIfNeeded();
+      const x = (await card.boundingBox())!.x;
+      await drag(touch, -175, await middle(card));
+      expect((await card.boundingBox())!.x).toBe(x);
+      await selected(page, calendar);
+      await release(touch);
+      await selected(page, clients);
+      await page.getByRole('button', { name: pl.clients.card + ': Anna BS' }).click();
+      const back = page.getByRole('button', { name: pl.clients.back, exact: true });
+      await expect(back).toBeVisible();
+      await swipe(touch, -175);
+      await selected(page, clients);
+      await expect(back).toBeVisible();
+      await back.click();
+      await swipe(touch, -175);
+      await selected(page, shop);
+      await tab(page, pl.navigation.shopSettingsTab).click();
+      await swipe(touch, -175);
+      await selected(page, shop);
+      await selected(page, pl.navigation.shopSettingsTab);
+      await tab(page, pl.navigation.products).click();
+      await swipe(touch, -175);
+      await selected(page, more);
+    });
+  });
+}

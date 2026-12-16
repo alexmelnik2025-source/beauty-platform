@@ -96,6 +96,7 @@ export default function App() {
   const finder = finderPath.at(-1);
   const catalog = finderPath.find((screen) => screen.kind === 'catalog');
   const [baseTab, setBaseTab] = useState<'home' | 'visits' | 'profile'>('home');
+  const [bonusRequest, setBonusRequest] = useState(0);
   const [visitsPage, setVisitsPage] = useState<{ key: number; offerEntryId?: string }>({ key: 0 });
   useClientPush(
     api,
@@ -232,6 +233,7 @@ export default function App() {
   const signedIn = useCallback((person: ClientPerson) => {
     // The language the client chose last time (it is also the language of the salons' emails).
     setLocale(appLocale(person.locale));
+    setBonusRequest(0);
     setVisitsLogin(false);
     setStage({ kind: 'visits', person });
   }, []);
@@ -281,7 +283,8 @@ export default function App() {
     if (stage.kind !== 'visits') return null;
     return (
       <VisitsScreen
-        key={visitsPage.key}
+        key={section === 'profile' ? `${visitsPage.key}-${bonusRequest}` : visitsPage.key}
+        initialBonuses={section === 'profile' && bonusRequest > 0}
         offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}
         section={section}
         onDetailChange={section === 'visits' ? setVisitDetail : undefined}
@@ -505,6 +508,11 @@ export default function App() {
               }
               signedIn={stage.kind === 'visits'}
               onFavoriteChanged={favoriteChanged}
+              onBonuses={() => {
+                setBonusRequest((request) => request + 1);
+                setBaseTab('profile');
+                setFinderPath([]);
+              }}
               onViewed={salonViewed}
               onOpenSalon={(s) =>
                 setFinderPath([

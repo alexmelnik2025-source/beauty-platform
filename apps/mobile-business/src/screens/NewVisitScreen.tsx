@@ -2,8 +2,25 @@ import { saveVisitLabel } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { FieldError, FormField } from '../formFields';
-import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
+import {
+  BackHandler,
+  FlatList,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import type {
   AppointmentDetail,
   Availability,
@@ -21,6 +38,7 @@ import type { Dictionary } from '../i18n';
 import {
   activeServices,
   checkNewClient,
+  clientFieldProblem,
   createProblem,
   findSubmittedVisit,
   freeTimes,
@@ -134,6 +152,18 @@ export function NewVisitScreen(props: {
   const [phone, setPhone] = useFormDraft(`${draftKey}phone`, preset?.client.phone ?? '');
   const [email, setEmail] = useFormDraft(`${draftKey}email`, preset?.client.email ?? '');
   const [note, setNote] = useFormDraft(`${draftKey}note`, '');
+  const scroll = useRef<ScrollViewInstance>(null);
+  const clientPanel = useRef<ComponentRef<typeof View>>(null);
+  function showClient() {
+    // The grid can grow after availability loads without resizing the panel.
+    const content = scroll.current?.getInnerViewRef();
+    if (content) {
+      clientPanel.current?.measureLayout(content, (_, y) => {
+        scroll.current?.scrollTo({ y, animated: true });
+      });
+    }
+  }
+  const [attempt, setAttempt] = useState(0);
   const [problem, setProblem] = useState<ClientProblem | 'time' | 'client' | null>(null);
   const [staffChanged, setStaffChanged] = useState(false);
   const [timeError, setTimeError] = useState('');
@@ -264,6 +294,7 @@ export function NewVisitScreen(props: {
 
   async function save() {
     if (saving.current) return;
+    setAttempt((value) => value + 1);
     setProblem(null);
     setTimeError('');
     setError('');
@@ -355,6 +386,7 @@ export function NewVisitScreen(props: {
     }
   }
 
+  const clientIssue = clientFieldProblem(attempt, problem);
   const slotError = problem === 'time' ? n.pickTime : timeError;
 
   const heading = (
@@ -452,6 +484,7 @@ export function NewVisitScreen(props: {
   }
   return (
     <VisitActionLayout
+      scrollRef={scroll}
       contentStyle={styles.screen}
       action={
         specialist ? (
@@ -598,6 +631,7 @@ export function NewVisitScreen(props: {
                             setProblem(null);
                             setTimeError('');
                             setStart(s.start);
+                            requestAnimationFrame(showClient);
                           }}
                           style={[styles.time, start === s.start && styles.timeChosen]}
                         >
@@ -614,7 +648,7 @@ export function NewVisitScreen(props: {
           </View>
 
           {/* 4. Client */}
-          <View style={styles.panel}>
+          <View ref={clientPanel} collapsable={false} style={styles.panel}>
             <Text style={styles.section}>{n.client}</Text>
             {client ? (
               <Chosen
@@ -668,6 +702,7 @@ export function NewVisitScreen(props: {
                         label={c.name}
                         detail={c.phone ?? c.email ?? undefined}
                         onPress={() => {
+                          setProblem(null);
                           setChosenClient({ id: c.id, name: c.name, phone: c.phone });
                           setClientId(c.id);
                           setSearch('');
@@ -679,10 +714,11 @@ export function NewVisitScreen(props: {
                 <View style={styles.clientFields}>
                   <Text style={styles.label}>{n.newClient}</Text>
                   <FormField
+                    submitAttempt={attempt}
                     error={
-                      problem === 'name'
+                      clientIssue?.problem === 'name'
                         ? n.badName
-                        : problem === 'client'
+                        : clientIssue?.problem === 'client'
                           ? n.pickClient
                           : undefined
                     }
@@ -697,7 +733,8 @@ export function NewVisitScreen(props: {
                     style={styles.input}
                   />
                   <FormField
-                    error={problem === 'phone' ? n.badPhone : phoneFeedback?.error}
+                    submitAttempt={attempt}
+                    error={clientIssue?.field === 'phone' ? n.badPhone : phoneFeedback?.error}
                     accessibilityLabel={n.phone}
                     placeholder={`${n.phone} (+${dialForTimeZone(props.timeZone)})`}
                     value={phone}
@@ -716,6 +753,7 @@ export function NewVisitScreen(props: {
                       label={match.name}
                       detail={match.phone ?? undefined}
                       onPress={() => {
+                        setProblem(null);
                         setChosenClient(match);
                         setClientId(match.id);
                         setPhoneLookup(null);
@@ -723,7 +761,8 @@ export function NewVisitScreen(props: {
                     />
                   ))}
                   <FormField
-                    error={problem === 'email' ? n.badEmail : undefined}
+                    submitAttempt={attempt}
+                    error={clientIssue?.field === 'email' ? n.badEmail : undefined}
                     accessibilityLabel={n.email}
                     placeholder={n.email}
                     value={email}
