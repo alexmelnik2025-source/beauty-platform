@@ -48,9 +48,7 @@ export function SalonTierRow({
     >
       <TierBadge t={t} tier={card.tier} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.title} numberOfLines={1}>
-          {tier.title}
-        </Text>
+        <Text style={styles.title}>{tier.title}</Text>
         <Text style={styles.detail}>{tier.detail}</Text>
       </View>
       <Text style={styles.arrow}>›</Text>

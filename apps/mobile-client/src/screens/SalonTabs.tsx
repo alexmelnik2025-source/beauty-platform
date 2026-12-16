@@ -41,6 +41,7 @@ export function SalonTabs({
             <Pressable
               key={tab}
               role="tab"
+              accessibilityLabel={labels[tab]}
               aria-selected={active === tab}
               onPress={() => onSelect(tab)}
               style={[styles.tab, { minWidth: size }]}
