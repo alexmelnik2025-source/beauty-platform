@@ -100,6 +100,24 @@ for (const width of [320, 390]) {
         });
       const fits = async () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        for (const heading of await page.getByRole('heading').all()) {
+          const overflow = await heading.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return Array.from(range.getClientRects())
+              .filter(
+                (line) =>
+                  line.width &&
+                  (line.left < box.left - 1 ||
+                    line.right > box.right + 1 ||
+                    line.top < box.top - 2 ||
+                    line.bottom > box.bottom + 2),
+              )
+              .map((line) => line.toJSON());
+          });
+          expect(overflow, await heading.innerText()).toEqual([]);
+        }
         for (const box of await page
           .locator('[role="button"]:visible,[role="checkbox"]:visible,[role="switch"]:visible')
           .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().toJSON()))) {
