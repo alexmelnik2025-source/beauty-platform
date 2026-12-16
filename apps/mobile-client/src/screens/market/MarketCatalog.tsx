@@ -120,6 +120,16 @@ export function MarketCatalog(props: {
       onSave={() => props.onSave(item.id)}
     />
   );
+  // A row that already fits should leave horizontal swipes to the tab pager.
+  const rail = (
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      {featured.map((item) => (
+        <View key={item.id} style={{ width: cardWidth }}>
+          {card(item)}
+        </View>
+      ))}
+    </View>
+  );
   return (
     <FlatList
       style={styles.page}
@@ -324,18 +334,17 @@ export function MarketCatalog(props: {
                   <Text style={styles.count}>{t.shop.all} ›</Text>
                 </Pressable>
               </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 10 }}
-                keyboardShouldPersistTaps="handled"
-              >
-                {featured.map((item) => (
-                  <View key={item.id} style={{ width: cardWidth }}>
-                    {card(item)}
-                  </View>
-                ))}
-              </ScrollView>
+              {featured.length > 2 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {rail}
+                </ScrollView>
+              ) : (
+                rail
+              )}
             </View>
           )}
           {featured.length > 0 && visible.length > featured.length && (
