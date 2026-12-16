@@ -1,3 +1,4 @@
+import { useTabPage } from '../tabPage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale, Product, ProductList } from '../api';
@@ -22,6 +23,7 @@ export function MyShopScreen(props: {
   const { api, t, salon, onBack } = props;
   const s = t.shop;
   const [tab, setTab] = useState<'products' | 'shopSettingsTab' | 'orders'>('products');
+  const active = useTabPage(tab !== 'products');
   const [inventory, setInventory] = useState<ProductList | null>(null);
   const inventoryRevision = useRef(0);
   const updateProducts = (products: Product[]) => {
@@ -45,22 +47,27 @@ export function MyShopScreen(props: {
   }, [api, salon.orgId, salon.locationId, t]);
 
   useEffect(() => {
+    if (!active) {
+      setTab('products');
+      return;
+    }
     if (tab !== 'products') return;
     void load();
     return () => {
       inventoryRevision.current++;
     };
-  }, [load, tab]);
+  }, [active, load, tab]);
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
+    if (!active) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (tab === 'orders') setTab('products');
       else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, tab]);
+  }, [active, onBack, tab]);
 
   if (tab === 'orders') return <ShopOrdersScreen {...props} onBack={() => setTab('products')} />;
   const pending = pickupQuantity(inventory?.reserved);
