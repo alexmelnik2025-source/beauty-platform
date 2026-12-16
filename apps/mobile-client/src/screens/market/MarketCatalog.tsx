@@ -67,9 +67,15 @@ export function MarketCatalog(props: {
       ),
     [items],
   );
-  const source = savedOnly ? items.filter((item) => saved.includes(cardId(item))) : items;
-  const results = (draft: Filters) => catalogResults(source, draft, category, query, locale);
-  const visible = results(filters);
+  const savedIds = useMemo(() => new Set(saved), [saved]);
+  const source = useMemo(
+    () => (savedOnly ? items.filter((item) => savedIds.has(cardId(item))) : items),
+    [items, savedOnly, savedIds],
+  );
+  const visible = useMemo(
+    () => catalogResults(source, filters, category, query, locale),
+    [source, filters, category, query, locale],
+  );
   const filtered = !!(
     category ||
     query.trim() ||
@@ -96,7 +102,7 @@ export function MarketCatalog(props: {
         {...controls}
         t={t}
         items={items}
-        count={(draft) => results(draft).length}
+        count={(draft) => catalogResults(source, draft, category, query, locale).length}
         onBack={() => setEditing(false)}
         onChange={(draft) => {
           update({ filters: draft, all: true });
@@ -116,7 +122,7 @@ export function MarketCatalog(props: {
       onOpen={() => props.onOpen(item)}
       onToggle={props.onToggle}
       basket={basket}
-      saved={saved.includes(item.id)}
+      saved={savedIds.has(item.id)}
       onSave={() => props.onSave(item.id)}
     />
   );
@@ -137,6 +143,8 @@ export function MarketCatalog(props: {
       data={visible.slice(featured.length)}
       keyExtractor={(item) => item.id}
       numColumns={2}
+      initialNumToRender={4}
+      maxToRenderPerBatch={4}
       windowSize={5}
       columnWrapperStyle={{ gap: 10 }}
       keyboardShouldPersistTaps="handled"

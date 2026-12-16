@@ -6,6 +6,17 @@ import { marketPrice, marketText } from '../../shop';
 import { colors, Pressable, useProductSurface } from '../../ui';
 import { marketWords } from '../marketWords';
 
+export function ProductName({ name }: { name: string }) {
+  // Imported labels can contain a whole phrase without spaces. Keep a readable
+  // prefix for such tokens, leaving normal word wrapping to the two-line clamp.
+  const title = name.replace(/(\S{10})\S{15,}.*/u, '$1…');
+  return (
+    <Text numberOfLines={2} ellipsizeMode="tail" style={styles.name}>
+      {title}
+    </Text>
+  );
+}
+
 export function ProductPhoto({ id, name }: { id: string | null; name?: string }) {
   return id ? (
     <Image
@@ -16,7 +27,12 @@ export function ProductPhoto({ id, name }: { id: string | null; name?: string })
       accessibilityLabel={name}
       style={StyleSheet.absoluteFill}
     />
-  ) : null;
+  ) : (
+    <View accessible={false} style={[StyleSheet.absoluteFill, styles.placeholder]}>
+      <View style={styles.cap} />
+      <View style={styles.bottle} />
+    </View>
+  );
 }
 
 export function Heart({
@@ -98,7 +114,7 @@ export function ProductCard({
           <ProductPhoto id={p.photoId} name={p.name} />
         </View>
         {!!type && <Text style={styles.type}>{type}</Text>}
-        <Text style={styles.name}>{p.name}</Text>
+        <ProductName name={p.name} />
         {!!from && <Text style={styles.price}>{from}</Text>}
         <Text style={styles.small}>{pickup}</Text>
       </Pressable>
@@ -134,9 +150,12 @@ export function ProductCard({
 }
 
 const styles = StyleSheet.create({
+  placeholder: { backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
+  cap: { width: 10, height: 5, borderRadius: 1, backgroundColor: colors.muted },
+  bottle: { width: 20, height: 26, borderRadius: 5, borderWidth: 2, borderColor: colors.muted },
   photo: {
     width: '100%',
-    aspectRatio: 1.04,
+    aspectRatio: 1,
     borderRadius: 14,
     overflow: 'hidden',
     marginBottom: 3,
