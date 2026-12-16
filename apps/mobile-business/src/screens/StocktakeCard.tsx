@@ -1,3 +1,4 @@
+import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Product, Stocktake } from '../api';
@@ -6,7 +7,7 @@ import { invalidateSaleStock } from './ProductSalesSection';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { stocktakeCount } from '../stock';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText } from '../ui';
 import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -48,7 +49,7 @@ const StocktakeRow = memo(function StocktakeRow({
               : ''}
           </Text>
         </View>
-        <View style={styles.field}>
+        <FormGroup style={styles.field}>
           <TextInput
             accessibilityLabel={fill(p.stocktakeCount, { name })}
             accessibilityHint={fieldError}
@@ -72,7 +73,7 @@ const StocktakeRow = memo(function StocktakeRow({
               ! {fieldError}
             </Text>
           ) : null}
-        </View>
+        </FormGroup>
       </View>
     </View>
   );
@@ -156,7 +157,7 @@ export function StocktakeCard(props: {
 
   return (
     <View testID="stocktake" role="group" accessibilityLabel={p.stocktakeTitle} accessible={false}>
-      <Card>
+      <FormCard>
         <Text role="heading" aria-level={3} style={styles.title}>
           {p.stocktakeTitle}
         </Text>
@@ -164,7 +165,7 @@ export function StocktakeCard(props: {
         {rows}
         {error && !error.productId ? <ErrorText>{error.message}</ErrorText> : null}
         <View style={{ marginTop: 8, gap: 8 }}>
-          <Button
+          <FormButton
             label={p.stocktakeSave}
             busy={busy}
             disabled={disabled}
@@ -182,7 +183,7 @@ export function StocktakeCard(props: {
             />
           ) : null}
         </View>
-      </Card>
+      </FormCard>
     </View>
   );
 }

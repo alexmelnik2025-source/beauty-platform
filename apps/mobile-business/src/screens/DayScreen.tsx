@@ -1,3 +1,4 @@
+import { FormScrollView } from '../FormScrollView';
 import type { ComponentRef, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -940,7 +941,7 @@ export function DayScreen(props: {
   }
   const hours = open.map((i) => i.start + '–' + i.end).join(', ');
   return withNavigation(
-    <ScrollView
+    <FormScrollView
       ref={calendarViewport}
       testID="day-scroll"
       {...(Platform.OS === 'web' && {
@@ -1186,7 +1187,7 @@ export function DayScreen(props: {
       ) : !error ? (
         <LoadingCards label={t.loading} />
       ) : null}
-    </ScrollView>,
+    </FormScrollView>,
   );
 }
 

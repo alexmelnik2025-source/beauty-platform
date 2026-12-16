@@ -1,3 +1,4 @@
+import { FormView, FormButton, FormGroup, renderFormScroll } from '../FormScrollView';
 import { onReadRetry } from '../network';
 import {
   type ComponentRef,
@@ -341,6 +342,7 @@ export function ReviewsScreen(props: {
 
   return (
     <FlatList
+      renderScrollComponent={renderFormScroll}
       data={page?.items ?? []}
       renderItem={renderItem}
       contentContainerStyle={styles.screen}
@@ -627,32 +629,34 @@ const ReviewRow = memo(function ReviewRow(props: {
         </View>
       ) : null}
       {editing ? (
-        <View style={styles.gap}>
-          <TextInput
-            accessibilityLabel={r.replyLabel}
-            aria-required
-            aria-invalid={Boolean(fieldError)}
-            aria-describedby={fieldError ? errorId : undefined}
-            accessibilityHint={fieldError}
-            placeholder={r.replyLabel}
-            placeholderTextColor={colors.placeholder}
-            editable={!busy}
-            value={text}
-            onChangeText={(text) => {
-              setDraft(text);
-              if (error) props.edit(review.id, { ...editor, error: undefined });
-            }}
-            multiline
-            scrollEnabled={false}
-            style={[styles.input, styles.multiline, fieldError && { borderColor: colors.danger }]}
-          />
-          {fieldError ? (
-            <View nativeID={errorId}>
-              <ErrorText>! {fieldError}</ErrorText>
-            </View>
-          ) : null}
+        <FormView style={styles.gap}>
+          <FormGroup>
+            <TextInput
+              accessibilityLabel={r.replyLabel}
+              aria-required
+              aria-invalid={Boolean(fieldError)}
+              aria-describedby={fieldError ? errorId : undefined}
+              accessibilityHint={fieldError}
+              placeholder={r.replyLabel}
+              placeholderTextColor={colors.placeholder}
+              editable={!busy}
+              value={text}
+              onChangeText={(text) => {
+                setDraft(text);
+                if (error) props.edit(review.id, { ...editor, error: undefined });
+              }}
+              multiline
+              scrollEnabled
+              style={[styles.input, styles.multiline, fieldError && { borderColor: colors.danger }]}
+            />
+            {fieldError ? (
+              <View nativeID={errorId}>
+                <ErrorText>! {fieldError}</ErrorText>
+              </View>
+            ) : null}
+          </FormGroup>
           <Text style={styles.muted}>{r.replyHint}</Text>
-          <Button label={r.replySave} busy={busy} onPress={publish} />
+          <FormButton label={r.replySave} busy={busy} onPress={publish} />
           <Button
             kind="link"
             disabled={busy}
@@ -662,7 +666,7 @@ const ReviewRow = memo(function ReviewRow(props: {
               props.edit(review.id);
             }}
           />
-        </View>
+        </FormView>
       ) : props.manager ? (
         <View style={styles.actions}>
           <Button
@@ -866,6 +870,7 @@ const styles = StyleSheet.create({
   },
   multiline: {
     minHeight: 80,
+    maxHeight: 144,
     textAlignVertical: 'top',
     ...Platform.select({ web: { fieldSizing: 'content' } }),
   },

@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { FlatList, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  FlatList,
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { BusinessApi, CatalogProduct } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -82,7 +93,10 @@ export function ProductPickerSheet({
         if (!busy) onClose();
       }}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.overlay}
+      >
         <View style={styles.sheet}>
           <View style={styles.row}>
             <Text role="heading" style={styles.title}>
@@ -111,6 +125,7 @@ export function ProductPickerSheet({
             </View>
           ) : null}
           <FlatList
+            keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
             data={matches}
             keyExtractor={(item) => item.id}
@@ -177,7 +192,7 @@ export function ProductPickerSheet({
             </Text>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

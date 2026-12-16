@@ -1,3 +1,4 @@
+import { FormView, FormCard, FormButton, FormGroup, renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -240,6 +241,7 @@ export function GuardScreen(props: {
 
   return (
     <FlatList
+      renderScrollComponent={renderFormScroll}
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"
       data={marked?.items ?? []}
@@ -348,7 +350,7 @@ export function GuardScreen(props: {
               </Card>
 
               {form ? (
-                <Card>
+                <FormCard>
                   <Text style={styles.label}>{g.rules}</Text>
                   <Toggle
                     disabled={busy}
@@ -433,7 +435,7 @@ export function GuardScreen(props: {
                     </Text>
                   ) : null}
                   <View style={styles.row}>
-                    <Button label={g.rulesSave} busy={busy} onPress={saveRules} />
+                    <FormButton label={g.rulesSave} busy={busy} onPress={saveRules} />
                     <Button
                       kind="secondary"
                       disabled={busy}
@@ -441,7 +443,7 @@ export function GuardScreen(props: {
                       onPress={() => setEdits(null)}
                     />
                   </View>
-                </Card>
+                </FormCard>
               ) : null}
 
               <Text style={styles.section} role="heading">
@@ -500,28 +502,30 @@ function ReleaseForm(props: {
   const errorId = useId();
   const invalid = note.trim().length > 500;
   return (
-    <View role="group" accessibilityLabel={props.label} style={{ gap: 8 }}>
+    <FormView role="group" accessibilityLabel={props.label} style={{ gap: 8 }}>
       <Text style={styles.text}>{g.releaseAsk}</Text>
-      <TextInput
-        accessibilityLabel={g.note}
-        editable={!busy}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? errorId : undefined}
-        accessibilityHint={invalid ? props.tooLong : undefined}
-        multiline
-        placeholder={g.note}
-        placeholderTextColor={colors.placeholder}
-        value={note}
-        onChangeText={setNote}
-        style={[styles.input, invalid && styles.invalid]}
-      />
-      {invalid && (
-        <View nativeID={errorId}>
-          <ErrorText>! {props.tooLong}</ErrorText>
-        </View>
-      )}
+      <FormGroup>
+        <TextInput
+          accessibilityLabel={g.note}
+          editable={!busy}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? errorId : undefined}
+          accessibilityHint={invalid ? props.tooLong : undefined}
+          multiline
+          placeholder={g.note}
+          placeholderTextColor={colors.placeholder}
+          value={note}
+          onChangeText={setNote}
+          style={[styles.input, invalid && styles.invalid]}
+        />
+        {invalid && (
+          <View nativeID={errorId}>
+            <ErrorText>! {props.tooLong}</ErrorText>
+          </View>
+        )}
+      </FormGroup>
       <View style={styles.row}>
-        <Button
+        <FormButton
           disabled={invalid}
           label={g.releaseYes}
           busy={busy}
@@ -537,7 +541,7 @@ function ReleaseForm(props: {
           }}
         />
       </View>
-    </View>
+    </FormView>
   );
 }
 
@@ -589,7 +593,7 @@ function Field(props: {
 }) {
   const errorId = useId();
   return (
-    <View style={[styles.field, props.paired && styles.pairedField]}>
+    <FormGroup style={[styles.field, props.paired && styles.pairedField]}>
       <Text style={styles.label}>{props.label}</Text>
       <TextInput
         accessibilityLabel={props.label}
@@ -607,7 +611,7 @@ function Field(props: {
           <ErrorText>! {props.error}</ErrorText>
         </View>
       ) : null}
-    </View>
+    </FormGroup>
   );
 }
 

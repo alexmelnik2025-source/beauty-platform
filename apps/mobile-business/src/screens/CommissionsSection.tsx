@@ -1,3 +1,4 @@
+import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale, SalonReport, StaffCommissions } from '../api';
@@ -12,7 +13,7 @@ import {
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText } from '../ui';
 import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import type { SalonChoice } from './SalonsScreen';
@@ -307,7 +308,7 @@ const CommissionField = memo(function CommissionField({
   const submitted = { commissionPercent: draft, productCommissionPercent: productDraft };
   const result = commissionChanges(s, submitted);
   return (
-    <Card>
+    <FormCard>
       <Text style={styles.name}>
         {s.displayName}
         {s.active ? '' : ` · ${r.commissionInactive}`}
@@ -320,7 +321,7 @@ const CommissionField = memo(function CommissionField({
           const error = services ? message : productError;
           const errorId = `commission-error-${key}`;
           return (
-            <View key={field} style={styles.percentField}>
+            <FormGroup key={field} style={styles.percentField}>
               <Text style={styles.muted}>{label}</Text>
               <TextInput
                 accessibilityLabel={`${label} — ${s.displayName}`}
@@ -351,10 +352,10 @@ const CommissionField = memo(function CommissionField({
                   ! {error}
                 </Text>
               ) : null}
-            </View>
+            </FormGroup>
           );
         })}
-        <Button
+        <FormButton
           label={r.commissionSave}
           a11yLabel={fill(r.commissionSaveFor, { name: s.displayName })}
           busy={saving}
@@ -378,7 +379,7 @@ const CommissionField = memo(function CommissionField({
           {r.commissionSaved}
         </Text>
       ) : null}
-    </Card>
+    </FormCard>
   );
 });
 

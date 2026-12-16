@@ -1,3 +1,4 @@
+import { FormGroup } from '../FormScrollView';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type CatalogProduct, type Product } from '../api';
@@ -131,27 +132,30 @@ export function ProductVisibility({
       {picking ? (
         <View style={styles.picker}>
           <Text style={styles.label}>{s.search}</Text>
-          <TextInput
-            accessibilityLabel={s.search}
-            accessibilityHint={searchError || undefined}
-            aria-invalid={Boolean(searchError)}
-            aria-describedby={searchError ? `catalog-search-error-${product.id}` : undefined}
-            value={query}
-            onChangeText={(v) => void search(v)}
-            style={[styles.input, !!searchError && { borderColor: colors.danger }]}
-            autoFocus
-          />
-          {searchError ? (
-            <>
-              <ErrorText nativeID={`catalog-search-error-${product.id}`}>! {searchError}</ErrorText>
-              <Button
-                kind="secondary"
-                label={t.day.refresh}
-                a11yLabel={`${t.day.refresh}: ${s.search}`}
-                onPress={() => search(query)}
-              />
-            </>
-          ) : null}
+          <FormGroup>
+            <TextInput
+              accessibilityLabel={s.search}
+              accessibilityHint={searchError || undefined}
+              aria-invalid={Boolean(searchError)}
+              aria-describedby={searchError ? `catalog-search-error-${product.id}` : undefined}
+              value={query}
+              onChangeText={(v) => void search(v)}
+              style={[styles.input, !!searchError && { borderColor: colors.danger }]}
+            />
+            {searchError ? (
+              <>
+                <ErrorText nativeID={`catalog-search-error-${product.id}`}>
+                  ! {searchError}
+                </ErrorText>
+                <Button
+                  kind="secondary"
+                  label={t.day.refresh}
+                  a11yLabel={`${t.day.refresh}: ${s.search}`}
+                  onPress={() => search(query)}
+                />
+              </>
+            ) : null}
+          </FormGroup>
           {found && found.length > 0 ? (
             found.map((c) => (
               <View key={c.id} style={styles.foundRow}>

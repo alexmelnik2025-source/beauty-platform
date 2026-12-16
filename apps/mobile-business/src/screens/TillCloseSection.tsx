@@ -1,7 +1,8 @@
+import { FormView, FormButton } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type TillCheck, type TillClose } from '../api';
 import { dayTitle, formatPrice } from '../day';
 import { errorText } from '../errors';
@@ -307,7 +308,7 @@ function TillMovements(props: PartProps) {
         <Text style={styles.muted}>{d.tillMoves} (0)</Text>
       )}
       {open ? (
-        <View style={styles.box} testID="till-move-form">
+        <FormView style={styles.box} testID="till-move-form">
           <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={d.tillMove}>
             {(['out', 'in'] as const).map((k) => (
               <Pressable
@@ -354,7 +355,7 @@ function TillMovements(props: PartProps) {
           />
           {error ? <ErrorText>{error}</ErrorText> : null}
           <View style={styles.row}>
-            <Button
+            <FormButton
               label={d.tillSave}
               busy={busy}
               onPress={() => {
@@ -379,7 +380,7 @@ function TillMovements(props: PartProps) {
               onPress={() => setOpen(false)}
             />
           </View>
-        </View>
+        </FormView>
       ) : (
         <>
           {error ? <ErrorText>{error}</ErrorText> : null}
@@ -486,7 +487,7 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
 
   if (open) {
     return place(
-      <View style={styles.box} testID="till-close-form">
+      <FormView style={styles.box} testID="till-close-form">
         <ExpectedText {...props} />
         <Text style={styles.label}>{fill(d.tillCounted, { currency: view.currency })}</Text>
         <FormField
@@ -500,7 +501,7 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
           style={styles.input}
         />
         <Text style={styles.label}>{d.tillNote}</Text>
-        <TextInput
+        <FormField
           accessibilityLabel={d.tillNote}
           maxLength={500}
           editable={!busy}
@@ -547,10 +548,10 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
         ) : null}
         {error ? <ErrorText>{error}</ErrorText> : null}
         <View style={styles.row}>
-          <Button label={d.tillSave} busy={busy} onPress={save} />
+          <FormButton label={d.tillSave} busy={busy} onPress={save} />
           <Button kind="link" label={d.tillCancel} disabled={busy} onPress={() => setOpen(false)} />
         </View>
-      </View>,
+      </FormView>,
     );
   }
 

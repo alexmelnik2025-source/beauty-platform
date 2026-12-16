@@ -1,4 +1,9 @@
-import { FormScrollView as ScrollView } from '../FormScrollView';
+import {
+  FormSection,
+  FormButton,
+  FormGroup,
+  FormScrollView as ScrollView,
+} from '../FormScrollView';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -118,9 +123,9 @@ export function SignInScreen(props: {
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       {!challenge ? (
-        <>
+        <FormSection>
           <Heading>{t.signIn.title}</Heading>
-          <View style={styles.field}>
+          <FormGroup style={styles.field}>
             <TextInput
               ref={contactInput}
               accessibilityLabel={t.signIn.contact}
@@ -143,15 +148,20 @@ export function SignInScreen(props: {
               style={[styles.input, invalid && styles.invalid]}
             />
             {feedback}
-          </View>
-          <Button label={t.signIn.sendCode} onPress={send} busy={busy} disabled={!input.trim()} />
-        </>
+          </FormGroup>
+          <FormButton
+            label={t.signIn.sendCode}
+            onPress={send}
+            busy={busy}
+            disabled={!input.trim()}
+          />
+        </FormSection>
       ) : (
-        <>
+        <FormSection>
           <Text nativeID="signin-delivery" accessibilityLiveRegion="polite" style={styles.text}>
             {deliveryMessage(challenge, t)}
           </Text>
-          <View style={styles.field}>
+          <FormGroup style={styles.field}>
             <TextInput
               ref={codeInput}
               accessibilityLabel={t.signIn.code}
@@ -174,8 +184,8 @@ export function SignInScreen(props: {
               style={[styles.input, styles.code, invalid && styles.invalid]}
             />
             {feedback}
-          </View>
-          <Button
+          </FormGroup>
+          <FormButton
             label={t.signIn.confirm}
             onPress={confirm}
             busy={pending === 'confirm'}
@@ -200,7 +210,7 @@ export function SignInScreen(props: {
               }}
             />
           </View>
-        </>
+        </FormSection>
       )}
       <LanguagePicker t={t} locale={locale} onLocale={props.onLocale} disabled={busy} />
     </ScrollView>
