@@ -67,7 +67,8 @@ test('schedule changes, a shared phone and a lost booking response on the Polish
     const n = pl.newVisit;
     const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
     const save = button(n.save + ' · 80 zł');
-    await button(n.open).click();
+    await button(pl.day.actions).click();
+    await button(n.title).click();
     await button(/^EJ Cut ·/).click();
     await button(staff.displayName).click();
     await expect(page.getByText(n.noTimes)).toBeVisible(); // day off

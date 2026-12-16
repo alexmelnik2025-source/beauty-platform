@@ -1,5 +1,5 @@
 import { screenRead } from '../network';
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type SalonWaitlist } from '../api';
 import { todayIn } from '../day';
@@ -23,7 +23,8 @@ function checkedWaitlist(list: SalonWaitlist) {
   return list;
 }
 
-interface Props {
+export interface DayWaitlistProps {
+  renderSummary?: (count: number | null, details: ReactNode) => ReactNode;
   standalone?: boolean;
   api: BusinessApi;
   t: Dictionary;
@@ -37,12 +38,12 @@ interface Props {
 }
 
 /**
- * Task 94: "Lista oczekujących" under the day's visits — clients who want a time on this
+ * Task 94: "Lista oczekujących" from the day tile or salon menu — clients who want a time on this
  * (full) day, with their contacts, for owners and managers (the server checks it too).
- * "+ Nowa wizyta" opens the new-visit form filled in for the client; "Usuń z listy" removes
+ * The booking action opens the new-visit form filled in for the client; "Usuń z listy" removes
  * them without a message. Past days have no waiting list.
  */
-export function WaitlistSection(props: Props) {
+export function WaitlistSection(props: DayWaitlistProps) {
   if (props.salon.role === 'staff') return null;
   const key = JSON.stringify([
     props.salon.orgId,
@@ -54,7 +55,7 @@ export function WaitlistSection(props: Props) {
   return <DayWaitlist key={key} {...props} />;
 }
 
-function DayWaitlist(props: Props) {
+function DayWaitlist(props: DayWaitlistProps) {
   const { api, t, salon, date } = props;
   const w = t.waitlist;
   const countId = useId();
@@ -212,10 +213,11 @@ function DayWaitlist(props: Props) {
     }
   }
 
-  if (!props.standalone && !entries && !readFailure) return null;
+  if (!props.standalone && !entries && !readFailure)
+    return props.renderSummary?.(null, <Text>{t.loading}</Text>) ?? null;
   const emptyPage = props.standalone && entries?.length === 0;
 
-  return (
+  const details = (
     <View style={styles.wrap} accessibilityLabel={w.title}>
       {props.standalone && !emptyPage && <Heading>{w.title}</Heading>}
       {(entries || !props.standalone) && (
@@ -287,7 +289,7 @@ function DayWaitlist(props: Props) {
             <View style={styles.row}>
               <Button
                 kind="secondary"
-                label={w.book}
+                label={props.renderSummary ? t.day.book : w.book}
                 busy={busy === e.id}
                 disabled={busy !== null || e.status === 'offered'}
                 a11yLabel={fill(w.bookFor, { name: e.name })}
@@ -310,6 +312,9 @@ function DayWaitlist(props: Props) {
       ))}
     </View>
   );
+  return props.renderSummary
+    ? props.renderSummary(readFailure ? null : (entries?.length ?? null), details)
+    : details;
 }
 
 const WaitlistDetails = memo(function WaitlistDetails({

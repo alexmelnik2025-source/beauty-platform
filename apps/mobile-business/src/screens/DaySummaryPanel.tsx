@@ -5,7 +5,7 @@ import { formatPrice } from '../day';
 import { productCommissionLabel, salonShare, staffPayments } from '../daySummary';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { Button, ErrorText } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
 import { TillSummaryFooter } from './TillSummaryFooter';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -17,6 +17,7 @@ export function DaySummaryPanel({
   currency,
   t,
   refresh,
+  title,
 }: {
   api: BusinessApi;
   salon: SalonChoice;
@@ -25,6 +26,7 @@ export function DaySummaryPanel({
   currency: string;
   t: Dictionary;
   refresh: number;
+  title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [report, setReport] = useState<DaySummary | null>(null);
@@ -66,12 +68,20 @@ export function DaySummaryPanel({
     ));
   return (
     <View style={{ gap: 8 }}>
-      <Button
-        kind="secondary"
-        expanded={open}
-        label={t.day.summary}
+      <Pressable
+        accessibilityRole="button"
+        aria-expanded={open}
+        accessibilityLabel={t.day.summary}
         onPress={() => setOpen(!open)}
-      />
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+      >
+        <Text style={{ fontWeight: '700', fontSize: 18, flexShrink: 1 }}>
+          {title ?? t.day.summary}
+        </Text>
+        <Text aria-hidden style={{ color: colors.muted, fontSize: 18 }}>
+          {open ? '⌃' : '⌄'}
+        </Text>
+      </Pressable>
       {open &&
         (error ? (
           <>

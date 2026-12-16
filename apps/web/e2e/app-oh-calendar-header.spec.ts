@@ -59,7 +59,7 @@ for (const width of [320, 390]) {
         const dateButton = header.getByRole('button', { name: 'Dziś', exact: true });
         const filter = header.getByRole('button', { name: /Specjalista/i });
         const mode = header.getByRole('button', { name: 'Lista / Siatka' });
-        await expect(header.getByRole('button')).toHaveCount(3);
+        await expect(header.getByRole('button')).toHaveCount(5);
         await expect(dateButton).toContainText('Dziś ⌄');
         const boxes = await Promise.all(
           [dateButton, filter, mode].map(async (el) => (await el.boundingBox())!),

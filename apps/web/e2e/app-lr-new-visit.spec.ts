@@ -82,7 +82,8 @@ for (const width of [320, 1280]) {
       const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
       const field = (name: string) => page.getByRole('textbox', { name, exact: true });
       await page.goto(app.url);
-      await button(n.open).click();
+      await button(DICTIONARIES.pl.day.actions).click();
+      await button(n.title).click();
       const heading = page.getByRole('heading', { name: n.title });
       const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       const before = await size();
@@ -138,7 +139,8 @@ for (const language of ['en', 'uk', 'ru'] as const) {
       await installAuditSession(page, 'owner');
       await page.goto(app.url);
       const labels = DICTIONARIES[language].newVisit;
-      await page.getByRole('button', { name: labels.open, exact: true }).click();
+      await page.getByRole('button', { name: DICTIONARIES[language].day.actions }).click();
+      await page.getByRole('button', { name: labels.title, exact: true }).click();
       await expect(page.getByRole('heading', { name: labels.title })).toBeVisible();
       await expect(page.getByText(labels.noServices, { exact: true })).toBeVisible();
     });

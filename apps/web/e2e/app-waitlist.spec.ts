@@ -12,7 +12,7 @@ import { serveApp } from './mobile-app';
 /**
  * Task 94: "Lista oczekujących" in the business app (web preview of apps/mobile-business).
  * A full day; two clients wait for it. The owner opens that day in the app, sees both with
- * their contacts, removes one, and books the other with "+ Nowa wizyta" — the form comes
+ * their contacts, removes one, and books the other with "Zapisz" — the form comes
  * filled in with her service, specialist, day, name, phone and email.
  * Screenshots go to e2e/screenshots (88–88c).
  */
@@ -173,8 +173,8 @@ test('business app: the day’s waiting list — remove one client, book the oth
     const code = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await phone.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
-    await expect(phone.getByRole('heading', { name: 'Lista oczekujących (0)' })).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    await expect(phone.getByRole('button', { name: '0 · na liście oczekujących' })).toBeVisible();
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(
       new Date(),
     );
@@ -185,6 +185,7 @@ test('business app: the day’s waiting list — remove one client, book the oth
 
     // ── The full day: both waiting clients with their contacts ─────────────
     await expect(phone.getByText('Jan Nowak')).toBeVisible();
+    await phone.getByRole('button', { name: '2 · na liście oczekujących' }).click();
     await expect(phone.getByText('Lista oczekujących (2)')).toBeVisible();
     await expect(phone.getByText(annaName)).toBeVisible();
     // Jan's visit and Anna's wait are both for Kasia.
@@ -253,8 +254,10 @@ test('business app: the day’s waiting list — remove one client, book the oth
       }),
     );
 
-    // ── "+ Nowa wizyta" for Anna: everything filled in ─────────────────────
-    await phone.getByRole('button', { name: `Nowa wizyta dla: ${annaName}` }).click();
+    // ── "Zapisz" for Anna: everything filled in ─────────────────────
+    const bookAnna = phone.getByRole('button', { name: `Nowa wizyta dla: ${annaName}` });
+    await expect(bookAnna).toHaveText('Zapisz');
+    await bookAnna.click();
     await expect(phone.getByRole('heading', { name: 'Nowa wizyta' })).toBeVisible();
     await expect(phone.getByText('✓ Strzyżenie męskie', { exact: false })).toBeVisible();
     await expect(phone.getByText('✓ Kasia')).toBeVisible();

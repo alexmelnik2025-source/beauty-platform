@@ -1,0 +1,119 @@
+import { expect, test } from '@playwright/test';
+import {
+  auditBase,
+  expectAuditTextFits,
+  installAuditSession,
+  useAuditPreview,
+} from './audit-business';
+import { refreshCalendarDay } from './calendar-day-navigation';
+
+const preview = useAuditPreview();
+const today = '2026-12-16';
+test.use({ isMobile: true, hasTouch: true, locale: 'pl-PL' });
+for (const width of [320, 390]) {
+  test.describe(width + 'px at 130%', () => {
+    test.use({ viewport: { width, height: 740 } });
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(new Date(today + 'T10:00:00+01:00'));
+      await installAuditSession(page, 'owner');
+      await page.route('**/notifications/unread-count', (r) => r.fulfill({ json: { unread: 8 } }));
+      await page.route('**' + auditBase + '/waitlist?*', (r) => r.fulfill({ json: { items: [] } }));
+      await page.goto(preview());
+      await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+      await expect(page.getByTestId('calendar-date')).toBeVisible();
+    });
+    test('month opens above the day without moving the week and closes on selection, backdrop, swipe or close', async ({
+      page,
+    }) => {
+      const date = page.getByTestId('calendar-date');
+      const week = page.getByTestId('week-' + today);
+      const sheet = page.getByTestId('calendar-sheet');
+      const before = await week.boundingBox();
+      async function openMonth() {
+        await date.click();
+        await expect(sheet).toBeVisible();
+        await expect
+          .poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
+          .toBe(740);
+        await expect
+          .poll(() => sheet.evaluate((el) => el.contains(document.activeElement)))
+          .toBe(true);
+      }
+      await openMonth();
+      expect(await week.boundingBox()).toEqual(before);
+      await expect(sheet.getByRole('heading')).toHaveText('grudzień 2026');
+      await expect(sheet.getByTestId('pick-' + today).getByText('16')).toHaveCSS(
+        'background-color',
+        'rgb(17, 17, 17)',
+      );
+      await sheet.getByRole('button', { name: 'Następny miesiąc' }).click();
+      await expectAuditTextFits(sheet.getByRole('heading'));
+      await expect(sheet.getByRole('heading')).toHaveText('styczeń 2027');
+      await sheet.getByTestId('pick-2027-01-21').click();
+      await expect(sheet).toHaveCount(0);
+      await expect(date).toHaveAccessibleName('21 stycznia');
+      await expect(page.getByTestId('week-2027-01-21')).toBeVisible();
+      await openMonth();
+      await sheet.getByRole('button', { name: 'Poprzedni miesiąc' }).click();
+      await expect(sheet.getByTestId('pick-' + today).getByText('16')).toHaveCSS(
+        'border-top-color',
+        'rgb(17, 17, 17)',
+      );
+      await sheet.getByRole('button', { name: 'Zamknij', exact: true }).click();
+      await expect(sheet).toHaveCount(0);
+      await openMonth();
+      await page.touchscreen.tap(35, 40);
+      await expect(sheet).toHaveCount(0);
+      await openMonth();
+      const heading = sheet.getByRole('heading');
+      const box = (await heading.boundingBox())!;
+      const session = await page.context().newCDPSession(page);
+      for (const dy of [0, 20, 45, 75, 105]) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: dy ? 'touchMove' : 'touchStart',
+          touchPoints: [{ x: box.x + box.width / 2, y: box.y + dy }],
+        });
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await session.detach();
+      await expect(sheet).toHaveCount(0);
+      await expect(date).toHaveAccessibleName('21 stycznia');
+      await openMonth();
+      await sheet.getByRole('button', { name: 'Dziś', exact: true }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(date).toHaveAccessibleName('Dziś');
+    });
+    test('day tiles, pull to refresh, three actions and the unread bell', async ({ page }) => {
+      const button = (name: string) => page.getByRole('button', { name, exact: true });
+      const windows = button('0 · wolne okna');
+      const waiting = button('0 · na liście oczekujących');
+      await expectAuditTextFits(windows);
+      await expectAuditTextFits(waiting);
+      const left = (await windows.boundingBox())!,
+        right = (await waiting.boundingBox())!;
+      expect(left.y).toBe(right.y);
+      expect(left.height).toBeGreaterThanOrEqual(44);
+      expect(left.x + left.width).toBeLessThan(right.x);
+      await windows.click();
+      await expect(page.getByText('Brak wolnych okien')).toBeVisible();
+      await waiting.click();
+      await expect(page.getByRole('heading', { name: 'Lista oczekujących (0)' })).toBeVisible();
+      await Promise.all([page.waitForRequest('**/calendar?*'), refreshCalendarDay(page)]);
+      for (const label of [
+        'Pracują',
+        'Udostępnij plan dnia',
+        'Odśwież',
+        'Zablokowany czas',
+        'Wizyty (0)',
+      ])
+        await expect(page.getByText(label, { exact: true })).toHaveCount(0);
+      await button('Działania kalendarza').click();
+      await expect(page.getByTestId('calendar-actions').getByRole('button')).toHaveCount(3);
+      for (const name of ['Nowa wizyta', 'Zablokuj czas', 'Wyślij plan dnia'])
+        await expectAuditTextFits(button(name));
+      await button('Działania kalendarza').click();
+      await button('Powiadomienia (8)').click();
+      await expect(page.getByRole('heading', { name: 'Powiadomienia', exact: true })).toBeVisible();
+    });
+  });
+}

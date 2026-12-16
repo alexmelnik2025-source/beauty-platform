@@ -73,7 +73,8 @@ for (const width of [320, 390]) {
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await page.goto(preview());
-      await button(pl.newVisit.open).click();
+      await button(pl.day.actions).click();
+      await button(pl.newVisit.title).click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       await page.getByRole('button', { name: /^Strzyżenie ·/ }).click();
       const save = button('Zapisz wizytę · 120 zł');

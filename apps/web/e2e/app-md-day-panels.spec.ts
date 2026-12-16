@@ -1,3 +1,4 @@
+import { refreshCalendarDay } from './calendar-day-navigation';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -128,7 +129,7 @@ for (const width of [320, 1280]) {
       await expectTarget(more);
       await more.click();
       await expect(card).toContainText('00:00–24:00');
-      await page.getByRole('button', { name: pl.day.refresh, exact: true }).click();
+      await refreshCalendarDay(page);
       await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
         pl.offline.title,
       );

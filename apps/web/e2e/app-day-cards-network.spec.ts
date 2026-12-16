@@ -72,7 +72,7 @@ test('a failed setup card retries independently and returning to the day reuses 
 }) => {
   const setup = page.getByRole('group', { name: t.setup.title });
   const now = page.getByTestId('clients-now').getByRole('heading');
-  const calendar = page.getByRole('button', { name: t.day.sharePlan });
+  const calendar = page.getByRole('button', { name: t.day.actions });
   let setupReads = 0;
   let locationReads = 0;
   page.on('request', (request) => {
@@ -88,7 +88,9 @@ test('a failed setup card retries independently and returning to the day reuses 
   });
   await page.goto(app.url);
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
-  await expect(calendar).toBeVisible();
+  await calendar.click();
+  await expect(page.getByRole('button', { name: t.day.send })).toBeEnabled();
+  await calendar.click();
   await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
   const summary = fill(t.setup.lead, { n: '3' });
   await expect(setup.getByRole('heading')).toHaveAccessibleDescription(summary);
