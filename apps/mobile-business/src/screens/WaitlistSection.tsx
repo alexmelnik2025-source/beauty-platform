@@ -9,6 +9,7 @@ import { waitlistWords } from '../waitlistWords';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import {
   removeWaitingEntry,
+  displayedEntry,
   waitlistOfDay,
   waitlistEntryStatus,
   type WaitlistEntry,
@@ -137,7 +138,7 @@ function DayWaitlist(props: DayWaitlistProps) {
         pending.current = null;
         setRetrying(false);
         setReadFailure(null);
-        const next = waitlistOfDay(list, date);
+        const next = waitlistOfDay(list, date).map((entry) => displayedEntry(api, entry));
         setEntries((previous) => (previous?.length === 0 && !next.length ? previous : next));
       },
       (cause: unknown) => {
@@ -172,7 +173,10 @@ function DayWaitlist(props: DayWaitlistProps) {
         pending.current = request;
         const list = await request;
         if (signal.aborted) return;
-        const next = date < todayIn(props.timeZone) ? [] : waitlistOfDay(list, date);
+        const next =
+          date < todayIn(props.timeZone)
+            ? []
+            : waitlistOfDay(list, date).map((item) => displayedEntry(api, item));
         setEntries(next);
         setReadFailure(null);
         const current = next.find((item) => item.id === entry.id);

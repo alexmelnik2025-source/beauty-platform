@@ -771,6 +771,10 @@ export const pl = {
     photoAlt: 'Zdjęcie: {name}',
   },
   newVisit: {
+    beforeWork: 'Przed pracą',
+    afterWork: 'Po pracy',
+    outsideWork: 'poza godzinami pracy',
+    chooseOutside: 'Wybierz godzinę spoza grafiku lub wolny termin powyżej.',
     open: '+ Nowa wizyta',
     title: 'Nowa wizyta',
     back: '‹ Wróć',

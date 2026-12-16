@@ -25,6 +25,7 @@ import type {
   AppointmentDetail,
   Availability,
   BusinessApi,
+  Calendar,
   CustomerList,
   Locale,
   ServiceList,
@@ -50,9 +51,10 @@ import {
   type ClientProblem,
   type MyRights,
 } from '../newVisit';
+import { outsideHours } from '../outsideHours';
 import { dialForTimeZone } from '../phone';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
-import { presetChoice, type NewVisitPreset } from '../waitlist';
+import { rememberWaitlistBooking, presetChoice, type NewVisitPreset } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import type { PaymentMethod } from '../payment';
@@ -89,6 +91,7 @@ export function NewVisitScreen(props: {
   const source = preset
     ? JSON.stringify([
         preset.customer ? 'rebook' : 'waitlist',
+        preset.waitlistId,
         preset.serviceId,
         preset.staffId,
         preset.date,
@@ -124,7 +127,7 @@ export function NewVisitScreen(props: {
     [availability, staffId, date],
   );
   const suggestedStart = preset?.time && times?.find((slot) => slot.time === preset.time)?.start;
-  const [start, setStart] = useFormDraft(`${draftKey}start`, suggestedStart ?? '');
+  const [start, setSlot] = useFormDraft(`${draftKey}start`, suggestedStart ?? '');
   const [walkIn, setWalkIn] = useFormDraft(`${draftKey}walkIn`, false);
   const [walkInDay, setWalkInDay] = useFormDraft(`${draftKey}walkInDay`, props.today);
   const [walkInTime, setWalkInTime] = useFormDraft(`${draftKey}walkInTime`, '');
@@ -223,6 +226,47 @@ export function NewVisitScreen(props: {
   const specialist = who.find((s) => s.id === staffId);
   const hasAssignment = !!service && !!specialist;
 
+  const permitted = me.permissions.bookOutsideHours;
+  const [schedule, setSchedule] = useState<Calendar | null>(null);
+  const [scheduleError, setScheduleError] = useState('');
+  const [outsideTime, setOutsideTime] = useFormDraft(draftKey + 'outsideTime', '');
+  const outside = useMemo(
+    () =>
+      outsideHours(
+        permitted,
+        schedule,
+        staffId,
+        date,
+        props.timeZone,
+        availability?.durationMinutes ?? 0,
+      ),
+    [permitted, schedule, staffId, date, props.timeZone, availability],
+  );
+  const customStart = outside?.start(outsideTime);
+  function setStart(value: string) {
+    setOutsideTime('');
+    setSlot(value);
+  }
+  function chooseOutside(value: string) {
+    setProblem(null);
+    setTimeError('');
+    setSlot('');
+    setOutsideTime(value);
+  }
+  useEffect(() => {
+    setSchedule(null);
+    setScheduleError('');
+    if (!permitted || !hasAssignment || walkIn) return;
+    let alive = true;
+    void api.calendar(salon.orgId, salon.locationId, date).then(
+      (result) => alive && setSchedule(result),
+      (e) => alive && setScheduleError(errorText(e, t)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, salon, date, permitted, hasAssignment, walkIn, t, timesRevision]);
+
   const chooseService = (id: string) => {
     setTimeError('');
     setStaffChanged(false);
@@ -292,13 +336,19 @@ export function NewVisitScreen(props: {
     };
   }, [api, salon.orgId, query, searchable, t, searchRevision]);
 
+  function finish(visit: Pick<AppointmentDetail, 'id' | 'date'>) {
+    if (preset?.waitlistId) rememberWaitlistBooking(api, preset.waitlistId);
+    clearDraft();
+    props.onCreated(visit);
+  }
+
   async function save() {
     if (saving.current) return;
     setAttempt((value) => value + 1);
     setProblem(null);
     setTimeError('');
     setError('');
-    let when = start;
+    let when = customStart ?? start;
     if (walkIn) {
       const time = parseTime(walkInTime);
       if (!time) return setProblem('time');
@@ -319,6 +369,7 @@ export function NewVisitScreen(props: {
       serviceId,
       staffId,
       start: when,
+      allowOutsideHours: !!customStart,
       client: customer,
       locale: props.locale,
       note,
@@ -326,7 +377,7 @@ export function NewVisitScreen(props: {
     });
     const submission = JSON.stringify(body);
     const retry = uncertain === submission;
-    const available = walkIn || times?.some((slot) => slot.start === when);
+    const available = walkIn || !!customStart || times?.some((slot) => slot.start === when);
     if (!available && !retry) return setProblem('time');
     saving.current = true;
     setBusy(true);
@@ -341,8 +392,7 @@ export function NewVisitScreen(props: {
         );
         const saved = findSubmittedVisit(calendar.appointments, body);
         if (saved) {
-          clearDraft();
-          props.onCreated(saved);
+          finish(saved);
           return;
         }
         if (!available) return setProblem('time');
@@ -363,8 +413,7 @@ export function NewVisitScreen(props: {
       }
       sending = true;
       const created = await api.createAppointment(salon.orgId, salon.locationId, body);
-      clearDraft();
-      props.onCreated(created);
+      finish(created);
     } catch (e) {
       if (sending && (!(e instanceof ApiError) || e.status >= 500 || e.status < 300)) {
         setUncertain(submission);
@@ -387,7 +436,14 @@ export function NewVisitScreen(props: {
   }
 
   const clientIssue = clientFieldProblem(attempt, problem);
-  const slotError = problem === 'time' ? n.pickTime : timeError;
+  const slotError =
+    problem === 'time'
+      ? outside && outsideTime
+        ? parseTime(outsideTime)
+          ? n.chooseOutside
+          : n.badTime
+        : n.pickTime
+      : timeError;
 
   const heading = (
     <>
@@ -642,6 +698,49 @@ export function NewVisitScreen(props: {
                       ))}
                     </View>
                   )}
+                  {scheduleError ? (
+                    <>
+                      <ErrorText>{scheduleError}</ErrorText>
+                      <Button
+                        kind="secondary"
+                        label={t.day.refresh}
+                        onPress={() => setTimesRevision((r) => r + 1)}
+                      />
+                    </>
+                  ) : null}
+                  {outside ? (
+                    <View style={styles.choices}>
+                      <View style={styles.row}>
+                        {outside.before ? (
+                          <Button
+                            kind={outsideTime === outside.before ? 'primary' : 'secondary'}
+                            label={n.beforeWork}
+                            onPress={() => chooseOutside(outside.before!)}
+                          />
+                        ) : null}
+                        {outside.after ? (
+                          <Button
+                            kind={outsideTime === outside.after ? 'primary' : 'secondary'}
+                            label={n.afterWork}
+                            onPress={() => chooseOutside(outside.after!)}
+                          />
+                        ) : null}
+                      </View>
+                      <Text style={styles.muted}>
+                        {customStart ? parseTime(outsideTime) + ' · ' : ''}
+                        {n.outsideWork}
+                      </Text>
+                      <FormField
+                        accessibilityLabel={n.outsideWork}
+                        placeholder={n.startTime}
+                        value={outsideTime}
+                        inputMode="numeric"
+                        maxLength={5}
+                        onChangeText={chooseOutside}
+                        style={styles.input}
+                      />
+                    </View>
+                  ) : null}
                 </ChoiceGroup>
               </>
             )}

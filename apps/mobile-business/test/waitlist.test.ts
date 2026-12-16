@@ -162,6 +162,7 @@ describe('"+ Nowa wizyta" for a waiting client', () => {
     expect(presetFromEntry(entry({ staffId: 'p2', phone: null }))).toEqual({
       serviceId: 's1',
       staffId: 'p2',
+      waitlistId: 'w1',
       date: '2026-11-06',
       client: { name: 'Anna Nowak', phone: '', email: 'anna@example.com' },
     });
