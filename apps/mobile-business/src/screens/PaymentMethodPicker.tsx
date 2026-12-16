@@ -96,5 +96,5 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.ink, fontSize: 14, maxWidth: '100%', textAlign: 'center' },
-  chipTextOn: { color: '#fff', fontWeight: '600' },
+  chipTextOn: { color: colors.card, fontWeight: '600' },
 });

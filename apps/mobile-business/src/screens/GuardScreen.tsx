@@ -422,7 +422,9 @@ export function GuardScreen(props: {
                         onPress={() => changeRule('action', action)}
                         style={[styles.choice, form.action === action && styles.choiceOn]}
                       >
-                        <Text style={[styles.text, form.action === action && { color: '#fff' }]}>
+                        <Text
+                          style={[styles.text, form.action === action && { color: colors.card }]}
+                        >
                           {g.actions[action]}
                         </Text>
                       </Pressable>
@@ -576,7 +578,7 @@ function Toggle(props: { disabled: boolean; label: string; on: boolean; onPress:
       style={styles.toggle}
     >
       <View aria-hidden style={[styles.box, props.on && styles.boxOn]}>
-        {props.on ? <Text style={{ color: '#fff', fontWeight: '700' }}>✓</Text> : null}
+        {props.on ? <Text style={{ color: colors.card, fontWeight: '700' }}>✓</Text> : null}
       </View>
       <Text style={[styles.text, styles.toggleLabel]}>{props.label}</Text>
     </Pressable>
@@ -657,7 +659,7 @@ const styles = StyleSheet.create({
   text: { fontSize: 15, color: colors.ink },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
   muted: { color: colors.muted, fontSize: 15 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   invalid: { borderColor: colors.danger },
   input: {
     minHeight: 44,

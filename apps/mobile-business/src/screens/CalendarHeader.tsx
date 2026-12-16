@@ -99,7 +99,7 @@ export function CalendarHeader(props: {
                     style={{
                       width: w,
                       height: 2,
-                      backgroundColor: props.filtered ? 'white' : colors.ink,
+                      backgroundColor: props.filtered ? colors.card : colors.ink,
                     }}
                   />
                 ))}
@@ -113,7 +113,7 @@ export function CalendarHeader(props: {
             style={[s.circle, props.list && s.active]}
             onPress={props.onToggle}
           >
-            <Text style={{ fontSize: 21, color: props.list ? 'white' : colors.ink }}>
+            <Text style={{ fontSize: 21, color: props.list ? colors.card : colors.ink }}>
               {props.list ? '☰' : '▦'}
             </Text>
           </Pressable>
@@ -292,7 +292,7 @@ const s = StyleSheet.create({
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 22,
   },
   bellDome: {
@@ -317,7 +317,7 @@ const s = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    color: '#fff',
+    color: colors.card,
     backgroundColor: colors.ink,
     borderRadius: 10,
     paddingHorizontal: 5,
@@ -335,7 +335,7 @@ const s = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
   },
   active: { backgroundColor: colors.ink },
   filter: { gap: 3, alignItems: 'center' },
@@ -354,6 +354,6 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
   },
   selected: { borderColor: colors.ink },
-  today: { backgroundColor: colors.ink, color: 'white' },
+  today: { backgroundColor: colors.ink, color: colors.card },
   muted: { color: colors.muted },
 });

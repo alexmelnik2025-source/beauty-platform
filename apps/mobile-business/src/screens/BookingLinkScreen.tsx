@@ -482,7 +482,7 @@ const StaffChip = memo(function StaffChip({
       onPress={() => onSelect(id)}
       style={[styles.chip, selected && styles.chipOn]}
     >
-      <Text style={[styles.chipText, selected && { color: '#fff' }]}>{name}</Text>
+      <Text style={[styles.chipText, selected && { color: colors.card }]}>{name}</Text>
     </Pressable>
   );
 });
@@ -584,7 +584,7 @@ const styles = StyleSheet.create({
   link: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   warn: { color: colors.accent, fontSize: 15, fontWeight: '600' },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   shareError: { color: colors.danger, fontSize: 15 },
   cardTitle: {
     flexDirection: 'row',
@@ -594,8 +594,8 @@ const styles = StyleSheet.create({
   },
   qrTitle: { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.ink },
   qrCard: { alignItems: 'center', gap: 4, paddingVertical: 8 },
-  qr: { backgroundColor: '#fff', position: 'relative' },
-  module: { position: 'absolute', backgroundColor: '#000' },
+  qr: { backgroundColor: colors.card, position: 'relative' },
+  module: { position: 'absolute', backgroundColor: colors.black },
   qrName: {
     maxWidth: '100%',
     textAlign: 'center',

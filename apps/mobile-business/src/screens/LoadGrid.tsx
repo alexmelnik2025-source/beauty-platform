@@ -1,3 +1,5 @@
+import { loadThemes } from '../colors';
+export { loadThemes };
 import { memo } from 'react';
 import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
@@ -5,35 +7,9 @@ import { bestWindows, loadHours, type LoadDay } from '../calendarLoad';
 import { clock, minutes } from '../calendarTouch';
 import { dayTitle, timeIn } from '../day';
 import { fill, type Dictionary } from '../i18n';
-import { colors, Pressable } from '../ui';
+import { Pressable } from '../ui';
 import { weekDayDescription } from '../week';
 
-export const loadThemes = {
-  light: {
-    ...colors,
-    empty: colors.soft,
-    low: '#d8eddf',
-    medium: '#9dd5b0',
-    high: '#50af70',
-    full: '#1d773f',
-    onGreen: colors.ink,
-    onFull: colors.card,
-  },
-  dark: {
-    background: '#121513',
-    card: '#202421',
-    ink: '#f6f7f6',
-    muted: '#bdc5bf',
-    danger: '#ffb4ad',
-    empty: '#353a37',
-    low: '#c4e6d0',
-    medium: '#8dd3a6',
-    high: '#53b77c',
-    full: '#166939',
-    onGreen: colors.ink,
-    onFull: colors.card,
-  },
-};
 type Theme = typeof loadThemes.dark;
 type Words = Dictionary['week'];
 type Props = {

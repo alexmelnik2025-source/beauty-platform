@@ -1,3 +1,4 @@
+import { colors } from './colors';
 import type { Calendar } from './api';
 import type { Dictionary } from './i18n';
 
@@ -15,13 +16,17 @@ export function calendarVisit(visit: Appointment, t: Dictionary, now = Date.now(
     Date.parse(visit.start) <= now &&
     now < Date.parse(visit.end);
   const backgroundColor = visit.paidAt
-    ? '#ecebe7'
+    ? colors.visitPaid
     : waiting
-      ? '#fff0df'
+      ? colors.visitWaiting
       : current
-        ? '#191919'
-        : '#fff';
-  const borderLeftColor = visit.paidAt ? '#bcbab2' : waiting ? '#d78339' : '#191919';
+        ? colors.visitInk
+        : colors.visitCard;
+  const borderLeftColor = visit.paidAt
+    ? colors.paidBorder
+    : waiting
+      ? colors.waitingBorder
+      : colors.visitInk;
   const drink =
     visit.wishes?.drinkName || (visit.wishes?.drink && t.visit.drink[visit.wishes.drink]);
   const products = visit.reservedProducts?.map((product) => product.name).join(', ');

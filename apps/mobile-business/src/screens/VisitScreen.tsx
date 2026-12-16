@@ -1031,7 +1031,7 @@ const VisitHeader = memo(function VisitHeader({
 });
 
 const styles = StyleSheet.create({
-  visitNote: { backgroundColor: '#f4f4f2', borderRadius: 14, padding: 12, gap: 4 },
+  visitNote: { backgroundColor: colors.background, borderRadius: 14, padding: 12, gap: 4 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   photo: { width: 88, height: 88, borderRadius: 10, backgroundColor: colors.line },
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },
@@ -1051,7 +1051,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   statusChip: { borderWidth: 1 },
-  chipStrong: { backgroundColor: colors.ink, color: '#ffffff' },
+  chipStrong: { backgroundColor: colors.ink, color: colors.card },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   value: { fontSize: 17, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },

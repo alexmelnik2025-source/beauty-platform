@@ -693,7 +693,9 @@ export function NewVisitScreen(props: {
                           }}
                           style={[styles.time, start === s.start && styles.timeChosen]}
                         >
-                          <Text style={[styles.timeText, start === s.start && { color: '#fff' }]}>
+                          <Text
+                            style={[styles.timeText, start === s.start && { color: colors.card }]}
+                          >
                             {s.label ?? s.time}
                           </Text>
                         </Pressable>
@@ -1026,7 +1028,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     textAlign: 'center',
     lineHeight: 20,
-    color: '#fff',
+    color: colors.card,
     fontWeight: '700',
   },
   boxOn: { backgroundColor: colors.ink },

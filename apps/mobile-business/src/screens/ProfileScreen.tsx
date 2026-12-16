@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
     letterSpacing: 1,
   },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   choices: { gap: 8 },
   invalid: { borderColor: colors.danger, borderWidth: 1, borderRadius: 12, padding: 4 },
   fieldError: { color: colors.danger, fontSize: 15 },

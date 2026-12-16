@@ -376,5 +376,5 @@ const styles = StyleSheet.create({
   readError: { color: colors.danger, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
   name: { maxWidth: '100%', flexShrink: 1, fontSize: 17, fontWeight: '600', color: colors.ink },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
 });

@@ -162,7 +162,7 @@ export function AddButton({
 }
 
 export const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
     backgroundColor: colors.card,
     borderTopLeftRadius: 26,
@@ -224,7 +224,7 @@ export const styles = StyleSheet.create({
   example: {
     fontSize: 14,
     color: colors.ink,
-    backgroundColor: '#f6f5f3',
+    backgroundColor: colors.loyaltyPanel,
     padding: 12,
     borderRadius: 12,
   },
@@ -239,7 +239,7 @@ export const styles = StyleSheet.create({
   add: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#bfbcb7',
+    borderColor: colors.loyaltyBorder,
     borderStyle: 'dashed',
     justifyContent: 'center',
     padding: 14,
@@ -261,5 +261,5 @@ export const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 10,
   },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
 });
