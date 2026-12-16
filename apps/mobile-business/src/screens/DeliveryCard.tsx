@@ -1,3 +1,4 @@
+import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Product, StockDelivery } from '../api';
@@ -6,7 +7,7 @@ import { useFormDraft } from '../formDrafts';
 import { FieldError } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
 import { needsReorder, orderQuantity, parseDelivery } from '../stock';
-import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
 import { DeliverySupplierPicker } from './DeliverySupplierPicker';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -134,7 +135,7 @@ export function DeliveryCard(props: {
 
   return (
     <View testID="delivery">
-      <Card>
+      <FormCard>
         <Text role="heading" aria-level={3} style={styles.title}>
           {p.deliveryTitle}
         </Text>
@@ -190,7 +191,7 @@ export function DeliveryCard(props: {
           </View>
         ) : null}
         <View style={{ marginTop: 8 }}>
-          <Button
+          <FormButton
             label={fill(p.deliverySave, { n: String(total) })}
             busy={busy}
             disabled={wrong || items.length === 0}
@@ -208,7 +209,7 @@ export function DeliveryCard(props: {
             />
           ) : null}
         </View>
-      </Card>
+      </FormCard>
     </View>
   );
 }
@@ -240,7 +241,7 @@ const DeliveryRow = memo(function DeliveryRow({
             : fill(p.stocktakeWas, { n: String(x.stockQuantity) })}
         </Text>
       </View>
-      <View style={styles.quantity}>
+      <FormGroup style={styles.quantity}>
         <TextInput
           accessibilityLabel={fill(p.deliveryCame, { name: x.name })}
           accessibilityHint={fieldError || undefined}
@@ -259,7 +260,7 @@ const DeliveryRow = memo(function DeliveryRow({
         {fieldError ? (
           <FieldError nativeID={`delivery-error-${x.id}`} message={fieldError} />
         ) : null}
-      </View>
+      </FormGroup>
     </View>
   );
 });

@@ -1,3 +1,4 @@
+import { FormView, FormCard, FormButton, renderFormScroll } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import {
@@ -10,7 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { FlatList, Image, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { FlatList, Image, StyleSheet, Switch, Text, View } from 'react-native';
 import type {
   BusinessApi,
   CatalogProduct,
@@ -323,7 +324,7 @@ export function ProductListSection(props: {
             <Text style={styles.addLabel}>{p.add}</Text>
           </Pressable>
         ) : (
-          <Card>
+          <FormCard>
             <FormField
               error={nameMissing && !fresh.name.trim() ? p.nameRequired : undefined}
               accessibilityLabel={p.newName}
@@ -379,7 +380,7 @@ export function ProductListSection(props: {
                   onChangeText={(cost) => setFresh({ ...fresh, cost })}
                   style={styles.input}
                 />
-                <TextInput
+                <FormField
                   accessibilityLabel={p.supplierNew}
                   placeholder={p.supplierNew}
                   placeholderTextColor={colors.placeholder}
@@ -428,7 +429,7 @@ export function ProductListSection(props: {
               </View>
             ) : null}
             <View style={styles.row}>
-              <Button
+              <FormButton
                 label={p.save}
                 busy={busy}
                 disabled={
@@ -482,7 +483,7 @@ export function ProductListSection(props: {
                 onPress={() => setAdding(false)}
               />
             </View>
-          </Card>
+          </FormCard>
         )}
         <View style={styles.operations}>
           {summary && <Text style={styles.summary}>{summary}</Text>}
@@ -682,7 +683,7 @@ export function ProductListSection(props: {
           </Text>
         ) : null}
         {products && products.length > 0 ? (
-          <TextInput
+          <FormField
             accessibilityLabel={p.search}
             placeholder={p.search}
             placeholderTextColor={colors.placeholder}
@@ -721,6 +722,7 @@ export function ProductListSection(props: {
 
   return (
     <FlatList
+      renderScrollComponent={renderFormScroll}
       testID="products"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.screen}
@@ -734,7 +736,7 @@ export function ProductListSection(props: {
       keyExtractor={productKey}
       renderItem={({ item: x }) =>
         editId === x.id ? (
-          <Card>
+          <FormCard>
             <FormField
               error={nameMissing && !draft.name.trim() ? p.nameRequired : undefined}
               accessibilityLabel={p.name}
@@ -761,7 +763,7 @@ export function ProductListSection(props: {
               onChangeText={(cost) => setDraft({ ...draft, cost })}
               style={[styles.input, { marginTop: 8 }]}
             />
-            <TextInput
+            <FormField
               accessibilityLabel={p.supplierNew}
               placeholder={p.supplierNew}
               placeholderTextColor={colors.placeholder}
@@ -809,7 +811,7 @@ export function ProductListSection(props: {
               style={[styles.input, { marginTop: 8 }]}
             />
             <View style={styles.row}>
-              <Button
+              <FormButton
                 label={p.save}
                 busy={busy}
                 disabled={
@@ -840,7 +842,7 @@ export function ProductListSection(props: {
               />
               <Button kind="secondary" label={p.cancel} onPress={() => setEditId(null)} />
             </View>
-          </Card>
+          </FormCard>
         ) : (
           <ProductRow
             product={x}
@@ -887,7 +889,7 @@ export function ProductListSection(props: {
                   </Text>
                 ) : null}
                 {deliveryId === x.id ? (
-                  <View style={{ gap: 6, marginTop: 6 }}>
+                  <FormView style={{ gap: 6, marginTop: 6 }}>
                     <FormField
                       error={deliveryCount === undefined ? p.deliveryInvalid : undefined}
                       accessibilityLabel={fill(p.restockFor, { name: x.name })}
@@ -899,7 +901,7 @@ export function ProductListSection(props: {
                       style={styles.input}
                     />
                     <View style={styles.row}>
-                      <Button
+                      <FormButton
                         label={p.restockAdd}
                         busy={busy}
                         disabled={!deliveryCount}
@@ -920,10 +922,10 @@ export function ProductListSection(props: {
                         onPress={() => setDeliveryId(null)}
                       />
                     </View>
-                  </View>
+                  </FormView>
                 ) : writeOffId === x.id ? (
                   // Task 445: "Odpis" — used in the salon, damaged or lost.
-                  <View style={{ gap: 6, marginTop: 6 }}>
+                  <FormView style={{ gap: 6, marginTop: 6 }}>
                     <FormField
                       error={writeOffCount === undefined ? p.deliveryInvalid : undefined}
                       accessibilityLabel={fill(p.writeOffFor, { name: x.name })}
@@ -934,7 +936,7 @@ export function ProductListSection(props: {
                       onChangeText={(quantity) => setWriteOff({ ...writeOff, quantity })}
                       style={styles.input}
                     />
-                    <TextInput
+                    <FormField
                       accessibilityLabel={p.writeOffNote}
                       placeholder={p.writeOffNote}
                       placeholderTextColor={colors.placeholder}
@@ -944,7 +946,7 @@ export function ProductListSection(props: {
                       style={styles.input}
                     />
                     <View style={styles.row}>
-                      <Button
+                      <FormButton
                         label={p.writeOffAdd}
                         busy={busy}
                         disabled={!writeOffCount}
@@ -966,7 +968,7 @@ export function ProductListSection(props: {
                         onPress={() => setWriteOffId(null)}
                       />
                     </View>
-                  </View>
+                  </FormView>
                 ) : askRemove === x.id ? (
                   <View style={{ gap: 6, marginTop: 6 }}>
                     <Text style={styles.text}>{fill(p.removeAsk, { name: x.name })}</Text>

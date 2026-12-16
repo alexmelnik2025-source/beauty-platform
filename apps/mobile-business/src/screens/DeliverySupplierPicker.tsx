@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { FlatList, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  FlatList,
+  Modal,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { matching } from '../country';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
@@ -49,7 +58,10 @@ export function DeliverySupplierPicker({
           accessibilityLabel={label}
           onRequestClose={() => setQuery(null)}
         >
-          <View style={styles.overlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={styles.overlay}
+          >
             <View style={styles.sheet}>
               <View style={styles.header}>
                 <Text role="heading" style={styles.title}>
@@ -67,6 +79,7 @@ export function DeliverySupplierPicker({
                 style={styles.input}
               />
               <FlatList
+                keyboardDismissMode="interactive"
                 data={supplierOptions(suppliers, t.products.supplierAll, query)}
                 keyExtractor={(item) => item.value}
                 accessibilityRole="radiogroup"
@@ -94,7 +107,7 @@ export function DeliverySupplierPicker({
                 )}
               />
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
       )}
     </View>

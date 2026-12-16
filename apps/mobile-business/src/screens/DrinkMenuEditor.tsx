@@ -1,3 +1,4 @@
+import { FormGroup } from '../FormScrollView';
 import { useState } from 'react';
 import { Image, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -72,23 +73,25 @@ export function DrinkMenuEditor({
               />
             ) : null}
             <Text>{s.drinkName}</Text>
-            <TextInput
-              accessibilityLabel={s.drinkName + ' ' + (i + 1)}
-              editable={!busy}
-              maxLength={30}
-              aria-invalid={Boolean(issue)}
-              accessibilityHint={issue || undefined}
-              value={row.name}
-              onChangeText={(name) => update(row.key, { name })}
-              style={{
-                minHeight: 44,
-                borderWidth: 1,
-                borderRadius: 6,
-                paddingHorizontal: 8,
-                borderColor: issue ? colors.danger : colors.line,
-              }}
-            />
-            {issue ? <ErrorText>! {issue}</ErrorText> : null}
+            <FormGroup>
+              <TextInput
+                accessibilityLabel={s.drinkName + ' ' + (i + 1)}
+                editable={!busy}
+                maxLength={30}
+                aria-invalid={Boolean(issue)}
+                accessibilityHint={issue || undefined}
+                value={row.name}
+                onChangeText={(name) => update(row.key, { name })}
+                style={{
+                  minHeight: 44,
+                  borderWidth: 1,
+                  borderRadius: 6,
+                  paddingHorizontal: 8,
+                  borderColor: issue ? colors.danger : colors.line,
+                }}
+              />
+              {issue ? <ErrorText>! {issue}</ErrorText> : null}
+            </FormGroup>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               <Button
                 kind="secondary"

@@ -1,3 +1,4 @@
+import { renderFormScroll } from '../FormScrollView';
 import {
   createContext,
   memo,
@@ -1456,6 +1457,7 @@ export function ReportsScreen(props: {
   return (
     <CsvBusy.Provider value={csvBusy}>
       <FlatList
+        renderScrollComponent={renderFormScroll}
         contentContainerStyle={styles.screen}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
         ListHeaderComponent={header}

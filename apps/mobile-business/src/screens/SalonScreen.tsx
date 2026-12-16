@@ -1,4 +1,4 @@
-import { FormScrollView as ScrollView } from '../FormScrollView';
+import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -564,7 +564,7 @@ export function SalonScreen(props: {
     const wrap = key === 'name' || key === 'addressLine';
     const problem = fieldProblem === problemByField[key] ? problems[fieldProblem] : null;
     return draft ? (
-      <View style={styles.field}>
+      <FormGroup style={styles.field}>
         <Text style={styles.label}>{label}</Text>
         <SalonDraftInput
           draft={draft}
@@ -592,7 +592,7 @@ export function SalonScreen(props: {
           </View>
         ) : null}
         {options.hint ? <Text style={styles.small}>{options.hint}</Text> : null}
-      </View>
+      </FormGroup>
     ) : null;
   };
 
@@ -762,7 +762,7 @@ export function SalonScreen(props: {
                     hint: s.phoneHint,
                   })}
                   {field('email', t.clientCard.email, { keyboardType: 'email-address' })}
-                  <View style={styles.field}>
+                  <FormGroup style={styles.field}>
                     <Text style={styles.label}>{s.description}</Text>
                     <SalonDraftInput
                       draft={draft}
@@ -774,7 +774,7 @@ export function SalonScreen(props: {
                       style={[styles.input, styles.multiline]}
                     />
                     <Text style={styles.small}>{s.descriptionHint}</Text>
-                  </View>
+                  </FormGroup>
                   {location && (location.latitude === null || location.longitude === null) ? (
                     <Text role="note" style={styles.note}>
                       {s.notOnMap}
@@ -903,15 +903,17 @@ export function SalonScreen(props: {
                     return (
                       <View key={key} style={[styles.field, { marginTop: 10 }]}>
                         <Text style={styles.label}>{label}</Text>
-                        <SalonDraftInput
-                          draft={draft}
-                          field={key}
-                          accessibilityLabel={label}
-                          maxLength={50000}
-                          multiline
-                          numberOfLines={8}
-                          style={[styles.input, styles.legal]}
-                        />
+                        <FormGroup>
+                          <SalonDraftInput
+                            draft={draft}
+                            field={key}
+                            accessibilityLabel={label}
+                            maxLength={50000}
+                            multiline
+                            numberOfLines={8}
+                            style={[styles.input, styles.legal]}
+                          />
+                        </FormGroup>
                         {replacing === key ? (
                           <View style={styles.row}>
                             <Text style={[styles.small, { flexBasis: '100%' }]}>

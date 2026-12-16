@@ -1,23 +1,120 @@
+import { Button, Card } from './ui';
 import {
   createContext,
   useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
   useImperativeHandle,
   useRef,
   type ComponentRef,
+  type ComponentProps,
   type Ref,
   type RefObject,
 } from 'react';
 import {
+  Keyboard,
   Platform,
   ScrollView,
   TextInput,
   type ScrollViewInstance,
   type ScrollViewProps,
-  type View,
+  View,
+  type ViewProps,
 } from 'react-native';
 
 type Field = RefObject<ComponentRef<typeof View> | null>;
-export const FocusedField = createContext<((field: Field | null) => void) | null>(null);
+export const FocusedField = createContext<((field: Field | null, form?: string) => void) | null>(
+  null,
+);
+
+// A list may contain several independent editors. Only move the active
+// editor's submit button out of the list while the keyboard takes space.
+const ActiveForm = createContext<string | null>(null);
+const FormId = createContext<string | null>(null);
+const Footer = createContext<((action: ReactNode) => void) | null>(null);
+
+export function FormSection({ children }: { children: ReactNode }) {
+  const id = useId();
+  const focus = useContext(FocusedField);
+  const track = useCallback(
+    (field: Field | null) => {
+      focus?.(field, id);
+    },
+    [focus, id],
+  );
+  return (
+    <FormId.Provider value={id}>
+      <FocusedField.Provider value={track}>{children}</FocusedField.Provider>
+    </FormId.Provider>
+  );
+}
+
+export function FormCard({ children }: { children: ReactNode }) {
+  return (
+    <FormSection>
+      <Card>{children}</Card>
+    </FormSection>
+  );
+}
+
+export function FormView(props: ViewProps) {
+  return (
+    <FormSection>
+      <View {...props} />
+    </FormSection>
+  );
+}
+
+export function FormButton(props: ComponentProps<typeof Button>) {
+  const id = useContext(FormId);
+  const active = useContext(ActiveForm);
+  const display = useContext(Footer);
+  const docked = display && id && active === id;
+  useLayoutEffect(() => {
+    if (!docked) return;
+    display(<Button {...props} />);
+    return () => display(null);
+  }, [props, display, docked]);
+  return docked ? null : <Button {...props} />;
+}
+
+// Include custom validation messages in the measured area, as FormField does.
+export function FormGroup(props: ViewProps) {
+  const group = useRef<ComponentRef<typeof View>>(null);
+  const focused = useRef(false);
+  const focus = useContext(FocusedField);
+  // On web a new validation message can grow the row before ResizeObserver
+  // fires. Scroll the whole group into place before that frame is painted.
+  useLayoutEffect(() => {
+    if (Platform.OS === 'web' && focused.current) focus?.(group);
+  }, [focus, props.children]);
+  return (
+    <View
+      {...props}
+      ref={group}
+      collapsable={false}
+      onFocus={() => {
+        focused.current = true;
+        focus?.(group);
+      }}
+      onBlur={() => {
+        focused.current = false;
+        focus?.(null);
+      }}
+      onLayout={() => {
+        if (focused.current) focus?.(group);
+      }}
+    />
+  );
+}
+
+export function renderFormScroll(props: ScrollViewProps) {
+  return <FormScrollView {...props} />;
+}
 
 // The scroll viewport excludes the fixed actions and shrinks with the keyboard.
 // Measure the whole field (including a wrapping error), not just its input.
@@ -27,6 +124,32 @@ export function FormScrollView({
   onScroll,
   ...props
 }: ScrollViewProps & { ref?: Ref<ScrollViewInstance> }) {
+  const [selected, select] = useState<string | null>(null);
+  const [action, display] = useState<ReactNode>(null);
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      // The web preview simulates a docked keyboard by resizing the viewport.
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      const resize = () => {
+        if (width !== window.innerWidth) {
+          width = window.innerWidth;
+          height = window.innerHeight;
+        }
+        height = Math.max(height, window.innerHeight);
+        setKeyboard(window.innerHeight < height);
+      };
+      window.addEventListener('resize', resize);
+      return () => window.removeEventListener('resize', resize);
+    }
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const scroll = useRef<ScrollViewInstance>(null);
   useImperativeHandle(ref, () => scroll.current!);
   const focused = useRef<Field | null>(null);
@@ -38,7 +161,9 @@ export function FormScrollView({
     const group = focused.current?.current;
     if (!view) return;
     if (Platform.OS === 'web') {
-      (group as unknown as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
+      const target = group as unknown as HTMLElement | null;
+      if (target && (view as unknown as HTMLElement).contains(target))
+        target.scrollIntoView({ block: 'nearest' });
       return;
     }
     const field = group ?? TextInput.State.currentlyFocusedInput();
@@ -60,34 +185,43 @@ export function FormScrollView({
   }, []);
 
   const focus = useCallback(
-    (field: Field | null) => {
+    (field: Field | null, form?: string) => {
+      if (field) select(form ?? null);
       focused.current = field;
-      if (field) requestAnimationFrame(reveal);
+      if (!field) return;
+      if (Platform.OS === 'web') reveal();
+      else requestAnimationFrame(reveal);
     },
     [reveal],
   );
 
   return (
-    <FocusedField.Provider value={focus}>
-      <ScrollView
-        ref={scroll}
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={16}
-        {...props}
-        onFocus={(event) => {
-          props.onFocus?.(event);
-          if (Platform.OS !== 'web' && !focused.current?.current) requestAnimationFrame(reveal);
-        }}
-        onScroll={(event) => {
-          offset.current = event.nativeEvent.contentOffset.y;
-          onScroll?.(event);
-        }}
-        onLayout={(event) => {
-          height.current = event.nativeEvent.layout.height;
-          onLayout?.(event);
-          requestAnimationFrame(reveal);
-        }}
-      />
-    </FocusedField.Provider>
+    <ActiveForm.Provider value={keyboard ? selected : null}>
+      <Footer.Provider value={display}>
+        <FocusedField.Provider value={focus}>
+          <ScrollView
+            ref={scroll}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16}
+            {...props}
+            onFocus={(event) => {
+              props.onFocus?.(event);
+              if (Platform.OS !== 'web' && !focused.current?.current) requestAnimationFrame(reveal);
+            }}
+            onScroll={(event) => {
+              offset.current = event.nativeEvent.contentOffset.y;
+              onScroll?.(event);
+            }}
+            onLayout={(event) => {
+              height.current = event.nativeEvent.layout.height;
+              onLayout?.(event);
+              requestAnimationFrame(reveal);
+            }}
+          />
+        </FocusedField.Provider>
+        {action ? <View style={{ padding: 8 }}>{action}</View> : null}
+      </Footer.Provider>
+    </ActiveForm.Provider>
   );
 }
