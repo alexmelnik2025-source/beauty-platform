@@ -1,5 +1,6 @@
+import { KeyboardSafe } from '../KeyboardSafe';
 import { useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type PublicLocation } from '../api';
 import { waitlistWords } from './waitlistWords';
 import { errorText, formFailure, validationField, type FormFailure } from '../errors';
@@ -53,14 +54,21 @@ function TimeChoice(props: {
         aria-describedby={props.error ? errorId : undefined}
         disabled={props.disabled}
         style={styles.day}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          Keyboard.dismiss();
+          setOpen(!open);
+        }}
       >
         <Text>
           {props.label} · {props.value}
         </Text>
       </Pressable>
       {open && (
-        <ScrollView horizontal contentContainerStyle={styles.days}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          horizontal
+          contentContainerStyle={styles.days}
+        >
           {props.options.map((time) => (
             <Pressable
               key={time}
@@ -106,6 +114,10 @@ export function WaitlistPanel(props: {
   const [windowError, setWindowError] = useState(false);
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const toInput = useRef<ComponentRef<typeof View>>(null);
+  function focusWindow() {
+    Keyboard.dismiss();
+    toInput.current?.focus();
+  }
   const focusIssue = useRef<'window' | 'name' | null>(null);
   const submitting = useRef(false);
   const pendingReads = useRef(new Map<string, string>());
@@ -118,7 +130,8 @@ export function WaitlistPanel(props: {
   const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => {
     if (busy === null && focusIssue.current) {
-      (focusIssue.current === 'window' ? toInput : nameInput).current?.focus();
+      if (focusIssue.current === 'window') focusWindow();
+      else nameInput.current?.focus();
       focusIssue.current = null;
     }
   }, [busy]);
@@ -183,7 +196,7 @@ export function WaitlistPanel(props: {
     }
     if (limited && minutes(to) - minutes(from) < 30) {
       setWindowError(true);
-      toInput.current?.focus();
+      focusWindow();
       return;
     }
     submitting.current = true;
@@ -288,10 +301,9 @@ export function WaitlistPanel(props: {
           {w.noFullDays}
         </Text>
       ) : (
-        <>
+        <KeyboardSafe embedded style={{ gap: 8 }}>
           <FieldInput
             {...{ ref: nameInput }}
-            autoFocus
             placeholderTextColor={colors.muted}
             error={nameError}
             accessibilityLabel={t.book.name}
@@ -309,6 +321,7 @@ export function WaitlistPanel(props: {
           />
           <FieldGroup error={dateError?.message} errorId={dateErrorId}>
             <ScrollView
+              keyboardShouldPersistTaps="handled"
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.days}
@@ -346,7 +359,7 @@ export function WaitlistPanel(props: {
               })}
             </ScrollView>
           </FieldGroup>
-        </>
+        </KeyboardSafe>
       )}
       {lastDate ? (
         <Text role="status" aria-live="polite" accessibilityLiveRegion="polite" style={styles.ok}>

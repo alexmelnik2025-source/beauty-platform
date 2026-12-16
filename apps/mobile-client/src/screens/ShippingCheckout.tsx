@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, Text, type TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  type TextInput,
+  View,
+} from 'react-native';
+import { KeyboardSafe } from '../KeyboardSafe';
 import {
   ApiError,
   newRequestKey,
@@ -48,6 +57,8 @@ export function ShippingCheckout({
   onDone: () => void;
   doneLabel?: string;
 }) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const inputs = useRef<Partial<Record<Field, ComponentRef<typeof TextInput> | null>>>({});
@@ -140,6 +151,7 @@ export function ShippingCheckout({
       if (sendCode) {
         await withNetworkTimeout(api.shippingCode(offer.salon.slug, email, locale));
         setRejectedCode(null);
+        pendingFocus.current = 'code';
         setSent(true);
         setForm((old) => ({ ...old, code: '' }));
       } else {
@@ -192,90 +204,108 @@ export function ShippingCheckout({
       </ScrollView>
     );
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: 20, gap: 12 }}
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      keyboardVerticalOffset={keyboardOffset}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <Button kind="link" label={t.salon.back} disabled={busy} onPress={onBack} />
-      <Heading>{productName}</Heading>
-      <Text>{offer.salon.name}</Text>
-      <Text>{fill(t.shipping.courier, { price: price(fee) })}</Text>
-      {offer.shippingNote && <Text>{offer.shippingNote}</Text>}
-      {loading ? (
-        loadError ? (
-          <>
-            <ErrorText>{errorText(loadError.error, t)}</ErrorText>
-            <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
-          </>
+      <ScrollView
+        ref={scroll}
+        onLayout={() => {
+          // The screen starts inside the safe area, but iOS keyboard frames use screen coordinates.
+          if (Platform.OS === 'ios' && scroll.current) {
+            setKeyboardOffset(scroll.current.getBoundingClientRect().top);
+          }
+        }}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 20, gap: 12 }}
+      >
+        <Button kind="link" label={t.salon.back} disabled={busy} onPress={onBack} />
+        <Heading>{productName}</Heading>
+        <Text>{offer.salon.name}</Text>
+        <Text>{fill(t.shipping.courier, { price: price(fee) })}</Text>
+        {offer.shippingNote && <Text>{offer.shippingNote}</Text>}
+        {loading ? (
+          loadError ? (
+            <>
+              <ErrorText>{errorText(loadError.error, t)}</ErrorText>
+              <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
+            </>
+          ) : (
+            <Text>{t.loading}</Text>
+          )
         ) : (
-          <Text>{t.loading}</Text>
-        )
-      ) : (
-        <>
-          {fields
-            .filter((field) => field !== 'code' || sent)
-            .map((field) => (
-              <View key={field} style={{ gap: 4 }}>
-                {field === 'code' && <Text>{fill(t.book.codeLead, { email: form.email })}</Text>}
-                <Text>{labels[field]}</Text>
-                <FieldInput
-                  {...{
-                    ref: (input: ComponentRef<typeof TextInput> | null) => {
-                      inputs.current[field] = input;
-                    },
-                  }}
-                  accessibilityLabel={labels[field]}
-                  value={form[field]}
-                  error={
-                    field === 'code' && form.code === rejectedCode ? hints.code : errors[field]
-                  }
-                  editable={!busy && !(signedIn && field === 'email')}
-                  autoCapitalize={field === 'email' ? 'none' : 'sentences'}
-                  keyboardType={
-                    field === 'email'
-                      ? 'email-address'
-                      : field === 'phone'
-                        ? 'phone-pad'
-                        : field === 'code'
-                          ? 'number-pad'
-                          : 'default'
-                  }
-                  style={{
-                    minHeight: 44,
-                    color: colors.ink,
-                    borderWidth: 1,
-                    borderColor: colors.line,
-                    borderRadius: 8,
-                    padding: 12,
-                    fontSize: 16,
-                  }}
-                  onChangeText={(value) => {
-                    setErrors((old) => ({ ...old, [field]: undefined }));
-                    setFailure(null);
-                    if (field === 'email') setSent(false);
-                    setForm((old) => ({
-                      ...old,
-                      ...(field === 'email' && { code: '' }),
-                      [field]: value,
-                    }));
-                  }}
-                />
-              </View>
-            ))}
-          <Text>{t.shipping.country}</Text>
-          <Disclosure label={summary.details}>
-            <Text>
-              {fill(t.shipping.total, {
-                product: price(offer.priceGrosze),
-                fee: price(fee),
-                total,
-              })}
-            </Text>
-            {offer.freeShippingFromGrosze != null && (
-              <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
+          <>
+            {fields
+              .filter((field) => field !== 'code' || sent)
+              .map((field) => (
+                <KeyboardSafe key={field} style={{ gap: 4 }}>
+                  {field === 'code' && <Text>{fill(t.book.codeLead, { email: form.email })}</Text>}
+                  <Text>{labels[field]}</Text>
+                  <FieldInput
+                    {...{
+                      ref: (input: ComponentRef<typeof TextInput> | null) => {
+                        inputs.current[field] = input;
+                      },
+                    }}
+                    accessibilityLabel={labels[field]}
+                    value={form[field]}
+                    error={
+                      field === 'code' && form.code === rejectedCode ? hints.code : errors[field]
+                    }
+                    editable={!busy && !(signedIn && field === 'email')}
+                    autoCapitalize={field === 'email' ? 'none' : 'sentences'}
+                    keyboardType={
+                      field === 'email'
+                        ? 'email-address'
+                        : field === 'phone'
+                          ? 'phone-pad'
+                          : field === 'code'
+                            ? 'number-pad'
+                            : 'default'
+                    }
+                    style={styles.input}
+                    onChangeText={(value) => {
+                      setErrors((old) => ({ ...old, [field]: undefined }));
+                      setFailure(null);
+                      if (field === 'email') setSent(false);
+                      setForm((old) => ({
+                        ...old,
+                        ...(field === 'email' && { code: '' }),
+                        [field]: value,
+                      }));
+                    }}
+                  />
+                </KeyboardSafe>
+              ))}
+            <Text>{t.shipping.country}</Text>
+            <Disclosure label={summary.details}>
+              <Text>
+                {fill(t.shipping.total, {
+                  product: price(offer.priceGrosze),
+                  fee: price(fee),
+                  total,
+                })}
+              </Text>
+              {offer.freeShippingFromGrosze != null && (
+                <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
+              )}
+            </Disclosure>
+            <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+            {sent && (
+              <Button
+                kind="link"
+                label={t.signIn.resend}
+                disabled={busy}
+                onPress={() => void submit(true)}
+              />
             )}
-          </Disclosure>
-          <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+          </>
+        )}
+      </ScrollView>
+      {!loading && (
+        <View style={{ paddingHorizontal: 20, paddingVertical: 12, gap: 8 }}>
           <Text style={{ fontWeight: '700' }}>{fill(summary.total, { price: total })}</Text>
           <Button
             label={signedIn || sent ? t.shipping.submit : t.signIn.sendCode}
@@ -283,16 +313,20 @@ export function ShippingCheckout({
             disabled={!signedIn && sent && form.code === rejectedCode}
             onPress={() => void submit()}
           />
-          {sent && (
-            <Button
-              kind="link"
-              label={t.signIn.resend}
-              disabled={busy}
-              onPress={() => void submit(true)}
-            />
-          )}
-        </>
+        </View>
       )}
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  input: {
+    minHeight: 44,
+    color: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+  },
+});
