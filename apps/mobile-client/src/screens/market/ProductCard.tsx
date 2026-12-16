@@ -1,0 +1,167 @@
+import { Image, StyleSheet, Text, View } from 'react-native';
+import type { Locale, ShopProduct } from '../../api';
+import { API_URL } from '../../config';
+import { fill, type Dictionary } from '../../i18n';
+import { marketPrice, marketText } from '../../shop';
+import { colors, Pressable } from '../../ui';
+import { marketWords } from '../marketWords';
+
+export function ProductPhoto({ id, name }: { id: string | null; name?: string }) {
+  return id ? (
+    <Image
+      resizeMethod="resize"
+      resizeMode="contain"
+      source={{ uri: API_URL + '/v1/public/photos/' + encodeURIComponent(id) }}
+      accessible={!!name}
+      accessibilityLabel={name}
+      style={StyleSheet.absoluteFill}
+    />
+  ) : null;
+}
+
+export function Heart({
+  active,
+  label,
+  onPress,
+}: {
+  active: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      aria-pressed={active}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={styles.center}
+    >
+      <Text allowFontScaling={false} style={{ fontSize: 24, color: colors.ink }}>
+        {active ? '♥' : '♡'}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function productType(t: Dictionary, locale: Locale, p: ShopProduct) {
+  return [p.category !== 'other' && t.shop.categories[p.category], p.brand]
+    .filter(Boolean)
+    .join(' · ')
+    .toLocaleUpperCase(locale);
+}
+
+export function ProductCard({
+  product: p,
+  t,
+  locale,
+  basket,
+  onOpen,
+  onToggle,
+  saved,
+  onSave,
+}: {
+  product: ShopProduct;
+  t: Dictionary;
+  locale: Locale;
+  basket: string[];
+  onOpen: () => void;
+  onToggle: (id: string) => void;
+  saved: boolean;
+  onSave: () => void;
+}) {
+  const offer = p.offers[0];
+  const multi = p.offers.length > 1;
+  const labels = marketText[locale];
+  const words = marketWords[locale];
+  const price = offer ? marketPrice(offer.priceGrosze, offer.currency, locale) : '';
+  const from =
+    multi && p.offers.every((o) => o.currency === offer?.currency)
+      ? fill(t.shop.from, { price })
+      : price;
+  const pickup = !offer?.available
+    ? t.shop.soldOut
+    : multi
+      ? fill(t.shop.salons, { n: String(p.offers.length) })
+      : fill(words.at, { salon: offer.salon.name });
+  const selected = !!offer && !multi && basket.includes(offer.productId);
+  const type = productType(t, locale, p);
+  return (
+    <View style={{ gap: 5 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[p.name, p.brand, from, pickup].filter(Boolean).join(', ')}
+        onPress={onOpen}
+        style={({ pressed }) => [{ gap: 4 }, pressed && { opacity: 0.65 }]}
+      >
+        <View style={styles.photo}>
+          <ProductPhoto id={p.photoId} name={p.name} />
+        </View>
+        {!!type && <Text style={styles.type}>{type}</Text>}
+        <Text style={styles.name}>{p.name}</Text>
+        {!!from && <Text style={styles.price}>{from}</Text>}
+        <Text style={styles.small}>{pickup}</Text>
+      </Pressable>
+      <View pointerEvents="box-none" style={[styles.photo, styles.controls]}>
+        <View style={styles.heart}>
+          <Heart
+            active={saved}
+            label={(saved ? words.unsave : words.save) + ': ' + p.name}
+            onPress={onSave}
+          />
+        </View>
+        {offer && (selected || offer.available) && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              multi
+                ? words.choose + ': ' + p.name
+                : (selected ? labels.remove : labels.add) + ': ' + p.name + ', ' + offer.salon.name
+            }
+            onPress={multi ? onOpen : () => onToggle(offer.productId)}
+            style={styles.center}
+          >
+            <View style={styles.plus}>
+              <Text allowFontScaling={false} style={styles.symbol}>
+                {selected ? '−' : '+'}
+              </Text>
+            </View>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  photo: {
+    width: '100%',
+    aspectRatio: 1.04,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#f2f2f1',
+    marginBottom: 3,
+  },
+  controls: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    backgroundColor: 'transparent',
+  },
+  center: { alignItems: 'center', justifyContent: 'center', width: 44, height: 44 },
+  heart: { borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.75)' },
+  plus: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  symbol: { fontSize: 24, lineHeight: 28, color: colors.card },
+  type: { fontSize: 11, color: colors.muted, letterSpacing: 0.5 },
+  name: { fontSize: 15, color: colors.ink, fontWeight: '700' },
+  price: { fontSize: 15, color: colors.ink },
+  small: { fontSize: 13, color: colors.muted },
+});

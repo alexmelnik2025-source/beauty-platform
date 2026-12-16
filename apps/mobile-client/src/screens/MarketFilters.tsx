@@ -1,22 +1,23 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale } from '../api';
 import type { MarketSelection } from '../shop';
-import { Button, Chip } from '../ui';
+import { Chip, colors, Pressable } from '../ui';
 import { marketWords } from './marketWords';
+import type { Filters } from './market/catalog';
 
-type Filter = keyof MarketSelection;
-
-export function MarketFilters(props: {
+export type FilterProps = {
   locale: Locale;
   all: string;
   brands: string[];
   salons: Map<string, string>;
-  selection: MarketSelection;
-  onChange: (selection: MarketSelection) => void;
-}) {
-  const { selection, locale, salons } = props;
-  const [open, setOpen] = useState<Filter | null>(null);
+  selection: Filters;
+  onChange: (selection: Filters) => void;
+};
+
+export function MarketFilters(props: FilterProps & { list?: boolean }) {
+  const { selection, locale, salons, list } = props;
+  const [open, setOpen] = useState<keyof MarketSelection | null>(null);
   const words = marketWords[locale];
   const options = {
     brand: props.brands.map((brand) => [brand, brand] as const),
@@ -27,39 +28,78 @@ export function MarketFilters(props: {
     ] as const,
   };
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {(['brand', 'salon', 'price'] as const).map((key) => {
-          if (!options[key].length) return null;
-          const selected = options[key].find(([value]) => value === selection[key])?.[1];
-          return (
-            <Button
-              key={key}
-              kind="secondary"
-              label={selected ?? words[key]}
-              a11yLabel={selected ? words[key] + ', ' + selected : words[key]}
-              expanded={open === key}
-              onPress={() => setOpen(open === key ? null : key)}
-            />
-          );
-        })}
-      </View>
-      {open && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {([['', props.all], ...options[open]] as const).map(([value, label]) => (
-            <Chip
-              key={value}
-              label={label}
-              a11yLabel={words[open] + ', ' + label}
-              pressed={selection[open] === value}
-              onPress={() => {
-                props.onChange({ ...selection, [open]: value });
-                setOpen(null);
-              }}
-            />
-          ))}
-        </View>
-      )}
+    <View style={list ? {} : { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {(['price', 'brand', 'salon'] as const).map((key) => {
+        if (!options[key].length) return null;
+        const selected = options[key].find(([value]) => value === selection[key])?.[1];
+        const expanded = open === key;
+        const control = {
+          a11yLabel: selected ? words[key] + ', ' + selected : words[key],
+          expanded,
+          onPress: () => setOpen(expanded ? null : key),
+        };
+        return (
+          <View key={key} style={{ maxWidth: '100%' }}>
+            {list ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={control.a11yLabel}
+                aria-expanded={expanded}
+                accessibilityState={{ expanded }}
+                onPress={control.onPress}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  borderTopWidth: 1,
+                  borderColor: colors.line,
+                  paddingVertical: 16,
+                }}
+              >
+                <Text style={{ flex: 1, fontSize: 16 }}>{words[key]}</Text>
+                {selected && <Text style={{ flexShrink: 1, color: colors.muted }}>{selected}</Text>}
+                <Text style={{ fontSize: 20 }}>{expanded ? '⌄' : '›'}</Text>
+              </Pressable>
+            ) : (
+              <Chip
+                {...control}
+                compact
+                pressed={!!selected || expanded}
+                label={(selected ?? words[key]) + ' ⌄'}
+              />
+            )}
+            {list && expanded && choices(key)}
+          </View>
+        );
+      })}
+      {!list && open && choices(open)}
     </View>
   );
+
+  function choices(key: keyof MarketSelection) {
+    return (
+      <View
+        style={{
+          width: '100%',
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: 6,
+          paddingVertical: 6,
+        }}
+      >
+        {([['', props.all], ...options[key]] as const).map(([value, label]) => (
+          <Chip
+            key={value}
+            label={label}
+            a11yLabel={words[key] + ', ' + label}
+            pressed={selection[key] === value}
+            onPress={() => {
+              props.onChange({ ...selection, [key]: value });
+              setOpen(null);
+            }}
+          />
+        ))}
+      </View>
+    );
+  }
 }

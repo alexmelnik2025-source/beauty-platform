@@ -1,3 +1,9 @@
+import {
+  catalogResults,
+  groupProducts,
+  priceRange,
+  type Filters,
+} from '../src/screens/market/catalog';
 import { expect, it, jest } from '@jest/globals';
 import { createElement, type ReactElement } from 'react';
 import { LOCALES } from '../src/i18n';
@@ -9,7 +15,7 @@ import { MarketFilters } from '../src/screens/MarketFilters';
 jest.mock('react-native', () => ({ View: 'div' }));
 jest.mock('../src/ui', () => ({
   Button: ({ a11yLabel }: { a11yLabel: string }) => a11yLabel,
-  Chip: 'button',
+  Chip: ({ a11yLabel }: { a11yLabel: string }) => a11yLabel,
 }));
 const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (node: ReactElement) => string;
@@ -100,4 +106,54 @@ it('uses the Polish and Russian count forms including teens', () => {
     '12 produktów',
     '22 produkty',
   ]);
+});
+
+it('groups only linked cards, with the cheapest available offer first and a separate id for each salon', () => {
+  const stock = [
+    offerAt('center', 1000, false),
+    offerAt('west', 7900),
+    offerAt('east', 7200),
+    serum,
+    { ...serum, id: 'private', catalogProductId: null },
+  ];
+  const cards = groupProducts(stock);
+  expect(cards).toHaveLength(3);
+  expect(cards[0]?.fromPriceGrosze).toBe(7200);
+  expect(cards[0]?.offers.map((o) => o.productId)).toEqual(['east', 'west', 'center']);
+  expect(stock[0]?.offers[0]?.productId).toBe('center');
+  expect(priceRange(stock)).toEqual({ min: 1000, max: 7900, currency: 'PLN' });
+  expect(priceRange([serum, offerAt('other', 3000, true, 'EUR')])).toBeUndefined();
+});
+
+function offerAt(slug: string, priceGrosze: number, available = true, currency = 'PLN') {
+  const first = serum.offers[0]!;
+  return {
+    ...serum,
+    id: slug,
+    catalogProductId: 'shared',
+    fromPriceGrosze: priceGrosze,
+    offers: [
+      {
+        ...first,
+        salon: { ...first.salon, slug, name: slug },
+        productId: slug,
+        available,
+        priceGrosze,
+        currency,
+      },
+    ],
+  };
+}
+
+it('matches search, stock, price and salon against the same offer and counts distinct products', () => {
+  const rows = [offerAt('north', 7000, false), offerAt('south', 8200), offerAt('east', 8000)];
+  const results = (filters: Partial<Filters>, query = '') =>
+    catalogResults(rows, { ...emptyMarketSelection, ...filters }, 'skin_care', query, 'pl');
+  expect(results({ available: true, max: 7500 })).toEqual([]);
+  expect(results({ salon: 'south', max: 8100 })).toEqual([]);
+  expect(results({ available: true, min: 8000, max: 8200 })).toHaveLength(1);
+  expect(results({ available: true }, 'SOUTH')[0]?.offers.map((o) => o.productId)).toEqual([
+    'south',
+  ]);
+  expect(results({ salon: 'north' })[0]?.offers[0]?.available).toBe(false);
 });

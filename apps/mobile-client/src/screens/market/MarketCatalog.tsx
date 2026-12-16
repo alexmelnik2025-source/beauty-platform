@@ -1,0 +1,450 @@
+import { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import type { Locale, ShopCategory, ShopProduct } from '../../api';
+import type { Dictionary } from '../../i18n';
+import { errorText } from '../../errors';
+import { emptyMarketSelection, marketCategories, marketText } from '../../shop';
+import { Button, Chip, colors, ErrorText, Pressable } from '../../ui';
+import { MarketFilters } from '../MarketFilters';
+import { marketSummary, marketWords, productCount } from '../marketWords';
+import { catalogResults, cardId, type Filters, type StockItem } from './catalog';
+import { FilterScreen } from './FilterScreen';
+import { Heart, ProductCard, ProductPhoto } from './ProductCard';
+
+export const initialCatalog = {
+  query: '',
+  category: null as ShopCategory | null,
+  filters: emptyMarketSelection as Filters,
+  savedOnly: false,
+  all: false,
+};
+type CatalogState = typeof initialCatalog;
+
+export function MarketCatalog(props: {
+  items: StockItem[];
+  busy: boolean;
+  failure: unknown;
+  t: Dictionary;
+  locale: Locale;
+  state: CatalogState;
+  onChange: (state: CatalogState) => void;
+  basket: string[];
+  saved: string[];
+  onSave: (id: string) => void;
+  onToggle: (id: string) => void;
+  onOpen: (product: ShopProduct) => void;
+  onBack: () => void;
+  onCart: () => void;
+  onRetry: () => void;
+}) {
+  const { t, locale, items, state, basket, saved, busy, failure } = props;
+  const { category, query, filters, savedOnly } = state;
+  const words = marketWords[locale],
+    labels = marketText[locale];
+  const [editing, setEditing] = useState(false);
+  const cardWidth = (Math.min(640, useWindowDimensions().width) - 32 - 10) / 2;
+  const categories = useMemo(() => marketCategories(items), [items]);
+  const brands = useMemo(
+    () =>
+      [...new Set(items.flatMap((item) => (item.brand ? [item.brand] : [])))].sort((a, b) =>
+        a.localeCompare(b, locale),
+      ),
+    [items, locale],
+  );
+  const salons = useMemo(
+    () =>
+      new Map(
+        items.flatMap((item) => item.offers.map(({ salon }) => [salon.slug, salon.name] as const)),
+      ),
+    [items],
+  );
+  const source = savedOnly ? items.filter((item) => saved.includes(cardId(item))) : items;
+  const results = (draft: Filters) => catalogResults(source, draft, category, query, locale);
+  const visible = results(filters);
+  const filtered = !!(
+    category ||
+    query.trim() ||
+    filters.brand ||
+    filters.salon ||
+    filters.available ||
+    filters.min != null ||
+    filters.max != null
+  );
+  const home = !filtered && !savedOnly && !state.all && !filters.price;
+  const update = (patch: Partial<CatalogState>) => props.onChange({ ...state, ...patch });
+  const reset = () => props.onChange(initialCatalog);
+  const controls = {
+    locale,
+    brands,
+    salons,
+    all: t.shop.all,
+    selection: filters,
+    onChange: (filters: Filters) => update({ filters }),
+  };
+  if (editing)
+    return (
+      <FilterScreen
+        {...controls}
+        t={t}
+        items={items}
+        count={(draft) => results(draft).length}
+        onBack={() => setEditing(false)}
+        onChange={(draft) => {
+          update({ filters: draft, all: true });
+          setEditing(false);
+        }}
+      />
+    );
+  const featured = home ? visible.slice(0, 6) : [];
+  const photoFor = (c: ShopCategory) =>
+    items.find((item) => item.category === c && item.photoId)?.photoId;
+  const hero = category && photoFor(category);
+  const card = (item: ShopProduct) => (
+    <ProductCard
+      product={item}
+      t={t}
+      locale={locale}
+      onOpen={() => props.onOpen(item)}
+      onToggle={props.onToggle}
+      basket={basket}
+      saved={saved.includes(item.id)}
+      onSave={() => props.onSave(item.id)}
+    />
+  );
+  // A row that already fits should leave horizontal swipes to the tab pager.
+  const rail = (
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      {featured.map((item) => (
+        <View key={item.id} style={{ width: cardWidth }}>
+          {card(item)}
+        </View>
+      ))}
+    </View>
+  );
+  return (
+    <FlatList
+      style={styles.page}
+      contentContainerStyle={styles.screen}
+      data={visible.slice(featured.length)}
+      keyExtractor={(item) => item.id}
+      numColumns={2}
+      windowSize={5}
+      columnWrapperStyle={{ gap: 10 }}
+      keyboardShouldPersistTaps="handled"
+      renderItem={({ item }) => <View style={{ width: cardWidth }}>{card(item)}</View>}
+      ListHeaderComponent={
+        <View style={{ gap: 14 }}>
+          <View style={[styles.top, category && styles.hero]}>
+            {!!hero && (
+              <View style={styles.heroPhoto}>
+                <ProductPhoto id={hero} />
+              </View>
+            )}
+            <View style={styles.line}>
+              {category ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.shop.backToShop}
+                  onPress={reset}
+                  style={{ alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Text style={{ color: colors.card, fontSize: 26 }}>‹</Text>
+                </Pressable>
+              ) : (
+                <Button
+                  label="‹"
+                  kind="link"
+                  a11yLabel={home ? t.salon.back : t.shop.backToShop}
+                  onPress={home ? props.onBack : reset}
+                />
+              )}
+              <Text
+                role="heading"
+                aria-level={1}
+                style={[styles.title, category && { color: colors.card }]}
+              >
+                {category ? t.shop.categories[category] : savedOnly ? words.saved : labels.title}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.search}>
+            <View style={styles.lens}>
+              <View style={styles.handle} />
+            </View>
+            <TextInput
+              accessibilityLabel={t.shop.search}
+              placeholder={t.catalog.searchGo}
+              placeholderTextColor={colors.muted}
+              value={query}
+              onChangeText={(query) => update({ query })}
+              autoCorrect={false}
+              inputMode="search"
+              style={styles.input}
+            />
+            <Heart
+              active={savedOnly}
+              label={words.saved}
+              onPress={() => props.onChange({ ...initialCatalog, savedOnly: !savedOnly })}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={labels.cart + ', ' + basket.length}
+              onPress={props.onCart}
+              style={styles.cart}
+            >
+              <View style={styles.bag}>
+                <View style={styles.loop} />
+              </View>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{basket.length}</Text>
+              </View>
+            </Pressable>
+          </View>
+          {!!categories.length && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              accessibilityLabel={t.shop.categoriesLabel}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {[null, ...categories].map((c) => {
+                const label = c ? t.shop.categories[c] : t.shop.all;
+                const choose = () => update({ category: c === category ? null : c, all: true });
+                if (!home)
+                  return (
+                    <Chip
+                      key={c ?? 'all'}
+                      label={label}
+                      pressed={category === c}
+                      onPress={choose}
+                    />
+                  );
+                const photo = c && photoFor(c);
+                return (
+                  <Pressable
+                    key={c ?? 'all'}
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    aria-pressed={false}
+                    onPress={choose}
+                    style={styles.collection}
+                  >
+                    <View style={[styles.circle, !c && { backgroundColor: colors.ink }]}>
+                      {photo ? (
+                        <ProductPhoto id={photo} />
+                      ) : (
+                        <Text
+                          allowFontScaling={false}
+                          style={[styles.letter, !c && { color: colors.card }]}
+                        >
+                          {c ? label.charAt(0) : '▦'}
+                        </Text>
+                      )}
+                    </View>
+                    <Text style={styles.collectionLabel}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+          {items.length > 0 && (
+            <View style={{ gap: 6 }}>
+              <View style={styles.pills}>
+                <MarketFilters {...controls} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={words.filters}
+                  onPress={() => setEditing(true)}
+                  style={[
+                    styles.filters,
+                    (filters.min != null || filters.max != null) && {
+                      backgroundColor: colors.soft,
+                    },
+                  ]}
+                >
+                  {[20, 14, 8].map((width) => (
+                    <View key={width} style={{ height: 2, width, backgroundColor: colors.ink }} />
+                  ))}
+                </Pressable>
+                {!home && (
+                  <Chip
+                    compact
+                    label={words.available}
+                    pressed={!!filters.available}
+                    onPress={() =>
+                      update({ filters: { ...filters, available: !filters.available } })
+                    }
+                  />
+                )}
+              </View>
+              {!busy && !failure && (
+                <Text style={styles.count}>
+                  {home
+                    ? marketSummary(locale, visible.length)
+                    : productCount(locale, visible.length)}
+                </Text>
+              )}
+            </View>
+          )}
+          {!!failure && !busy && (
+            <View>
+              <ErrorText>{errorText(failure, t)}</ErrorText>
+              <Button label={t.retry} kind="secondary" onPress={props.onRetry} />
+            </View>
+          )}
+          {busy && (
+            <ActivityIndicator
+              role="progressbar"
+              aria-busy
+              accessibilityLabel={t.shop.title}
+              color={colors.ink}
+            />
+          )}
+          {!busy && !failure && !visible.length && (
+            <View style={{ gap: 12 }}>
+              <Text role="status" style={styles.count}>
+                {filtered ? t.shop.noMatch : savedOnly ? words.noSaved : t.shop.empty}
+              </Text>
+              {filtered && (
+                <Button kind="secondary" label={t.catalog.clearLanguages} onPress={reset} />
+              )}
+            </View>
+          )}
+          {featured.length > 0 && (
+            <View style={{ gap: 4 }}>
+              <View style={styles.line}>
+                <Text role="heading" aria-level={2} style={styles.section}>
+                  {words.recommended}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => update({ all: true })}
+                  style={{ justifyContent: 'center' }}
+                >
+                  <Text style={styles.count}>{t.shop.all} ›</Text>
+                </Pressable>
+              </View>
+              {featured.length > 2 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {rail}
+                </ScrollView>
+              ) : (
+                rail
+              )}
+            </View>
+          )}
+          {featured.length > 0 && visible.length > featured.length && (
+            <Text role="heading" aria-level={2} style={styles.section}>
+              {t.shop.more}
+            </Text>
+          )}
+        </View>
+      }
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.card },
+  screen: { padding: 16, paddingBottom: 48, gap: 18 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  top: { marginHorizontal: -16, marginTop: -16, paddingTop: 6, paddingRight: 12 },
+  hero: {
+    backgroundColor: '#465866',
+    minHeight: 122,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  heroPhoto: { position: 'absolute', right: 0, width: '46%', height: '100%', opacity: 0.25 },
+  title: { fontSize: 26, fontWeight: '800', color: colors.ink, flex: 1 },
+  section: { fontSize: 20, fontWeight: '800', color: colors.ink, flex: 1 },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderColor: colors.ink,
+    paddingLeft: 4,
+  },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  lens: { width: 14, height: 14, borderWidth: 1.6, borderRadius: 8 },
+  handle: {
+    position: 'absolute',
+    width: 7,
+    height: 1.6,
+    backgroundColor: colors.ink,
+    transform: [{ rotate: '45deg' }],
+    left: 9,
+    top: 11,
+  },
+  cart: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  bag: { width: 18, height: 18, borderWidth: 1.5, borderRadius: 3, marginTop: 4 },
+  loop: {
+    position: 'absolute',
+    top: -7,
+    left: 3,
+    width: 9,
+    height: 6,
+    borderWidth: 1.5,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+  },
+  badge: {
+    position: 'absolute',
+    top: -3,
+    right: 0,
+    borderRadius: 16,
+    backgroundColor: colors.ink,
+    minWidth: 18,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  badgeText: { fontSize: 12, color: colors.card, fontWeight: '700', textAlign: 'center' },
+  collection: { width: 82, alignItems: 'center', gap: 5 },
+  circle: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  letter: { fontSize: 23, fontWeight: '700' },
+  collectionLabel: { fontSize: 12, textAlign: 'center', color: colors.ink },
+  filters: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  count: { fontSize: 14, color: colors.muted },
+});
