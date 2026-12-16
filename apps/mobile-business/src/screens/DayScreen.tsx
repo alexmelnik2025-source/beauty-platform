@@ -22,6 +22,8 @@ import type {
   TimeBlockList,
   TimeBlock,
 } from '../api';
+import { BusinessTabPager, type MainTab } from '../BusinessTabPager';
+import { gridId } from '../usePagerDrag';
 import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
 import { activeServices, mayAddVisits, type MyRights } from '../newVisit';
@@ -79,8 +81,6 @@ import { presetFromEntry, type NewVisitPreset } from '../waitlist';
 import { businessMenuAccess } from '../businessMenu';
 import { BusinessMenu, type MenuDestination } from './BusinessMenu';
 import { MenuDetail, type DetailPage } from './MenuDetail';
-
-type MainTab = 'calendar' | 'clients' | 'shop' | 'more';
 
 const REFRESH_MS = 30_000;
 
@@ -293,7 +293,14 @@ export function DayScreen(props: {
     return () => sub.remove();
   }, [actionsOpen]);
 
-  function withNavigation(content: ReactNode) {
+  function selectTab(id: MainTab) {
+    setActionsOpen(false);
+    setStaffPicker(false);
+    setDetail(null);
+    setTab(id);
+  }
+
+  function withNavigation(calendarPage: ReactNode) {
     const tabs: { id: MainTab; icon: string; label: string }[] = [
       { id: 'calendar', icon: '▦', label: t.navigation.calendar },
       ...(access.clients ? [{ id: 'clients' as const, icon: '♙', label: t.clients.open }] : []),
@@ -311,7 +318,43 @@ export function DayScreen(props: {
     return (
       <View style={styles.shell}>
         <View style={styles.shell}>
-          {content}
+          {detail ? (
+            menuDetail(detail)
+          ) : (
+            <BusinessTabPager
+              tabs={tabs}
+              selected={tab}
+              onSelect={selectTab}
+              enabled={!locked && !actionsOpen && !seriesOpen}
+            >
+              {{
+                calendar: calendarPage,
+                clients: (
+                  <ClientsScreen
+                    api={api}
+                    t={t}
+                    locale={props.locale}
+                    salon={salon}
+                    timeZone={props.timeZone}
+                    onBack={() => setTab('calendar')}
+                  />
+                ),
+                shop: access.shop ? (
+                  <MyShopScreen
+                    canEdit={access.settings}
+                    api={api}
+                    t={t}
+                    locale={props.locale}
+                    salon={salon}
+                    onBack={() => setTab('calendar')}
+                  />
+                ) : (
+                  menuDetail('orders')
+                ),
+                more: businessMenu(),
+              }}
+            </BusinessTabPager>
+          )}
           {tab === 'calendar' && !detail && (
             <>
               {actionsOpen && (
@@ -363,12 +406,7 @@ export function DayScreen(props: {
           tabs={tabs}
           selected={tab}
           bottomInset={insets.bottom}
-          onSelect={(id) => {
-            setActionsOpen(false);
-            setStaffPicker(false);
-            setDetail(null);
-            setTab(id);
-          }}
+          onSelect={selectTab}
         />
       </View>
     );
@@ -697,11 +735,11 @@ export function DayScreen(props: {
     return <BookingLinkScreen api={api} t={t} salon={salon} onBack={() => setLinkOpen(false)} />;
   }
 
-  if (detail || (tab === 'shop' && access.orders && !access.shop)) {
-    return withNavigation(
+  function menuDetail(page: DetailPage) {
+    return (
       <MenuDetail
         {...props}
-        page={detail ?? 'orders'}
+        page={page}
         date={date < today ? today : date}
         today={today}
         reload={reloads}
@@ -716,21 +754,10 @@ export function DayScreen(props: {
           if (detail) setDetail(null);
           else setTab('calendar');
         }}
-      />,
+      />
     );
   }
-  if (tab === 'shop' && access.shop) {
-    return withNavigation(
-      <MyShopScreen
-        canEdit={access.settings}
-        api={api}
-        t={t}
-        locale={props.locale}
-        salon={salon}
-        onBack={() => setTab('calendar')}
-      />,
-    );
-  }
+  if (detail) return withNavigation(null);
 
   if (reviewsOpen) {
     return (
@@ -769,19 +796,6 @@ export function DayScreen(props: {
         timeZone={props.timeZone}
         onBack={() => setTeamOpen(false)}
       />
-    );
-  }
-
-  if (tab === 'clients') {
-    return withNavigation(
-      <ClientsScreen
-        api={api}
-        t={t}
-        locale={props.locale}
-        salon={salon}
-        timeZone={props.timeZone}
-        onBack={() => setTab('calendar')}
-      />,
     );
   }
 
@@ -838,7 +852,7 @@ export function DayScreen(props: {
     setInfo(result === 'copied' ? t.day.planCopied : result === 'failed' ? t.day.planFailed : '');
   }
 
-  if (tab === 'more') {
+  function businessMenu() {
     const destinations: Record<MenuDestination, () => void> = {
       team: () => setTeamOpen(true),
       schedule: () => setScheduleOpen(true),
@@ -859,7 +873,7 @@ export function DayScreen(props: {
       changeSalon: props.onChangeSalon,
       bell: () => setBellOpen(true),
     };
-    return withNavigation(
+    return (
       <BusinessMenu
         {...props}
         salonName={salonName}
@@ -867,7 +881,7 @@ export function DayScreen(props: {
         hasProfile={!!mineId}
         unread={unread}
         open={(destination) => destinations[destination]()}
-      />,
+      />
     );
   }
 
@@ -1067,8 +1081,9 @@ export function DayScreen(props: {
       {!listOpen &&
         calendar?.from === date &&
         (calendar.staff.length > 0 ||
-          calendar.blocks?.some((block) => !block.deleted && !block.staffId)) &&
-        renderGrid(calendar, date, load, setLocked)}
+          calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
+          <View nativeID={gridId}>{renderGrid(calendar, date, load, setLocked)}</View>
+        )}
       {visitCards}
       {calendar?.from === date && (
         <DayOverview

@@ -1,3 +1,4 @@
+import { useTabPage } from '../tabPage';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { businessMenuSections, type businessMenuAccess } from '../businessMenu';
@@ -56,6 +57,7 @@ export function BusinessMenu({
   open: (destination: MenuDestination) => void;
   onSignOut: () => void;
 }) {
+  const active = useTabPage();
   const m = t.businessMenu;
   function row(id: MenuDestination, label: string, visible = true) {
     return visible ? (
@@ -100,7 +102,7 @@ export function BusinessMenu({
           {unread > 0 && <Text style={styles.count}>{badge(unread)}</Text>}
         </Pressable>
       </View>
-      {access.settings && (
+      {active && access.settings && (
         <MenuBookingLink
           key={JSON.stringify([salon.orgId, salon.locationId])}
           onOpen={() => open('link')}
