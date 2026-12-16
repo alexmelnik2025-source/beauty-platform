@@ -1,151 +1,241 @@
-import { FormField } from '../formFields';
-import { useFormDraft } from '../formDrafts';
-import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, LoyaltyProgram } from '../api';
+import { useState, type ReactNode } from 'react';
+import { Text, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type LoyaltyProgram } from '../api';
+import { toggled } from '../bonusRules';
 import {
   earnRows,
   earnServices,
   earnToSave,
+  MAX_EARN,
   type EarnRulesSave,
   type EarnRows,
   type EarnService,
 } from '../earnRules';
 import { errorText } from '../errors';
+import { useFormDraft } from '../formDrafts';
+import { FormField } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { earnGroups, loyaltyMoney, replaceEarnGroup } from '../loyalty';
+import { loyaltyWords, loyaltyCount } from '../loyaltyWords';
+import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { AddButton, Choice, LoyaltySheet, styles } from './LoyaltyControls';
 import type { SalonChoice } from './SalonsScreen';
 
-/**
- * Task 347: "Pieczątki i punkty za usługi" in "Program lojalnościowy" (owners and managers): the
- * services with their own number in short ("Broda · 2") and "Zmień" — a field per service of this
- * salon (empty = the general rule, 0 = nothing). Saved as the whole list of this salon.
- */
+type Draft = { base?: boolean; previous: number | null; rate: string; ids: string[] };
+
 export function EarnRulesSection(props: {
   api: BusinessApi;
   t: Dictionary;
+  locale: Locale;
   salon: SalonChoice;
   program: LoyaltyProgram;
-  /** Active services of this salon. */
   services: EarnService[];
   onSaved: (program: LoyaltyProgram) => void;
+  general: string;
+  field: ReactNode;
+  saveGeneral: (cashback: string) => Promise<void>;
+  disabled: boolean;
 }) {
-  const { api, t, salon, program } = props;
+  const { api, t, locale, salon, program, general } = props;
+  const w = loyaltyWords[locale];
   const l = t.loyalty;
-  const [changes, setChanges] = useFormDraft<EarnRows | null>('loyaltyEarn.rows', null);
-  const [invalidService, setInvalidService] = useState<string | null>(null);
+  const [draft, setDraft, clear] = useFormDraft<Draft | null>(
+    `loyaltyGroup.${salon.orgId}.${salon.locationId}`,
+    null,
+  );
+  const base = draft?.base;
+  const [search, setSearch] = useState('');
+  const [invalid, setInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
-
+  const [error, setError] = useState('');
   const services = earnServices(program, salon.locationId, props.services);
-  const defaults = earnRows(program, salon.locationId);
-  const rows =
-    changes &&
-    Object.fromEntries(services.map(({ id }) => [id, changes[id] ?? defaults[id] ?? '']));
-  const unit = '%';
-
+  const overrides = earnRows(program, salon.locationId);
+  const groups = earnGroups(services, overrides);
+  const money = (amount: number) => loyaltyMoney(amount, salon.currency, locale);
+  const other = groups.find((g) => g.rate && g.rate !== Number(general));
+  const query = search.trim().toLocaleLowerCase(locale);
+  const results = services.filter((s) => s.name.toLocaleLowerCase(locale).includes(query));
+  const selected = new Set(
+    base ? services.filter((s) => overrides[s.id] === undefined).map((s) => s.id) : draft?.ids,
+  );
+  function close() {
+    if (busy) return;
+    setSearch('');
+    setInvalid(false);
+    setError('');
+    clear();
+  }
   async function save() {
-    if (!rows) return;
-    const checked = checkEarnRows(rows, services);
-    setInvalidService(null);
-    if ('invalidId' in checked) return setInvalidService(checked.invalidId);
+    if (!draft || busy) return;
+    const rate = draft.rate.trim();
+    if (!/^\d{1,6}$/.test(rate) || Number(rate) > MAX_EARN) return setInvalid(true);
+
     setBusy(true);
-    setNote(null);
+    setError('');
     try {
-      props.onSaved(await api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save));
-      setChanges((current) => (current === changes ? null : current));
-      setNote({ text: l.earnSaved, bad: false });
+      if (base) await props.saveGeneral(rate);
+      else {
+        const next = replaceEarnGroup(overrides, draft.previous, rate, draft.ids);
+        const checked = checkEarnRows(next, services);
+        if ('invalidId' in checked) return setInvalid(true);
+        props.onSaved(await api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save));
+      }
+      close();
     } catch (e) {
-      setNote({ text: errorText(e, t), bad: true });
+      setError(
+        e instanceof ApiError && e.status === 409 ? l.conflict : errorText(e, t) || t.offline.title,
+      );
     } finally {
       setBusy(false);
     }
   }
-
-  const message = note ? (
-    note.bad ? (
-      <ErrorText>{note.text}</ErrorText>
-    ) : (
-      <Text role="status" style={styles.info}>
-        {note.text}
-      </Text>
-    )
-  ) : null;
-
-  if (services.length === 0) {
-    return (
-      <Card>
-        <Text style={styles.muted}>{l.noServices}</Text>
-      </Card>
-    );
-  }
-
-  if (!rows) {
-    const own = services.filter(({ id }) => defaults[id] !== undefined);
-    return (
-      <Card>
-        <Text style={styles.muted}>{l.earnHint}</Text>
-        {own.length === 0 ? (
-          <Text style={styles.text}>{l.earnNone}</Text>
-        ) : (
-          own.map((s) => (
-            <Text key={s.id} style={styles.text}>
-              {fill(l.earnLine, { service: s.name, count: defaults[s.id]!, unit })}
-            </Text>
-          ))
-        )}
-        {message}
-        <Button
-          kind="secondary"
-          label={l.earnChange}
-          onPress={() => {
-            setNote(null);
-            setInvalidService(null);
-            setChanges({});
-          }}
-        />
-      </Card>
-    );
-  }
-
   return (
-    <Card>
-      <Text style={styles.muted}>{l.earnHint}</Text>
-      {services.map((s) => (
-        <View key={s.id} style={styles.item}>
-          <Text style={styles.text}>{s.name}</Text>
+    <>
+      <Text role="heading" style={styles.section}>
+        {w.earn}
+      </Text>
+      <Text style={styles.muted}>{w.earnHint}</Text>
+      <Card>
+        {groups.map(({ rate, services: items }) => {
+          const title =
+            rate === null
+              ? w.general
+              : rate === 0
+                ? w.zero
+                : loyaltyCount(locale, 'services', items.length);
+          const value = rate ?? general;
+          const names = items.map((s) => s.name).join(', ');
+          return (
+            <View key={rate ?? 'general'}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={props.disabled || (rate === null && !!props.field)}
+                accessibilityLabel={w.change + ' · ' + title + ' · ' + value + '%'}
+                onPress={() =>
+                  setDraft({
+                    base: rate === null,
+                    previous: rate,
+                    rate: String(value),
+                    ids: items.map((s) => s.id),
+                  })
+                }
+                style={[styles.row, styles.line]}
+              >
+                <View
+                  style={[
+                    styles.badge,
+                    rate === 0
+                      ? {
+                          backgroundColor: colors.card,
+                          borderStyle: 'dashed',
+                          borderColor: colors.line,
+                          borderWidth: 1,
+                        }
+                      : rate !== null && styles.black,
+                  ]}
+                >
+                  <Text style={[styles.rate, rate ? styles.white : null]}>
+                    {String(value).length > 3 ? '—' : value + '%'}
+                  </Text>
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.bold}>{title}</Text>
+                  {names ? (
+                    <Text numberOfLines={1} style={styles.muted}>
+                      {names}
+                    </Text>
+                  ) : null}
+                </View>
+                {!(rate === null && props.field) && (
+                  <Text style={[styles.bold, styles.pill]}>{w.change}</Text>
+                )}
+              </Pressable>
+              {rate === null && props.field}
+            </View>
+          );
+        })}
+        {!services.length && <Text style={styles.muted}>{l.noServices}</Text>}
+        {/^[0-9]+$/.test(general) && Number(general) <= MAX_EARN && (
+          <Text style={styles.example}>
+            {fill(w.example, { price: money(100), bonus: money(Number(general)) })}
+            {other && ` (${other.services[0]!.name} — ${money(other.rate!)})`}
+          </Text>
+        )}
+      </Card>
+      {!!services.length && (
+        <AddButton
+          disabled={props.disabled}
+          label={w.newGroup}
+          onPress={() => setDraft({ previous: null, rate: '', ids: [] })}
+        />
+      )}
+      {draft && (
+        <LoyaltySheet
+          title={base ? w.general : w.group}
+          cancel={l.cancel}
+          close={close}
+          footer={
+            <>
+              {error && <ErrorText>{error}</ErrorText>}
+              <Button
+                label={w.save + ' · ' + loyaltyCount(locale, 'services', selected.size)}
+                disabled={!base && draft.previous === null && !draft.ids.length}
+                busy={busy}
+                onPress={save}
+              />
+            </>
+          }
+        >
+          <View style={styles.row}>
+            <FormField
+              accessibilityLabel={w.rate}
+              editable={!busy}
+              value={draft.rate}
+              onChangeText={(rate) => {
+                setDraft({ ...draft, rate });
+                setInvalid(false);
+              }}
+              keyboardType="number-pad"
+              error={invalid ? fill(l.numberRange, { min: '0', max: String(MAX_EARN) }) : undefined}
+              containerStyle={{ width: 100 }}
+              style={[styles.input, styles.rate, { textAlign: 'center' }]}
+            />
+            <Text style={[styles.flex, styles.muted]}>{w.rate}</Text>
+          </View>
           <FormField
-            error={invalidService === s.id ? fill(l.earnProblem, { service: s.name }) : undefined}
-            accessibilityLabel={fill(l.earnField, { service: s.name, unit })}
-            placeholder={l.earnGeneral}
-            placeholderTextColor={colors.placeholder}
-            value={rows[s.id] ?? ''}
-            onChangeText={(value) => {
-              if (invalidService === s.id) setInvalidService(null);
-              setChanges((draft) => draft && { ...draft, [s.id]: value });
-            }}
-            keyboardType="number-pad"
+            accessibilityLabel={w.search}
+            placeholder={w.search}
+            value={search}
+            onChangeText={setSearch}
             style={styles.input}
           />
-        </View>
-      ))}
-      {message}
-      <View style={styles.row}>
-        <Button label={l.earnSave} busy={busy} onPress={save} />
-        <Button
-          kind="secondary"
-          label={l.cancel}
-          disabled={busy}
-          onPress={() => {
-            setNote(null);
-            setChanges(null);
-          }}
-        />
-      </View>
-    </Card>
+          <View>
+            {results.map((s) => (
+              <Choice
+                key={s.id}
+                disabled={busy || base}
+                label={s.name}
+                checked={selected.has(s.id)}
+                select={() => setDraft({ ...draft, ids: toggled(draft.ids, s.id) })}
+                hint={
+                  selected.has(s.id)
+                    ? undefined
+                    : (draft.previous !== null && overrides[s.id] === String(draft.previous)
+                        ? general
+                        : (overrides[s.id] ?? general)) + '%'
+                }
+              />
+            ))}
+            {!results.length && <Text style={styles.muted}>{w.noResults}</Text>}
+          </View>
+          <Text style={styles.muted}>
+            {base ? w.generalHint : fill(w.groupHint, { rate: general })}
+          </Text>
+        </LoyaltySheet>
+      )}
+    </>
   );
 }
-
 /** Keep the field identity even when two services share a name. */
 export function checkEarnRows(
   rows: EarnRows,
@@ -161,21 +251,3 @@ export function checkEarnRows(
   }
   return { save };
 }
-
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
-  item: { gap: 6, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line },
-  text: { fontSize: 15, color: colors.ink },
-  muted: { color: colors.muted, fontSize: 15 },
-  info: { color: '#2e7d32', fontSize: 15 },
-  input: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: colors.ink,
-  },
-});

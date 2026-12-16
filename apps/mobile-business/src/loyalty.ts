@@ -1,3 +1,4 @@
+import type { EarnRows, EarnService } from './earnRules';
 import type {
   LoyaltyProgram,
   LoyaltyProgramSave,
@@ -290,4 +291,50 @@ export function cashbackToSave(form: CashbackForm, version: number) {
       spendProductIds: form.spendProductIds,
     },
   };
+}
+
+export interface EarnGroup {
+  /** null is the inherited rate, even if an explicit group has the same percentage. */
+  rate: number | null;
+  services: EarnService[];
+}
+
+export function earnGroups(services: EarnService[], overrides: EarnRows): EarnGroup[] {
+  const groups = new Map<number | null, EarnService[]>([[null, []]]);
+  for (const service of services) {
+    const value = overrides[service.id];
+    const rate = value ? Number(value) : null;
+    const items = groups.get(rate) ?? [];
+    items.push(service);
+    groups.set(rate, items);
+  }
+  return Array.from(groups, ([rate, services]) => ({ rate, services })).sort(
+    (a, b) => (b.rate ?? 0.5) - (a.rate ?? 0.5),
+  );
+}
+
+/** Only replace membership in the edited group. Moving to an existing rate merges the groups. */
+export function replaceEarnGroup(
+  overrides: EarnRows,
+  previous: number | null,
+  rate: string,
+  ids: string[],
+): EarnRows {
+  const next = { ...overrides };
+  if (previous !== null) {
+    for (const [id, value] of Object.entries(next)) {
+      if (value === String(previous)) delete next[id];
+    }
+  }
+  for (const id of ids) next[id] = rate;
+  return next;
+}
+
+export function loyaltyMoney(value: number, currency: string, locale: DayLocale) {
+  return new Intl.NumberFormat(INTL_LOCALE[locale], {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
