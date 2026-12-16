@@ -103,7 +103,18 @@ for (const locale of LOCALES)
           await week.click();
           await expect(day(today)).toHaveAccessibleName(/100%/);
           await controls(w.previous, w.thisWeek, w.next);
-          await expect(map.getByRole('button')).toHaveCount(49);
+          const targets = map.getByRole('button');
+          await expect(targets).toHaveCount(49);
+          expect(
+            await targets.evaluateAll((items) =>
+              items
+                .filter((item) => {
+                  const { width, height } = item.getBoundingClientRect();
+                  return width < 44 || height < 44;
+                })
+                .map((item) => item.getAttribute('aria-label')),
+            ),
+          ).toEqual([]);
           await expect(map.getByRole('button', { name: /./ })).toHaveCount(49);
           await expect(map.getByTestId('load-' + today + '-15')).toHaveAccessibleName(
             new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(
