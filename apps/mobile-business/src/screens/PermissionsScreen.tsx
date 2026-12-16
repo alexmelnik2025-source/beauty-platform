@@ -543,7 +543,7 @@ function SalonPermissions(props: Props) {
         <View style={{ gap: 8 }}>
           <ErrorText>{errorText(loadFailure.cause, t)}</ErrorText>
           <Button
-            label={t.day.refresh}
+            label={t.retry}
             disabled={busy}
             onPress={() => {
               const signal = active.current?.signal;
@@ -589,7 +589,7 @@ function SalonPermissions(props: Props) {
   );
 }
 
-const CategorySummary = memo(function CategorySummary({
+export const CategorySummary = memo(function CategorySummary({
   category,
   r,
   busy,
@@ -607,7 +607,9 @@ const CategorySummary = memo(function CategorySummary({
   return (
     <Card>
       <Text style={styles.name}>{category.name}</Text>
-      <Text style={styles.muted}>{fill(r.members, { count: String(category.memberCount) })}</Text>
+      {category.memberCount > 0 ? (
+        <Text style={styles.muted}>{fill(r.members, { count: String(category.memberCount) })}</Text>
+      ) : null}
       {confirm ? (
         <View style={{ gap: 8 }}>
           <Text style={styles.text}>{fill(r.removeAsk, { name: category.name })}</Text>

@@ -744,7 +744,7 @@ export function VouchersScreen(props: {
           {loadError ? (
             <>
               <ErrorText>{loadError}</ErrorText>
-              <Button kind="secondary" label={t.day.refresh} busy={loadingList} onPress={load} />
+              <Button kind="secondary" label={t.retry} busy={loadingList} onPress={load} />
             </>
           ) : null}
           {info ? (
@@ -757,7 +757,9 @@ export function VouchersScreen(props: {
               <Text style={styles.muted}>{t.loading}</Text>
             )
           ) : list.vouchers.length === 0 ? (
-            <Text style={styles.muted}>{v.empty}</Text>
+            <Text role="status" style={styles.muted}>
+              {v.empty}
+            </Text>
           ) : (
             <>
               <Text style={styles.text}>

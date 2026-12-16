@@ -450,7 +450,7 @@ export function MessagesScreen(props: {
           {!form && (
             <Button
               kind="secondary"
-              label={t.day.refresh}
+              label={t.retry}
               onPress={() => {
                 setError('');
                 void load();
