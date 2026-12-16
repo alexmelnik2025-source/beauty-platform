@@ -1,3 +1,4 @@
+import { SalonTierRow } from './SalonTierRow';
 import { pluralForm } from '../plural';
 import {
   useCallback,
@@ -77,6 +78,7 @@ export function SalonScreen(props: {
   onBook: (salon: PublicLocation, preset?: BookingPreset) => void;
   /** Signed in: the "Add to favourites" button is shown. */
   signedIn: boolean;
+  onBonuses: () => void;
   /** The salon was saved or removed: "Favourites" in "My visits" reloads. */
   onFavoriteChanged: () => void;
   /** Task 401: a salon from "Inne salony w pobliżu" was tapped. */
@@ -408,6 +410,15 @@ export function SalonScreen(props: {
               <Text style={styles.body}>
                 {ratingText(directorySalon, t.catalog.rating, locale)}
               </Text>
+            )}
+            {signedIn && salon.loyaltyEnabled && (
+              <SalonTierRow
+                api={api}
+                slug={salon.slug}
+                t={t}
+                locale={locale}
+                onPress={props.onBonuses}
+              />
             )}
             {salon.todayHours && <SalonStatus salon={salon} t={t} locale={locale} />}
             {favoriteError && <ErrorText>{favoriteError}</ErrorText>}
