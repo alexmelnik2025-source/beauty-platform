@@ -20,6 +20,16 @@ export function shippingSaveErrors(cause: unknown, enabled: boolean, t: Dictiona
   return Object.keys(fields).length ? fields : { form: errorText(cause, t) };
 }
 
+// A failed request keeps the draft for an explicit retry. The switch reflects the server.
+export function shippingSwitchState(confirmed: boolean, draft: boolean | null, failed: boolean) {
+  const enabled = draft ?? confirmed;
+  return {
+    enabled,
+    checked: failed ? confirmed : enabled,
+    retryToggle: failed && enabled !== confirmed,
+  };
+}
+
 export function ShippingSettingsCard({
   api,
   salon,
@@ -38,7 +48,7 @@ export function ShippingSettingsCard({
   t: Dictionary;
 }) {
   const s = t.shipping;
-  const [enabled, setEnabled] = useState(location.shopFulfillment?.includes('shipping') ?? false);
+  const [draft, setDraft] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [price, setPrice] = useState(String((location.shippingPriceGrosze ?? 0) / 100));
   const [threshold, setThreshold] = useState(
@@ -51,6 +61,12 @@ export function ShippingSettingsCard({
   const lock = useRef(false);
   const editable = canEdit && !busy;
   const hasErrors = Object.values(errors).some(Boolean);
+  const { enabled, checked, retryToggle } = shippingSwitchState(
+    location.shopFulfillment?.includes('shipping') ?? false,
+    draft,
+    errors.form !== undefined,
+  );
+  const toggleError = retryToggle ? errors.form || t.offline.title : '';
   const showDetails = enabled && expanded;
   function edit(field?: string) {
     setErrors((previous) => (field ? { ...previous, [field]: undefined, form: undefined } : {}));
@@ -81,6 +97,7 @@ export function ShippingSettingsCard({
             shippingNote: note.trim() || null,
           }),
       });
+      setDraft(null);
       onSaved(updated);
       setSaved(true);
     } catch (cause) {
@@ -109,15 +126,21 @@ export function ShippingSettingsCard({
       <Text>{s.enable}</Text>
       <Switch
         style={switchTouchTarget}
-        accessibilityLabel={s.enable}
-        value={enabled}
+        accessibilityLabel={toggleError ? s.enable + '. ' + toggleError : s.enable}
+        value={checked}
         disabled={!editable}
         onValueChange={(value) => {
           edit();
-          setEnabled(value);
+          setDraft(value);
           setExpanded(value);
         }}
       />
+      {retryToggle &&
+        (errors.form ? (
+          <FieldError message={errors.form} />
+        ) : (
+          <Text style={{ color: colors.danger }}>{t.retry}</Text>
+        ))}
       {showDetails && (
         <>
           {(
@@ -148,8 +171,14 @@ export function ShippingSettingsCard({
           <Text style={{ color: colors.muted }}>{s.returns}</Text>
         </>
       )}
-      <FieldError message={errors.form} />
-      {canEdit && <Button label={s.save} busy={busy} onPress={save} />}
+      {!retryToggle && <FieldError message={errors.form} />}
+      {canEdit && (
+        <Button
+          label={retryToggle ? s.save + ' · ' + (enabled ? t.visit.yes : t.visit.no) : s.save}
+          busy={busy}
+          onPress={save}
+        />
+      )}
       {saved && (
         <Text role="status" accessibilityLiveRegion="polite">
           {t.salon.saved}
