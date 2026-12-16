@@ -69,8 +69,11 @@ for (const width of [320, 390]) {
       const tab = tabs.getByRole('tab', { name, exact: true });
       await tab.click();
       await expect(tabs.getByRole('tab', { selected: true })).toHaveText(name);
-      await expect(tab).toHaveCSS('border-bottom-color', 'rgb(17, 17, 17)');
-      await expect(tab.getByText(name)).toHaveCSS('font-weight', '800');
+      const highlight = tab.locator(':scope > div').first();
+      await expect(highlight).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      await expect(highlight).not.toHaveCSS('box-shadow', 'none');
+      await expect(tab.getByText(name)).toHaveCSS('color', 'rgb(17, 17, 17)');
+      await expect(tab.getByText(name)).toHaveCSS('font-weight', '700');
     }
   });
 }

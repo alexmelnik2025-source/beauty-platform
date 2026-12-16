@@ -43,7 +43,7 @@ export function SalonTabs({
               role="tab"
               aria-selected={active === tab}
               onPress={() => onSelect(tab)}
-              style={[styles.tab, { width: size }]}
+              style={[styles.tab, { minWidth: size }]}
             >
               {active === tab && <View style={styles.selected} />}
               <Text
@@ -72,7 +72,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     overflow: 'hidden',
   },
-  tab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  tab: {
+    paddingHorizontal: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   selected: {
     ...StyleSheet.absoluteFill,
     top: 4,
@@ -81,6 +87,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     boxShadow: '0px 1px 3px rgba(0,0,0,0.14)',
   },
-  label: { fontSize: 13, fontWeight: '500', color: colors.muted, flexShrink: 0 },
+  label: { lineHeight: 19, fontSize: 13, fontWeight: '500', color: colors.muted, flexShrink: 0 },
   active: { fontWeight: '700', color: colors.ink },
 });

@@ -212,7 +212,7 @@ for (const width of [320, 1280]) {
       .getByRole('button', { name: salon.name })
       .click();
     // The loading screen has the same heading and replaces it when the salon arrives.
-    const openVoucher = button(page, t.voucherCheck.open);
+    const openVoucher = button(page, t.salon.voucherTitle);
     await expect(openVoucher).toBeVisible();
     await enlargeText(page.getByRole('heading', { name: salon.name, exact: true }));
     await page.setViewportSize({ width, height: 844 });
