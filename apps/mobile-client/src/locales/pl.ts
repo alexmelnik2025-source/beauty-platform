@@ -440,6 +440,11 @@ export const pl = {
     payAtSalon: 'Bonem płacisz w salonie, przy wizycie.',
   },
   salon: {
+    shopTitle: 'Sklep salonu',
+    shopHint: 'Kosmetyki do odbioru w salonie',
+    voucherTitle: 'Mam bon podarunkowy',
+    voucherHint: 'Sprawdź, ile zostało na bonie',
+    shareHint: 'Wyślij link',
     servicesTab: 'Usługi',
     teamTab: 'Zespół',
     allServices: 'Wszystkie usługi',

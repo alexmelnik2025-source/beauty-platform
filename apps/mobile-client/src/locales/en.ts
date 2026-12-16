@@ -439,6 +439,11 @@ export const en: Dictionary = {
     payAtSalon: 'You pay with the voucher at the salon, at your visit.',
   },
   salon: {
+    shopTitle: 'Salon shop',
+    shopHint: 'Products for pickup at the salon',
+    voucherTitle: 'I have a gift voucher',
+    voucherHint: 'Check your remaining balance',
+    shareHint: 'Send a link',
     servicesTab: 'Services',
     teamTab: 'Team',
     allServices: 'All services',

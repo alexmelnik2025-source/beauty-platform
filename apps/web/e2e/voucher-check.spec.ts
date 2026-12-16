@@ -185,7 +185,7 @@ test('the client checks what is left on a gift voucher on the salon page', async
       .getByRole('article', { name: 'Voucher Check Barbershop' })
       .getByRole('button', { name: 'Zobacz salon' })
       .click();
-    await app.getByRole('button', { name: 'Masz bon podarunkowy? Sprawdź, ile zostało' }).click();
+    await app.getByRole('button', { name: 'Mam bon podarunkowy', exact: true }).click();
     await app.getByLabel('Kod bonu').fill(voucher.code.toLowerCase());
     await app.getByRole('button', { name: 'Sprawdź', exact: true }).click();
     const appResult = app.getByRole('status').filter({ hasText: 'Zostało' });

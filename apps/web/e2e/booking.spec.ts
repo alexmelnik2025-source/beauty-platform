@@ -2436,9 +2436,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await salonCard.getByRole('button', { name: 'Zobacz salon' }).click();
     await expect(phone.getByRole('heading', { name: 'Gestalt Barbershop' })).toBeVisible();
     await expect(phone.getByText('Strzyżenie męskie', { exact: true })).toBeVisible();
-    await expect(phone.getByText('Godziny otwarcia')).toHaveCount(0);
-    await phone.getByRole('button', { name: /^O salonie/ }).click();
     await expect(phone.getByText('Godziny otwarcia')).toBeVisible();
+    const aboutTab = phone.getByRole('tab', { name: 'O salonie', exact: true });
+    await aboutTab.click();
+    await expect(aboutTab).toHaveAttribute('aria-selected', 'true');
     await expect(phone.getByText('Barber · Fryzjer')).toBeVisible();
     await shot(phone, '61-client-app-salon');
     // Signing in from a salon returns to its booking.

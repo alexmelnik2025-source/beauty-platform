@@ -159,7 +159,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         }
         const seeSalon = card.getByRole('button', { name: t.catalog.open });
         await seeSalon.click();
-        await button(t.salon.about + ' ▸').click();
+        await page.getByRole('tab', { name: t.salon.about, exact: true }).click();
         await button(t.salon.qrShow).click();
         const qr = page.getByRole('img', { name: t.salon.qrAlt, exact: true });
         await expect(qr).toBeVisible();
@@ -173,8 +173,8 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
         await button(t.salon.qrHide).click();
         await expect(qr).toHaveCount(0);
 
-        await expectFits(button(t.voucherCheck.open));
-        await button(t.voucherCheck.open).click();
+        await expectFits(button(t.salon.voucherTitle));
+        await button(t.salon.voucherTitle).click();
         const code = page.getByRole('textbox', { name: t.voucherCheck.code });
         const check = button(t.voucherCheck.check);
         await expect(check).toBeDisabled();

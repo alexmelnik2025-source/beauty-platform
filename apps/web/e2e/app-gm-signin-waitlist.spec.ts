@@ -136,7 +136,7 @@ for (const locale of ['pl', 'en'] as const) {
       await expectFits(page.getByRole('alert').filter({ hasText: t.error.notFound }));
       await page.getByRole('button', { name: t.salon.back }).click();
       await recent.getByRole('button', { name: salon.name, exact: true }).click();
-      await page.getByRole('button', { name: t.voucherCheck.open }).click();
+      await page.getByRole('button', { name: t.salon.voucherTitle }).click();
       const code = page.getByRole('textbox', { name: t.voucherCheck.code });
       await code.fill('AB');
       await page.getByRole('button', { name: t.voucherCheck.check, exact: true }).click();

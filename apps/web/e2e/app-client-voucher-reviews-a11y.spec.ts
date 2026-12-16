@@ -147,7 +147,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await page.getByRole('button', { name: catalogFilters[locale].showResults }).click();
       await card.getByRole('button', { name: t.catalog.open }).click();
 
-      const openVoucher = button(t.voucherCheck.open);
+      const openVoucher = button(t.salon.voucherTitle);
       await expectTarget(openVoucher);
       await openVoucher.click();
       const code = page.getByRole('textbox', { name: t.voucherCheck.code, exact: true });
@@ -186,7 +186,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await fourStars.click();
       await expect(fourStars).toBeChecked();
 
-      await button(t.salon.about + ' ▸').click();
+      await page.getByRole('tab', { name: t.salon.about, exact: true }).click();
       const showQr = button(t.salon.qrShow);
       await expectTarget(showQr);
       await showQr.click();

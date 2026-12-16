@@ -154,11 +154,11 @@ test('voucher submits once, keeps the balance after a disconnect and retries the
   });
   await openSalon(page);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button(t.salon.about + ' ▸').click();
+  await page.getByRole('tab', { name: t.salon.about, exact: true }).click();
   await button(t.salon.qrShow).click();
   const qr = page.getByRole('img', { name: t.salon.qrAlt });
   await expect(qr).toBeVisible();
-  await button(t.voucherCheck.open).click();
+  await button(t.salon.voucherTitle).click();
   const code = page.getByRole('textbox', { name: t.voucherCheck.code });
   const check = button(t.voucherCheck.check);
   await code.fill('LILIA');

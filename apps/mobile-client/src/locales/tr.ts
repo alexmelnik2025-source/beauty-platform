@@ -448,6 +448,11 @@ export const tr: Dictionary = {
     payAtSalon: 'Çekle ödemeyi salonda, randevunuzda yaparsınız.',
   },
   salon: {
+    shopTitle: 'Salon mağazası',
+    shopHint: 'Salondan teslim alınacak ürünler',
+    voucherTitle: 'Hediye çekim var',
+    voucherHint: 'Çekinizde kalan tutarı kontrol edin',
+    shareHint: 'Bağlantı gönder',
     servicesTab: 'Hizmetler',
     teamTab: 'Ekip',
     allServices: 'Tüm hizmetler',

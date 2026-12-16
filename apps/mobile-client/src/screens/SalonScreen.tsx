@@ -1,3 +1,6 @@
+import { SalonAction } from './SalonAction';
+import { SalonTabs } from './SalonTabs';
+import { visibleTab, type Tab } from './salonSections';
 import { SalonTierRow } from './SalonTierRow';
 import { pluralForm } from '../plural';
 import {
@@ -13,6 +16,8 @@ import {
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
   Linking,
   Platform,
   ScrollView,
@@ -103,8 +108,20 @@ export function SalonScreen(props: {
   const [expandedService, setExpandedService] = useState<string | null>(null);
   const serviceListId = useId();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const tabs = ['services', 'team', 'reviews', 'about'] as const;
-  type Tab = (typeof tabs)[number];
+  const voucherFocused = useRef(false);
+  const voucherRow = useRef<ComponentRef<typeof View>>(null);
+  const scrollY = useRef(0);
+  // When the keyboard reduces the viewport, keep the code and its submit button together.
+  const revealVoucher = () => {
+    if (!voucherFocused.current) return;
+    scroll.current?.measureInWindow((_x, top, _width, height) => {
+      voucherRow.current?.measureInWindow((_left, y, _w, h) => {
+        if (!voucherFocused.current) return;
+        const delta = Math.min(y - top - tabHeight.current, y + h - top - height);
+        if (delta > 0) scroll.current?.scrollTo({ y: scrollY.current + delta, animated: false });
+      });
+    });
+  };
   const selectedSection = useRef<Tab | null>(null);
   const positions = useRef<Partial<Record<Tab, number>>>({});
   const sections = useRef<Partial<Record<Tab, ComponentRef<typeof View> | null>>>({});
@@ -138,7 +155,7 @@ export function SalonScreen(props: {
   const [favoriteError, setFavoriteError] = useState('');
   const [shareInfo, setShareInfo] = useState('');
   // Task 357: the salon's QR code for a friend standing next to you.
-  const [aboutOpen, setAboutOpen] = useState(false);
+  const [shareFromHeader, setShareFromHeader] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   useEffect(() => {
     setExpandedService(null);
@@ -146,7 +163,7 @@ export function SalonScreen(props: {
     setAllServices(false);
     selectedSection.current = null;
     setActiveTab('services');
-    setAboutOpen(false);
+    setShareInfo('');
     setQrOpen(false);
   }, [props.slug]);
   const tRef = useRef(t);
@@ -317,7 +334,7 @@ export function SalonScreen(props: {
       .map((s) => s.id),
   );
   const selectTab = (tab: Tab) => {
-    if (tab === 'about') setAboutOpen(true);
+    Keyboard.dismiss();
     selectedSection.current = tab;
     setActiveTab(tab);
     scroll.current?.scrollTo({
@@ -342,14 +359,21 @@ export function SalonScreen(props: {
     </Pressable>
   );
   return (
-    <View style={{ flex: 1 }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         ref={scroll}
+        onLayout={revealVoucher}
         style={{ flex: 1 }}
         stickyHeaderIndices={[1]}
         scrollEventThrottle={32}
         onScroll={(e) => {
           const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+          scrollY.current = contentOffset.y;
           const selected = selectedSection.current;
           if (selected) {
             // Short sections near the end cannot always reach the sticky tab bar.
@@ -363,8 +387,14 @@ export function SalonScreen(props: {
             if (Math.abs(contentOffset.y - target) <= 2) return;
             selectedSection.current = null;
           }
-          const y = contentOffset.y + tabHeight.current + 2;
-          setActiveTab(tabs.filter((tab) => (offset(tab) ?? Infinity) <= y).pop() ?? 'services');
+          const end = contentSize.height - layoutMeasurement.height;
+          setActiveTab(
+            visibleTab(
+              contentOffset.y + tabHeight.current,
+              end > 0 && contentOffset.y >= end - 2,
+              offset,
+            ),
+          );
         }}
       >
         <View>
@@ -373,7 +403,10 @@ export function SalonScreen(props: {
             <View pointerEvents="box-none" style={styles.actions}>
               {icon(t.salon.back, '‹', props.onBack)}
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                {icon(t.salon.shareSalon, '↗', share)}
+                {icon(t.salon.shareSalon, '↗', () => {
+                  setShareFromHeader(true);
+                  void share();
+                })}
                 {saved === true ? (
                   <Pressable
                     role="button"
@@ -422,30 +455,18 @@ export function SalonScreen(props: {
             )}
             {salon.todayHours && <SalonStatus salon={salon} t={t} locale={locale} />}
             {favoriteError && <ErrorText>{favoriteError}</ErrorText>}
-            {shareInfo && !aboutOpen && <Text role="status">{shareInfo}</Text>}
+            {shareInfo && shareFromHeader && <Text role="status">{shareInfo}</Text>}
           </View>
         </View>
-        <View
-          role="tablist"
-          style={styles.tabs}
+        <SalonTabs
+          key={locale}
+          active={activeTab}
+          labels={labels}
+          onSelect={selectTab}
           onLayout={(e) => {
             tabHeight.current = e.nativeEvent.layout.height;
           }}
-        >
-          {tabs.map((tab) => (
-            <Pressable
-              key={tab}
-              role="tab"
-              aria-selected={activeTab === tab}
-              onPress={() => selectTab(tab)}
-              style={[styles.tab, activeTab === tab && styles.selected]}
-            >
-              <Text style={[styles.tabLabel, activeTab === tab && styles.activeTabLabel]}>
-                {labels[tab]}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        />
         <View
           style={styles.block}
           ref={(node) => {
@@ -628,14 +649,11 @@ export function SalonScreen(props: {
           }}
           onLayout={sectionLayout('about')}
         >
-          <Button
-            kind="secondary"
-            label={`${t.salon.about} ${aboutOpen ? '▾' : '▸'}`}
-            expanded={aboutOpen}
-            onPress={() => setAboutOpen(!aboutOpen)}
-          />
-          {aboutOpen ? (
-            <View style={{ gap: 10 }}>
+          <Text role="heading" aria-level={2} style={styles.section}>
+            {t.salon.about}
+          </Text>
+          {address || salon.languages.length || salon.description?.trim() ? (
+            <View style={styles.details}>
               {address ? <Text style={styles.text}>{address}</Text> : null}
               {salon.languages.length > 0 ? (
                 <Text style={styles.small}>
@@ -643,92 +661,112 @@ export function SalonScreen(props: {
                 </Text>
               ) : null}
 
-              <Button kind="secondary" label={t.salon.share} onPress={() => void share()} />
-              {shareInfo ? (
-                <Text role="status" style={styles.small}>
-                  {shareInfo}
-                </Text>
-              ) : null}
-              <Button
-                kind="secondary"
-                label={qrOpen ? t.salon.qrHide : t.salon.qrShow}
-                expanded={qrOpen}
-                onPress={() => setQrOpen(!qrOpen)}
-              />
-              {qrOpen ? (
-                <View style={styles.qrCard}>
-                  <QrView text={bookingUrl(WEB_URL, locale, salon.slug)} label={t.salon.qrAlt} />
-                  <Text style={styles.qrName}>{salon.name}</Text>
-                  <Text style={styles.small}>{t.salon.qrHint}</Text>
-                </View>
-              ) : null}
-              {salon.phone ? (
-                <Button
-                  kind="secondary"
-                  label={`${t.salon.call} ${salon.phone}`}
-                  onPress={() => void Linking.openURL(`tel:${salon.phone}`)}
-                />
-              ) : null}
-              <Button
-                kind="secondary"
-                label={t.salon.directions}
-                onPress={() => void Linking.openURL(directionsUrl(salon, Platform.OS))}
-              />
-
               {salon.description?.trim() ? (
                 <Text style={styles.body}>{salon.description}</Text>
               ) : null}
-
-              {directorySalon && hasCoordinates(directorySalon) && (
-                <SalonMap
-                  api={api}
-                  t={t}
-                  locale={locale}
-                  directionsOnly
-                  salons={[directorySalon]}
-                  visible
-                  languages={[]}
-                  onOpen={() => void Linking.openURL(directionsUrl(salon, Platform.OS))}
-                />
-              )}
-              <SalonHours salon={salon} t={t} locale={locale} />
             </View>
           ) : null}
+          <View style={styles.actionList}>
+            <SalonAction
+              icon="bag"
+              title={t.salon.shopTitle}
+              label={t.shop.title}
+              hint={t.salon.shopHint}
+              expanded={shopOpen}
+              onPress={() => setShopOpen(!shopOpen)}
+            />
+            {shopOpen &&
+              (shopError ? (
+                <View>
+                  <ErrorText>{shopError}</ErrorText>
+                  <Button label={t.retry} onPress={() => setShopAttempt((n) => n + 1)} />
+                </View>
+              ) : !products ? (
+                <ActivityIndicator accessibilityLabel={t.shop.title} />
+              ) : products.products.length === 0 ? (
+                <Text role="status">{t.shop.empty}</Text>
+              ) : (
+                products.products.map((item) => (
+                  <Button
+                    key={item.id}
+                    kind="secondary"
+                    label={[
+                      item.name,
+                      formatPrice(item.priceGrosze, products.currency, locale),
+                      !item.available && t.shop.soldOut,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                    onPress={() => setProductId(item.id)}
+                  />
+                ))
+              ))}
 
+            <View ref={voucherRow} collapsable={false}>
+              <VoucherCheck
+                onSalonFocusChange={(focused) => {
+                  voucherFocused.current = focused;
+                }}
+                api={api}
+                t={t}
+                locale={locale}
+                slug={salon.slug}
+              />
+            </View>
+            <SalonAction
+              icon="share"
+              title={t.salon.share}
+              hint={t.salon.shareHint}
+              onPress={() => {
+                setShareFromHeader(false);
+                void share();
+              }}
+            />
+          </View>
+          {shareInfo && !shareFromHeader ? (
+            <Text role="status" style={styles.small}>
+              {shareInfo}
+            </Text>
+          ) : null}
           <Button
             kind="secondary"
-            label={t.shop.title}
-            expanded={shopOpen}
-            onPress={() => setShopOpen(!shopOpen)}
+            label={qrOpen ? t.salon.qrHide : t.salon.qrShow}
+            expanded={qrOpen}
+            onPress={() => setQrOpen(!qrOpen)}
           />
-          {shopOpen &&
-            (shopError ? (
-              <View>
-                <ErrorText>{shopError}</ErrorText>
-                <Button label={t.retry} onPress={() => setShopAttempt((n) => n + 1)} />
-              </View>
-            ) : !products ? (
-              <ActivityIndicator accessibilityLabel={t.shop.title} />
-            ) : products.products.length === 0 ? (
-              <Text role="status">{t.shop.empty}</Text>
-            ) : (
-              products.products.map((item) => (
-                <Button
-                  key={item.id}
-                  kind="secondary"
-                  label={[
-                    item.name,
-                    formatPrice(item.priceGrosze, products.currency, locale),
-                    !item.available && t.shop.soldOut,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-                  onPress={() => setProductId(item.id)}
-                />
-              ))
-            ))}
-          {/* Task 538: "Sprawdź bon". */}
-          <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
+          {qrOpen ? (
+            <View style={styles.qrCard}>
+              <QrView text={bookingUrl(WEB_URL, locale, salon.slug)} label={t.salon.qrAlt} />
+              <Text style={styles.qrName}>{salon.name}</Text>
+              <Text style={styles.small}>{t.salon.qrHint}</Text>
+            </View>
+          ) : null}
+          {salon.phone ? (
+            <Button
+              kind="secondary"
+              label={`${t.salon.call} ${salon.phone}`}
+              onPress={() => void Linking.openURL(`tel:${salon.phone}`)}
+            />
+          ) : null}
+          <Button
+            kind="secondary"
+            label={t.salon.directions}
+            onPress={() => void Linking.openURL(directionsUrl(salon, Platform.OS))}
+          />
+
+          {directorySalon && hasCoordinates(directorySalon) && (
+            <SalonMap
+              api={api}
+              t={t}
+              locale={locale}
+              directionsOnly
+              salons={[directorySalon]}
+              visible
+              languages={[]}
+              onOpen={() => void Linking.openURL(directionsUrl(salon, Platform.OS))}
+            />
+          )}
+          <SalonHours salon={salon} t={t} locale={locale} />
           <NearbySalons
             api={api}
             t={t}
@@ -748,7 +786,7 @@ export function SalonScreen(props: {
           onPress={() => props.onBook(salon)}
         />
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -905,17 +943,13 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 4,
   },
-  tabs: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: 'white', paddingHorizontal: 6 },
-  tab: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
+  details: { backgroundColor: colors.card, borderRadius: 16, padding: 14, gap: 4 },
+  actionList: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
   },
-  tabLabel: { fontSize: 14, color: colors.ink, fontWeight: '600' },
-  activeTabLabel: { fontWeight: '800' },
   selected: { borderBottomWidth: 2, borderBottomColor: colors.ink },
   block: { paddingHorizontal: 12, paddingTop: 10, gap: 10 },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
