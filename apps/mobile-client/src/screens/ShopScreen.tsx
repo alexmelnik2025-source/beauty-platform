@@ -6,7 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import type {
@@ -14,7 +13,6 @@ import type {
   ClientAppointment,
   ClientAppointmentList,
   Locale,
-  ShopCategory,
   ShopOffer,
   ShopProduct,
 } from '../api';
@@ -31,21 +29,20 @@ import {
   marketText,
   markOfferSoldOut,
   recentReads,
-  fromCurrency,
   nextVisitAt,
-  marketCategories,
-  filterMarketProducts,
-  emptyMarketSelection,
   basketTotals,
   marketPrice,
   cartText,
 } from '../shop';
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
-import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
+import { Button, Card, Chip, colors, ErrorText, Heading } from '../ui';
 
 import { CartPickup, PickupButton } from './CartPickup';
-import { MarketFilters } from './MarketFilters';
-import { marketWords, marketSummary } from './marketWords';
+import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
+import { MarketProduct, type MarketActions } from './market/MarketProduct';
+import { ProductCard } from './market/ProductCard';
+import { cardId, groupProducts, type StockItem } from './market/catalog';
+import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
@@ -64,10 +61,9 @@ export function ShopScreen(props: {
 }) {
   const { api, t, locale } = props;
   const labels = marketText[locale];
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<ShopCategory | null>(null);
-  const [items, setItems] = useState<ShopProduct[]>([]);
-  const [filters, setFilters] = useState(emptyMarketSelection);
+  const [catalog, setCatalog] = useState(initialCatalog);
+  const saved = useSavedProducts();
+  const [items, setItems] = useState<StockItem[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(true);
   const [failure, setFailure] = useState<unknown>(null);
@@ -76,7 +72,12 @@ export function ShopScreen(props: {
   const [checkout, setCheckout] = useState<ShopProduct[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = openId ? items.find((product) => product.id === openId) : null;
+  const detail =
+    open && !showBasket
+      ? groupProducts(items.filter((row) => cardId(row) === cardId(open)))[0]
+      : open;
   const markSoldOut = useCallback((productId: string, offerId: string) => {
+    setBasket((ids) => ids.filter((id) => id !== offerId));
     setItems((rows) =>
       rows.map((row) => (row.id === productId ? markOfferSoldOut(row, offerId) : row)),
     );
@@ -95,7 +96,9 @@ export function ShopScreen(props: {
       .then((rows) => {
         if (controller.signal.aborted) return;
         setItems(rows);
-        setBasket((ids) => ids.filter((id) => rows.some((row) => row.id === id)));
+        setBasket((ids) =>
+          ids.filter((id) => rows.some((row) => row.id === id && row.offers[0]?.available)),
+        );
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -111,24 +114,7 @@ export function ShopScreen(props: {
 
   const toggleProduct = (id: string) =>
     setBasket((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
-  const search = query.trim().toLocaleLowerCase(locale);
-  const brands = useMemo(
-    () =>
-      [...new Set(items.flatMap((item) => (item.brand ? [item.brand] : [])))].sort((a, b) =>
-        a.localeCompare(b, locale),
-      ),
-    [items, locale],
-  );
-  const salons = useMemo(
-    () =>
-      new Map(
-        items.flatMap((item) => item.offers.map(({ salon }) => [salon.slug, salon.name] as const)),
-      ),
-    [items],
-  );
-  const visible = showBasket
-    ? items.filter((item) => basket.includes(item.id))
-    : filterMarketProducts(items, filters, category, search, locale);
+  const visible = items.filter((item) => basket.includes(item.id));
 
   if (checkout) {
     return (
@@ -152,13 +138,32 @@ export function ShopScreen(props: {
       />
     );
   }
-  if (open) {
+  if (open && detail) {
+    const remember = (offer: ShopOffer) =>
+      setBasket((ids) => (ids.includes(offer.productId) ? ids : [...ids, offer.productId]));
+    const remove = (offer: ShopOffer) =>
+      setBasket((ids) => ids.filter((id) => id !== offer.productId));
     return (
       <ProductView
-        product={open}
-        onPickup={(offer) => {
-          setBasket((ids) => (ids.includes(open.id) ? ids : [...ids, open.id]));
-          setCheckout([{ ...open, offers: [offer] }]);
+        product={detail}
+        market={{
+          product: detail,
+          initialOfferId: open.id,
+          basket,
+          saved: saved.ids.includes(cardId(open)),
+          onSave: () => saved.toggle(cardId(open)),
+          onAdd: (offer) => {
+            remember(offer);
+            setOpenId(null);
+            setShowBasket(true);
+          },
+          onPickup: (offer) => {
+            remember(offer);
+            setCheckout(items.filter((item) => item.id === offer.productId));
+          },
+          onOpenSalon: props.onOpenSalon,
+          onReserved: remove,
+          onSoldOut: (offer) => markSoldOut(offer.productId, offer.productId),
         }}
         visitReads={visits}
         api={api}
@@ -166,41 +171,55 @@ export function ShopScreen(props: {
         t={t}
         locale={locale}
         onBack={() => setOpenId(null)}
-        onOrdered={() => {
+        onOrdered={(offer) => {
           setOpenId(null);
-          setBasket((ids) => ids.filter((id) => id !== open.id));
+          remove(offer);
           setAttempt((n) => n + 1);
         }}
-        onReserved={() => setBasket((ids) => ids.filter((id) => id !== open.id))}
         onSoldOut={markSoldOut}
-        onOpenSalon={props.onOpenSalon}
         onBookWith={props.onBookWith}
       />
     );
   }
-
-  const filtered = Boolean(search || category || filters.brand || filters.salon);
+  if (!showBasket)
+    return (
+      <MarketCatalog
+        t={t}
+        locale={locale}
+        items={items}
+        busy={busy}
+        failure={failure}
+        state={catalog}
+        onChange={setCatalog}
+        basket={basket}
+        saved={saved.ids}
+        onSave={saved.toggle}
+        onOpen={(product) => setOpenId(product.offers[0]?.productId ?? null)}
+        onToggle={toggleProduct}
+        onCart={() => setShowBasket(true)}
+        onBack={props.onBack}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    );
   const empty = !busy && !failure && visible.length === 0;
-  function clearFilters() {
-    setFilters(emptyMarketSelection);
-    setQuery('');
-    setCategory(null);
-  }
-
   return (
     <FlatList
       data={visible}
       numColumns={2}
       columnWrapperStyle={styles.columns}
       renderItem={({ item }) => (
-        <ProductRow
-          product={item}
-          locale={locale}
-          t={t}
-          selected={basket.includes(item.id)}
-          onToggle={toggleProduct}
-          onOpen={setOpenId}
-        />
+        <View style={{ width: '48%' }}>
+          <ProductCard
+            product={item}
+            t={t}
+            locale={locale}
+            basket={basket}
+            onToggle={toggleProduct}
+            onOpen={() => setOpenId(item.id)}
+            saved={saved.ids.includes(cardId(item))}
+            onSave={() => saved.toggle(cardId(item))}
+          />
+        </View>
       )}
       keyExtractor={productKey}
       windowSize={5}
@@ -208,76 +227,18 @@ export function ShopScreen(props: {
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <View style={styles.group}>
-          <View style={styles.top}>
-            <Button
-              kind="link"
-              label={showBasket ? t.shop.backToShop : t.salon.back}
-              onPress={showBasket ? () => setShowBasket(false) : props.onBack}
-            />
-          </View>
-          <View style={styles.header}>
-            <Heading>{showBasket ? labels.cart : labels.title}</Heading>
-            {!showBasket && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${labels.cart}, ${basket.length}`}
-                onPress={() => setShowBasket(true)}
-                style={styles.cartButton}
-              >
-                <Text accessible={false} style={{ fontSize: 22 }}>
-                  🛒
-                </Text>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{basket.length}</Text>
-                </View>
-              </Pressable>
-            )}
-          </View>
-          {!showBasket && (
+          {showBasket && (
             <>
-              <TextInput
-                accessibilityLabel={t.shop.search}
-                placeholder={t.shop.search}
-                placeholderTextColor={colors.placeholder}
-                value={query}
-                onChangeText={setQuery}
-                autoCorrect={false}
-                inputMode="search"
-                style={styles.input}
-              />
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chips}
-                accessibilityLabel={t.shop.categoriesLabel}
-              >
-                <Chip
-                  label={t.shop.all}
-                  pressed={category === null}
-                  onPress={() => setCategory(null)}
+              <View style={styles.top}>
+                <Button
+                  kind="link"
+                  label={t.shop.backToShop}
+                  onPress={() => setShowBasket(false)}
                 />
-                {marketCategories(items).map((c) => (
-                  <Chip
-                    key={c}
-                    label={t.shop.categories[c]}
-                    pressed={category === c}
-                    onPress={() => setCategory(category === c ? null : c)}
-                  />
-                ))}
-              </ScrollView>
-              {items.length > 0 && (
-                <MarketFilters
-                  locale={locale}
-                  all={t.shop.all}
-                  brands={brands}
-                  salons={salons}
-                  selection={filters}
-                  onChange={setFilters}
-                />
-              )}
-              {!busy && !failure && (
-                <Text style={styles.small}>{marketSummary(locale, visible.length)}</Text>
-              )}
+              </View>
+              <View style={styles.header}>
+                <Heading>{labels.cart}</Heading>
+              </View>
             </>
           )}
           {showBasket && visible.length > 0 && (
@@ -308,11 +269,8 @@ export function ShopScreen(props: {
           {empty ? (
             <View style={styles.empty}>
               <Text role="status" style={styles.text}>
-                {showBasket ? labels.empty : filtered ? t.shop.noMatch : t.shop.empty}
+                {labels.empty}
               </Text>
-              {!showBasket && filtered && (
-                <Button kind="secondary" label={t.catalog.clearLanguages} onPress={clearFilters} />
-              )}
             </View>
           ) : null}
         </View>
@@ -344,74 +302,6 @@ export function ShopScreen(props: {
 
 const productKey = (product: ShopProduct) => product.id;
 
-const ProductRow = memo(function ProductRow({
-  product: p,
-  locale,
-  t,
-  onOpen,
-  selected,
-  onToggle,
-}: {
-  selected: boolean;
-  onToggle: (id: string) => void;
-  product: ShopProduct;
-  locale: Locale;
-  t: Dictionary;
-  onOpen: (productId: string) => void;
-}) {
-  const offer = p.offers[0];
-  const labels = marketText[locale];
-  const offers = p.offers.some((o) => o.available) ? p.offers.filter((o) => o.available) : p.offers;
-  const price = marketPrice(p.fromPriceGrosze, fromCurrency(p), locale);
-  const from =
-    new Set(offers.map((o) => `${o.priceGrosze}-${o.currency}`)).size > 1
-      ? fill(t.shop.from, { price })
-      : offers.length
-        ? price
-        : null;
-  const pickup = offer?.available
-    ? fill(marketWords[locale].at, { salon: offer.salon.name })
-    : t.shop.soldOut;
-  return (
-    <View style={styles.tile}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={[p.name, p.brand, from, pickup].filter(Boolean).join(', ')}
-        onPress={() => onOpen(p.id)}
-        style={({ pressed }) => [styles.tileContent, pressed && { opacity: 0.7 }]}
-      >
-        {p.photoId ? (
-          <Image
-            resizeMethod="resize"
-            source={{ uri: photoUri(p.photoId) }}
-            accessibilityLabel={p.name}
-            style={styles.productPhoto}
-          />
-        ) : (
-          <View style={[styles.productPhoto, styles.noPhoto]} />
-        )}
-        {p.brand && <Text style={styles.brand}>{p.brand.toLocaleUpperCase(locale)}</Text>}
-        <Text style={styles.name}>{p.name}</Text>
-        {from && <Text style={styles.price}>{from}</Text>}
-        <Text style={offer?.available ? styles.pickup : styles.small}>
-          {offer?.available ? '✓ ' : ''}
-          {pickup}
-        </Text>
-      </Pressable>
-      {(selected || offer?.available) && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${selected ? labels.remove : labels.add}: ${p.name}, ${offer?.salon.name}`}
-          onPress={() => onToggle(p.id)}
-          style={styles.add}
-        >
-          <Text style={styles.addText}>{selected ? '−' : '+'}</Text>
-        </Pressable>
-      )}
-    </View>
-  );
-});
-
 /**
  * One product: its picture and description, and the salons where the client picks it up.
  * Signed in with a visit ahead at a salon, its offer leads with "Odbiorę przy wizycie · <date>":
@@ -420,9 +310,8 @@ const ProductRow = memo(function ProductRow({
  * aside right after the visit is booked.
  */
 export function ProductView(props: {
-  onPickup?: (offer: ShopOffer) => void;
-  onOrdered: () => void;
-  onReserved?: () => void;
+  market?: MarketActions;
+  onOrdered: (offer: ShopOffer) => void;
   onSoldOut: (productId: string, offerId: string) => void;
   visitReads: ReturnType<typeof recentReads<ClientAppointmentList>>;
   product: Pick<ShopProduct, 'id' | 'name' | 'offers' | 'description' | 'photoId' | 'brand'>;
@@ -466,8 +355,35 @@ export function ProductView(props: {
         offer={delivery}
         productName={p.name}
         onBack={() => setDelivery(null)}
-        onDone={props.onOrdered}
+        onDone={() => props.onOrdered(delivery)}
         doneLabel={props.backLabel}
+      />
+    );
+  const visitStatus = (
+    <>
+      {' '}
+      {needsVisits && visits === null && !visitsError ? (
+        <ActivityIndicator accessibilityLabel={t.visits.upcoming} color={colors.ink} />
+      ) : null}
+      {needsVisits && visitsError ? (
+        <View>
+          <ErrorText>{visitsError}</ErrorText>
+          <Button kind="secondary" label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
+        </View>
+      ) : null}
+    </>
+  );
+  if (props.market)
+    return (
+      <MarketProduct
+        {...props.market}
+        t={t}
+        locale={locale}
+        api={api}
+        visits={visits}
+        visitStatus={visitStatus}
+        onBack={props.onBack}
+        onDelivery={setDelivery}
       />
     );
   return (
@@ -487,22 +403,14 @@ export function ProductView(props: {
       {p.brand ? <Text style={styles.text}>{p.brand}</Text> : null}
       {p.description ? <Text style={styles.body}>{p.description}</Text> : null}
       <Text role="heading" aria-level={2} style={styles.subheading}>
-        {!props.onPickup && p.offers.some((o) => o.fulfillment?.includes('shipping'))
+        {p.offers.some((o) => o.fulfillment?.includes('shipping'))
           ? t.shipping.method
           : t.shop.where}
       </Text>
-      {(props.onPickup || !p.offers.some((o) => o.fulfillment?.includes('shipping'))) && (
+      {!p.offers.some((o) => o.fulfillment?.includes('shipping')) && (
         <Text style={styles.small}>{t.shop.pickup}</Text>
       )}
-      {needsVisits && visits === null && !visitsError ? (
-        <ActivityIndicator accessibilityLabel={t.visits.upcoming} color={colors.ink} />
-      ) : null}
-      {needsVisits && visitsError ? (
-        <View>
-          <ErrorText>{visitsError}</ErrorText>
-          <Button kind="secondary" label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
-        </View>
-      ) : null}
+      {visitStatus}
       {p.offers.length === 0 && (
         <Text role="status" style={styles.small}>
           {t.shop.soldOut}
@@ -511,11 +419,9 @@ export function ProductView(props: {
       {p.offers.map((o) => (
         <OfferRow
           key={o.productId}
-          onPickup={props.onPickup}
           onDelivery={setDelivery}
           offer={o}
           productId={p.id}
-          onReserved={props.onReserved}
           onSoldOut={props.onSoldOut}
           productName={p.name}
           visitsKnown={!props.signedIn || visits !== null}
@@ -534,8 +440,6 @@ export function ProductView(props: {
 const OfferRow = memo(function OfferRow({
   offer: o,
   onDelivery,
-  onPickup,
-  onReserved,
   productId,
   onSoldOut,
   productName,
@@ -548,8 +452,6 @@ const OfferRow = memo(function OfferRow({
   onBookWith,
 }: {
   offer: ShopOffer;
-  onReserved?: () => void;
-  onPickup?: (offer: ShopOffer) => void;
   onDelivery: (offer: ShopOffer) => void;
   productId: string;
   onSoldOut: (productId: string, offerId: string) => void;
@@ -579,22 +481,11 @@ const OfferRow = memo(function OfferRow({
   const lock = useProductLock();
   const reserve = visit ? reserveOne(api, visit.id, o.productId) : null;
   const when = visit ? formatMoment(visit.start, visit.timezone, locale) : '';
-  const reserveLabel = fill(onPickup ? marketWords[locale].reserve : t.shop.reserve, { when });
+  const reserveLabel = fill(t.shop.reserve, { when });
   return (
     <Card>
       <View style={styles.offerTop}>
-        {onPickup && onOpenSalon ? (
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={o.salon.name}
-            style={[styles.offerSalon, { minHeight: 44, justifyContent: 'center' }]}
-            onPress={() => onOpenSalon(o.salon)}
-          >
-            <Text style={[styles.name, { textDecorationLine: 'underline' }]}>{o.salon.name}</Text>
-          </Pressable>
-        ) : (
-          <Text style={[styles.name, styles.offerSalon]}>{o.salon.name}</Text>
-        )}
+        <Text style={[styles.name, styles.offerSalon]}>{o.salon.name}</Text>
         <Text style={styles.price}>{marketPrice(o.priceGrosze, o.currency, locale)}</Text>
       </View>
       <Text style={styles.small}>
@@ -605,7 +496,7 @@ const OfferRow = memo(function OfferRow({
           {t.shop.soldOut}
         </Text>
       )}
-      {!onPickup && o.available && o.fulfillment?.includes('shipping') && (
+      {o.available && o.fulfillment?.includes('shipping') && (
         <View style={styles.group}>
           <Chip label={t.shipping.pickup} pressed onPress={() => {}} />
           <Chip
@@ -624,13 +515,6 @@ const OfferRow = memo(function OfferRow({
           )}
         </View>
       )}
-      {onPickup && o.available && !reservedFor && (
-        <PickupButton
-          label={cartText[locale].pickup}
-          disabled={lock.busy}
-          onPress={() => onPickup(o)}
-        />
-      )}
       {reservedFor ? (
         <Text accessibilityRole="alert" style={styles.done}>
           {fill(t.shop.reserved, { when: reservedFor })}
@@ -641,7 +525,6 @@ const OfferRow = memo(function OfferRow({
             api={api}
             t={t}
             lock={lock}
-            kind={onPickup ? 'secondary' : undefined}
             label={reserveLabel}
             a11yLabel={`${reserveLabel}, ${productName}: ${o.salon.name}`}
             action={async (retry) => {
@@ -651,7 +534,6 @@ const OfferRow = memo(function OfferRow({
                   onSoldOut(productId, o.productId);
                 }
                 setReservedFor(when);
-                onReserved?.();
               } catch (error) {
                 if (!(error instanceof ApiError && error.code === 'OUT_OF_STOCK')) throw error;
                 onSoldOut(productId, o.productId);
@@ -659,7 +541,7 @@ const OfferRow = memo(function OfferRow({
             }}
           />
         </View>
-      ) : !onPickup && o.available && visitsKnown ? (
+      ) : o.available && visitsKnown ? (
         <View style={{ marginTop: 8 }}>
           <Button
             kind="secondary"
@@ -669,7 +551,7 @@ const OfferRow = memo(function OfferRow({
           />
         </View>
       ) : null}
-      {!onPickup && onOpenSalon && (
+      {onOpenSalon && (
         <View style={{ marginTop: 8 }}>
           <Button
             kind={o.available ? 'link' : 'secondary'}
@@ -692,45 +574,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   columns: { justifyContent: 'space-between' },
-  tile: {
-    width: '48%',
-    borderRadius: 16,
-    backgroundColor: colors.card,
-    borderColor: colors.line,
-    borderWidth: 1,
-    padding: 8,
-    gap: 6,
-  },
-  tileContent: { gap: 5, flexGrow: 1 },
-  productPhoto: { width: '100%', aspectRatio: 1, borderRadius: 10 },
-  add: {
-    alignSelf: 'flex-end',
-    backgroundColor: colors.ink,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  addText: { color: colors.card, fontSize: 24 },
-  cartButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.soft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badge: {
-    position: 'absolute',
-    right: -3,
-    top: -3,
-    borderRadius: 12,
-    paddingHorizontal: 5,
-    minWidth: 20,
-    backgroundColor: colors.ink,
-  },
-  badgeText: { color: colors.card, textAlign: 'center', fontSize: 12, fontWeight: '700' },
-  brand: { fontSize: 12, letterSpacing: 1, color: colors.muted, fontWeight: '600' },
-  pickup: { fontSize: 14, color: '#21633e' },
   group: { gap: 14 },
   screen: { padding: 20, paddingBottom: 128, gap: 14 },
   top: { flexDirection: 'row', marginLeft: -8 },
@@ -740,17 +583,6 @@ const styles = StyleSheet.create({
   price: { maxWidth: '100%', color: colors.ink, fontSize: 16, fontWeight: '600' },
   name: { fontSize: 17, fontWeight: '700', color: colors.ink },
   subheading: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
-  input: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  chips: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
   row: {
     flexDirection: 'row',
     gap: 14,
