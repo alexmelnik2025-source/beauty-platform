@@ -274,6 +274,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   name: {
+    paddingEnd: 8,
     fontSize: 16,
     color: colors.ink,
     flexBasis: 144,
