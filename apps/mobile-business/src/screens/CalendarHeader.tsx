@@ -1,3 +1,4 @@
+import { useReducedMotion } from '../useReducedMotion';
 import { weekStripId } from '../usePagerDrag';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, PanResponder, StyleSheet, Text, View } from 'react-native';
@@ -29,6 +30,7 @@ export function CalendarHeader(props: {
 }) {
   const { date, today, locale, t, onDate } = props;
   const [month, setMonth] = useState<string | null>(null);
+  const reduced = useReducedMotion();
   const monthHeading = useRef<ComponentRef<typeof View>>(null);
   const openDate = () => setMonth(monthStart(date));
   const select = (day: string) => {
@@ -148,6 +150,7 @@ export function CalendarHeader(props: {
       {month && (
         <ClientFiltersSheet
           testID="calendar-sheet"
+          reducedMotion={reduced}
           onShow={() => {
             const target = monthHeading.current;
             if (!target) return;
@@ -204,6 +207,7 @@ export function CalendarHeader(props: {
                       accessibilityRole="button"
                       accessibilityLabel={dayTitle(day, locale)}
                       accessibilityState={{ selected: day === date }}
+                      aria-pressed={day === date}
                       onPress={() => select(day)}
                       style={s.day}
                     >
@@ -236,6 +240,7 @@ export function CalendarHeader(props: {
               accessibilityRole="button"
               accessibilityLabel={dayTitle(day, locale)}
               accessibilityState={{ selected: day === date }}
+              aria-pressed={day === date}
               style={s.day}
               onPress={() => (day === date ? openDate() : select(day))}
             >
