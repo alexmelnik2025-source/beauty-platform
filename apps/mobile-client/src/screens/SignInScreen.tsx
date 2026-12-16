@@ -1,3 +1,4 @@
+import { KeyboardSafe } from '../KeyboardSafe';
 import {
   memo,
   useEffect,
@@ -104,7 +105,12 @@ export function SignInScreen(props: SignInProps) {
   }, [api]);
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="interactive"
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+    >
       <Text style={styles.brand}>{t.appTitle.toUpperCase()}</Text>
       {/* Task 180b: the client looks for a salon first; signing in is only needed for "Moje wizyty". */}
       <View role="group" aria-label={t.catalog.searchGo} style={styles.search}>
@@ -271,67 +277,71 @@ export const SignInForm = memo(function SignInForm(
       {!sentTo ? (
         <>
           <Text style={styles.text}>{props.booking ? t.book.signInToBook : t.signIn.subtitle}</Text>
-          <SignInField
-            key="email"
-            ref={field}
-            error={fieldError}
-            accessibilityLabel={t.signIn.email}
-            placeholder={t.signIn.email}
-            placeholderTextColor={colors.muted}
-            editable={!busy}
-            value={input}
-            onChangeText={(value) => {
-              setInput(value);
-              setRequestIssue(null);
-              setFieldIssue(null);
-            }}
-            onSubmitEditing={() => void send()}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            inputMode="email"
-          />
-          <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
-          <Button
-            label={t.signIn.sendCode}
-            onPress={() => void send()}
-            busy={busy}
-            disabled={!input.trim()}
-          />
+          <KeyboardSafe embedded style={{ gap: 16 }}>
+            <SignInField
+              key="email"
+              ref={field}
+              error={fieldError}
+              accessibilityLabel={t.signIn.email}
+              placeholder={t.signIn.email}
+              placeholderTextColor={colors.muted}
+              editable={!busy}
+              value={input}
+              onChangeText={(value) => {
+                setInput(value);
+                setRequestIssue(null);
+                setFieldIssue(null);
+              }}
+              onSubmitEditing={() => void send()}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              inputMode="email"
+            />
+            <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+            <Button
+              label={t.signIn.sendCode}
+              onPress={() => void send()}
+              busy={busy}
+              disabled={!input.trim()}
+            />
+          </KeyboardSafe>
         </>
       ) : (
         <>
           <Text style={styles.text}>{fill(t.signIn.sent, { email: sentTo })}</Text>
           {expiresAt ? <CodeTimer key={expiresAt} expiresAt={expiresAt} /> : null}
-          <SignInField
-            key="code"
-            ref={field}
-            error={fieldError}
-            accessibilityLabel={t.signIn.code}
-            placeholder="000000"
-            placeholderTextColor={colors.muted}
-            editable={!busy}
-            value={code}
-            onChangeText={(value) => {
-              const digits = value.replace(/\D/g, '').slice(0, 6);
-              if (digits === code) return;
-              setCode(digits);
-              setFieldIssue(null);
-              setRequestIssue(null);
-            }}
-            onSubmitEditing={confirm}
-            autoComplete="one-time-code"
-            textContentType="oneTimeCode"
-            inputMode="numeric"
-            style={styles.code}
-          />
-          <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
-          <Button
-            label={t.signIn.confirm}
-            onPress={confirm}
-            busy={activeRequest === 'confirm'}
-            disabled={busy || codeWasRejected || code.length !== 6}
-          />
+          <KeyboardSafe embedded style={{ gap: 16 }}>
+            <SignInField
+              key="code"
+              ref={field}
+              error={fieldError}
+              accessibilityLabel={t.signIn.code}
+              placeholder="000000"
+              placeholderTextColor={colors.muted}
+              editable={!busy}
+              value={code}
+              onChangeText={(value) => {
+                const digits = value.replace(/\D/g, '').slice(0, 6);
+                if (digits === code) return;
+                setCode(digits);
+                setFieldIssue(null);
+                setRequestIssue(null);
+              }}
+              onSubmitEditing={confirm}
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              inputMode="numeric"
+              style={styles.code}
+            />
+            <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+            <Button
+              label={t.signIn.confirm}
+              onPress={confirm}
+              busy={activeRequest === 'confirm'}
+              disabled={busy || codeWasRejected || code.length !== 6}
+            />
+          </KeyboardSafe>
           <View style={styles.row}>
             <Button
               kind="link"
