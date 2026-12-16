@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
+import { tierText } from '../bonus';
+import type { Dictionary } from '../i18n';
+import { TierBadge } from '../TierBadge';
+import { colors, Pressable } from '../ui';
+import { withNetworkTimeout } from '../withNetworkTimeout';
+
+export function SalonTierRow({
+  api,
+  slug,
+  t,
+  locale,
+  onPress,
+}: {
+  api: ClientApi;
+  slug: string;
+  t: Dictionary;
+  locale: Locale;
+  onPress: () => void;
+}) {
+  const [card, setCard] = useState<ClientLoyaltyCard>();
+  useEffect(() => {
+    let live = true;
+    void withNetworkTimeout(api.loyalty())
+      .then(({ items }) => {
+        if (live) setCard(items.find((item) => item.bookingSlug === slug));
+      })
+      .catch(() => {
+        // The optional loyalty summary should never block booking.
+      });
+    return () => {
+      live = false;
+    };
+  }, [api, slug]);
+
+  if (!card?.enabled || card.bookingSlug !== slug || !card.tier?.current) return null;
+  const tier = tierText(t, card, locale);
+  if (!tier) return null;
+  return (
+    <Pressable
+      role="button"
+      accessibilityLabel={tier.title}
+      accessibilityHint={`${tier.detail}. ${t.bonuses.tab}`}
+      onPress={onPress}
+      style={styles.row}
+    >
+      <TierBadge t={t} tier={card.tier} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.title} numberOfLines={1}>
+          {tier.title}
+        </Text>
+        <Text style={styles.detail}>{tier.detail}</Text>
+      </View>
+      <Text style={styles.arrow}>›</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+  },
+  title: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  detail: { fontSize: 13, color: colors.muted },
+  arrow: { fontSize: 20, color: colors.muted },
+});
