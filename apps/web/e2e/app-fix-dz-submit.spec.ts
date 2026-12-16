@@ -1,3 +1,4 @@
+import { loyaltyWords } from '../../mobile-business/src/loyaltyWords';
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill, type Dictionary } from '../../mobile-business/src/i18n';
@@ -152,8 +153,7 @@ test.describe('loyalty tiers and extra rules', () => {
 
   test('a second tap keeps the edited tier period', async ({ page }) => {
     await openScreen(page, t, 'loyalty');
-    await button(page, l.moreSettings + ' ▸').click();
-    await button(page, l.tiersChange).click();
+    await button(page, l.tiers).click();
     const period = page.getByLabel(l.tierPeriod, { exact: true });
     await period.fill('180');
     const retry = await failFirstSave(
@@ -163,6 +163,7 @@ test.describe('loyalty tiers and extra rules', () => {
       'PUT',
       { ...tiers, periodDays: 180 },
       t.offline.title,
+      page.getByText(l.tiersSaved, { exact: true }),
     );
     await expect(period).toHaveValue('180');
     await retry();
@@ -171,7 +172,7 @@ test.describe('loyalty tiers and extra rules', () => {
 
   test('a second tap leaves the empty bonus rule list unchanged', async ({ page }) => {
     await openScreen(page, t, 'loyalty');
-    await button(page, l.moreSettings + ' ▸').click();
+    await button(page, loyaltyWords.pl.promos).click();
     await button(page, l.bonusChange).click();
     const retry = await failFirstSave(
       page,
@@ -193,6 +194,7 @@ test.describe('cashback settings', () => {
     const t = DICTIONARIES.uk;
     const l = t.loyalty;
     await openScreen(page, t, 'loyalty');
+    await button(page, loyaltyWords.uk.cap).click();
     const rate = page.getByLabel(l.cashback, { exact: true });
     const minimum = page.getByLabel(l.minBalance, { exact: true });
     const cap = page.getByLabel(l.spendCap, { exact: true });
@@ -225,6 +227,7 @@ test.describe('cashback settings', () => {
     await expect(minimum).toHaveValue('25');
     await expect(cap).toHaveValue('40');
     await retry();
+    await button(page, loyaltyWords.uk.cap).click();
     await expect(rate).toHaveValue('10');
   });
 });

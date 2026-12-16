@@ -1,3 +1,6 @@
+import { loyaltyMoney } from '../loyalty';
+import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
+import { AddButton, Setting, styles as layout, Choice } from './LoyaltyControls';
 import { chipStyles } from './chipStyles';
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
@@ -48,12 +51,10 @@ export function editableRuleRows<Row extends object>(
   };
 }
 
-/**
- * Task 346: "Dodatkowe pieczątki i punkty" in "Program lojalnościowy" (owners and managers): the
- * rules in short ("×2 · pon., wt. · Kasia") and "Zmień zasady dodatkowe" — name, specialists,
- * days, ×N, +N and "when back within N days". Saved as a whole list.
- */
 export function BonusRulesSection(props: {
+  open: boolean;
+  onOpen: () => void;
+  general: number;
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -61,10 +62,14 @@ export function BonusRulesSection(props: {
 }) {
   const { api, t, salon, locale } = props;
   const l = t.loyalty;
+  const w = loyaltyWords[locale];
+  const [chooseStaff, setChooseStaff] = useState(false);
+  const money = (value: number) => loyaltyMoney(value, salon.currency, locale);
   const [data, setData] = useState<LoyaltyBonusRules | null>(null);
-  const [staff, setStaff] = useState<{ id: string; name: string }[]>([]);
+  const [staff, setStaff] = useState<{ id: string; name: string; local: boolean }[]>([]);
   const [draft, setDraft] = useFormDraft<{
     session: symbol;
+    custom?: boolean;
     rows: RuleRowChanges<BonusRow>;
   } | null>('loyaltyBonus.rows', null);
   const [showProblems, setShowProblems] = useState(false);
@@ -83,10 +88,11 @@ export function BonusRulesSection(props: {
         setData(rules);
         // This salon's specialists, plus any of another salon already named in a rule.
         const known = new Map(team.filter((s) => s.active).map((s) => [s.id, s.displayName]));
+        const localIds = new Set(known.keys());
         for (const rule of rules.rules) {
           for (const s of rule.staff) if (!known.has(s.id)) known.set(s.id, s.displayName);
         }
-        setStaff([...known].map(([id, name]) => ({ id, name })));
+        setStaff([...known].map(([id, name]) => ({ id, name, local: localIds.has(id) })));
       },
       (e: unknown) => alive && setNote({ text: errorText(e, t), bad: true }),
     );
@@ -111,6 +117,14 @@ export function BonusRulesSection(props: {
     ) : null;
   }
 
+  if (!props.open)
+    return (
+      <Setting
+        label={w.promos}
+        value={loyaltyCount(locale, 'active', data.rules.length)}
+        onPress={props.onOpen}
+      />
+    );
   const message = note ? (
     note.bad ? (
       <ErrorText>{note.text}</ErrorText>
@@ -121,49 +135,167 @@ export function BonusRulesSection(props: {
     )
   ) : null;
 
+  async function persist(rows: BonusRow[]) {
+    const checked = bonusToSave(rows);
+    setShowProblems(!checked.ok);
+    if (!checked.ok || busy) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      setData(await api.saveLoyaltyBonusRules(salon.orgId, checked.save));
+      setDraft((current) => (current?.session === draft?.session ? null : current));
+      setChooseStaff(false);
+      setNote({ text: l.bonusSaved, bad: false });
+    } catch (e) {
+      setNote({ text: errorText(e, t), bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!draft) {
+    const saved = bonusRows(data);
+    const candidates = staff.filter(
+      (person) =>
+        person.local &&
+        !data.rules.some(
+          (rule) =>
+            rule.multiplier === 2 &&
+            !rule.extraPoints &&
+            !rule.withinDays &&
+            !rule.weekdays.length &&
+            rule.staff.some((s) => s.id === person.id),
+        ),
+    );
+    const ideas = [
+      { name: w.quiet, hint: w.quietHint, weekdays: [1, 2, 3], multiplier: 2 },
+      { name: w.specialist, hint: w.specialistHint, weekdays: [], multiplier: 2, staff: true },
+      {
+        name: w.returnVisit,
+        hint: fill(w.returnHint, { extra: money(10) }),
+        weekdays: [],
+        multiplier: 1,
+        withinDays: 21,
+        extraPoints: 10,
+      },
+      { name: w.saturday, hint: w.saturdayHint, weekdays: [6], multiplier: 3 },
+    ].filter((idea) =>
+      idea.staff
+        ? candidates.length > 0
+        : !data.rules.some(
+            (rule) =>
+              !rule.staff.length &&
+              rule.weekdays.join() === idea.weekdays.join() &&
+              rule.multiplier === idea.multiplier &&
+              rule.extraPoints === (idea.extraPoints ?? 0) &&
+              rule.withinDays === (idea.withinDays ?? null),
+          ),
+    );
+    function edit(add: boolean) {
+      setNote(null);
+      setChooseStaff(false);
+      setDraft({ session: Symbol(), custom: add, rows: add ? { 'new:0': {} } : {} });
+    }
     return (
-      <Card>
-        <Text style={styles.muted}>{l.bonusRulesHint}</Text>
-        {data.rules.length === 0 ? (
-          <Text style={styles.text}>{l.bonusNone}</Text>
-        ) : (
-          data.rules.map((rule) => (
-            <View key={rule.id} style={styles.item}>
-              <Text style={styles.text}>
-                {rule.name} · {bonusGives(rule)}
-              </Text>
-              <Text style={styles.muted}>
-                {[
-                  rule.weekdays.length === 0
-                    ? l.bonusEveryDay
-                    : daysText(rule.weekdays, locale, l.bonusEveryDay),
-                  rule.staff.length === 0
-                    ? l.bonusEveryone
-                    : rule.staff.map((s) => s.displayName).join(', '),
-                  rule.withinDays !== null
-                    ? fill(l.bonusWithinLine, { days: String(rule.withinDays) })
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
+      <View style={{ gap: 12 }}>
+        <Text style={layout.muted}>{w.promoHint}</Text>
+        <Text style={layout.caption}>{w.active}</Text>
+        {!saved.length && <Text style={layout.muted}>{l.bonusNone}</Text>}
+        {data.rules.map((rule) => (
+          <Card key={rule.id}>
+            <View style={layout.row}>
+              <View style={[layout.badge, layout.black, { maxWidth: '40%' }]}>
+                <Text style={[layout.rate, layout.white]}>{bonusGives(rule)}</Text>
+              </View>
+              <View style={layout.flex}>
+                <Text style={layout.bold}>{rule.name}</Text>
+                <Text style={layout.muted}>
+                  {[
+                    rule.weekdays.length === 0
+                      ? l.bonusEveryDay
+                      : daysText(rule.weekdays, locale, l.bonusEveryDay),
+                    rule.staff.length === 0
+                      ? l.bonusEveryone
+                      : rule.staff.map((s) => s.displayName).join(', '),
+                    rule.withinDays !== null
+                      ? fill(l.bonusWithinLine, { days: String(rule.withinDays) })
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              </View>
             </View>
-          ))
-        )}
+            <Text style={layout.example}>
+              {fill(w.promoExample, {
+                price: money(100),
+                base: money(props.general),
+                total: money(
+                  props.general ? props.general * rule.multiplier + rule.extraPoints : 0,
+                ),
+              })}
+            </Text>
+          </Card>
+        ))}
         {message}
-        <Button
-          kind="secondary"
-          label={l.bonusChange}
-          onPress={() => {
-            setNote(null);
-            setDraft({ session: Symbol(), rows: {} });
-          }}
-        />
-      </Card>
+        <Button kind="link" label={l.bonusChange} disabled={busy} onPress={() => edit(false)} />
+        {saved.length < MAX_BONUS_RULES && (
+          <>
+            {ideas.length > 0 && <Text style={layout.caption}>{w.ideas}</Text>}
+            {ideas.map((idea) => {
+              const add = (staffIds: string[]) =>
+                persist([
+                  ...saved,
+                  {
+                    ...EMPTY_BONUS,
+                    name: idea.name,
+                    weekdays: idea.weekdays,
+                    multiplier: String(idea.multiplier),
+                    extraPoints: String(idea.extraPoints ?? 0),
+                    withinDays: String(idea.withinDays ?? ''),
+                    staffIds,
+                  },
+                ]);
+              return (
+                <Card key={idea.name}>
+                  <View style={layout.row}>
+                    <View style={layout.badge}>
+                      <Text style={layout.rate}>
+                        {bonusGives({ ...idea, extraPoints: idea.extraPoints ?? 0 })}
+                      </Text>
+                    </View>
+                    <View style={layout.flex}>
+                      <Text style={layout.bold}>{idea.name}</Text>
+                      <Text style={layout.muted}>{idea.hint}</Text>
+                    </View>
+                    <Button
+                      compact
+                      kind="secondary"
+                      label={w.add}
+                      a11yLabel={w.add + ' · ' + idea.name}
+                      busy={busy}
+                      onPress={() => (idea.staff ? setChooseStaff(!chooseStaff) : add([]))}
+                    />
+                  </View>
+                  {idea.staff &&
+                    chooseStaff &&
+                    candidates.map((person) => (
+                      <Button
+                        key={person.id}
+                        kind="secondary"
+                        label={person.name}
+                        busy={busy}
+                        onPress={() => add([person.id])}
+                      />
+                    ))}
+                </Card>
+              );
+            })}
+            <AddButton label={w.custom} onPress={() => edit(true)} disabled={busy} />
+          </>
+        )}
+      </View>
     );
   }
-
   const editor = editableRuleRows(data.rules, bonusRows(data), EMPTY_BONUS, draft.rows, (rows) =>
     setDraft({ ...draft, rows }),
   );
@@ -176,27 +308,13 @@ export function BonusRulesSection(props: {
       ? fill(l.bonusProblem[problem], { n: String((row ?? 0) + 1) })
       : undefined;
 
-  const { session } = draft;
-
-  async function save() {
-    const checked = validate();
-    setShowProblems(!checked.ok);
-    if (!checked.ok) return;
-    setBusy(true);
-    try {
-      setData(await api.saveLoyaltyBonusRules(salon.orgId, checked.save));
-      setDraft((current) => (current?.session === session ? null : current));
-      setNote({ text: l.bonusSaved, bad: false });
-    } catch (e) {
-      setNote({ text: errorText(e, t), bad: true });
-    } finally {
-      setBusy(false);
-    }
+  function save() {
+    return persist(editor.rows.map(({ value }) => value));
   }
-
   return (
     <Card>
       {editor.rows.map(({ key, value: row }, i) => {
+        if (draft.custom && key.startsWith('saved:') && invalid?.row !== i) return null;
         const n = { n: String(i + 1) };
         return (
           <View key={key} style={styles.item}>
@@ -242,14 +360,14 @@ export function BonusRulesSection(props: {
             {staff.length > 0 ? (
               <>
                 <Text style={styles.label}>{l.bonusStaff}</Text>
-                <View style={styles.row}>
+                <View>
                   {staff.map((s) => (
-                    <Chip
-                      disabled={busy}
+                    <Choice
                       key={s.id}
+                      disabled={busy}
                       label={s.name}
-                      on={row.staffIds.includes(s.id)}
-                      onPress={() => editor.change(key, { staffIds: toggled(row.staffIds, s.id) })}
+                      checked={row.staffIds.includes(s.id)}
+                      select={() => editor.change(key, { staffIds: toggled(row.staffIds, s.id) })}
                     />
                   ))}
                 </View>

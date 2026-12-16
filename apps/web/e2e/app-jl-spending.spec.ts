@@ -100,8 +100,15 @@ test('business app: the owner restricts where bonuses can be spent', async ({
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
     await expect(phone.getByRole('button', { name: '+ Dodaj nagrodę' })).toHaveCount(0);
-    await phone.getByRole('button', { name: 'Strzyżenie', exact: true }).click();
-    await phone.getByRole('button', { name: 'Produkty', exact: true }).click();
+    await phone.getByRole('button', { name: 'Usługi', exact: true }).click();
+    await phone.getByRole('checkbox', { name: 'Strzyżenie', exact: true }).click();
+    await phone.getByRole('button', { name: /^Produkty ·/ }).click();
+    await phone.getByRole('checkbox', { name: 'Zezwól na płatność bonusami' }).click();
+    await phone.getByRole('button', { name: 'Zapisz', exact: true }).click();
+    await expect(phone.getByRole('button', { name: 'Produkty', exact: true })).toContainText(
+      'Wyłączone',
+    );
+    await phone.getByRole('button', { name: 'Ważność bonusów' }).click();
     const validity = phone.getByLabel('Ważność (mies.)');
     await validity.fill('0');
     await phone.getByRole('button', { name: 'Zapisz zasady' }).click();

@@ -105,22 +105,33 @@ test('business app: the owner sets cashback per service', async ({ browser, requ
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
-    await phone.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
-    await expect(phone.getByText('Wszystkie usługi według zasady ogólnej.')).toBeVisible();
-    await phone.getByRole('button', { name: 'Bonus za usługę (%)' }).click();
-    await phone.getByLabel('Broda: % (puste — zasada ogólna)').fill('2,5');
-    await phone.getByLabel('Strzyżenie: % (puste — zasada ogólna)').fill('0');
-    await phone.getByRole('button', { name: 'Zapisz za usługi' }).click();
-    await expect(
-      phone.getByText('Broda: wpisz liczbę od 0 do 50 albo zostaw puste.'),
-    ).toBeVisible();
-    await phone.getByLabel('Broda: % (puste — zasada ogólna)').fill('2');
+
+    const add = phone.getByRole('button', { name: '+ Dodaj grupę z innym %' });
+    const rate = phone.getByLabel('% od zapłaconej kwoty za te usługi', { exact: true });
+    const save = phone.getByRole('button', { name: 'Zapisz · 1 usługa' });
+    const general = phone.getByRole('button', { name: /Zmień · Wszystkie pozostałe usługi/ });
+    for (const name of Object.keys(services)) await expect(general).toContainText(name);
+    await add.click();
+    await phone.getByRole('checkbox', { name: 'Broda' }).click();
+    await rate.fill('2,5');
+    await save.click();
+    await expect(rate).toHaveAccessibleDescription('! Wpisz liczbę od 0 do 50.');
+    await rate.fill('2');
     await shot(phone, '347-business-app-loyalty-earn-rules');
-    await phone.getByRole('button', { name: 'Zapisz za usługi' }).click();
+    await save.click();
+    await expect(phone.getByRole('button', { name: 'Zmień · 1 usługa · 2%' })).toContainText(
+      'Broda',
+    );
+    await add.click();
+    await phone.getByRole('checkbox', { name: 'Strzyżenie' }).click();
+    await rate.fill('0');
+    await save.click();
+    await expect(phone.getByRole('button', { name: 'Zmień · Bez bonusów · 0%' })).toContainText(
+      'Strzyżenie',
+    );
     await expect(phone.getByText('Zasady programu zapisane.')).toBeVisible();
-    await expect(phone.getByText('Strzyżenie · 0 %')).toBeVisible();
-    await expect(phone.getByText('Broda · 2 %')).toBeVisible();
-    await expect(phone.getByText('Mycie głowy ·', { exact: false })).toHaveCount(0);
+    await expect(general).toContainText('Mycie głowy');
+    await expect(general).not.toContainText(/Broda|Strzyżenie/);
     await context.close();
   } finally {
     businessApp.server.close();
