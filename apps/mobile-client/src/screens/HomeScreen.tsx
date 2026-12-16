@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, Specialty } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -26,15 +26,23 @@ function SectionTitle({
   headingLabel?: string;
   onPress?: () => void;
 }) {
+  const headingId = useId();
   return (
     <View style={styles.sectionTitle}>
-      <Text role="heading" aria-level={2} accessibilityLabel={headingLabel} style={styles.heading}>
+      <Text
+        nativeID={headingId}
+        role="heading"
+        aria-level={2}
+        accessibilityLabel={headingLabel}
+        style={styles.heading}
+      >
         {title}
       </Text>
       {action && (
         <Pressable
           role="button"
-          accessibilityLabel={actionLabel ?? action}
+          accessibilityLabel={Platform.OS === 'web' ? action : (actionLabel ?? action)}
+          aria-describedby={headingId}
           onPress={onPress}
           style={styles.action}
         >

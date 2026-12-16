@@ -68,15 +68,17 @@ test('home, favorites and filtered salon search', async ({ page }) => {
   const root = page.locator('body');
   await button(root, homeWords('pl').search);
   await button(root, salon.name);
-  const heart = await button(root, t.favorites.add + ': ' + salon.name);
+  await expect(root.getByRole('button', { name: salon.name })).toHaveCount(1);
+  await button(root, t.catalog.allKinds + ' ›');
+  const heart = await button(root, t.favorites.add);
+  await expect(heart).toHaveAccessibleDescription(salon.name);
   await expect(heart).toHaveAttribute('aria-pressed', 'false');
   await heart.click();
   await expect(heart).toBeDisabled();
   finishSaving();
-  await expect(await button(root, t.favorites.remove + ': ' + salon.name)).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  const saved = await button(root, t.favorites.remove);
+  await expect(saved).toHaveAccessibleDescription(salon.name);
+  await expect(saved).toHaveAttribute('aria-pressed', 'true');
   await (await button(root, t.specialty.barber)).click();
   await expect(page.getByLabel(t.catalog.search, { exact: true })).toBeVisible();
   await button(root, t.catalog.open + ', ' + salon.name);

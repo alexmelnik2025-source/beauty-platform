@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { myDataFileName, type ClientApi, type Locale } from '../api';
 import { saveSummaryPreference } from '../visitSummaryPreference';
 import { LanguageRow } from '../LanguageRow';
@@ -118,7 +118,11 @@ export function ProfileSettings(props: {
         <Button
           kind="link"
           label={downloadError ? t.retry : t.visits.downloadData}
-          a11yLabel={downloadError ? `${t.retry}: ${t.visits.downloadData}` : undefined}
+          a11yLabel={
+            downloadError && Platform.OS !== 'web'
+              ? `${t.retry}: ${t.visits.downloadData}`
+              : undefined
+          }
           busy={busy.has('export')}
           onPress={() => runAction('export', downloadData)}
         />

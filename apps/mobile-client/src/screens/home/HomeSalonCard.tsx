@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useId, useState } from 'react';
+import { Image, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { DirectorySalon, Locale } from '../../api';
 import { API_URL } from '../../config';
 import type { Dictionary } from '../../i18n';
@@ -22,6 +22,7 @@ export function HomeSalonCard(props: {
   favoriteHint?: string;
 }) {
   const { salon, details, variant, locale, t } = props;
+  const nameId = useId();
   const { width } = useWindowDimensions();
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const compact = variant === 'recent';
@@ -80,7 +81,9 @@ export function HomeSalonCard(props: {
           )}
         </View>
         <View style={styles.title}>
-          <Text style={styles.name}>{salon.name}</Text>
+          <Text nativeID={nameId} style={styles.name}>
+            {salon.name}
+          </Text>
           {!!score && variant !== 'ranked' && (
             <Text aria-hidden style={styles.score}>
               {score}
@@ -95,7 +98,14 @@ export function HomeSalonCard(props: {
           role="button"
           aria-pressed={props.saved}
           accessibilityState={{ selected: props.saved, disabled: props.saving }}
-          accessibilityLabel={favoriteLabel(t, props.saved, salon.name)}
+          accessibilityLabel={
+            Platform.OS === 'web'
+              ? props.saved
+                ? t.favorites.remove
+                : t.favorites.add
+              : favoriteLabel(t, props.saved, salon.name)
+          }
+          aria-describedby={nameId}
           accessibilityHint={props.favoriteHint}
           disabled={props.saving}
           onPress={props.onFavorite}
