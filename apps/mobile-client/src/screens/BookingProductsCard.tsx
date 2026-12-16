@@ -24,7 +24,7 @@ export function BookingProductsCard({
   const single = items.products.length === 1;
   return (
     <Card>
-      <Text style={styles.title}>
+      <Text role="heading" aria-level={2} style={styles.title}>
         {single ? fill(words.one, { name: items.products[0]!.name }) : words.many}
       </Text>
       {items.products.map((p) => {
