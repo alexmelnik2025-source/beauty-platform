@@ -73,7 +73,12 @@ export function DaySummaryPanel({
         aria-expanded={open}
         accessibilityLabel={t.day.summary}
         onPress={() => setOpen(!open)}
-        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        style={{
+          minHeight: 44,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
       >
         <Text style={{ fontWeight: '700', fontSize: 18, flexShrink: 1 }}>
           {title ?? t.day.summary}

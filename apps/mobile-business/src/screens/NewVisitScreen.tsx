@@ -1,3 +1,4 @@
+import { useReducedMotion } from '../useReducedMotion';
 import { saveVisitLabel } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
@@ -157,12 +158,13 @@ export function NewVisitScreen(props: {
   const [note, setNote] = useFormDraft(`${draftKey}note`, '');
   const scroll = useRef<ScrollViewInstance>(null);
   const clientPanel = useRef<ComponentRef<typeof View>>(null);
+  const reduced = useReducedMotion();
   function showClient() {
     // The grid can grow after availability loads without resizing the panel.
     const content = scroll.current?.getInnerViewRef();
     if (content) {
       clientPanel.current?.measureLayout(content, (_, y) => {
-        scroll.current?.scrollTo({ y, animated: true });
+        scroll.current?.scrollTo({ y, animated: !reduced });
       });
     }
   }
@@ -713,14 +715,16 @@ export function NewVisitScreen(props: {
                       <View style={styles.row}>
                         {outside.before ? (
                           <Button
-                            kind={outsideTime === outside.before ? 'primary' : 'secondary'}
+                            kind="secondary"
+                            selected={outsideTime === outside.before}
                             label={n.beforeWork}
                             onPress={() => chooseOutside(outside.before!)}
                           />
                         ) : null}
                         {outside.after ? (
                           <Button
-                            kind={outsideTime === outside.after ? 'primary' : 'secondary'}
+                            kind="secondary"
+                            selected={outsideTime === outside.after}
                             label={n.afterWork}
                             onPress={() => chooseOutside(outside.after!)}
                           />

@@ -35,6 +35,7 @@ export function FilterChip({
 export function ClientFiltersSheet({
   title,
   testID,
+  reducedMotion = false,
   onShow,
   closeLabel,
   onClose,
@@ -42,6 +43,7 @@ export function ClientFiltersSheet({
 }: {
   title: ReactNode;
   testID?: string;
+  reducedMotion?: boolean;
   onShow?: () => void;
   closeLabel: string;
   onClose: () => void;
@@ -49,7 +51,12 @@ export function ClientFiltersSheet({
 }) {
   const swipe = useRef<{ x: number; y: number } | null>(null);
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose} onShow={onShow}>
+    <Modal
+      transparent
+      animationType={reducedMotion ? 'none' : 'slide'}
+      onRequestClose={onClose}
+      onShow={onShow}
+    >
       <View style={styles.overlay}>
         <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View
