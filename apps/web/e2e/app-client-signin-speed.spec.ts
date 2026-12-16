@@ -63,7 +63,7 @@ test('typing, returning from the catalogue and changing language reuse sign-in d
     await expect(button(pl.catalog.openNow + ' (3)')).toBeVisible();
     await expect
       .poll(() => requests.slice().sort())
-      .toEqual(['/v1/public/shop/products', 'recent: ' + salon.name, 'recommended']);
+      .toEqual(['recent: ' + salon.name, 'recommended']);
     const initialRequestCount = requests.length;
     await openClientTab(page, 'profile');
     await textbox(pl.signIn.email).pressSequentially(email);

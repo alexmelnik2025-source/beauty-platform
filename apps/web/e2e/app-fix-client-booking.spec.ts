@@ -100,12 +100,7 @@ async function bookFromSearch(page: Page, locale: keyof typeof DICTIONARIES) {
     }),
   );
   await openStart(page, t);
-  await page
-    .getByRole('button', {
-      name: homeWords(locale).cosmetics + ', ' + t.shipping.pickup,
-      exact: true,
-    })
-    .click();
+  await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
   const productSearch = page.getByLabel(t.shop.search, { exact: true });
   await page.clock.install();
   await productSearch.fill(search);

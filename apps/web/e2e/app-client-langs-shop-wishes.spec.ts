@@ -1,6 +1,5 @@
 import { cartText } from '../../mobile-client/src/shop';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
-import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
@@ -238,9 +237,7 @@ for (const { code, tag, t, name } of locales) {
         return r.fulfill({ json: salonStock(stock ? [product] : []) });
       });
       await page.goto(app.url);
-      const entry = page.getByRole('button', {
-        name: homeWords(code).cosmetics + ', ' + t.shipping.pickup,
-      });
+      const entry = page.getByRole('tab', { name: t.navigation.market, exact: true });
       await entry.click();
       const status = page.getByRole('status');
       await expect(status).toHaveText(t.shop.empty);

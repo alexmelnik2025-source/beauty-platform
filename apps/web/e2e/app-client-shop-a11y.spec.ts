@@ -11,7 +11,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 
-const shopEntry = 'Kosmetyki z salonów, Odbiór w salonie';
+const shopEntry = 'Market';
 const product = {
   id: 'mask',
   category: 'beard',
@@ -97,7 +97,7 @@ test('loading and empty shop states offer one way back or one way to clear the f
     await route.fulfill({ json: catalogEmpty ? salonStock([]) : list });
   });
   await page.goto(app.url);
-  await page.getByRole('button', { name: shopEntry }).click();
+  await page.getByRole('tab', { name: shopEntry, exact: true }).click();
   try {
     await expect(page.getByRole('progressbar', { name: 'Sklep' })).toHaveAttribute(
       'aria-busy',
@@ -113,7 +113,7 @@ test('loading and empty shop states offer one way back or one way to clear the f
   await expectTarget(back);
   await back.click();
   catalogEmpty = false;
-  await page.getByRole('button', { name: shopEntry }).click();
+  await page.getByRole('tab', { name: shopEntry, exact: true }).click();
   const item = page.getByRole('button', { name: new RegExp('^' + product.name) });
   await expect(item).toBeVisible();
   const category = page.getByRole('button', { name: 'Broda', exact: true });
@@ -219,7 +219,7 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
     return r.fulfill({ status: 204 });
   });
   await page.goto(app.url);
-  await page.getByRole('button', { name: shopEntry }).click();
+  await page.getByRole('tab', { name: shopEntry, exact: true }).click();
   const item = page.getByRole('button', { name: new RegExp('^' + product.name) });
   await expectLargeTextFits(item);
   await expectTarget(item);

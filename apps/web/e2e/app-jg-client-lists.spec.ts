@@ -39,9 +39,7 @@ test('browse, scroll and filter 200 products', async ({ page }) => {
   );
   await page.clock.install();
   await page.goto(app.url);
-  await page
-    .getByRole('button', { name: homeWords('pl').cosmetics + ', ' + pl.shipping.pickup })
-    .click();
+  await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
   const rows = page.getByRole('button', { name: /^JG Product / });
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeLessThan(100);

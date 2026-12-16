@@ -1,5 +1,4 @@
 import { openSalonProductFromMarket, recentMarketSalons } from './market-fixture';
-import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { expect, test, type Locator } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -73,9 +72,9 @@ for (const width of [320, 1280]) {
       await page.goto(app.url + (entry === 'shop' ? '' : '/pl/b/' + salon.slug));
       const button = (name: string | RegExp) =>
         page.getByRole('button', { name, exact: typeof name === 'string' });
-      await button(
-        entry === 'shop' ? homeWords('pl').cosmetics + ', ' + pl.shipping.pickup : pl.shop.title,
-      ).click();
+      if (entry === 'shop')
+        await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
+      else await button(pl.shop.title).click();
       await button(/^Serum KY/).click();
       if (entry === 'shop')
         await openSalonProductFromMarket(page, salon.name, pl.shop.title, /^Serum KY/);

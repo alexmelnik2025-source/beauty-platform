@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, Specialty } from '../api';
-import { API_URL } from '../config';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { clientLocation } from '../clientLocation';
@@ -49,7 +48,6 @@ export function HomeScreen(props: {
   onBestRated: () => void;
   visible: boolean;
   active: boolean;
-  onShop: () => void;
 }) {
   const { api, locale, t, recent, visible } = props;
   const words = homeWords(locale);
@@ -60,7 +58,6 @@ export function HomeScreen(props: {
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [recentDetails, setRecentDetails] = useState<DirectorySalon[]>([]);
-  const [photos, setPhotos] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[] | null>(null);
   const pending = useRef(new Set<string>());
   const [saving, setSaving] = useState<string[]>([]);
@@ -135,19 +132,6 @@ export function HomeScreen(props: {
     });
     return () => controller.abort();
   }, [api, locale, recent, recommended, loadedLocale]);
-  useEffect(() => {
-    let live = true;
-    api
-      .shop()
-      .then((res) => {
-        if (live)
-          setPhotos(res.products.flatMap((p) => (p.photoId ? [p.photoId] : [])).slice(0, 3));
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [api]);
   useEffect(() => {
     let live = true;
     setFavorites(null);
@@ -275,37 +259,6 @@ export function HomeScreen(props: {
           'ranked',
         )}
       </View>
-      <View style={styles.section}>
-        <SectionTitle title={t.shop.title} />
-        <Pressable
-          role="button"
-          accessibilityLabel={words.cosmetics + ', ' + t.shipping.pickup}
-          onPress={props.onShop}
-          style={styles.shop}
-        >
-          {photos.length > 0 && (
-            <View style={styles.row}>
-              {photos.map((id, i) => (
-                <Image
-                  key={id + i}
-                  accessible={false}
-                  style={styles.thumb}
-                  source={{ uri: API_URL + '/v1/public/photos/' + id }}
-                />
-              ))}
-            </View>
-          )}
-          <View style={styles.shopLine}>
-            <View style={styles.shopCopy}>
-              <Text style={styles.shopName}>{words.cosmetics}</Text>
-              <Text style={styles.hint}>{t.shipping.pickup}</Text>
-            </View>
-            <View style={styles.arrow}>
-              <Text style={styles.arrowText}>→</Text>
-            </View>
-          </View>
-        </Pressable>
-      </View>
       {nearby.length > 0 && (
         <View style={styles.section}>
           <SectionTitle title={t.catalog.near} />
@@ -360,18 +313,4 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     overflow: 'hidden',
   },
-  shop: { backgroundColor: colors.card, padding: 15, borderRadius: 16, gap: 12 },
-  shopLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  shopCopy: { flex: 1, gap: 4 },
-  shopName: { fontWeight: '700', fontSize: 17, color: colors.ink },
-  arrow: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.ink,
-  },
-  arrowText: { color: colors.card, fontSize: 22 },
-  thumb: { width: 52, height: 52, borderRadius: 10, backgroundColor: colors.soft },
 });
