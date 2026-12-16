@@ -35,9 +35,10 @@ for (const language of ['pl', 'en', 'uk', 'ru'] as const) {
         );
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
         await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+        await expect(page.getByText(t.shipping.enable, { exact: true })).toBeVisible();
         await expect(
           page.getByRole('textbox', { name: t.businessMenu.reservationDays }),
-        ).toHaveValue('7');
+        ).toHaveCount(0);
       });
     });
   }
@@ -102,41 +103,53 @@ test('owner can correct a field and retry saving the draft after network and ver
   page,
 }) => {
   const t = DICTIONARIES.pl;
-  const m = t.businessMenu;
+  const m = t.shipping;
   await installAuditSession(page, 'owner');
   let version = 1;
   const attempts: unknown[] = [];
   await page.route('**' + auditBase, (route) => {
     if (route.request().method() === 'GET')
-      return route.fulfill({ json: { shopReservationDays: 7, version } });
+      return route.fulfill({ json: { shopFulfillment: ['pickup_at_salon', 'shipping'], version } });
     attempts.push(route.request().postDataJSON());
     if (attempts.length === 1) return route.abort();
     if (attempts.length === 2) {
       version++;
       return route.fulfill({ status: 409, json: { message: 'conflict' } });
     }
-    return route.fulfill({ json: { shopReservationDays: 28, version: 3 } });
+    return route.fulfill({ json: { shippingPriceGrosze: 2800, version: 3 } });
   });
   await page.goto(app.url);
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
   await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
-  const field = page.getByRole('textbox', { name: m.reservationDays });
-  const save = page.getByRole('button', { name: t.salon.save, exact: true });
-  await field.fill('91');
+  await page.getByRole('button', { name: m.title, exact: true }).click();
+  const field = page.getByRole('textbox', { name: m.price });
+  const save = page.getByRole('button', { name: m.save, exact: true });
+  await field.fill('-1');
   await save.click();
-  await expect(field).toHaveAccessibleDescription('! ' + m.reservationDaysInvalid);
+  await expect(field).toHaveAccessibleDescription('! ' + m.invalidAmount);
   expect(attempts).toEqual([]);
   await field.fill('28');
   await save.click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
   await expect(field).toHaveAccessibleDescription('');
   await expect(field).toHaveValue('28');
+  const refresh = page.waitForResponse(
+    (r) => r.url().endsWith(auditBase) && r.request().method() === 'GET',
+  );
   await save.click();
-  await expect(field).toHaveAccessibleDescription('! ' + t.error.generic);
-  await page.getByRole('button', { name: t.day.refresh, exact: true }).click();
+  await refresh;
+  await expect(page.getByText('! ' + t.error.generic, { exact: true })).toBeVisible();
   await expect(field).toHaveValue('28');
   await save.click();
   await expect(page.getByText(t.salon.saved, { exact: true })).toBeVisible();
-  expect(attempts).toEqual([1, 1, 2].map((version) => ({ version, shopReservationDays: 28 })));
+  expect(attempts).toEqual(
+    [1, 1, 2].map((version) => ({
+      version,
+      shopFulfillment: ['pickup_at_salon', 'shipping'],
+      shippingPriceGrosze: 2800,
+      freeShippingFromGrosze: null,
+      shippingNote: null,
+    })),
+  );
 });

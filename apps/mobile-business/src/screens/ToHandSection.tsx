@@ -1,3 +1,4 @@
+import { visitProductsWords } from '../visitProductsWords';
 import { screenRead } from '../network';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -213,7 +214,12 @@ export function ToHandSection(props: {
       {[...waiting, ...handed].map((r) => (
         <View key={r.id} style={styles.item} testID="to-hand-product">
           <View accessible={validAmount(r.totalGrosze)} style={styles.row}>
-            <Text style={styles.name}>{r.quantity > 1 ? `${r.name} × ${r.quantity}` : r.name}</Text>
+            <Text style={styles.name}>
+              {r.status === 'reserved' && `${visitProductsWords[props.locale]} `}
+              <Text style={{ fontWeight: '600' }}>
+                {r.quantity > 1 ? `${r.name} × ${r.quantity}` : r.name}
+              </Text>
+            </Text>
             {validAmount(r.totalGrosze) ? (
               <Text style={styles.muted}>{money(r.totalGrosze)}</Text>
             ) : (
@@ -268,6 +274,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   name: {
+    paddingEnd: 8,
     fontSize: 16,
     color: colors.ink,
     flexBasis: 144,
