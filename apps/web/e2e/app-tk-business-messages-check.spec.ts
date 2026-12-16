@@ -127,6 +127,7 @@ for (const locale of ['pl', 'ru', 'uk', 'en'] as const) {
           await expect(page.getByText(v.empty)).toBeVisible();
           await expect(page.getByRole('alert')).toHaveCount(0);
           expect(reads).toBe(2);
+          await expect(page.getByRole('status')).toHaveCount(0);
           await button(v.newTitle).click();
           await layout(page, width);
           await page.getByLabel(v.amount, { exact: true }).fill('100');
@@ -134,7 +135,9 @@ for (const locale of ['pl', 'ru', 'uk', 'en'] as const) {
             element.click();
             element.click();
           });
+          await expect(page.getByRole('status')).toHaveText(fill(v.sold, { code: gift.code }));
           await expect(button(v.show + ' ' + gift.code)).toBeVisible();
+          await expect(page.getByText(v.empty)).toHaveCount(0);
           expect(sales).toBe(1);
           await layout(page, width);
           await button(v.back).click();

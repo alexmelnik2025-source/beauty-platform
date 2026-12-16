@@ -584,6 +584,7 @@ export function VouchersScreen(props: {
         ...(payment ? { paymentMethod: payment } : {}),
       });
       setSold(voucher);
+      setList((current) => (current?.vouchers.length ? current : null));
       clearSale();
       await load();
     } catch (e) {
@@ -757,7 +758,7 @@ export function VouchersScreen(props: {
               <Text style={styles.muted}>{t.loading}</Text>
             )
           ) : list.vouchers.length === 0 ? (
-            <Text role="status" style={styles.muted}>
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>
               {v.empty}
             </Text>
           ) : (

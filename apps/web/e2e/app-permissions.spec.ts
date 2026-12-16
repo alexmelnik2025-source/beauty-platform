@@ -136,7 +136,12 @@ test('business app: the owner sets what a specialist may do', async ({ browser, 
     await shot(phone, '331-business-app-rights-category');
     await phone.getByRole('button', { name: 'Zapisz', exact: true }).click();
     await expect(phone.getByText('Kategoria zapisana.')).toBeVisible();
-    await expect(phone.getByText('osób: 0')).toBeVisible();
+    const categories = await json<{ name: string; memberCount: number }[]>(
+      await request.get(`/v1/organizations/${org.id}/staff-categories`, { headers: owner }),
+    );
+    expect(categories).toContainEqual(expect.objectContaining({ name: 'Senior', memberCount: 0 }));
+    await expect(phone.getByText('Senior', { exact: true })).toBeVisible();
+    await expect(phone.getByText('osób: 0')).toHaveCount(0);
 
     // ── 330: Kasia gets the category and one exception ─────────────────────
     await phone.getByRole('button', { name: 'Zmień: Kasia Nowak' }).click();
