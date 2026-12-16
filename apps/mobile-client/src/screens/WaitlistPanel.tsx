@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   },
   title: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  ok: { color: '#1e6b3a', fontSize: 14, lineHeight: 20 },
+  ok: { color: colors.success, fontSize: 14, lineHeight: 20 },
   input: {
     minHeight: 44,
     backgroundColor: colors.card,
@@ -430,5 +430,5 @@ const styles = StyleSheet.create({
   dayOn: { backgroundColor: colors.ink, borderColor: colors.ink, borderStyle: 'solid' },
   week: { color: colors.muted, fontSize: 12, textTransform: 'capitalize' },
   number: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  onText: { color: '#fff' },
+  onText: { color: colors.card },
 });

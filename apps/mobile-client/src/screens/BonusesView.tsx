@@ -248,5 +248,9 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     overflow: 'hidden',
   },
-  chipReady: { color: '#1e6b3a', borderColor: '#b9dcc4', backgroundColor: '#eef7f0' },
+  chipReady: {
+    color: colors.success,
+    borderColor: colors.successBorder,
+    backgroundColor: colors.successSurface,
+  },
 });

@@ -1722,7 +1722,7 @@ const styles = StyleSheet.create({
   dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: '#fff' },
+  onText: { color: colors.card },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -1746,15 +1746,15 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  boxMark: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  boxMark: { color: colors.card, fontSize: 14, fontWeight: '700' },
   doneBadge: {
     alignSelf: 'flex-start',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1e6b3a',
+    backgroundColor: colors.success,
     minWidth: 52,
     minHeight: 52,
     borderRadius: 26,
   },
-  doneMark: { fontSize: 28, color: '#fff' },
+  doneMark: { fontSize: 28, color: colors.card },
 });

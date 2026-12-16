@@ -119,6 +119,7 @@ export function ProductVisibility({
           <Text style={styles.small}>{s.noCard}</Text>
           <Button
             kind="link"
+            expanded={picking}
             label={picking ? s.pickClose : s.pick}
             disabled={busy}
             onPress={() => {
@@ -149,8 +150,8 @@ export function ProductVisibility({
                 </ErrorText>
                 <Button
                   kind="secondary"
-                  label={t.day.refresh}
-                  a11yLabel={`${t.day.refresh}: ${s.search}`}
+                  label={t.retry}
+                  a11yLabel={`${t.retry}: ${s.search}`}
                   onPress={() => search(query)}
                 />
               </>
@@ -218,6 +219,7 @@ const styles = StyleSheet.create({
   foundRow: { gap: 6, paddingVertical: 4 },
   label: { fontSize: 14, color: colors.muted },
   input: {
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 8,

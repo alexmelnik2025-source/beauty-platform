@@ -274,7 +274,9 @@ function PortfolioGallery({
     };
   }, [api, salon, staffId, editable, attempt, t]);
   const serviceId = service || services[0]?.id || '';
+  const [deleteBusy, setDeleteBusy] = useState(false);
   async function remove(id: string) {
+    setDeleteBusy(true);
     try {
       setError('');
       await api.removeWork(salon.orgId, salon.locationId, staffId, id);
@@ -282,11 +284,13 @@ function PortfolioGallery({
       setRemoving('');
     } catch (e) {
       setError(errorText(e, t));
+    } finally {
+      setDeleteBusy(false);
     }
   }
   return (
     <View style={{ gap: 8 }}>
-      {rows && <Text>{rows.length} / 20</Text>}
+      {rows && rows.length > 0 && <Text>{rows.length} / 20</Text>}
       {rows?.map((work) => (
         <View key={work.id} style={{ gap: 4 }}>
           <Pressable
@@ -303,12 +307,22 @@ function PortfolioGallery({
             (removing === work.id ? (
               <>
                 <Text>{t.salon.photoRemoveAsk}</Text>
-                <Button label={t.salon.photoRemoveYes} onPress={() => remove(work.id)} />
-                <Button kind="link" label={t.salon.replaceNo} onPress={() => setRemoving('')} />
+                <Button
+                  busy={deleteBusy}
+                  label={t.salon.photoRemoveYes}
+                  onPress={() => remove(work.id)}
+                />
+                <Button
+                  kind="link"
+                  disabled={deleteBusy}
+                  label={t.salon.replaceNo}
+                  onPress={() => setRemoving('')}
+                />
               </>
             ) : (
               <Button
                 kind="link"
+                disabled={deleteBusy}
                 label={t.staffProfile.photoRemove}
                 a11yLabel={t.staffProfile.photoRemove + ' · ' + work.caption}
                 onPress={() => setRemoving(work.id)}
@@ -356,7 +370,7 @@ function PortfolioGallery({
       {error && (
         <>
           <ErrorText>{error}</ErrorText>
-          {!rows && <Button label={t.day.refresh} onPress={() => retry((n) => n + 1)} />}
+          {!rows && <Button label={t.retry} onPress={() => retry((n) => n + 1)} />}
         </>
       )}
       {selected && (

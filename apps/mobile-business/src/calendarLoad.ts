@@ -93,6 +93,16 @@ export function weekLoad(calendar: Calendar, from: string, today: string): LoadD
   });
 }
 
+/** Keep closed breaks between shifts, without inventing hours for a closed week. */
+export function loadHours(days: LoadDay[]) {
+  const working = Array.from({ length: 24 }, (_, h) => h).filter((h) =>
+    days.some((d) => d.hours[h]!.working),
+  );
+  if (!working.length) return [];
+  const first = working[0]!;
+  return Array.from({ length: working.at(-1)! - first + 1 }, (_, i) => first + i);
+}
+
 /** Prefer long, uninterrupted openings. Never offer an elapsed time or count a gap twice. */
 export function bestWindows(days: LoadDay[], today: string, now: number) {
   return days

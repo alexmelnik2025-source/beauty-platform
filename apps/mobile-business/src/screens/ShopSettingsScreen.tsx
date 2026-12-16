@@ -69,7 +69,7 @@ export function ShopSettingsScreen({
       {error && (
         <>
           <ErrorText>{error}</ErrorText>
-          <Button label={t.day.refresh} onPress={() => retry((n) => n + 1)} />
+          <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       )}
       {location && (

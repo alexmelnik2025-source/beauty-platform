@@ -1051,7 +1051,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  tabTextActive: { color: '#fff' },
+  tabTextActive: { color: colors.card },
   salonChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   salonChip: {
     maxWidth: '100%',
@@ -1062,7 +1062,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  notified: { color: '#1e6b3a', fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  notified: { color: colors.success, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   waitActions: { flexWrap: 'wrap', flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
   empty: { color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 12 },
   day: {
@@ -1096,6 +1096,10 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     overflow: 'hidden',
   },
-  badgeOk: { color: '#1e6b3a', borderColor: '#b9dcc4', backgroundColor: '#eef7f0' },
-  badgeOff: { color: colors.danger, borderColor: '#efc6c2' },
+  badgeOk: {
+    color: colors.success,
+    borderColor: colors.successBorder,
+    backgroundColor: colors.successSurface,
+  },
+  badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
 });

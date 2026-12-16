@@ -584,6 +584,7 @@ export function VouchersScreen(props: {
         ...(payment ? { paymentMethod: payment } : {}),
       });
       setSold(voucher);
+      setList((current) => (current?.vouchers.length ? current : null));
       clearSale();
       await load();
     } catch (e) {
@@ -744,7 +745,7 @@ export function VouchersScreen(props: {
           {loadError ? (
             <>
               <ErrorText>{loadError}</ErrorText>
-              <Button kind="secondary" label={t.day.refresh} busy={loadingList} onPress={load} />
+              <Button kind="secondary" label={t.retry} busy={loadingList} onPress={load} />
             </>
           ) : null}
           {info ? (
@@ -757,7 +758,9 @@ export function VouchersScreen(props: {
               <Text style={styles.muted}>{t.loading}</Text>
             )
           ) : list.vouchers.length === 0 ? (
-            <Text style={styles.muted}>{v.empty}</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>
+              {v.empty}
+            </Text>
           ) : (
             <>
               <Text style={styles.text}>

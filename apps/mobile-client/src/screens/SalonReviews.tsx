@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.ink, fontSize: 14 },
-  chipTextOn: { color: '#fff' },
+  chipTextOn: { color: colors.card },
   skeleton: { gap: 6, paddingVertical: 8 },
   skeletonLine: { height: 12, borderRadius: 6, backgroundColor: colors.soft },
   row: { paddingVertical: 8, gap: 4 },

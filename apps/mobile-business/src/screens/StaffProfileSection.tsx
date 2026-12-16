@@ -254,8 +254,8 @@ export function StaffProfileSection(props: {
   const retry = (
     <Button
       kind="secondary"
-      label={t.day.refresh}
-      a11yLabel={`${t.day.refresh}: ${p.title}`}
+      label={readError ? t.retry : t.day.refresh}
+      a11yLabel={`${readError ? t.retry : t.day.refresh}: ${p.title}`}
       busy={loading}
       onPress={load}
     />
@@ -358,13 +358,16 @@ export function StaffProfileSection(props: {
             ) : null}
             <Text style={styles.value}>{specialtyText || p.noSpecialty}</Text>
             <Text style={styles.muted}>{staff.bio ?? p.noBio}</Text>
-            <Text style={styles.muted}>
-              {fill(p.servicesCount, {
-                count: String(staff.serviceIds.length),
-                all: String(offered.length),
-              })}
-            </Text>
-            {staff.serviceIds.length === 0 ? <Text style={styles.warn}>{p.noServices}</Text> : null}
+            {staff.serviceIds.length > 0 ? (
+              <Text style={styles.muted}>
+                {fill(p.servicesCount, {
+                  count: String(staff.serviceIds.length),
+                  all: String(offered.length),
+                })}
+              </Text>
+            ) : (
+              <Text style={styles.warn}>{p.noServices}</Text>
+            )}
             <Text style={staff.active ? styles.muted : styles.warn}>
               {staff.active ? p.activeOn : p.activeOff}
             </Text>

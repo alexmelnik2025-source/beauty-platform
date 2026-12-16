@@ -132,7 +132,7 @@ function StaffProfile(props: ProfileProps) {
         <>
           <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
           <Button
-            label={t.day.refresh}
+            label={t.retry}
             onPress={() => {
               setLoadError(null);
               setLoadAttempt((attempt) => attempt + 1);
@@ -150,11 +150,7 @@ function StaffProfile(props: ProfileProps) {
             {p.languages}
           </Text>
           <View style={styles.summary}>
-            <Text
-              numberOfLines={chosen.length ? 1 : undefined}
-              accessibilityLabel={languageSummary || p.none}
-              style={styles.summaryText}
-            >
+            <Text accessibilityLabel={languageSummary || p.none} style={styles.summaryText}>
               {languageSummary || p.none}
             </Text>
             <Button
