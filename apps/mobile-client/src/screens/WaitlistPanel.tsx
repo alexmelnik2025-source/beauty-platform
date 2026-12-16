@@ -1,6 +1,15 @@
 import { KeyboardSafe } from '../KeyboardSafe';
 import { useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ApiError, type ClientApi, type Locale, type PublicLocation } from '../api';
 import { waitlistWords } from './waitlistWords';
 import { errorText, formFailure, validationField, type FormFailure } from '../errors';
@@ -304,6 +313,11 @@ export function WaitlistPanel(props: {
         <KeyboardSafe embedded style={{ gap: 8 }}>
           <FieldInput
             {...{ ref: nameInput }}
+            autoFocus={
+              Platform.OS === 'web' &&
+              typeof navigator !== 'undefined' &&
+              navigator.maxTouchPoints === 0
+            }
             placeholderTextColor={colors.muted}
             error={nameError}
             accessibilityLabel={t.book.name}

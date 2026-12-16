@@ -1,12 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl as t } from '../../mobile-client/src/locales/pl';
 import { enlargeText } from './app-audit-client-fixture';
-import { openVisitsSignIn } from './client-tabs';
+import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { mockMarketSalon, openSalonProductFromMarket, recentMarketSalons } from './market-fixture';
 import { serveApp } from './mobile-app';
 import { windowControls } from './waitlist-window-controls';
 
-test.use({ isMobile: true, locale: 'pl-PL' });
+test.use({ isMobile: true, hasTouch: true, locale: 'pl-PL' });
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
   app = await serveApp('mobile-client');
@@ -122,7 +122,7 @@ for (const width of [320, 390]) {
         products: [{ id: 'serum', name: 'Serum TD', available: true, priceGrosze: 4500 }],
       });
       await page.goto(app.url);
-      await page.getByRole('button', { name: /^Kosmetyki z salonów, Odbiór w salonie$/ }).click();
+      await openClientTab(page, 'market');
       await page.getByRole('button', { name: /^Serum TD,/ }).click();
       await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Serum TD,/);
       await page.getByRole('button', { name: /Dostawa kurierem/ }).click();
