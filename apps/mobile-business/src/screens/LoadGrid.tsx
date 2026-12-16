@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
-import { bestWindows, type LoadDay } from '../calendarLoad';
+import { bestWindows, loadHours, type LoadDay } from '../calendarLoad';
 import { clock, minutes } from '../calendarTouch';
 import { dayTitle, timeIn } from '../day';
 import { fill, type Dictionary } from '../i18n';
@@ -95,7 +95,7 @@ export const LoadGrid = memo(function LoadGrid({
 }: Props) {
   const { width } = useWindowDimensions();
   const columnsWidth = 7 * 44;
-  const axis = month ? 0 : Math.min(28, Math.max(12, width - columnsWidth));
+  const axis = month ? 0 : Math.min(28, Math.max(22, width - columnsWidth));
   const margin = Math.min(14, Math.max(0, (width - columnsWidth - axis) / 2));
   const ink = { color: theme.ink };
   const muted = { color: theme.muted };
@@ -106,11 +106,7 @@ export const LoadGrid = memo(function LoadGrid({
   const names = days.slice(0, 7).map((d) => long.format(new Date(d.date)));
   const weekdays = days.slice(0, 7).map((d) => short.format(new Date(d.date)).replace('.', ''));
   const showCounts = !month && days[0]!.date < today;
-  const allHours = Array.from({ length: 24 }, (_, h) => h).filter((h) =>
-    days.some((d) => d.hours[h]!.working),
-  );
-  const first = allHours[0] ?? 0;
-  const hours = Array.from({ length: (allHours.at(-1) ?? -1) - first + 1 }, (_, i) => first + i);
+  const hours = month ? [] : loadHours(days);
   const windows = month
     ? []
     : bestWindows(days, today, minutes(timeIn(new Date().toISOString(), timeZone)));
@@ -118,6 +114,7 @@ export const LoadGrid = memo(function LoadGrid({
   function dayButton(day: LoadDay, i: number) {
     const { date, percent } = day;
     if (month && !date.startsWith(month.slice(0, 7))) return <View style={s.column} key={date} />;
+    const closedWeek = !month && !hours.length;
     const current = date === today;
     const title = dayTitle(date, locale) + (current ? ' · ' + w.today : '');
     const label =
@@ -135,6 +132,7 @@ export const LoadGrid = memo(function LoadGrid({
         <View
           style={[
             s.center,
+            closedWeek && [s.closedDay, { backgroundColor: theme.empty }],
             month && [
               s.monthDay,
               { backgroundColor: shade(theme, percent) },
@@ -142,7 +140,7 @@ export const LoadGrid = memo(function LoadGrid({
             ],
           ]}
         >
-          {month && percent === null && <Stripes theme={theme} />}
+          {(month || closedWeek) && percent === null && <Stripes theme={theme} />}
           <Text
             style={[
               s.date,
@@ -189,9 +187,7 @@ export const LoadGrid = memo(function LoadGrid({
             {!hours.length && <Text style={[s.small, muted]}>{w.closed}</Text>}
             {hours.map((h) => (
               <View key={h} style={s.row}>
-                <Text style={[s.small, muted, { width: axis, fontSize: axis < 20 ? 8 : 11 }]}>
-                  {h}
-                </Text>
+                <Text style={[s.small, muted, { width: axis, fontSize: 11 }]}>{h}</Text>
                 {days.map((day, index) => {
                   const { busy, working } = day.hours[h]!;
                   const description = working
@@ -276,6 +272,7 @@ const s = StyleSheet.create({
   pressed: { opacity: 0.6 },
   cell: { paddingHorizontal: 2 },
   tile: { flex: 1, minHeight: 44, borderRadius: 7, overflow: 'hidden' },
+  closedDay: { alignSelf: 'stretch', marginHorizontal: 2, borderRadius: 7, overflow: 'hidden' },
   monthDay: {
     height: 62,
     alignSelf: 'stretch',

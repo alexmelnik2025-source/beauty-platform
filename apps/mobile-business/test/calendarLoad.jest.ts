@@ -1,6 +1,6 @@
 import { expect, test } from '@jest/globals';
 import type { Calendar } from '../src/api';
-import { bestWindows, monthWeeks, weekLoad } from '../src/calendarLoad';
+import { bestWindows, loadHours, monthWeeks, weekLoad } from '../src/calendarLoad';
 
 const date = '2026-12-14';
 const shift = { date, intervals: [{ start: '09:00', end: '11:00' }] };
@@ -95,4 +95,22 @@ test('a visit outside historical shifts still contributes to the day', () => {
   const day = load([visit('a', '08:00', '10:00')], [], '2026-12-15')[0]!;
   expect(day.hours[8]).toEqual({ working: 1, busy: 1 });
   expect(day.percent).toBe(40);
+});
+
+test('a week with all staff away has no hour rows or free slots', () => {
+  const days = load(
+    [],
+    [],
+    date,
+    staff.map(({ id }) => ({ staffId: id, start: iso('09:00'), end: iso('11:00') })),
+  );
+  expect(loadHours(days)).toEqual([]);
+  expect(days.every((day) => day.percent === null)).toBe(true);
+  expect(bestWindows(days, date, 0)).toEqual([]);
+});
+
+test('the map includes closed hours between shifts', () => {
+  const days = load();
+  days[1]!.hours[13] = { working: 1, busy: 0 };
+  expect(loadHours(days)).toEqual([9, 10, 11, 12, 13]);
 });
