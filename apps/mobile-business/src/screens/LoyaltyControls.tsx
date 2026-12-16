@@ -195,7 +195,7 @@ export const styles = StyleSheet.create({
   },
   black: { backgroundColor: colors.ink, borderColor: colors.ink },
   white: { color: colors.card },
-  section: { fontSize: 20, fontWeight: '800', color: colors.ink },
+  section: { paddingEnd: 8, fontSize: 20, fontWeight: '800', color: colors.ink },
   caption: {
     fontSize: 13,
     fontWeight: '700',
