@@ -59,7 +59,7 @@ export class CalendarService {
     const rangeStart = new Date(zonedToInstant(query.from, 0, location.timezone));
     const rangeEnd = new Date(zonedToInstant(addDays(query.to, 1), 0, location.timezone));
 
-    const [timeOff, appointments, blocks] = await Promise.all([
+    const [timeOff, appointments, blocks, pickups] = await Promise.all([
       this.prisma.timeOff.findMany({
         where: {
           staffId: { in: staffIds },
@@ -70,6 +70,13 @@ export class CalendarService {
       }),
       this.appointments.list(m, userId, locationId, query),
       this.blocks.list(m, userId, locationId, query),
+      m.permissions.manageShop
+        ? this.prisma.shopOrder.findMany({
+            where: { locationId, status: 'new', pickupAt: { gte: rangeStart, lt: rangeEnd } },
+            select: { pickupAt: true },
+            orderBy: { pickupAt: 'asc' },
+          })
+        : [],
     ]);
 
     const dates = datesBetween(query.from, query.to);
@@ -107,6 +114,7 @@ export class CalendarService {
         end: t.endsAt.toISOString(),
         note: t.note,
       })),
+      ...(pickups.length ? { pickupTimes: pickups.map((p) => p.pickupAt!.toISOString()) } : {}),
       appointments,
       blocks,
     };

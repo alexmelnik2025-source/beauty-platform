@@ -11,9 +11,13 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { heldQuantities } from './put-aside';
 import { codeSubject, queueOrderMail } from './shipping-mail';
-import type { CodeInput, ShippingInput, ShippingAction } from './shipping.schemas';
+import { pickupTimes } from './pickup-times';
+import type { PickupInput, CodeInput, ShippingInput, ShippingAction } from './shipping.schemas';
 
-const include = { items: { orderBy: { productId: 'asc' } } } satisfies Prisma.ShopOrderInclude;
+const include = {
+  location: { select: { name: true, timezone: true } },
+  items: { orderBy: { productId: 'asc' } },
+} satisfies Prisma.ShopOrderInclude;
 type Order = Prisma.ShopOrderGetPayload<{ include: typeof include }>;
 const unavailable = () => new AppException(409, 'OUT_OF_STOCK', 'Not enough available pieces');
 const view = (o: Order, contacts = true) => ({
@@ -29,7 +33,14 @@ const view = (o: Order, contacts = true) => ({
   city: contacts ? o.city : null,
   country: 'PL' as const,
   currency: o.currency,
-  paymentMethod: 'cod' as const,
+  ...(o.pickupAt
+    ? {
+        paymentMethod: 'at_salon' as const,
+        pickupAt: o.pickupAt.toISOString(),
+        pickupTimezone: o.location.timezone,
+        salonName: o.location.name,
+      }
+    : { paymentMethod: 'cod' as const }),
   shippingGrosze: o.shippingGrosze,
   totalGrosze: o.totalGrosze,
   carrier: o.carrier,
@@ -60,14 +71,23 @@ export class ShippingService {
   private url(id: string) {
     return new URL('/v1/public/shop/orders/' + this.token(id), this.config.APP_WEB_URL).href;
   }
-  private salon(db: Prisma.TransactionClient, slug: string) {
+  private salon(
+    db: Prisma.TransactionClient,
+    slug: string,
+    method?: 'shipping' | 'pickup_at_salon',
+  ) {
     return db.location.findFirst({
       where: {
         slug: slug.toLowerCase(),
         onlineBookingEnabled: true,
-        shopFulfillment: { has: 'shipping' },
+        ...(method ? { shopFulfillment: { has: method } } : {}),
       },
     });
+  }
+  async times(slug: string) {
+    const location = await this.salon(this.db, slug, 'pickup_at_salon');
+    if (!location) throw notFound('Shop');
+    return pickupTimes(this.db, location);
   }
   async requestCode(slug: string, input: CodeInput, ip: string) {
     this.limiter.hit('shipping-code:ip:' + ip, 5, 600000);
@@ -95,14 +115,15 @@ export class ShippingService {
   }
   async create(
     slug: string,
-    input: ShippingInput,
+    input: ShippingInput | PickupInput,
     identity: { email: string; code: string } | { email: string; personId: string },
     ip: string,
   ) {
     this.limiter.hit('shipping-order:ip:' + ip, 5, 600000);
     if ('code' in identity) this.limiter.hit('shipping-verify:' + identity.email, 5, 600000);
     const order = await this.db.$transaction(async (tx) => {
-      const location = await this.salon(tx, slug);
+      const pickupAt = 'pickupAt' in input ? new Date(input.pickupAt) : null;
+      const location = await this.salon(tx, slug, pickupAt ? 'pickup_at_salon' : 'shipping');
       if (!location) throw notFound('Shop');
       if ('code' in identity) {
         const used = await tx.shopOrderCode.deleteMany({
@@ -121,6 +142,7 @@ export class ShippingService {
       await tx.$queryRaw`SELECT id FROM product
         WHERE location_id = ${location.id}::uuid AND id IN (${Prisma.join(productIds.map((id) => Prisma.sql`${id}::uuid`))})
         ORDER BY id FOR UPDATE`;
+      if (pickupAt) await pickupTimes(tx, location, pickupAt);
       const products = await tx.product.findMany({
         where: { id: { in: productIds }, locationId: location.id, active: true, inSalonShop: true },
       });
@@ -138,14 +160,26 @@ export class ShippingService {
       });
       const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPriceGrosze, 0);
       const shippingGrosze =
-        location.freeShippingFromGrosze !== null && subtotal >= location.freeShippingFromGrosze
+        pickupAt ||
+        (location.freeShippingFromGrosze !== null && subtotal >= location.freeShippingFromGrosze)
           ? 0
           : location.shippingPriceGrosze;
       const totalGrosze = subtotal + shippingGrosze;
       if (totalGrosze > 2147483647)
         throw new AppException(400, 'ORDER_TOO_LARGE', 'Order total exceeds limit');
       const id = randomUUID();
-      const { name, phone, street, city, country, postalCode, locale } = input;
+      const contact =
+        'pickupAt' in input
+          ? await tx.customer.findFirst({
+              where: {
+                organizationId: location.organizationId,
+                email: identity.email,
+                anonymizedAt: null,
+              },
+              select: { name: true },
+              orderBy: { updatedAt: 'desc' },
+            })
+          : input;
       const created = await tx.shopOrder.create({
         data: {
           id,
@@ -153,13 +187,18 @@ export class ShippingService {
           locationId: location.id,
           personId: 'personId' in identity ? identity.personId : null,
           email: identity.email,
-          name,
-          phone,
-          street,
-          city,
-          country,
-          postalCode,
-          locale,
+          name: contact?.name ?? '#' + id.slice(0, 8).toUpperCase(),
+          pickupAt,
+          ...('street' in input
+            ? {
+                phone: input.phone,
+                street: input.street,
+                city: input.city,
+                country: input.country,
+                postalCode: input.postalCode,
+              }
+            : {}),
+          locale: input.locale,
           currency: location.currency,
           shippingGrosze,
           totalGrosze,
@@ -180,11 +219,11 @@ export class ShippingService {
     if (!order) throw notFound('Order');
     return view(order, false);
   }
-  async mine(personId: string) {
+  async mine(personId: string, email: string) {
     return {
       orders: (
         await this.db.shopOrder.findMany({
-          where: { personId },
+          where: { OR: [{ personId }, { personId: null, pickupAt: { not: null }, email }] },
           include,
           orderBy: { createdAt: 'desc' },
         })
@@ -215,12 +254,19 @@ export class ShippingService {
       await tx.$queryRaw`SELECT id FROM shop_order WHERE id=${id}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
       const order = await tx.shopOrder.findFirst({ where: { id, locationId }, include });
       if (!order) throw notFound('Order');
-      const previous = {
-        accepted: ['new'],
-        shipped: ['accepted'],
-        delivered: ['shipped'],
-        cancelled: ['new', 'accepted', 'shipped'],
-      };
+      const previous = order.pickupAt
+        ? {
+            accepted: [],
+            shipped: [],
+            delivered: ['new'],
+            cancelled: ['new'],
+          }
+        : {
+            accepted: ['new'],
+            shipped: ['accepted'],
+            delivered: ['shipped'],
+            cancelled: ['new', 'accepted', 'shipped'],
+          };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
       if (action.status === 'delivered') {

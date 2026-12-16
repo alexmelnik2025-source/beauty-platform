@@ -4,6 +4,7 @@ import type { ClientApi, ShippingOrder, Locale } from '../api';
 import { errorText } from '../errors';
 import { formatPrice } from '../format';
 import type { Dictionary } from '../i18n';
+import { pickupMessage } from './pickupWords';
 import { trackingLink } from '../shop';
 import { Button, Card, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -93,6 +94,11 @@ export function ShippingOrders({
                   {t.shipping[order.status]} ·{' '}
                   {formatPrice(order.totalGrosze, order.currency, locale)}
                 </Text>
+                {order.pickupAt && (
+                  <Text>
+                    {order.salonName} · {pickupMessage(order, locale)}
+                  </Text>
+                )}
                 {order.status === 'shipped' && (
                   <>
                     <Text>

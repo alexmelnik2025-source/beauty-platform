@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
   type ClientAppointment,
   type Locale,
   type ShopOffer,
+  type ShippingOrder,
   type ShopProduct,
 } from '../api';
 import { errorText } from '../errors';
@@ -14,6 +15,9 @@ import { fill, type Dictionary } from '../i18n';
 import { cartText, invalidateProductLists, marketText, nextVisitAt } from '../shop';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { pickupGroups } from './pickupOrder';
+import { PickupTime } from './PickupTime';
+import { pickupMessage } from './pickupWords';
 import { reserveOne, useProductLock } from './VisitProductsCard';
 
 export function PickupButton({
@@ -86,13 +90,13 @@ export function CartPickup(props: {
   onReserved: (id: string) => void;
   onSoldOut: (id: string, offerId: string) => void;
   onBack: () => void;
-  onBookWith: (salon: ShopOffer['salon'], id: string) => void;
+  onBookWith?: (salon: ShopOffer['salon'], id: string) => void;
 }) {
   const { api, items, signedIn, locale, t } = props;
   const labels = cartText[locale];
   const [choices, setChoices] = useState<Awaited<ReturnType<typeof pickupChoices>>>();
   const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
+  const [order, setOrder] = useState<ShippingOrder>();
   const [done, setDone] = useState(new Map<string, string>());
   const [unavailable, setUnavailable] = useState(new Set<string>());
   const lock = useProductLock();
@@ -104,14 +108,13 @@ export function CartPickup(props: {
       (result) => {
         if (live) setChoices(result);
       },
-      (cause) => {
-        if (live) setError(errorText(cause, t));
-      },
+      // A failure to read optional visit actions must not block pickup.
+      () => {},
     );
     return () => {
       live = false;
     };
-  }, [api, items, signedIn, t, attempt]);
+  }, [api, items, signedIn]);
 
   async function submit(rows: ShopProduct[], visit?: ClientAppointment) {
     if (!choices || !lock.acquire()) return;
@@ -151,14 +154,6 @@ export function CartPickup(props: {
     }
   }
 
-  const groups = new Map<string, ShopProduct[]>();
-  for (const item of items) {
-    const offer = item.offers[0];
-    if (!offer) continue;
-    const group = groups.get(offer.salon.slug) ?? [];
-    group.push(item);
-    groups.set(offer.salon.slug, group);
-  }
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}>
       <Button
@@ -169,68 +164,88 @@ export function CartPickup(props: {
       />
       <Heading>{labels.pickup}</Heading>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      {!choices &&
-        (error ? (
-          <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
-        ) : (
-          <ActivityIndicator accessibilityLabel={labels.pickup} />
-        ))}
-      {choices &&
-        Array.from(groups, ([slug, group]) => {
-          const salon = group[0]!.offers[0]!.salon;
-          const visit = choices.visits.get(slug);
-          const remaining = group.filter(
-            (item) => !done.has(item.id) && item.offers[0]?.available && !unavailable.has(item.id),
-          );
-          const eligible = remaining.filter(
-            (item) =>
-              choices.pickup.has(item.offers[0]!.productId) && !pending.current.has(item.id),
-          );
-          return (
-            <Card key={slug}>
-              <Heading>{salon.name}</Heading>
-              {group.map((item) => (
-                <View key={item.id}>
-                  <Text>{item.name}</Text>
-                  {done.has(item.id) ? (
-                    <Text role="status">{done.get(item.id)}</Text>
-                  ) : !remaining.includes(item) ? (
-                    <Text>{t.shop.soldOut}</Text>
-                  ) : !visit && !eligible.includes(item) ? (
-                    <>
-                      <Text>{labels.booking}</Text>
-                      <Button
-                        kind="secondary"
-                        disabled={lock.busy}
-                        label={t.shop.bookAndPickUp}
-                        onPress={() => props.onBookWith(salon, item.offers[0]!.productId)}
-                      />
-                    </>
-                  ) : null}
-                </View>
-              ))}
-              {visit && remaining.length > 0 && (
-                <PickupButton
+      {Array.from(pickupGroups(items), ([slug, group]) => {
+        const salon = group[0]!.offers[0]!.salon;
+        const visit = choices?.visits.get(slug);
+        const remaining = group.filter(
+          (item) => !done.has(item.id) && item.offers[0]?.available && !unavailable.has(item.id),
+        );
+        const eligible = remaining.filter(
+          (item) => choices?.pickup.has(item.offers[0]!.productId) && !pending.current.has(item.id),
+        );
+        return (
+          <Card key={slug}>
+            <Heading>{salon.name}</Heading>
+            {group.map((item) => (
+              <View key={item.id}>
+                <Text>{item.name}</Text>
+                {done.has(item.id) ? (
+                  <Text role="status">{done.get(item.id)}</Text>
+                ) : !remaining.includes(item) ? (
+                  <Text>{t.shop.soldOut}</Text>
+                ) : null}
+              </View>
+            ))}
+            {order ? (
+              <>
+                <Text role="status">{pickupMessage(order, locale)}</Text>
+                <Text>#{order.id.slice(0, 8).toUpperCase()}</Text>
+              </>
+            ) : (
+              remaining.length > 0 &&
+              !remaining.some((item) => pending.current.has(item.id)) && (
+                <PickupTime
+                  api={api}
+                  signedIn={signedIn}
+                  items={remaining}
+                  slug={slug}
+                  t={t}
+                  locale={locale}
+                  lock={lock}
+                  hasAlternative={!!visit || !!eligible.length}
+                  onDone={(result) => {
+                    setOrder(result);
+                    setError('');
+                    for (const item of remaining) props.onReserved(item.id);
+                  }}
+                />
+              )
+            )}
+            {!order &&
+              props.onBookWith &&
+              choices &&
+              !visit &&
+              !eligible.length &&
+              remaining.length === 1 && (
+                <Button
+                  kind="secondary"
                   disabled={lock.busy}
-                  label={labels.visit + ' · ' + formatMoment(visit.start, visit.timezone, locale)}
-                  onPress={() => void submit(remaining, visit)}
+                  label={t.shop.bookAndPickUp}
+                  onPress={() => props.onBookWith?.(salon, remaining[0]!.offers[0]!.productId)}
                 />
               )}
-              {eligible.length > 0 && (
-                <PickupButton
-                  disabled={lock.busy}
-                  label={
-                    labels.hold +
-                    (eligible.length < remaining.length
-                      ? ' · ' + eligible.map((item) => item.name).join(', ')
-                      : '')
-                  }
-                  onPress={() => void submit(eligible)}
-                />
-              )}
-            </Card>
-          );
-        })}
+            {!order && visit && remaining.length > 0 && (
+              <PickupButton
+                disabled={lock.busy}
+                label={labels.visit + ' · ' + formatMoment(visit.start, visit.timezone, locale)}
+                onPress={() => void submit(remaining, visit)}
+              />
+            )}
+            {!order && eligible.length > 0 && (
+              <PickupButton
+                disabled={lock.busy}
+                label={
+                  labels.hold +
+                  (eligible.length < remaining.length
+                    ? ' · ' + eligible.map((item) => item.name).join(', ')
+                    : '')
+                }
+                onPress={() => void submit(eligible)}
+              />
+            )}
+          </Card>
+        );
+      })}
     </ScrollView>
   );
 }

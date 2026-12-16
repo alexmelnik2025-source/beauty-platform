@@ -2197,12 +2197,13 @@ model ShopOrder {
   personId       String?         @map("person_id") @db.Uuid
   tokenHash      String          @unique @map("token_hash")
   status         ShopOrderStatus @default(new)
+  pickupAt       DateTime?       @map("pickup_at") @db.Timestamptz(3)
   name           String
   email          String
-  phone          String
-  street         String
-  postalCode     String          @map("postal_code")
-  city           String
+  phone          String?
+  street         String?
+  postalCode     String?          @map("postal_code")
+  city           String?
   country        String          @default("PL")
   locale         Locale
   currency       String
@@ -2217,6 +2218,7 @@ model ShopOrder {
   items          ShopOrderItem[]
 
   @@index([locationId, createdAt])
+  @@index([locationId, pickupAt])
   @@index([personId, createdAt])
   @@map("shop_order")
 }

@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShippingMail } from '../src/shop/shipping-mail';
 import { ReservationsService } from '../src/shop/reservations.service';
-import { localToday } from '../src/scheduling/time';
+import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createTestApp,
   resetState,
@@ -269,5 +269,178 @@ describe('courier delivery', () => {
       .set(staff.auth)
       .send({ status: 'accepted' })
       .expect(404);
+  });
+});
+
+describe('pickup without an appointment', () => {
+  let date: string;
+  let buyer: { Authorization: string };
+  let staffId: string;
+  const tz = 'Europe/Warsaw';
+  const instant = (minute: number) => new Date(zonedToInstant(date, minute, tz)).toISOString();
+  const schedule = () => ctx.http().get(checkout.replace('/orders', '/pickups')).expect(200);
+  const calendar = () =>
+    ctx
+      .http()
+      .get(base + '/calendar')
+      .query({ from: date, to: date })
+      .set(owner.auth)
+      .expect(200);
+  const create = (pickupAt = instant(600), quantity = 1, key = crypto.randomUUID()) =>
+    ctx
+      .http()
+      .post('/v1/client/locations/' + slug + '/shop/pickups')
+      .set(buyer)
+      .set('idempotency-key', key)
+      .send({ pickupAt, items: [{ productId, quantity }] });
+
+  beforeEach(async () => {
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { shopFulfillment: ['pickup_at_salon'] },
+    });
+    date = addDays(localToday(Date.now(), tz), 1);
+    const service = await ctx
+      .http()
+      .post(base + '/services')
+      .set(owner.auth)
+      .send({ name: 'Cut', durationMinutes: 30, priceGrosze: 1000 })
+      .expect(201);
+    const staff = await ctx
+      .http()
+      .post(base + '/staff')
+      .set(owner.auth)
+      .send({ displayName: 'Ola', serviceIds: [service.body.id] })
+      .expect(201);
+    staffId = staff.body.id;
+    await ctx.prisma.workingHoursOverride.create({
+      data: { staffId, date: new Date(date), startMinute: 600, endMinute: 660 },
+    });
+    await ctx.http().post('/v1/client/auth/code').send({ email }).expect(202);
+    const code = ctx.mail.lastTo(email)!.text.match(/\b\d{6}\b/)![0];
+    const session = await ctx
+      .http()
+      .post('/v1/client/auth/verify')
+      .send({ email, code, clientType: 'mobile' })
+      .expect(200);
+    buyer = { Authorization: 'Bearer ' + session.body.token };
+  });
+
+  it('uses salon-local quarters, rechecks closures, time off, opening hours and lead time on submission', async () => {
+    const day = (await schedule()).body.days.find((d: { date: string }) => d.date === date);
+    expect(day.slots).toEqual(
+      ['10:00', '10:15', '10:30', '10:45'].map((time, i) => ({
+        time,
+        pickupAt: instant(600 + 15 * i),
+      })),
+    );
+    await ctx.prisma.timeBlock.create({
+      data: { locationId, startAt: instant(615), endAt: instant(630) },
+    });
+    await ctx.prisma.timeOff.create({
+      data: { staffId, startsAt: instant(630), endsAt: instant(645) },
+    });
+    for (const at of [
+      instant(615),
+      instant(630),
+      instant(601),
+      instant(660),
+      new Date(Date.now() + 15 * 60000).toISOString(),
+    ]) {
+      expect((await create(at).expect(409)).body.error.code).toBe('INVALID_PICKUP_TIME');
+    }
+    expect(await ctx.prisma.shopOrder.count()).toBe(0);
+  });
+
+  it('allows exactly thirty minutes of lead time and rejects a slot that just became too early', async () => {
+    const start = Date.parse(instant(600));
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start - 30 * 60_000);
+    try {
+      await create().expect(201);
+      clock.mockReturnValue(start - 30 * 60_000 + 1);
+      expect((await create().expect(409)).body.error.code).toBe('INVALID_PICKUP_TIME');
+      expect((await schedule()).body.days[0].slots[0].time).toBe('10:15');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('holds stock, lists the order on both sides and shows only a time in the calendar until a single handover', async () => {
+    const key = crypto.randomUUID();
+    const order = (await create(instant(615), 2, key).expect(201)).body;
+    expect(order).toMatchObject({
+      pickupAt: instant(615),
+      paymentMethod: 'at_salon',
+      shippingGrosze: 0,
+      totalGrosze: 6000,
+      street: null,
+      status: 'new',
+    });
+    expect((await create(instant(615), 2, key).expect(201)).body.id).toBe(order.id);
+    expect((await create().expect(409)).body.error.code).toBe('OUT_OF_STOCK');
+    expect(
+      (await ctx.http().get('/v1/client/shop/orders').set(buyer).expect(200)).body.orders,
+    ).toEqual([order]);
+    expect(
+      (
+        await ctx
+          .http()
+          .get(base + '/shop/orders')
+          .set(owner.auth)
+          .expect(200)
+      ).body.orders,
+    ).toEqual([order]);
+    expect((await calendar()).body).toMatchObject({
+      pickupTimes: [instant(615)],
+      appointments: [],
+      blocks: [],
+    });
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+    await change(order.id, { status: 'accepted' }).expect(409);
+    await change(order.id, { status: 'shipped', carrier: 'dpd', trackingNumber: '123' }).expect(
+      409,
+    );
+    const results = await Promise.all([
+      change(order.id, { status: 'delivered' }),
+      change(order.id, { status: 'delivered' }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await ctx.prisma.productSale.count()).toBe(1);
+    expect((await calendar()).body.pickupTimes).toBeUndefined();
+    expect(
+      (await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).stockQuantity,
+    ).toBe(0);
+    const till = (
+      await ctx
+        .http()
+        .get(base + '/reports/till-close')
+        .query({ date: localToday(Date.now(), tz) })
+        .set(owner.auth)
+        .expect(200)
+    ).body;
+    expect(till.otherPayments[0]).toMatchObject({ productsGrosze: 6000, totalGrosze: 6000 });
+    expect(till.otherPayments[0].cashOnDeliveryGrosze).toBeUndefined();
+  });
+
+  it('requires a verified email for guests, releases cancelled and overdue pickups and allows simultaneous arrivals', async () => {
+    const body = await guest();
+    const path = checkout.replace('/orders', '/pickups');
+    const pickup = { email, code: body.code, items: body.items, pickupAt: instant(600) };
+    await ctx
+      .http()
+      .post(path)
+      .send({ ...pickup, code: undefined })
+      .expect(400);
+    const order = (await ctx.http().post(path).send(pickup).expect(201)).body;
+    await ctx.http().post(path).send(pickup).expect(400);
+    expect((await ctx.http().get('/v1/client/shop/orders').set(buyer)).body.orders[0].id).toBe(
+      order.id,
+    );
+    await create().expect(201);
+    await change(order.id, { status: 'cancelled' }).expect(200);
+    await create().expect(201);
+    const later = new Date(Date.parse(instant(600)) + 15 * 86400000);
+    expect(await ctx.app.get(ReservationsService).expireOverdue(later)).toBe(2);
+    await create(instant(600), 2).expect(201);
   });
 });

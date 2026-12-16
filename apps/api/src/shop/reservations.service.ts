@@ -640,11 +640,26 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
             now.getTime(),
       )
       .map((r) => r.id);
-    if (overdue.length === 0) return 0;
+    const pickups = await this.prisma.shopOrder.findMany({
+      where: { status: 'new', pickupAt: { lt: now } },
+      select: { id: true, pickupAt: true, location: { select: { shopReservationDays: true } } },
+    });
+    const expired = pickups.filter(
+      (o) => o.pickupAt!.getTime() + o.location.shopReservationDays * DAY <= now.getTime(),
+    );
+    const cancelled = expired.length
+      ? (
+          await this.prisma.shopOrder.updateMany({
+            where: { id: { in: expired.map((o) => o.id) }, status: 'new' },
+            data: { status: 'cancelled' },
+          })
+        ).count
+      : 0;
+    if (overdue.length === 0) return cancelled;
     const result = await this.prisma.productReservation.updateMany({
       where: { id: { in: overdue }, status: 'reserved' },
       data: { status: 'expired' },
     });
-    return result.count;
+    return result.count + cancelled;
   }
 }

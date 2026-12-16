@@ -43,6 +43,7 @@ import {
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
 
+import { pickupGroups } from './pickupOrder';
 import { CartPickup, PickupButton } from './CartPickup';
 import { MarketFilters } from './MarketFilters';
 import { marketWords, marketSummary } from './marketWords';
@@ -130,6 +131,8 @@ export function ShopScreen(props: {
     ? items.filter((item) => basket.includes(item.id))
     : filterMarketProducts(items, filters, category, search, locale);
 
+  const groups = showBasket ? pickupGroups(visible) : null;
+
   if (checkout) {
     return (
       <CartPickup
@@ -140,10 +143,14 @@ export function ShopScreen(props: {
         locale={locale}
         onReserved={(id) => setBasket((ids) => ids.filter((other) => other !== id))}
         onSoldOut={markSoldOut}
-        onBookWith={(salon, id) => {
-          if (open) setCheckout(null);
-          props.onBookWith(salon, id);
-        }}
+        onBookWith={
+          open && !showBasket
+            ? (salon, id) => {
+                setCheckout(null);
+                props.onBookWith(salon, id);
+              }
+            : undefined
+        }
         onBack={() => {
           setCheckout(null);
           setOpenId(null);
@@ -280,25 +287,52 @@ export function ShopScreen(props: {
               )}
             </>
           )}
-          {showBasket && visible.length > 0 && (
-            <Card>
-              <Text style={styles.name}>
-                {fill(t.visitProducts.total, {
-                  amount: Array.from(basketTotals(visible), ([currency, sum]) =>
-                    marketPrice(sum, currency, locale),
-                  ).join(' + '),
-                })}
-              </Text>
-              <Text style={styles.text}>
-                {cartText[locale].count}: {visible.length}
-              </Text>
-              <PickupButton
-                label={cartText[locale].pickup}
-                disabled={busy}
-                onPress={() => setCheckout(visible)}
-              />
-            </Card>
-          )}
+          {groups &&
+            Array.from(groups, ([slug, group]) => {
+              const salon = group[0]!.offers[0]!.salon;
+              const available = group.filter((item) => item.offers[0]!.available);
+              return (
+                <Card key={slug}>
+                  <Text style={styles.name}>{salon.name}</Text>
+                  {groups.size > 1 &&
+                    group.map((item) => (
+                      <Text key={item.id} style={styles.text}>
+                        {item.name} ·{' '}
+                        {item.offers[0]!.available
+                          ? marketPrice(
+                              item.offers[0]!.priceGrosze,
+                              item.offers[0]!.currency,
+                              locale,
+                            )
+                          : t.shop.soldOut}
+                      </Text>
+                    ))}
+                  <Text style={styles.text}>
+                    {cartText[locale].count}: {group.length}
+                  </Text>
+                  {!!available.length && (
+                    <>
+                      <Text style={styles.name}>
+                        {fill(t.visitProducts.total, {
+                          amount: Array.from(basketTotals(available), ([currency, sum]) =>
+                            marketPrice(sum, currency, locale),
+                          ).join(' + '),
+                        })}
+                      </Text>
+                      <PickupButton
+                        label={
+                          groups.size === 1
+                            ? cartText[locale].pickup
+                            : cartText[locale].pickup + ' · ' + salon.name
+                        }
+                        disabled={busy}
+                        onPress={() => setCheckout(available)}
+                      />
+                    </>
+                  )}
+                </Card>
+              );
+            })}
           {failure && !busy ? (
             <View>
               <ErrorText>{errorText(failure, t)}</ErrorText>
