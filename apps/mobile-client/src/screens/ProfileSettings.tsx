@@ -90,6 +90,11 @@ export function ProfileSettings(props: {
           <Switch
             style={switchTouchTarget}
             accessibilityLabel={t.visits.receiveVisitSummary}
+            accessibilityState={{
+              checked: summary ?? true,
+              disabled: pending || summary === undefined,
+              busy: pending,
+            }}
             value={summary ?? true}
             disabled={pending || summary === undefined}
             onValueChange={toggleSummary}
@@ -113,6 +118,7 @@ export function ProfileSettings(props: {
         <Button
           kind="link"
           label={downloadError ? t.retry : t.visits.downloadData}
+          a11yLabel={downloadError ? `${t.retry}: ${t.visits.downloadData}` : undefined}
           busy={busy.has('export')}
           onPress={() => runAction('export', downloadData)}
         />

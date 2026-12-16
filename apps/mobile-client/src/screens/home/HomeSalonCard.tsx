@@ -6,6 +6,7 @@ import type { Dictionary } from '../../i18n';
 import type { RecentSalon } from '../../recent';
 import { oneDecimal } from '../../salonReviews';
 import { colors, Pressable } from '../../ui';
+import { favoriteLabel } from '../clientAccessibility';
 import { reviewCount } from '../homeWords';
 
 export function HomeSalonCard(props: {
@@ -26,10 +27,9 @@ export function HomeSalonCard(props: {
   const compact = variant === 'recent';
   const cardWidth = Math.min(width - 40, compact ? 184 : 280);
   const photo = details?.photoUrl;
-  const score =
-    details?.rating != null && details.reviewCount > 0
-      ? '★ ' + oneDecimal(details.rating, locale)
-      : '';
+  const rating =
+    details?.rating != null && details.reviewCount > 0 ? oneDecimal(details.rating, locale) : '';
+  const score = rating && '★ ' + rating;
   const count = details?.reviewCount != null && reviewCount(locale, details.reviewCount);
   const badge =
     variant === 'recommended'
@@ -49,13 +49,22 @@ export function HomeSalonCard(props: {
       <Pressable
         role="button"
         accessibilityLabel={salon.name}
-        accessibilityHint={[score, location, info].filter(Boolean).join(', ')}
+        accessibilityHint={[
+          rating && `${t.review.rating}: ${rating}`,
+          variant === 'ranked' && count,
+          location,
+          info,
+        ]
+          .filter(Boolean)
+          .join(', ')}
         onPress={() => props.onOpen(salon)}
         style={styles.card}
       >
         <View style={[styles.cover, { minHeight: cardWidth / (compact ? 1.8 : 280 / 180) }]}>
           {photo && failedPhoto !== photo ? (
             <Image
+              accessible={false}
+              aria-hidden
               source={{ uri: API_URL + photo }}
               resizeMode="cover"
               style={styles.photo}
@@ -65,14 +74,18 @@ export function HomeSalonCard(props: {
             <Text style={styles.placeholder}>{salon.name}</Text>
           )}
           {!!badge && (
-            <View style={styles.badge}>
+            <View aria-hidden style={styles.badge}>
               <Text style={styles.badgeText}>{badge}</Text>
             </View>
           )}
         </View>
         <View style={styles.title}>
           <Text style={styles.name}>{salon.name}</Text>
-          {!!score && variant !== 'ranked' && <Text style={styles.score}>{score}</Text>}
+          {!!score && variant !== 'ranked' && (
+            <Text aria-hidden style={styles.score}>
+              {score}
+            </Text>
+          )}
         </View>
         {!!location && <Text style={styles.detail}>{location}</Text>}
         {!!info && <Text style={styles.detail}>{info}</Text>}
@@ -82,13 +95,15 @@ export function HomeSalonCard(props: {
           role="button"
           aria-pressed={props.saved}
           accessibilityState={{ selected: props.saved, disabled: props.saving }}
-          accessibilityLabel={props.saved ? t.favorites.remove : t.favorites.add}
+          accessibilityLabel={favoriteLabel(t, props.saved, salon.name)}
           accessibilityHint={props.favoriteHint}
           disabled={props.saving}
           onPress={props.onFavorite}
           style={styles.heart}
         >
-          <Text style={styles.heartText}>{props.saved ? '♥' : '♡'}</Text>
+          <Text aria-hidden style={styles.heartText}>
+            {props.saved ? '♥' : '♡'}
+          </Text>
         </Pressable>
       )}
     </View>

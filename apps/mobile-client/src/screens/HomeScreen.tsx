@@ -16,19 +16,28 @@ import { homeWords } from './homeWords';
 function SectionTitle({
   title,
   action,
+  actionLabel,
+  headingLabel,
   onPress,
 }: {
   title: string;
   action?: string;
+  actionLabel?: string;
+  headingLabel?: string;
   onPress?: () => void;
 }) {
   return (
     <View style={styles.sectionTitle}>
-      <Text role="heading" aria-level={2} style={styles.heading}>
+      <Text role="heading" aria-level={2} accessibilityLabel={headingLabel} style={styles.heading}>
         {title}
       </Text>
       {action && (
-        <Pressable role="button" onPress={onPress} style={styles.action}>
+        <Pressable
+          role="button"
+          accessibilityLabel={actionLabel ?? action}
+          onPress={onPress}
+          style={styles.action}
+        >
           <Text style={styles.link}>{action}</Text>
         </Pressable>
       )}
@@ -250,6 +259,8 @@ export function HomeScreen(props: {
       )}
       <View style={styles.section}>
         <SectionTitle
+          headingLabel={words.best}
+          actionLabel={`${t.catalog.allKinds}: ${words.best}`}
           title={'★ ' + words.best}
           action={t.catalog.allKinds + ' ›'}
           onPress={props.onBestRated}

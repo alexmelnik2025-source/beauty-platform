@@ -1,3 +1,4 @@
+import { favoriteLabel } from './clientAccessibility';
 import { ProfileEmpty } from './ProfileEmpty';
 import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -78,7 +79,7 @@ export const FavoritesView = memo(function FavoritesView(props: {
               <Button
                 kind="link"
                 label={t.favorites.remove}
-                a11yLabel={`${t.favorites.remove}: ${salon.name}`}
+                a11yLabel={favoriteLabel(t, true, salon.name)}
                 busy={removing === salon.slug}
                 disabled={removing !== null && removing !== salon.slug}
                 onPress={() => void remove(salon.slug)}
