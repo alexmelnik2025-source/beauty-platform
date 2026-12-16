@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { enlargeText } from './app-audit-client-fixture';
-import { mockMarketSalon } from './market-fixture';
+import { mockMarketSalon, recentMarketSalons } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 const salon = {
@@ -63,13 +63,17 @@ for (const locale of ['pl', 'ru'] as const) {
         const words = homeWords(locale);
         const t = DICTIONARIES[locale];
         await mockMarketSalon(page, salon);
-        await page.route('**/v1/public/shop/products?*', (route) =>
-          route.fulfill({ json: { products: [] } }),
+        await recentMarketSalons(page, { slug: salon.slug, name: salon.name });
+        await page.route('**/v1/public/photos/home', (route) =>
+          route.fulfill({
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect width="40" height="80"/></svg>',
+          }),
         );
         await page.route('**/v1/public/locations?*', (route) =>
           route.fulfill({
             json: {
-              items: [salon],
+              items: [{ ...salon, photoUrl: '/v1/public/photos/home' }],
               total: 1,
               page: 1,
               pageCount: 1,
@@ -83,6 +87,17 @@ for (const locale of ['pl', 'ru'] as const) {
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         await enlargeText(page.getByText(words.search, { exact: true }), width);
+        await expect(page.getByText(t.shop.title, { exact: true })).toHaveCount(0);
+        await expect(page.getByText(t.shipping.pickup, { exact: true })).toHaveCount(0);
+        const recent = page
+          .getByRole('group', { name: t.catalog.recent })
+          .getByRole('button', { name: salon.name, exact: true });
+        const photo = recent.locator('img[src$="/photos/home"]');
+        await expect(photo).toHaveJSProperty('naturalWidth', 40);
+        const frame = photo.locator('..');
+        await expect(frame.locator('div').first()).toHaveCSS('background-size', 'cover');
+        expect(await frame.boundingBox()).toEqual(await frame.locator('..').boundingBox());
+        expect((await frame.boundingBox())!.width).toBe((await recent.boundingBox())!.width);
         await expectReadable(page.getByRole('group', { name: words.location, exact: true }));
         await expectReadable(button(words.search));
         for (const label of [t.catalog.allKinds, ...Object.values(t.specialty)]) {

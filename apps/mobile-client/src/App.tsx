@@ -351,7 +351,6 @@ export default function App() {
                       onSearch={(specialty) => setFinderPath([{ kind: 'catalog', specialty }])}
                       onOpenNow={openCatalogOpenNow}
                       onBestRated={openCatalogBestRated}
-                      onShop={() => selectTab('market')}
                       onClear={clearRecent}
                     />
                   ),

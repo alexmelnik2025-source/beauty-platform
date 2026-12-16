@@ -1,6 +1,5 @@
 import { cartText } from '../../mobile-client/src/shop';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
-import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
@@ -141,13 +140,13 @@ for (const locale of auditLocales) {
       });
 
       await page.goto(app.url);
-      await button(homeWords(locale).cosmetics + ', ' + t.shipping.pickup).click();
+      await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
       const heading = (name: string) => page.getByRole('heading', { name, exact: true });
       await enlargeText(heading('Market'));
       await expect(page.getByRole('status')).toHaveText(t.shop.empty);
       await expectFits(page.getByRole('status'));
       await button(t.salon.back).click();
-      await button(homeWords(locale).cosmetics + ', ' + t.shipping.pickup).click();
+      await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
       const search = page.getByLabel(t.shop.search, { exact: true });
       await search.fill(product.name);
       await expect(page.getByRole('alert')).toHaveText(t.error.network);
@@ -217,9 +216,7 @@ for (const locale of auditLocales) {
       await signedIn(page, locale);
       await page.route(shopUrl, (r) => r.fulfill({ json: salonStock([product]) }));
       await page.goto(app.url);
-      await page
-        .getByRole('button', { name: homeWords(locale).cosmetics + ', ' + t.shipping.pickup })
-        .click();
+      await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
       const row = page.getByRole('button', { name: /^Serum,/ });
       await expect(row).toBeVisible();
       const upcomingUrl = '**/v1/client/appointments?scope=upcoming';
