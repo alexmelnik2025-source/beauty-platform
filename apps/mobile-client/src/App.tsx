@@ -32,6 +32,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { LanguageRow } from './LanguageRow';
 import { SignInForm } from './screens/SignInScreen';
 import { VisitsScreen } from './screens/VisitsScreen';
+import { ProfileCatalogContext } from './screens/ProfileEmpty';
 import { rememberViewed, type RecentSalon } from './recent';
 import { recentSalonsStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
@@ -408,7 +409,9 @@ export default function App() {
                   profile:
                     stage.kind === 'visits' ? (
                       <DataTab active={selectedTab === 'profile'} label={t.visits.profile}>
-                        {accountScreen('profile')}
+                        <ProfileCatalogContext.Provider value={openCatalog}>
+                          {accountScreen('profile')}
+                        </ProfileCatalogContext.Provider>
                       </DataTab>
                     ) : (
                       <ScrollView

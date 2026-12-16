@@ -1,3 +1,4 @@
+import { ProfileEmpty } from './ProfileEmpty';
 import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { FavoriteSalon, Locale } from '../api';
@@ -26,11 +27,7 @@ export const FavoritesView = memo(function FavoritesView(props: {
   const removalPending = useRef(false);
   const [removing, setRemoving] = useState<string | null>(null);
   if (items.length === 0)
-    return (
-      <Text role="status" aria-live="polite" style={styles.empty}>
-        {t.favorites.empty}
-      </Text>
-    );
+    return <ProfileEmpty message={t.favorites.empty} action={t.catalog.title} />;
 
   const remove = async (slug: string) => {
     if (removalPending.current) return;
@@ -95,7 +92,6 @@ export const FavoritesView = memo(function FavoritesView(props: {
 });
 
 const styles = StyleSheet.create({
-  empty: { color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 12 },
   name: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 8 },
   status: { marginBottom: 8 },

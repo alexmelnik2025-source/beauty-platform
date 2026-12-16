@@ -1,3 +1,4 @@
+import { ProfileEmpty } from './ProfileEmpty';
 import { TierBadge } from '../TierBadge';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -18,7 +19,7 @@ export const BonusesView = memo(function BonusesView(props: {
   const [showCouponHint, setShowCouponHint] = useState(false);
   return (
     <View style={{ gap: 16 }}>
-      {items.length === 0 && <Text style={styles.empty}>{t.bonuses.empty}</Text>}
+      {items.length === 0 && <ProfileEmpty message={t.bonuses.empty} action={t.catalog.title} />}
       <Text style={styles.muted}>{t.bonuses.appOnly}</Text>
       {items.some((card) => card.coupons.length > 0) && (
         <View>
@@ -220,7 +221,6 @@ function BonusDetails({
 }
 
 const styles = StyleSheet.create({
-  empty: { color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 12 },
   salon: { flex: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
   balance: { fontSize: 17, fontWeight: '700', color: colors.ink },
   section: { fontSize: 15, fontWeight: '700', color: colors.ink },
