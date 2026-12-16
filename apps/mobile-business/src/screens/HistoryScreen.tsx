@@ -256,11 +256,7 @@ export function HistoryScreen(props: {
     failure && !(failure instanceof OfflineError) ? (
       <>
         <ErrorText>{errorText(failure, t)}</ErrorText>
-        <Button
-          kind="secondary"
-          label={t.day.refresh}
-          onPress={() => void load(page ?? undefined)}
-        />
+        <Button kind="secondary" label={t.retry} onPress={() => void load(page ?? undefined)} />
       </>
     ) : null;
 
