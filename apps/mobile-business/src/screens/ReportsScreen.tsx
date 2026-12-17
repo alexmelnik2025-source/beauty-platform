@@ -268,7 +268,11 @@ export function ReportsScreen(props: {
     </View>
   );
 
-  // Build the section index once per report. Formatting the rows happens as each section scrolls into view.
+  // Older servers only return the detailed report.
+  const overviewAvailable = !!shown?.series;
+  const showDetails = detailsOpen || !overviewAvailable;
+
+  // Financial totals stay available even when the detailed breakdown is collapsed.
   const sections = useMemo(() => {
     const items: ReportSection[] = [];
     if (!shown || !totals) return items;
@@ -282,7 +286,6 @@ export function ReportsScreen(props: {
     const ratings = shown.ratings;
     const maxStars = Math.max(1, ...(ratings?.stars ?? [1]));
     const maxWeekday = Math.max(1, ...(shown.weekdays.map((d) => d.completed) ?? [1]));
-    const days = dayBars(shown.days);
     const payments = [...shown.payments] as {
       method: (typeof shown.payments)[number]['method'] | 'bonusy';
       revenueGrosze: number;
@@ -632,38 +635,46 @@ export function ReportsScreen(props: {
             <Text style={styles.section}>
               {fill(r.tillCloses, { sum: signed(shown.tillCloses.differenceGrosze, money) })}
             </Text>
-            {shown.tillCloses.days.map((d) => (
-              <View key={d.date} style={styles.cardTop}>
-                <Text style={styles.name}>{dayTitle(d.date, locale)}</Text>
-                <Text style={styles.muted}>
-                  {fill(r.tillClosesRow, {
-                    counted: money(d.countedCashGrosze),
-                    expected: money(d.expectedCashGrosze),
-                    difference: signed(d.differenceGrosze, money),
-                  })}
-                </Text>
-                {d.cashInGrosze > 0 || d.cashOutGrosze > 0 ? (
-                  // Task 237: cash put in or taken out that day (task 236).
+            <FlatList
+              data={shown.tillCloses.days}
+              windowSize={5}
+              ItemSeparatorComponent={ReportSeparator}
+              keyExtractor={(day) => day.date}
+              renderItem={({ item: d }) => (
+                <View style={styles.cardTop}>
+                  <Text style={styles.name}>{dayTitle(d.date, locale)}</Text>
                   <Text style={styles.muted}>
-                    {fill(r.tillClosesMoves, {
-                      in: money(d.cashInGrosze),
-                      out: money(d.cashOutGrosze),
+                    {fill(r.tillClosesRow, {
+                      counted: money(d.countedCashGrosze),
+                      expected: money(d.expectedCashGrosze),
+                      difference: signed(d.differenceGrosze, money),
                     })}
                   </Text>
-                ) : null}
-                {d.nonCashGrosze > 0 ? (
-                  // Task 553: what that day brought not in cash — to check with the terminal.
-                  <Text style={styles.muted}>
-                    {fill(r.tillClosesNonCash, { sum: money(d.nonCashGrosze) })}
-                  </Text>
-                ) : null}
-              </View>
-            ))}
+                  {d.cashInGrosze > 0 || d.cashOutGrosze > 0 ? (
+                    // Task 237: cash put in or taken out that day (task 236).
+                    <Text style={styles.muted}>
+                      {fill(r.tillClosesMoves, {
+                        in: money(d.cashInGrosze),
+                        out: money(d.cashOutGrosze),
+                      })}
+                    </Text>
+                  ) : null}
+                  {d.nonCashGrosze > 0 ? (
+                    // Task 553: what that day brought not in cash — to check with the terminal.
+                    <Text style={styles.muted}>
+                      {fill(r.tillClosesNonCash, { sum: money(d.nonCashGrosze) })}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
+            />
             <ReportHint text={r.tillClosesHint} />
           </View>
         ),
       });
     }
+    if (!showDetails) return items;
+
     if (shown.busyHours.length > 0) {
       items.push({
         key: 'busy-hours',
@@ -852,6 +863,7 @@ export function ReportsScreen(props: {
         ),
       });
     }
+    const days = dayBars(shown.days);
     if (days.length > 0) {
       items.push({
         key: 'days',
@@ -1200,7 +1212,7 @@ export function ReportsScreen(props: {
       });
     }
     return items;
-  }, [shown, totals, t, r, money, locale, onOpenDay, downloadCsv]);
+  }, [shown, totals, showDetails, t, r, money, locale, onOpenDay, downloadCsv]);
 
   if (onceOpen) {
     return (
@@ -1272,9 +1284,6 @@ export function ReportsScreen(props: {
     );
   }
 
-  // Older servers only return the detailed report.
-  const overviewAvailable = !!shown?.series;
-  const showDetails = detailsOpen || !overviewAvailable;
   const products = sections.find((item) => item.key === 'products');
   const header = (
     <View style={styles.header}>
@@ -1316,6 +1325,23 @@ export function ReportsScreen(props: {
       <Text style={styles.muted}>
         {dayTitle(range.from, locale)} – {dayTitle(range.to, locale)}
       </Text>
+      {/* A report arriving mid-press must not move the period shortcuts. */}
+      <View style={styles.row}>
+        {(['lastMonth', 'last30'] as const).map((p) => (
+          <Button
+            key={p}
+            compact
+            kind="link"
+            selected={period === p}
+            label={r[p]}
+            onPress={() => {
+              setEditingRange(false);
+              setPeriod(p);
+              setDetailsOpen(true);
+            }}
+          />
+        ))}
+      </View>
       {shown && overviewAvailable && (
         <>
           <ReportOverview report={shown} r={r} locale={locale} money={money} />
@@ -1334,22 +1360,6 @@ export function ReportsScreen(props: {
           />
         </>
       )}
-      <View style={styles.row}>
-        {(['lastMonth', 'last30'] as const).map((p) => (
-          <Button
-            key={p}
-            compact
-            kind="link"
-            selected={period === p}
-            label={r[p]}
-            onPress={() => {
-              setEditingRange(false);
-              setPeriod(p);
-              setDetailsOpen(true);
-            }}
-          />
-        ))}
-      </View>
       {totals?.visits === 0 && (
         <Text role="status" style={styles.muted}>
           {r.empty}
@@ -1492,13 +1502,10 @@ export function ReportsScreen(props: {
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
         ListHeaderComponent={header}
         style={{ backgroundColor: '#f4f4f2' }}
-        data={
-          showDetails
-            ? overviewAvailable
-              ? sections.filter((item) => item.key !== 'products')
-              : sections
-            : []
-        }
+        data={overviewAvailable ? sections.filter((item) => item.key !== 'products') : sections}
+        // Keep every section mounted. Only the nested row lists should window their data.
+        initialNumToRender={sections.length}
+        removeClippedSubviews={false}
         renderItem={renderReportSection}
         keyExtractor={reportSectionKey}
       />
