@@ -178,6 +178,8 @@ export const pl = {
     empty: 'Brak wizyt tego dnia.',
     visits: 'Wizyty',
     working: 'Pracują',
+    offDuty: 'Nie pracuje',
+    unassigned: 'Bez specjalisty',
     nobodyWorks: 'Nikt nie pracuje tego dnia.',
     walkIn: 'Klient bez karty',
     sharePlan: 'Udostępnij plan dnia',
