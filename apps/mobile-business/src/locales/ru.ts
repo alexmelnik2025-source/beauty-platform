@@ -1313,6 +1313,8 @@ export const ru: Dictionary = {
     ownerOnly: 'Только владелец салона может скачать или удалить данные клиента.',
   },
   rights: {
+    otherPermission: 'Другое право доступа',
+    frontDesk: 'Доступ к работе на ресепшене',
     allPermissions: 'Все права',
     open: 'Права доступа',
     title: 'Права доступа',
@@ -1950,6 +1952,7 @@ export const ru: Dictionary = {
     conflict: 'Кто-то только что изменил настройки — показываем актуальные.',
   },
   history: {
+    otherChange: 'Другое изменение',
     open: 'Журнал изменений',
     back: '‹ Назад',
     title: 'Журнал изменений',
