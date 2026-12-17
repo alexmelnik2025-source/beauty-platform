@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, Locale, VisitProducts } from '../api';
 import type { BookingPreset } from '../booking';
@@ -34,6 +34,8 @@ export function MoveProductsCard(props: MoveProps) {
 function MoveProductsContent(props: MoveProps) {
   const { api, t, locale, visitId } = props;
   const s = t.visitProducts;
+  // The visit can stay mounted under the booking screen. Allow another tap on return.
+  const bookAfter = useRef(0);
   const [data, setData] = useState<VisitProducts | null>(null);
 
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
@@ -120,13 +122,15 @@ function MoveProductsContent(props: MoveProps) {
       <Text style={styles.muted}>{s.moveLead}</Text>
       <Button
         label={s.moveBook}
-        onPress={() =>
+        onPress={() => {
+          if (Date.now() < bookAfter.current) return;
+          bookAfter.current = Date.now() + 400;
           props.onBook({
             serviceId: props.serviceId,
             staffId: props.staffId,
             productIds: productIdsForBooking(waiting),
-          })
-        }
+          });
+        }}
       />
     </View>
   );
@@ -143,7 +147,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: '700', color: colors.ink },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
-  name: { flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
+  name: { maxWidth: '100%', flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
   price: { maxWidth: '100%', fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
 });

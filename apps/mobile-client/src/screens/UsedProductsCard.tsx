@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type UsedProducts } from '../api';
 import type { BookingPreset } from '../booking';
@@ -35,6 +35,8 @@ function UsedProductsContent(props: Props) {
   const { api, t, locale, visitId } = props;
   const s = t.visitProducts;
   const [buying, setBuying] = useState<string | null>(null);
+  // The visit can stay mounted under the booking screen. Allow another tap on return.
+  const bookAfter = useRef(0);
   const lock = useProductLock();
   const { data, setData, feedback, refresh } = useVisitProductList(
     api,
@@ -77,7 +79,12 @@ function UsedProductsContent(props: Props) {
         </View>
       )
     );
-  if (!data.products.length) return null;
+  if (!data.products.length)
+    return (
+      <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+        {`${s.usedTitle}: 0`}
+      </Text>
+    );
   const next = data.nextVisit;
   const when = next ? `${next.time} · ${formatDay(next.date, locale)}` : '';
   const hasChosenProducts = data.products.some((product) => product.reservedForNext);
@@ -162,6 +169,8 @@ function UsedProductsContent(props: Props) {
             label={s.bookNext}
             disabled={lock.busy}
             onPress={() => {
+              if (Date.now() < bookAfter.current || lock.busy) return;
+              bookAfter.current = Date.now() + 400;
               props.onBookNext({
                 serviceId: data.rebook.serviceId,
                 staffId: data.rebook.staffId,
@@ -232,8 +241,8 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: '700', color: colors.ink },
   item: { gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  grow: { flex: 1, minWidth: 0, gap: 2 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  grow: { flexGrow: 1, flexShrink: 1, flexBasis: 150, maxWidth: '100%', gap: 2 },
   photo: { width: 56, height: 56, borderRadius: 10 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
