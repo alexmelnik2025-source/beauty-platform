@@ -1,3 +1,5 @@
+import type { Locale } from '../api';
+import { staffLanguageCodes } from '../staffLanguageCodes';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
@@ -14,11 +16,13 @@ import type { Specialist } from '../team';
 import { Button, colors, Pressable } from '../ui';
 
 export function StaffLanguagesField({
+  locale,
   staff,
   editable,
   onSave,
   t,
 }: {
+  locale: Locale;
   staff: Specialist;
   editable: boolean;
   onSave: (languages: SpokenLanguage[]) => Promise<void>;
@@ -31,9 +35,7 @@ export function StaffLanguagesField({
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const chosen = selectedLanguages(saved, edits);
-  const names = SPOKEN.filter(({ code }) => saved.includes(code)).map(({ name }) => name);
-  const label = t.team.languages + ': ' + (names.join(', ') || t.profile.none);
-
+  const summary = staffLanguageCodes(saved, locale);
   async function save() {
     if (!editable || writing.current || !languagesChanged(saved, chosen)) return;
     writing.current = true;
@@ -51,17 +53,29 @@ export function StaffLanguagesField({
     }
   }
 
-  if (!editable) return <Text style={{ color: colors.muted }}>{label}</Text>;
+  const codes = summary && (
+    <Text accessibilityLabel={summary.label} style={styles.codes}>
+      {summary.text}
+    </Text>
+  );
+  if (!editable) return codes;
   return (
     <View style={styles.field}>
-      <Button
-        kind="link"
-        label={label}
-        a11yLabel={staff.displayName + ' · ' + label}
-        expanded={open}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          staff.displayName + ' · ' + t.team.languages + (summary ? ' · ' + summary.label : '')
+        }
+        accessibilityState={{ expanded: open, disabled: busy }}
         disabled={busy}
+        style={styles.toggle}
         onPress={() => setOpen(!open)}
-      />
+      >
+        {codes ?? <Text style={styles.codes}>{t.team.languages}</Text>}
+        <Text aria-hidden style={styles.codes}>
+          {open ? '▾' : '▸'}
+        </Text>
+      </Pressable>
       {open && (
         <View
           role="group"
@@ -107,6 +121,8 @@ export function StaffLanguagesField({
 }
 
 const styles = StyleSheet.create({
+  codes: { textAlign: 'left', color: colors.muted, fontSize: 14, flexShrink: 1 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44 },
   field: { gap: 8 },
   invalid: { borderWidth: 1, borderColor: colors.danger, padding: 4, borderRadius: 12 },
   option: {

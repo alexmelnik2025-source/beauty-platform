@@ -1,8 +1,9 @@
+import { staffLanguageCodes } from '../staffLanguageCodes';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { Portfolio } from './ProfilePhotos';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type StaffList } from '../api';
+import { ApiError, type BusinessApi, type Locale, type StaffList } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import type { Dictionary } from '../i18n';
@@ -26,6 +27,7 @@ const noEdits: LanguageEdits = {};
  * The server lets a specialist change only their own profile.
  */
 type ProfileProps = {
+  locale: Locale;
   api: BusinessApi;
   t: Dictionary;
   salon: SalonChoice;
@@ -52,9 +54,7 @@ function StaffProfile(props: ProfileProps) {
   );
   const chosen = selectedLanguages(me?.languages ?? [], edits);
   const [expanded, setExpanded] = useState(false);
-  const languageSummary = SPOKEN.filter(({ code }) => chosen.includes(code))
-    .map(({ name }) => name)
-    .join(', ');
+  const summary = staffLanguageCodes(chosen, props.locale);
   const dirty = !!me && languagesChanged(me.languages, chosen);
   const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
   const [saveFailure, setSaveFailure] = useState<{ cause: unknown } | null>(null);
@@ -144,15 +144,17 @@ function StaffProfile(props: ProfileProps) {
         <>
           <Card>
             <Text style={styles.name}>{me.displayName}</Text>
+            {summary && (
+              <Text accessibilityLabel={summary.label} style={styles.summaryText}>
+                {summary.text}
+              </Text>
+            )}
             <Text style={styles.muted}>{salon.locationName}</Text>
           </Card>
           <Text nativeID="profile-languages-label" style={styles.section}>
             {p.languages}
           </Text>
           <View style={styles.summary}>
-            <Text accessibilityLabel={languageSummary || p.none} style={styles.summaryText}>
-              {languageSummary || p.none}
-            </Text>
             <Button
               kind="link"
               compact
@@ -260,7 +262,7 @@ const styles = StyleSheet.create({
   },
   optionOn: { borderColor: colors.accent, borderWidth: 2 },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  summaryText: { flex: 1, color: colors.ink, fontSize: 16 },
+  summaryText: { textAlign: 'left', color: colors.muted, fontSize: 14 },
   optionText: { fontSize: 16, fontWeight: '600', color: colors.ink, flex: 1 },
   tick: { fontSize: 18, fontWeight: '700', color: colors.ink, minWidth: 20, textAlign: 'center' },
 });
