@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, Specialty } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -16,19 +16,36 @@ import { homeWords } from './homeWords';
 function SectionTitle({
   title,
   action,
+  actionLabel,
+  headingLabel,
   onPress,
 }: {
   title: string;
   action?: string;
+  actionLabel?: string;
+  headingLabel?: string;
   onPress?: () => void;
 }) {
+  const headingId = useId();
   return (
     <View style={styles.sectionTitle}>
-      <Text role="heading" aria-level={2} style={styles.heading}>
+      <Text
+        nativeID={headingId}
+        role="heading"
+        aria-level={2}
+        accessibilityLabel={headingLabel}
+        style={styles.heading}
+      >
         {title}
       </Text>
       {action && (
-        <Pressable role="button" onPress={onPress} style={styles.action}>
+        <Pressable
+          role="button"
+          accessibilityLabel={Platform.OS === 'web' ? action : (actionLabel ?? action)}
+          aria-describedby={headingId}
+          onPress={onPress}
+          style={styles.action}
+        >
           <Text style={styles.link}>{action}</Text>
         </Pressable>
       )}
@@ -250,6 +267,8 @@ export function HomeScreen(props: {
       )}
       <View style={styles.section}>
         <SectionTitle
+          headingLabel={words.best}
+          actionLabel={`${t.catalog.allKinds}: ${words.best}`}
           title={'★ ' + words.best}
           action={t.catalog.allKinds + ' ›'}
           onPress={props.onBestRated}

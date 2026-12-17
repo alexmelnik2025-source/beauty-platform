@@ -15,6 +15,7 @@ import type { ClientApi, DirectorySalon, Locale, Specialty, SpokenLanguage } fro
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { catalogFilters } from '../locales/catalogFilters';
+import { filterLabel as catalogCount } from './clientAccessibility';
 import { LanguageRow } from '../LanguageRow';
 import { SalonMap } from '../SalonMap';
 import { catalogLanguagesStore } from '../storage';
@@ -88,9 +89,7 @@ export function availableOptions<T extends string>(
   return options.filter((option) => (counts[option] ?? 0) > 0);
 }
 
-export function catalogCount(label: string, count: number) {
-  return count > 0 ? `${label} (${count})` : label;
-}
+export { catalogCount };
 
 export function catalogEmptyMessage(search: string, openNow: boolean, languages: SpokenLanguage[]) {
   if (search) return 'noMatch';
@@ -388,15 +387,20 @@ export function CatalogScreen(props: {
                 accessibilityRole="button"
                 accessibilityLabel={catalogCount(catalogFilters[locale].filters, selected.length)}
                 aria-expanded={sheetOpen}
+                accessibilityState={{ expanded: sheetOpen }}
                 onPress={() => setSheetOpen(true)}
                 style={styles.filterButton}
               >
-                <View accessible={false} style={{ gap: 3, alignItems: 'center' }}>
+                <View accessible={false} aria-hidden style={{ gap: 3, alignItems: 'center' }}>
                   {[18, 12, 6].map((width) => (
                     <View key={width} style={{ width, height: 2, backgroundColor: colors.ink }} />
                   ))}
                 </View>
-                {selected.length > 0 && <Text style={styles.count}>{selected.length}</Text>}
+                {selected.length > 0 && (
+                  <Text aria-hidden style={styles.count}>
+                    {selected.length}
+                  </Text>
+                )}
               </Pressable>
             </View>
             {locationFailed ? (
@@ -413,6 +417,9 @@ export function CatalogScreen(props: {
                   key={label}
                   compact
                   label={`${label} ×`}
+                  a11yLabel={
+                    Platform.OS === 'web' ? undefined : `${t.catalog.clearLanguages}: ${label}`
+                  }
                   pressed
                   onPress={() => {
                     leaveLocationLookup();
@@ -504,6 +511,8 @@ export function CatalogScreen(props: {
           <View style={styles.overlay}>
             <Pressable
               accessible={false}
+              focusable={false}
+              aria-hidden
               importantForAccessibility="no"
               style={StyleSheet.absoluteFill}
               onPress={() => setSheetOpen(false)}
