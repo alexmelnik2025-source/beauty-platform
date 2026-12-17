@@ -5,8 +5,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffList } from '../api';
 import { errorText } from '../errors';
-import { fill, type Dictionary } from '../i18n';
-import { movedOrder, nextSortOrder, teamForProfiles } from '../staffProfile';
+import { StaffDragHandle } from './StaffDragHandle';
+import { dragWords, saveStaffOrder } from '../staffDrag';
+import { type Dictionary } from '../i18n';
+import { nextSortOrder, teamForProfiles } from '../staffProfile';
 import { canMoveSpecialist } from '../team';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ScheduleScreen } from './ScheduleScreen';
@@ -17,7 +19,7 @@ import type { SalonChoice } from './SalonsScreen';
  * their profile (task 326–327), weekly hours and time off (ScheduleScreen; the server checks the
  * rights). Task 326: specialists who do not take clients stay on the list (marked), so they can
  * be switched back on. Task 328: "+ Dodaj specjalistę" — a profile without an account. Task 329:
- * arrows put the specialists in the order clients see them.
+ * dragging puts the specialists in the order clients see them.
  */
 export function TeamHoursScreen(props: {
   api: BusinessApi;
@@ -75,22 +77,44 @@ export function TeamHoursScreen(props: {
     return () => sub.remove();
   }, [onBack, open]);
 
-  async function move(index: number, delta: -1 | 1) {
-    if (!team || writing.current || !canMoveSpecialist(team, index, delta)) return;
-    const order = movedOrder(team, team[index]!.id, delta);
-    if (!order) return;
+  const words = dragWords[props.locale];
+  const layouts = useRef(new Map<string, { y: number; height: number }>());
+  const [drag, setDrag] = useState<{ from: number; to: number; dy: number; shift: number } | null>(
+    null,
+  );
+  const target = useRef(0);
+
+  function preview(rows: StaffList, from: number, dy: number) {
+    const row = rows[from]!;
+    const origin = layouts.current.get(row.id);
+    if (!origin) return;
+    const center = origin.y + origin.height / 2 + dy;
+    let to = from;
+    rows.forEach((other, i) => {
+      const box = layouts.current.get(other.id);
+      if (!box || other.active !== row.active) return;
+      const middle = box.y + box.height / 2;
+      if (i < from && center < middle) to = Math.min(to, i);
+      if (i > from && center > middle) to = Math.max(to, i);
+    });
+    target.current = to;
+    setDrag({ from, to, dy, shift: origin.height + 10 });
+  }
+
+  async function move(index: number, to: number) {
+    if (!team || writing.current || index === to) return;
+    reads.current++;
     writing.current = true;
     setBusy(true);
     setError('');
     setInfo('');
     try {
-      const saved = await api.reorderStaff(salon.orgId, salon.locationId, order);
-      reads.current++; // a list read started before the move is older than this one
-      setTeam(teamForProfiles(saved));
+      await saveStaffOrder(team, index, to, setTeam, (ids) =>
+        api.reorderStaff(salon.orgId, salon.locationId, ids),
+      );
       setInfo(p.orderSaved);
     } catch (e) {
       setError(errorText(e, t));
-      await load();
     } finally {
       writing.current = false;
       setBusy(false);
@@ -157,12 +181,16 @@ export function TeamHoursScreen(props: {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      scrollEnabled={!drag}
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.row}>
         <Button kind="link" label={s.back} onPress={onBack} />
       </View>
       <Heading>{s.teamTitle}</Heading>
-      <Text style={styles.muted}>{s.teamHint}</Text>
+      <Text style={styles.muted}>{team && team.length > 1 ? words.hint : s.teamHint}</Text>
       {error ? <ErrorText>{error}</ErrorText> : null}
       {loadError ? (
         <>
@@ -183,43 +211,66 @@ export function TeamHoursScreen(props: {
         <Text style={styles.muted}>{s.noStaff}</Text>
       ) : (
         <>
-          {team.map((member, i) => (
-            <View key={member.id} style={styles.line}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={member.displayName}
-                onPress={() => setOpen({ id: member.id, name: member.displayName })}
-                style={({ pressed }) => [styles.option, pressed && { opacity: 0.7 }]}
+          {team.map((member, i) => {
+            const actions = [];
+            if (canMoveSpecialist(team, i, -1)) actions.push({ name: 'moveUp', label: words.up });
+            if (canMoveSpecialist(team, i, 1))
+              actions.push({ name: 'moveDown', label: words.down });
+            const openProfile = () => setOpen({ id: member.id, name: member.displayName });
+            const active = drag?.from === i;
+            let translateY = 0;
+            if (drag) {
+              if (active) translateY = drag.dy;
+              else if (i > drag.from && i <= drag.to) translateY = -drag.shift;
+              else if (i < drag.from && i >= drag.to) translateY = drag.shift;
+            }
+            return (
+              <View
+                key={member.id}
+                onLayout={(e) => layouts.current.set(member.id, e.nativeEvent.layout)}
+                style={[
+                  styles.line,
+                  { transform: [{ translateY }] },
+                  active && { zIndex: 1, borderColor: colors.ink },
+                ]}
               >
-                <View style={{ flexShrink: 1 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={member.displayName}
+                  accessibilityActions={actions}
+                  onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+                    if (actionName === 'moveUp') void move(i, i - 1);
+                    if (actionName === 'moveDown') void move(i, i + 1);
+                    if (actionName === 'activate') openProfile();
+                  }}
+                  disabled={busy}
+                  onPress={openProfile}
+                  style={({ pressed }) => [styles.option, pressed && { opacity: 0.7 }]}
+                >
                   <Text style={[styles.name, !member.active && { color: colors.muted }]}>
                     {member.displayName}
                   </Text>
                   {!member.active ? <Text style={styles.small}>{p.inactive}</Text> : null}
-                </View>
-                <Text style={styles.chevron}>›</Text>
-              </Pressable>
-              {team.length > 1 ? (
-                <View style={styles.arrows}>
-                  <Button
-                    kind="secondary"
-                    label="↑"
-                    a11yLabel={fill(p.up, { name: member.displayName })}
-                    disabled={busy || !canMoveSpecialist(team, i, -1)}
-                    onPress={() => move(i, -1)}
-                  />
-                  <Button
-                    kind="secondary"
-                    label="↓"
-                    a11yLabel={fill(p.down, { name: member.displayName })}
-                    disabled={busy || !canMoveSpecialist(team, i, 1)}
-                    onPress={() => move(i, 1)}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ))}
-          {team.length > 1 ? <Text style={styles.small}>{p.orderHint}</Text> : null}
+                </Pressable>
+                {actions.length ? (
+                  <View
+                    pointerEvents={busy ? 'none' : 'auto'}
+                    style={{ alignSelf: 'stretch', flexDirection: 'row' }}
+                  >
+                    <StaffDragHandle
+                      active={active}
+                      onTap={openProfile}
+                      onDrag={(dy) => preview(team, i, dy)}
+                      onEnd={(cancelled) => {
+                        setDrag(null);
+                        if (!cancelled) void move(i, target.current);
+                      }}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
         </>
       )}
       {team && newName === null ? (
@@ -264,8 +315,13 @@ export function TeamHoursScreen(props: {
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 10 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
-  line: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  arrows: { flexDirection: 'row', gap: 4 },
+  line: {
+    flexDirection: 'row',
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
   muted: { color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
   info: { color: colors.ink, fontSize: 15 },
@@ -286,18 +342,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     marginBottom: 6,
   },
-  option: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
+  option: { flex: 1, paddingVertical: 14, paddingHorizontal: 16, justifyContent: 'center' },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink },
-  chevron: { fontSize: 20, color: colors.muted },
 });

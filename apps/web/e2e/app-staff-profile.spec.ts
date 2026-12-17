@@ -1,3 +1,4 @@
+import { dragStaff } from './app-so1-drag';
 import {
   expect,
   test,
@@ -152,10 +153,11 @@ test('business app: the owner orders, edits, switches off and adds specialists',
     // ── 329: Kasia first ───────────────────────────────────────────────────
     await openBusinessTeamHours(phone);
     await expect(phone.getByRole('heading', { name: 'Grafik zespołu' })).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Wyżej: Ilian' })).toBeDisabled();
-    await phone.getByRole('button', { name: 'Niżej: Ilian' }).click();
+    await dragStaff(phone, 'Ilian', 'Kasia');
     await expect(phone.getByText('Kolejność zapisana.')).toBeVisible();
-    await expect(phone.getByRole('button', { name: 'Wyżej: Kasia' })).toBeDisabled();
+    await expect(
+      phone.getByRole('button', { name: /^(Kasia|Ilian)$/ }).first(),
+    ).toHaveAccessibleName('Kasia');
     await shot(phone, '329-business-app-staff-order');
 
     // ── 326–327: Kasia's profile ───────────────────────────────────────────
