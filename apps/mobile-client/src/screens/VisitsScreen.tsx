@@ -793,19 +793,23 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     </>
   );
 
-  if (panel?.tab === 'orders') {
+  // Keep the touch target mounted if orders arrive during a horizontal swipe.
+  if (tab === 'orders') {
+    const orders = panel?.tab === 'orders' ? panel.items : undefined;
     return (
       <FlatList
         refreshControl={refreshControl}
         contentContainerStyle={{ padding: 20 }}
         ListHeaderComponent={<View style={styles.stack}>{heading}</View>}
-        data={panel.items}
+        data={orders}
         keyExtractor={(order) => order.id}
         windowSize={7}
         ListEmptyComponent={
-          <Text role="status" style={[styles.empty, { marginTop: 16 }]}>
-            {t.shipping.empty}
-          </Text>
+          orders && (
+            <Text role="status" style={[styles.empty, { marginTop: 16 }]}>
+              {t.shipping.empty}
+            </Text>
+          )
         }
         renderItem={({ item, index }) => (
           <View style={{ marginTop: index ? 8 : 16 }}>
@@ -813,7 +817,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           </View>
         )}
         ListFooterComponent={
-          error ? (
+          error || !orders ? (
             <View style={{ marginTop: 16 }}>{content}</View>
           ) : (
             <View style={{ marginTop: 8 }}>
