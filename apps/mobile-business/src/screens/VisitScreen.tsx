@@ -130,7 +130,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     if (Number.isFinite(nextBoundary))
       return atVisitStart(nextBoundary, () => refreshClock((tick) => tick + 1));
   }, [nextBoundary]);
-  const canMove = !!visit && mayMoveOrCancel(visit, props.canChange, now);
+  const canMove = !!visit?.staff && mayMoveOrCancel(visit, props.canChange, now);
   const lateCancel = cancelRequiresOwner(start, salon.role, now);
   const mode = (editor === 'move' ? canMove : editableConfirmed && !lateCancel) ? editor : null;
   const [moveDraft, setMoveDraft] = useFormDraft<MoveDraft | null>(`${draftKey}.move`, null);
@@ -291,7 +291,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
 
   // Free times of the same specialist and service on the chosen day.
   const serviceId = visit?.service.id;
-  const staffId = visit?.staff.id;
+  const staffId = visit?.staff?.id;
   useEffect(() => {
     if (mode !== 'move' || !moveDate || !serviceId || !staffId) return;
     let alive = true;
@@ -445,7 +445,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         {visit.customer ? (
           <View style={styles.row}>
             <Button kind="link" label={t.clients.card} onPress={() => setClientOpen(true)} />
-            {props.onBookAgain && mayBookAgain(visit, true) ? (
+            {props.onBookAgain && visit.staff && mayBookAgain(visit, true) ? (
               <Button
                 kind="link"
                 label={v.bookAgain}
@@ -471,7 +471,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </Text>
 
         <Text style={styles.label}>{v.staff}</Text>
-        <Text style={styles.value}>{visit.staff.displayName}</Text>
+        <Text style={styles.value}>{visit.staff?.displayName ?? t.day.unassigned}</Text>
 
         {visit.priceGrosze !== null ? (
           <>

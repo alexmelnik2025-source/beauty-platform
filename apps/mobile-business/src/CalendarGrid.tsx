@@ -50,13 +50,15 @@ import { errorText } from './errors';
 import type { Dictionary } from './i18n';
 import { createProblem, mayAddVisits, mayMoveOrCancel } from './newVisit';
 import { calendarVisit } from './calendarVisit';
-import { Button, colors, ErrorText, Pressable } from './ui';
+import { Button, colors, ErrorText } from './ui';
+import { CalendarColumnHeader, type useColumnHeaders } from './CalendarColumnHeader';
 import type { SalonChoice } from './screens/SalonsScreen';
 
 export type CalendarViewport = RefObject<ComponentRef<typeof ScrollView> | null>;
 
 type Props = {
   detailed?: boolean;
+  headers?: ReturnType<typeof useColumnHeaders>;
   dayVisits?: ReadonlyMap<string, DayVisit>;
   viewport: CalendarViewport;
   calendar: Calendar;
@@ -112,10 +114,12 @@ export function CalendarGrid(props: Props) {
   }, [calendar, date, salon.role, mine, filter, t]);
   const [picked, setPicked] = useState<string>();
   const [expanded, setExpanded] = useState<string | null>(null);
-  const headerHeight = expanded ? 72 : 44;
+  const headerHeight = Math.ceil((expanded ? 78 : 46) * Math.max(1, dimensions.fontScale));
   const focused = columns.find((c) => c.person.id === picked) ?? columns[0];
   const visible = props.detailed && focused ? [focused] : columns;
   const spans = visible.flatMap((c) => [...c.shifts, ...c.items]);
+  // A closed day still has a header row, with a zero-height time axis.
+  if (columns.length && !spans.length) spans.push({ start: 0, end: 0 });
   const begin = Math.floor(Math.min(...spans.map((s) => s.start)) / 60) * 60;
   const finish = Math.ceil(Math.max(...spans.map((s) => s.end)) / 60) * 60;
   const { fontScale } = dimensions;
@@ -149,7 +153,14 @@ export function CalendarGrid(props: Props) {
           ))}
         </View>
       )}
-      <View style={styles.group} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View
+        ref={props.headers?.group}
+        style={styles.group}
+        onLayout={(e) => {
+          setWidth(e.nativeEvent.layout.width);
+          props.headers?.measure();
+        }}
+      >
         <View style={{ width: axis, marginTop: headerHeight }}>
           {Array.from({ length: (finish - begin) / 60 }, (_, i) => (
             <Text key={i} style={[styles.tick, { top: i * 60 * scale }]}>
@@ -157,16 +168,25 @@ export function CalendarGrid(props: Props) {
             </Text>
           ))}
         </View>
-        <ScrollView horizontal scrollEnabled={!locked} style={{ flex: 1 }} nestedScrollEnabled>
+        <ScrollView
+          testID="calendar-columns"
+          horizontal
+          scrollEnabled={!locked}
+          style={{ flex: 1 }}
+          nestedScrollEnabled
+        >
           {width > 0 &&
             visible.map(({ person, items, shifts }) => (
               <View
                 key={date + person.id}
+                testID={'calendar-column-' + person.id}
                 style={{
-                  width: (width - axis) / Math.min(3, visible.length),
+                  width: Math.max(104 * fontScale, (width - axis) / Math.min(3, visible.length)),
                 }}
               >
-                <Pressable
+                <CalendarColumnHeader
+                  offset={props.headers?.offset}
+                  offDuty={person.id && !shifts.length ? t.day.offDuty : null}
                   accessibilityRole="button"
                   accessibilityLabel={
                     person.displayName + (shifts.length ? ' · ' + shifts.map(label).join(', ') : '')
@@ -188,12 +208,12 @@ export function CalendarGrid(props: Props) {
                   <Text numberOfLines={1} style={styles.name}>
                     {person.displayName}
                   </Text>
-                  {expanded === person.id && (
+                  {(expanded === person.id || (!shifts.length && !!person.id)) && (
                     <Text numberOfLines={1} style={styles.hours}>
-                      {shifts.map(label).join(', ') || '—'}
+                      {shifts.map(label).join(', ') || (person.id ? t.day.offDuty : '—')}
                     </Text>
                   )}
-                </Pressable>
+                </CalendarColumnHeader>
                 <StaffGrid
                   {...props}
                   lock={lockScroll}

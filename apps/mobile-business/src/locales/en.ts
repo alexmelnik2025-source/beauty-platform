@@ -182,6 +182,8 @@ export const en: Dictionary = {
     empty: 'No visits on this day.',
     visits: 'Visits',
     working: 'Working',
+    offDuty: 'Off duty',
+    unassigned: 'No specialist',
     nobodyWorks: 'Nobody works on this day.',
     walkIn: 'Client without a card',
     sharePlan: 'Share the day plan',

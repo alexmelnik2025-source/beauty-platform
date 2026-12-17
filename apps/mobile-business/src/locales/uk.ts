@@ -180,6 +180,8 @@ export const uk: Dictionary = {
     empty: 'Цього дня візитів немає.',
     visits: 'Візити',
     working: 'Працюють',
+    offDuty: 'Не працює',
+    unassigned: 'Без майстра',
     nobodyWorks: 'Цього дня ніхто не працює.',
     walkIn: 'Клієнт без картки',
     sharePlan: 'Поділитися планом дня',
