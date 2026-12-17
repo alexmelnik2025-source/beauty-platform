@@ -1,6 +1,8 @@
 import { expect, it, jest } from '@jest/globals';
 import { createElement, type ReactNode } from 'react';
 import { ApiError, BusinessApi, type StaffStatement } from '../src/api';
+import { DICTIONARIES, LOCALES } from '../src/i18n';
+import { statementLabels } from '../src/screens/myStatementLabels';
 import { pl } from '../src/locales/pl';
 import { adjacentMonth, StatementResult } from '../src/screens/MyStatementSection';
 import { ReportsScreen } from '../src/screens/ReportsScreen';
@@ -104,3 +106,25 @@ it.each(['staff', 'owner', 'manager'] as const)(
     expect(html.includes('grudzień 2026')).toBe(role === 'staff');
   },
 );
+
+it.each(LOCALES)('formats the statement in %s and announces an empty month', (locale) => {
+  const render = (value: StaffStatement) =>
+    renderToStaticMarkup(
+      createElement(StatementResult, {
+        row: value,
+        error: null,
+        locale,
+        t: DICTIONARIES[locale],
+        retry: jest.fn(),
+      }),
+    );
+  const labels = statementLabels[locale];
+  const amount = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {
+    style: 'currency',
+    currency: 'EUR',
+  }).format(1234567.89);
+  expect(render({ ...row, payoutGrosze: 123456789 })).toContain(labels.payout + ' · ' + amount);
+  const empty = render({ ...row, visits: 0, payoutGrosze: 0 });
+  expect(empty).toContain('role="status"');
+  expect(empty).toContain(labels.empty);
+});
