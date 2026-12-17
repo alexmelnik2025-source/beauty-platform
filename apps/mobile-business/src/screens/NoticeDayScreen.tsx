@@ -44,24 +44,39 @@ export function NoticeDayScreen({
       active = false;
     };
   }, [api, salon, date, revision]);
+  const message = failure ? errorText(failure, t) : null;
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
       <Button label={t.notifications.back} kind="link" onPress={onBack} />
       <Heading>{dayTitle(date, locale)}</Heading>
       {failure ? (
         <>
-          <ErrorText>{errorText(failure, t)}</ErrorText>
+          <ErrorText>
+            {message === t.error.generic ? t.notifications.dayLoadError : message}
+          </ErrorText>
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       ) : visits === null ? (
         <LoadingSkeleton label={t.loading} />
       ) : visits.length === 0 ? (
-        <Text>{t.day.empty}</Text>
+        <Text role="status" accessibilityLiveRegion="polite">
+          {t.day.empty}
+        </Text>
       ) : (
         visits.map((visit) => (
           <Button
             key={visit.id}
             label={dayVisitLabel(visit, t.day.walkIn)}
+            a11yLabel={[
+              visit.start,
+              visit.customer ?? t.day.walkIn,
+              visit.service,
+              visit.staff,
+              visit.waiting && t.visit.awaitingApproval,
+              visit.birthday && t.visit.birthdayToday,
+            ]
+              .filter(Boolean)
+              .join(', ')}
             onPress={() => onVisit(visit.id)}
           />
         ))

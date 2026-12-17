@@ -129,7 +129,7 @@ export const NoticeRow = memo(function NoticeRow({
     retryDisabled,
     title,
     body,
-    when,
+    when: source ? [when, notice.data.time].filter(Boolean).join(', ') : when,
     source,
     label,
     target,

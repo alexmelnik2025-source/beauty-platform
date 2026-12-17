@@ -41,9 +41,7 @@ export function NoticeCard({
           </Text>
           {source && <Text style={styles.small}>{source}</Text>}
         </View>
-        {when && (
-          <Text style={styles.value}>{[when, notice.data.time].filter(Boolean).join(', ')}</Text>
-        )}
+        {when && <Text style={styles.value}>{when}</Text>}
         {body && <Text style={styles.muted}>{body}</Text>}
       </Card>
     </View>

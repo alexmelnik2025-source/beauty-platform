@@ -654,6 +654,8 @@ export const en: Dictionary = {
     none: 'No language chosen.',
   },
   notifications: {
+    loadError: 'Could not load notifications.',
+    dayLoadError: 'Could not load visits for this day.',
     open: 'Notifications',
     title: 'Notifications',
     back: '‹ Back',
