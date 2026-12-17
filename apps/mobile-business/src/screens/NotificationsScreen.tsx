@@ -254,6 +254,10 @@ export function NotificationsScreen(props: {
     return <ShopSettingsScreen {...props} canEdit={access.settings} onBack={closeDestination} />;
 
   const list = inbox?.notices;
+  const message = loadError && errorText(loadError.cause, t);
+  const loadMessage = message === t.error.generic ? n.loadError : message;
+  const retryLoad =
+    loadError && loadError.action !== 'older' && !(loadError.cause instanceof OfflineError);
   const unread = list?.some((x) => !x.read) ?? false;
   return (
     <FlatList
@@ -292,16 +296,12 @@ export function NotificationsScreen(props: {
               />
             </>
           )}
-          {loadError && loadError.action !== 'older' && (
-            <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
-          )}
-          {(loadError &&
-            !(loadError.cause instanceof OfflineError) &&
-            loadError.action !== 'older') ||
-          (Platform.OS === 'web' && !!list?.length) ? (
+          {loadError && loadError.action !== 'older' && <ErrorText>{loadMessage}</ErrorText>}
+          {retryLoad ||
+          (Platform.OS === 'web' && !!inbox && !(loadError?.cause instanceof OfflineError)) ? (
             <Button
               kind="secondary"
-              label={t.day.refresh}
+              label={retryLoad ? t.retry : t.day.refresh}
               disabled={!!loading || markingAll}
               onPress={() => load('refresh')}
             />
@@ -323,9 +323,7 @@ export function NotificationsScreen(props: {
         <>
           {inbox?.before ? (
             <View style={styles.header}>
-              {loadError?.action === 'older' && (
-                <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
-              )}
+              {loadError?.action === 'older' && <ErrorText>{loadMessage}</ErrorText>}
               <Button
                 kind="secondary"
                 label={t.history.more}

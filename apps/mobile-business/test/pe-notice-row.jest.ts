@@ -126,3 +126,36 @@ it.each(cases)('renders and opens $type in each supported language', (example) =
     expect(rendered.target).toEqual(example.target);
   }
 });
+
+it.each(LOCALES)(
+  'keeps the appointment time visible and spoken once without a valid date (%s)',
+  (locale) => {
+    const card = jest.mocked(NoticeCard);
+    card.mockClear();
+    const t = DICTIONARIES[locale];
+    renderToStaticMarkup(
+      createElement(NoticeRow, {
+        notice: {
+          ...base,
+          type: 'appointment.cancelled',
+          data: { ...base.data, date: 'invalid', by: 'client', customerName: null },
+        },
+        t,
+        locale,
+        open: jest.fn(),
+        canOpenShop: false,
+        error: null,
+        retry: async () => {},
+        retryDisabled: false,
+      }),
+    );
+    const { when, label, target } = card.mock.calls[0]![0];
+    expect(when).toBe('09:30');
+    expect(label).toBe(
+      [t.notifications.kind.cancelled, `09:30 ${t.day.walkIn}`, t.notifications.byClient].join(
+        ', ',
+      ),
+    );
+    expect(target).toBeNull();
+  },
+);

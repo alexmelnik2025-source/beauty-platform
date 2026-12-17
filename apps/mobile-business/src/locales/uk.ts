@@ -651,6 +651,8 @@ export const uk: Dictionary = {
     none: 'Мову не вибрано.',
   },
   notifications: {
+    loadError: 'Не вдалося завантажити сповіщення.',
+    dayLoadError: 'Не вдалося завантажити візити на цей день.',
     open: 'Сповіщення',
     title: 'Сповіщення',
     back: '‹ Назад',

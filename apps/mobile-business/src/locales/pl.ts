@@ -648,6 +648,8 @@ export const pl = {
     none: 'Nie wybrano języka.',
   },
   notifications: {
+    loadError: 'Nie udało się wczytać powiadomień.',
+    dayLoadError: 'Nie udało się wczytać wizyt na ten dzień.',
     open: 'Powiadomienia',
     title: 'Powiadomienia',
     back: '‹ Wróć',

@@ -652,6 +652,8 @@ export const ru: Dictionary = {
     none: 'Язык не выбран.',
   },
   notifications: {
+    loadError: 'Не удалось загрузить уведомления.',
+    dayLoadError: 'Не удалось загрузить визиты на этот день.',
     open: 'Уведомления',
     title: 'Уведомления',
     back: '‹ Назад',
