@@ -10,6 +10,12 @@ import {
 } from './audit-business';
 
 const preview = useAuditPreview();
+const spokenLabels = {
+  pl: 'Mówi: polski, ukraiński, rosyjski, białoruski, angielski',
+  uk: 'Розмовляє: польською, українською, російською, білоруською, англійською',
+  ru: 'Говорит: по-польски, по-украински, по-русски, по-белорусски, по-английски',
+  en: 'Speaks: Polish, Ukrainian, Russian, Belarusian, English',
+};
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 async function layout(page: Page) {
@@ -129,9 +135,9 @@ for (const locale of LOCALES) {
             await expect(button(page, t.bookingLink.open)).toHaveCount(0);
             await expect(button(page, t.navigation.settings)).toHaveCount(0);
             await button(page, t.profile.open).click();
-            await expectAuditTextFits(
-              page.getByText(SPOKEN.map((l) => l.name).join(', '), { exact: true }),
-            );
+            const codes = page.getByText('PL UA RU BY EN', { exact: true });
+            await expectAuditTextFits(codes);
+            await expect(codes).toHaveAttribute('aria-label', spokenLabels[locale]);
             await button(page, t.newVisit.change).click();
             await button(page, t.salonProfile.portfolio).click();
             await expect(page.getByText(t.staffProfile.noServices)).toBeVisible();
