@@ -1,3 +1,4 @@
+import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
@@ -126,11 +127,14 @@ test('clients can open the add form and use its labelled field at double text si
 });
 
 test('shop can open a product form at double text size', async ({ page }) => {
+  await page.route('**' + auditBase + '/shop/catalog/form', (route) =>
+    route.fulfill({ json: { drafts: [], marketVerified: false, shipping: false } }),
+  );
   await openTab(page, pl.shop.open);
   const add = button(page, pl.products.add);
   await fits(add);
   await add.click();
-  const field = page.getByRole('textbox', { name: pl.products.newName, exact: true });
+  const field = page.getByRole('textbox', { name: formWords.pl.name, exact: true });
   await fits(field);
   await field.fill('Pomada');
   await expect(field).toHaveValue('Pomada');

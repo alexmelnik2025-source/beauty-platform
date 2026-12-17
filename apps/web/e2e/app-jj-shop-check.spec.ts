@@ -1,3 +1,4 @@
+import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { seedBusinessLocale } from './business-locale';
 import { randomUUID } from 'node:crypto';
@@ -173,12 +174,17 @@ for (const locale of locales) {
         await page.goto(app.url);
         await tab(t.shop.open).click();
         await button(p.add).click();
-        await page.getByLabel(p.newName, { exact: true }).fill(name);
-        await page.getByLabel(fill(p.priceIn, { currency: 'PLN' }), { exact: true }).fill('17,39');
-        await page.getByLabel(p.stockIn, { exact: true }).fill('4');
-        await button(t.navigation.more + ' ▸').click();
-        await page.getByRole('switch', { name: t.shop.showInSalon }).click();
-        await submit(p.save, salon.base + '/products');
+        const w = formWords[locale];
+        await page.getByLabel(w.name, { exact: true }).fill(name);
+        await button(w.next).click();
+        await page.getByLabel(w.price, { exact: true }).fill('17,39');
+        await page.getByLabel(w.stock, { exact: true }).fill('4');
+        const visible = page.getByRole('switch', { name: w.salon, exact: true });
+        await expect(visible).toBeChecked();
+        await visible.click();
+        await expect(visible).not.toBeChecked();
+        await visible.click();
+        await submit(w.save, salon.base + '/shop/catalog/form');
         await catalogue(4);
         await checkpoint(4, 0, 0);
         const productId = (await stock()).products[0]!.id;

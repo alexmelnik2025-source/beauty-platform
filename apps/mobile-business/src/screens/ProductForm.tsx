@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FieldError } from '../formFields';
+import { useId, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
@@ -42,17 +43,21 @@ import { formWords } from './productFormWords';
 import type { SalonChoice } from './SalonsScreen';
 
 function Field({ label, error, ...props }: TextInputProps & { label: string; error?: string }) {
+  const errorId = useId();
   return (
     <View style={s.grow}>
       <View style={[s.box, error ? { borderColor: colors.danger } : null]}>
         <Text style={s.caption}>{label}</Text>
         <TextInput
           accessibilityLabel={label}
+          aria-describedby={error ? errorId : undefined}
+          accessibilityHint={error}
+          aria-invalid={!!error}
           {...props}
           style={[s.input, props.multiline && { minHeight: 66, textAlignVertical: 'top' }]}
         />
       </View>
-      {error ? <ErrorText>! {error}</ErrorText> : null}
+      <FieldError message={error} nativeID={errorId} />
     </View>
   );
 }
@@ -131,6 +136,17 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   const scanned = useRef(false);
   const money = (n: number) => formatPrice(n, salon.currency, locale);
   const profit = margin(f.price, f.cost);
+  const liveErrors: Record<string, string> = {};
+  for (const key of ['price', 'cost', 'compare'] as const) {
+    if (parseTip(f[key]) == null) liveErrors[key] = p.priceInvalid;
+  }
+  if (f.track && parseStock(f.low) === undefined) liveErrors.low = p.stockInvalid;
+  if (f.track && !f.variants.length && parseStock(f.stock) === undefined)
+    liveErrors.stock = p.stockInvalid;
+  if (!f.variants.length && parseBarcode(f.barcode) === undefined)
+    liveErrors.barcode = p.barcodeInvalid;
+  const priceMissing = !f.variants.length && !f.price.trim();
+  const disabled = busy || (second && (priceMissing || Object.keys(liveErrors).length > 0));
   const fixed = !!f.catalogProductId;
   const photoIds = f.photoIds;
   const image = (id: string) =>
@@ -279,18 +295,8 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     const invalid: Record<string, string> = {};
     if (!f.name.trim()) invalid.name = p.nameRequired;
     if (action !== 'next') {
-      if (
-        (action === 'active' && !f.variants.length && !f.price.trim()) ||
-        parseTip(f.price) == null
-      )
-        invalid.price = p.priceInvalid;
-      if (parseTip(f.cost) == null) invalid.cost = p.priceInvalid;
-      if (parseTip(f.compare) == null) invalid.compare = p.priceInvalid;
-      if (f.track && parseStock(f.low) === undefined) invalid.low = p.stockInvalid;
-      if (f.track && !f.variants.length && parseStock(f.stock) === undefined)
-        invalid.stock = p.stockInvalid;
-      if (!f.variants.length && parseBarcode(f.barcode) === undefined)
-        invalid.barcode = p.barcodeInvalid;
+      Object.assign(invalid, liveErrors);
+      if (action === 'active' && priceMissing) invalid.price = p.priceInvalid;
       if (
         f.courier &&
         (action === 'active' || !!f.weight) &&
@@ -375,7 +381,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       <Field
         label={label}
         value={String(f[key] ?? '')}
-        error={errors[key]}
+        error={liveErrors[key] || errors[key]}
         editable={!readonly}
         maxLength={maxLength}
         keyboardType={keyboardType}
@@ -690,8 +696,8 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       {error && edit === null ? <ErrorText>{error}</ErrorText> : null}
       <Pressable
         accessibilityRole="button"
-        disabled={busy}
-        style={s.primary}
+        disabled={disabled}
+        style={[s.primary, disabled && { opacity: 0.55 }]}
         onPress={() => void submit(second ? 'active' : 'next')}
       >
         <Text style={s.action}>{second ? w.save : w.next}</Text>

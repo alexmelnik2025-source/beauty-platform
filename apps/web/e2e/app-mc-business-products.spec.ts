@@ -1,3 +1,4 @@
+import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { expect, test } from '@playwright/test';
 import type { Product } from '../../mobile-business/src/api';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -10,6 +11,8 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 const base = '**' + auditBase + '/products';
+const formPath = '**' + auditBase + '/shop/catalog/form';
+const settings = { drafts: [], marketVerified: false, shipping: false };
 const name = 'Odżywka do włosów';
 const t = DICTIONARIES.pl;
 const p = t.products;
@@ -22,8 +25,9 @@ for (const width of [320, 1280]) {
       let products: Product[] = [];
       const list = () => ({ products, reserved: [], sold30Days: [] });
       const writes: unknown[] = [];
-      await page.route(base, (route) => {
-        if (route.request().method() === 'GET') return route.fulfill({ json: list() });
+      await page.route(base, (route) => route.fulfill({ json: list() }));
+      await page.route(formPath, (route) => {
+        if (route.request().method() === 'GET') return route.fulfill({ json: settings });
         const body = route.request().postDataJSON();
         writes.push(body);
         products = [
@@ -36,7 +40,7 @@ for (const width of [320, 1280]) {
             ...body,
           },
         ];
-        return route.fulfill({ json: products[0] });
+        return route.fulfill({ json: { status: 'active', ids: ['one'] } });
       });
       await page.route(base + '/one', (route) => {
         const body = route.request().postDataJSON();
@@ -73,18 +77,22 @@ for (const width of [320, 1280]) {
       await expect(page.getByRole('tab', { name: 'Magazyn', exact: true })).toHaveCount(0);
       await expect(page.getByText(p.empty, { exact: true })).toBeVisible();
       await button(p.add).click();
-      await field(p.newName).fill(name);
-      const price = field(fill(p.priceIn, { currency: 'PLN' }));
-      const stock = field(p.stockIn);
-      await price.fill('12,345');
-      await expect(price).toHaveAccessibleDescription('! ' + p.priceInvalid);
-      await price.fill('');
-      await expect(button(p.save)).toBeDisabled();
-      await price.fill('0');
-      await stock.fill('1,5');
-      await expect(stock).toHaveAccessibleDescription('! ' + p.stockInvalid);
-      await stock.fill('');
-      await button(p.save).click();
+      const w = formWords.pl;
+      await field(w.name).fill(name);
+      await button(w.next).click();
+      const newPrice = field(w.price);
+      const newStock = field(w.stock);
+      await newPrice.fill('12,345');
+      await expect(newPrice).toHaveAccessibleDescription('! ' + p.priceInvalid);
+      await newPrice.fill('');
+      await expect(button(w.save)).toBeDisabled();
+      await newPrice.fill('0');
+      await newStock.fill('1,5');
+      await expect(newStock).toHaveAccessibleDescription('! ' + p.stockInvalid);
+      await newStock.fill('');
+      await page.getByRole('switch', { name: w.track, exact: true }).click();
+      await page.getByRole('switch', { name: w.salon, exact: true }).click();
+      await button(w.save).click();
       await expect(button(name)).toBeVisible();
       expect(writes).toEqual([
         expect.objectContaining({ name, priceGrosze: 0, stockQuantity: null }),
@@ -95,6 +103,8 @@ for (const width of [320, 1280]) {
       await search.fill('ŻYW');
       await button(name).click();
       await button(fill(p.changeFor, { name })).click();
+      const price = field(fill(p.priceIn, { currency: 'PLN' }));
+      const stock = field(p.stockIn);
       await price.fill('');
       await expect(price).toHaveAccessibleDescription('! ' + p.priceInvalid);
       await expect(button(p.save)).toBeDisabled();
@@ -145,13 +155,14 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       await page.route(base, (route) =>
         route.fulfill({ json: { products: [], sold30Days: [], reserved: [] } }),
       );
+      await page.route(formPath, (route) => route.fulfill({ json: settings }));
       const d = DICTIONARIES[locale];
       await page.goto(app.url);
       await page.getByRole('tab', { name: d.shop.open, exact: true }).click();
       await expect(page.getByText(d.products.empty, { exact: true })).toBeVisible();
       await page.getByRole('button', { name: d.products.add, exact: true }).click();
       await expect(
-        page.getByRole('textbox', { name: d.products.newName, exact: true }),
+        page.getByRole('textbox', { name: formWords[locale].name, exact: true }),
       ).toBeVisible();
       expect(await page.getByTestId('products').ariaSnapshot()).not.toMatch(
         /\b(?:products|shop|navigation)\.\w+/,
