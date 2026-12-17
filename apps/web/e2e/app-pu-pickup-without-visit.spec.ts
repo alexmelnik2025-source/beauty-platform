@@ -1,0 +1,182 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
+import { openClientTab } from './client-tabs';
+import { recentMarketSalons, salonStock } from './market-fixture';
+import { openBusinessMenu, serveApp } from './mobile-app';
+
+async function enlargeText(sample: Locator, width: number) {
+  await expect(sample).toBeVisible();
+  const size = () => sample.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const before = await size();
+  await sample.page().addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+  expect(await size()).toBeCloseTo(before * 1.3, 1);
+  expect(await sample.page().evaluate(() => innerWidth)).toBe(width);
+}
+
+for (const width of [320, 390]) {
+  test.describe('Pickup at ' + width + 'px', () => {
+    test.use({ viewport: { width, height: 820 }, locale: 'pl-PL', isMobile: true });
+    test('cart to pickup time, both order lists and calendar at 130% without any visit', async ({
+      page,
+      context,
+    }) => {
+      const client = await serveApp('mobile-client');
+      const business = await serveApp('mobile-business');
+      const date = '2027-01-12';
+      const pickupAt = date + 'T09:15:00.000Z';
+      const timezone = 'Europe/Warsaw';
+      const salon = { slug: 'studio-dr', name: 'Studio DR' };
+      const product = {
+        id: 'mask',
+        name: 'Maska PU',
+        priceGrosze: 3500,
+        category: 'hair_care',
+        available: true,
+      };
+      const orders: { id: string; status: string; pickupAt: string }[] = [];
+      try {
+        const twoSalons = width === 390;
+        await recentMarketSalons(
+          page,
+          salon,
+          ...(twoSalons ? [{ slug: 'second', name: 'Salon B' }] : []),
+        );
+        await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'pu'));
+        await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
+        await page.route('**/v1/public/locations/second/products', (r) =>
+          r.fulfill({ json: salonStock([{ ...product, id: 'oil', name: 'Olej PU' }]) }),
+        );
+        await page.route('**/v1/client/me', (r) =>
+          r.fulfill({ json: { email: 'anna@example.org', locale: 'pl' } }),
+        );
+        await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
+        await page.route('**/v1/client/appointments?*', (r) => r.fulfill({ json: { items: [] } }));
+        await page.route('**/v1/public/locations/studio-dr/products', (r) =>
+          r.fulfill({ json: salonStock([product]) }),
+        );
+        await page.route('**/v1/public/locations/studio-dr/shop/pickups', (r) =>
+          r.fulfill({
+            json: {
+              timezone,
+              days: [
+                {
+                  date,
+                  slots: [
+                    { time: '10:00', pickupAt: date + 'T09:00:00.000Z' },
+                    { time: '10:15', pickupAt },
+                  ],
+                },
+              ],
+            },
+          }),
+        );
+        await page.route('**/v1/client/locations/studio-dr/shop/pickups', (r) => {
+          const request = r.request();
+          expect(request.method()).toBe('POST');
+          expect(request.headers()['idempotency-key']).toBeTruthy();
+          expect(request.postDataJSON()).toEqual({
+            pickupAt,
+            locale: 'pl',
+            items: [{ productId: product.id, quantity: 1 }],
+          });
+          const order = {
+            id: 'abc12345',
+            name: 'Anna',
+            status: 'new',
+            pickupAt: request.postDataJSON().pickupAt,
+            pickupTimezone: timezone,
+            salonName: salon.name,
+            items: [{ productId: product.id, name: product.name, quantity: 1 }],
+            currency: 'PLN',
+            totalGrosze: 3500,
+            paymentMethod: 'at_salon',
+          };
+          orders.push(order);
+          return r.fulfill({ status: 201, json: order });
+        });
+        await page.route('**/v1/client/shop/orders', (r) => r.fulfill({ json: { orders } }));
+        await page.goto(client.url);
+        await openClientTab(page, 'market');
+        const button = (name: string) => page.getByRole('button', { name, exact: true });
+        await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }), width);
+        await button('Dodaj do koszyka: Maska PU, Studio DR').click();
+        if (twoSalons) await button('Dodaj do koszyka: Olej PU, Salon B').click();
+        await button(twoSalons ? 'Koszyk, 2' : 'Koszyk, 1').click();
+        if (twoSalons) await expect(button('Odbiorę w salonie · Salon B')).toBeVisible();
+        await button(twoSalons ? 'Odbiorę w salonie · Studio DR' : 'Odbiorę w salonie').click();
+        await expect(
+          page.getByText(/Zapisz się i odbierz|wymaga rezerwacji wizyty|potrzebna jest wizyta/),
+        ).toHaveCount(0);
+        await page.getByRole('button', { name: /12 sty/ }).click();
+        await expect(button('10:00')).toBeVisible();
+        await button('10:15').click();
+        const submit = button('Zamawiam, płacę w salonie');
+        await expectAuditTextFits(submit);
+        await submit.click();
+        await expectAuditTextFits(
+          page.getByText('Odbiór 12 stycznia ok. 10:15 (±15 min) · płatność w salonie', {
+            exact: true,
+          }),
+        );
+        expect(orders).toHaveLength(1);
+        await button('Koszyk').click();
+        if (twoSalons) {
+          await expect(button('Usuń z koszyka: Olej PU, Salon B')).toBeVisible();
+          await expect(button('Usuń z koszyka: Maska PU, Studio DR')).toHaveCount(0);
+        } else await expect(page.getByText('Koszyk jest pusty')).toBeVisible();
+        await openClientTab(page, 'visits');
+        await page.getByRole('tab', { name: 'Zamówienia', exact: true }).click();
+        await expectAuditTextFits(page.getByText('Maska PU × 1'));
+
+        const desk = await context.newPage();
+        await desk.clock.setFixedTime(new Date(date + 'T08:00:00+01:00'));
+        await installAuditSession(desk, 'owner');
+        await desk.route('**' + auditBase + '/calendar?*', (r) =>
+          r.fulfill({
+            json: {
+              from: date,
+              to: date,
+              location: { timezone, slotStepMinutes: 15 },
+              staff: [
+                {
+                  id: 'ola',
+                  displayName: 'Ola',
+                  days: [{ date, intervals: [{ start: '09:00', end: '14:00' }] }],
+                },
+              ],
+              appointments: [],
+              blocks: [],
+              timeOff: [],
+              pickupTimes: orders.map((o) => o.pickupAt),
+            },
+          }),
+        );
+        await desk.route('**' + auditBase + '/shop/orders', (r) => r.fulfill({ json: { orders } }));
+        await desk.route('**' + auditBase + '/shop/reservations?*', (r) =>
+          r.fulfill({ json: { orders: [], currency: 'PLN' } }),
+        );
+        await desk.route('**' + auditBase + '/shop/orders/abc12345/status', (r) => {
+          expect(r.request().postDataJSON()).toEqual({ status: 'delivered' });
+          orders[0]!.status = 'delivered';
+          return r.fulfill({ json: orders[0] });
+        });
+        await desk.goto(business.url);
+        const marker = desk.getByText('Odbiór ~10:15', { exact: true });
+        await enlargeText(marker, width);
+        await expectAuditTextFits(marker);
+        await openBusinessMenu(desk, 'Zamówienia');
+        await expect(desk.getByRole('button', { name: 'Do wydania' })).toBeVisible();
+        await expectAuditTextFits(desk.getByText('Maska PU × 1'));
+        await expectAuditTextFits(desk.getByText(/Odbiór .*~10:15/));
+        const hand = desk.getByRole('button', { name: 'Wydaj i przyjmij płatność' });
+        await expectAuditTextFits(hand);
+        await hand.click();
+        await expect(hand).toHaveCount(0);
+        expect(orders[0]!.status).toBe('delivered');
+      } finally {
+        client.server.close();
+        business.server.close();
+      }
+    });
+  });
+}

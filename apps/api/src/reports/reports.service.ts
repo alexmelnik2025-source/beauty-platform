@@ -517,6 +517,7 @@ export class ReportsService {
                 await this.prisma.shopOrder.aggregate({
                   where: {
                     locationId,
+                    pickupAt: null,
                     status: 'delivered',
                     deliveredAt: { gte: rangeStart, lt: rangeEnd },
                   },

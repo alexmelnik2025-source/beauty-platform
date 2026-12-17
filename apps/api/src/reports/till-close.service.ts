@@ -32,7 +32,7 @@ export async function otherPaymentsOfDay(
   const methods: PaymentMethod[] = [...OTHER_METHODS];
   const from = new Date(zonedToInstant(date, 0, location.timezone));
   const to = new Date(zonedToInstant(addDays(date, 1), 0, location.timezone));
-  const [visits, vouchers, deliveries] = await Promise.all([
+  const [visits, vouchers, deliveries, pickups] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         locationId: location.id,
@@ -63,11 +63,26 @@ export async function otherPaymentsOfDay(
       _sum: { amountGrosze: true },
     }),
     prisma.shopOrder.aggregate({
-      where: { locationId: location.id, status: 'delivered', deliveredAt: { gte: from, lt: to } },
+      where: {
+        locationId: location.id,
+        pickupAt: null,
+        status: 'delivered',
+        deliveredAt: { gte: from, lt: to },
+      },
+      _sum: { totalGrosze: true },
+    }),
+    prisma.shopOrder.aggregate({
+      where: {
+        locationId: location.id,
+        pickupAt: { not: null },
+        status: 'delivered',
+        deliveredAt: { gte: from, lt: to },
+      },
       _sum: { totalGrosze: true },
     }),
   ]);
   return OTHER_METHODS.map((method) => {
+    const collected = method === 'other' ? (pickups._sum.totalGrosze ?? 0) : 0;
     const cod = method === 'other' ? (deliveries._sum.totalGrosze ?? 0) : 0;
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
@@ -79,11 +94,11 @@ export async function otherPaymentsOfDay(
       method,
       visits: own.length,
       visitsGrosze,
-      productsGrosze,
+      productsGrosze: productsGrosze + collected,
       vouchers: sold?._count._all ?? 0,
       vouchersGrosze,
       ...(cod ? { cashOnDeliveryGrosze: cod } : {}),
-      totalGrosze: visitsGrosze + vouchersGrosze + cod,
+      totalGrosze: visitsGrosze + vouchersGrosze + cod + collected,
     };
   }).filter((row) => row.visits > 0 || row.vouchers > 0 || row.totalGrosze > 0);
 }

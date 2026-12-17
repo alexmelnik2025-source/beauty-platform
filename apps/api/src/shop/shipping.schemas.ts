@@ -23,6 +23,27 @@ export const guestShippingInput = shippingInput.extend({
   email: orderCodeInput.shape.email,
   code: z.string().regex(/^\d{6}$/),
 });
+export const pickupInput = shippingInput.pick({ items: true, locale: true }).extend({
+  pickupAt: z.iso.datetime({ offset: true }),
+});
+export const guestPickupInput = pickupInput.extend({
+  email: orderCodeInput.shape.email,
+  code: guestShippingInput.shape.code,
+});
+export type PickupInput = z.infer<typeof pickupInput>;
+export type GuestPickupInput = z.infer<typeof guestPickupInput>;
+export const pickupSchedule = responseSchema(
+  'PickupSchedule',
+  z.strictObject({
+    timezone: z.string(),
+    days: z.array(
+      z.strictObject({
+        date: z.string(),
+        slots: z.array(z.strictObject({ time: z.string(), pickupAt: z.string() })),
+      }),
+    ),
+  }),
+);
 export const carriers = ['inpost', 'dpd', 'poczta_polska', 'other'] as const;
 export const shippingAction = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('accepted') }),
@@ -47,7 +68,10 @@ const orderFields = z.strictObject({
   city: z.string().nullable(),
   country: z.literal('PL'),
   currency: z.string(),
-  paymentMethod: z.literal('cod'),
+  paymentMethod: z.enum(['cod', 'at_salon']),
+  pickupAt: z.string().optional(),
+  pickupTimezone: z.string().optional(),
+  salonName: z.string().optional(),
   shippingGrosze: z.number().int(),
   totalGrosze: z.number().int(),
   carrier: z.string().nullable(),

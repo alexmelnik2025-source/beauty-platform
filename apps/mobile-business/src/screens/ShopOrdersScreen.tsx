@@ -10,7 +10,8 @@ import {
 import { shippingDone } from '../shipping';
 import { OrderRowMenu, ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
-import { formatPrice } from '../day';
+import { calendarDate, formatPrice, todayIn, timeIn } from '../day';
+import { pickupWords } from '../pickupWords';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
@@ -86,6 +87,33 @@ export function ShopOrdersScreen({
   const visibleShipping =
     shipping?.filter((order) => shippingDone(order) === (status === 'done')) ?? [];
 
+  async function collect(order: ShippingOrder, status: 'delivered' | 'cancelled') {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const updated = await api.updateShippingOrder(salon.orgId, salon.locationId, order.id, {
+        status,
+      });
+      setShipping((rows) => rows?.map((row) => (row.id === order.id ? updated : row)) ?? null);
+    } catch (cause) {
+      setActionError({
+        id: order.id,
+        message:
+          cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
+            ? t.products.outOfStock
+            : errorText(cause, t),
+      });
+      refreshShipping((n) => n + 1);
+    } finally {
+      invalidateSaleStock(salon, status === 'delivered');
+      setConfirmId(null);
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
   async function act(order: ShopOrders['orders'][number], action: 'hand-over' | 'cancel') {
     if (submitting.current) return;
     submitting.current = true;
@@ -149,31 +177,96 @@ export function ShopOrdersScreen({
           />
         ))}
       </View>
-      {actionError && data && !data.orders.some((order) => order.id === actionError.id) && (
-        <ErrorText>{actionError.message}</ErrorText>
-      )}
+      {actionError &&
+        data &&
+        !data.orders.some((order) => order.id === actionError.id) &&
+        !visibleShipping.some((order) => order.id === actionError.id) && (
+          <ErrorText>{actionError.message}</ErrorText>
+        )}
       {shippingError && (
         <>
           <ErrorText>{t.shipping.title + ' · ' + shippingError}</ErrorText>
           <Button kind="link" label={t.retry} onPress={() => refreshShipping((n) => n + 1)} />
         </>
       )}
-      {visibleShipping.map((order) => (
-        <ShippingOrderRow
-          key={order.id}
-          api={api}
-          salon={salon}
-          t={t}
-          locale={locale}
-          order={order}
-          onChanged={(updated) => {
-            setShipping(
-              (rows) => rows?.map((row) => (row.id === updated.id ? updated : row)) ?? null,
-            );
-            if (updated.status === 'delivered') invalidateSaleStock(salon, true);
-          }}
-        />
-      ))}
+      {visibleShipping
+        .filter((order) => order.pickupAt)
+        .sort((a, b) => a.pickupAt!.localeCompare(b.pickupAt!))
+        .map((order) => {
+          const words = pickupWords[locale];
+          const zone = order.pickupTimezone!;
+          const date = calendarDate(todayIn(zone, new Date(order.pickupAt!)), locale);
+          const time = timeIn(order.pickupAt!, zone);
+          const number = '#' + order.id.slice(0, 8).toUpperCase();
+          return (
+            <Card key={order.id}>
+              <Text style={{ fontWeight: '700', fontSize: 16, color: colors.ink }}>
+                {words.label} {date} ~{time} (±15 min)
+              </Text>
+              <Text>{order.name === number ? number : order.name + ' · ' + number}</Text>
+              {order.email && <Text>{order.email}</Text>}
+              {order.items.map((item, i) => (
+                <Text key={item.productId ?? i}>
+                  {item.name} × {item.quantity}
+                </Text>
+              ))}
+              <Text>
+                {formatPrice(order.totalGrosze, order.currency, locale)} · {words.payment}
+              </Text>
+              {shippingDone(order) ? (
+                <Text>{order.status === 'delivered' ? o.handed : o.cancelled}</Text>
+              ) : confirmId === order.id ? (
+                <>
+                  <Text role="alert">{t.shipping.confirm}</Text>
+                  <Button
+                    disabled={busy}
+                    label={o.cancel}
+                    onPress={() => void collect(order, 'cancelled')}
+                  />
+                  <Button
+                    disabled={busy}
+                    label={t.shipping.back}
+                    kind="link"
+                    onPress={() => setConfirmId(null)}
+                  />
+                </>
+              ) : (
+                <>
+                  <Button
+                    disabled={busy}
+                    label={words.hand}
+                    onPress={() => void collect(order, 'delivered')}
+                  />
+                  <OrderRowMenu
+                    t={t}
+                    label={o.cancel}
+                    disabled={busy}
+                    onCancel={() => setConfirmId(order.id)}
+                  />
+                </>
+              )}
+              {actionError?.id === order.id && <ErrorText>{actionError.message}</ErrorText>}
+            </Card>
+          );
+        })}
+      {visibleShipping
+        .filter((order) => !order.pickupAt)
+        .map((order) => (
+          <ShippingOrderRow
+            key={order.id}
+            api={api}
+            salon={salon}
+            t={t}
+            locale={locale}
+            order={order}
+            onChanged={(updated) => {
+              setShipping(
+                (rows) => rows?.map((row) => (row.id === updated.id ? updated : row)) ?? null,
+              );
+              if (updated.status === 'delivered') invalidateSaleStock(salon, true);
+            }}
+          />
+        ))}
       {error ? (
         <>
           <ErrorText>{error}</ErrorText>
