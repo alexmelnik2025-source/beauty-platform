@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, Specialty } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
-import { clientLocation } from '../clientLocation';
 import { nearestSalons } from '../location';
 import type { RecentSalon } from '../recent';
 import { Button, colors, ErrorText, Pressable } from '../ui';
@@ -11,6 +10,9 @@ import { HomeCategories } from './home/HomeCategories';
 import { HomeIcon } from './home/HomeIcon';
 import { HomeSalonCard } from './home/HomeSalonCard';
 import { homeDistrict } from './home/homeDistrict';
+import { LocationPill } from './home/LocationPill';
+import { fallbackCity, placesFor } from './home/homePlaces';
+import { homePosition } from './home/homePosition';
 import { homeWords } from './homeWords';
 
 function SectionTitle({
@@ -72,6 +74,13 @@ export function HomeScreen(props: {
   const [openCount, setOpenCount] = useState(0);
   const [nearby, setNearby] = useState<DirectorySalon[]>([]);
   const [district, setDistrict] = useState<string | null>(null);
+  const [manual, setManual] = useState<string | null>(null);
+  const [located, setLocated] = useState(false);
+  const [popup, setPopup] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const gps = located
+    ? district || (Platform.OS === 'web' && nearby[0]?.city) || fallbackCity
+    : null;
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [recentDetails, setRecentDetails] = useState<DirectorySalon[]>([]);
@@ -81,18 +90,25 @@ export function HomeScreen(props: {
   const [favoriteFailure, setFavoriteFailure] = useState('');
   const signedIn = api.signedIn;
   const [loadedLocale, setLoadedLocale] = useState<Locale>();
-  const hasRecommended = recommended.length > 0;
+  const local =
+    !located && !manual ? recommended.filter((s) => placesFor(s).includes(fallbackCity)) : [];
+  const suggestions = local.length ? local : recommended;
+  const hasRecommended = suggestions.length > 0;
   useEffect(() => {
     const controller = new AbortController();
     setFailure('');
+    setRecommended([]);
+    setOpenCount(0);
+    const q = manual?.split(', ').at(-1);
     api
       .directory(
-        { bestRated: true, pageSize: 6 },
+        { bestRated: true, q, pageSize: manual ? 50 : 6 },
         { locale, signal: controller.signal, refresh: attempt > 0 },
       )
       .then((res) => {
         if (!controller.signal.aborted) {
-          setRecommended(res.items ?? []);
+          const list = manual ? res.items.filter((s) => placesFor(s).includes(manual)) : res.items;
+          setRecommended(list.slice(0, 6));
           setLoadedLocale(locale);
           setOpenCount(res.openNowCount);
         }
@@ -105,13 +121,18 @@ export function HomeScreen(props: {
         }
       });
     return () => controller.abort();
-  }, [api, locale, t, attempt]);
+  }, [api, locale, t, attempt, manual]);
   useEffect(() => {
     if (!visible) return;
     const controller = new AbortController();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setRefresh((n) => n + 1);
+    });
     async function load() {
-      const place = await clientLocation(false);
+      const place = await homePosition();
       if (controller.signal.aborted) return;
+      setLocated(!!place);
+      setDistrict(null);
       void homeDistrict(place).then((name) => {
         if (!controller.signal.aborted) setDistrict(name);
       });
@@ -126,8 +147,11 @@ export function HomeScreen(props: {
       if (!controller.signal.aborted) setNearby(nearestSalons(res.items, 4));
     }
     void load().catch(() => undefined);
-    return () => controller.abort();
-  }, [api, locale, visible]);
+    return () => {
+      controller.abort();
+      subscription.remove();
+    };
+  }, [api, locale, visible, refresh]);
   useEffect(() => {
     const controller = new AbortController();
     if (loadedLocale !== locale) return;
@@ -221,17 +245,7 @@ export function HomeScreen(props: {
   }
   if (!props.active) return null;
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <View
-        accessible
-        role="group"
-        accessibilityLabel={district ? words.location + ', ' + district : words.location}
-        style={styles.location}
-      >
-        <HomeIcon name="location" size={18} />
-        <Text style={styles.locationText}>{district || words.location}</Text>
-        <Text aria-hidden>⌄</Text>
-      </View>
+    <ScrollView style={popup && styles.blur} contentContainerStyle={styles.screen}>
       <Pressable
         role="button"
         accessibilityLabel={words.search}
@@ -242,7 +256,26 @@ export function HomeScreen(props: {
         <Text style={styles.hint}>{words.search}</Text>
         <Text style={styles.searchButton}>{t.catalog.searchGo}</Text>
       </Pressable>
+      <View role="group" accessibilityLabel={words.location} style={styles.location}>
+        <LocationPill
+          api={api}
+          locale={locale}
+          t={t}
+          name={manual ?? gps ?? fallbackCity}
+          gps={gps}
+          manual={!!manual}
+          onSelect={setManual}
+          onRefresh={() => setRefresh((n) => n + 1)}
+          onOpenChange={setPopup}
+        />
+      </View>
       <HomeCategories t={t} onSearch={props.onSearch} />
+      {!manual && nearby.length > 0 && (
+        <View style={styles.section}>
+          <SectionTitle title={t.catalog.near} />
+          {cards(nearby, 'nearby')}
+        </View>
+      )}
       <View role="group" aria-label={t.discovery.recommended} style={styles.section}>
         <SectionTitle title={t.discovery.recommended} />
         {failure ? (
@@ -251,7 +284,7 @@ export function HomeScreen(props: {
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : (
-          cards(recommended, 'recommended')
+          cards(suggestions, 'recommended')
         )}
         {!!favoriteFailure && <ErrorText>{favoriteFailure}</ErrorText>}
       </View>
@@ -274,16 +307,10 @@ export function HomeScreen(props: {
           onPress={props.onBestRated}
         />
         {cards(
-          recommended.filter((s) => s.rating != null && s.reviewCount > 0),
+          suggestions.filter((s) => s.rating != null && s.reviewCount > 0),
           'ranked',
         )}
       </View>
-      {nearby.length > 0 && (
-        <View style={styles.section}>
-          <SectionTitle title={t.catalog.near} />
-          {cards(nearby, 'nearby')}
-        </View>
-      )}
       {openCount > 0 && (
         <Button
           kind="link"
@@ -308,8 +335,8 @@ const styles = StyleSheet.create({
   heading: { flexShrink: 1, fontSize: 21, fontWeight: '700', color: colors.ink },
   action: { justifyContent: 'center' },
   link: { color: colors.ink, fontWeight: '600' },
-  location: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  locationText: { flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
+  location: { marginTop: -14, marginBottom: -8 },
+  blur: { filter: 'blur(2px)' },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -323,6 +350,7 @@ const styles = StyleSheet.create({
   },
   hint: { flexShrink: 1, fontSize: 15, color: colors.muted },
   searchButton: {
+    flexShrink: 0,
     marginLeft: 'auto',
     backgroundColor: colors.ink,
     color: colors.card,

@@ -27,17 +27,20 @@ beforeEach(() => {
 });
 
 it.each([
-  ['Śródmieście', 'Warszawa', 'Śródmieście'],
+  ['Śródmieście', 'Warszawa', 'Warszawa, Śródmieście'],
   [null, 'Warszawa', 'Warszawa'],
   [null, null, null],
-])('uses district %s then city %s with existing permission', async (district, city, expected) => {
-  jest
-    .mocked(location.reverseGeocodeAsync)
-    .mockResolvedValue([{ district, city } as location.LocationGeocodedAddress]);
-  await expect(homeDistrict(await clientLocation(false))).resolves.toBe(expected);
-  expect(location.reverseGeocodeAsync).toHaveBeenCalledWith(place);
-  expect(location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
-});
+])(
+  'combines district %s with city %s with existing permission',
+  async (district, city, expected) => {
+    jest
+      .mocked(location.reverseGeocodeAsync)
+      .mockResolvedValue([{ district, city } as location.LocationGeocodedAddress]);
+    await expect(homeDistrict(await clientLocation(false))).resolves.toBe(expected);
+    expect(location.reverseGeocodeAsync).toHaveBeenCalledWith(place);
+    expect(location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  },
+);
 
 it('skips coordinates and address lookup without permission', async () => {
   jest.mocked(location.getForegroundPermissionsAsync).mockResolvedValue({

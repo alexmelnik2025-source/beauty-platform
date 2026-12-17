@@ -12,7 +12,7 @@
     "plugins": [
       "expo-secure-store",
       "expo-notifications",
-      ["expo-location", { "locationWhenInUsePermission": "Allow Wizyty to show salons near you." }],
+      ["expo-location", { "locationWhenInUsePermission": "Pokażemy salony w pobliżu." }],
       [
         "expo-image-picker",
         {
