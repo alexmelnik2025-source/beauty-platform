@@ -18,7 +18,7 @@ export function ReportPeriodForm({
   apply: (range: Range) => void;
 }) {
   const [draft, setDraft] = useState(initial);
-  const [submitted, setSubmitted] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const length = reportDays(draft.from, draft.to);
   const error = (key: keyof Range) =>
     !isScheduleDate(draft[key])
@@ -38,8 +38,10 @@ export function ReportPeriodForm({
             maxLength={10}
             autoCorrect={false}
             onChangeText={(value) => setDraft({ ...draft, [key]: value })}
-            error={submitted ? error(key) : undefined}
+            submitAttempt={attempt}
+            error={attempt ? error(key) : undefined}
             style={{
+              fontSize: 16,
               paddingHorizontal: 12,
               borderRadius: 12,
               borderColor: colors.line,
@@ -53,7 +55,7 @@ export function ReportPeriodForm({
       <Button
         label={t.reports.showReport}
         onPress={() => {
-          setSubmitted(true);
+          setAttempt((n) => n + 1);
           if (!error('from') && !error('to')) apply(draft);
         }}
       />

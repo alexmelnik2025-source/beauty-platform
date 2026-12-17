@@ -720,7 +720,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
           2 * 86_400_000,
       ),
     );
-    await app.getByRole('button', { name: 'Tydzień' }).click();
+    await app.getByRole('button', { name: 'Widok tygodnia' }).click();
     await expect(app.getByRole('heading', { name: 'Tydzień' })).toBeVisible();
     await expect(app.getByText(/^Wizyty w tygodniu: \d+$/)).toBeVisible();
     const dayCard = app.getByRole('button', { name: new RegExp(`^${visitDay}( · dziś)?: `) });
@@ -729,15 +729,20 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
       await app.getByRole('button', { name: 'Poprzedni tydzień' }).click();
     }
     await expect(dayCard).toBeVisible();
-    await expect(dayCard).toContainText('wizyty: 4');
-    await expect(dayCard).toContainText('pracują: 2');
+    await expect(dayCard).toHaveAccessibleName(/wizyty: 4/);
+    await expect(dayCard.getByTestId(/^load-visits-/)).toHaveText('4');
+    await expect(dayCard).toHaveAccessibleName(/pracują: 2/);
     await shot(app, '75e-business-app-week');
     await dayCard.click();
     await expect(app.getByRole('heading', { name: visitDay })).toBeVisible();
     await expect(app.getByRole('group', { name: 'Wizyty (4)', exact: true })).toBeVisible();
 
     // Task 358: a day of "Dzień po dniu" opens in the calendar. Back to today first.
-    await app.getByRole('button', { name: 'Dziś', exact: true }).click();
+    await app.getByTestId('calendar-date').click();
+    await app
+      .getByTestId('calendar-sheet')
+      .getByRole('button', { name: 'Dziś', exact: true })
+      .click();
     const visitDayShort = new Intl.DateTimeFormat('pl-PL', {
       timeZone: 'UTC',
       weekday: 'short',

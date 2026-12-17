@@ -36,8 +36,9 @@ for (const width of [320, 390]) {
         await page.goto(url());
         await openBusinessMenu(page, 'Zespół i grafik');
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-        const summary = page.getByText('Języki: Polski', { exact: true });
+        const summary = page.getByText('PL', { exact: true });
         await expectAuditTextFits(summary);
+        await expect(summary).toHaveAttribute('aria-label', 'Mówi: polski');
         const toggle = page.getByRole('button', { name: /^Ola · Języki/ });
         if (role === 'staff') {
           await expect(toggle).toHaveCount(0);
@@ -55,11 +56,11 @@ for (const width of [320, 390]) {
         await expect(group.getByRole('alert')).toBeVisible();
         await expect(english).toBeChecked();
         await save.click();
-        await expectAuditTextFits(page.getByText('Języki: Polski, English', { exact: true }));
+        await expectAuditTextFits(page.getByText('PL EN', { exact: true }));
         expect(attempts).toBe(2);
         await page.reload();
         await openBusinessMenu(page, 'Zespół i grafik');
-        await expect(toggle).toHaveAccessibleName('Ola · Języki: Polski, English');
+        await expect(toggle).toHaveAccessibleName('Ola · Języki · Mówi: polski, angielski');
         await toggle.click();
         await expect(english).toBeChecked();
       });
@@ -98,12 +99,11 @@ test('salon specialist languages fit at 320px', async ({ page }) => {
     await page.goto(client.url + '/pl/b/studio-nz');
     await page.getByRole('tab', { name: 'Zespół' }).click();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-    await expectAuditTextFits(page.getByText(/polski, angielski/));
+    const ola = page.getByRole('button', { name: /^Ola, Mówi: polski, angielski/ });
+    await expectAuditTextFits(ola.getByText('PL EN', { exact: true }));
     await page.goto(client.url + path);
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-    await expectAuditTextFits(
-      page.getByRole('button', { name: /^Ola/ }).getByText(/Mówi po: polski, angielski/),
-    );
+    await expectAuditTextFits(ola.getByText('PL EN', { exact: true }));
   } finally {
     client.server.close();
   }

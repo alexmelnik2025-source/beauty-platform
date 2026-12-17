@@ -1,3 +1,4 @@
+import { loyaltyWords } from '../../mobile-business/src/loyaltyWords';
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES, fill, type Dictionary } from '../../mobile-business/src/i18n';
@@ -56,13 +57,19 @@ async function open(
   return writes;
 }
 
-async function advanced(page: Page, l: Dictionary['loyalty']) {
-  await button(page, l.moreSettings + ' ▸').click();
-  await expect(button(page, l.moreSettings + ' ▾')).toHaveAttribute('aria-expanded', 'true');
-  for (const label of [l.noServices, l.bonusNone, l.tiersNone])
-    await expect(page.getByText(label, { exact: true })).toBeVisible();
+async function advanced(page: Page, l: Dictionary['loyalty'], locale: keyof typeof loyaltyWords) {
+  const w = loyaltyWords[locale];
+  await expect(page.getByText(l.noServices, { exact: true })).toBeVisible();
+  for (const [title, empty] of [
+    [l.tiers, l.tiersNone],
+    [w.promos, l.bonusNone],
+  ] as const) {
+    await button(page, title).click();
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(page.getByText(empty, { exact: true })).toBeVisible();
+    await button(page, '‹ ' + l.title).click();
+  }
 }
-
 for (const width of [320, 1280]) {
   test.describe('Polish ' + width, () => {
     test.use({ locale: 'pl-PL', viewport: { width, height: 860 } });
@@ -77,6 +84,7 @@ for (const width of [320, 1280]) {
       const original = await size();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       expect(await size()).toBeCloseTo(original * 1.3, 1);
+      await button(page, loyaltyWords.pl.cap).click();
       const rate = page.getByLabel(l.cashback, { exact: true });
       const save = button(page, l.rulesSave);
       for (const value of ['100', '', '1,5', '1.5']) {
@@ -86,7 +94,7 @@ for (const width of [320, 1280]) {
           '! ' + fill(l.numberRange, { min: '0', max: '50' }),
         );
       }
-      await button(page, l.off).click();
+      await page.getByRole('switch', { name: l.off }).click();
       await expect(rate).toHaveAttribute('aria-invalid', 'true');
       expect(writes).toHaveLength(0);
       await rate.fill('0');
@@ -96,7 +104,10 @@ for (const width of [320, 1280]) {
         t.offline.title,
       );
       await expect(rate).toHaveValue('0');
-      await expect(button(page, l.on)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('switch', { name: l.on })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
       await save.evaluate((el: HTMLElement) => {
         el.click();
         el.click();
@@ -105,19 +116,21 @@ for (const width of [320, 1280]) {
       expect(writes).toHaveLength(2);
       expect(writes[1]).toEqual(writes[0]);
       expect(writes[1]).toMatchObject({ enabled: true, cashbackPercent: 0, spendPercent: 100 });
-      await button(page, l.on).click();
+      await page.getByRole('switch', { name: l.on }).click();
+      await button(page, loyaltyWords.pl.cap).click();
       await rate.fill('50');
       await save.click();
       await expect(page.getByRole('status')).toHaveText(l.rulesSaved);
       expect(writes[2]).toMatchObject({ enabled: false, cashbackPercent: 50, version: 2 });
-      await advanced(page, l);
+      await advanced(page, l, 'pl');
+      await button(page, loyaltyWords.pl.cap).click();
       await expect(page.getByText(/pieczątk/i)).toHaveCount(0);
       for (const control of [
         rate,
         save,
-        button(page, l.off),
-        button(page, l.bonusChange),
-        button(page, l.tiersChange),
+        page.getByRole('switch', { name: l.off }),
+        button(page, loyaltyWords.pl.promos),
+        button(page, l.tiers),
       ]) {
         const box = (await control.boundingBox())!;
         expect(box.width).toBeGreaterThanOrEqual(44);
@@ -138,9 +151,7 @@ test.describe('advanced editors', () => {
     const l = t.loyalty;
     const service = { id: 'cut', name: 'Strzyżenie', active: true };
     await open(page, t, [service]);
-    await button(page, l.moreSettings + ' ▸').click();
-    await expect(page.getByText(l.bonusNone)).toBeVisible();
-    await expect(page.getByText(l.tiersNone)).toBeVisible();
+    const w = loyaltyWords.pl;
     const requests: Record<string, unknown>[] = [];
     await page.route('**/loyalty/earn-rules', (route) => {
       requests.push(route.request().postDataJSON());
@@ -154,16 +165,19 @@ test.describe('advanced editors', () => {
         },
       });
     });
-    await button(page, l.earnChange).click();
-    const earn = page.getByLabel(fill(l.earnField, { service: service.name, unit: '%' }));
+    await button(page, w.newGroup).click();
+    await page.getByRole('checkbox', { name: service.name }).click();
+    const earn = page.getByLabel(w.rate, { exact: true });
     await earn.fill('1 0');
-    await button(page, l.earnSave).click();
+    await button(page, 'Zapisz · 1 usługa').click();
     await expect(earn).toHaveAttribute('aria-invalid', 'true');
     await earn.fill('10');
-    await button(page, l.earnSave).click();
+    await button(page, 'Zapisz · 1 usługa').click();
     await expect(page.getByText(l.earnSaved)).toBeVisible();
     expect(requests).toEqual([{ rules: [{ serviceId: 'cut', points: 10 }] }]);
 
+    await button(page, w.promos).click();
+    await expect(page.getByText(l.bonusNone)).toBeVisible();
     await button(page, l.bonusChange).click();
     await button(page, l.bonusAdd).click();
     await button(page, l.bonusSave).click();
@@ -186,7 +200,9 @@ test.describe('advanced editors', () => {
       rules: [{ name: 'Wtorek', weekdays: [2], multiplier: 2 }],
     });
 
-    await button(page, l.tiersChange).click();
+    await button(page, '‹ ' + l.title).click();
+    await button(page, l.tiers).click();
+    await expect(page.getByText(l.tiersNone)).toBeVisible();
     await button(page, l.tierAdd).click();
     await button(page, l.tiersSave).click();
     const name = page.getByLabel(fill(l.tierName, { n: '1' }));
@@ -210,8 +226,9 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
     test('shows translated loyalty controls and empty states', async ({ page }) => {
       const t = DICTIONARIES[locale];
       await open(page, t);
+      await button(page, loyaltyWords[locale].cap).click();
       await expect(page.getByLabel(t.loyalty.cashback, { exact: true })).toBeVisible();
-      await advanced(page, t.loyalty);
+      await advanced(page, t.loyalty, locale);
       await expect(page.locator('body')).not.toContainText(/\bloyalty\.[a-zA-Z]+/);
     });
   });

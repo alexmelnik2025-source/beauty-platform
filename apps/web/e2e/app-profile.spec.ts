@@ -111,7 +111,7 @@ test('business app: a specialist chooses the languages she speaks with clients',
     await expect(phone.getByRole('heading', { name: 'Mój profil' })).toBeVisible();
     await expect(phone.getByText('Kasia Nowak')).toBeVisible();
     const polish = phone.getByRole('checkbox', { name: 'Polski' });
-    await expect(phone.getByText('Polski', { exact: true })).toBeVisible();
+    await expect(phone.getByText('PL', { exact: true })).toBeVisible();
     await expect(polish).toHaveCount(0);
     const change = phone.getByRole('button', { name: 'Zmień', exact: true });
     await change.click();
@@ -143,9 +143,7 @@ test('business app: a specialist chooses the languages she speaks with clients',
     await phone.getByRole('button', { name: '‹ Wróć' }).click();
     await openBusinessMenu(phone, 'Mój profil');
     await expect(phone.getByText('Gestalt Barbershop', { exact: true })).toBeVisible();
-    await expect(
-      phone.getByText('Polski, UA · Українська, English', { exact: true }),
-    ).toBeVisible();
+    await expect(phone.getByText('PL UA EN', { exact: true })).toBeVisible();
     await expect(change).toHaveAttribute('aria-expanded', 'false');
     await expect(phone.getByText(/\p{Regional_Indicator}/u)).toHaveCount(0);
     await shot(phone, '91a-business-app-profile-saved');

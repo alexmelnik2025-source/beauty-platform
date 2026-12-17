@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useMemo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VisitProductSales } from '../api';
 import { parseBarcode } from '../barcode';
@@ -57,7 +57,21 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   const [error, setError] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [usedError, setUsedError] = useState('');
-  const money = (hundredths: number) => formatPrice(hundredths, salon.currency, props.locale);
+  // The sale buttons and picker display the same prices throughout a visit.
+  const money = useMemo(() => {
+    const prices = new Map<number, string>();
+    return (amount: number) => {
+      const known = prices.get(amount);
+      if (known !== undefined) return known;
+      const price = formatPrice(amount, salon.currency, props.locale);
+      prices.set(amount, price);
+      return price;
+    };
+  }, [salon.currency, props.locale]);
+  const usedProducts = useMemo(() => {
+    const ids = new Set(sales?.usedProductIds);
+    return ids.size ? products.filter((product) => ids.has(product.id)) : [];
+  }, [products, sales?.usedProductIds]);
 
   const lifetime = useScreenLifetime(salon, appointmentId);
 
@@ -145,7 +159,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         <VisitReadError
           title={p.sold}
           message={errorText(readFailure.cause, t)}
-          refresh={t.day.refresh}
+          refresh={t.retry}
           retrying={readFailure.attempt !== readAttempt}
           onRetry={() => setReadAttempt(readAttempt + 1)}
         />
@@ -162,35 +176,33 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           <Text role="heading" style={styles.label}>
             {p.usedDuringService}
           </Text>
-          {products
-            .filter((product) => sales.usedProductIds?.includes(product.id))
-            .map((product) => (
-              <View key={product.id} style={styles.row}>
-                <Text style={styles.name}>{product.name}</Text>
-                <Text style={styles.muted}>{fill(t.shop.pieces, { n: '1' })}</Text>
-                <Button
-                  kind="link"
-                  label="×"
-                  a11yLabel={fill(p.removeFor, { name: product.name })}
-                  disabled={busy}
-                  onPress={() => {
-                    setUsedError('');
-                    void run(
-                      () =>
-                        api.setUsedProduct(
-                          salon.orgId,
-                          salon.locationId,
-                          appointmentId,
-                          product.id,
-                          false,
-                        ),
-                      undefined,
-                      setUsedError,
-                    );
-                  }}
-                />
-              </View>
-            ))}
+          {usedProducts.map((product) => (
+            <View key={product.id} style={styles.row}>
+              <Text style={styles.name}>{product.name}</Text>
+              <Text style={styles.muted}>{fill(t.shop.pieces, { n: '1' })}</Text>
+              <Button
+                kind="link"
+                label="×"
+                a11yLabel={fill(p.removeFor, { name: product.name })}
+                disabled={busy}
+                onPress={() => {
+                  setUsedError('');
+                  void run(
+                    () =>
+                      api.setUsedProduct(
+                        salon.orgId,
+                        salon.locationId,
+                        appointmentId,
+                        product.id,
+                        false,
+                      ),
+                    undefined,
+                    setUsedError,
+                  );
+                }}
+              />
+            </View>
+          ))}
           <Button
             kind="secondary"
             label={p.openUsedPicker}

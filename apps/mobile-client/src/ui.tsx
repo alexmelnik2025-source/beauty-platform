@@ -12,6 +12,7 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
+  useColorScheme,
   ActivityIndicator,
   Platform,
   Pressable as NativePressable,
@@ -39,7 +40,36 @@ export const colors = {
   placeholder: '#9a9a9a',
   soft: '#ececec',
   danger: '#b3261e',
+  success: '#1e6b3a',
+  successBorder: '#b9dcc4',
+  successSurface: '#eef7f0',
+  dangerBorder: '#efc6c2',
+  open: '#1f7a45',
+  mapPin: '#c72d43',
+  tabSurface: 'rgba(255,255,255,1)',
+  tabActive: '#2F55D4',
+  tabInactive: '#6b6b6b',
+  shadow: '#000000',
+  silverBorder: '#bcbcbc',
+  silverText: '#222222',
+  silverEdge: '#d6d6d6',
+  silverHighlight: '#f8f8f8',
+  categorySurface: '#e9e9e6',
+  salonPlaceholder: '#e4e3df',
+  salonPlaceholderText: '#54534e',
+  catalogHeader: '#465866',
+  inStock: '#21633e',
+  productSurface: '#fff',
+  productSurfaceDark: '#f2f2f1',
+  dealSurface: '#e4f3cd',
+  tabHighlight: 'rgba(255,255,255,0.85)',
+  mapOverlay: 'rgba(255,255,255,0.9)',
+  favoriteSurface: 'rgba(255,255,255,0.75)',
 };
+
+export function useProductSurface() {
+  return useColorScheme() === 'dark' ? styles.darkProductPhoto : styles.productPhoto;
+}
 
 /** Keep the entire control tappable without extending into neighbouring controls. */
 export function Pressable({
@@ -265,6 +295,12 @@ export function LoadingCards({ label }: { label: string }) {
 
 const styles = StyleSheet.create({
   touchTarget: { minWidth: 44, minHeight: 44 },
+  productPhoto: {
+    backgroundColor: colors.productSurface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  darkProductPhoto: { backgroundColor: colors.productSurfaceDark },
   button: {
     backgroundColor: colors.accent,
     borderRadius: 12,

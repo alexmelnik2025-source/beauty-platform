@@ -1,0 +1,21 @@
+import { createContext, useContext } from 'react';
+import { Text } from 'react-native';
+import { Button, colors } from '../ui';
+
+export const ProfileCatalogContext = createContext<(() => void) | null>(null);
+
+export function ProfileEmpty({ message, action }: { message: string; action: string }) {
+  const openCatalog = useContext(ProfileCatalogContext);
+  return (
+    <>
+      <Text
+        role="status"
+        aria-live="polite"
+        style={{ color: colors.muted, fontSize: 16, textAlign: 'center', paddingVertical: 12 }}
+      >
+        {message}
+      </Text>
+      {openCatalog && <Button kind="secondary" label={action} onPress={() => openCatalog()} />}
+    </>
+  );
+}

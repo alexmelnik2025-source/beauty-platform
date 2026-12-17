@@ -1,9 +1,11 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
-import { chipStyles } from './chipStyles';
+import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
+import { Setting, styles } from './LoyaltyControls';
+import { LoyaltySpendSheet } from './LoyaltySpendSheet';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, type ScrollViewInstance, Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -14,6 +16,7 @@ import {
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
+  loyaltyMoney,
   cashbackForm,
   cashbackToSave,
   operationLine,
@@ -45,7 +48,19 @@ export function LoyaltyScreen(props: {
     `loyalty.cashback.${salon.orgId}.${salon.locationId}`,
     {},
   );
-  const [advanced, setAdvanced] = useState(false);
+  const [section, setSection] = useState<'tiers' | 'promos' | 'main'>('main');
+  const scroll = useRef<ScrollViewInstance>(null);
+  const [editing, setEditing] = useState(false);
+  const expanded = editing || Object.keys(changes).some((key) => key !== 'enabled');
+  const switchOnly = !expanded && changes.enabled !== undefined;
+  const [spend, setSpend] = useState<'services' | 'products'>();
+  const w = loyaltyWords[props.locale];
+  const main = section === 'main';
+  function open(next: typeof section) {
+    setSection(next);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
@@ -78,11 +93,12 @@ export function LoyaltyScreen(props: {
   }, [api, salon, t, attempt]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
+      if (main) onBack();
+      else setSection('main');
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [main, onBack]);
 
   const form = program && { ...cashbackForm(program), ...changes };
   function edit(patch: Partial<CashbackForm>) {
@@ -91,10 +107,21 @@ export function LoyaltyScreen(props: {
     setInfo('');
     if (problem && Object.hasOwn(patch, problem)) setProblem(undefined);
   }
-  async function save() {
+  async function save(values: CashbackForm) {
     if (!program || !form || pending.current) return;
-    const result = cashbackToSave(form, program.version);
-    if (!result.body) return setProblem(result.field);
+    const result = cashbackToSave(values, program.version);
+    if (!result.body) {
+      if (spend)
+        edit({
+          spendServices: values.spendServices,
+          spendProducts: values.spendProducts,
+          spendServiceIds: values.spendServiceIds,
+          spendProductIds: values.spendProductIds,
+        });
+      setSpend(undefined);
+      setEditing(true);
+      return setProblem(result.field);
+    }
     pending.current = true;
     setBusy(true);
     setError('');
@@ -102,12 +129,15 @@ export function LoyaltyScreen(props: {
     try {
       setProgram(await api.saveLoyaltyProgram(salon.orgId, result.body));
       clearSubmitted();
+      setSpend(undefined);
+      setEditing(false);
+      setProblem(undefined);
       setInfo(l.rulesSaved);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         setError(l.conflict);
         setAttempt((n) => n + 1);
-      } else setError(errorText(cause, t));
+      } else setError(errorText(cause, t) || (spend ? t.offline.title : ''));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -121,6 +151,7 @@ export function LoyaltyScreen(props: {
         : fill(l.numberRange, { min: key === 'months' ? '1' : '0', max: String(max) });
     return (
       <Field
+        disabled={busy}
         label={l[key]}
         value={form[key]}
         decimal={key === 'minBalance'}
@@ -129,51 +160,32 @@ export function LoyaltyScreen(props: {
       />
     );
   }
-  function choices(
-    label: string,
-    category: 'spendServices' | 'spendProducts',
-    ids: 'spendServiceIds' | 'spendProductIds',
-    items: { id: string; name: string }[],
-  ) {
-    if (!form) return null;
-    const selected = form[ids];
-    return (
-      <View style={{ gap: 6 }}>
-        <Chip
-          label={label}
-          on={form[category]}
-          onPress={() => edit({ [category]: !form[category] })}
-        />
-        {form[category] && items.length > 0 && (
-          <>
-            <Text style={styles.muted}>{l.selectedOnly}</Text>
-            <View style={styles.row}>
-              {items.map((item) => (
-                <Chip
-                  key={item.id}
-                  label={item.name}
-                  on={selected.includes(item.id)}
-                  onPress={() =>
-                    edit({
-                      [ids]: selected.includes(item.id)
-                        ? selected.filter((id) => id !== item.id)
-                        : [...selected, item.id],
-                    })
-                  }
-                />
-              ))}
-            </View>
-          </>
-        )}
-      </View>
-    );
+
+  function summary(allowed: boolean, ids: string[], products = false) {
+    return !allowed
+      ? w.disabled
+      : ids.length
+        ? loyaltyCount(props.locale, products ? 'products' : 'selected', ids.length)
+        : w.all;
   }
+  function choose(next: typeof spend) {
+    if (!busy) {
+      setError('');
+      setInfo('');
+      setSpend(next);
+    }
+  }
+  const toggleLabel = form?.enabled ? l.on : l.off;
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={scroll} contentContainerStyle={{ padding: 18, gap: 12 }}>
       <View style={styles.row}>
-        <Button kind="link" label={l.back} onPress={onBack} />
+        <Button
+          kind="link"
+          label={main ? l.back : '‹ ' + l.title}
+          onPress={() => (main ? onBack() : open('main'))}
+        />
       </View>
-      <Heading>{l.title}</Heading>
+      <Heading>{main ? l.title : section === 'tiers' ? l.tiers : w.promos}</Heading>
       {loadError ? (
         <>
           <ErrorText>{loadError}</ErrorText>
@@ -184,73 +196,203 @@ export function LoyaltyScreen(props: {
       ) : null}
       {program && form && (
         <>
-          <Card>
-            <Chip
-              label={form.enabled ? l.on : l.off}
-              on={form.enabled}
-              onPress={() => edit({ enabled: !form.enabled })}
-            />
-            {field('cashback', 50)}
-            <Text style={styles.section}>{l.spendOn}</Text>
-            {choices(t.services.title, 'spendServices', 'spendServiceIds', services)}
-            {choices(t.products.title, 'spendProducts', 'spendProductIds', products)}
-            {field('spendCap', 100)}
-            {field('minBalance', 100000)}
-            {field('months', 1200)}
-            <Button label={l.rulesSave} busy={busy} onPress={save} />
-            {error && <ErrorText>{error}</ErrorText>}
-            {info && (
-              <Text role="status" style={styles.info}>
-                {info}
-              </Text>
-            )}
-          </Card>
-          <Button
-            kind="secondary"
-            expanded={advanced}
-            label={l.moreSettings + (advanced ? ' ▾' : ' ▸')}
-            onPress={() => setAdvanced(!advanced)}
-          />
-          {advanced && (
+          {main && (
             <>
-              <Text style={styles.section} role="heading">
-                {l.earn}
-              </Text>
+              <Card>
+                <Pressable
+                  accessibilityRole="switch"
+                  aria-checked={form.enabled}
+                  accessibilityLabel={toggleLabel}
+                  accessibilityHint={form.enabled ? w.on : w.off}
+                  disabled={busy}
+                  accessibilityState={{ checked: form.enabled, disabled: busy }}
+                  onPress={() => edit({ enabled: !form.enabled })}
+                  style={styles.row}
+                >
+                  <View style={styles.flex}>
+                    <Text style={styles.bold}>{toggleLabel}</Text>
+                    <Text style={styles.muted}>{form.enabled ? w.on : w.off}</Text>
+                  </View>
+                  <View
+                    style={[
+                      { backgroundColor: colors.muted, borderRadius: 17, width: 52, padding: 3 },
+                      form.enabled && styles.black,
+                    ]}
+                  >
+                    <View
+                      style={{
+                        backgroundColor: colors.card,
+                        width: 25,
+                        height: 25,
+                        borderRadius: 13,
+                        alignSelf: form.enabled ? 'flex-end' : 'flex-start',
+                      }}
+                    />
+                  </View>
+                </Pressable>
+                {switchOnly && (
+                  <Button label={l.rulesSave} busy={busy} onPress={() => save(form)} />
+                )}
+              </Card>
               <EarnRulesSection
                 api={api}
                 t={t}
+                locale={props.locale}
                 salon={salon}
                 program={program}
                 services={services}
-                onSaved={setProgram}
+                general={form.cashback}
+                field={expanded && field('cashback', 50)}
+                saveGeneral={async (cashback) => {
+                  const body = cashbackToSave(
+                    { ...cashbackForm(program), cashback },
+                    program.version,
+                  ).body;
+                  if (!body) throw new Error();
+                  try {
+                    setProgram(await api.saveLoyaltyProgram(salon.orgId, body));
+                    setInfo(l.rulesSaved);
+                  } catch (e) {
+                    if (e instanceof ApiError && e.status === 409) setAttempt((n) => n + 1);
+                    throw e;
+                  }
+                }}
+                disabled={busy}
+                onSaved={(next) => {
+                  setProgram(next);
+                  setInfo(l.earnSaved);
+                }}
               />
-
-              <Text style={styles.section} role="heading">
-                {l.tiers}
+              <Text role="heading" style={styles.section}>
+                {w.spend}
               </Text>
-              <TiersSection api={api} t={t} locale={props.locale} salon={salon} />
-
-              <Text style={styles.section} role="heading">
-                {l.bonusRules}
+              <Text style={styles.muted}>{w.spendHint}</Text>
+              <Card>
+                <Setting
+                  label={t.services.title}
+                  value={summary(form.spendServices, form.spendServiceIds)}
+                  onPress={() => choose('services')}
+                />
+                <Setting
+                  label={t.products.title}
+                  value={summary(form.spendProducts, form.spendProductIds, true)}
+                  onPress={() => choose('products')}
+                />
+                {spend && (
+                  <LoyaltySpendSheet
+                    t={t}
+                    locale={props.locale}
+                    form={form}
+                    services={services}
+                    products={products}
+                    startProducts={spend === 'products'}
+                    close={() => choose(undefined)}
+                    busy={busy}
+                    error={error}
+                    save={save}
+                  />
+                )}
+                {expanded ? (
+                  <>
+                    {field('spendCap', 100)}
+                    {field('minBalance', 100000)}
+                    {field('months', 1200)}
+                  </>
+                ) : (
+                  <>
+                    <Setting
+                      label={w.cap}
+                      value={form.spendCap + '%'}
+                      onPress={() => setEditing(true)}
+                    />
+                    <Setting
+                      label={w.balance}
+                      value={loyaltyMoney(Number(form.minBalance), salon.currency, props.locale)}
+                      onPress={() => setEditing(true)}
+                    />
+                    <Setting
+                      label={w.expiry}
+                      value={form.months ? fill(w.months, { n: form.months }) : w.unlimited}
+                      onPress={() => setEditing(true)}
+                    />
+                  </>
+                )}
+              </Card>
+              {expanded && (
+                <>
+                  <Button label={l.rulesSave} busy={busy} onPress={() => save(form)} />
+                  <Button
+                    kind="link"
+                    label={l.cancel}
+                    disabled={busy}
+                    onPress={() => {
+                      clearSubmitted();
+                      setEditing(false);
+                      setProblem(undefined);
+                      setError('');
+                    }}
+                  />
+                </>
+              )}
+              {!spend && error && <ErrorText>{error}</ErrorText>}
+              {info && (
+                <Text role="status" style={styles.info}>
+                  {info}
+                </Text>
+              )}
+              <Text role="heading" style={styles.section}>
+                {w.more}
               </Text>
-              <BonusRulesSection api={api} t={t} locale={props.locale} salon={salon} />
             </>
           )}
-          <Text style={styles.section} role="heading">
-            {l.history}
-          </Text>
-          {operations.length === 0 ? (
-            <Text style={styles.muted}>{l.noHistory}</Text>
-          ) : (
-            operations.map((entry) => (
-              <Card key={entry.id}>
-                <Text style={styles.text}>{operationTitle(entry, t)}</Text>
-                <Text style={styles.muted}>
-                  {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
-                </Text>
-                {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
-              </Card>
-            ))
+          <View
+            style={
+              main
+                ? { backgroundColor: colors.card, paddingHorizontal: 16, borderRadius: 16 }
+                : undefined
+            }
+          >
+            <View style={{ display: section === 'promos' ? 'none' : 'flex' }}>
+              <TiersSection
+                api={api}
+                t={t}
+                locale={props.locale}
+                salon={salon}
+                open={section === 'tiers'}
+                onOpen={() => open('tiers')}
+              />
+            </View>
+            <View style={{ display: section === 'tiers' ? 'none' : 'flex' }}>
+              <BonusRulesSection
+                api={api}
+                t={t}
+                locale={props.locale}
+                salon={salon}
+                open={section === 'promos'}
+                onOpen={() => open('promos')}
+                general={program.cashbackPercent ?? 5}
+              />
+            </View>
+          </View>
+          {main && (
+            <>
+              <Text style={styles.section} role="heading">
+                {l.history}
+              </Text>
+              {operations.length === 0 ? (
+                <Text style={styles.muted}>{l.noHistory}</Text>
+              ) : (
+                operations.map((entry) => (
+                  <Card key={entry.id}>
+                    <Text style={styles.text}>{operationTitle(entry, t)}</Text>
+                    <Text style={styles.muted}>
+                      {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
+                    </Text>
+                    {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
+                  </Card>
+                ))
+              )}
+            </>
           )}
         </>
       )}
@@ -259,6 +401,7 @@ export function LoyaltyScreen(props: {
 }
 
 function Field(props: {
+  disabled: boolean;
   label: string;
   value: string;
   decimal?: boolean;
@@ -267,8 +410,9 @@ function Field(props: {
 }) {
   return (
     <View style={{ gap: 4 }}>
-      <Text style={styles.label}>{props.label}</Text>
+      <Text style={styles.bold}>{props.label}</Text>
       <FormField
+        editable={!props.disabled}
         error={props.error}
         accessibilityLabel={props.label}
         value={props.value}
@@ -279,50 +423,3 @@ function Field(props: {
     </View>
   );
 }
-
-function Chip(props: { label: string; on: boolean; onPress: () => void; a11yLabel?: string }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.a11yLabel ?? props.label}
-      aria-pressed={props.on}
-      accessibilityState={{ selected: props.on }}
-      onPress={props.onPress}
-      style={[styles.chip, props.on && styles.chipOn]}
-    >
-      <Text style={[styles.chipText, props.on && { color: '#fff' }]}>{props.label}</Text>
-    </Pressable>
-  );
-}
-
-const styles = StyleSheet.create({
-  screen: { padding: 20, gap: 12 },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
-  name: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  section: { fontSize: 20, fontWeight: '700', color: colors.ink, marginTop: 12 },
-  text: { fontSize: 15, color: colors.ink },
-  label: { fontSize: 13, fontWeight: '700', color: colors.muted },
-  muted: { color: colors.muted, fontSize: 15 },
-  info: { color: '#2e7d32', fontSize: 15 },
-  input: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  chip: {
-    ...chipStyles.button,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: colors.card,
-  },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
-});

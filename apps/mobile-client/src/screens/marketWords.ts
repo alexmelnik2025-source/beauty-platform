@@ -3,6 +3,27 @@ import { pluralForm } from '../plural';
 
 const marketWords = {
   pl: {
+    apply: 'Zastosuj',
+    recommended: 'Polecane',
+    saved: 'Ulubione produkty',
+    save: 'Dodaj do ulubionych',
+    unsave: 'Usuń z ulubionych',
+    filters: 'Filtry',
+    available: 'Dostępne',
+    show: 'Pokaż {count}',
+    min: 'od',
+    max: 'do',
+    where: 'Gdzie kupić',
+    nearest: 'Najbliżej',
+    cheapest: 'Najtaniej',
+    stock: 'jest',
+    sold: 'brak',
+    add: 'Do koszyka',
+    added: 'W koszyku',
+    choose: 'Wybierz salon',
+    courier: 'Kurier',
+    noSaved: 'Brak zapisanych produktów',
+    noDistance: 'Nie udało się ustalić odległości.',
     reserve: 'Odłóż na wizytę {when}',
     brand: 'Marka',
     salon: 'Salon',
@@ -16,6 +37,27 @@ const marketWords = {
     other: 'produktów',
   },
   en: {
+    apply: 'Apply',
+    recommended: 'Recommended',
+    saved: 'Favorite products',
+    save: 'Save to favorites',
+    unsave: 'Remove from favorites',
+    filters: 'Filters',
+    available: 'In stock',
+    show: 'Show {count}',
+    min: 'from',
+    max: 'to',
+    where: 'Where to buy',
+    nearest: 'Nearest',
+    cheapest: 'Cheapest',
+    stock: 'In stock',
+    sold: 'Sold out',
+    add: 'Add to basket',
+    added: 'In basket',
+    choose: 'Choose a salon',
+    courier: 'Courier',
+    noSaved: 'No saved products',
+    noDistance: 'Distances are unavailable.',
     reserve: 'Set aside for my visit on {when}',
     brand: 'Brand',
     salon: 'Salon',
@@ -29,6 +71,27 @@ const marketWords = {
     other: 'products',
   },
   uk: {
+    apply: 'Застосувати',
+    recommended: 'Рекомендуємо',
+    saved: 'Обрані товари',
+    save: 'Додати до обраного',
+    unsave: 'Видалити з обраного',
+    filters: 'Фільтри',
+    available: 'У наявності',
+    show: 'Показати {count}',
+    min: 'від',
+    max: 'до',
+    where: 'Де купити',
+    nearest: 'Найближчі',
+    cheapest: 'Найдешевше',
+    stock: 'Є',
+    sold: 'Немає',
+    add: 'До кошика',
+    added: 'У кошику',
+    choose: 'Оберіть салон',
+    courier: 'Кур’єр',
+    noSaved: 'Немає збережених товарів',
+    noDistance: 'Не вдалося визначити відстань.',
     reserve: 'Відкласти до візиту {when}',
     brand: 'Бренд',
     salon: 'Салон',
@@ -42,6 +105,27 @@ const marketWords = {
     other: 'товарів',
   },
   ru: {
+    apply: 'Применить',
+    recommended: 'Рекомендуем',
+    saved: 'Избранные товары',
+    save: 'Добавить в избранное',
+    unsave: 'Убрать из избранного',
+    filters: 'Фильтры',
+    available: 'В наличии',
+    show: 'Показать {count}',
+    min: 'от',
+    max: 'до',
+    where: 'Где купить',
+    nearest: 'Ближе',
+    cheapest: 'Дешевле',
+    stock: 'Есть',
+    sold: 'Нет',
+    add: 'В корзину',
+    added: 'В корзине',
+    choose: 'Выберите салон',
+    courier: 'Курьер',
+    noSaved: 'Нет сохранённых товаров',
+    noDistance: 'Не удалось определить расстояние.',
     reserve: 'Отложить к визиту {when}',
     brand: 'Бренд',
     salon: 'Салон',
@@ -55,6 +139,27 @@ const marketWords = {
     other: 'товаров',
   },
   tr: {
+    apply: 'Uygula',
+    recommended: 'Önerilenler',
+    saved: 'Favori ürünler',
+    save: 'Favorilere ekle',
+    unsave: 'Favorilerden çıkar',
+    filters: 'Filtreler',
+    available: 'Stokta',
+    show: '{count} göster',
+    min: 'En az',
+    max: 'En çok',
+    where: 'Nereden alınır',
+    nearest: 'En yakın',
+    cheapest: 'En ucuz',
+    stock: 'Var',
+    sold: 'Yok',
+    add: 'Sepete ekle',
+    added: 'Sepette',
+    choose: 'Salon seç',
+    courier: 'Kurye',
+    noSaved: 'Kayıtlı ürün yok',
+    noDistance: 'Mesafe belirlenemedi.',
     reserve: '{when} tarihindeki randevum için ayır',
     brand: 'Marka',
     salon: 'Salon',
@@ -68,6 +173,27 @@ const marketWords = {
     other: 'ürün',
   },
   sq: {
+    apply: 'Zbato',
+    recommended: 'Të rekomanduara',
+    saved: 'Produktet e preferuara',
+    save: 'Shto te të preferuarat',
+    unsave: 'Hiq nga të preferuarat',
+    filters: 'Filtrat',
+    available: 'Në gjendje',
+    show: 'Shfaq {count}',
+    min: 'nga',
+    max: 'deri në',
+    where: 'Ku të blesh',
+    nearest: 'Më afër',
+    cheapest: 'Më lirë',
+    stock: 'Ka',
+    sold: 'S’ka',
+    add: 'Në shportë',
+    added: 'Në shportën tënde',
+    choose: 'Zgjidh sallonin',
+    courier: 'Korrier',
+    noSaved: 'Nuk ka produkte të ruajtura',
+    noDistance: 'Distanca nuk mund të përcaktohej.',
     reserve: 'Rezervo për vizitën më {when}',
     brand: 'Marka',
     salon: 'Salloni',
@@ -83,6 +209,27 @@ const marketWords = {
 } satisfies Record<
   Locale,
   Record<
+    | 'recommended'
+    | 'saved'
+    | 'save'
+    | 'unsave'
+    | 'filters'
+    | 'available'
+    | 'apply'
+    | 'show'
+    | 'min'
+    | 'max'
+    | 'where'
+    | 'nearest'
+    | 'cheapest'
+    | 'stock'
+    | 'sold'
+    | 'add'
+    | 'added'
+    | 'choose'
+    | 'courier'
+    | 'noSaved'
+    | 'noDistance'
     | 'reserve'
     | 'brand'
     | 'salon'
@@ -98,11 +245,15 @@ const marketWords = {
   >
 >;
 
-export function marketSummary(locale: Locale, count: number) {
+export function productCount(locale: Locale, count: number) {
   const words = marketWords[locale];
   const plural = pluralForm(locale, count);
   const noun = plural === 'one' ? words.one : plural === 'few' ? words.few : words.other;
-  return `${count} ${noun} · ${words.pickup}`;
+  return `${count} ${noun}`;
+}
+
+export function marketSummary(locale: Locale, count: number) {
+  return `${productCount(locale, count)} · ${marketWords[locale].pickup}`;
 }
 
 export { marketWords };

@@ -56,20 +56,20 @@ for (const locale of ['pl', 'uk'] as const) {
   test.describe(locale, () => {
     test.use({ locale });
     const t = DICTIONARIES[locale];
-    test('empty salon details follow the disclosure in keyboard order', async ({ page }) => {
+    test('salon details and actions are available in keyboard order', async ({ page }) => {
       await mockSalon(page);
       await page.route(base + '/reviews*', (route) => route.fulfill({ json: empty }));
       await page.goto(app.url + '/' + locale + '/b/' + slug);
-      const about = page.getByRole('button', { name: t.salon.about + ' ▸' });
-      await expect(about).toHaveAttribute('aria-expanded', 'false');
+      const about = page.getByRole('tab', { name: t.salon.about, exact: true });
+      await expect(about).toHaveAttribute('aria-selected', 'false');
       const share = page.getByRole('button', { name: t.salon.share, exact: true });
-      await expect(share).toHaveCount(0);
+      await expect(share).toBeVisible();
       await about.focus();
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('button', { name: t.salon.about + ' ▾' })).toHaveAttribute(
-        'aria-expanded',
-        'true',
-      );
+      await expect(about).toHaveAttribute('aria-selected', 'true');
+      await page.getByRole('button', { name: t.shop.title, exact: true }).focus();
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: t.salon.voucherTitle })).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(share).toBeFocused();
       const reviews = page.getByRole('region', { name: t.salonReviews.title });

@@ -213,7 +213,7 @@ for (const locale of LOCALES) {
               }),
         );
         await page.goto(app.url + '/' + locale + '/b/studio');
-        const about = page.getByRole('button', { name: t.salon.about + ' ▸' });
+        const about = page.getByRole('tab', { name: t.salon.about, exact: true });
         await expect(about).toBeVisible();
         await enlargeText(page);
         await about.click();

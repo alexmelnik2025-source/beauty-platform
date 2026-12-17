@@ -72,7 +72,7 @@ export function ClientContactsFields(props: {
       {input('email', k.email, { placeholder: t.fieldHints.email, keyboardType: 'email-address' })}
       <View style={styles.field}>
         <Text style={styles.label}>{k.language}</Text>
-        <View style={styles.row}>
+        <View role="group" accessibilityLabel={k.language} style={styles.row}>
           {languages.map((code) => {
             const on = form.locale === code;
             const name = (LANGUAGE_NAMES as Record<string, string>)[code] ?? code.toUpperCase();
@@ -83,11 +83,11 @@ export function ClientContactsFields(props: {
                 key={code}
                 accessibilityRole="button"
                 aria-pressed={on}
-                accessibilityState={{ selected: on }}
+                accessibilityState={{ selected: on, disabled: props.disabled }}
                 onPress={() => onChange({ ...form, locale: code })}
                 style={[styles.chip, on && styles.chipOn]}
               >
-                <Text style={[styles.chipText, on && { color: '#fff' }]}>{name}</Text>
+                <Text style={[styles.chipText, on && { color: colors.card }]}>{name}</Text>
               </Pressable>
             );
           })}

@@ -81,7 +81,7 @@ export function SalonMap(props: {
       <View
         role="region"
         aria-label={t.catalog.mapTitle}
-        style={[styles.map, { height }]}
+        style={[styles.map, { minHeight: height }]}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
         {layout?.tiles.map((tile) => (
@@ -123,7 +123,15 @@ export function SalonMap(props: {
           );
         })}
         {width > 0 && (!hasMarkers || tiles.failed) ? (
-          <View style={styles.empty} pointerEvents="none">
+          <View
+            style={[
+              styles.empty,
+              hasMarkers
+                ? { marginTop: height, backgroundColor: colors.soft }
+                : { minHeight: height },
+            ]}
+            pointerEvents="none"
+          >
             <Text
               role={tiles.failed && !props.directionsOnly ? 'alert' : 'status'}
               style={styles.emptyText}
@@ -137,7 +145,7 @@ export function SalonMap(props: {
         <View
           role="region"
           aria-label={salon.name}
-          style={[styles.card, (width < 320 || fontScale > 1) && { flexDirection: 'column' }]}
+          style={[styles.card, (width < 360 || fontScale > 1) && { flexDirection: 'column' }]}
         >
           {salon.photoUrl ? (
             <Image
@@ -190,7 +198,7 @@ export function SalonMap(props: {
             </View>
           </View>
         </View>
-      ) : hasMarkers && !props.directionsOnly ? (
+      ) : hasMarkers && !tiles.failed && !props.directionsOnly ? (
         <Text style={styles.small}>{t.catalog.mapHint}</Text>
       ) : null}
       {tiles.failed ? (
@@ -234,27 +242,22 @@ const styles = StyleSheet.create({
     minWidth: 24,
     minHeight: 24,
     borderRadius: 12,
-    backgroundColor: '#c72d43',
+    backgroundColor: colors.mapPin,
     borderWidth: 3,
-    borderColor: '#fff',
+    borderColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pinOn: { minWidth: 30, minHeight: 30, borderRadius: 15, backgroundColor: colors.ink },
-  markerText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  markerText: { color: colors.card, fontSize: 11, fontWeight: '700' },
   empty: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyText: {
     color: colors.ink,
     fontSize: 14,
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: colors.mapOverlay,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
@@ -266,7 +269,7 @@ const styles = StyleSheet.create({
     minWidth: 44,
     alignSelf: 'flex-end',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.8)',
+    backgroundColor: colors.card,
     paddingHorizontal: 4,
     borderRadius: 4,
   },
@@ -283,5 +286,5 @@ const styles = StyleSheet.create({
   photo: { width: 72, height: 72, borderRadius: 10 },
   name: { fontSize: 17, fontWeight: '700', color: colors.ink },
   small: { color: colors.muted, fontSize: 14 },
-  free: { color: '#1f7a45', fontWeight: '600' },
+  free: { color: colors.open, fontWeight: '600' },
 });

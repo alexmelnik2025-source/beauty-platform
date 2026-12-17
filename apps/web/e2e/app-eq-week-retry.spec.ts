@@ -51,7 +51,7 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
       await button(pl.week.open).click();
       const row = page.getByRole('button', { name: new RegExp('^' + dayTitle(date, 'pl')) });
       const visits = fill(pl.week.visits, { n: role === 'staff' ? '1' : '2' });
-      await expect(row).toContainText(visits);
+      await expect(row).toHaveAccessibleName(new RegExp(visits));
 
       const range = `**/calendar?from=${previous}&to=${addDays(previous, 6)}`;
       await page.route(range, (route) => route.abort(), { times: 1 });
@@ -61,7 +61,7 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
       await expect(
         page.getByLabel(`${dayTitle(monday, 'pl')} – ${dayTitle(addDays(monday, 6), 'pl')}`),
       ).toBeVisible();
-      await expect(row).toContainText(visits);
+      await expect(row).toHaveAccessibleName(new RegExp(visits));
 
       let capture!: (route: Route) => void;
       const retry = new Promise<Route>((resolve) => {
@@ -71,16 +71,16 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
       await button(pl.offline.retry).click();
       const delayed = await retry;
       await button(pl.week.next).click();
-      await expect(row).toContainText(visits);
+      await expect(row).toHaveAccessibleName(new RegExp(visits));
       const finished = page.waitForEvent('requestfinished', (req) => req === delayed.request());
       await delayed.continue();
       await finished;
       await expect(error).toHaveCount(0);
-      await expect(row).toContainText(visits);
+      await expect(row).toHaveAccessibleName(new RegExp(visits));
       await button(pl.week.previous).click();
       await expect(
         page.getByRole('button', { name: new RegExp('^' + dayTitle(previous, 'pl')) }),
-      ).toContainText(pl.week.free);
+      ).toHaveAccessibleName(new RegExp(pl.week.free));
     },
   );
 }

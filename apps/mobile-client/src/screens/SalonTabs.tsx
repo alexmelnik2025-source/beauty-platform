@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { colors, Pressable } from '../ui';
+import { tabs, type Tab } from './salonSections';
+
+export function SalonTabs({
+  active,
+  labels,
+  onSelect,
+  onLayout,
+}: {
+  active: Tab;
+  labels: Record<Tab, string>;
+  onSelect: (tab: Tab) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
+}) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [width, setWidth] = useState(0);
+  const [longest, setLongest] = useState(0);
+  const size = Math.max(width / tabs.length, longest + 10);
+  useEffect(() => {
+    if (width)
+      scroll.current?.scrollTo({
+        x: Math.max(0, (tabs.indexOf(active) + 0.5) * size - width / 2),
+        animated: false,
+      });
+  }, [active, width, size]);
+
+  return (
+    <View style={styles.header} onLayout={onLayout}>
+      <View style={styles.track}>
+        <ScrollView
+          horizontal
+          ref={scroll}
+          role="tablist"
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        >
+          {tabs.map((tab) => (
+            <Pressable
+              key={tab}
+              role="tab"
+              accessibilityLabel={labels[tab]}
+              aria-selected={active === tab}
+              onPress={() => onSelect(tab)}
+              style={[styles.tab, { minWidth: size }]}
+            >
+              {active === tab && <View style={styles.selected} />}
+              <Text
+                numberOfLines={1}
+                style={[styles.label, active === tab && styles.active]}
+                onLayout={(e) => {
+                  const measured = Math.ceil(e.nativeEvent.layout.width);
+                  setLongest((prev) => Math.max(prev, measured));
+                }}
+              >
+                {labels[tab]}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { backgroundColor: colors.card, paddingHorizontal: 12, paddingBottom: 8, paddingTop: 4 },
+  track: {
+    backgroundColor: colors.soft,
+    borderRadius: 14,
+    paddingHorizontal: 4,
+    overflow: 'hidden',
+  },
+  tab: {
+    paddingHorizontal: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  selected: {
+    ...StyleSheet.absoluteFill,
+    top: 4,
+    bottom: 4,
+    borderRadius: 10,
+    backgroundColor: colors.card,
+    boxShadow: '0px 1px 3px rgba(0,0,0,0.14)',
+  },
+  label: { lineHeight: 19, fontSize: 13, fontWeight: '500', color: colors.muted, flexShrink: 0 },
+  active: { fontWeight: '700', color: colors.ink },
+});

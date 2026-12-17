@@ -106,10 +106,12 @@ test('the owner runs the loyalty program from the business app (task 206)', asyn
     await openBusinessMenu(app, 'Program lojalnościowy');
     await expect(app.getByRole('heading', { name: 'Program lojalnościowy' })).toBeVisible();
     await expect(app.getByText('Program wyłączony')).toBeVisible();
+    await app.getByRole('button', { name: 'Maks. część wizyty' }).click();
     await expect(app.getByLabel('Bonus (% od zapłaconej kwoty)')).toHaveValue('5');
-    await app.getByRole('button', { name: 'Program wyłączony' }).click();
-    await app.getByRole('button', { name: 'Broda', exact: true }).click();
-    await app.getByRole('button', { name: 'Zapisz zasady' }).click();
+    await app.getByRole('switch', { name: 'Program wyłączony' }).click();
+    await app.getByRole('button', { name: 'Usługi', exact: true }).click();
+    await app.getByRole('checkbox', { name: 'Broda', exact: true }).click();
+    await app.getByRole('button', { name: 'Zapisz', exact: true }).click();
     await expect(app.getByText('Zasady programu zapisane.')).toBeVisible();
     const on = await json(await request.get(`${orgBase}/loyalty/program`, { headers: owner }));
     expect(on).toMatchObject({ enabled: true, spendServiceIds: [beard.id] });
@@ -132,7 +134,7 @@ test('the owner runs the loyalty program from the business app (task 206)', asyn
     await expect(app.getByText('Papierowa karta')).toBeVisible();
     await shot(app, '206a-business-app-loyalty');
 
-    await app.getByRole('button', { name: 'Program włączony' }).click();
+    await app.getByRole('switch', { name: 'Program włączony' }).click();
     await shot(app, 'jl-business-app-loyalty-off');
     await app.getByRole('button', { name: 'Zapisz zasady' }).click();
     await expect(app.getByText('Zasady programu zapisane.')).toBeVisible();

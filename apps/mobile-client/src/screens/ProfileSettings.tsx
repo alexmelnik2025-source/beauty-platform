@@ -1,12 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { myDataFileName, type ClientApi, type Locale } from '../api';
 import { saveSummaryPreference } from '../visitSummaryPreference';
 import { LanguageRow } from '../LanguageRow';
 import type { Dictionary } from '../i18n';
 import { saveMyData } from '../myData';
 import { errorText } from '../errors';
-import { Button, Disclosure, ErrorText, colors } from '../ui';
+import { Button, Disclosure, ErrorText, colors, switchTouchTarget } from '../ui';
 
 export function ProfileSettings(props: {
   api: ClientApi;
@@ -20,7 +20,7 @@ export function ProfileSettings(props: {
 }) {
   const { api, t, locale, onSessionEnded, busy, runAction } = props;
   const [summary, setSummary] = useState<boolean>();
-  const [summaryError, setSummaryError] = useState<{ cause: unknown }>();
+  const [summaryError, setSummaryError] = useState<{ cause: unknown; next?: boolean }>();
   const [attempt, setAttempt] = useState(0);
   const saving = useRef(false);
   const [pending, setPending] = useState(false);
@@ -50,7 +50,7 @@ export function ProfileSettings(props: {
       await saveSummaryPreference(api, summary, next, setSummary);
     } catch (cause) {
       if (!api.signedIn) onSessionEnded();
-      else setSummaryError({ cause });
+      else setSummaryError({ cause, next });
     } finally {
       saving.current = false;
       setPending(false);
@@ -88,18 +88,26 @@ export function ProfileSettings(props: {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Text style={{ flex: 1, color: colors.ink }}>{t.visits.receiveVisitSummary}</Text>
           <Switch
+            style={switchTouchTarget}
             accessibilityLabel={t.visits.receiveVisitSummary}
+            accessibilityState={{
+              checked: summary ?? true,
+              disabled: pending || summary === undefined,
+              busy: pending,
+            }}
             value={summary ?? true}
             disabled={pending || summary === undefined}
             onValueChange={toggleSummary}
           />
         </View>
         {summaryError && <ErrorText>{errorText(summaryError.cause, t)}</ErrorText>}
-        {summaryError && summary === undefined && (
+        {summaryError && (
           <Button
             kind="link"
             label={t.retry}
+            a11yLabel={`${t.retry}: ${t.visits.receiveVisitSummary}`}
             onPress={() => {
+              if (summaryError.next !== undefined) return void toggleSummary(summaryError.next);
               setSummaryError(undefined);
               setAttempt((n) => n + 1);
             }}
@@ -110,6 +118,11 @@ export function ProfileSettings(props: {
         <Button
           kind="link"
           label={downloadError ? t.retry : t.visits.downloadData}
+          a11yLabel={
+            downloadError && Platform.OS !== 'web'
+              ? `${t.retry}: ${t.visits.downloadData}`
+              : undefined
+          }
           busy={busy.has('export')}
           onPress={() => runAction('export', downloadData)}
         />

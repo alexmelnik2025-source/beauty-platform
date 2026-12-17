@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { PAYMENT_METHODS, toggleMethod, type PaymentMethod } from '../payment';
 import { Button, colors, Pressable } from '../ui';
@@ -19,6 +19,8 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
   onChange: (method: PaymentMethod | null) => void;
   disabled?: boolean;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stack = width <= 320 || fontScale >= 1.5;
   const v = t.visit;
   const title = label ?? v.paymentMethod;
   // Unpaid visits keep the selection in the parent form. On a paid visit
@@ -49,7 +51,11 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
   return (
     <View style={styles.box}>
       <Text style={styles.label}>{title}</Text>
-      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={title}>
+      <View
+        style={stack ? styles.stack : styles.row}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={title}
+      >
         {PAYMENT_METHODS.map((method) => (
           <Pressable
             accessibilityLabel={v.paymentMethods[method]}
@@ -69,7 +75,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
       </View>
       {draft && draft.method !== value && !disabled ? (
         <View style={styles.box}>
-          <Text role="status" style={styles.label}>
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.label}>
             {t.navigation.unsaved}
           </Text>
           <Button kind="secondary" label={t.day.tillSave} onPress={() => choose(draft.method)} />
@@ -80,8 +86,9 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
 });
 
 const styles = StyleSheet.create({
-  box: { gap: 6 },
+  box: { gap: 6, minWidth: 0, maxWidth: '100%' },
   label: { color: colors.muted, fontSize: 13 },
+  stack: { gap: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
     maxWidth: '100%',
@@ -96,5 +103,5 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipText: { color: colors.ink, fontSize: 14, maxWidth: '100%', textAlign: 'center' },
-  chipTextOn: { color: '#fff', fontWeight: '600' },
+  chipTextOn: { color: colors.card, fontWeight: '600' },
 });

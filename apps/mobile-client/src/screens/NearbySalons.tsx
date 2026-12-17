@@ -5,6 +5,7 @@ import { formatKm, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { OpenNow, SalonRating } from '../OpenNow';
 import { nearestSalons } from '../location';
+import { oneDecimal } from '../salonReviews';
 import { addressText } from '../salon';
 import { errorText } from '../errors';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
@@ -65,35 +66,49 @@ export function NearbySalons(props: {
             />
           </>
         ) : null}
-        {salons.map((s) => (
-          <Pressable
-            key={s.slug}
-            role="link"
-            {...(Platform.OS === 'web' && {
-              'aria-label': s.name,
-              'aria-describedby': `${detailsId}-${s.slug}`,
-            })}
-            onPress={() => props.onOpen(s)}
-            style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}
-          >
-            <Text style={styles.name}>{s.name}</Text>
-            <View nativeID={`${detailsId}-${s.slug}`} style={{ gap: 2 }}>
-              <Text style={styles.small}>{addressText(s)}</Text>
-              <Text style={styles.small}>
-                {fill(t.salon.nearbyDistance, { km: formatKm(s.distanceKm ?? 0, locale) })}
-              </Text>
-              <OpenNow salon={s} t={t} locale={locale} />
-              <SalonRating salon={s} t={t} locale={locale} style={styles.strong} />
-              {s.priceFromGrosze !== null ? (
-                <Text style={styles.strong}>
-                  {fill(t.catalog.priceFrom, {
-                    price: formatPrice(s.priceFromGrosze, s.currency, locale),
-                  })}
-                </Text>
-              ) : null}
-            </View>
-          </Pressable>
-        ))}
+        {salons.map((s) => {
+          const address = addressText(s);
+          const distance = fill(t.salon.nearbyDistance, {
+            km: formatKm(s.distanceKm ?? 0, locale),
+          });
+          const price =
+            s.priceFromGrosze !== null
+              ? fill(t.catalog.priceFrom, {
+                  price: formatPrice(s.priceFromGrosze, s.currency, locale),
+                })
+              : undefined;
+          return (
+            <Pressable
+              key={s.slug}
+              role="link"
+              accessibilityLabel={s.name}
+              accessibilityHint={[
+                address,
+                distance,
+                s.rating != null &&
+                  s.reviewCount > 0 &&
+                  `${t.review.rating}: ${oneDecimal(s.rating, locale)}`,
+                price,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              {...(Platform.OS === 'web' && {
+                'aria-describedby': `${detailsId}-${s.slug}`,
+              })}
+              onPress={() => props.onOpen(s)}
+              style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}
+            >
+              <Text style={styles.name}>{s.name}</Text>
+              <View nativeID={`${detailsId}-${s.slug}`} style={{ gap: 2 }}>
+                <Text style={styles.small}>{address}</Text>
+                <Text style={styles.small}>{distance}</Text>
+                <OpenNow salon={s} t={t} locale={locale} />
+                <SalonRating salon={s} t={t} locale={locale} style={styles.strong} />
+                {price ? <Text style={styles.strong}>{price}</Text> : null}
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
     </Card>
   );
@@ -101,7 +116,7 @@ export function NearbySalons(props: {
 
 const styles = StyleSheet.create({
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  item: { gap: 2, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line },
+  item: { gap: 4, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
   name: { color: colors.accent, fontSize: 16, fontWeight: '700' },
   small: { color: colors.muted, fontSize: 14 },
   strong: { color: colors.ink, fontSize: 14, fontWeight: '600' },

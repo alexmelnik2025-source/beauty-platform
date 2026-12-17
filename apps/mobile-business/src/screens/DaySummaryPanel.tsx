@@ -73,7 +73,12 @@ export function DaySummaryPanel({
         aria-expanded={open}
         accessibilityLabel={t.day.summary}
         onPress={() => setOpen(!open)}
-        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        style={{
+          minHeight: 44,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
       >
         <Text style={{ fontWeight: '700', fontSize: 18, flexShrink: 1 }}>
           {title ?? t.day.summary}
@@ -106,7 +111,7 @@ export function DaySummaryPanel({
               return (
                 <View
                   key={person.id}
-                  style={{ gap: 6, backgroundColor: '#fff', borderRadius: 16, padding: 14 }}
+                  style={{ gap: 6, backgroundColor: colors.card, borderRadius: 16, padding: 14 }}
                 >
                   <Text accessibilityRole="header" style={{ fontWeight: '700' }}>
                     {person.name}

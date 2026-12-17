@@ -38,7 +38,7 @@ export function StepHeader(props: {
           ))}
         </View>
       )}
-      <Text role="heading" aria-level={1} style={styles.title}>
+      <Text role="heading" aria-live="polite" aria-level={1} style={styles.title}>
         {props.title}
       </Text>
     </View>

@@ -25,7 +25,7 @@ jest.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
   Animated: { View: 'div', Value: jest.fn() },
   PanResponder: { create: () => ({ panHandlers: {} }) },
-  Platform: { OS: 'ios' },
+  Platform: { OS: 'ios', select: (options: { default: unknown }) => options.default },
 }));
 jest.mock('react-native-pager-view', () => 'PagerView');
 

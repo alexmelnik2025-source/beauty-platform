@@ -23,7 +23,7 @@ import {
   type TextShareTools,
 } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
-import { bookingLinkLabels } from './bookingLinkLabels';
+import { bookingLinkLabels, shareFeedback } from './bookingLinkLabels';
 import { SalonReadCache } from './HistoryScreen';
 import { menuLocationCache } from './ClientsNowCard';
 import { locationCache } from './MessagesScreen';
@@ -121,7 +121,7 @@ export function MenuBookingLink({
       {failure ? (
         <>
           <ErrorText>{errorText(failure.cause, t)}</ErrorText>
-          <Button kind="secondary" label={t.day.refresh} onPress={() => retry((n) => n + 1)} />
+          <Button kind="secondary" label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       ) : location && !url ? (
         <ErrorText>{fill(t.salon.missing, { list: t.businessMenu.booking })}</ErrorText>
@@ -131,7 +131,12 @@ export function MenuBookingLink({
         disabled={!url || pending}
         onPress={() => void share()}
       />
-      <ShareFeedback result={result} copied={t.bookingLink.copied} failed={t.bookingLink.failed} />
+      <ShareFeedback
+        t={t}
+        result={result}
+        copied={t.bookingLink.copied}
+        failed={t.bookingLink.failed}
+      />
     </Card>
   );
 }
@@ -223,7 +228,7 @@ function BookingLinks(props: Props) {
     return (
       <View style={{ gap: 8 }}>
         <ErrorText>{errorText(failed.cause, t)}</ErrorText>
-        <Button kind="secondary" label={t.day.refresh} onPress={retry} />
+        <Button kind="secondary" label={t.retry} onPress={retry} />
       </View>
     );
   }
@@ -334,7 +339,7 @@ function BookingLinks(props: Props) {
               disabled={sharePending}
               onPress={() => void shareOnce(copyShort)}
             />
-            <ShareFeedback result={shortInfo} copied={b.copied} failed={labels.manual} />
+            <ShareFeedback t={t} result={shortInfo} copied={b.copied} failed={labels.manual} />
           </Card>
           {!location.onlineBookingEnabled ? <Text style={styles.warn}>{b.offline}</Text> : null}
           <Button
@@ -361,7 +366,7 @@ function BookingLinks(props: Props) {
                 disabled={sharePending}
                 onPress={() => void shareOnce(share)}
               />
-              <ShareFeedback result={info} copied={b.copied} failed={b.failed} />
+              <ShareFeedback t={t} result={info} copied={b.copied} failed={b.failed} />
               <SalonQr link={links.qr} name={location.name} t={t} />
               {staffFailure ? readError(staffFailure, () => retryStaff((n) => n + 1)) : null}
               {staff.length > 0 ? (
@@ -400,6 +405,7 @@ function BookingLinks(props: Props) {
                         onPress={() => void shareOnce(shareStaff)}
                       />
                       <ShareFeedback
+                        t={t}
                         result={staffInfo?.id === specialist.id ? staffInfo.result : null}
                         copied={b.copied}
                         failed={b.failed}
@@ -423,7 +429,7 @@ function BookingLinks(props: Props) {
                   disabled={sharePending}
                   onPress={() => void shareOnce(shareEmbed)}
                 />
-                <ShareFeedback result={embedInfo} copied={b.codeCopied} failed={b.failed} />
+                <ShareFeedback t={t} result={embedInfo} copied={b.codeCopied} failed={b.failed} />
               </Card>
             </>
           ) : null}
@@ -434,22 +440,24 @@ function BookingLinks(props: Props) {
 }
 
 function ShareFeedback({
+  t,
   result,
   copied,
   failed,
 }: {
+  t: Dictionary;
   result: ShareResult | null;
   copied: string;
   failed: string;
 }) {
-  if (result !== 'copied' && result !== 'failed') return null;
+  if (!result) return null;
   return (
     <Text
       role="status"
       accessibilityLiveRegion="polite"
       style={result === 'failed' ? styles.shareError : styles.info}
     >
-      {result === 'failed' ? failed : copied}
+      {shareFeedback(t, result, copied, failed)}
     </Text>
   );
 }
@@ -474,7 +482,7 @@ const StaffChip = memo(function StaffChip({
       onPress={() => onSelect(id)}
       style={[styles.chip, selected && styles.chipOn]}
     >
-      <Text style={[styles.chipText, selected && { color: '#fff' }]}>{name}</Text>
+      <Text style={[styles.chipText, selected && { color: colors.card }]}>{name}</Text>
     </Pressable>
   );
 });
@@ -576,7 +584,7 @@ const styles = StyleSheet.create({
   link: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   warn: { color: colors.accent, fontSize: 15, fontWeight: '600' },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   shareError: { color: colors.danger, fontSize: 15 },
   cardTitle: {
     flexDirection: 'row',
@@ -586,8 +594,8 @@ const styles = StyleSheet.create({
   },
   qrTitle: { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.ink },
   qrCard: { alignItems: 'center', gap: 4, paddingVertical: 8 },
-  qr: { backgroundColor: '#fff', position: 'relative' },
-  module: { position: 'absolute', backgroundColor: '#000' },
+  qr: { backgroundColor: colors.card, position: 'relative' },
+  module: { position: 'absolute', backgroundColor: colors.black },
   qrName: {
     maxWidth: '100%',
     textAlign: 'center',

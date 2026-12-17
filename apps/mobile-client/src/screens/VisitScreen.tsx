@@ -1,7 +1,9 @@
+import { ShippingCheckout } from './ShippingCheckout';
+import { bookingProductsWords } from './bookingProductsWords';
 import { visitCopy } from '../locales/visitCopy';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
@@ -10,6 +12,7 @@ import {
   type ClientApi,
   type ClientAppointment,
   type Locale,
+  type ShopOffer,
   type Slot,
   type VisitCoupons,
 } from '../api';
@@ -124,8 +127,9 @@ export function VisitScreen(props: {
   const [moveError, setMoveError] = useState('');
   const [lateAction, setLateAction] = useState<'cancel' | 'move' | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<FormFailure | null>(null);
   const [done, setDone] = useState('');
+  const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
   /** "Change time": the specialist's free times (null while loading), the day and the time picked. */
   const [moving, setMoving] = useState(false);
   const loadingSlots = useRef(false);
@@ -145,12 +149,32 @@ export function VisitScreen(props: {
 
   function visitError(e: unknown) {
     if (!api.signedIn) return onSessionEnded();
-    setError(errorText(e, tRef.current));
+    setError(formFailure(e, tRef.current, retryRead));
+  }
+
+  async function retryRead() {
+    if (changingVisit.current) return;
+    changingVisit.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await refresh();
+    } finally {
+      changingVisit.current = false;
+      setBusy(false);
+    }
   }
 
   async function refresh() {
     try {
-      setVisit(await api.appointment(visitId));
+      const fresh = await withNetworkTimeout(api.appointment(visitId));
+      setVisit(fresh);
+      if (
+        fresh.start !== visit.start ||
+        fresh.status !== visit.status ||
+        fresh.canChange !== visit.canChange
+      )
+        props.onChanged(fresh);
     } catch (e) {
       visitError(e);
     }
@@ -180,7 +204,7 @@ export function VisitScreen(props: {
 
   useEffect(() => {
     let live = true;
-    api.appointment(visitId).then(
+    withNetworkTimeout(api.appointment(visitId)).then(
       (fresh) => {
         // A completed move or cancellation takes precedence over a slow opening request.
         if (live) opened(fresh);
@@ -219,12 +243,13 @@ export function VisitScreen(props: {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (changingVisit.current) return true;
-      if (moving) setMoving(false);
+      if (delivery) setDelivery(null);
+      else if (moving) setMoving(false);
       else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, moving]);
+  }, [onBack, moving, delivery]);
 
   // Free times of the same specialist, from today in the salon's time zone.
   const loadSlots = useCallback(
@@ -262,7 +287,7 @@ export function VisitScreen(props: {
     setMoveError('');
     setMoving(true);
     setAsking(false);
-    setError('');
+    setError(null);
     setDone('');
     void loadSlots(visit);
   }
@@ -296,7 +321,7 @@ export function VisitScreen(props: {
     changingVisit.current = true;
     setChangeFailure(null);
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       if (moveKeyRef.current?.start !== slot.start) {
         moveKeyRef.current = { start: slot.start, key: newRequestKey() };
@@ -344,13 +369,13 @@ export function VisitScreen(props: {
     if (changingVisit.current || busy) return;
     changingVisit.current = true;
     setBusy(true);
-    setError('');
+    setError(null);
     setDone('');
     try {
       visitChanged(await action());
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
-      setError(errorText(e, t));
+      setError({ message: errorText(e, t) });
       await refresh();
     } finally {
       changingVisit.current = false;
@@ -363,7 +388,7 @@ export function VisitScreen(props: {
     changingVisit.current = true;
     setChangeFailure(null);
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       const cancelled = await withNetworkTimeout(
         api.cancel(visit.id, (keyRef.current ??= newRequestKey())),
@@ -376,7 +401,7 @@ export function VisitScreen(props: {
       if (!api.signedIn) return onSessionEnded();
       if (handleChangeFailure(e, 'cancel')) return;
       setAsking(false);
-      setError(errorText(e, t));
+      setError({ message: errorText(e, t) });
       keyRef.current = null;
       await refresh();
     } finally {
@@ -392,7 +417,7 @@ export function VisitScreen(props: {
     setWishFailure(null);
     setInvalidWish(undefined);
     setBusy(true);
-    setError('');
+    setError(null);
     setDone('');
     try {
       const saved = await api.updateWishes(visit.id, wishesToSend(wishes, visit.wishQuestions));
@@ -426,6 +451,17 @@ export function VisitScreen(props: {
       })),
     [slots, visit.start, locale],
   );
+  const selectDay = useCallback((date: string) => {
+    setChangeFailure(null);
+    setMoveError('');
+    setPickedDay(date);
+    setPending(null);
+  }, []);
+  const selectSlot = useCallback((slot: Slot) => {
+    setChangeFailure(null);
+    setMoveError('');
+    setPending(slot);
+  }, []);
   const activeDay = days.find((d) => d.date === pickedDay) ?? days[0];
   const showReview =
     details?.status === 'completed' ||
@@ -459,6 +495,21 @@ export function VisitScreen(props: {
       <Text style={styles.small}>{v.bookAgainHint}</Text>
     </>
   ) : null;
+
+  if (delivery)
+    return (
+      <ShippingCheckout
+        api={api}
+        signedIn
+        t={t}
+        locale={locale}
+        offer={delivery.offer}
+        productName={delivery.productName}
+        onBack={() => setDelivery(null)}
+        onDone={() => setDelivery(null)}
+        doneLabel={bookingProductsWords[locale].back}
+      />
+    );
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -495,6 +546,8 @@ export function VisitScreen(props: {
           t={t}
           locale={locale}
           visitId={visit.id}
+          salon={visit.salon}
+          onDelivery={(offer, productName) => setDelivery({ offer, productName })}
           onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
         />
       ) : null}
@@ -504,7 +557,7 @@ export function VisitScreen(props: {
           {done}
         </Text>
       ) : null}
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      <FormFeedback failure={error} retryLabel={t.retry} busy={busy} />
 
       {props.initialAction === 'review' && review}
 
@@ -554,43 +607,18 @@ export function VisitScreen(props: {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.days}
               >
-                {days.map((d) => {
-                  const { chip } = d;
-                  const on = d === activeDay;
-                  return (
-                    <Pressable
-                      key={d.date}
-                      accessibilityRole="button"
-                      accessibilityLabel={d.label}
-                      accessibilityState={{ selected: on, disabled: busy }}
-                      aria-pressed={on}
-                      disabled={busy}
-                      onPress={() => {
-                        setChangeFailure(null);
-                        setMoveError('');
-                        setPickedDay(d.date);
-                        setPending(null);
-                      }}
-                      style={[styles.dayChip, on && styles.dayChipOn]}
-                    >
-                      <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
-                      <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
-                    </Pressable>
-                  );
-                })}
+                {days.map((d) => (
+                  <MoveDay key={d.date} d={d} on={d === activeDay} busy={busy} select={selectDay} />
+                ))}
               </ScrollView>
               <View style={styles.times}>
                 {(activeDay?.slots ?? []).map((slot) => (
-                  <Chip
+                  <MoveTime
                     key={slot.start}
-                    label={slot.time}
+                    slot={slot}
                     pressed={pending?.start === slot.start}
-                    disabled={busy}
-                    onPress={() => {
-                      setChangeFailure(null);
-                      setMoveError('');
-                      setPending(slot);
-                    }}
+                    busy={busy}
+                    select={selectSlot}
                   />
                 ))}
               </View>
@@ -850,6 +878,48 @@ export function VisitScreen(props: {
   );
 }
 
+const MoveDay = memo(function MoveDay({
+  d,
+  on,
+  busy,
+  select,
+}: {
+  d: { date: string; chip: ReturnType<typeof dayChip>; label: string };
+  on: boolean;
+  busy: boolean;
+  select: (date: string) => void;
+}) {
+  const { chip } = d;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={d.label}
+      accessibilityState={{ selected: on, disabled: busy }}
+      aria-pressed={on}
+      disabled={busy}
+      onPress={() => select(d.date)}
+      style={[styles.dayChip, on && styles.dayChipOn]}
+    >
+      <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
+      <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
+    </Pressable>
+  );
+});
+
+const MoveTime = memo(function MoveTime({
+  slot,
+  pressed,
+  busy,
+  select,
+}: {
+  slot: Slot;
+  pressed: boolean;
+  busy: boolean;
+  select: (slot: Slot) => void;
+}) {
+  return <Chip label={slot.time} pressed={pressed} disabled={busy} onPress={() => select(slot)} />;
+});
+
 function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string; t: Dictionary }) {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
@@ -902,7 +972,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     gap: 12,
   },
-  done: { color: '#1e6b3a', fontSize: 15, fontWeight: '600' },
+  done: { color: colors.success, fontSize: 15, fontWeight: '600' },
   ask: {
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -946,7 +1016,7 @@ const styles = StyleSheet.create({
   dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: '#fff' },
+  onText: { color: colors.card },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   badge: {
     maxWidth: '100%',
@@ -960,6 +1030,10 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     overflow: 'hidden',
   },
-  badgeOk: { color: '#1e6b3a', borderColor: '#b9dcc4', backgroundColor: '#eef7f0' },
-  badgeOff: { color: colors.danger, borderColor: '#efc6c2' },
+  badgeOk: {
+    color: colors.success,
+    borderColor: colors.successBorder,
+    backgroundColor: colors.successSurface,
+  },
+  badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
 });

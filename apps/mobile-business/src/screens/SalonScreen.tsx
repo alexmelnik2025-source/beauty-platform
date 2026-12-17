@@ -1,4 +1,5 @@
-import { FormScrollView as ScrollView } from '../FormScrollView';
+import { staffLanguageCodes } from '../staffLanguageCodes';
+import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -564,7 +565,7 @@ export function SalonScreen(props: {
     const wrap = key === 'name' || key === 'addressLine';
     const problem = fieldProblem === problemByField[key] ? problems[fieldProblem] : null;
     return draft ? (
-      <View style={styles.field}>
+      <FormGroup style={styles.field}>
         <Text style={styles.label}>{label}</Text>
         <SalonDraftInput
           draft={draft}
@@ -592,7 +593,7 @@ export function SalonScreen(props: {
           </View>
         ) : null}
         {options.hint ? <Text style={styles.small}>{options.hint}</Text> : null}
-      </View>
+      </FormGroup>
     ) : null;
   };
 
@@ -613,6 +614,7 @@ export function SalonScreen(props: {
       </View>
     ) : null;
 
+  const languages = staffLanguageCodes(form?.languages ?? [], locale);
   const sections: { key: SettingsSection; icon: string; title: string; hint: string }[] = [
     {
       key: 'online',
@@ -762,7 +764,7 @@ export function SalonScreen(props: {
                     hint: s.phoneHint,
                   })}
                   {field('email', t.clientCard.email, { keyboardType: 'email-address' })}
-                  <View style={styles.field}>
+                  <FormGroup style={styles.field}>
                     <Text style={styles.label}>{s.description}</Text>
                     <SalonDraftInput
                       draft={draft}
@@ -774,7 +776,7 @@ export function SalonScreen(props: {
                       style={[styles.input, styles.multiline]}
                     />
                     <Text style={styles.small}>{s.descriptionHint}</Text>
-                  </View>
+                  </FormGroup>
                   {location && (location.latitude === null || location.longitude === null) ? (
                     <Text role="note" style={styles.note}>
                       {s.notOnMap}
@@ -807,7 +809,7 @@ export function SalonScreen(props: {
                           }
                           style={[styles.chip, on && styles.chipOn]}
                         >
-                          <Text style={[styles.chipText, on && { color: '#fff' }]}>
+                          <Text style={[styles.chipText, on && { color: colors.card }]}>
                             {l.flag} {l.name}
                           </Text>
                         </Pressable>
@@ -903,15 +905,17 @@ export function SalonScreen(props: {
                     return (
                       <View key={key} style={[styles.field, { marginTop: 10 }]}>
                         <Text style={styles.label}>{label}</Text>
-                        <SalonDraftInput
-                          draft={draft}
-                          field={key}
-                          accessibilityLabel={label}
-                          maxLength={50000}
-                          multiline
-                          numberOfLines={8}
-                          style={[styles.input, styles.legal]}
-                        />
+                        <FormGroup>
+                          <SalonDraftInput
+                            draft={draft}
+                            field={key}
+                            accessibilityLabel={label}
+                            maxLength={50000}
+                            multiline
+                            numberOfLines={8}
+                            style={[styles.input, styles.legal]}
+                          />
+                        </FormGroup>
                         {replacing === key ? (
                           <View style={styles.row}>
                             <Text style={[styles.small, { flexBasis: '100%' }]}>
@@ -1067,7 +1071,11 @@ export function SalonScreen(props: {
               {sections.map((item) => (
                 <Pressable
                   accessibilityLabel={item.title}
-                  accessibilityHint={item.hint}
+                  accessibilityHint={
+                    item.key === 'details' && languages
+                      ? item.hint + ' · ' + languages.label
+                      : item.hint
+                  }
                   key={item.key}
                   accessibilityRole="button"
                   onPress={() => {
@@ -1083,6 +1091,11 @@ export function SalonScreen(props: {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.value}>{item.title}</Text>
                     <Text style={styles.small}>{item.hint}</Text>
+                    {item.key === 'details' && languages && (
+                      <Text accessibilityLabel={languages.label} style={styles.small}>
+                        {languages.text}
+                      </Text>
+                    )}
                   </View>
                   <Text aria-hidden style={styles.small}>
                     ›
@@ -1248,7 +1261,7 @@ function Chip(props: { label: string; on: boolean; onPress: () => void }) {
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
-      <Text style={[styles.chipText, props.on && { color: '#fff' }]}>{props.label}</Text>
+      <Text style={[styles.chipText, props.on && { color: colors.card }]}>{props.label}</Text>
     </Pressable>
   );
 }

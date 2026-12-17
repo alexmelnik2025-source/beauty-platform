@@ -32,7 +32,7 @@ export const SlotList = memo(function SlotList({
       {parts.map((p) => (
         <View key={p.part} style={{ gap: 6 }}>
           <Text style={styles.muted}>{t.book[p.part]}</Text>
-          <View style={styles.times}>
+          <View role="group" accessibilityLabel={t.book[p.part]} style={styles.times}>
             {p.slots.map((slot) => {
               const select = () => void pickTime(slot);
               if (!slot.discountPercent) {

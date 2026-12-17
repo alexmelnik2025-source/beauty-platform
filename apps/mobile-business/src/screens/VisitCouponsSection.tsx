@@ -396,7 +396,7 @@ const styles = StyleSheet.create({
   value: { fontSize: 16, color: colors.ink },
   total: { fontSize: 17, fontWeight: '700', color: colors.ink, marginTop: 6 },
   muted: { color: colors.muted, fontSize: 14 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   item: { gap: 6, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.line },
   form: { gap: 6 },
   invalid: { borderColor: colors.danger },

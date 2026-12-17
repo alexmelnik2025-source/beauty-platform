@@ -1,3 +1,4 @@
+import { loyaltyWords } from '../../mobile-business/src/loyaltyWords';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -82,13 +83,25 @@ for (const section of sections) {
       element.click();
     });
     await expect(page.getByText(l.on, { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: l.moreSettings + ' ▸' }).click();
+
     await expect(alert).toHaveText(pl.offline.title);
-    await expect(page.getByText(section.empty, { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole('button', {
+        name: section.path === '/tiers' ? l.tiers : loyaltyWords.pl.promos,
+        exact: true,
+      }),
+    ).toHaveCount(0);
     await refresh.click();
 
     for (const current of sections) {
+      await page
+        .getByRole('button', {
+          name: current.path === '/tiers' ? l.tiers : loyaltyWords.pl.promos,
+          exact: true,
+        })
+        .click();
       await expect(page.getByText(current.empty, { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: '‹ ' + l.title }).click();
     }
     await expect(alert).toHaveCount(0);
     await expect(refresh).toHaveCount(0);

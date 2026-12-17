@@ -1,5 +1,16 @@
-import { useEffect, useState } from 'react';
-import { FlatList, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useMemo, useEffect, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  FlatList,
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { BusinessApi, CatalogProduct } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -64,15 +75,23 @@ export function ProductPickerSheet({
     return () => {
       active = false;
     };
-  }, [api, salon, products, t, attempt]);
+  }, [api, salon.orgId, salon.locationId, products, t, attempt]);
   const needle = query.trim().toLocaleLowerCase();
-  const matches = products.filter((product) => {
-    const card = cards[product.catalogProductId ?? ''];
-    return [product.name, product.barcode, card?.brand, card?.ean].some((value) =>
-      value?.toLocaleLowerCase().includes(needle),
-    );
-  });
-  const pending = selection.filter((id) => !usedIds.includes(id));
+  const matches = useMemo(() => {
+    if (!needle) return products;
+    return products.filter((product) => {
+      const card = cards[product.catalogProductId ?? ''];
+      return (
+        product.name.toLocaleLowerCase().includes(needle) ||
+        product.barcode?.toLocaleLowerCase().includes(needle) ||
+        card?.brand?.toLocaleLowerCase().includes(needle) ||
+        card?.ean?.toLocaleLowerCase().includes(needle)
+      );
+    });
+  }, [products, needle, cards]);
+  const used = useMemo(() => new Set(usedIds), [usedIds]);
+  const selected = useMemo(() => new Set(selection), [selection]);
+  const pending = selection.filter((id) => !used.has(id));
   return (
     <Modal
       visible
@@ -82,7 +101,10 @@ export function ProductPickerSheet({
         if (!busy) onClose();
       }}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.overlay}
+      >
         <View style={styles.sheet}>
           <View style={styles.row}>
             <Text role="heading" style={styles.title}>
@@ -111,14 +133,22 @@ export function ProductPickerSheet({
             </View>
           ) : null}
           <FlatList
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={5}
+            keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
             data={matches}
             keyExtractor={(item) => item.id}
-            ListEmptyComponent={<Text>{t.products.searchNone}</Text>}
+            ListEmptyComponent={
+              <Text role="status" accessibilityLiveRegion="polite" style={styles.detail}>
+                {t.products.searchNone}
+              </Text>
+            }
             renderItem={({ item }) => {
               const card = cards[item.catalogProductId ?? ''];
-              const saved = usedIds.includes(item.id);
-              const checked = saved || selection.includes(item.id);
+              const saved = used.has(item.id);
+              const checked = saved || selected.has(item.id);
               const stock = visitStockLabel(item, t.products) || t.products.stocktakeWasNone;
               const details = [card?.brand, money(item.priceGrosze), stock]
                 .filter(Boolean)
@@ -177,7 +207,7 @@ export function ProductPickerSheet({
             </Text>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -222,7 +252,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  description: { flex: 1 },
+  description: { flex: 1, minWidth: 0 },
   name: { fontSize: 16, color: colors.ink, fontWeight: '600' },
   detail: { fontSize: 14, color: colors.muted },
   photo: { width: 40, height: 40, borderRadius: 8 },

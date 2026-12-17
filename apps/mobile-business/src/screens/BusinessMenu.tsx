@@ -131,7 +131,7 @@ export function BusinessMenu({
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 16, gap: 12, backgroundColor: '#f4f4f2', flexGrow: 1 },
+  screen: { padding: 16, gap: 12, backgroundColor: colors.background, flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: {
     width: 44,
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  initials: { color: '#fff', fontWeight: '700' },
+  initials: { color: colors.card, fontWeight: '700' },
   identity: { flex: 1, minWidth: 0 },
   name: { fontSize: 20, fontWeight: '700', color: colors.ink },
   role: { color: colors.muted },
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 22,
   },
   bellDome: {
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -3,
     right: -3,
-    color: '#fff',
+    color: colors.card,
     backgroundColor: colors.ink,
     borderRadius: 10,
     paddingHorizontal: 5,

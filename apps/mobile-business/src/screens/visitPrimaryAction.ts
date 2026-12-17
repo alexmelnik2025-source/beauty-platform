@@ -1,3 +1,4 @@
+import { colors } from '../colors';
 import type { AppointmentDetail, Locale } from '../api';
 
 type Visit = Pick<AppointmentDetail, 'status' | 'paidAt'>;
@@ -28,11 +29,25 @@ export function visitBadge(
   visit: Pick<AppointmentDetail, 'status' | 'paidAt' | 'awaitingApproval'>,
   inProgress: boolean,
 ) {
-  if (visit.paidAt) return { backgroundColor: '#ecebe7', color: '#47463f', borderColor: '#bcbab2' };
+  if (visit.paidAt)
+    return {
+      backgroundColor: colors.visitPaid,
+      color: colors.paidText,
+      borderColor: colors.paidBorder,
+    };
   if (visit.awaitingApproval || visit.status === 'held')
-    return { backgroundColor: '#fff0df', color: '#743c0c', borderColor: '#d78339' };
-  if (inProgress) return { backgroundColor: '#191919', color: '#fff', borderColor: '#191919' };
+    return {
+      backgroundColor: colors.visitWaiting,
+      color: colors.waitingText,
+      borderColor: colors.waitingBorder,
+    };
+  if (inProgress)
+    return { backgroundColor: colors.visitInk, color: colors.card, borderColor: colors.visitInk };
   if (visit.status === 'no_show' || visit.status === 'cancelled')
-    return { backgroundColor: '#f6dcd9', color: '#762e28', borderColor: '#d9aaa5' };
-  return { backgroundColor: '#fff', color: '#191919', borderColor: '#191919' };
+    return {
+      backgroundColor: colors.visitCancelled,
+      color: colors.cancelledText,
+      borderColor: colors.cancelledBorder,
+    };
+  return { backgroundColor: colors.card, color: colors.visitInk, borderColor: colors.visitInk };
 }

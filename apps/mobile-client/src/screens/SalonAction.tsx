@@ -1,0 +1,83 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { colors, Pressable } from '../ui';
+
+export function SalonAction({
+  icon,
+  title,
+  hint,
+  label,
+  expanded,
+  onPress,
+}: {
+  icon: 'bag' | 'gift' | 'share';
+  title: string;
+  hint: string;
+  label?: string;
+  expanded?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      role="button"
+      accessibilityLabel={label ?? title}
+      accessibilityHint={hint}
+      aria-expanded={expanded}
+      onPress={onPress}
+      style={[styles.row, icon !== 'bag' && styles.border]}
+    >
+      <View aria-hidden style={styles.icon}>
+        {icon === 'share' ? (
+          <Text style={styles.arrow}>↗</Text>
+        ) : (
+          <>
+            <View style={styles.box} />
+            {icon === 'bag' ? (
+              <View style={styles.handle} />
+            ) : (
+              <>
+                <View style={styles.ribbon} />
+                <View style={styles.lid} />
+              </>
+            )}
+          </>
+        )}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.hint}>{hint}</Text>
+      </View>
+      <Text aria-hidden style={styles.chevron}>
+        {expanded ? '⌄' : '›'}
+      </Text>
+    </Pressable>
+  );
+}
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  border: { borderTopColor: colors.line, borderTopWidth: StyleSheet.hairlineWidth },
+  title: { fontSize: 15, color: colors.ink },
+  hint: { fontSize: 13, color: colors.muted },
+  icon: {
+    height: 34,
+    width: 34,
+    borderRadius: 10,
+    backgroundColor: colors.soft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  box: { width: 14, height: 13, borderWidth: 1.5, borderRadius: 2, marginTop: 3 },
+  handle: {
+    position: 'absolute',
+    top: 7,
+    width: 8,
+    height: 6,
+    borderWidth: 1.5,
+    borderTopLeftRadius: 5,
+    borderTopRightRadius: 5,
+    borderBottomWidth: 0,
+  },
+  ribbon: { position: 'absolute', top: 10, height: 15, width: 1.5, backgroundColor: colors.ink },
+  lid: { position: 'absolute', top: 12, width: 17, height: 5, borderRadius: 1, borderWidth: 1.5 },
+  arrow: { fontSize: 19, color: colors.ink },
+  chevron: { fontSize: 21, color: colors.muted },
+});

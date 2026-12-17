@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+import type { Locale } from '../api';
+import { toggled } from '../bonusRules';
+import type { EarnService } from '../earnRules';
+import type { Dictionary } from '../i18n';
+import type { CashbackForm } from '../loyalty';
+import { loyaltyWords } from '../loyaltyWords';
+import { Button, ErrorText } from '../ui';
+import { Choice, LoyaltySheet, Segments, styles } from './LoyaltyControls';
+
+export function LoyaltySpendSheet(props: {
+  t: Dictionary;
+  locale: Locale;
+  form: CashbackForm;
+  services: EarnService[];
+  products: EarnService[];
+  startProducts: boolean;
+  close: () => void;
+  busy: boolean;
+  error: string;
+  save: (form: CashbackForm) => Promise<void>;
+}) {
+  const { t, form, locale, busy } = props;
+  const w = loyaltyWords[locale];
+  const [products, setProducts] = useState(props.startProducts);
+  const [changes, setChanges] = useState<Partial<CashbackForm>>({});
+  const current = { ...form, ...changes };
+  const enable = products ? 'spendProducts' : 'spendServices';
+  const ids = products ? 'spendProductIds' : 'spendServiceIds';
+  const items = products ? props.products : props.services;
+  const selected = current[ids];
+  const count = (on: boolean, list: string[], all: number) => (on ? list.length || all : 0);
+  return (
+    <LoyaltySheet
+      title={w.spend}
+      cancel={t.loyalty.cancel}
+      close={() => {
+        if (!busy) props.close();
+      }}
+      footer={
+        <>
+          {props.error && <ErrorText>{props.error}</ErrorText>}
+          <Button label={w.save} busy={busy} onPress={() => props.save(current)} />
+        </>
+      }
+    >
+      <Segments
+        labels={[
+          t.services.title +
+            ' · ' +
+            count(current.spendServices, current.spendServiceIds, props.services.length),
+          t.products.title +
+            ' · ' +
+            count(current.spendProducts, current.spendProductIds, props.products.length),
+        ]}
+        second={products}
+        select={setProducts}
+      />
+      <View>
+        <Choice
+          role="switch"
+          label={w.allow}
+          disabled={busy}
+          checked={current[enable]}
+          select={() => setChanges({ ...changes, [enable]: !current[enable] })}
+        />
+        {current[enable] && (
+          <>
+            <Choice
+              label={products ? w.allProducts : w.allServices}
+              disabled={busy}
+              checked={!selected.length}
+              select={() => setChanges({ ...changes, [ids]: [] })}
+            />
+            {items.map((item) => (
+              <Choice
+                key={item.id}
+                label={item.name}
+                disabled={busy}
+                checked={selected.includes(item.id)}
+                select={() => setChanges({ ...changes, [ids]: toggled(selected, item.id) })}
+              />
+            ))}
+          </>
+        )}
+      </View>
+      {current[enable] && <Text style={styles.muted}>{w.empty}</Text>}
+    </LoyaltySheet>
+  );
+}

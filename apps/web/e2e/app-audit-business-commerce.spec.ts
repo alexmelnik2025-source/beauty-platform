@@ -1,3 +1,4 @@
+import { loyaltyWords } from '../../mobile-business/src/loyaltyWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
 import {
@@ -218,28 +219,31 @@ for (const locale of LOCALES) {
 
         await button(t.loyalty.open).click();
         await expectAuditTextFits(heading(t.loyalty.title));
-        await button(t.loyalty.moreSettings + ' ▸').click();
+        const w = loyaltyWords[locale];
         for (const message of [
-          t.loyalty.spendOn,
+          w.spend,
           t.loyalty.noHistory,
           t.loyalty.noServices,
-          t.loyalty.bonusNone,
-          t.loyalty.tiersNone,
+          w.earn,
+          w.more,
         ]) {
           await expectAuditTextFits(text(message));
         }
+        await button(w.cap).click();
         await doubleTapOffline(page, button(t.loyalty.rulesSave), loyalty + '/program');
         await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
           t.offline.title,
         );
-        for (const [edit, add] of [
-          [t.loyalty.tiersChange, t.loyalty.tierAdd],
-          [t.loyalty.bonusChange, t.loyalty.bonusAdd],
+        for (const [edit, add, empty] of [
+          [t.loyalty.tiers, t.loyalty.tierAdd, t.loyalty.tiersNone],
+          [w.promos, w.custom, t.loyalty.bonusNone],
         ] as const) {
           await button(edit).click();
+          await expectAuditTextFits(text(empty));
           await expectAuditTextFits(button(add));
           await button(add).click();
           await button(t.loyalty.cancel).click();
+          await button('‹ ' + t.loyalty.title).click();
         }
         const percent = page.getByLabel(t.loyalty.cashback, { exact: true });
         await percent.fill('1e2');

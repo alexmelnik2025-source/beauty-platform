@@ -1,0 +1,265 @@
+import type { ReactNode } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { FormScrollView } from '../FormScrollView';
+import { Button, colors, Pressable } from '../ui';
+
+export function LoyaltySheet({
+  title,
+  cancel,
+  close,
+  children,
+  footer,
+}: {
+  title: string;
+  cancel: string;
+  close: () => void;
+  children: ReactNode;
+  footer: ReactNode;
+}) {
+  return (
+    <Modal transparent animationType="slide" onRequestClose={close}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.overlay}
+      >
+        <Pressable accessible={false} onPress={close} style={StyleSheet.absoluteFill} />
+        <View style={styles.sheet} accessibilityViewIsModal onAccessibilityEscape={close}>
+          <View style={styles.handle} />
+          <View style={styles.row}>
+            <Text role="heading" style={[styles.section, styles.flex]}>
+              {title}
+            </Text>
+            <Button label="×" a11yLabel={cancel} kind="link" onPress={close} />
+          </View>
+          <FormScrollView contentContainerStyle={{ gap: 10 }}>{children}</FormScrollView>
+          {footer}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function Choice({
+  label,
+  checked,
+  select,
+  hint,
+  role = 'checkbox',
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  select: () => void;
+  hint?: string;
+  role?: 'checkbox' | 'switch';
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={role}
+      aria-checked={checked}
+      accessibilityHint={hint}
+      accessibilityLabel={label}
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={select}
+      style={[styles.row, styles.line]}
+    >
+      <View style={[styles.box, checked && styles.black]}>
+        <Text style={styles.white}>{checked ? '✓' : ''}</Text>
+      </View>
+      <Text style={[styles.text, styles.flex]}>{label}</Text>
+      {hint && <Text style={styles.muted}>{hint}</Text>}
+    </Pressable>
+  );
+}
+
+export function Segments({
+  labels,
+  second,
+  select,
+  disabled,
+}: {
+  labels: [string, string];
+  second: boolean;
+  select: (second: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={styles.track}>
+      {labels.map((label, i) => {
+        const selected = second === (i === 1);
+        return (
+          <Pressable
+            key={i}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ selected, disabled }}
+            aria-pressed={selected}
+            disabled={disabled}
+            onPress={() => select(i === 1)}
+            style={[styles.segment, selected && { backgroundColor: colors.card }]}
+          >
+            <Text
+              style={[
+                styles.bold,
+                { textAlign: 'center', color: selected ? colors.ink : colors.muted },
+              ]}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Setting({
+  label,
+  value,
+  onPress,
+}: {
+  label: string;
+  value: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: value }}
+      onPress={onPress}
+      style={[styles.row, styles.line]}
+    >
+      <Text style={[styles.text, styles.flex]}>{label}</Text>
+      <Text style={[styles.bold, { maxWidth: '48%', textAlign: 'right' }]}>{value}</Text>
+      <Text style={styles.muted}>›</Text>
+    </Pressable>
+  );
+}
+
+export function AddButton({
+  label,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.add}
+    >
+      <Text style={[styles.bold, { textAlign: 'center' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export const styles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
+  sheet: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    maxHeight: '92%',
+    padding: 18,
+    paddingTop: 10,
+    paddingBottom: 28,
+    gap: 9,
+  },
+  handle: {
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    alignSelf: 'center',
+    backgroundColor: colors.line,
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  wrap: { flexWrap: 'wrap' },
+  details: { flexBasis: 140, flexGrow: 1, minWidth: 0 },
+  flex: { flex: 1, minWidth: 0 },
+  line: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    paddingVertical: 10,
+  },
+  box: {
+    width: 24,
+    height: 24,
+    borderWidth: 1,
+    borderRadius: 6,
+    borderColor: colors.muted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  black: { backgroundColor: colors.ink, borderColor: colors.ink },
+  white: { color: colors.card },
+  section: { paddingEnd: 8, fontSize: 20, fontWeight: '800', color: colors.ink },
+  caption: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.muted,
+    textTransform: 'uppercase',
+    marginTop: 8,
+  },
+  bold: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  text: { fontSize: 15, color: colors.ink },
+  muted: { fontSize: 14, color: colors.muted },
+  input: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  example: {
+    fontSize: 14,
+    color: colors.ink,
+    backgroundColor: colors.loyaltyPanel,
+    padding: 12,
+    borderRadius: 12,
+  },
+  track: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: colors.soft,
+    padding: 3,
+    borderRadius: 12,
+  },
+  segment: { flexGrow: 1, flexBasis: 120, justifyContent: 'center', padding: 5, borderRadius: 9 },
+  add: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.loyaltyBorder,
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    padding: 14,
+  },
+  badge: {
+    minWidth: 52,
+    minHeight: 44,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 7,
+    backgroundColor: colors.soft,
+  },
+  rate: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  pill: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 20,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  info: { color: colors.success, fontSize: 15 },
+});

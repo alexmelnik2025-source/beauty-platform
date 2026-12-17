@@ -97,7 +97,7 @@ test('business app: the owner adds an extra bonus rule', async ({ browser, reque
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
 
     await openBusinessMenu(phone, 'Program lojalnościowy');
-    await phone.getByRole('button', { name: 'Więcej ustawień ▸' }).click();
+    await phone.getByRole('button', { name: 'Akcje: więcej bonusów' }).click();
     await expect(phone.getByText(/^Brak dodatkowych zasad/)).toBeVisible();
     await phone.getByRole('button', { name: 'Zmień zasady dodatkowe' }).click();
     await phone.getByRole('button', { name: '+ Dodaj zasadę' }).click();
@@ -109,11 +109,16 @@ test('business app: the owner adds an extra bonus rule', async ({ browser, reque
     await phone.getByLabel('Mnożnik × (zasada 1)').fill('2');
     await phone.getByRole('button', { name: 'pon.', exact: true }).click();
     await phone.getByRole('button', { name: 'wt.', exact: true }).click();
-    await phone.getByRole('button', { name: 'Kasia', exact: true }).click();
+    await phone.getByRole('checkbox', { name: 'Kasia', exact: true }).click();
     await shot(phone, '346-business-app-loyalty-bonus-rules');
     await phone.getByRole('button', { name: 'Zapisz zasady dodatkowe' }).click();
     await expect(phone.getByText('Zasady dodatkowe zapisane.')).toBeVisible();
-    await expect(phone.getByText('Spokojne dni · ×2')).toBeVisible();
+    const active = phone
+      .getByText('Spokojne dni', { exact: true })
+      .locator('..')
+      .filter({ hasText: 'Kasia' });
+    await expect(active).toBeVisible();
+    await expect(active.locator('..').getByText('×2', { exact: true })).toBeVisible();
     await expect(phone.getByText('pon., wt. · Kasia')).toBeVisible();
     await context.close();
   } finally {

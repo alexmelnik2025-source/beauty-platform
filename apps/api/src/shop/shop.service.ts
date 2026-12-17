@@ -183,9 +183,10 @@ export class ShopService {
     m: MembershipContext,
     locationId: string,
     cardId: string,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<CatalogProductResponse> {
     await this.access.readable(m, locationId);
-    const card = await this.prisma.catalogProduct.findUnique({
+    const card = await db.catalogProduct.findUnique({
       where: { id: cardId },
       include: this.cardInclude(),
     });
@@ -198,24 +199,25 @@ export class ShopService {
     m: MembershipContext,
     locationId: string,
     input: CreateCatalogProductInput,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<CatalogProductResponse> {
     await this.access.writable(m, locationId, 'manageShop');
     if (input.ean) {
-      const existing = await this.prisma.catalogProduct.findUnique({
+      const existing = await db.catalogProduct.findUnique({
         where: { ean: input.ean },
         select: { id: true },
       });
       if (existing) throw eanTaken(existing.id);
     }
     try {
-      const card = await this.prisma.catalogProduct.create({
+      const card = await db.catalogProduct.create({
         data: { ...input, createdByLocationId: locationId },
         include: this.cardInclude(),
       });
       return this.toCatalogProduct(card, locationId);
     } catch (error: unknown) {
-      if (isUniqueViolation(error) && input.ean) {
-        const existing = await this.prisma.catalogProduct.findUnique({
+      if (db === this.prisma && isUniqueViolation(error) && input.ean) {
+        const existing = await db.catalogProduct.findUnique({
           where: { ean: input.ean },
           select: { id: true },
         });
@@ -234,22 +236,23 @@ export class ShopService {
     locationId: string,
     cardId: string,
     input: UpdateCatalogProductInput,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<CatalogProductResponse> {
     await this.access.writable(m, locationId, 'manageShop');
-    const card = await this.prisma.catalogProduct.findUnique({
+    const card = await db.catalogProduct.findUnique({
       where: { id: cardId },
       include: this.cardInclude(),
     });
     if (!card || card.createdByLocationId !== locationId) throw notFound('CatalogProduct');
     if (!this.editable(card, locationId)) throw cardShared();
     if (input.ean && input.ean !== card.ean) {
-      const existing = await this.prisma.catalogProduct.findUnique({
+      const existing = await db.catalogProduct.findUnique({
         where: { ean: input.ean },
         select: { id: true },
       });
       if (existing) throw eanTaken(existing.id);
     }
-    const updated = await this.prisma.catalogProduct.update({
+    const updated = await db.catalogProduct.update({
       where: { id: cardId },
       data: input,
       include: this.cardInclude(),
@@ -268,8 +271,18 @@ export class ShopService {
     cardId: string,
     req: Request,
   ): Promise<PhotoResponse> {
+    return this.replacePhoto(m, locationId, cardId, () => readImageBody(req));
+  }
+
+  async replacePhoto(
+    m: MembershipContext,
+    locationId: string,
+    cardId: string,
+    load: () => ReturnType<typeof readImageBody>,
+    transaction?: Prisma.TransactionClient,
+  ): Promise<PhotoResponse> {
     await this.access.writable(m, locationId, 'manageShop');
-    const card = await this.prisma.catalogProduct.findUnique({
+    const card = await (transaction ?? this.prisma).catalogProduct.findUnique({
       where: { id: cardId },
       include: this.cardInclude(),
     });
@@ -279,8 +292,8 @@ export class ShopService {
       if (!offersHere && card.createdByLocationId !== locationId) throw notFound('CatalogProduct');
       throw cardShared();
     }
-    const { bytes, type } = await readImageBody(req);
-    const photo = await this.prisma.$transaction(async (tx) => {
+    const { bytes, type } = await load();
+    const replace = async (tx: Prisma.TransactionClient) => {
       await tx.photo.deleteMany({ where: { catalogProductId: cardId } });
       return tx.photo.create({
         data: {
@@ -292,7 +305,8 @@ export class ShopService {
         },
         select: { id: true, contentType: true, sizeBytes: true, createdAt: true },
       });
-    });
+    };
+    const photo = await (transaction ? replace(transaction) : this.prisma.$transaction(replace));
     return {
       id: photo.id,
       url: photoUrl(photo.id),

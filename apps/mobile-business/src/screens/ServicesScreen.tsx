@@ -1,11 +1,11 @@
-import { FormScrollView as ScrollView } from '../FormScrollView';
+import { renderFormScroll } from '../FormScrollView';
 import { disabledServiceLabel } from '../locales/serviceStatus';
 import { chipStyles } from './chipStyles';
 import { ServiceImage } from './ProfilePhotos';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -769,8 +769,17 @@ export function ServicesScreen(props: {
     setRowOptions((current) => (current === id ? null : id));
   }, []);
 
-  return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+  const items = useMemo(
+    () =>
+      visibleGroups.flatMap(({ group, groupIndex, rows }) => [
+        { key: 'category:' + group.id, group, groupIndex, row: null },
+        ...rows.map((row) => ({ key: 'service:' + row.service.id, group, groupIndex, row })),
+      ]),
+    [visibleGroups],
+  );
+
+  const header = (
+    <View style={{ gap: 12 }}>
       <View style={styles.row}>
         <Button kind="link" label={u.back} onPress={onBack} />
       </View>
@@ -866,14 +875,7 @@ export function ServicesScreen(props: {
       ) : null}
       {groups && groups.length > 0 ? (
         <>
-          <TextInput
-            accessibilityLabel={t.navigation.searchServices}
-            placeholder={t.fieldHints.search}
-            placeholderTextColor={colors.placeholder}
-            value={query}
-            onChangeText={setQuery}
-            style={styles.input}
-          />
+          <ServiceSearch t={t} onSearch={setQuery} />
           {services?.some((service) => !service.active) ? (
             <View style={styles.row}>
               <Button
@@ -915,11 +917,60 @@ export function ServicesScreen(props: {
         <Text style={styles.muted} role="status" accessibilityLiveRegion="polite">
           {t.navigation.noServices}
         </Text>
-      ) : (
-        visibleGroups.map(({ group, groupIndex, rows }) => {
+      ) : null}
+    </View>
+  );
+  const footer = groups && (
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 10 }}>
+        {options ? (
+          <>
+            <Text role="heading" aria-level={2} style={styles.section}>
+              {u.newCategory}
+            </Text>
+            <FormField
+              error={problemAt('newCategory')}
+              accessibilityLabel={u.newCategory}
+              value={newCategory}
+              onChangeText={(name) => {
+                if (problemAt('newCategory')) setFieldError(null);
+                setNewCategory(name);
+              }}
+              maxLength={60}
+              placeholder={u.newCategoryPlaceholder}
+              style={styles.input}
+            />
+            <View style={styles.row}>
+              <Button
+                kind="secondary"
+                label={u.addCategory}
+                busy={busy}
+                onPress={() => void addCategory()}
+              />
+            </View>
+          </>
+        ) : null}
+      </View>
+      {groups.length > 0 ? <Text style={styles.muted}>{u.hint}</Text> : null}
+    </View>
+  );
+  return (
+    <FlatList
+      renderScrollComponent={renderFormScroll}
+      contentContainerStyle={styles.screen}
+      ItemSeparatorComponent={ServiceSeparator}
+      ListHeaderComponent={header}
+      ListHeaderComponentStyle={{ marginBottom: 10 }}
+      ListFooterComponentStyle={{ marginTop: 12 }}
+      ListFooterComponent={footer ?? undefined}
+      initialNumToRender={10}
+      windowSize={7}
+      data={items}
+      renderItem={({ item: { group, groupIndex, row } }) => {
+        if (!row) {
           const id = group.id;
           return (
-            <View key={id ?? '-'} style={{ gap: 10 }}>
+            <View style={{ gap: 10, marginTop: 2 }}>
               <View style={styles.row}>
                 <Text role="heading" aria-level={2} style={[styles.section, { flexShrink: 1 }]}>
                   {group.name ?? u.other}
@@ -989,269 +1040,245 @@ export function ServicesScreen(props: {
                   </View>
                 </Card>
               ) : null}
-              {rows.map(({ service, index }) => {
-                const form =
-                  editDraft?.id === service.id
-                    ? {
-                        name: service.name,
-                        description: service.description ?? '',
-                        buffer: String(service.bufferMinutes),
-                        wishPhotos: service.wishPhotos,
-                        price: priceInput(service.priceGrosze),
-                        duration: String(service.durationMinutes),
-                        active: service.active,
-                        categoryId: service.categoryId,
-                        staffIds: service.staffIds,
-                        ...editDraft.fields,
-                      }
-                    : null;
-                const copy =
-                  copyDraft?.id === service.id
-                    ? { ...copyForm(service, u.copyName), ...copyDraft.fields }
-                    : null;
-                return (
-                  <ServiceCard
-                    key={service.id}
-                    service={service}
-                    t={t}
-                    currency={salon.currency}
-                    locale={locale}
-                    expanded={rowOptions === service.id}
-                    onToggle={toggleRow}
-                  >
-                    {form ? (
-                      <View style={{ gap: 10, marginTop: 6 }}>
-                        {nameFields(form, changeEdit)}
-                        {serviceCategoryField(form, changeEdit)}
-                        <Text style={styles.label}>
-                          {fill(u.price, { currency: salon.currency })}
-                        </Text>
-                        <FormField
-                          error={problemAt('price')}
-                          accessibilityLabel={fill(u.price, { currency: salon.currency })}
-                          value={form.price}
-                          onChangeText={(price) => changeEdit({ price })}
-                          keyboardType="decimal-pad"
-                          style={styles.input}
-                        />
-                        <Text style={styles.label}>{u.duration}</Text>
-                        <FormField
-                          error={problemAt('duration')}
-                          accessibilityLabel={u.duration}
-                          value={form.duration}
-                          onChangeText={(duration) => changeEdit({ duration })}
-                          keyboardType="number-pad"
-                          style={styles.input}
-                        />
-                        {extraFields(form, changeEdit)}
-                        <Pressable
-                          accessibilityRole="checkbox"
-                          accessibilityLabel={u.active}
-                          accessibilityState={{ checked: form.active }}
-                          aria-checked={form.active}
-                          onPress={() => changeEdit({ active: !form.active })}
-                          style={styles.check}
-                        >
-                          <Text style={[styles.box, form.active && styles.boxOn]}>
-                            {form.active ? '✓' : ''}
-                          </Text>
-                          <Text style={[styles.text, { flexShrink: 1 }]}>{u.active}</Text>
-                        </Pressable>
-
-                        {performersPicker(
-                          form.staffIds,
-                          (staffIds) => changeEdit({ staffIds }),
-                          (staffId, name) => ownRates(service, staffId, name),
-                        )}
-                        <View style={styles.row}>
-                          <Button
-                            label={u.save}
-                            busy={busy}
-                            onPress={() => void save(service, form)}
-                          />
-                          <Button kind="secondary" label={u.cancel} onPress={clearEdit} />
-                        </View>
-                      </View>
-                    ) : copy ? (
-                      <View style={{ gap: 10, marginTop: 6 }}>
-                        <Text role="heading" aria-level={3} style={styles.label}>
-                          {u.copyTitle}
-                        </Text>
-                        <Text style={styles.muted}>{u.copyHint}</Text>
-                        <Text style={styles.label}>{u.name}</Text>
-                        <FormField
-                          error={problemAt('name')}
-                          accessibilityLabel={u.name}
-                          value={copy.name}
-                          onChangeText={(name) => changeCopy({ name })}
-                          maxLength={100}
-                          style={styles.input}
-                        />
-                        <Text style={styles.label}>
-                          {fill(u.price, { currency: salon.currency })}
-                        </Text>
-                        <FormField
-                          error={problemAt('price')}
-                          accessibilityLabel={fill(u.price, { currency: salon.currency })}
-                          value={copy.price}
-                          onChangeText={(price) => changeCopy({ price })}
-                          keyboardType="decimal-pad"
-                          style={styles.input}
-                        />
-                        <Text style={styles.label}>{u.duration}</Text>
-                        <FormField
-                          error={problemAt('duration')}
-                          accessibilityLabel={u.duration}
-                          value={copy.duration}
-                          onChangeText={(duration) => changeCopy({ duration })}
-                          keyboardType="number-pad"
-                          style={styles.input}
-                        />
-                        <Pressable
-                          accessibilityRole="checkbox"
-                          accessibilityLabel={u.active}
-                          accessibilityState={{ checked: copy.active }}
-                          aria-checked={copy.active}
-                          onPress={() => changeCopy({ active: !copy.active })}
-                          style={styles.check}
-                        >
-                          <Text style={[styles.box, copy.active && styles.boxOn]}>
-                            {copy.active ? '✓' : ''}
-                          </Text>
-                          <Text style={[styles.text, { flexShrink: 1 }]}>{u.active}</Text>
-                        </Pressable>
-                        {categoryPicker(copy.categoryId, (categoryId) =>
-                          changeCopy({ categoryId }),
-                        )}
-                        <View style={styles.row}>
-                          <Button
-                            label={u.save}
-                            busy={busy}
-                            onPress={() => void saveCopy(service, copy)}
-                          />
-                          <Button kind="secondary" label={u.cancel} onPress={clearCopy} />
-                        </View>
-                      </View>
-                    ) : removeId === service.id ? (
-                      <View style={{ gap: 10, marginTop: 6 }}>
-                        <Text style={styles.text}>{fill(u.removeAsk, { name: service.name })}</Text>
-                        <View style={styles.row}>
-                          <Button
-                            label={u.remove}
-                            a11yLabel={fill(u.removeConfirm, { name: service.name })}
-                            busy={busy}
-                            onPress={() => void remove(service)}
-                          />
-                          <Button
-                            kind="secondary"
-                            label={u.cancel}
-                            onPress={() => setRemoveId(null)}
-                          />
-                        </View>
-                      </View>
-                    ) : rowOptions === service.id ? (
-                      <View style={styles.row}>
-                        <ServiceImage
-                          api={api}
-                          salon={salon}
-                          t={t}
-                          service={service}
-                          onChange={(photoUrl) =>
-                            setServices(
-                              (list) =>
-                                list?.map((s) => (s.id === service.id ? { ...s, photoUrl } : s)) ??
-                                null,
-                            )
-                          }
-                        />
-
-                        <Button
-                          kind="link"
-                          label={u.edit}
-                          a11yLabel={`${u.edit}: ${service.name}`}
-                          onPress={() => edit(service)}
-                        />
-                        <Button
-                          kind="link"
-                          label={u.duplicate}
-                          a11yLabel={`${u.duplicate}: ${service.name}`}
-                          onPress={() => duplicate(service)}
-                        />
-                        <Button
-                          kind="link"
-                          label={u.remove}
-                          a11yLabel={`${u.remove}: ${service.name}`}
-                          onPress={() => {
-                            clearEdit();
-                            clearCopy();
-                            setRemoveId(service.id);
-                            setError('');
-                            setFieldError(null);
-                            setInfo('');
-                          }}
-                        />
-                        {index > 0 ? (
-                          <Button
-                            kind="link"
-                            label="↑"
-                            a11yLabel={fill(u.up, { name: service.name })}
-                            disabled={busy}
-                            onPress={() => move(service, -1)}
-                          />
-                        ) : null}
-                        {index < group.services.length - 1 ? (
-                          <Button
-                            kind="link"
-                            label="↓"
-                            a11yLabel={fill(u.down, { name: service.name })}
-                            disabled={busy}
-                            onPress={() => move(service, 1)}
-                          />
-                        ) : null}
-                      </View>
-                    ) : null}
-                  </ServiceCard>
-                );
-              })}
             </View>
           );
-        })
-      )}
-      {groups !== null ? (
-        <View style={{ gap: 10 }}>
-          {options ? (
-            <>
-              <Text role="heading" aria-level={2} style={styles.section}>
-                {u.newCategory}
-              </Text>
-              <FormField
-                error={problemAt('newCategory')}
-                accessibilityLabel={u.newCategory}
-                value={newCategory}
-                onChangeText={(name) => {
-                  if (problemAt('newCategory')) setFieldError(null);
-                  setNewCategory(name);
-                }}
-                maxLength={60}
-                placeholder={u.newCategoryPlaceholder}
-                style={styles.input}
-              />
-              <View style={styles.row}>
-                <Button
-                  kind="secondary"
-                  label={u.addCategory}
-                  busy={busy}
-                  onPress={() => void addCategory()}
+        }
+        const { service, index } = row;
+        const form =
+          editDraft?.id === service.id
+            ? {
+                name: service.name,
+                description: service.description ?? '',
+                buffer: String(service.bufferMinutes),
+                wishPhotos: service.wishPhotos,
+                price: priceInput(service.priceGrosze),
+                duration: String(service.durationMinutes),
+                active: service.active,
+                categoryId: service.categoryId,
+                staffIds: service.staffIds,
+                ...editDraft.fields,
+              }
+            : null;
+        const copy =
+          copyDraft?.id === service.id
+            ? { ...copyForm(service, u.copyName), ...copyDraft.fields }
+            : null;
+        return (
+          <ServiceCard
+            key={service.id}
+            service={service}
+            t={t}
+            currency={salon.currency}
+            locale={locale}
+            expanded={rowOptions === service.id}
+            onToggle={toggleRow}
+          >
+            {form ? (
+              <View style={{ gap: 10, marginTop: 6 }}>
+                {nameFields(form, changeEdit)}
+                {serviceCategoryField(form, changeEdit)}
+                <Text style={styles.label}>{fill(u.price, { currency: salon.currency })}</Text>
+                <FormField
+                  error={problemAt('price')}
+                  accessibilityLabel={fill(u.price, { currency: salon.currency })}
+                  value={form.price}
+                  onChangeText={(price) => changeEdit({ price })}
+                  keyboardType="decimal-pad"
+                  style={styles.input}
                 />
+                <Text style={styles.label}>{u.duration}</Text>
+                <FormField
+                  error={problemAt('duration')}
+                  accessibilityLabel={u.duration}
+                  value={form.duration}
+                  onChangeText={(duration) => changeEdit({ duration })}
+                  keyboardType="number-pad"
+                  style={styles.input}
+                />
+                {extraFields(form, changeEdit)}
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={u.active}
+                  accessibilityState={{ checked: form.active }}
+                  aria-checked={form.active}
+                  onPress={() => changeEdit({ active: !form.active })}
+                  style={styles.check}
+                >
+                  <Text style={[styles.box, form.active && styles.boxOn]}>
+                    {form.active ? '✓' : ''}
+                  </Text>
+                  <Text style={[styles.text, { flexShrink: 1 }]}>{u.active}</Text>
+                </Pressable>
+
+                {performersPicker(
+                  form.staffIds,
+                  (staffIds) => changeEdit({ staffIds }),
+                  (staffId, name) => ownRates(service, staffId, name),
+                )}
+                <View style={styles.row}>
+                  <Button label={u.save} busy={busy} onPress={() => void save(service, form)} />
+                  <Button kind="secondary" label={u.cancel} onPress={clearEdit} />
+                </View>
               </View>
-            </>
-          ) : null}
-        </View>
-      ) : null}
-      {groups && groups.length > 0 ? <Text style={styles.muted}>{u.hint}</Text> : null}
-    </ScrollView>
+            ) : copy ? (
+              <View style={{ gap: 10, marginTop: 6 }}>
+                <Text role="heading" aria-level={3} style={styles.label}>
+                  {u.copyTitle}
+                </Text>
+                <Text style={styles.muted}>{u.copyHint}</Text>
+                <Text style={styles.label}>{u.name}</Text>
+                <FormField
+                  error={problemAt('name')}
+                  accessibilityLabel={u.name}
+                  value={copy.name}
+                  onChangeText={(name) => changeCopy({ name })}
+                  maxLength={100}
+                  style={styles.input}
+                />
+                <Text style={styles.label}>{fill(u.price, { currency: salon.currency })}</Text>
+                <FormField
+                  error={problemAt('price')}
+                  accessibilityLabel={fill(u.price, { currency: salon.currency })}
+                  value={copy.price}
+                  onChangeText={(price) => changeCopy({ price })}
+                  keyboardType="decimal-pad"
+                  style={styles.input}
+                />
+                <Text style={styles.label}>{u.duration}</Text>
+                <FormField
+                  error={problemAt('duration')}
+                  accessibilityLabel={u.duration}
+                  value={copy.duration}
+                  onChangeText={(duration) => changeCopy({ duration })}
+                  keyboardType="number-pad"
+                  style={styles.input}
+                />
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={u.active}
+                  accessibilityState={{ checked: copy.active }}
+                  aria-checked={copy.active}
+                  onPress={() => changeCopy({ active: !copy.active })}
+                  style={styles.check}
+                >
+                  <Text style={[styles.box, copy.active && styles.boxOn]}>
+                    {copy.active ? '✓' : ''}
+                  </Text>
+                  <Text style={[styles.text, { flexShrink: 1 }]}>{u.active}</Text>
+                </Pressable>
+                {categoryPicker(copy.categoryId, (categoryId) => changeCopy({ categoryId }))}
+                <View style={styles.row}>
+                  <Button label={u.save} busy={busy} onPress={() => void saveCopy(service, copy)} />
+                  <Button kind="secondary" label={u.cancel} onPress={clearCopy} />
+                </View>
+              </View>
+            ) : removeId === service.id ? (
+              <View style={{ gap: 10, marginTop: 6 }}>
+                <Text style={styles.text}>{fill(u.removeAsk, { name: service.name })}</Text>
+                <View style={styles.row}>
+                  <Button
+                    label={u.remove}
+                    a11yLabel={fill(u.removeConfirm, { name: service.name })}
+                    busy={busy}
+                    onPress={() => void remove(service)}
+                  />
+                  <Button kind="secondary" label={u.cancel} onPress={() => setRemoveId(null)} />
+                </View>
+              </View>
+            ) : rowOptions === service.id ? (
+              <View style={styles.row}>
+                <ServiceImage
+                  api={api}
+                  salon={salon}
+                  t={t}
+                  service={service}
+                  onChange={(photoUrl) =>
+                    setServices(
+                      (list) =>
+                        list?.map((s) => (s.id === service.id ? { ...s, photoUrl } : s)) ?? null,
+                    )
+                  }
+                />
+
+                <Button
+                  kind="link"
+                  label={u.edit}
+                  a11yLabel={`${u.edit}: ${service.name}`}
+                  onPress={() => edit(service)}
+                />
+                <Button
+                  kind="link"
+                  label={u.duplicate}
+                  a11yLabel={`${u.duplicate}: ${service.name}`}
+                  onPress={() => duplicate(service)}
+                />
+                <Button
+                  kind="link"
+                  label={u.remove}
+                  a11yLabel={`${u.remove}: ${service.name}`}
+                  onPress={() => {
+                    clearEdit();
+                    clearCopy();
+                    setRemoveId(service.id);
+                    setError('');
+                    setFieldError(null);
+                    setInfo('');
+                  }}
+                />
+                {index > 0 ? (
+                  <Button
+                    kind="link"
+                    label="↑"
+                    a11yLabel={fill(u.up, { name: service.name })}
+                    disabled={busy}
+                    onPress={() => move(service, -1)}
+                  />
+                ) : null}
+                {index < group.services.length - 1 ? (
+                  <Button
+                    kind="link"
+                    label="↓"
+                    a11yLabel={fill(u.down, { name: service.name })}
+                    disabled={busy}
+                    onPress={() => move(service, 1)}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+          </ServiceCard>
+        );
+      }}
+    />
   );
 }
+
+function ServiceSeparator() {
+  return <View style={{ height: 10 }} />;
+}
+
+const ServiceSearch = memo(function ServiceSearch({
+  t,
+  onSearch,
+}: {
+  t: Dictionary;
+  onSearch: (query: string) => void;
+}) {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => onSearch(text), 120);
+    return () => clearTimeout(timer);
+  }, [text, onSearch]);
+  return (
+    <TextInput
+      accessibilityLabel={t.navigation.searchServices}
+      placeholder={t.fieldHints.search}
+      placeholderTextColor={colors.placeholder}
+      value={text}
+      onChangeText={setText}
+      style={styles.input}
+    />
+  );
+});
 
 const ServiceCard = memo(function ServiceCard({
   service,
@@ -1331,7 +1358,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  screen: { padding: 20, gap: 12 },
+  screen: { padding: 20 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
   name: { fontSize: 17, fontWeight: '600', color: colors.ink },

@@ -24,6 +24,7 @@ export function FilterChip({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={hint}
       accessibilityState={role === 'button' ? undefined : { checked }}
+      aria-checked={role === 'button' ? undefined : checked}
       onPress={onPress}
       style={[styles.chip, checked && styles.selected]}
     >
@@ -35,6 +36,7 @@ export function FilterChip({
 export function ClientFiltersSheet({
   title,
   testID,
+  reducedMotion = false,
   onShow,
   closeLabel,
   onClose,
@@ -42,6 +44,7 @@ export function ClientFiltersSheet({
 }: {
   title: ReactNode;
   testID?: string;
+  reducedMotion?: boolean;
   onShow?: () => void;
   closeLabel: string;
   onClose: () => void;
@@ -49,7 +52,12 @@ export function ClientFiltersSheet({
 }) {
   const swipe = useRef<{ x: number; y: number } | null>(null);
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose} onShow={onShow}>
+    <Modal
+      transparent
+      animationType={reducedMotion ? 'none' : 'slide'}
+      onRequestClose={onClose}
+      onShow={onShow}
+    >
       <View style={styles.overlay}>
         <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
         <View
@@ -81,7 +89,13 @@ export function ClientFiltersSheet({
           >
             <View style={styles.handle} />
             <View style={styles.title}>
-              {typeof title === 'string' ? <Heading>{title}</Heading> : title}
+              {typeof title === 'string' ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Heading>{title}</Heading>
+                </View>
+              ) : (
+                title
+              )}
               <Button kind="link" label="×" a11yLabel={closeLabel} onPress={onClose} />
             </View>
           </View>

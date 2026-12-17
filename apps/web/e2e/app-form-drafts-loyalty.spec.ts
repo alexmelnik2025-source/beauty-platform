@@ -54,6 +54,7 @@ test('cashback keeps the edited rate on return and saves the latest spending lim
   await reply(page, location + '/products', { products: [] });
   await page.goto(app.url);
   await openBusinessMenu(page, l.open);
+  await button(page, 'Maks. część wizyty').click();
   const rate = page.getByLabel(l.cashback, { exact: true });
   await rate.fill('8');
   await button(page, l.back).click();
@@ -69,6 +70,7 @@ test('cashback keeps the edited rate on return and saves the latest spending lim
   await button(page, l.back).click();
   program = { ...program, cashbackPercent: 9, version: 4 };
   await openBusinessMenu(page, l.open);
+  await button(page, 'Maks. część wizyty').click();
   await expect(rate).toHaveValue('9');
 });
 

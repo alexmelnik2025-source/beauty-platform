@@ -194,13 +194,10 @@ for (const lang of LOCALES) {
           t.offline.title,
         );
         await doubleTap(page.getByRole('button', { name: t.offline.retry, exact: true }));
-        const days = page.getByRole('button').filter({ hasText: t.week.free });
+        const days = page.getByRole('button', { name: new RegExp(t.week.free) });
         await expect(days).toHaveCount(6);
         await expectAuditTextFits(page.getByRole('heading', { name: t.week.title }));
-        await page
-          .getByRole('button')
-          .filter({ hasText: dayTitle(tomorrow, lang) })
-          .click();
+        await page.getByRole('button', { name: new RegExp(dayTitle(tomorrow, lang)) }).click();
         const card = page.getByRole('button', { name: /12:00 .*Cut/ });
         await expect(card).toBeVisible();
         await button(t.day.actions).click();

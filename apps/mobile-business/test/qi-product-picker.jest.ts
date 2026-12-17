@@ -10,6 +10,7 @@ import { Button, ErrorText } from '../src/ui';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react', () => ({
   ...jest.requireActual<typeof import('react')>('react'),
+  useMemo: (compute: () => unknown) => compute(),
   useState: jest.fn(),
   useEffect: jest.fn(),
 }));

@@ -88,7 +88,7 @@ for (const width of [320, 1280]) {
     await expect.poll(() => requests.includes('cut')).toBe(true);
     await expect.poll(() => requests.includes('cover')).toBe(true);
     await expect(page.getByRole('img', { name: salon.name, exact: true })).toBeInViewport();
-    await page.getByRole('button', { name: pl.salon.about + ' ▸' }).click();
+    await page.getByRole('tab', { name: pl.salon.about, exact: true }).click();
     const gallery = page.getByRole('img', { name: salon.name, exact: true });
     await gallery.first().scrollIntoViewIfNeeded();
     await expect(gallery.first().locator('img')).toHaveAttribute('src', /\/cover$/);
@@ -112,7 +112,7 @@ for (const width of [320, 1280]) {
 test('salon and specialist without photos keep their usual booking controls', async ({ page }) => {
   await page.route('**/v1/public/locations/salon-ke', (r) => r.fulfill({ json: salon }));
   await page.goto(app.url + '/pl/b/salon-ke');
-  await page.getByRole('button', { name: pl.salon.about + ' ▸' }).click();
+  await page.getByRole('tab', { name: pl.salon.about, exact: true }).click();
   await expect(page.getByText(staff.displayName, { exact: true })).toBeVisible();
   await expect(page.getByText(pl.salon.portfolio)).toHaveCount(0);
   await expect(page.getByRole('img')).toHaveCount(0);

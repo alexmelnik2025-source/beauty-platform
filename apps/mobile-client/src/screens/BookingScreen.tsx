@@ -1,3 +1,5 @@
+import { staffLanguageCodes } from '../staffLanguageCodes';
+import { choiceLabel, filterLabel } from './clientAccessibility';
 import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import {
   useCallback,
@@ -40,6 +42,8 @@ import {
   type ContactForm,
   type ContactProblem,
 } from '../booking';
+import { previousProducts, type BookingProducts } from '../bookingProducts';
+import { BookingProductsCard } from './BookingProductsCard';
 import { API_URL, WEB_URL } from '../config';
 import { FormFeedback } from '../FormFeedback';
 import { WishesPicker } from '../WishesPicker';
@@ -339,7 +343,28 @@ export function BookingScreen(props: {
   holdRef.current = hold;
   const doneRef = useRef(false);
   doneRef.current = done !== null;
-  const productIds = props.preset?.productIds;
+  const [suggestions, setSuggestions] = useState<BookingProducts | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const presetIds = props.preset?.productIds;
+  const productIds = presetIds?.length ? presetIds : selectedIds;
+  const suggestFor =
+    hold && !presetIds?.length && !props.preset?.productsSavedForNext ? person?.id : undefined;
+  useEffect(() => {
+    if (!suggestFor) return;
+    let active = true;
+    setSuggestions(null);
+    setSelectedIds([]);
+    // Start while contact details are on screen. Optional reads must never delay confirmation.
+    void previousProducts(api, salon.slug).then(
+      (items) => {
+        if (active) setSuggestions(items);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, salon.slug, suggestFor]);
   const reservation = useRef<Promise<ProductReservationResult> | null>(null);
   const [products, setProducts] = useState<ProductReservationResult | null>(null);
   useEffect(() => {
@@ -745,6 +770,7 @@ export function BookingScreen(props: {
       ? (shownStaff.find((s) => s.id === staffId) ??
         (activeSpeaks.length ? shownStaff[0] : undefined))
       : staffList.find((s) => s.id === staffId);
+  const staffLabel = footerStaff?.displayName ?? b.anyMaster;
   const price = previewHold
     ? formatPrice(previewHold.priceGrosze, previewHold.currency, locale)
     : footerStaff
@@ -889,6 +915,7 @@ export function BookingScreen(props: {
                       <Choice
                         title={s.name}
                         titleID={titleID}
+                        selected={s.id === serviceId}
                         photoUrl={s.photoUrl}
                         meta={durationText(s.durationMinutes, t.units)}
                         right={servicePriceText(s, salon.currency, locale, b.priceFrom)}
@@ -919,7 +946,9 @@ export function BookingScreen(props: {
                             >
                               <Text style={[styles.text, styles.choiceDetails]}>{names}</Text>
                               <Text style={[styles.muted, styles.offer]}>{offer}</Text>
-                              <Text style={styles.chevron}>›</Text>
+                              <Text aria-hidden style={styles.chevron}>
+                                ›
+                              </Text>
                             </Pressable>
                           );
                         })}
@@ -937,12 +966,13 @@ export function BookingScreen(props: {
               <Button
                 kind="secondary"
                 label={`${b.speaksFilter} ${speaksOpen ? '▴' : '▾'}${activeSpeaks.length ? ` (${activeSpeaks.length})` : ''}`}
+                a11yLabel={filterLabel(b.speaksFilter, activeSpeaks.length)}
                 expanded={speaksOpen}
                 onPress={() => setSpeaksOpen(!speaksOpen)}
               />
             ) : null}
             {languages.length > 0 && speaksOpen ? (
-              <View style={styles.chips} accessibilityLabel={b.speaksFilter}>
+              <View role="group" style={styles.chips} accessibilityLabel={b.speaksFilter}>
                 <Chip
                   label={b.speaksAll}
                   pressed={activeSpeaks.length === 0}
@@ -973,6 +1003,7 @@ export function BookingScreen(props: {
             {!hasStaff || activeSpeaks.length > 0 ? null : (
               <Choice
                 title={b.anyMaster}
+                selected={!staffId}
                 meta={b.earliest}
                 free={nearestFree(ANY_STAFF)}
                 right={
@@ -987,16 +1018,14 @@ export function BookingScreen(props: {
               <View key={s.id} style={{ gap: 6 }}>
                 <Choice
                   title={s.displayName}
+                  selected={s.id === staffId}
                   photoUrl={s.photoUrl}
-                  // Task 163: the specialist's languages at the choice, as on the site.
+                  codes={staffLanguageCodes(s.languages, t)}
                   meta={
                     [
                       specialtyText(s, t.specialty),
                       // Task 384: the specialist's stars, as on the salon cards of the catalogue.
                       s.rating != null ? ratingText(s, t.catalog.rating, locale) : '',
-                      (s.languages ?? []).length > 0
-                        ? `${b.speaksFilter}: ${(s.languages ?? []).map((l) => t.spoken[l]).join(', ')}`
-                        : '',
                     ]
                       .filter(Boolean)
                       .join(' · ') || undefined
@@ -1016,7 +1045,8 @@ export function BookingScreen(props: {
             {rowStaff.length <= 1 && (
               <Button
                 kind="secondary"
-                label={(staffList.find((s) => s.id === staffId)?.displayName ?? b.anyMaster) + ' ▾'}
+                label={staffLabel + ' ▾'}
+                a11yLabel={staffLabel}
                 expanded={changeStaff}
                 disabled={busy}
                 onPress={() => setChangeStaff(!changeStaff)}
@@ -1024,7 +1054,7 @@ export function BookingScreen(props: {
             )}
             {rowStaff.length > 1 || changeStaff ? (
               // Task 70c: the line's specialists over the times, "Any" first (as on Booksy).
-              <View style={styles.chips} accessibilityLabel={b.pickStaff}>
+              <View role="group" style={styles.chips} accessibilityLabel={b.pickStaff}>
                 <Chip
                   label={b.anyShort}
                   pressed={!staffId}
@@ -1063,6 +1093,7 @@ export function BookingScreen(props: {
                         accessibilityRole="button"
                         accessibilityLabel={formatDay(date, locale)}
                         aria-pressed={on}
+                        accessibilityState={{ selected: on, disabled: busy }}
                         disabled={busy}
                         onPress={() => {
                           setFailure(null);
@@ -1364,6 +1395,20 @@ export function BookingScreen(props: {
           </View>
         ) : null}
 
+        {step === 'summary' && ready && suggestFor && suggestions && (
+          <BookingProductsCard
+            items={suggestions}
+            locale={locale}
+            selected={selectedIds}
+            disabled={busy || !!failure?.confirmationPending}
+            toggle={(id) =>
+              setSelectedIds((ids) =>
+                ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id],
+              )
+            }
+          />
+        )}
+
         {step === 'wishes' && hasQuestions && (
           <View style={{ gap: 12 }}>
             <WishesPicker
@@ -1549,8 +1594,10 @@ function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string 
 }
 
 function Choice(props: {
+  codes?: ReturnType<typeof staffLanguageCodes>;
   title: string;
   titleID?: string;
+  selected: boolean;
   photoUrl?: string | null;
   meta?: string;
   /** The specialist's nearest free time (task 12). */
@@ -1561,9 +1608,14 @@ function Choice(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[props.title, props.meta, props.free, props.right]
-        .filter(Boolean)
-        .join(', ')}
+      accessibilityState={{ selected: props.selected }}
+      aria-pressed={props.selected}
+      accessibilityLabel={choiceLabel(
+        props.title,
+        [props.codes?.label, props.meta].filter(Boolean).join(', '),
+        props.free,
+        props.right,
+      )}
       onPress={props.onPress}
       style={({ pressed }) => [styles.choice, pressed && { opacity: 0.7 }]}
     >
@@ -1572,11 +1624,14 @@ function Choice(props: {
         <Text nativeID={props.titleID} style={styles.strong}>
           {props.title}
         </Text>
+        {props.codes && <Text style={styles.muted}>{props.codes.text}</Text>}
         {props.meta ? <Text style={styles.muted}>{props.meta}</Text> : null}
         {props.free ? <Text style={styles.free}>{props.free}</Text> : null}
       </View>
       {props.right ? <Text style={[styles.strong, styles.offer]}>{props.right}</Text> : null}
-      <Text style={styles.chevron}>›</Text>
+      <Text aria-hidden style={styles.chevron}>
+        ›
+      </Text>
     </Pressable>
   );
 }
@@ -1611,6 +1666,7 @@ function Check(props: {
       <Pressable
         role="checkbox"
         aria-checked={props.checked}
+        accessibilityState={{ checked: props.checked, disabled: props.disabled }}
         aria-invalid={Boolean(props.error)}
         aria-describedby={props.error ? 'booking-terms-error' : undefined}
         accessibilityHint={props.error}
@@ -1626,7 +1682,11 @@ function Check(props: {
             props.error && { borderColor: colors.danger },
           ]}
         >
-          {props.checked ? <Text style={styles.boxMark}>✓</Text> : null}
+          {props.checked ? (
+            <Text aria-hidden style={styles.boxMark}>
+              ✓
+            </Text>
+          ) : null}
         </View>
         <Text style={[styles.text, { flex: 1 }]}>{props.label}</Text>
       </Pressable>
@@ -1685,7 +1745,7 @@ const styles = StyleSheet.create({
   dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: '#fff' },
+  onText: { color: colors.card },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -1709,15 +1769,15 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  boxMark: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  boxMark: { color: colors.card, fontSize: 14, fontWeight: '700' },
   doneBadge: {
     alignSelf: 'flex-start',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1e6b3a',
+    backgroundColor: colors.success,
     minWidth: 52,
     minHeight: 52,
     borderRadius: 26,
   },
-  doneMark: { fontSize: 28, color: '#fff' },
+  doneMark: { fontSize: 28, color: colors.card },
 });

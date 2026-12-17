@@ -2,7 +2,7 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, LoyaltyAccount } from '../api';
+import { ApiError, type BusinessApi, type Locale, type LoyaltyAccount } from '../api';
 import { bonusErrorText, cancellableCoupons, parseAdjustment, showBonusCard } from '../clientBonus';
 import { formatPrice } from '../day';
 import { dateIn } from '../clients';
@@ -34,7 +34,7 @@ export function ClientBonusSection(props: {
     `clientBonus.${customerId}.adjust`,
     null,
   );
-  const [adjustProblem, setAdjustProblem] = useState<'points' | 'reason' | null>(null);
+  const [adjustProblem, setAdjustProblem] = useState<'points' | 'reason' | 'balance' | null>(null);
   const [busy, setBusy] = useState(false);
   const actionPending = useRef(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
@@ -58,8 +58,9 @@ export function ClientBonusSection(props: {
     props.onAccount(await api.loyaltyAccount(salon.orgId, customerId));
   }
 
-  async function run(action: () => Promise<string>) {
+  async function run(operation: 'adjust' | 'cancel', action: () => Promise<string>) {
     if (actionPending.current) return;
+    setNote(null);
     actionPending.current = true;
     setBusy(true);
     setAsk(null);
@@ -67,7 +68,11 @@ export function ClientBonusSection(props: {
       const done = await action();
       setNote({ text: done, bad: false });
     } catch (e) {
-      setNote({ text: bonusErrorText(e, t) ?? errorText(e, t), bad: true });
+      if (operation === 'adjust' && e instanceof ApiError && e.code === 'LOYALTY_NOT_ENOUGH') {
+        setAdjustProblem('balance');
+      } else {
+        setNote({ text: bonusErrorText(e, t) ?? errorText(e, t), bad: true });
+      }
       await reload().catch(() => undefined);
     } finally {
       actionPending.current = false;
@@ -80,7 +85,7 @@ export function ClientBonusSection(props: {
     const checked = parseAdjustment(adjust.points, adjust.reason);
     setAdjustProblem(null);
     if (!checked.ok) return setAdjustProblem(checked.problem);
-    void run(async () => {
+    void run('adjust', async () => {
       props.onAccount(
         await api.adjustLoyaltyBalance(salon.orgId, customerId, checked.points, checked.reason),
       );
@@ -153,7 +158,7 @@ export function ClientBonusSection(props: {
                       label={b.cancelYes}
                       busy={busy}
                       onPress={() =>
-                        void run(async () => {
+                        void run('cancel', async () => {
                           await api.cancelLoyaltyCoupon(salon.orgId, coupon.id, coupon.version);
                           await reload();
                           return b.cancelled;
@@ -185,25 +190,29 @@ export function ClientBonusSection(props: {
       {adjust ? (
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>{b.adjustTitle}</Text>
+          <Text style={styles.label}>{b.adjustPoints}</Text>
           <FormField
-            error={adjustProblem === 'points' ? b.problem.points : undefined}
+            error={
+              adjustProblem === 'balance'
+                ? b.notEnough
+                : adjustProblem === 'points'
+                  ? b.problem.points
+                  : undefined
+            }
             accessibilityLabel={b.adjustPoints}
-            placeholder={b.adjustPoints}
-            placeholderTextColor={colors.placeholder}
             value={adjust.points}
             editable={!busy}
             onChangeText={(points) => {
               setAdjust({ ...adjust, points });
-              if (adjustProblem === 'points') setAdjustProblem(null);
+              if (adjustProblem !== 'reason') setAdjustProblem(null);
             }}
             keyboardType="numbers-and-punctuation"
             style={styles.input}
           />
+          <Text style={styles.label}>{b.adjustReason}</Text>
           <FormField
             error={adjustProblem === 'reason' ? b.problem.reason : undefined}
             accessibilityLabel={b.adjustReason}
-            placeholder={b.adjustReason}
-            placeholderTextColor={colors.placeholder}
             value={adjust.reason}
             editable={!busy}
             onChangeText={(reason) => {
@@ -227,6 +236,7 @@ export function ClientBonusSection(props: {
         <View style={styles.row}>
           <Button
             kind="secondary"
+            disabled={busy}
             label={b.adjustOpen}
             onPress={() => {
               setNote(null);
@@ -260,7 +270,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 8 },
   value: { fontSize: 16, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   item: { gap: 4, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.line },
   input: {
     backgroundColor: colors.card,

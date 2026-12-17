@@ -47,6 +47,25 @@ export function clientPageHint(template: string, count: number, hasMore: boolean
   return hasMore && !search ? fill(template, { count: String(count) }) : '';
 }
 
+/** A combined filter cannot tell us whether any one segment is empty. */
+export function emptyClients(c: Dictionary['clients'], filters: ClientFilters) {
+  if (filters.search) return { message: c.none, hint: c.searchHint };
+  const segments = [
+    filters.birthdayDays && c.birthdaysNone,
+    filters.newDays && c.newcomersNone,
+    filters.overdue && c.overdueNone,
+    filters.noShows && c.missedNone,
+    filters.once && c.onceNone,
+    filters.consented && c.consentedNone,
+    filters.inactiveDays && c.inactiveNone,
+    filters.tag && c.none,
+  ].filter((line): line is string => !!line);
+  return {
+    message: segments.length === 1 ? segments[0]! : c.none,
+    hint: segments.length ? c.filtersHint : c.emptyHint,
+  };
+}
+
 /** Owner or manager: the salon's clients, search by name, phone, email or tag → the client card. */
 export function ClientsScreen(props: {
   api: BusinessApi;
@@ -125,17 +144,8 @@ export function ClientsScreen(props: {
     noShows,
     once,
   };
-  const filtered = Boolean(
-    searched ||
-    inactiveDays ||
-    tag ||
-    birthdays ||
-    consented ||
-    newcomers ||
-    overdue ||
-    noShows ||
-    once,
-  );
+  const { message, hint } = emptyClients(c, filters);
+  const filtered = Object.values(filters).some(Boolean);
 
   // Task 280: these filters keep their own order (the newest, the most recently due…).
   const ownOrder = birthdays || newcomers || overdue || noShows || once;
@@ -304,10 +314,10 @@ export function ClientsScreen(props: {
 
   async function addClient(allowDuplicatePhone = false) {
     if (!adding || saving.current) return;
+    setAddError('');
     const checked = newCustomerBody(adding, dialForTimeZone(props.timeZone));
     if (!checked.ok) return setAddProblem(checked.problem);
     setAddProblem(null);
-    setAddError('');
     saving.current = true;
     setAddBusy(true);
     try {
@@ -605,23 +615,10 @@ export function ClientsScreen(props: {
           </Text>
         ) : null
       ) : list.length === 0 ? (
-        <Text accessibilityLiveRegion="polite" style={styles.muted}>
-          {birthdays
-            ? c.birthdaysNone
-            : newcomers
-              ? c.newcomersNone
-              : overdue
-                ? c.overdueNone
-                : noShows
-                  ? c.missedNone
-                  : once
-                    ? c.onceNone
-                    : consented
-                      ? c.consentedNone
-                      : inactiveDays
-                        ? c.inactiveNone
-                        : c.none}
-        </Text>
+        <View accessibilityLiveRegion="polite" style={{ gap: 4 }}>
+          <Text style={styles.muted}>{message}</Text>
+          <Text style={styles.muted}>{hint}</Text>
+        </View>
       ) : pageHint ? (
         <Text style={styles.muted}>{pageHint}</Text>
       ) : null}
@@ -637,6 +634,7 @@ export function ClientsScreen(props: {
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
         data={list ?? undefined}
+        maxToRenderPerBatch={Platform.OS === 'web' ? undefined : 6}
         keyExtractor={clientKey}
         renderItem={renderClient}
         ListHeaderComponent={header}
@@ -843,8 +841,8 @@ const styles = StyleSheet.create({
   },
   rowDetails: { flex: 1, minWidth: 0, gap: 3 },
   avatar: {
-    width: 42,
-    height: 42,
+    minWidth: 42,
+    minHeight: 42,
     borderRadius: 21,
     backgroundColor: colors.soft,
     alignItems: 'center',

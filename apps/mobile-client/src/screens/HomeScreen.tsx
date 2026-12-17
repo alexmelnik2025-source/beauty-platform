@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useId, useRef, useState } from 'react';
+import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, Specialty } from '../api';
-import { API_URL } from '../config';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
-import { clientLocation } from '../clientLocation';
 import { nearestSalons } from '../location';
 import type { RecentSalon } from '../recent';
 import { Button, colors, ErrorText, Pressable } from '../ui';
@@ -12,24 +10,44 @@ import { HomeCategories } from './home/HomeCategories';
 import { HomeIcon } from './home/HomeIcon';
 import { HomeSalonCard } from './home/HomeSalonCard';
 import { homeDistrict } from './home/homeDistrict';
+import { LocationPill } from './home/LocationPill';
+import { fallbackCity, placesFor } from './home/homePlaces';
+import { homePosition } from './home/homePosition';
 import { homeWords } from './homeWords';
 
 function SectionTitle({
   title,
   action,
+  actionLabel,
+  headingLabel,
   onPress,
 }: {
   title: string;
   action?: string;
+  actionLabel?: string;
+  headingLabel?: string;
   onPress?: () => void;
 }) {
+  const headingId = useId();
   return (
     <View style={styles.sectionTitle}>
-      <Text role="heading" aria-level={2} style={styles.heading}>
+      <Text
+        nativeID={headingId}
+        role="heading"
+        aria-level={2}
+        accessibilityLabel={headingLabel}
+        style={styles.heading}
+      >
         {title}
       </Text>
       {action && (
-        <Pressable role="button" onPress={onPress} style={styles.action}>
+        <Pressable
+          role="button"
+          accessibilityLabel={Platform.OS === 'web' ? action : (actionLabel ?? action)}
+          aria-describedby={headingId}
+          onPress={onPress}
+          style={styles.action}
+        >
           <Text style={styles.link}>{action}</Text>
         </Pressable>
       )}
@@ -49,7 +67,6 @@ export function HomeScreen(props: {
   onBestRated: () => void;
   visible: boolean;
   active: boolean;
-  onShop: () => void;
 }) {
   const { api, locale, t, recent, visible } = props;
   const words = homeWords(locale);
@@ -57,28 +74,42 @@ export function HomeScreen(props: {
   const [openCount, setOpenCount] = useState(0);
   const [nearby, setNearby] = useState<DirectorySalon[]>([]);
   const [district, setDistrict] = useState<string | null>(null);
+  const [manual, setManual] = useState<string | null>(null);
+  const [located, setLocated] = useState(false);
+  const [popup, setPopup] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const gps = located
+    ? district || (Platform.OS === 'web' && nearby[0]?.city) || fallbackCity
+    : null;
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [recentDetails, setRecentDetails] = useState<DirectorySalon[]>([]);
-  const [photos, setPhotos] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[] | null>(null);
   const pending = useRef(new Set<string>());
   const [saving, setSaving] = useState<string[]>([]);
   const [favoriteFailure, setFavoriteFailure] = useState('');
   const signedIn = api.signedIn;
   const [loadedLocale, setLoadedLocale] = useState<Locale>();
-  const hasRecommended = recommended.length > 0;
+  const local =
+    !located && !manual ? recommended.filter((s) => placesFor(s).includes(fallbackCity)) : [];
+  const suggestions = local.length ? local : recommended;
+  const hasRecommended = suggestions.length > 0;
   useEffect(() => {
     const controller = new AbortController();
     setFailure('');
+    setRecommended([]);
+    setOpenCount(0);
+    const q = manual?.split(', ').at(-1);
     api
       .directory(
-        { bestRated: true, pageSize: 6 },
+        { bestRated: true, q, pageSize: manual ? 50 : 6 },
         { locale, signal: controller.signal, refresh: attempt > 0 },
       )
       .then((res) => {
         if (!controller.signal.aborted) {
-          setRecommended(res.items ?? []);
+          const items = res.items ?? [];
+          const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
+          setRecommended(list.slice(0, 6));
           setLoadedLocale(locale);
           setOpenCount(res.openNowCount);
         }
@@ -91,13 +122,18 @@ export function HomeScreen(props: {
         }
       });
     return () => controller.abort();
-  }, [api, locale, t, attempt]);
+  }, [api, locale, t, attempt, manual]);
   useEffect(() => {
     if (!visible) return;
     const controller = new AbortController();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setRefresh((n) => n + 1);
+    });
     async function load() {
-      const place = await clientLocation(false);
+      const place = await homePosition();
       if (controller.signal.aborted) return;
+      setLocated(!!place);
+      setDistrict(null);
       void homeDistrict(place).then((name) => {
         if (!controller.signal.aborted) setDistrict(name);
       });
@@ -112,8 +148,11 @@ export function HomeScreen(props: {
       if (!controller.signal.aborted) setNearby(nearestSalons(res.items, 4));
     }
     void load().catch(() => undefined);
-    return () => controller.abort();
-  }, [api, locale, visible]);
+    return () => {
+      controller.abort();
+      subscription.remove();
+    };
+  }, [api, locale, visible, refresh]);
   useEffect(() => {
     const controller = new AbortController();
     if (loadedLocale !== locale) return;
@@ -135,19 +174,6 @@ export function HomeScreen(props: {
     });
     return () => controller.abort();
   }, [api, locale, recent, recommended, loadedLocale]);
-  useEffect(() => {
-    let live = true;
-    api
-      .shop()
-      .then((res) => {
-        if (live)
-          setPhotos(res.products.flatMap((p) => (p.photoId ? [p.photoId] : [])).slice(0, 3));
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [api]);
   useEffect(() => {
     let live = true;
     setFavorites(null);
@@ -220,17 +246,7 @@ export function HomeScreen(props: {
   }
   if (!props.active) return null;
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <View
-        accessible
-        role="group"
-        accessibilityLabel={district ? words.location + ', ' + district : words.location}
-        style={styles.location}
-      >
-        <HomeIcon name="location" size={18} />
-        <Text style={styles.locationText}>{district || words.location}</Text>
-        <Text aria-hidden>⌄</Text>
-      </View>
+    <ScrollView style={popup && styles.blur} contentContainerStyle={styles.screen}>
       <Pressable
         role="button"
         accessibilityLabel={words.search}
@@ -241,7 +257,26 @@ export function HomeScreen(props: {
         <Text style={styles.hint}>{words.search}</Text>
         <Text style={styles.searchButton}>{t.catalog.searchGo}</Text>
       </Pressable>
+      <View role="group" accessibilityLabel={words.location} style={styles.location}>
+        <LocationPill
+          api={api}
+          locale={locale}
+          t={t}
+          name={manual ?? gps ?? fallbackCity}
+          gps={gps}
+          manual={!!manual}
+          onSelect={setManual}
+          onRefresh={() => setRefresh((n) => n + 1)}
+          onOpenChange={setPopup}
+        />
+      </View>
       <HomeCategories t={t} onSearch={props.onSearch} />
+      {!manual && nearby.length > 0 && (
+        <View style={styles.section}>
+          <SectionTitle title={t.catalog.near} />
+          {cards(nearby, 'nearby')}
+        </View>
+      )}
       <View role="group" aria-label={t.discovery.recommended} style={styles.section}>
         <SectionTitle title={t.discovery.recommended} />
         {failure ? (
@@ -250,7 +285,7 @@ export function HomeScreen(props: {
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : (
-          cards(recommended, 'recommended')
+          cards(suggestions, 'recommended')
         )}
         {!!favoriteFailure && <ErrorText>{favoriteFailure}</ErrorText>}
       </View>
@@ -266,52 +301,17 @@ export function HomeScreen(props: {
       )}
       <View style={styles.section}>
         <SectionTitle
+          headingLabel={words.best}
+          actionLabel={`${t.catalog.allKinds}: ${words.best}`}
           title={'★ ' + words.best}
           action={t.catalog.allKinds + ' ›'}
           onPress={props.onBestRated}
         />
         {cards(
-          recommended.filter((s) => s.rating != null && s.reviewCount > 0),
+          suggestions.filter((s) => s.rating != null && s.reviewCount > 0),
           'ranked',
         )}
       </View>
-      <View style={styles.section}>
-        <SectionTitle title={t.shop.title} />
-        <Pressable
-          role="button"
-          accessibilityLabel={words.cosmetics + ', ' + t.shipping.pickup}
-          onPress={props.onShop}
-          style={styles.shop}
-        >
-          {photos.length > 0 && (
-            <View style={styles.row}>
-              {photos.map((id, i) => (
-                <Image
-                  key={id + i}
-                  accessible={false}
-                  style={styles.thumb}
-                  source={{ uri: API_URL + '/v1/public/photos/' + id }}
-                />
-              ))}
-            </View>
-          )}
-          <View style={styles.shopLine}>
-            <View style={styles.shopCopy}>
-              <Text style={styles.shopName}>{words.cosmetics}</Text>
-              <Text style={styles.hint}>{t.shipping.pickup}</Text>
-            </View>
-            <View style={styles.arrow}>
-              <Text style={styles.arrowText}>→</Text>
-            </View>
-          </View>
-        </Pressable>
-      </View>
-      {nearby.length > 0 && (
-        <View style={styles.section}>
-          <SectionTitle title={t.catalog.near} />
-          {cards(nearby, 'nearby')}
-        </View>
-      )}
       {openCount > 0 && (
         <Button
           kind="link"
@@ -336,8 +336,8 @@ const styles = StyleSheet.create({
   heading: { flexShrink: 1, fontSize: 21, fontWeight: '700', color: colors.ink },
   action: { justifyContent: 'center' },
   link: { color: colors.ink, fontWeight: '600' },
-  location: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  locationText: { flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
+  location: { marginTop: -14, marginBottom: -8 },
+  blur: { filter: 'blur(2px)' },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -351,6 +351,7 @@ const styles = StyleSheet.create({
   },
   hint: { flexShrink: 1, fontSize: 15, color: colors.muted },
   searchButton: {
+    flexShrink: 0,
     marginLeft: 'auto',
     backgroundColor: colors.ink,
     color: colors.card,
@@ -360,18 +361,4 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     overflow: 'hidden',
   },
-  shop: { backgroundColor: colors.card, padding: 15, borderRadius: 16, gap: 12 },
-  shopLine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  shopCopy: { flex: 1, gap: 4 },
-  shopName: { fontWeight: '700', fontSize: 17, color: colors.ink },
-  arrow: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.ink,
-  },
-  arrowText: { color: colors.card, fontSize: 22 },
-  thumb: { width: 52, height: 52, borderRadius: 10, backgroundColor: colors.soft },
 });

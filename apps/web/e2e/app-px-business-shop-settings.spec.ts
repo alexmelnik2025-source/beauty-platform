@@ -11,7 +11,9 @@ const appUrl = useAuditPreview();
 test.use({ isMobile: true, locale: 'pl-PL' });
 
 for (const width of [320, 390]) {
-  test(`pickup and shipping settings survive reopening at ${width}px`, async ({ page }) => {
+  test(`only shipping settings are editable and survive reopening at ${width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 800 });
     await installAuditSession(page, 'owner');
     let location = {
@@ -49,9 +51,7 @@ for (const width of [320, 390]) {
     const save = page.getByRole('button', { name: pl.shipping.save });
     await expect(shipping).toHaveAttribute('aria-expanded', 'false');
     await expect(price).toBeHidden();
-    await days.fill('21');
-    await page.getByRole('button', { name: pl.salon.save, exact: true }).click();
-    await expect.poll(() => location.shopReservationDays).toBe(21);
+    await expect(days).toHaveCount(0);
     await shipping.click();
     await expectAuditTextFits(shipping);
     await price.fill('-1');
@@ -61,11 +61,10 @@ for (const width of [320, 390]) {
     await price.fill('12,50');
     await threshold.fill('75');
     await save.click();
-    await expect.poll(() => writes.length).toBe(2);
+    await expect.poll(() => writes.length).toBe(1);
     expect(writes).toEqual([
-      { version: 1, shopReservationDays: 21 },
       {
-        version: 2,
+        version: 1,
         shopFulfillment: ['pickup_at_salon', 'shipping'],
         shippingPriceGrosze: 1250,
         freeShippingFromGrosze: 7500,
@@ -73,7 +72,8 @@ for (const width of [320, 390]) {
       },
     ]);
     await open();
-    await expect(days).toHaveValue('21');
+    await expect(days).toHaveCount(0);
+    expect(location.shopReservationDays).toBe(7);
     await shipping.click();
     await expect(price).toHaveValue('12.5');
     await expect(threshold).toHaveValue('75');

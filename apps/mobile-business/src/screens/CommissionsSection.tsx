@@ -1,3 +1,4 @@
+import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale, SalonReport, StaffCommissions } from '../api';
@@ -12,7 +13,7 @@ import {
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText } from '../ui';
 import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import type { SalonChoice } from './SalonsScreen';
@@ -37,6 +38,7 @@ type CommissionProps = {
 
 export const CommissionsSection = memo(function CommissionsSection(props: CommissionProps) {
   const { t, locale, salon, report, money } = props;
+  if (salon.role === 'staff' && report.scope !== 'own') return null;
   const canSet = report.scope === 'location' && salon.role !== 'staff';
   return (
     <>
@@ -244,7 +246,11 @@ function CommissionEditor({
       {error ? <ErrorText>{error}</ErrorText> : null}
       {list ? (
         <View style={{ gap: 8 }} testID="commission-list">
-          {list.length === 0 ? <Text style={styles.muted}>{t.schedule.noStaff}</Text> : null}
+          {list.length === 0 ? (
+            <Text role="status" style={styles.muted}>
+              {t.schedule.noStaff}
+            </Text>
+          ) : null}
           {list.map((person) => (
             <CommissionField
               key={person.staffId}
@@ -307,7 +313,7 @@ const CommissionField = memo(function CommissionField({
   const submitted = { commissionPercent: draft, productCommissionPercent: productDraft };
   const result = commissionChanges(s, submitted);
   return (
-    <Card>
+    <FormCard>
       <Text style={styles.name}>
         {s.displayName}
         {s.active ? '' : ` · ${r.commissionInactive}`}
@@ -320,7 +326,7 @@ const CommissionField = memo(function CommissionField({
           const error = services ? message : productError;
           const errorId = `commission-error-${key}`;
           return (
-            <View key={field} style={styles.percentField}>
+            <FormGroup key={field} style={styles.percentField}>
               <Text style={styles.muted}>{label}</Text>
               <TextInput
                 accessibilityLabel={`${label} — ${s.displayName}`}
@@ -351,10 +357,10 @@ const CommissionField = memo(function CommissionField({
                   ! {error}
                 </Text>
               ) : null}
-            </View>
+            </FormGroup>
           );
         })}
-        <Button
+        <FormButton
           label={r.commissionSave}
           a11yLabel={fill(r.commissionSaveFor, { name: s.displayName })}
           busy={saving}
@@ -378,7 +384,7 @@ const CommissionField = memo(function CommissionField({
           {r.commissionSaved}
         </Text>
       ) : null}
-    </Card>
+    </FormCard>
   );
 });
 

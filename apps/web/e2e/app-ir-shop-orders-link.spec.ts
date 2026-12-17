@@ -173,13 +173,20 @@ test('reports a stock refusal on the selected customer’s order', async ({ page
   await expect(page.getByRole('group', { name: /Maria/ }).getByRole('alert')).toHaveCount(0);
 });
 
-test('keeps the reservation period through validation and a failed save, then saves once', async ({
+test('keeps the delivery price through validation and a failed save, then saves once', async ({
   page,
 }) => {
   const writes: unknown[] = [];
   let pending: Route | undefined;
   await page.route('**' + auditBase, (route) => {
-    if (route.request().method() === 'GET') return route.fallback();
+    if (route.request().method() === 'GET')
+      return route.fulfill({
+        json: {
+          version: 1,
+          shopFulfillment: ['pickup_at_salon', 'shipping'],
+          shippingPriceGrosze: 700,
+        },
+      });
     writes.push(route.request().postDataJSON());
     if (writes.length === 1) return route.abort('internetdisconnected');
     pending = route;
@@ -189,17 +196,18 @@ test('keeps the reservation period through validation and a failed save, then sa
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
   await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
   await scaleAuditText(page, page.getByRole('heading', { name: m.shopSettings, exact: true }));
-  const field = page.getByRole('textbox', { name: m.reservationDays });
-  const save = button(page, pl.salon.save);
+  await button(page, pl.shipping.title).click();
+  const field = page.getByRole('textbox', { name: pl.shipping.price });
+  const save = button(page, pl.shipping.save);
   await expect(field).toHaveValue('7');
-  await expect(save).toBeDisabled();
+  await expect(save).toBeEnabled();
   await expectTarget(field);
   await expectTarget(save);
   await field.fill('');
   await save.click();
-  await expect(field).toHaveAccessibleDescription('! ' + m.reservationDaysInvalid);
+  await expect(field).toHaveAccessibleDescription('! ' + pl.shipping.invalidAmount);
   await expect(field).toHaveAttribute('aria-invalid', 'true');
-  await expectAuditTextFits(page.getByText('! ' + m.reservationDaysInvalid, { exact: true }));
+  await expectAuditTextFits(page.getByText('! ' + pl.shipping.invalidAmount, { exact: true }));
   expect(writes).toEqual([]);
   await field.fill('90');
   await save.click();
@@ -210,11 +218,19 @@ test('keeps the reservation period through validation and a failed save, then sa
   await pressTwice(save);
   await expect.poll(() => Boolean(pending)).toBe(true);
   await expect(save).toBeDisabled();
-  await pending!.fulfill({ json: { shopReservationDays: 90, version: 2 } });
+  await pending!.fulfill({ json: { shippingPriceGrosze: 9000, version: 2 } });
   await expect(page.getByRole('status').filter({ hasText: pl.salon.saved })).toBeVisible();
-  await expect(save).toBeDisabled();
+  await expect(field).toHaveValue('90');
   await expect(field).not.toHaveAttribute('aria-invalid', 'true');
-  expect(writes).toEqual(Array(2).fill({ version: 1, shopReservationDays: 90 }));
+  expect(writes).toEqual(
+    Array(2).fill({
+      version: 1,
+      shopFulfillment: ['pickup_at_salon', 'shipping'],
+      shippingPriceGrosze: 9000,
+      freeShippingFromGrosze: null,
+      shippingNote: null,
+    }),
+  );
 });
 
 test('offers the full specialist address when sharing and copying fail, then retries', async ({

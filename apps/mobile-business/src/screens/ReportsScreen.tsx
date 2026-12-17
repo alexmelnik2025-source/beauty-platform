@@ -1,3 +1,4 @@
+import { renderFormScroll } from '../FormScrollView';
 import {
   createContext,
   memo,
@@ -113,7 +114,10 @@ export function ReportsScreen(props: {
   const { api, t, salon, today, onBack, locale, onOpenDay } = props;
   const r = t.reports;
   const [period, setPeriod] = useState<ReportPeriod>('thisMonth');
-  const [report, setReport] = useState<SalonReport | null>(null);
+  const [result, setResult] = useState<{ report: SalonReport; role: SalonChoice['role'] } | null>(
+    null,
+  );
+  const report = result?.role === salon.role ? result.report : null;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [clientId, setClientId] = useState<string | null>(null);
@@ -158,7 +162,18 @@ export function ReportsScreen(props: {
           controller.signal,
           granularity,
         );
-        if (!controller.signal.aborted) setReport(next);
+        if (controller.signal.aborted) return;
+        if (role === 'staff' && next.scope !== 'own') {
+          // A specialist can also have explicit access to salon-wide reports.
+          const { me } = await api.permissions(orgId);
+          if (controller.signal.aborted) return;
+          if (!me.permissions.viewReports) {
+            setResult(null);
+            setError(t.error.generic);
+            return;
+          }
+        }
+        setResult({ report: next, role });
       } catch (e) {
         if (!controller.signal.aborted) setError(errorText(e, t));
       } finally {
@@ -168,7 +183,7 @@ export function ReportsScreen(props: {
         }
       }
     },
-    [api, orgId, locationId, range.from, range.to, granularity, t],
+    [api, orgId, locationId, range.from, range.to, granularity, role, t],
   );
 
   const reload = useCallback(() => void load(), [load]);
@@ -176,7 +191,7 @@ export function ReportsScreen(props: {
 
   useEffect(() => {
     csvLifetime.current = new AbortController();
-    setReport(null);
+    setResult(null);
     setCsvBusy(false);
     setCsvInfo('');
     reload();
@@ -373,11 +388,7 @@ export function ReportsScreen(props: {
               </Text>
             ) : null}
             <ReportHint text={r.productsHint} />
-            <ProductCsvButton
-              label={r.productsCsv}
-              loadingLabel={t.loading}
-              onPress={() => void downloadCsv('products')}
-            />
+            <ProductCsvButton label={r.productsCsv} onPress={() => void downloadCsv('products')} />
             <ReportHint text={r.productsCsvHint} />
           </View>
         ),
@@ -708,15 +719,21 @@ export function ReportsScreen(props: {
         render: () => (
           <View style={{ gap: 8 }} testID="report-unbooked">
             <Text style={styles.section}>{r.unbooked}</Text>
-            {shown.unbookedServices.map((s) => (
-              <Card key={s.id}>
-                <View style={styles.cardTop}>
-                  <Text style={styles.name}>{s.name}</Text>
-                  <Text style={styles.name}>{money(s.priceGrosze)}</Text>
-                </View>
-                {s.categoryName ? <Text style={styles.muted}>{s.categoryName}</Text> : null}
-              </Card>
-            ))}
+            <FlatList
+              data={shown.unbookedServices}
+              windowSize={5}
+              ItemSeparatorComponent={UnbookedSeparator}
+              keyExtractor={(row) => row.id}
+              renderItem={({ item: s }) => (
+                <Card>
+                  <View style={styles.cardTop}>
+                    <Text style={styles.name}>{s.name}</Text>
+                    <Text style={styles.name}>{money(s.priceGrosze)}</Text>
+                  </View>
+                  {s.categoryName ? <Text style={styles.muted}>{s.categoryName}</Text> : null}
+                </Card>
+              )}
+            />
             <ReportHint text={r.unbookedHint} />
           </View>
         ),
@@ -841,30 +858,35 @@ export function ReportsScreen(props: {
         render: () => (
           <View style={{ gap: 6 }} testID="report-days">
             <Text style={styles.section}>{r.byDay}</Text>
-            {days.map((d) => (
-              <Pressable
-                key={d.date}
-                style={styles.dayRow}
-                role="button"
-                disabled={!onOpenDay}
-                onPress={() => onOpenDay?.(d.date)}
-                accessibilityLabel={`${shortDay(d.date, locale)} · ${
-                  d.revenueGrosze ? money(d.revenueGrosze) : '—'
-                } · ${fill(r.weekdayVisits, { n: String(d.completed) })}`}
-                accessibilityHint={r.byDayOpen}
-              >
-                <Text style={[styles.dayName, d.best && styles.bestDay]}>
-                  {shortDay(d.date, locale)}
-                </Text>
-                <View style={styles.bar}>
-                  <View style={[styles.barFill, { width: `${d.share * 100}%` }]} />
-                </View>
-                <Text style={[styles.dayValue, d.best && styles.bestDay]}>
-                  {d.revenueGrosze ? money(d.revenueGrosze) : '—'}
-                </Text>
-                <Text style={styles.dayVisits}>{d.completed || ''}</Text>
-              </Pressable>
-            ))}
+            <FlatList
+              data={days}
+              windowSize={5}
+              ItemSeparatorComponent={ReportSeparator}
+              keyExtractor={(row) => row.date}
+              renderItem={({ item: d }) => (
+                <Pressable
+                  style={styles.dayRow}
+                  role="button"
+                  disabled={!onOpenDay}
+                  onPress={() => onOpenDay?.(d.date)}
+                  accessibilityLabel={`${shortDay(d.date, locale)} · ${
+                    d.revenueGrosze ? money(d.revenueGrosze) : '—'
+                  } · ${fill(r.weekdayVisits, { n: String(d.completed) })}`}
+                  accessibilityHint={r.byDayOpen}
+                >
+                  <Text style={[styles.dayName, d.best && styles.bestDay]}>
+                    {shortDay(d.date, locale)}
+                  </Text>
+                  <View style={styles.bar}>
+                    <View style={[styles.barFill, { width: `${d.share * 100}%` }]} />
+                  </View>
+                  <Text style={[styles.dayValue, d.best && styles.bestDay]}>
+                    {d.revenueGrosze ? money(d.revenueGrosze) : '—'}
+                  </Text>
+                  <Text style={styles.dayVisits}>{d.completed || ''}</Text>
+                </Pressable>
+              )}
+            />
             <ReportHint text={r.byDayHint} />
           </View>
         ),
@@ -961,17 +983,23 @@ export function ReportsScreen(props: {
                 {r.ratingsServices}
               </Text>
             ) : null}
-            {ratings.services.map((s) => (
-              <View key={s.id} style={styles.weekday}>
-                <Text style={[styles.weekdayName, { flexGrow: 1 }]}>{s.name}</Text>
-                <Text style={styles.small}>
-                  {fill(r.ratingsStaff, {
-                    stars: starsText(s.average, locale),
-                    n: String(s.reviews),
-                  })}
-                </Text>
-              </View>
-            ))}
+            <FlatList
+              data={ratings.services}
+              windowSize={5}
+              ItemSeparatorComponent={ReportSeparator}
+              keyExtractor={(row) => row.id}
+              renderItem={({ item: s }) => (
+                <View style={styles.weekday}>
+                  <Text style={[styles.weekdayName, { flexGrow: 1 }]}>{s.name}</Text>
+                  <Text style={styles.small}>
+                    {fill(r.ratingsStaff, {
+                      stars: starsText(s.average, locale),
+                      n: String(s.reviews),
+                    })}
+                  </Text>
+                </View>
+              )}
+            />
             <ReportHint text={r.ratingsHint} />
           </View>
         ),
@@ -1261,6 +1289,7 @@ export function ReportsScreen(props: {
             key={p}
             kind="secondary"
             selected={p === period}
+            expanded={p === 'custom' ? editingRange : undefined}
             label={p === 'thisMonth' ? r.month : r[p]}
             onPress={() => {
               if (p === 'custom') {
@@ -1321,6 +1350,11 @@ export function ReportsScreen(props: {
           />
         ))}
       </View>
+      {totals?.visits === 0 && (
+        <Text role="status" style={styles.muted}>
+          {r.empty}
+        </Text>
+      )}
       {error ? (
         <View style={{ gap: 6 }}>
           <ErrorText>{error}</ErrorText>
@@ -1382,7 +1416,7 @@ export function ReportsScreen(props: {
           <ReportHint text={r.note} />
           {totals.visits > 0 ? (
             <View style={{ gap: 4 }}>
-              <Button label={csvBusy ? t.loading : r.csv} onPress={() => void downloadCsv()} />
+              <Button label={r.csv} busy={csvBusy} onPress={() => void downloadCsv()} />
               <ReportHint text={Platform.OS === 'web' ? r.csvHint : r.csvHintPhone} />
             </View>
           ) : null}
@@ -1392,19 +1426,22 @@ export function ReportsScreen(props: {
               <View style={{ gap: 4 }}>
                 <Button
                   kind="secondary"
-                  label={csvBusy ? t.loading : r.tillCsv}
+                  label={r.tillCsv}
+                  busy={csvBusy}
                   onPress={() => void downloadCsv('till')}
                 />
                 <ReportHint text={r.tillCsvHint} />
                 <Button
                   kind="secondary"
-                  label={csvBusy ? t.loading : r.payoutCsv}
+                  label={r.payoutCsv}
+                  busy={csvBusy}
                   onPress={() => void downloadCsv('payout')}
                 />
                 <ReportHint text={r.payoutCsvHint} />
                 <Button
                   kind="secondary"
-                  label={csvBusy ? t.loading : r.stockHistoryCsv}
+                  label={r.stockHistoryCsv}
+                  busy={csvBusy}
                   onPress={() => void downloadCsv('stock-history')}
                 />
                 <ReportHint text={r.stockHistoryCsvHint} />
@@ -1418,13 +1455,7 @@ export function ReportsScreen(props: {
             </Text>
           ) : null}
 
-          {totals.visits === 0 ? (
-            <Text role="status" style={styles.muted}>
-              {r.empty}
-            </Text>
-          ) : (
-            <BreakdownTables report={shown} r={r} money={money} />
-          )}
+          {totals.visits > 0 && <BreakdownTables report={shown} r={r} money={money} />}
         </>
       ) : !shown && !error ? (
         <LoadingCards label={t.loading} />
@@ -1456,6 +1487,7 @@ export function ReportsScreen(props: {
   return (
     <CsvBusy.Provider value={csvBusy}>
       <FlatList
+        renderScrollComponent={renderFormScroll}
         contentContainerStyle={styles.screen}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
         ListHeaderComponent={header}
@@ -1472,6 +1504,14 @@ export function ReportsScreen(props: {
       />
     </CsvBusy.Provider>
   );
+}
+
+function ReportSeparator() {
+  return <View style={{ height: 6 }} />;
+}
+
+function UnbookedSeparator() {
+  return <View style={{ height: 8 }} />;
 }
 
 function ReportHint({ text }: { text: string }) {
@@ -1493,17 +1533,9 @@ function ReportHint({ text }: { text: string }) {
 
 const CsvBusy = createContext(false);
 
-function ProductCsvButton({
-  label,
-  loadingLabel,
-  onPress,
-}: {
-  label: string;
-  loadingLabel: string;
-  onPress: () => void;
-}) {
+function ProductCsvButton({ label, onPress }: { label: string; onPress: () => void }) {
   const busy = useContext(CsvBusy);
-  return <Button kind="secondary" label={busy ? loadingLabel : label} onPress={onPress} />;
+  return <Button kind="secondary" label={label} busy={busy} onPress={onPress} />;
 }
 
 type Breakdown = SalonReport['services'][number];
@@ -1552,7 +1584,12 @@ const BreakdownTables = memo(function BreakdownTables({
           <View key={group.key} style={{ gap: 8 }}>
             <Text style={styles.section}>{group.title}</Text>
             <Card>
-              <FlatList data={group.rows} keyExtractor={breakdownKey} renderItem={renderRow} />
+              <FlatList
+                windowSize={5}
+                data={group.rows}
+                keyExtractor={breakdownKey}
+                renderItem={renderRow}
+              />
             </Card>
           </View>
         ))}
@@ -1619,7 +1656,7 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stat: {
     flexGrow: 1,
-    flexBasis: 155,
+    flexBasis: 240,
     flexShrink: 1,
     maxWidth: '100%',
     backgroundColor: colors.card,
@@ -1631,7 +1668,7 @@ const styles = StyleSheet.create({
   },
   value: { fontSize: 22, fontWeight: '700', color: colors.ink },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
-  muted: { color: colors.muted, fontSize: 15 },
+  muted: { maxWidth: '100%', color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
   tableRow: { gap: 4 },
   tableDivider: { marginTop: 4, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
@@ -1639,7 +1676,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   trend: { fontSize: 13, fontWeight: '600', color: colors.danger },
   trendUp: { color: colors.ink },
-  weekday: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  weekday: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   weekdayName: { width: 110, color: colors.ink, fontSize: 14 },
   bar: { flex: 1, height: 8, backgroundColor: colors.line, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: colors.ink },

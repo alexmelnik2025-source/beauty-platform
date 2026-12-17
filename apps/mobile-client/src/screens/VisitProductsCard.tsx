@@ -1,10 +1,12 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import type { BookingPreset } from '../booking';
+import { bookingProductsWords } from './bookingProductsWords';
 import { visitProductsWords } from './visitProductsWords';
 import {
   ApiError,
   type UsedProducts,
+  type ShopOffer,
   type ClientApi,
   type Locale,
   type VisitProducts,
@@ -14,6 +16,7 @@ import { errorText } from '../errors';
 import { formatDay, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import {
+  salonShopProduct,
   usedProductLists,
   visitProductLists,
   invalidateProductLists,
@@ -199,7 +202,7 @@ function VisitProductsContent(props: Props) {
     );
   const reserved = data.reservations.filter((r) => r.status !== 'cancelled');
   if (reserved.length === 0 && (!data.canChange || data.available.length === 0))
-    return props.showEmpty ? <Text role="status">{s.title}: 0</Text> : null;
+    return props.showEmpty ? <Text role="status">{visitProductsWords[locale].empty}</Text> : null;
   const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
   const money = (n: number) => formatPrice(n, data.currency, locale);
 
@@ -301,8 +304,12 @@ export function CompletedVisitProducts({
   locale,
   t,
   onBookNext,
+  salon,
+  onDelivery,
 }: Pick<Props, 'api' | 'visitId' | 'locale' | 't'> & {
   onBookNext: (preset: BookingPreset) => void;
+  salon: ShopOffer['salon'];
+  onDelivery: (offer: ShopOffer, productName: string) => void;
 }) {
   const { data, setData, feedback, refresh } = useVisitProductList(
     api,
@@ -313,6 +320,19 @@ export function CompletedVisitProducts({
   );
   const lock = useProductLock();
   const words = visitProductsWords[locale];
+  const [shop, setShop] = useState<Awaited<ReturnType<ClientApi['salonProducts']>>>();
+  const hasAvailable = data?.products.some((p) => p.available);
+  useEffect(() => {
+    if (!hasAvailable) return;
+    const controller = new AbortController();
+    void withNetworkTimeout(api.salonProducts(salon.slug, controller.signal)).then(
+      (result) => {
+        if (!controller.signal.aborted && result.fulfillment?.includes('shipping')) setShop(result);
+      },
+      () => {},
+    );
+    return () => controller.abort();
+  }, [api, salon.slug, hasAvailable]);
   const s = t.visitProducts;
   if (!data)
     return (
@@ -349,59 +369,73 @@ export function CompletedVisitProducts({
         {words.title}
       </Text>
       {feedback}
-      {data.products.map((p) => (
-        <View key={p.id} style={styles.item}>
-          <View style={styles.row}>
-            <ProductDetails
-              name={p.name}
-              photoId={p.photoId}
-              brand={p.brand}
-              amount={p.priceGrosze}
-              currency={data.currency}
-              locale={locale}
-              featured
-              available={p.available || !!p.pickupStatus || p.reservedForNext}
-              status={s.unavailable}
-            />
+      {data.products.map((p) => {
+        const item = shop?.products.find((item) => item.id === p.id && item.available);
+        const delivery =
+          shop && item && p.available ? salonShopProduct(salon, shop, item).offers[0] : undefined;
+        return (
+          <View key={p.id} style={styles.item}>
+            <View style={styles.row}>
+              <ProductDetails
+                name={p.name}
+                photoId={p.photoId}
+                brand={p.brand}
+                amount={p.priceGrosze}
+                currency={data.currency}
+                locale={locale}
+                featured
+                available={p.available || !!p.pickupStatus || p.reservedForNext}
+                status={s.unavailable}
+              />
+            </View>
+            {p.description ? <Text style={styles.muted}>{p.description}</Text> : null}
+            {p.pickupStatus ? (
+              <Text role="status">
+                {p.pickupStatus === 'handed' ? s.statusHanded : s.pickupOrdered}
+              </Text>
+            ) : (
+              <ProductActionButton
+                lock={lock}
+                api={api}
+                t={t}
+                refresh={refresh}
+                disabled={!p.available}
+                label={words.pickup}
+                a11yLabel={`${words.pickup}: ${p.name}`}
+                action={() => update(p.id, api.orderPickup(visitId, p.id))}
+              />
+            )}
+            {p.reservedForNext ? (
+              <Text role="status">
+                {next
+                  ? fill(s.savedForNext, { when: `${next.time} · ${formatDay(next.date, locale)}` })
+                  : s.chosenForNext}
+              </Text>
+            ) : (
+              <ProductActionButton
+                kind="link"
+                lock={lock}
+                api={api}
+                t={t}
+                refresh={refresh}
+                disabled={!p.available}
+                label={s.saveForNext}
+                a11yLabel={`${s.saveForNext}: ${p.name}`}
+                action={() => update(p.id, api.reserveForNext(visitId, p.id))}
+              />
+            )}
+            {delivery && (
+              <Button
+                kind="secondary"
+                label={bookingProductsWords[locale].delivery}
+                a11yLabel={`${bookingProductsWords[locale].delivery}: ${p.name}`}
+                disabled={lock.busy}
+                onPress={() => onDelivery(delivery, p.name)}
+              />
+            )}
           </View>
-          {p.description ? <Text style={styles.muted}>{p.description}</Text> : null}
-          {p.pickupStatus ? (
-            <Text role="status">
-              {p.pickupStatus === 'handed' ? s.statusHanded : s.pickupOrdered}
-            </Text>
-          ) : (
-            <ProductActionButton
-              lock={lock}
-              api={api}
-              t={t}
-              refresh={refresh}
-              disabled={!p.available}
-              label={words.pickup}
-              a11yLabel={`${words.pickup}: ${p.name}`}
-              action={() => update(p.id, api.orderPickup(visitId, p.id))}
-            />
-          )}
-          {p.reservedForNext ? (
-            <Text role="status">
-              {next
-                ? fill(s.savedForNext, { when: `${next.time} · ${formatDay(next.date, locale)}` })
-                : s.chosenForNext}
-            </Text>
-          ) : (
-            <ProductActionButton
-              kind="link"
-              lock={lock}
-              api={api}
-              t={t}
-              refresh={refresh}
-              disabled={!p.available}
-              label={s.saveForNext}
-              a11yLabel={`${s.saveForNext}: ${p.name}`}
-              action={() => update(p.id, api.reserveForNext(visitId, p.id))}
-            />
-          )}
-        </View>
-      ))}
+        );
+      })}
       <Text style={styles.muted}>{s.payAtPickup}</Text>
       {!next && (
         <>
@@ -414,7 +448,11 @@ export function CompletedVisitProducts({
             label={s.bookNext}
             disabled={lock.busy}
             onPress={() =>
-              onBookNext({ serviceId: data.rebook.serviceId, staffId: data.rebook.staffId })
+              onBookNext({
+                serviceId: data.rebook.serviceId,
+                staffId: data.rebook.staffId,
+                productsSavedForNext: data.products.some((p) => p.reservedForNext),
+              })
             }
           />
         </>

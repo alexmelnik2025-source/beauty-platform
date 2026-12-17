@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { errorText } from '../errors';
 import { salonChoiceDetails } from './salonChoiceDetails';
@@ -89,6 +89,17 @@ export function SalonsScreen(props: {
             onPress={() =>
               navigate(() => {
                 selections.set(c, (selections.get(c) ?? 0) + 1);
+                // The picker unmounts on the first click. A double-click can then
+                // hit the date picker at the same position on the calendar.
+                if (Platform.OS === 'web') {
+                  document.addEventListener(
+                    'click',
+                    (event) => {
+                      if (event.detail === 2) event.stopPropagation();
+                    },
+                    { capture: true, once: true },
+                  );
+                }
                 props.onChoose(c);
               })
             }

@@ -25,5 +25,12 @@ const images = {
 };
 
 export function HomeIcon({ name, size = 32 }: { name: keyof typeof images; size?: number }) {
-  return <Image accessible={false} source={images[name]} style={{ width: size, height: size }} />;
+  return (
+    <Image
+      accessible={false}
+      aria-hidden
+      source={images[name]}
+      style={{ width: size, height: size }}
+    />
+  );
 }

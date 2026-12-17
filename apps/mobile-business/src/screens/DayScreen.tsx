@@ -1,3 +1,4 @@
+import { FormScrollView } from '../FormScrollView';
 import type { ComponentRef, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -24,6 +25,8 @@ import type {
 } from '../api';
 import { BusinessTabPager, type MainTab } from '../BusinessTabPager';
 import { gridId } from '../usePagerDrag';
+import { calendarCards, calendarFilters, calendarForTeam } from '../calendarColumns';
+import { useColumnHeaders } from '../CalendarColumnHeader';
 import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
 import { activeServices, mayAddVisits, type MyRights } from '../newVisit';
@@ -100,7 +103,7 @@ export function DayScreen(props: {
   const insets = useSafeAreaInsets();
   const today = todayIn(props.timeZone);
   const [date, setDate] = useState(today);
-  const [calendar, setCalendar] = useState<Calendar | null>(null);
+  const [dayResponse, setCalendar] = useState<Calendar | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -119,6 +122,7 @@ export function DayScreen(props: {
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
+  const headers = useColumnHeaders(calendarViewport);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
   const [locked, setLocked] = useState(false);
   const [slot, setSlot] = useState<{
@@ -140,7 +144,19 @@ export function DayScreen(props: {
   const [info, setInfo] = useState('');
   const [canChange, setCanChange] = useState(salon.role !== 'staff');
   const [mineId, setMineId] = useState<string | null>(null);
-  const [staffId, setStaffId] = useState<string | null>(null);
+  const [filterId, setStaffId] = useState(() => calendarFilters.get(salon) ?? null);
+  const calendar = useMemo(
+    () =>
+      dayResponse &&
+      calendarForTeam(
+        dayResponse,
+        staffList,
+        salon,
+        mineId,
+        myPerms?.permissions.viewAllAppointments,
+      ),
+    [dayResponse, staffList, salon, mineId, myPerms],
+  );
   const [staffPicker, setStaffPicker] = useState(false);
   const [rights, setRights] = useState<MyRights | null>(null);
   const [adding, setAdding] = useState(false);
@@ -228,7 +244,7 @@ export function DayScreen(props: {
 
   // Task 228: "Kasa dnia" for today and past days, once for each loaded calendar.
   useEffect(() => {
-    if (!canReport || calendar?.from !== date || date > today) {
+    if (!canReport || dayResponse?.from !== date || date > today) {
       setDayReport(null);
       return;
     }
@@ -249,12 +265,14 @@ export function DayScreen(props: {
     return () => {
       alive = false;
     };
-  }, [api, salon, date, today, canReport, calendar]);
+  }, [api, salon, date, today, canReport, dayResponse]);
   const till = dayReport && tillOf(dayReport.report, date, dayReport.close);
 
   const canBrowseSalon = salon.role !== 'staff';
   const access = businessMenuAccess(salon.role, myPerms?.permissions);
-  const selectedStaff = staffList.find((staff) => staff.id === staffId);
+  const filterStaff = calendar?.staff ?? staffList.filter((person) => person.active);
+  const selectedStaff = filterStaff.find((staff) => staff.id === filterId);
+  const staffId = canBrowseSalon ? (selectedStaff?.id ?? null) : null;
   const staffLabel = canBrowseSalon
     ? (selectedStaff?.displayName ?? t.navigation.allStaff)
     : (staffList.find((staff) => staff.id === mineId)?.displayName ?? t.navigation.myCalendar);
@@ -268,6 +286,7 @@ export function DayScreen(props: {
     staffId,
   );
 
+  const cards = useMemo(() => calendarCards(visits ?? []), [visits]);
   const appointments = useMemo(() => {
     const byId = new Map<string, Calendar['appointments'][number]>();
     for (const visit of calendar?.appointments ?? []) byId.set(visit.id, visit);
@@ -455,7 +474,8 @@ export function DayScreen(props: {
     return (
       <CalendarGrid
         key={day}
-        detailed={weekOpen || !!staffId || !canBrowseSalon || cal.staff.length === 1}
+        headers={headers}
+        detailed={!!staffId || !canBrowseSalon || cal.staff.length === 1}
         dayVisits={weekOpen ? undefined : dayVisitsById}
         viewport={calendarViewport}
         calendar={cal}
@@ -583,6 +603,7 @@ export function DayScreen(props: {
   if (profileOpen && mineId) {
     return (
       <ProfileScreen
+        locale={props.locale}
         api={api}
         t={t}
         salon={salon}
@@ -891,14 +912,15 @@ export function DayScreen(props: {
       .filter((person) => canBrowseSalon || person.id === mineId)
       .map((person) => person.id),
   );
+
   const visitCards = visits && (
     <>
       {visits.length === 0 ? <Text style={styles.muted}>{t.day.empty}</Text> : null}
-      {visits.map((v) => {
+      {cards.visits.map((v) => {
         if (v.staffId && gridStaff.has(v.staffId)) return null;
         const { current, hint, style } = calendarVisit(appointments.get(v.id)!, t);
         const ink = current && styles.light;
-        return (
+        const card = (
           <Pressable
             key={v.id}
             accessibilityRole="button"
@@ -924,6 +946,16 @@ export function DayScreen(props: {
             </View>
           </Pressable>
         );
+        return v === cards.firstUnassigned ? (
+          <View key={v.id} style={{ gap: 8 }}>
+            <Text accessibilityRole="header" style={styles.menuText}>
+              {t.day.unassigned}
+            </Text>
+            {card}
+          </View>
+        ) : (
+          card
+        );
       })}
     </>
   );
@@ -940,9 +972,11 @@ export function DayScreen(props: {
   }
   const hours = open.map((i) => i.start + '–' + i.end).join(', ');
   return withNavigation(
-    <ScrollView
+    <FormScrollView
       ref={calendarViewport}
       testID="day-scroll"
+      onScroll={headers.onScroll}
+      onContentSizeChange={headers.measure}
       {...(Platform.OS === 'web' && {
         onTouchStart: (event) => {
           const { pageX: x, pageY: y } = event.nativeEvent.touches[0] ?? event.nativeEvent;
@@ -1059,13 +1093,15 @@ export function DayScreen(props: {
       {staffPicker ? (
         <View testID="calendar-filter">
           <Card>
-            {[{ id: null, displayName: t.navigation.allStaff }, ...staffList].map((staff) => (
+            {[{ id: null, displayName: t.navigation.allStaff }, ...filterStaff].map((staff) => (
               <Pressable
                 accessibilityLabel={staff.displayName}
                 key={staff.id ?? 'all'}
                 accessibilityRole="button"
                 accessibilityState={{ selected: staffId === staff.id }}
                 onPress={() => {
+                  if (staff.id) calendarFilters.set(salon, staff.id);
+                  else calendarFilters.delete(salon);
                   setStaffId(staff.id);
                   setStaffPicker(false);
                 }}
@@ -1186,7 +1222,7 @@ export function DayScreen(props: {
       ) : !error ? (
         <LoadingCards label={t.loading} />
       ) : null}
-    </ScrollView>,
+    </FormScrollView>,
   );
 }
 
@@ -1204,7 +1240,7 @@ function textShareTools(): TextShareTools {
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
-  screen: { padding: 12, paddingBottom: 64, gap: 8, backgroundColor: '#f4f4f2' },
+  screen: { padding: 12, paddingBottom: 64, gap: 8, backgroundColor: colors.background },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1220,7 +1256,7 @@ const styles = StyleSheet.create({
     right: 12,
     bottom: 60,
     maxWidth: '92%',
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 8,
     elevation: 5,
@@ -1238,9 +1274,9 @@ const styles = StyleSheet.create({
   tillTotal: { fontSize: 16, fontWeight: '700', color: colors.ink },
   tillUnpaid: { fontSize: 14, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
-  light: { color: '#fff' },
+  light: { color: colors.card },
   visit: { padding: 12, borderRadius: 14, overflow: 'hidden' },
   time: { fontSize: 16, fontWeight: '700', color: colors.ink },
   customer: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
 });

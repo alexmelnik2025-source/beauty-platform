@@ -1,5 +1,7 @@
+import { useReducedMotion } from '../useReducedMotion';
+import { useCalendarNavigation } from '../calendarNavigation';
 import { weekStripId } from '../usePagerDrag';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Platform, PanResponder, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { addDays, dayTitle } from '../day';
@@ -28,7 +30,18 @@ export function CalendarHeader(props: {
   onToggle: () => void;
 }) {
   const { date, today, locale, t, onDate } = props;
+  const navigation = useCalendarNavigation();
+  const openOverview = (mode: 'week' | 'month') => {
+    navigation.jump.current = null;
+    navigation.open(mode);
+    if (props.filtering) props.onFilter();
+    props.onWeek();
+  };
+  useLayoutEffect(() => {
+    if (navigation.jump.current?.date === date && props.list) props.onToggle();
+  }, [date, navigation, props.list, props.onToggle]);
   const [month, setMonth] = useState<string | null>(null);
+  const reduced = useReducedMotion();
   const monthHeading = useRef<ComponentRef<typeof View>>(null);
   const openDate = () => setMonth(monthStart(date));
   const select = (day: string) => {
@@ -86,7 +99,7 @@ export function CalendarHeader(props: {
                     style={{
                       width: w,
                       height: 2,
-                      backgroundColor: props.filtered ? 'white' : colors.ink,
+                      backgroundColor: props.filtered ? colors.card : colors.ink,
                     }}
                   />
                 ))}
@@ -100,7 +113,7 @@ export function CalendarHeader(props: {
             style={[s.circle, props.list && s.active]}
             onPress={props.onToggle}
           >
-            <Text style={{ fontSize: 21, color: props.list ? 'white' : colors.ink }}>
+            <Text style={{ fontSize: 21, color: props.list ? colors.card : colors.ink }}>
               {props.list ? '☰' : '▦'}
             </Text>
           </Pressable>
@@ -135,19 +148,31 @@ export function CalendarHeader(props: {
               {props.hours && ' · ' + props.hours}
             </Text>
           </View>
-          {date !== today && (
-            <Button kind="link" compact label={t.day.today} onPress={() => select(today)} />
-          )}
-
-          <View style={s.switcher}>
-            <Text style={s.selectedMode}>{t.newVisit.day}</Text>
-            <Button compact kind="link" label={t.week.open} onPress={props.onWeek} />
+          <View style={s.links}>
+            <Button
+              compact
+              kind="link"
+              label={t.week.short}
+              a11yLabel={t.week.open}
+              onPress={() => openOverview('week')}
+            />
+            <Text aria-hidden style={s.subtitle}>
+              ·
+            </Text>
+            <Button
+              compact
+              kind="link"
+              label={t.week.shortMonth}
+              a11yLabel={t.week.openMonth}
+              onPress={() => openOverview('month')}
+            />
           </View>
         </View>
       </View>
       {month && (
         <ClientFiltersSheet
           testID="calendar-sheet"
+          reducedMotion={reduced}
           onShow={() => {
             const target = monthHeading.current;
             if (!target) return;
@@ -204,6 +229,7 @@ export function CalendarHeader(props: {
                       accessibilityRole="button"
                       accessibilityLabel={dayTitle(day, locale)}
                       accessibilityState={{ selected: day === date }}
+                      aria-pressed={day === date}
                       onPress={() => select(day)}
                       style={s.day}
                     >
@@ -226,7 +252,14 @@ export function CalendarHeader(props: {
           <Button label={t.day.today} kind="secondary" onPress={() => select(today)} />
         </ClientFiltersSheet>
       )}
-      <View nativeID={weekStripId} testID={'week-' + date} style={s.week} {...swipe.panHandlers}>
+      <View
+        ref={navigation.strip}
+        collapsable={false}
+        nativeID={weekStripId}
+        testID={'week-' + date}
+        style={s.week}
+        {...swipe.panHandlers}
+      >
         {Array.from({ length: 7 }, (_, i) => {
           const day = addDays(monday, i);
           return (
@@ -236,6 +269,7 @@ export function CalendarHeader(props: {
               accessibilityRole="button"
               accessibilityLabel={dayTitle(day, locale)}
               accessibilityState={{ selected: day === date }}
+              aria-pressed={day === date}
               style={s.day}
               onPress={() => (day === date ? openDate() : select(day))}
             >
@@ -252,26 +286,13 @@ export function CalendarHeader(props: {
 }
 
 const s = StyleSheet.create({
-  switcher: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#e9e9e6',
-    borderRadius: 22,
-    paddingHorizontal: 4,
-  },
-  selectedMode: {
-    backgroundColor: 'white',
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    fontWeight: '700',
-  },
+  links: { flexDirection: 'row', alignItems: 'center' },
   bell: {
     minWidth: 44,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 22,
   },
   bellDome: {
@@ -296,7 +317,7 @@ const s = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    color: '#fff',
+    color: colors.card,
     backgroundColor: colors.ink,
     borderRadius: 10,
     paddingHorizontal: 5,
@@ -314,7 +335,7 @@ const s = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
   },
   active: { backgroundColor: colors.ink },
   filter: { gap: 3, alignItems: 'center' },
@@ -333,6 +354,6 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
   },
   selected: { borderColor: colors.ink },
-  today: { backgroundColor: colors.ink, color: 'white' },
+  today: { backgroundColor: colors.ink, color: colors.card },
   muted: { color: colors.muted },
 });

@@ -24,6 +24,18 @@ function failureText(cause: unknown, t: Dictionary) {
     : errorText(cause, t);
 }
 
+export function baseConnectionLabel(
+  status: Pick<BaseIntegration, 'importedProducts' | 'tokenHint'>,
+  t: Dictionary,
+) {
+  const pattern = t.shop.base.connected;
+  // All supported translations put the optional product count after the middle dot.
+  return fill(status.importedProducts ? pattern : pattern.split(' · ')[0]!, {
+    hint: status.tokenHint ?? '',
+    n: String(status.importedProducts),
+  });
+}
+
 export function BaseStatusCard(props: {
   api: BusinessApi;
   t: Dictionary;
@@ -150,10 +162,7 @@ export function BaseStatusCard(props: {
       </View>
     );
 
-  const connected = fill(s.connected, {
-    hint: status.tokenHint ?? '',
-    n: String(status.importedProducts),
-  });
+  const connected = baseConnectionLabel(status, t);
   const lastSync = lastSyncLine(status, t);
   const reportedError = status.lastErrorCode && baseErrorText(status.lastErrorCode, t);
   const warning =

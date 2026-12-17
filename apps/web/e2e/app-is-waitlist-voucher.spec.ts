@@ -194,7 +194,7 @@ async function openSalon(page: Page) {
 test('the salon QR fits at 130% and reopens with the same booking code', async ({ page }) => {
   await openSalon(page);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button(pl.salon.about + ' ▸').click();
+  await page.getByRole('tab', { name: pl.salon.about, exact: true }).click();
   await expectTarget(button(pl.salon.qrShow));
   await button(pl.salon.qrShow).click();
   const qr = page.getByRole('img', { name: pl.salon.qrAlt, exact: true });
@@ -231,7 +231,7 @@ test('a pasted voucher survives a disconnect and explains used and expired resul
   });
   await openSalon(page);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button(pl.voucherCheck.open).click();
+  await button(pl.salon.voucherTitle).click();
   const code = page.getByRole('textbox', { name: pl.voucherCheck.code });
   await expectTarget(code);
   const check = button(pl.voucherCheck.check);

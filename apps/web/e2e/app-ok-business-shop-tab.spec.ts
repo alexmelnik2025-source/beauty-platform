@@ -65,9 +65,10 @@ for (const width of [320, 390]) {
       await expect(button('Żel')).toBeVisible();
       await tab('Ustawienia').click();
       await expect(tab('Ustawienia')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByText(pl.shipping.enable, { exact: true })).toBeVisible();
       await expect(
         page.getByRole('textbox', { name: pl.businessMenu.reservationDays }),
-      ).toHaveValue('7');
+      ).toHaveCount(0);
     });
   });
 }
