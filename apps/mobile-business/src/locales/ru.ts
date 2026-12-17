@@ -604,6 +604,7 @@ export const ru: Dictionary = {
     wholeDay: 'Весь день',
   },
   blocks: {
+    noResults: 'Ничего не найдено',
     reasonRequired: 'Укажите причину блокировки',
     title: 'Заблокированное время',
     add: 'Заблокировать время',

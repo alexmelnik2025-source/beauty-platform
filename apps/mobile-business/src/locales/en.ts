@@ -606,6 +606,7 @@ export const en: Dictionary = {
     wholeDay: 'All day',
   },
   blocks: {
+    noResults: 'No results',
     reasonRequired: 'Enter a reason',
     title: 'Blocked time',
     add: 'Block time',

@@ -603,6 +603,7 @@ export const uk: Dictionary = {
     wholeDay: 'Увесь день',
   },
   blocks: {
+    noResults: 'Нічого не знайдено',
     reasonRequired: 'Укажіть причину блокування',
     title: 'Заблокований час',
     add: 'Заблокувати час',

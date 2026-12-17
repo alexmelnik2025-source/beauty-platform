@@ -340,6 +340,16 @@ export function ReviewsScreen(props: {
     return () => sub.remove();
   }, [onBack]);
 
+  const retry = failure?.message ? (
+    <>
+      <ErrorText>{failure.message}</ErrorText>
+      <Button
+        kind="secondary"
+        label={t.day.refresh}
+        onPress={() => void load(failure.older && page ? page : undefined)}
+      />
+    </>
+  ) : undefined;
   return (
     <FlatList
       renderScrollComponent={renderFormScroll}
@@ -383,16 +393,7 @@ export function ReviewsScreen(props: {
               ) : null}
             </View>
           ) : null}
-          {failure?.message ? (
-            <>
-              <ErrorText>{failure.message}</ErrorText>
-              <Button
-                kind="secondary"
-                label={t.day.refresh}
-                onPress={() => void load(failure.older && page ? page : undefined)}
-              />
-            </>
-          ) : null}
+          {!failure?.older && retry}
           {summary && summary.count > 0 ? (
             <View
               ref={summaryTarget}
@@ -542,7 +543,9 @@ export function ReviewsScreen(props: {
         )
       }
       ListFooterComponent={
-        displayedFilter.current.key === key && page?.nextBefore && !failure ? (
+        failure?.older ? (
+          retry
+        ) : displayedFilter.current.key === key && page?.nextBefore && !failure ? (
           <Button kind="secondary" label={r.more} busy={busy} onPress={() => void load(page)} />
         ) : undefined
       }
@@ -909,5 +912,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 15, color: colors.ink },
+  chipText: { maxWidth: '100%', fontSize: 15, color: colors.ink },
 });
