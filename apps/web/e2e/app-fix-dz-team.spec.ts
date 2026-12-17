@@ -1,3 +1,4 @@
+import { dragStaff } from './app-so1-drag';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -95,19 +96,15 @@ test('team hours retries a disconnected staff read and moves specialists within 
   await expect(alert).toHaveCount(0);
   expect(reads).toBe(2);
 
-  const down = (name: string) => button(page, pl.staffProfile.down.replace('{name}', name));
-  const up = (name: string) => button(page, pl.staffProfile.up.replace('{name}', name));
   const profiles = page.getByRole('button', { name: /^(Anna|Basia|Celina|Daria)$/ });
-  await expect(down('Basia')).toBeDisabled();
-  await expect(up('Celina')).toBeDisabled();
-  await down('Anna').click();
+  await dragStaff(page, 'Basia', 'Celina');
+  await dragStaff(page, 'Celina', 'Basia');
+  await dragStaff(page, 'Anna', 'Basia');
   await expect(profiles.nth(0)).toHaveAccessibleName('Basia');
-  await expect(up('Basia')).toBeDisabled();
-  await expect(down('Anna')).toBeDisabled();
-  await up('Daria').click();
+  await expect(button(page, 'Daria')).toBeEnabled();
+  await dragStaff(page, 'Daria', 'Celina');
   await expect(profiles.nth(2)).toHaveAccessibleName('Daria');
-  await expect(up('Daria')).toBeDisabled();
-  await expect(down('Celina')).toBeDisabled();
+  await expect(button(page, 'Daria')).toBeEnabled();
   expect(orders).toEqual([
     ['b', 'a', 'c', 'd'],
     ['b', 'a', 'd', 'c'],

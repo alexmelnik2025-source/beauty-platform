@@ -1,0 +1,61 @@
+import { useEffect, useRef } from 'react';
+import { Text, View, Vibration, Platform } from 'react-native';
+import { colors } from '../ui';
+
+export function StaffDragHandle({
+  onDrag,
+  onEnd,
+  onTap,
+  active,
+}: {
+  onDrag: (dy: number) => void;
+  onEnd: (cancelled: boolean) => void;
+  onTap: () => void;
+  active: boolean;
+}) {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const start = useRef(0);
+  const dragging = useRef(false);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function finish(cancelled: boolean) {
+    clearTimeout(timer.current);
+    if (dragging.current) onEnd(cancelled);
+    else if (timer.current !== undefined && !cancelled) onTap();
+    timer.current = undefined;
+    dragging.current = false;
+  }
+  return (
+    <View
+      style={{
+        width: 48,
+        alignSelf: 'stretch',
+        alignItems: 'center',
+        justifyContent: 'center',
+        ...(Platform.OS === 'web' ? { touchAction: 'none' } : {}),
+      }}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      onStartShouldSetResponder={() => true}
+      onResponderGrant={(event) => {
+        start.current = event.nativeEvent.pageY;
+        timer.current = setTimeout(() => {
+          dragging.current = true;
+          Vibration.vibrate(12);
+          onDrag(0);
+        }, 450);
+      }}
+      onResponderMove={(event) => {
+        const dy = event.nativeEvent.pageY - start.current;
+        if (dragging.current) onDrag(dy);
+        else if (Math.abs(dy) > 8) finish(true);
+      }}
+      onResponderTerminationRequest={() => !dragging.current}
+      onResponderTerminate={() => finish(true)}
+      onResponderRelease={() => finish(false)}
+    >
+      <Text selectable={false} style={{ fontSize: 22, color: active ? colors.ink : colors.muted }}>
+        ≡
+      </Text>
+    </View>
+  );
+}
