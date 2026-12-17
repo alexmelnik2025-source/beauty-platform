@@ -78,6 +78,7 @@ export const locationSchema = responseSchema(
     winbackDays: z.number().int().optional(),
     winbackText: z.string().nullable().optional(),
     onlineBookingEnabled: z.boolean(),
+    marketVerified: z.boolean().optional(),
     shopFulfillment: z
       .array(z.enum(['pickup_at_salon', 'shipping']))
       .describe(

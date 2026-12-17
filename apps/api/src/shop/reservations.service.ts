@@ -54,11 +54,19 @@ const notReserved = (): AppException =>
   );
 
 type ReservationRow = ProductReservation & {
-  product: { catalogProduct: { photo: { id: string } | null } | null } | null;
+  product: {
+    variantPhotoId: string | null;
+    catalogProduct: { photo: { id: string } | null } | null;
+  } | null;
 };
 
 const reservationInclude = {
-  product: { select: { catalogProduct: { select: { photo: { select: { id: true } } } } } },
+  product: {
+    select: {
+      variantPhotoId: true,
+      catalogProduct: { select: { photo: { select: { id: true } } } },
+    },
+  },
 } satisfies Prisma.ProductReservationInclude;
 
 const toReservation = (r: ReservationRow) => ({
@@ -69,7 +77,7 @@ const toReservation = (r: ReservationRow) => ({
   unitPriceGrosze: r.unitPriceGrosze,
   totalGrosze: r.quantity * r.unitPriceGrosze,
   status: r.status,
-  photoId: r.product?.catalogProduct?.photo?.id ?? null,
+  photoId: r.product?.variantPhotoId ?? r.product?.catalogProduct?.photo?.id ?? null,
   createdAt: r.createdAt.toISOString(),
 });
 
@@ -257,7 +265,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       brand: p.catalogProduct?.brand ?? null,
       ...(p.catalogProduct?.description ? { description: p.catalogProduct.description } : {}),
       priceGrosze: p.priceGrosze,
-      photoId: p.catalogProduct?.photo?.id ?? null,
+      photoId: p.variantPhotoId ?? p.catalogProduct?.photo?.id ?? null,
       available:
         p.active && p.inSalonShop && ReservationsService.free(p.stockQuantity, held.get(p.id)),
       reservedForNext: waitingIds.has(p.id),
@@ -351,7 +359,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       name: p.name,
       brand: p.catalogProduct?.brand ?? null,
       priceGrosze: p.priceGrosze,
-      photoId: p.catalogProduct?.photo?.id ?? null,
+      photoId: p.variantPhotoId ?? p.catalogProduct?.photo?.id ?? null,
       available: ReservationsService.free(p.stockQuantity, held.get(p.id)),
     }));
     return {

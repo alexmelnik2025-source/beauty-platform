@@ -1,3 +1,4 @@
+import { OldPrice } from './market/OldPrice';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { SalonAction } from './SalonAction';
 import { SalonTabs } from './SalonTabs';
@@ -37,7 +38,7 @@ import {
 import { catalogLanguagesStore } from '../storage';
 import { ProductName, ProductPhoto } from './market/ProductCard';
 import { ProductView } from './ShopScreen';
-import { marketPrice, recentReads, salonShopProduct } from '../shop';
+import { baseName, salonCards, marketPrice, recentReads, salonShopProduct } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import type { ClientAppointmentList } from '../api';
 import { API_URL, WEB_URL } from '../config';
@@ -287,13 +288,20 @@ export function SalonScreen(props: {
 
   const product = products?.products.find((item) => item.id === productId);
   if (products && product) {
+    const detail = salonShopProduct(salon, products, product);
+    if (product.variantLabel && product.catalogProductId) {
+      detail.name = baseName(product.name, product.variantLabel);
+      detail.offers = products.products
+        .filter((row) => row.catalogProductId === product.catalogProductId && row.variantLabel)
+        .flatMap((row) => salonShopProduct(salon, products, row).offers);
+    }
     return (
       <ProductView
         api={api}
         signedIn={signedIn}
         t={t}
         locale={locale}
-        product={salonShopProduct(salon, products, product)}
+        product={detail}
         visitReads={visitReads}
         backLabel={t.salon.back}
         onBack={() => setProductId(null)}
@@ -690,7 +698,7 @@ export function SalonScreen(props: {
               ) : products.products.length === 0 ? (
                 <Text role="status">{t.shop.empty}</Text>
               ) : (
-                products.products.map((item) => {
+                salonCards(products.products).map((item) => {
                   const price = marketPrice(item.priceGrosze, products.currency, locale);
                   const label = [item.name, item.brand, price, !item.available && t.shop.soldOut]
                     .filter(Boolean)
@@ -708,6 +716,10 @@ export function SalonScreen(props: {
                       </View>
                       <View style={{ flex: 1, gap: 3 }}>
                         <ProductName name={item.name} />
+                        <OldPrice
+                          offer={{ ...item, currency: products.currency }}
+                          locale={locale}
+                        />
                         <Text style={styles.productLabel}>{price}</Text>
                         {!item.available && (
                           <Text style={styles.productLabel}>{t.shop.soldOut}</Text>

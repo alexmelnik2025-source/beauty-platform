@@ -2,7 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
-import type { CatalogProduct, Prisma } from '../generated/prisma/client';
+import type { CatalogProduct, Prisma, Product } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { photoUrl, readImageBody, type PhotoResponse } from '../scheduling/photos.service';
@@ -46,6 +46,8 @@ const salonShopWhere: Prisma.ProductWhereInput = { active: true, inSalonShop: tr
 const marketplaceWhere: Prisma.ProductWhereInput = {
   ...salonShopWhere,
   inMarketplace: true,
+  // Legacy offers inherit salon delivery and keep their original publication rules.
+  AND: [{ OR: [{ courier: null }, { location: { marketVerified: true } }] }],
   location: { onlineBookingEnabled: true },
 };
 
@@ -53,9 +55,28 @@ const marketplaceWhere: Prisma.ProductWhereInput = {
 const available = (stockQuantity: number | null, held = 0): boolean =>
   stockQuantity === null || stockQuantity - held > 0;
 
-type CardWithPhoto = CatalogProduct & { photo: { id: string } | null };
+const gallery = { select: { id: true }, orderBy: { position: 'asc' } } as const;
+type CardWithPhoto = CatalogProduct & { gallery: { id: string }[]; photo: { id: string } | null };
 
+function media(c: CardWithPhoto) {
+  const photoIds = [...(c.photo ? [c.photo.id] : []), ...c.gallery.map((p) => p.id)];
+  return {
+    ...(c.productType ? { productType: c.productType } : {}),
+    ...(photoIds.length ? { photoIds } : {}),
+  };
+}
+
+function variantFields(p: Product) {
+  return {
+    ...(p.variantLabel ? { variantLabel: p.variantLabel } : {}),
+    ...(p.compareAtPriceGrosze != null && p.compareAtPriceGrosze > p.priceGrosze
+      ? { compareAtPriceGrosze: p.compareAtPriceGrosze }
+      : {}),
+    ...(p.courier !== null ? { courier: p.courier } : {}),
+  };
+}
 const toCard = (c: CardWithPhoto) => ({
+  ...media(c),
   id: c.id,
   name: c.name,
   brand: c.brand,
@@ -87,11 +108,15 @@ const toOffer = (
   p: OfferRow,
   held: Map<string, number>,
 ): PublicShopProductResponse['offers'][number] => ({
+  ...variantFields(p),
+  ...(p.variantPhotoId ? { variantPhotoId: p.variantPhotoId } : {}),
   productId: p.id,
   priceGrosze: p.priceGrosze,
   currency: p.location.currency,
   available: available(p.stockQuantity, held.get(p.id)),
-  fulfillment: p.location.shopFulfillment,
+  fulfillment: p.location.shopFulfillment.filter(
+    (method) => method !== 'shipping' || p.courier !== false,
+  ),
   shippingPriceGrosze: p.location.shippingPriceGrosze,
   freeShippingFromGrosze: p.location.freeShippingFromGrosze,
   shippingNote: p.location.shippingNote,
@@ -149,7 +174,9 @@ export class ShopService {
           OR: [
             { name: { contains: q, mode: 'insensitive' } },
             { brand: { contains: q, mode: 'insensitive' } },
-            ...(code && /^\d{8,14}$/.test(code) ? [{ ean: code }] : []),
+            ...(code && /^\d{8,14}$/.test(code)
+              ? [{ ean: code }, { variantCodes: { has: code } }]
+              : []),
           ],
         }
       : {};
@@ -161,9 +188,13 @@ export class ShopService {
     });
     // The card with exactly this code comes first — even when more cards than the limit have the
     // digits in their name and the first page would otherwise leave it out.
-    if (code && /^\d{8,14}$/.test(code) && !cards.some((c) => c.ean === code)) {
-      const byCode = await this.prisma.catalogProduct.findUnique({
-        where: { ean: code },
+    if (
+      code &&
+      /^\d{8,14}$/.test(code) &&
+      !cards.some((c) => c.ean === code || c.variantCodes.includes(code))
+    ) {
+      const byCode = await this.prisma.catalogProduct.findFirst({
+        where: { OR: [{ ean: code }, { variantCodes: { has: code } }] },
         include: this.cardInclude(),
       });
       if (byCode) {
@@ -171,11 +202,15 @@ export class ShopService {
         cards.push(byCode);
       }
     }
-    const exact = (c: CardWithPhoto) => (code && c.ean === code ? 0 : 1);
+    const exact = (c: CardWithPhoto) =>
+      code && c.variantCodes.includes(code) ? -1 : code && c.ean === code ? 0 : 1;
     return {
       products: cards
         .sort((a, b) => exact(a) - exact(b) || a.name.localeCompare(b.name))
-        .map((c) => this.toCatalogProduct(c, locationId)),
+        .map((c) => ({
+          ...this.toCatalogProduct(c, locationId),
+          ...(code && c.variantCodes.includes(code) ? { matchedEan: code } : {}),
+        })),
     };
   }
 
@@ -331,6 +366,7 @@ export class ShopService {
 
   private cardInclude() {
     return {
+      gallery,
       photo: { select: { id: true } },
       offers: { where: { active: true }, select: { id: true, locationId: true } },
     } satisfies Prisma.CatalogProductInclude;
@@ -367,6 +403,7 @@ export class ShopService {
       select: {
         id: true,
         onlineBookingEnabled: true,
+        marketVerified: true,
         currency: true,
         shopFulfillment: true,
         shippingPriceGrosze: true,
@@ -377,7 +414,7 @@ export class ShopService {
     if (!location || !location.onlineBookingEnabled) throw notFound('Salon');
     const products = await this.prisma.product.findMany({
       where: { locationId: location.id, ...salonShopWhere },
-      include: { catalogProduct: { include: { photo: { select: { id: true } } } } },
+      include: { catalogProduct: { include: { gallery, photo: { select: { id: true } } } } },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
     const held = await this.reservations.heldByProduct(products.map((p) => p.id));
@@ -397,6 +434,11 @@ export class ShopService {
             a.id.localeCompare(b.id),
         )
         .map((p) => ({
+          ...variantFields(p),
+          ...(p.courier !== null
+            ? { inMarketplace: p.inMarketplace && location.marketVerified }
+            : {}),
+          ...(p.catalogProduct ? media(p.catalogProduct) : {}),
           id: p.id,
           name: p.name,
           brand: p.catalogProduct?.brand ?? null,
@@ -405,7 +447,7 @@ export class ShopService {
           catalogProductId: p.catalogProductId,
           category: p.catalogProduct?.category ?? null,
           description: p.catalogProduct?.description ?? null,
-          photoId: p.catalogProduct?.photo?.id ?? null,
+          photoId: p.variantPhotoId ?? p.catalogProduct?.photo?.id ?? null,
         })),
     };
   }
@@ -435,7 +477,10 @@ export class ShopService {
               { name: { contains: query.q, mode: 'insensitive' } },
               { brand: { contains: query.q, mode: 'insensitive' } },
               ...(/^\d{8,14}$/.test(query.q.replace(/[\s-]+/g, ''))
-                ? [{ ean: query.q.replace(/[\s-]+/g, '') }]
+                ? [
+                    { ean: query.q.replace(/[\s-]+/g, '') },
+                    { variantCodes: { has: query.q.replace(/[\s-]+/g, '') } },
+                  ]
                 : []),
             ],
           }
@@ -475,6 +520,7 @@ export class ShopService {
 
   private publicInclude(offerWhere: Prisma.ProductWhereInput) {
     return {
+      gallery,
       photo: { select: { id: true } },
       offers: {
         where: offerWhere,

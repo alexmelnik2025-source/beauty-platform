@@ -14850,6 +14850,471 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form": {
+      "get": {
+        "operationId": "ShopCatalogController_settings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "New product options and private drafts",
+        "tags": [
+          "shop"
+        ]
+      },
+      "post": {
+        "operationId": "ShopCatalogController_saveForm",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "productType": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "brand": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ean": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "category": {
+                    "default": "other",
+                    "type": "string",
+                    "enum": [
+                      "hair_care",
+                      "styling",
+                      "beard",
+                      "skin_care",
+                      "tools",
+                      "accessories",
+                      "gifts",
+                      "other"
+                    ]
+                  },
+                  "draftId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "active"
+                    ]
+                  },
+                  "catalogProductId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "photoIds": {
+                    "default": [],
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "priceGrosze": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "compareAtPriceGrosze": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "purchasePriceGrosze": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "stockQuantity": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "barcode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "lowStockAt": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "supplier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "inSalonShop": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "inMarketplace": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "courier": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "weightGrams": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "variants": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "priceGrosze": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000000
+                        },
+                        "purchasePriceGrosze": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stockQuantity": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sku": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "ean": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "photoId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "priceGrosze"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedProductForm"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save a draft or publish all variants together",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form/photos": {
+      "post": {
+        "operationId": "ShopCatalogController_stage",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The picture itself (not a form), at most 3 MB",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stage a private square product image",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form/photos/{photoId}": {
+      "get": {
+        "operationId": "ShopCatalogController_preview",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagedProductPhoto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview a private product photo",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog": {
       "get": {
         "description": "Task Q3. Everyone in the salon. `q` — words of the name or brand, or the code on the package (an exact EAN comes first). `offeredHere` says which product of this salon already points to the card.",
@@ -14926,6 +15391,18 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "productType": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -15077,6 +15554,18 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "productType": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -21942,6 +22431,15 @@
       "CatalogProduct": {
         "type": "object",
         "properties": {
+          "productType": {
+            "type": "string"
+          },
+          "photoIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -21977,6 +22475,9 @@
           "photoId": {
             "nullable": true,
             "description": "The picture: /v1/public/photos/<id>; null = none yet",
+            "type": "string"
+          },
+          "matchedEan": {
             "type": "string"
           },
           "sellers": {
@@ -22017,6 +22518,15 @@
             "items": {
               "type": "object",
               "properties": {
+                "productType": {
+                  "type": "string"
+                },
+                "photoIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "id": {
                   "type": "string"
                 },
@@ -22052,6 +22562,9 @@
                 "photoId": {
                   "nullable": true,
                   "description": "The picture: /v1/public/photos/<id>; null = none yet",
+                  "type": "string"
+                },
+                "matchedEan": {
                   "type": "string"
                 },
                 "sellers": {
@@ -26878,6 +27391,9 @@
           "onlineBookingEnabled": {
             "type": "boolean"
           },
+          "marketVerified": {
+            "type": "boolean"
+          },
           "shopFulfillment": {
             "type": "array",
             "items": {
@@ -27176,6 +27692,9 @@
               "type": "string"
             },
             "onlineBookingEnabled": {
+              "type": "boolean"
+            },
+            "marketVerified": {
               "type": "boolean"
             },
             "shopFulfillment": {
@@ -30308,6 +30827,40 @@
       "Product": {
         "type": "object",
         "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active"
+            ]
+          },
+          "canPublishToMarket": {
+            "type": "boolean"
+          },
+          "variantLabel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "weightGrams": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "compareAtPriceGrosze": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "courier": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -30390,6 +30943,228 @@
         ],
         "additionalProperties": false
       },
+      "ProductFormSettings": {
+        "type": "object",
+        "properties": {
+          "marketVerified": {
+            "type": "boolean"
+          },
+          "shipping": {
+            "type": "boolean"
+          },
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productType": {
+                  "nullable": true,
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "brand": {
+                  "nullable": true,
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "ean": {
+                  "nullable": true,
+                  "type": "string",
+                  "pattern": "^\\d{8}$|^\\d{12,14}$"
+                },
+                "description": {
+                  "nullable": true,
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "category": {
+                  "default": "other",
+                  "type": "string",
+                  "enum": [
+                    "hair_care",
+                    "styling",
+                    "beard",
+                    "skin_care",
+                    "tools",
+                    "accessories",
+                    "gifts",
+                    "other"
+                  ]
+                },
+                "draftId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "active"
+                  ]
+                },
+                "catalogProductId": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "photoIds": {
+                  "default": [],
+                  "maxItems": 6,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "priceGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "compareAtPriceGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "purchasePriceGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "stockQuantity": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "barcode": {
+                  "nullable": true,
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 32,
+                  "pattern": "^[0-9A-Z-]+$"
+                },
+                "lowStockAt": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "supplier": {
+                  "nullable": true,
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "inSalonShop": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "inMarketplace": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "courier": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "weightGrams": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": 0,
+                  "exclusiveMinimum": true,
+                  "maximum": 1000000
+                },
+                "variants": {
+                  "default": [],
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "priceGrosze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "purchasePriceGrosze": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "stockQuantity": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "sku": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "ean": {
+                        "nullable": true,
+                        "type": "string",
+                        "pattern": "^\\d{8}$|^\\d{12,14}$"
+                      },
+                      "photoId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "priceGrosze"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "category",
+                "status",
+                "photoIds",
+                "inSalonShop",
+                "inMarketplace",
+                "courier",
+                "variants"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "marketVerified",
+          "shipping",
+          "drafts"
+        ],
+        "additionalProperties": false
+      },
       "ProductList": {
         "type": "object",
         "properties": {
@@ -30398,6 +31173,40 @@
             "items": {
               "type": "object",
               "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "active"
+                  ]
+                },
+                "canPublishToMarket": {
+                  "type": "boolean"
+                },
+                "variantLabel": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "sku": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "weightGrams": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "compareAtPriceGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "courier": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
                 "id": {
                   "type": "string"
                 },
@@ -31753,6 +32562,30 @@
             "items": {
               "type": "object",
               "properties": {
+                "inMarketplace": {
+                  "type": "boolean"
+                },
+                "productType": {
+                  "type": "string"
+                },
+                "photoIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "variantLabel": {
+                  "type": "string"
+                },
+                "compareAtPriceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Original price, in hundredths of the salon currency"
+                },
+                "courier": {
+                  "type": "boolean"
+                },
                 "id": {
                   "type": "string",
                   "description": "The salon’s product"
@@ -31834,6 +32667,15 @@
             "items": {
               "type": "object",
               "properties": {
+                "productType": {
+                  "type": "string"
+                },
+                "photoIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "id": {
                   "type": "string"
                 },
@@ -31882,6 +32724,21 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "variantLabel": {
+                        "type": "string"
+                      },
+                      "compareAtPriceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Original price, in hundredths of the salon currency"
+                      },
+                      "courier": {
+                        "type": "boolean"
+                      },
+                      "variantPhotoId": {
+                        "type": "string"
+                      },
                       "productId": {
                         "type": "string",
                         "description": "The salon’s product: what the client asks to put aside"
@@ -32006,6 +32863,15 @@
       "PublicShopProduct": {
         "type": "object",
         "properties": {
+          "productType": {
+            "type": "string"
+          },
+          "photoIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -32054,6 +32920,21 @@
             "items": {
               "type": "object",
               "properties": {
+                "variantLabel": {
+                  "type": "string"
+                },
+                "compareAtPriceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Original price, in hundredths of the salon currency"
+                },
+                "courier": {
+                  "type": "boolean"
+                },
+                "variantPhotoId": {
+                  "type": "string"
+                },
                 "productId": {
                   "type": "string",
                   "description": "The salon’s product: what the client asks to put aside"
@@ -35162,6 +36043,31 @@
         ],
         "additionalProperties": false
       },
+      "SavedProductForm": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active"
+            ]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "ids"
+        ],
+        "additionalProperties": false
+      },
       "Service": {
         "type": "object",
         "properties": {
@@ -36737,6 +37643,24 @@
         ],
         "additionalProperties": false
       },
+      "StagedProductPhoto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "uri"
+        ],
+        "additionalProperties": false
+      },
       "StockDelivery": {
         "type": "object",
         "properties": {
@@ -36757,6 +37681,40 @@
             "items": {
               "type": "object",
               "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "active"
+                  ]
+                },
+                "canPublishToMarket": {
+                  "type": "boolean"
+                },
+                "variantLabel": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "sku": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "weightGrams": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "compareAtPriceGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "courier": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
                 "id": {
                   "type": "string"
                 },
@@ -36956,6 +37914,40 @@
             "items": {
               "type": "object",
               "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "active"
+                  ]
+                },
+                "canPublishToMarket": {
+                  "type": "boolean"
+                },
+                "variantLabel": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "sku": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "weightGrams": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "compareAtPriceGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "courier": {
+                  "nullable": true,
+                  "type": "boolean"
+                },
                 "id": {
                   "type": "string"
                 },

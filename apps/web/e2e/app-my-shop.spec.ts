@@ -157,12 +157,16 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     // A wax, shown to clients at once.
     await app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true }).click();
     await app.getByRole('button', { name: '+ Dodaj produkt', exact: true }).click();
-    await app.getByLabel('Nowy produkt').fill('Wosk matowy');
-    await app.getByLabel(/Cena produktu/).fill('39,90');
-    await app.getByLabel(/^W magazynie/).fill('10');
-    await app.getByRole('button', { name: 'Więcej ▸', exact: true }).click();
-    await app.getByRole('switch', { name: 'Pokaż klientom na stronie salonu' }).click();
-    await app.getByRole('button', { name: 'Zapisz', exact: true }).click();
+    await app.getByLabel('Nazwa', { exact: true }).fill('Wosk matowy');
+    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await app.getByLabel('Cena', { exact: true }).fill('39,90');
+    await app.getByLabel('Sztuk', { exact: true }).fill('10');
+    const visible = app.getByRole('switch', { name: 'Strona salonu' });
+    await expect(visible).toBeChecked();
+    await visible.click();
+    await expect(visible).not.toBeChecked();
+    await visible.click();
+    await app.getByRole('button', { name: 'Zapisz produkt', exact: true }).click();
     await expect(app.getByText('Wosk matowy', { exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: 'Wosk matowy' })).toContainText(
       'Na stronie salonu',

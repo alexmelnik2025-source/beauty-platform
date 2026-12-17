@@ -1,3 +1,5 @@
+import { Sizes, Gallery } from './Variants';
+import { OldPrice } from './OldPrice';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
@@ -73,11 +75,14 @@ export function MarketProduct(
   const [reservations, setReservations] = useState(new Map<string, string>());
   const lock = useProductLock();
   const radios = useRef(new Map<string, ComponentRef<typeof View>>());
-  const offers = p.offers;
+  const chosen = p.offers.find((o) => o.productId === choice) ?? p.offers[0];
+  const offers = p.offers.filter((o) => o.variantLabel === chosen?.variantLabel);
   const multi = offers.length > 1;
   const cheapest = offers.find((o) => o.available);
-  const selected = offers.find((o) => o.available && o.productId === choice) ?? cheapest;
+  const selected = chosen?.available ? chosen : cheapest;
   const current = selected ?? offers[0];
+  const photo = current?.variantPhotoId ?? p.photoIds?.[0] ?? p.photoId;
+  const gallery = (p.photoIds?.length ?? 0) > 1;
   const reserved = current && reservations.get(current.productId);
   const inCart = selected && props.basket.includes(selected.productId);
   const price = (offer: ShopOffer) => marketPrice(offer.priceGrosze, offer.currency, locale);
@@ -127,15 +132,32 @@ export function MarketProduct(
   return (
     <View style={styles.page}>
       <ScrollView contentContainerStyle={{ paddingBottom: 18 }}>
-        <View style={[styles.hero, surface, p.photoId && { aspectRatio: multi ? 1.55 : 1.16 }]}>
-          <ProductPhoto id={p.photoId} name={p.name} />
+        <View
+          style={[
+            styles.hero,
+            surface,
+            gallery ? { height: 60 } : photo && { aspectRatio: multi ? 1.55 : 1.16 },
+          ]}
+        >
+          {!gallery && <ProductPhoto id={photo} name={p.name} />}
           <View style={styles.back}>
             <Button label="‹" kind="link" a11yLabel={t.shop.backToShop} onPress={props.onBack} />
           </View>
         </View>
         <View style={styles.body}>
+          {gallery && (
+            <Gallery key={current?.productId} ids={p.photoIds!} initial={photo} name={p.name} />
+          )}
           {!!type && <Text style={styles.type}>{type}</Text>}
           <Heading>{p.name}</Heading>
+          <Sizes
+            offers={p.offers}
+            current={current}
+            choose={choose}
+            disabled={lock.busy}
+            soldOut={t.shop.soldOut}
+          />
+          {!multi && current && <OldPrice offer={current} locale={locale} />}
           {!multi && current && <Text style={styles.price}>{price(current)}</Text>}
           {multi && (
             <>
@@ -223,6 +245,7 @@ export function MarketProduct(
                         )}
                       </View>
                       <View style={{ alignItems: 'flex-end', maxWidth: '40%' }}>
+                        <OldPrice offer={o} locale={locale} />
                         <Text style={styles.name}>{price(o)}</Text>
                         <Text style={{ color: o.available ? colors.inStock : colors.danger }}>
                           {o.available ? words.stock : words.sold}

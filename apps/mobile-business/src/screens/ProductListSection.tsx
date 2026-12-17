@@ -1,3 +1,4 @@
+import { ProductForm } from './ProductForm';
 import { FormView, FormCard, FormButton, renderFormScroll } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
@@ -103,8 +104,6 @@ export function ProductListSection(props: {
   const [filter, setFilter] = useState<ProductFilter>('all');
   const [moreOpen, setMoreOpen] = useState(false);
   const [adding, setAdding] = useFormDraft('products.adding', false);
-  const [addOptions, setAddOptions] = useFormDraft('products.addOptions', false);
-  const [showOnline, setShowOnline] = useFormDraft('products.showOnline', false);
   const { inventory, onProductsChanged, onReload } = props;
   const products = inventory?.products;
   // A fresh inventory can change linked card details. Searches and row remounts reuse its reads.
@@ -137,22 +136,12 @@ export function ProductListSection(props: {
   const [delivery, setDelivery] = useFormDraft('products.delivery', '');
   const [writeOffId, setWriteOffId] = useFormDraft<string | null>('products.writeOffId', null);
   const [writeOff, setWriteOff] = useFormDraft('products.writeOff', { quantity: '', note: '' });
-  const [fresh, setFresh] = useFormDraft('products.fresh', {
-    name: '',
-    price: '',
-    cost: '',
-    stock: '',
-    low: '',
-    supplier: '',
-    barcode: '',
-  });
   /** Task 522: "Szukaj" over the list (name or barcode). */
   const [search, setSearch] = useState('');
   const query = useDeferredValue(search.trim());
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [freshPriceTouched, setFreshPriceTouched] = useState(false);
   const [nameMissing, setNameMissing] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
   const [staffCanExportHistory, setStaffCanExportHistory] = useState(false);
@@ -257,15 +246,10 @@ export function ProductListSection(props: {
   };
 
   const draftPrice = parseProductPrice(draft.price);
-  const freshPrice = parseProductPrice(fresh.price);
   const draftCost = parseCost(draft.cost);
-  const freshCost = parseCost(fresh.cost);
   const draftStock = parseStock(draft.stock ?? '');
-  const freshStock = parseStock(fresh.stock);
   const draftLow = parseStock(draft.low);
-  const freshLow = parseStock(fresh.low);
   const draftBarcode = parseBarcode(draft.barcode);
-  const freshBarcode = parseBarcode(fresh.barcode);
   const shown = useMemo(
     () => filterProducts(products, query, filter, [editId, askRemove, writeOffId, deliveryId]),
     [products, editId, askRemove, writeOffId, deliveryId, query, filter],
@@ -323,181 +307,14 @@ export function ProductListSection(props: {
       {props.header}
       <View style={styles.controls}>
         {error && error !== p.barcodeTaken ? <ErrorText>{error}</ErrorText> : null}
-        {!adding ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={p.add}
-            style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.7 }]}
-            onPress={() => {
-              setNameMissing(false);
-              setFreshPriceTouched(false);
-              setAdding(true);
-            }}
-          >
-            <Text style={styles.addLabel}>{p.add}</Text>
-          </Pressable>
-        ) : (
-          <FormCard>
-            <FormField
-              error={nameMissing && !fresh.name.trim() ? p.nameRequired : undefined}
-              accessibilityLabel={p.newName}
-              placeholder={p.newName}
-              placeholderTextColor={colors.placeholder}
-              value={fresh.name}
-              maxLength={80}
-              onChangeText={(name) => setFresh({ ...fresh, name })}
-              style={styles.input}
-            />
-            <FormField
-              error={
-                freshPrice === null && (freshPriceTouched || fresh.price !== '')
-                  ? p.priceInvalid
-                  : undefined
-              }
-              accessibilityLabel={fill(p.priceIn, { currency: salon.currency })}
-              placeholder={fill(p.priceIn, { currency: salon.currency })}
-              placeholderTextColor={colors.placeholder}
-              keyboardType="decimal-pad"
-              value={fresh.price}
-              onChangeText={(price) => {
-                setFreshPriceTouched(true);
-                setFresh({ ...fresh, price });
-              }}
-              style={styles.input}
-            />
-            <FormField
-              error={freshStock === undefined ? p.stockInvalid : undefined}
-              accessibilityLabel={p.stockIn}
-              placeholder={p.stockIn}
-              placeholderTextColor={colors.placeholder}
-              keyboardType="number-pad"
-              value={fresh.stock}
-              onChangeText={(stock) => setFresh({ ...fresh, stock })}
-              style={[styles.input, freshStock === undefined && styles.invalid]}
-            />
-            <Button
-              kind="link"
-              label={`${t.navigation.more} ${addOptions ? '▾' : '▸'}`}
-              expanded={addOptions}
-              onPress={() => setAddOptions(!addOptions)}
-            />
-            {addOptions ? (
-              <View style={{ gap: 8 }}>
-                <FormField
-                  error={freshCost === undefined ? p.priceInvalid : undefined}
-                  accessibilityLabel={`${p.costNew} (${salon.currency})`}
-                  placeholder={`${p.costNew} (${salon.currency})`}
-                  placeholderTextColor={colors.placeholder}
-                  keyboardType="decimal-pad"
-                  value={fresh.cost}
-                  onChangeText={(cost) => setFresh({ ...fresh, cost })}
-                  style={styles.input}
-                />
-                <FormField
-                  accessibilityLabel={p.supplierNew}
-                  placeholder={p.supplierNew}
-                  placeholderTextColor={colors.placeholder}
-                  value={fresh.supplier}
-                  maxLength={80}
-                  onChangeText={(supplier) => setFresh({ ...fresh, supplier })}
-                  style={styles.input}
-                />
-                <FormField
-                  error={
-                    freshBarcode === undefined
-                      ? p.barcodeInvalid
-                      : error === p.barcodeTaken
-                        ? error
-                        : undefined
-                  }
-                  accessibilityLabel={p.barcodeNew}
-                  placeholder={p.barcodeNew}
-                  placeholderTextColor={colors.placeholder}
-                  value={fresh.barcode}
-                  maxLength={40}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  onChangeText={(barcode) => setFresh({ ...fresh, barcode })}
-                  style={styles.input}
-                />
-                <FormField
-                  error={freshLow === undefined ? p.stockInvalid : undefined}
-                  accessibilityLabel={p.lowIn}
-                  placeholder={p.lowIn}
-                  placeholderTextColor={colors.placeholder}
-                  keyboardType="number-pad"
-                  value={fresh.low}
-                  onChangeText={(low) => setFresh({ ...fresh, low })}
-                  style={styles.input}
-                />
-                <View style={styles.top}>
-                  <Text style={styles.name}>{t.shop.showInSalon}</Text>
-                  <Switch
-                    style={switchTouchTarget}
-                    accessibilityLabel={t.shop.showInSalon}
-                    value={showOnline}
-                    onValueChange={setShowOnline}
-                  />
-                </View>
-              </View>
-            ) : null}
-            <View style={styles.row}>
-              <FormButton
-                label={p.save}
-                busy={busy}
-                disabled={
-                  freshPrice === null ||
-                  freshCost === undefined ||
-                  freshStock === undefined ||
-                  freshLow === undefined ||
-                  freshBarcode === undefined
-                }
-                onPress={() => {
-                  if (!fresh.name.trim()) {
-                    setNameMissing(true);
-                    return;
-                  }
-                  setNameMissing(false);
-                  void run(() =>
-                    api.addProduct(
-                      salon.orgId,
-                      salon.locationId,
-                      fresh.name.trim(),
-                      freshPrice ?? 0,
-                      freshStock ?? null,
-                      freshLow ?? null,
-                      freshCost ?? null,
-                      fresh.supplier.trim() || null,
-                      freshBarcode ?? null,
-                      showOnline,
-                    ),
-                  ).then((ok) => {
-                    if (ok) {
-                      setFresh({
-                        name: '',
-                        price: '',
-                        cost: '',
-                        stock: '',
-                        low: '',
-                        supplier: '',
-                        barcode: '',
-                      });
-                      setShowOnline(false);
-                      setAddOptions(false);
-                      setAdding(false);
-                    }
-                  });
-                }}
-              />
-              <Button
-                kind="secondary"
-                label={p.cancel}
-                disabled={busy}
-                onPress={() => setAdding(false)}
-              />
-            </View>
-          </FormCard>
-        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={p.add}
+          style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.7 }]}
+          onPress={() => setAdding(true)}
+        >
+          <Text style={styles.addLabel}>{p.add}</Text>
+        </Pressable>
         <View style={styles.operations}>
           {summary && <Text style={styles.summary}>{summary.text}</Text>}
           {products && products.length > 0 && (
@@ -733,6 +550,21 @@ export function ProductListSection(props: {
     </View>
   );
 
+  if (adding)
+    return (
+      <ProductForm
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        onCancel={() => setAdding(false)}
+        onSaved={async () => {
+          setAdding(false);
+          invalidateSaleStock(salon, false);
+          await onReload();
+        }}
+      />
+    );
   return (
     <FlatList
       renderScrollComponent={renderFormScroll}

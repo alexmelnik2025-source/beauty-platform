@@ -176,6 +176,8 @@ function validBody(route: Route): object {
   if (p.endsWith('/shop/catalog/:cardId')) return { name: 'Hacked' };
   if (p.endsWith('/reservations/:reservationId/hand-over')) return {};
   if (p.endsWith('/reservations/:reservationId/cancel')) return {};
+  if (p.endsWith('/shop/catalog/form'))
+    return { name: 'Hacked', status: 'active', priceGrosze: 100 };
   if (p.endsWith('/shop/catalog')) return { name: 'Hacked' };
   if (p.endsWith('/shop/integrations/base/import')) return { items: [{ externalId: '1' }] };
   if (p.endsWith('/shop/integrations/base/sync')) return {};

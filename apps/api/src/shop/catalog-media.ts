@@ -62,7 +62,11 @@ export async function downloadPhoto(url: string) {
   // Original PNGs can exceed the cabinet upload limit before resizing.
   const source = await fetchProductImage(url, 16 * 1024 * 1024);
   if (!source) throw new Error('Не удалось скачать фото');
-  const bytes = await sharp(source.bytes, { limitInputPixels: 40_000_000 })
+  return squarePhoto(source.bytes);
+}
+
+export async function squarePhoto(source: Uint8Array) {
+  const bytes = await sharp(source, { limitInputPixels: 40_000_000 })
     .autoOrient()
     .flatten({ background: '#fff' })
     .resize(1200, 1200, { fit: 'contain', background: '#fff' })

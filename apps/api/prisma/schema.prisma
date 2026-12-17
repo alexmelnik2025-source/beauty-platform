@@ -525,6 +525,7 @@ model Location {
   /// Task 165c: the salon's own words for that email; null = the platform's text.
   rebookReminderText          String?           @map("rebook_reminder_text")
   onlineBookingEnabled        Boolean           @default(false) @map("online_booking_enabled")
+  marketVerified              Boolean           @default(false) @map("market_verified")
   /// Pickup is always available; the salon can also offer cash-on-delivery shipping.
   shopFulfillment             ShopFulfillment[] @default([pickup_at_salon]) @map("shop_fulfillment")
   /// Task Q3: a product put aside for a visit waits this many days after the visit; then the
@@ -696,33 +697,37 @@ model StaffMember {
 /// Kept in the database (no paid file storage). Ids are random (UUIDv4): a photo is public to
 /// anyone who has its link, like a picture on the salon's own website.
 model Photo {
-  position         Int            @default(0)
-  serviceId        String?        @unique @map("service_id") @db.Uuid
-  service          Service?       @relation("ServiceImage", fields: [serviceId], references: [id], onDelete: Cascade)
-  artistId         String?        @map("artist_id") @db.Uuid
-  artist           StaffMember?   @relation("Portfolio", fields: [artistId], references: [id], onDelete: Cascade)
-  exampleServiceId String?        @map("example_service_id") @db.Uuid
-  exampleService   Service?       @relation("ExampleService", fields: [exampleServiceId], references: [id], onDelete: SetNull)
+  staged           Boolean         @default(false)
+  galleryCardId    String?         @map("gallery_card_id") @db.Uuid
+  galleryCard      CatalogProduct? @relation("CardGallery", fields: [galleryCardId], references: [id], onDelete: Cascade)
+  position         Int             @default(0)
+  serviceId        String?         @unique @map("service_id") @db.Uuid
+  service          Service?        @relation("ServiceImage", fields: [serviceId], references: [id], onDelete: Cascade)
+  artistId         String?         @map("artist_id") @db.Uuid
+  artist           StaffMember?    @relation("Portfolio", fields: [artistId], references: [id], onDelete: Cascade)
+  exampleServiceId String?         @map("example_service_id") @db.Uuid
+  exampleService   Service?        @relation("ExampleService", fields: [exampleServiceId], references: [id], onDelete: SetNull)
   caption          String?
-  drinkId          String?        @unique @map("drink_id") @db.Uuid
-  drink            LocationDrink? @relation(fields: [drinkId], references: [id], onDelete: Cascade)
-  id               String         @id @default(uuid()) @db.Uuid
-  locationId       String         @map("location_id") @db.Uuid
+  drinkId          String?         @unique @map("drink_id") @db.Uuid
+  drink            LocationDrink?  @relation(fields: [drinkId], references: [id], onDelete: Cascade)
+  id               String          @id @default(uuid()) @db.Uuid
+  locationId       String          @map("location_id") @db.Uuid
   /// Set for a staff member's portrait (at most one each); null for the salon's photos.
-  staffId          String?        @unique @map("staff_id") @db.Uuid
+  staffId          String?         @unique @map("staff_id") @db.Uuid
   /// Task Q3: set for the picture of a product card in the platform catalogue (at most one each);
   /// the salon that uploaded it is `locationId`.
-  catalogProductId String?        @unique @map("catalog_product_id") @db.Uuid
+  catalogProductId String?         @unique @map("catalog_product_id") @db.Uuid
   /// image/jpeg, image/png or image/webp — taken from the file's first bytes, not from the upload.
-  contentType      String         @map("content_type")
-  sizeBytes        Int            @map("size_bytes")
+  contentType      String          @map("content_type")
+  sizeBytes        Int             @map("size_bytes")
   data             Bytes
-  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
   location       Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
   staff          StaffMember?    @relation(fields: [staffId], references: [id], onDelete: Cascade)
   catalogProduct CatalogProduct? @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
 
+  @@index([galleryCardId])
   @@index([artistId])
   @@index([locationId])
   @@map("photo")
@@ -1738,46 +1743,63 @@ model TillMovement {
   @@map("till_movement")
 }
 
+enum ProductStatus {
+  draft
+  active
+
+  @@map("product_status")
+}
+
 /// Task 394: "Produkty" — what the salon sells at the visit (pomade, shampoo…). Only the salon's
 /// own list with a price; no stock and no payment systems.
 model Product {
-  id                  String    @id @default(uuid(7)) @db.Uuid
-  locationId          String    @map("location_id") @db.Uuid
-  name                String
-  priceGrosze         Int       @map("price_grosze")
+  /// One sellable variant per row. Legacy products remain singletons with their original IDs.
+  status               ProductStatus @default(active)
+  draftData            Json?         @map("draft_data")
+  variantLabel         String?       @map("variant_label")
+  variantPhotoId       String?       @map("variant_photo_id") @db.Uuid
+  sku                  String?
+  compareAtPriceGrosze Int?          @map("compare_at_price_grosze")
+  weightGrams          Int?          @map("weight_grams")
+  /// Null inherits location fulfillment for pre-existing offers.
+  courier              Boolean?
+  id                   String        @id @default(uuid(7)) @db.Uuid
+  locationId           String        @map("location_id") @db.Uuid
+  name                 String
+  priceGrosze          Int           @map("price_grosze")
   /// false = no longer sold (kept for the history of sales).
-  active              Boolean   @default(true)
-  sortOrder           Int       @default(0) @map("sort_order")
+  active               Boolean       @default(true)
+  sortOrder            Int           @default(0) @map("sort_order")
   /// Task 429: pieces in stock; null = the salon does not count them. A sale takes them away,
   /// removing the sale puts them back.
-  stockQuantity       Int?      @map("stock_quantity")
+  stockQuantity        Int?          @map("stock_quantity")
   /// Task 433: "Kończy się" when stockQuantity ≤ this; null = no warning.
-  lowStockAt          Int?      @map("low_stock_at")
+  lowStockAt           Int?          @map("low_stock_at")
   /// AU-C7: when owners and managers were told «Kończy się»; cleared when the stock is above
   /// lowStockAt again, so they are told once per running low.
-  lowStockNotifiedAt  DateTime? @map("low_stock_notified_at") @db.Timestamptz(3)
+  lowStockNotifiedAt   DateTime?     @map("low_stock_notified_at") @db.Timestamptz(3)
   /// Task 448: "Cena zakupu" — what the salon pays the supplier for one; null = not written.
   /// Seen only by owners and managers.
-  purchasePriceGrosze Int?      @map("purchase_price_grosze")
+  purchasePriceGrosze  Int?          @map("purchase_price_grosze")
   /// Task 462: "Dostawca" — whom the salon orders it from, in its own words; null = not written.
-  supplier            String?
+  supplier             String?
   /// Task 520: "Kod kreskowy" — the code on the package (EAN or the shop's own), capital letters;
   /// null = not written. At most one product of the salon has the same code.
-  barcode             String?
+  barcode              String?
   /// Task Q3: the card of this product in the platform catalogue ("Sklep"); the salon's product
   /// is then that card's offer — its own price and stock. null = not in the catalogue.
-  catalogProductId    String?   @map("catalog_product_id") @db.Uuid
+  catalogProductId     String?       @map("catalog_product_id") @db.Uuid
   /// Task Q3: "Produkty salonu" — shown to clients on the salon's booking page, to buy and pick
   /// up at a visit. false = only the salon's own stock list.
-  inSalonShop         Boolean   @default(false) @map("in_salon_shop")
+  inSalonShop          Boolean       @default(false) @map("in_salon_shop")
   /// Task Q3: "Sprzedawaj też online w Sklepie" — shown to every client of the platform in the
   /// "Sklep" tab; needs a catalogue card and inSalonShop.
-  inMarketplace       Boolean   @default(false) @map("in_marketplace")
+  inMarketplace        Boolean       @default(false) @map("in_marketplace")
   /// Task Q4: where the product came from in the seller's own system, e.g.
   /// "base:<inventory>:<product>" for Base (BaseLinker); null = written in the salon by hand.
-  externalRef         String?   @map("external_ref")
-  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  externalRef          String?       @map("external_ref")
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   shopOrderItems ShopOrderItem[]
   location       Location             @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -1830,6 +1852,9 @@ enum ShopFulfillment {
 /// description and category, the same for every seller. A salon's own Product that points here is
 /// that salon's offer of it (its own price and stock); several salons may offer one card.
 model CatalogProduct {
+  productType         String?      @map("product_type")
+  gallery             Photo[]      @relation("CardGallery")
+  variantCodes        String[]     @default([]) @map("variant_codes")
   id                  String       @id @default(uuid(7)) @db.Uuid
   name                String
   brand               String?

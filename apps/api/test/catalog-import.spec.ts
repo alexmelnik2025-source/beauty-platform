@@ -257,3 +257,43 @@ it('strips promotional lines and cuts at a sentence boundary', () => {
     'To działa!',
   );
 });
+
+it('regroups an earlier import by sourceHandle without replacing its stock IDs', async () => {
+  const large = {
+    ...item,
+    name: 'Clay · 100 ml',
+    key: 'large',
+    barcode: '0720171984953',
+    ean: '0720171984953',
+    priceGrosze: 12000,
+  };
+  await run([item]);
+  await run([large]);
+  const ids = (await ctx.prisma.product.findMany()).map((row) => row.id).sort();
+  for (const input of [
+    [item, large],
+    [large, item],
+  ]) {
+    expect((await run(input)).skipped).toEqual([]);
+    const rows = await ctx.prisma.product.findMany({ orderBy: { priceGrosze: 'asc' } });
+    expect(rows.map((row) => row.id).sort()).toEqual(ids);
+    expect(rows.map((row) => row.variantLabel)).toEqual(['50 ml', '100 ml']);
+    expect(rows[0]!.catalogProductId).toBe(rows[1]!.catalogProductId);
+  }
+});
+
+it('uses the handle even if a capacity has no separator and neither row has an EAN', async () => {
+  const small = { ...item, name: 'Clay 50 ml' };
+  const large = { ...item, name: 'Clay 100 ml', key: 'other', barcode: null };
+  for (const input of [
+    [small, large],
+    [large, small],
+  ]) {
+    expect((await run(input)).skipped).toEqual([]);
+    expect(await ctx.prisma.catalogProduct.findMany()).toMatchObject([{ name: 'Clay' }]);
+    expect(await ctx.prisma.product.findMany({ orderBy: { name: 'asc' } })).toMatchObject([
+      { variantLabel: '100 ml' },
+      { variantLabel: '50 ml' },
+    ]);
+  }
+});

@@ -30,6 +30,7 @@ const ean = z
 
 /** Task Q3: a new card in the platform catalogue, made by a salon. */
 export const createCatalogProductSchema = z.object({
+  productType: z.string().trim().min(1).max(80).nullable().optional(),
   name: z.string().trim().min(1).max(120),
   brand: z.string().trim().min(1).max(60).nullable().optional(),
   /** null (or left out) = no code on the package. */
@@ -40,6 +41,7 @@ export const createCatalogProductSchema = z.object({
 
 export const updateCatalogProductSchema = z
   .object({
+    productType: createCatalogProductSchema.shape.productType,
     name: createCatalogProductSchema.shape.name,
     brand: z.string().trim().min(1).max(60).nullable(),
     ean: ean.nullable(),
@@ -71,7 +73,17 @@ export type PublicShopQuery = z.infer<typeof publicShopQuerySchema>;
 
 // ── Responses ────────────────────────────────────────────
 
+const cardMedia = {
+  productType: z.string().optional(),
+  photoIds: z.array(z.string()).optional(),
+};
+const variantFields = {
+  variantLabel: z.string().optional(),
+  compareAtPriceGrosze: money('Original price').optional(),
+  courier: z.boolean().optional(),
+};
 const card = z.strictObject({
+  ...cardMedia,
   id: z.string(),
   name: z.string(),
   brand: z.string().nullable(),
@@ -85,6 +97,7 @@ const card = z.strictObject({
 export const catalogProductSchema = responseSchema(
   'CatalogProduct',
   card.extend({
+    matchedEan: z.string().optional(),
     sellers: z.number().int().describe('Salons offering this card (sold ones only)'),
     editable: z
       .boolean()
@@ -105,6 +118,8 @@ export const catalogSearchResultSchema = responseSchema(
 
 /** Task Q3: a salon's offer as a client sees it. The stock number itself stays in the salon. */
 const publicOffer = z.strictObject({
+  ...variantFields,
+  variantPhotoId: z.string().optional(),
   productId: z.string().describe('The salon’s product: what the client asks to put aside'),
   priceGrosze: money('Price of one at this salon'),
   currency: z.string().describe('ISO 4217 code of the salon’s currency'),
@@ -135,6 +150,9 @@ export const publicSalonProductsSchema = responseSchema(
     products: z
       .array(
         z.strictObject({
+          inMarketplace: z.boolean().optional(),
+          ...cardMedia,
+          ...variantFields,
           id: z.string().describe('The salon’s product'),
           name: z.string(),
           brand: z.string().nullable(),

@@ -1,5 +1,5 @@
 import type { Locale, ShopCategory, ShopOffer, ShopProduct } from '../../api';
-import { filterMarketProducts, type MarketSelection } from '../../shop';
+import { baseName, filterMarketProducts, type MarketSelection } from '../../shop';
 
 // Keep the salon product id on each raw row. CartPickup and visit reservations use that id.
 export type StockItem = ShopProduct & { catalogProductId?: string | null };
@@ -19,7 +19,7 @@ export function groupProducts(rows: StockItem[]) {
     const id = cardId(row);
     let card = groups.get(id);
     if (!card) {
-      card = { ...row, id, offers: [] };
+      card = { ...row, name: baseName(row.name, row.offers[0]?.variantLabel), id, offers: [] };
       groups.set(id, card);
     }
     card.offers.push(...row.offers);

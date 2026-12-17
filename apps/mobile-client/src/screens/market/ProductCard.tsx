@@ -1,3 +1,4 @@
+import { OldPrice } from './OldPrice';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import type { Locale, ShopProduct } from '../../api';
 import { API_URL } from '../../config';
@@ -5,6 +6,15 @@ import { fill, type Dictionary } from '../../i18n';
 import { marketPrice, marketText } from '../../shop';
 import { colors, Pressable, useProductSurface } from '../../ui';
 import { marketWords } from '../marketWords';
+
+const sizeWords: Record<Locale, string> = {
+  pl: 'Wybierz pojemność',
+  en: 'Choose size',
+  uk: 'Виберіть об’єм',
+  ru: 'Выбрать объём',
+  tr: 'Boyut seç',
+  sq: 'Zgjidh madhësinë',
+};
 
 export function ProductName({ name, expanded = false }: { name: string; expanded?: boolean }) {
   return (
@@ -58,7 +68,7 @@ export function Heart({
 }
 
 export function productType(t: Dictionary, locale: Locale, p: ShopProduct) {
-  return [p.category !== 'other' && t.shop.categories[p.category], p.brand]
+  return [p.productType || (p.category !== 'other' && t.shop.categories[p.category]), p.brand]
     .filter(Boolean)
     .join(' · ')
     .toLocaleUpperCase(locale);
@@ -88,6 +98,7 @@ export function ProductCard({
 } & ({ basket: string[]; selected?: never } | { selected: boolean; basket?: never })) {
   const surface = useProductSurface();
   const offer = p.offers[0];
+  const sellers = new Set(p.offers.map((o) => o.salon.slug)).size;
   const multi = p.offers.length > 1;
   const labels = marketText[locale];
   const words = marketWords[locale];
@@ -98,8 +109,8 @@ export function ProductCard({
       : price;
   const pickup = !offer?.available
     ? t.shop.soldOut
-    : multi
-      ? fill(t.shop.salons, { n: String(p.offers.length) })
+    : sellers > 1
+      ? fill(t.shop.salons, { n: String(sellers) })
       : fill(words.at, { salon: offer.salon.name });
   const selected = inBasket ?? (!!offer && !multi && basket.includes(offer.productId));
   const type = productType(t, locale, p);
@@ -116,6 +127,7 @@ export function ProductCard({
         </View>
         {!!type && <Text style={styles.type}>{type}</Text>}
         <ProductName name={p.name} expanded={expanded} />
+        {offer && <OldPrice offer={offer} locale={locale} />}
         {!!from && <Text style={styles.price}>{from}</Text>}
         <Text style={styles.small}>{pickup}</Text>
       </Pressable>
@@ -132,7 +144,9 @@ export function ProductCard({
             accessibilityRole="button"
             accessibilityLabel={
               multi
-                ? words.choose + ': ' + p.name
+                ? (sellers === 1 && offer.variantLabel ? sizeWords[locale] : words.choose) +
+                  ': ' +
+                  p.name
                 : (selected ? labels.remove : labels.add) + ': ' + p.name + ', ' + offer.salon.name
             }
             onPress={multi ? onOpen : () => onToggle(offer.productId)}

@@ -1,0 +1,861 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
+import {
+  ApiError,
+  type BusinessApi,
+  type CatalogProduct,
+  type Locale,
+  type ProductFormBody,
+  type ProductFormSettings,
+} from '../api';
+import { parseBarcode } from '../barcode';
+import { formatPrice } from '../day';
+import { errorText } from '../errors';
+import { useFormDraft } from '../formDrafts';
+import { fill, type Dictionary } from '../i18n';
+import { photoType, uploadErrorText } from '../salonPhotos';
+import { parseStock } from '../stock';
+import { parseTip } from '../tip';
+import { Button, colors, ErrorText, Pressable } from '../ui';
+import {
+  categories,
+  eanPattern,
+  margin,
+  productFields,
+  serialize,
+  variantFields,
+  type Fields,
+  type VariantFields,
+} from './productFormModel';
+import { formWords } from './productFormWords';
+import type { SalonChoice } from './SalonsScreen';
+
+function Field({ label, error, ...props }: TextInputProps & { label: string; error?: string }) {
+  return (
+    <View style={s.grow}>
+      <View style={[s.box, error ? { borderColor: colors.danger } : null]}>
+        <Text style={s.caption}>{label}</Text>
+        <TextInput
+          accessibilityLabel={label}
+          {...props}
+          style={[s.input, props.multiline && { minHeight: 66, textAlignVertical: 'top' }]}
+        />
+      </View>
+      {error ? <ErrorText>! {error}</ErrorText> : null}
+    </View>
+  );
+}
+function Section({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <View style={s.card}>
+      {title && <Text style={s.section}>{title}</Text>}
+      {children}
+    </View>
+  );
+}
+function Toggle({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (b: boolean) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value }}
+      aria-checked={value}
+      onPress={() => onChange(!value)}
+      style={s.row}
+    >
+      <Text style={[s.text, s.grow]}>{label}</Text>
+      <View
+        style={{
+          width: 48,
+          padding: 3,
+          borderRadius: 18,
+          backgroundColor: value ? colors.ink : colors.line,
+          alignItems: value ? 'flex-end' : 'flex-start',
+        }}
+      >
+        <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card }} />
+      </View>
+    </Pressable>
+  );
+}
+type Props = {
+  api: BusinessApi;
+  t: Dictionary;
+  locale: Locale;
+  salon: SalonChoice;
+  onCancel: () => void;
+  onSaved: () => Promise<void>;
+};
+export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props) {
+  const w = formWords[locale],
+    p = t.products;
+  const owner = salon.role !== 'staff';
+  const form = useMemo(
+    () => api.productForm(salon.orgId, salon.locationId),
+    [api, salon.orgId, salon.locationId],
+  );
+  const [settings, setSettings] = useState<ProductFormSettings>();
+  const [f, set, reset] = useFormDraft('products.form', productFields());
+  const [second, step, resetStep] = useFormDraft('products.second', false);
+  const patch = (data: Partial<Fields>) => set((old) => ({ ...old, ...data }));
+  const [query, setQuery] = useState('');
+  const [matches, show] = useState<CatalogProduct[]>([]);
+  const revision = useRef(0);
+  const [busy, working] = useState(false);
+  const [error, fail] = useState('');
+  const [errors, mark] = useState<Record<string, string>>({});
+  const [previews, preview] = useState<Record<string, string>>({});
+  const [edit, open] = useState<number | null>(null);
+  const [v, change] = useState(variantFields());
+  const [checked, check] = useState(false);
+  const [camera, setCamera] = useState<typeof import('expo-camera') | null>(null);
+  const scanned = useRef(false);
+  const money = (n: number) => formatPrice(n, salon.currency, locale);
+  const profit = margin(f.price, f.cost);
+  const fixed = !!f.catalogProductId;
+  const photoIds = f.photoIds;
+  const image = (id: string) =>
+    previews[id] ?? (fixed ? api.absoluteUrl('/v1/public/photos/' + id) : undefined);
+  const clear = () => {
+    reset();
+    resetStep();
+  };
+  const cancel = () => {
+    clear();
+    onCancel();
+  };
+  useEffect(() => {
+    let live = true;
+    form.settings().then(
+      (value) => {
+        if (live) setSettings(value);
+      },
+      (e) => {
+        if (live) fail(errorText(e, t));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [form, t]);
+  useEffect(() => {
+    if (fixed) return;
+    let live = true;
+    const missing = photoIds.filter((id) => !previews[id]);
+    if (missing.length)
+      void Promise.all(missing.map((id) => form.preview(id))).then(
+        (photos) => {
+          if (live)
+            preview((old) => ({
+              ...old,
+              ...Object.fromEntries(photos.map((photo) => [photo.id, photo.uri])),
+            }));
+        },
+        (e) => {
+          if (live) fail(errorText(e, t));
+        },
+      );
+    return () => {
+      live = false;
+    };
+  }, [form, photoIds, fixed, previews, t]);
+  function selectCard(card: CatalogProduct, code?: string) {
+    revision.current++;
+    show([]);
+    setQuery('');
+    if (card.offeredHere) {
+      fail(w.duplicate);
+      return;
+    }
+    fail('');
+    patch({
+      catalogProductId: card.id,
+      name: card.name,
+      brand: card.brand ?? '',
+      productType: card.productType ?? '',
+      description: card.description ?? '',
+      category: card.category,
+      photoIds: card.photoIds ?? (card.photoId ? [card.photoId] : []),
+      barcode: code ?? card.matchedEan ?? card.ean ?? '',
+      variants: f.variants.map((row) => ({ ...row, photoId: null })),
+    });
+  }
+  async function search(value: string, scan = false) {
+    const request = ++revision.current;
+    setQuery(value);
+    show([]);
+    fail('');
+    if (value.trim().length < 2) return;
+    try {
+      const { products } = await api.catalogSearch(salon.orgId, salon.locationId, value.trim());
+      if (request !== revision.current) return;
+      const exact = products.find((card) => card.ean === value || card.matchedEan === value);
+      if (scan && exact) selectCard(exact, value);
+      else {
+        show(products);
+        if (!products.length) {
+          fail(t.shop.nothingFound);
+          if (scan) patch({ barcode: value });
+        }
+      }
+    } catch (e) {
+      if (request === revision.current) fail(errorText(e, t));
+    }
+  }
+  async function scan() {
+    try {
+      const module = await import('expo-camera');
+      const permission = await module.Camera.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        fail(w.camera);
+        return;
+      }
+      scanned.current = false;
+      setCamera(module);
+    } catch {
+      fail(w.camera);
+    }
+  }
+  async function addPhoto() {
+    working(true);
+    fail('');
+    try {
+      const picker = await import('expo-image-picker');
+      const result = await picker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.75,
+      });
+      const asset = result.assets?.[0];
+      if (!asset) return;
+      const blob = await (await fetch(asset.uri)).blob();
+      const file = await form.upload(blob, photoType(asset.mimeType, blob.type));
+      preview((old) => ({ ...old, [file.id]: asset.uri }));
+      patch({ photoIds: [...photoIds, file.id] });
+    } catch (e) {
+      fail(uploadErrorText(e, t) ?? errorText(e, t));
+    } finally {
+      working(false);
+    }
+  }
+  async function resume(d: ProductFormBody) {
+    working(true);
+    try {
+      const fields = productFields(d);
+      if (d.catalogProductId) {
+        const card = await api.catalogCard(salon.orgId, salon.locationId, d.catalogProductId);
+        fields.photoIds = card.photoIds ?? (card.photoId ? [card.photoId] : []);
+      }
+      fields.market = !!settings?.marketVerified && fields.market;
+      fields.courier = !!settings?.shipping && fields.courier;
+      set(fields);
+      mark({});
+      fail('');
+    } catch (e) {
+      fail(errorText(e, t));
+    } finally {
+      working(false);
+    }
+  }
+  async function submit(action: 'next' | 'draft' | 'active') {
+    const invalid: Record<string, string> = {};
+    if (!f.name.trim()) invalid.name = p.nameRequired;
+    if (action !== 'next') {
+      if (
+        (action === 'active' && !f.variants.length && !f.price.trim()) ||
+        parseTip(f.price) == null
+      )
+        invalid.price = p.priceInvalid;
+      if (parseTip(f.cost) == null) invalid.cost = p.priceInvalid;
+      if (parseTip(f.compare) == null) invalid.compare = p.priceInvalid;
+      if (f.track && parseStock(f.low) === undefined) invalid.low = p.stockInvalid;
+      if (f.track && !f.variants.length && parseStock(f.stock) === undefined)
+        invalid.stock = p.stockInvalid;
+      if (!f.variants.length && parseBarcode(f.barcode) === undefined)
+        invalid.barcode = p.barcodeInvalid;
+      if (
+        f.courier &&
+        (action === 'active' || !!f.weight) &&
+        (!/^\d+$/.test(f.weight) || Number(f.weight) < 1 || Number(f.weight) > 1000000)
+      )
+        invalid.weight = w.invalid;
+    }
+    mark(invalid);
+    fail('');
+    if (Object.keys(invalid).length) {
+      step(!invalid.name);
+      return;
+    }
+    if (action === 'next') {
+      step(true);
+      return;
+    }
+    working(true);
+    try {
+      await form.save(serialize(f, action));
+      clear();
+      await onSaved();
+    } catch (e) {
+      fail(
+        e instanceof ApiError && e.code === 'EAN_TAKEN'
+          ? t.shop.eanTaken
+          : e instanceof ApiError && e.code === 'BARCODE_TAKEN'
+            ? p.barcodeTaken
+            : errorText(e, t),
+      );
+    } finally {
+      working(false);
+    }
+  }
+  const duplicate = f.variants.some(
+    (row, i) =>
+      i !== edit &&
+      (row.label.toLowerCase() === v.label.trim().toLowerCase() || (!!v.ean && row.ean === v.ean)),
+  );
+  const invalidCode = !!v.ean && !eanPattern.test(v.ean);
+  function finish() {
+    check(true);
+    if (
+      !v.label.trim() ||
+      duplicate ||
+      !v.price.trim() ||
+      parseTip(v.price) == null ||
+      parseTip(v.cost) == null ||
+      parseStock(v.stock) === undefined ||
+      invalidCode ||
+      edit === null
+    )
+      return;
+    const variants = [...f.variants];
+    variants[edit] = {
+      label: v.label.trim(),
+      priceGrosze: parseTip(v.price)!,
+      purchasePriceGrosze: v.cost.trim() ? parseTip(v.cost) : null,
+      stockQuantity: parseStock(v.stock),
+      sku: v.sku.trim() || null,
+      ean: v.ean || null,
+      photoId: v.photoId,
+    };
+    patch({ variants, track: f.track || !!v.stock });
+    open(null);
+  }
+  function editRow(index: number) {
+    const row = f.variants[index];
+    change(row ? variantFields(row) : { ...variantFields(), price: f.price, cost: f.cost });
+    check(false);
+    fail('');
+    open(index);
+  }
+  function field(
+    key: keyof Fields,
+    label: string,
+    maxLength = 80,
+    keyboardType: TextInputProps['keyboardType'] = 'default',
+    readonly = false,
+  ) {
+    return (
+      <Field
+        label={label}
+        value={String(f[key] ?? '')}
+        error={errors[key]}
+        editable={!readonly}
+        maxLength={maxLength}
+        keyboardType={keyboardType}
+        multiline={key === 'description'}
+        onChangeText={(value) => {
+          patch({ [key]: value });
+          mark({ ...errors, [key]: '' });
+        }}
+      />
+    );
+  }
+  function variantField(
+    key: keyof VariantFields,
+    label: string,
+    invalid: boolean,
+    keyboardType: TextInputProps['keyboardType'] = 'default',
+  ) {
+    return (
+      <Field
+        label={label}
+        value={v[key] ?? ''}
+        maxLength={key === 'label' ? 40 : key === 'sku' ? 64 : 14}
+        keyboardType={keyboardType}
+        error={
+          checked && invalid ? (key === 'label' && duplicate ? w.duplicate : w.invalid) : undefined
+        }
+        onChangeText={(value) => change({ ...v, [key]: value })}
+      />
+    );
+  }
+  const scanButton = <Button label={w.scan} compact kind="secondary" onPress={scan} />;
+  const scanner = camera ? (
+    <View style={{ gap: 8 }}>
+      <camera.CameraView
+        style={{ height: 230 }}
+        facing="back"
+        barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a'] }}
+        onMountError={() => {
+          setCamera(null);
+          fail(w.camera);
+        }}
+        onBarcodeScanned={({ data }) => {
+          if (scanned.current || !eanPattern.test(data)) return;
+          scanned.current = true;
+          setCamera(null);
+          if (edit !== null) change({ ...v, ean: data });
+          else void search(data, true);
+        }}
+      />
+      <Button label={p.cancel} kind="link" onPress={() => setCamera(null)} />
+    </View>
+  ) : null;
+  return (
+    <KeyboardAvoidingView
+      testID="products"
+      style={s.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <View style={s.header}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => (second ? step(false) : cancel())}
+          style={s.side}
+        >
+          <Text style={s.caption}>{second ? '‹ ' + w.back : p.cancel}</Text>
+        </Pressable>
+        <Text accessibilityRole="header" style={s.title}>
+          {p.newName}
+        </Text>
+        <View style={s.side}>
+          {!second && owner && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void submit('draft')}
+              style={{ justifyContent: 'center', alignItems: 'flex-end' }}
+            >
+              <Text style={s.caption}>{w.draft}</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+      <ScrollView
+        key={String(second)}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={s.body}
+      >
+        {!second ? (
+          <>
+            {!f.draftId &&
+              settings?.drafts.map((d) => (
+                <Button
+                  key={d.draftId}
+                  kind="secondary"
+                  disabled={busy}
+                  label={w.draft + ' · ' + d.name}
+                  onPress={() => resume(d)}
+                />
+              ))}
+            <Section>
+              {scanner ??
+                (fixed ? (
+                  <>
+                    <Text style={{ color: colors.success }}>{w.found}</Text>
+                    <Button
+                      label={t.shop.unlink}
+                      kind="link"
+                      onPress={() =>
+                        patch({
+                          catalogProductId: null,
+                          photoIds: [],
+                          barcode: '',
+                          variants: f.variants.map((row) => ({ ...row, photoId: null })),
+                        })
+                      }
+                    />
+                  </>
+                ) : (
+                  <>
+                    <View style={s.row}>
+                      <TextInput
+                        multiline
+                        accessibilityLabel={w.search}
+                        placeholder={w.search}
+                        placeholderTextColor={colors.ink}
+                        value={query}
+                        onChangeText={(value) => void search(value)}
+                        style={[s.input, s.grow, { minHeight: 48 }]}
+                      />
+                      {scanButton}
+                    </View>
+                    {matches.map((card) => (
+                      <Button
+                        kind="link"
+                        key={card.id}
+                        label={card.name}
+                        onPress={() => selectCard(card)}
+                      />
+                    ))}
+                  </>
+                ))}
+            </Section>
+            <Section title={w.photos}>
+              <View style={s.wrap}>
+                {photoIds.map((id, i) => (
+                  <View key={id} style={{ width: 88 }}>
+                    <Image source={{ uri: image(id) }} style={s.photo} />
+                    {!fixed && (
+                      <View style={s.row}>
+                        {i > 0 && (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={w.move + ' ' + (i + 1)}
+                            onPress={() => {
+                              const ids = [...photoIds];
+                              ids.splice(i, 1);
+                              ids.splice(i - 1, 0, id);
+                              patch({ photoIds: ids });
+                            }}
+                            style={s.icon}
+                          >
+                            <Text>←</Text>
+                          </Pressable>
+                        )}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={p.remove + ' ' + (i + 1)}
+                          style={s.icon}
+                          onPress={() =>
+                            patch({
+                              photoIds: photoIds.filter((x) => x !== id),
+                              variants: f.variants.map((row) =>
+                                row.photoId === id ? { ...row, photoId: null } : row,
+                              ),
+                            })
+                          }
+                        >
+                          <Text>×</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                ))}
+                {!fixed && photoIds.length < 6 && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={w.photos + ' +'}
+                    disabled={busy}
+                    style={[s.photo, s.icon, { borderStyle: 'dashed' }]}
+                    onPress={() => void addPhoto()}
+                  >
+                    <Text style={{ fontSize: 26, color: colors.muted }}>+</Text>
+                  </Pressable>
+                )}
+              </View>
+              <Text style={s.caption}>{w.hint}</Text>
+            </Section>
+            <Section title={w.product}>
+              {field('name', w.name, 120, 'default', fixed)}
+              <View style={s.row}>
+                {field('brand', w.brand, 60, 'default', fixed)}
+                {field('productType', w.type, 80, 'default', fixed)}
+              </View>
+              {field('description', w.description, 2000, 'default', fixed)}
+              <Text style={s.section}>{w.category}</Text>
+              <View style={s.wrap}>
+                {categories.map((category, i) => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: f.category === category }}
+                    key={category}
+                    disabled={fixed}
+                    onPress={() => patch({ category })}
+                    style={[s.pill, f.category === category && { backgroundColor: colors.ink }]}
+                  >
+                    <Text style={{ color: f.category === category ? colors.card : colors.ink }}>
+                      {w.categories[i]}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Section>
+          </>
+        ) : (
+          <>
+            <Section title={w.price + ' · ' + salon.currency}>
+              <View style={s.row}>
+                {field('price', w.price, 12, 'decimal-pad')}
+                {field('compare', w.compare, 12, 'decimal-pad')}
+              </View>
+              {owner && (
+                <View style={s.row}>
+                  {field('cost', w.cost, 12, 'decimal-pad')}
+                  <View style={[s.box, s.grow, { backgroundColor: colors.background }]}>
+                    <Text style={s.caption}>{w.margin}</Text>
+                    <Text style={s.text}>
+                      {profit ? money(profit.value) + ' · ' + profit.percent + '%' : '—'}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </Section>
+            <Section title={w.variants}>
+              {f.variants.map((row, index) => (
+                <Pressable
+                  key={index}
+                  accessibilityRole="button"
+                  onPress={() => editRow(index)}
+                  style={s.variant}
+                >
+                  <Text style={s.text}>{row.label} ›</Text>
+                  <Text style={s.caption}>
+                    {[
+                      money(row.priceGrosze),
+                      f.track && fill(t.shop.pieces, { n: String(row.stockQuantity ?? 0) }),
+                      row.ean && 'EAN ' + row.ean,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                </Pressable>
+              ))}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => editRow(f.variants.length)}
+                style={{ justifyContent: 'center' }}
+              >
+                <Text style={[s.text, { fontWeight: '700' }]}>{w.add}</Text>
+              </Pressable>
+            </Section>
+            <Section title={w.warehouse}>
+              <Toggle label={w.track} value={f.track} onChange={(track) => patch({ track })} />
+              {!f.variants.length && (
+                <View style={{ gap: 10 }}>
+                  {f.track && field('stock', w.stock, 6, 'number-pad')}
+                  {field('barcode', w.barcode, 32)}
+                </View>
+              )}
+              <View style={s.row}>
+                {f.track && field('low', w.low, 6, 'number-pad')}
+                {field('supplier', w.supplier)}
+              </View>
+            </Section>
+            <Section title={w.channels}>
+              <Toggle
+                label={w.salon}
+                value={f.online}
+                onChange={(online) => patch({ online, market: online && f.market })}
+              />
+              {settings?.marketVerified && (
+                <Toggle
+                  label={w.market}
+                  value={f.market}
+                  onChange={(market) => patch({ market, online: market || f.online })}
+                />
+              )}
+              {settings?.shipping && (
+                <>
+                  <Toggle
+                    label={w.shipping}
+                    value={f.courier}
+                    onChange={(courier) => patch({ courier })}
+                  />
+                  {f.courier && field('weight', w.weight, 7, 'number-pad')}
+                </>
+              )}
+            </Section>
+          </>
+        )}
+      </ScrollView>
+      {error && edit === null ? <ErrorText>{error}</ErrorText> : null}
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        style={s.primary}
+        onPress={() => void submit(second ? 'active' : 'next')}
+      >
+        <Text style={s.action}>{second ? w.save : w.next}</Text>
+      </Pressable>
+      {edit !== null && (
+        <Modal
+          transparent
+          animationType="slide"
+          onRequestClose={() => (camera ? setCamera(null) : open(null))}
+        >
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={s.overlay}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={p.cancel}
+              style={{ flex: 1 }}
+              onPress={() => {
+                setCamera(null);
+                open(null);
+              }}
+            />
+            <View style={s.sheet}>
+              <View style={s.handle} />
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
+                <Text style={s.title}>{[w.variant, v.label].filter(Boolean).join(' · ')}</Text>
+                {variantField('label', w.size, !v.label.trim() || duplicate)}
+                <View style={s.row}>
+                  {variantField(
+                    'price',
+                    w.price,
+                    !v.price.trim() || parseTip(v.price) == null,
+                    'decimal-pad',
+                  )}
+                  {owner && variantField('cost', w.cost, parseTip(v.cost) == null, 'decimal-pad')}
+                </View>
+                <View style={s.row}>
+                  {variantField('stock', w.stock, parseStock(v.stock) === undefined, 'number-pad')}
+                  {variantField('sku', 'SKU', false)}
+                </View>
+                {scanner ?? (
+                  <View style={{ gap: 6 }}>
+                    {variantField('ean', w.barcode + ' (EAN)', invalidCode, 'number-pad')}
+                    {scanButton}
+                  </View>
+                )}
+                {error ? <ErrorText>{error}</ErrorText> : null}
+                <View style={s.box}>
+                  <Text style={s.caption}>{w.photo}</Text>
+                  <View style={s.wrap}>
+                    <Button
+                      label={w.main}
+                      compact
+                      kind={v.photoId ? 'link' : 'secondary'}
+                      onPress={() => change({ ...v, photoId: null })}
+                    />
+                    {photoIds.map((id, i) => (
+                      <Pressable
+                        key={id}
+                        accessibilityRole="button"
+                        accessibilityLabel={w.photo + ' ' + (i + 1)}
+                        accessibilityState={{ selected: v.photoId === id }}
+                        onPress={() => change({ ...v, photoId: id })}
+                      >
+                        <Image
+                          source={{ uri: image(id) }}
+                          style={[
+                            s.photo,
+                            { width: 52, height: 52 },
+                            v.photoId === id && { borderColor: colors.ink },
+                          ]}
+                        />
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+                {edit < f.variants.length && (
+                  <Button
+                    kind="link"
+                    label={p.remove}
+                    onPress={() => {
+                      patch({ variants: f.variants.filter((_, i) => i !== edit) });
+                      open(null);
+                    }}
+                  />
+                )}
+              </ScrollView>
+              <Pressable
+                accessibilityRole="button"
+                disabled={!!camera}
+                style={s.primary}
+                onPress={finish}
+              >
+                <Text style={s.action}>{w.done}</Text>
+              </Pressable>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+    </KeyboardAvoidingView>
+  );
+}
+const s = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 6 },
+  side: { flex: 1, minWidth: 56, justifyContent: 'center' },
+  title: { flexShrink: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
+  body: { gap: 12, paddingBottom: 12 },
+  card: { padding: 14, borderRadius: 18, backgroundColor: colors.card, gap: 10 },
+  section: { fontWeight: '700', fontSize: 13, color: colors.muted, textTransform: 'uppercase' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  grow: { flex: 1, minWidth: 0 },
+  box: { gap: 4, borderWidth: 1, borderRadius: 12, borderColor: colors.line, padding: 10 },
+  caption: { color: colors.muted, fontSize: 13 },
+  text: { color: colors.ink, fontSize: 16 },
+  input: { color: colors.ink, fontSize: 16, padding: 0, minHeight: 24, minWidth: 0, width: '100%' },
+  photo: {
+    width: 82,
+    height: 82,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    resizeMode: 'contain',
+  },
+  icon: { alignItems: 'center', justifyContent: 'center', minWidth: 40 },
+  pill: {
+    paddingHorizontal: 11,
+    backgroundColor: colors.soft,
+    borderRadius: 24,
+    justifyContent: 'center',
+  },
+  variant: { paddingVertical: 8, gap: 4, borderTopWidth: 1, borderColor: colors.line },
+  primary: {
+    backgroundColor: colors.ink,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 54,
+    padding: 10,
+  },
+  action: { fontSize: 16, fontWeight: '700', color: colors.card },
+  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 18,
+    paddingBottom: 32,
+    maxHeight: '90%',
+    gap: 14,
+  },
+  handle: {
+    width: 48,
+    height: 5,
+    borderRadius: 3,
+    alignSelf: 'center',
+    backgroundColor: colors.line,
+  },
+});

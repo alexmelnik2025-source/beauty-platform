@@ -1,3 +1,4 @@
+import { ProductFormService } from './product-form.service';
 import { PublicShippingController, SalonShippingController } from './shipping.controller';
 import { ShippingService } from './shipping.service';
 import { ShippingMail } from './shipping-mail';
@@ -32,6 +33,7 @@ import { ShopService } from './shop.service';
     ShopOrdersController,
   ],
   providers: [
+    ProductFormService,
     ShippingService,
     ShippingMail,
     ShopService,

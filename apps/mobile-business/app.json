@@ -12,10 +12,18 @@
     "plugins": [
       "expo-secure-store",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan product barcodes for the salon catalogue.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "The app lets the salon add photos of the salon to its booking page.",
-          "cameraPermission": false,
+          "cameraPermission": "Scan product barcodes for the salon catalogue.",
           "microphonePermission": false
         }
       ]

@@ -87,7 +87,7 @@ export function ProductVisibility({
           })
         }
       />
-      {canMarket ? (
+      {product.canPublishToMarket === false && !product.inMarketplace ? null : canMarket ? (
         <Button
           kind="secondary"
           label={product.inMarketplace ? s.stopMarketplace : s.startMarketplace}

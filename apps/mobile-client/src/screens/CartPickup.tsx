@@ -12,7 +12,7 @@ import {
 import { errorText } from '../errors';
 import { formatMoment } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { cartText, invalidateProductLists, marketText, nextVisitAt } from '../shop';
+import { marketPrice, cartText, invalidateProductLists, marketText, nextVisitAt } from '../shop';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { pickupGroups } from './pickupOrder';
@@ -179,6 +179,11 @@ export function CartPickup(props: {
             {group.map((item) => (
               <View key={item.id}>
                 <Text>{item.name}</Text>
+                {item.offers[0]?.variantLabel && (
+                  <Text>
+                    {marketPrice(item.offers[0].priceGrosze, item.offers[0].currency, locale)}
+                  </Text>
+                )}
                 {done.has(item.id) ? (
                   <Text role="status">{done.get(item.id)}</Text>
                 ) : !remaining.includes(item) ? (

@@ -1,3 +1,5 @@
+import { Sizes, Gallery } from './market/Variants';
+import { OldPrice } from './market/OldPrice';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -24,6 +26,7 @@ import { fill, type Dictionary } from '../i18n';
 import { recentSalonsStore } from '../storage';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import {
+  sizeName,
   deliveryFee,
   clientMarket,
   marketText,
@@ -226,6 +229,21 @@ export function ShopScreen(props: {
             saved={saved.ids.includes(cardId(item))}
             onSave={() => saved.toggle(cardId(item))}
           />
+          {item.offers[0]?.variantLabel && (
+            <Sizes
+              current={item.offers[0]}
+              soldOut={t.shop.soldOut}
+              offers={items
+                .filter(
+                  (row) =>
+                    cardId(row) === cardId(item) &&
+                    row.offers[0]?.salon.slug === item.offers[0]?.salon.slug &&
+                    (!basket.includes(row.id) || row.id === item.id),
+                )
+                .flatMap((row) => row.offers)}
+              choose={(id) => setBasket((ids) => ids.map((old) => (old === item.id ? id : old)))}
+            />
+          )}
         </View>
       )}
       keyExtractor={productKey}
@@ -348,7 +366,10 @@ export function ProductView(props: {
   onOrdered: (offer: ShopOffer) => void;
   onSoldOut: (productId: string, offerId: string) => void;
   visitReads: ReturnType<typeof recentReads<ClientAppointmentList>>;
-  product: Pick<ShopProduct, 'id' | 'name' | 'offers' | 'description' | 'photoId' | 'brand'>;
+  product: Pick<
+    ShopProduct,
+    'id' | 'name' | 'offers' | 'description' | 'photoId' | 'photoIds' | 'brand'
+  >;
   backLabel?: string;
   api: ClientApi;
   signedIn: boolean;
@@ -362,6 +383,10 @@ export function ProductView(props: {
   const [visits, setVisits] = useState<ClientAppointment[] | null>(null);
   const [visitsError, setVisitsError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [size, selectSize] = useState(p.id);
+  const selected = p.offers.find((o) => o.productId === size) ?? p.offers[0];
+  const visibleOffers = selected?.variantLabel ? [selected] : p.offers;
+  const photo = selected?.variantPhotoId ?? p.photoId;
   const [delivery, setDelivery] = useState<ShopOffer | null>(null);
   const needsVisits = props.signedIn && p.offers.some((offer) => offer.available);
 
@@ -387,7 +412,7 @@ export function ProductView(props: {
         t={t}
         locale={locale}
         offer={delivery}
-        productName={p.name}
+        productName={sizeName(p.name, delivery)}
         onBack={() => setDelivery(null)}
         onDone={() => props.onOrdered(delivery)}
         doneLabel={props.backLabel}
@@ -425,23 +450,26 @@ export function ProductView(props: {
       <View style={styles.top}>
         <Button kind="link" label={props.backLabel ?? t.shop.backToShop} onPress={props.onBack} />
       </View>
-      {p.photoId ? (
+      {p.photoIds && p.photoIds.length > 1 ? (
+        <Gallery key={size} ids={p.photoIds} name={p.name} initial={photo} />
+      ) : photo ? (
         <Image
-          source={{ uri: photoUri(p.photoId) }}
+          source={{ uri: photoUri(photo) }}
           style={styles.photo}
           accessible
           accessibilityLabel={p.name}
         />
       ) : null}
       <Heading>{p.name}</Heading>
+      <Sizes offers={p.offers} current={selected} choose={selectSize} soldOut={t.shop.soldOut} />
       {p.brand ? <Text style={styles.text}>{p.brand}</Text> : null}
       {p.description ? <Text style={styles.body}>{p.description}</Text> : null}
       <Text role="heading" aria-level={2} style={styles.subheading}>
-        {p.offers.some((o) => o.fulfillment?.includes('shipping'))
+        {visibleOffers.some((o) => o.fulfillment?.includes('shipping'))
           ? t.shipping.method
           : t.shop.where}
       </Text>
-      {!p.offers.some((o) => o.fulfillment?.includes('shipping')) && (
+      {!visibleOffers.some((o) => o.fulfillment?.includes('shipping')) && (
         <Text style={styles.small}>{t.shop.pickup}</Text>
       )}
       {visitStatus}
@@ -450,14 +478,14 @@ export function ProductView(props: {
           {t.shop.soldOut}
         </Text>
       )}
-      {p.offers.map((o) => (
+      {visibleOffers.map((o) => (
         <OfferRow
           key={o.productId}
           onDelivery={setDelivery}
           offer={o}
           productId={p.id}
           onSoldOut={props.onSoldOut}
-          productName={p.name}
+          productName={sizeName(p.name, o)}
           visitsKnown={!props.signedIn || visits !== null}
           visit={props.signedIn && o.available && visits ? nextVisitAt(visits, o.salon.slug) : null}
           api={api}
@@ -520,7 +548,10 @@ const OfferRow = memo(function OfferRow({
     <Card>
       <View style={styles.offerTop}>
         <Text style={[styles.name, styles.offerSalon]}>{o.salon.name}</Text>
-        <Text style={styles.price}>{marketPrice(o.priceGrosze, o.currency, locale)}</Text>
+        <View>
+          <OldPrice offer={o} locale={locale} />
+          <Text style={styles.price}>{marketPrice(o.priceGrosze, o.currency, locale)}</Text>
+        </View>
       </View>
       <Text style={styles.small}>
         {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ') || address}
