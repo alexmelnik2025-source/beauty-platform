@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -29,7 +29,7 @@ export const initialCatalog = {
 };
 type CatalogState = typeof initialCatalog;
 
-export function MarketCatalog(props: {
+type CatalogProps = {
   items: StockItem[];
   busy: boolean;
   failure: unknown;
@@ -45,7 +45,39 @@ export function MarketCatalog(props: {
   onBack: () => void;
   onCart: () => void;
   onRetry: () => void;
+};
+
+const CatalogCard = memo(function CatalogCard({
+  product,
+  selected,
+  saved,
+  expanded,
+  t,
+  locale,
+  actions,
+}: Pick<CatalogProps, 't' | 'locale'> & {
+  product: ShopProduct;
+  selected: boolean;
+  saved: boolean;
+  expanded: boolean;
+  actions: { current: Pick<CatalogProps, 'onOpen' | 'onSave' | 'onToggle'> };
 }) {
+  return (
+    <ProductCard
+      product={product}
+      t={t}
+      locale={locale}
+      expanded={expanded}
+      saved={saved}
+      selected={selected}
+      onOpen={() => actions.current.onOpen(product)}
+      onSave={() => actions.current.onSave(product.id)}
+      onToggle={(id) => actions.current.onToggle(id)}
+    />
+  );
+});
+
+export function MarketCatalog(props: CatalogProps) {
   const { t, locale, items, state, basket, saved, busy, failure } = props;
   const { category, query, filters, savedOnly } = state;
   const words = marketWords[locale],
@@ -96,6 +128,17 @@ export function MarketCatalog(props: {
     selection: filters,
     onChange: (filters: Filters) => update({ filters }),
   };
+  // The parent recreates its handlers on every render. Keep card actions current
+  // without invalidating unrelated cards on a cart or heart change.
+  const actions = useRef(props);
+  useLayoutEffect(() => {
+    actions.current = props;
+  });
+  const featuredCount = home ? Math.min(6, visible.length) : 0;
+  const data = useMemo(
+    () => (featuredCount ? visible.slice(featuredCount) : visible),
+    [visible, featuredCount],
+  );
   if (editing)
     return (
       <FilterScreen
@@ -115,16 +158,16 @@ export function MarketCatalog(props: {
     items.find((item) => item.category === c && item.photoId)?.photoId;
   const hero = category && photoFor(category);
   const card = (item: ShopProduct) => (
-    <ProductCard
+    <CatalogCard
       product={item}
       expanded={visible.length === 1}
       t={t}
       locale={locale}
-      onOpen={() => props.onOpen(item)}
-      onToggle={props.onToggle}
-      basket={basket}
+      actions={actions}
+      selected={
+        item.offers.length === 1 && !!item.offers[0] && basket.includes(item.offers[0].productId)
+      }
       saved={savedIds.has(item.id)}
-      onSave={() => props.onSave(item.id)}
     />
   );
   // A row that already fits should leave horizontal swipes to the tab pager.
@@ -141,7 +184,7 @@ export function MarketCatalog(props: {
     <FlatList
       style={styles.page}
       contentContainerStyle={styles.screen}
-      data={visible.slice(featured.length)}
+      data={data}
       keyExtractor={(item) => item.id}
       numColumns={2}
       initialNumToRender={4}
@@ -164,7 +207,7 @@ export function MarketCatalog(props: {
                   accessibilityRole="button"
                   accessibilityLabel={t.shop.backToShop}
                   onPress={reset}
-                  style={{ alignItems: 'center', justifyContent: 'center' }}
+                  style={styles.target}
                 >
                   <Text style={{ color: colors.card, fontSize: 26 }}>‹</Text>
                 </Pressable>
@@ -299,7 +342,7 @@ export function MarketCatalog(props: {
                 )}
               </View>
               {!busy && !failure && visible.length > 0 && (
-                <Text style={styles.count}>
+                <Text aria-live="polite" style={styles.count}>
                   {home
                     ? marketSummary(locale, visible.length)
                     : productCount(locale, visible.length)}
@@ -323,7 +366,7 @@ export function MarketCatalog(props: {
           )}
           {!busy && !failure && !visible.length && (
             <View style={{ gap: 12 }}>
-              <Text role="status" style={styles.count}>
+              <Text role="status" aria-live="polite" style={styles.count}>
                 {filtered ? t.shop.noMatch : savedOnly ? words.noSaved : t.shop.empty}
               </Text>
               {(filtered || savedOnly) && (
@@ -344,7 +387,7 @@ export function MarketCatalog(props: {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => update({ all: true })}
-                  style={{ justifyContent: 'center' }}
+                  style={styles.target}
                 >
                   <Text style={styles.count}>{t.shop.all} ›</Text>
                 </Pressable>
@@ -413,6 +456,7 @@ const styles = StyleSheet.create({
     left: 9,
     top: 11,
   },
+  target: { alignItems: 'center', justifyContent: 'center' },
   cart: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   bag: { width: 18, height: 18, borderWidth: 1.5, borderRadius: 3, marginTop: 4 },
   loop: {

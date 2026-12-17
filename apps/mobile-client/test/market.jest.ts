@@ -171,3 +171,15 @@ it('moves between available salons in display order and wraps in both directions
   expect(adjacentOffer(offers, last.productId, -1)).toBe(second);
   expect(adjacentOffer([sold], sold.productId, 1)).toBeUndefined();
 });
+
+it('filters individual offers within a row before grouping and pricing', () => {
+  const offers = [...offerAt('north', 1000, false).offers, ...offerAt('south', 3000).offers];
+  const rows = [{ ...serum, offers }];
+  const results = (filters: Partial<Filters>, query = '') =>
+    catalogResults(rows, { ...emptyMarketSelection, ...filters }, null, query, 'pl');
+  expect(results({ salon: 'north', available: true })).toEqual([]);
+  expect(results({ salon: 'south', max: 2999 })).toEqual([]);
+  expect(results({ min: 3000 }, ' SOUTH ')[0]?.offers).toEqual([offers[1]]);
+  expect(results({ max: 1000 })[0]?.fromPriceGrosze).toBe(1000);
+  expect(offers).toHaveLength(2);
+});

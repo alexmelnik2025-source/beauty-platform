@@ -333,7 +333,7 @@ export function MarketProduct(
         <View style={styles.heart}>
           <Heart
             active={props.saved}
-            label={props.saved ? words.unsave : words.save}
+            label={(props.saved ? words.unsave : words.save) + ': ' + p.name}
             onPress={props.onSave}
           />
         </View>
