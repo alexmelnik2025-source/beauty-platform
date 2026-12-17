@@ -40,7 +40,7 @@ export function ReportOverview({
         )}
       </View>
       <Card>
-        <Text style={styles.title}>
+        <Text accessibilityRole="header" style={styles.title}>
           {report.granularity === 'month' ? r.chartMonths : r.chartDays}
         </Text>
         <View style={styles.chart}>
@@ -129,7 +129,9 @@ const styles = StyleSheet.create({
   payoutDetail: { paddingEnd: 8 },
   group: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   metric: {
-    flexBasis: 120,
+    flexBasis: 220,
+    flexShrink: 1,
+    maxWidth: '100%',
     flexGrow: 1,
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -147,5 +149,5 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   column: { flex: 1, height: 80 },
-  axis: { flexDirection: 'row', justifyContent: 'space-between' },
+  axis: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
 });

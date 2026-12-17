@@ -114,7 +114,10 @@ export function ReportsScreen(props: {
   const { api, t, salon, today, onBack, locale, onOpenDay } = props;
   const r = t.reports;
   const [period, setPeriod] = useState<ReportPeriod>('thisMonth');
-  const [report, setReport] = useState<SalonReport | null>(null);
+  const [result, setResult] = useState<{ report: SalonReport; role: SalonChoice['role'] } | null>(
+    null,
+  );
+  const report = result?.role === salon.role ? result.report : null;
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [clientId, setClientId] = useState<string | null>(null);
@@ -159,7 +162,18 @@ export function ReportsScreen(props: {
           controller.signal,
           granularity,
         );
-        if (!controller.signal.aborted) setReport(next);
+        if (controller.signal.aborted) return;
+        if (role === 'staff' && next.scope !== 'own') {
+          // A specialist can also have explicit access to salon-wide reports.
+          const { me } = await api.permissions(orgId);
+          if (controller.signal.aborted) return;
+          if (!me.permissions.viewReports) {
+            setResult(null);
+            setError(t.error.generic);
+            return;
+          }
+        }
+        setResult({ report: next, role });
       } catch (e) {
         if (!controller.signal.aborted) setError(errorText(e, t));
       } finally {
@@ -169,7 +183,7 @@ export function ReportsScreen(props: {
         }
       }
     },
-    [api, orgId, locationId, range.from, range.to, granularity, t],
+    [api, orgId, locationId, range.from, range.to, granularity, role, t],
   );
 
   const reload = useCallback(() => void load(), [load]);
@@ -177,7 +191,7 @@ export function ReportsScreen(props: {
 
   useEffect(() => {
     csvLifetime.current = new AbortController();
-    setReport(null);
+    setResult(null);
     setCsvBusy(false);
     setCsvInfo('');
     reload();
@@ -374,11 +388,7 @@ export function ReportsScreen(props: {
               </Text>
             ) : null}
             <ReportHint text={r.productsHint} />
-            <ProductCsvButton
-              label={r.productsCsv}
-              loadingLabel={t.loading}
-              onPress={() => void downloadCsv('products')}
-            />
+            <ProductCsvButton label={r.productsCsv} onPress={() => void downloadCsv('products')} />
             <ReportHint text={r.productsCsvHint} />
           </View>
         ),
@@ -1279,6 +1289,7 @@ export function ReportsScreen(props: {
             key={p}
             kind="secondary"
             selected={p === period}
+            expanded={p === 'custom' ? editingRange : undefined}
             label={p === 'thisMonth' ? r.month : r[p]}
             onPress={() => {
               if (p === 'custom') {
@@ -1339,6 +1350,11 @@ export function ReportsScreen(props: {
           />
         ))}
       </View>
+      {totals?.visits === 0 && (
+        <Text role="status" style={styles.muted}>
+          {r.empty}
+        </Text>
+      )}
       {error ? (
         <View style={{ gap: 6 }}>
           <ErrorText>{error}</ErrorText>
@@ -1400,7 +1416,7 @@ export function ReportsScreen(props: {
           <ReportHint text={r.note} />
           {totals.visits > 0 ? (
             <View style={{ gap: 4 }}>
-              <Button label={csvBusy ? t.loading : r.csv} onPress={() => void downloadCsv()} />
+              <Button label={r.csv} busy={csvBusy} onPress={() => void downloadCsv()} />
               <ReportHint text={Platform.OS === 'web' ? r.csvHint : r.csvHintPhone} />
             </View>
           ) : null}
@@ -1410,19 +1426,22 @@ export function ReportsScreen(props: {
               <View style={{ gap: 4 }}>
                 <Button
                   kind="secondary"
-                  label={csvBusy ? t.loading : r.tillCsv}
+                  label={r.tillCsv}
+                  busy={csvBusy}
                   onPress={() => void downloadCsv('till')}
                 />
                 <ReportHint text={r.tillCsvHint} />
                 <Button
                   kind="secondary"
-                  label={csvBusy ? t.loading : r.payoutCsv}
+                  label={r.payoutCsv}
+                  busy={csvBusy}
                   onPress={() => void downloadCsv('payout')}
                 />
                 <ReportHint text={r.payoutCsvHint} />
                 <Button
                   kind="secondary"
-                  label={csvBusy ? t.loading : r.stockHistoryCsv}
+                  label={r.stockHistoryCsv}
+                  busy={csvBusy}
                   onPress={() => void downloadCsv('stock-history')}
                 />
                 <ReportHint text={r.stockHistoryCsvHint} />
@@ -1436,13 +1455,7 @@ export function ReportsScreen(props: {
             </Text>
           ) : null}
 
-          {totals.visits === 0 ? (
-            <Text role="status" style={styles.muted}>
-              {r.empty}
-            </Text>
-          ) : (
-            <BreakdownTables report={shown} r={r} money={money} />
-          )}
+          {totals.visits > 0 && <BreakdownTables report={shown} r={r} money={money} />}
         </>
       ) : !shown && !error ? (
         <LoadingCards label={t.loading} />
@@ -1520,17 +1533,9 @@ function ReportHint({ text }: { text: string }) {
 
 const CsvBusy = createContext(false);
 
-function ProductCsvButton({
-  label,
-  loadingLabel,
-  onPress,
-}: {
-  label: string;
-  loadingLabel: string;
-  onPress: () => void;
-}) {
+function ProductCsvButton({ label, onPress }: { label: string; onPress: () => void }) {
   const busy = useContext(CsvBusy);
-  return <Button kind="secondary" label={busy ? loadingLabel : label} onPress={onPress} />;
+  return <Button kind="secondary" label={label} busy={busy} onPress={onPress} />;
 }
 
 type Breakdown = SalonReport['services'][number];
@@ -1651,7 +1656,7 @@ const styles = StyleSheet.create({
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stat: {
     flexGrow: 1,
-    flexBasis: 155,
+    flexBasis: 240,
     flexShrink: 1,
     maxWidth: '100%',
     backgroundColor: colors.card,
@@ -1663,7 +1668,7 @@ const styles = StyleSheet.create({
   },
   value: { fontSize: 22, fontWeight: '700', color: colors.ink },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
-  muted: { color: colors.muted, fontSize: 15 },
+  muted: { maxWidth: '100%', color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
   tableRow: { gap: 4 },
   tableDivider: { marginTop: 4, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
@@ -1671,7 +1676,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   trend: { fontSize: 13, fontWeight: '600', color: colors.danger },
   trendUp: { color: colors.ink },
-  weekday: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  weekday: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   weekdayName: { width: 110, color: colors.ink, fontSize: 14 },
   bar: { flex: 1, height: 8, backgroundColor: colors.line, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: colors.ink },

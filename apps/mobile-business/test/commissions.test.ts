@@ -45,10 +45,14 @@ describe('commissions (task 375)', () => {
 
 // The API supplies whole grosze. Exercise the report that consumes the commission helpers
 // so the test checks the amount the specialist sees, including tips.
-function renderOwnCommission(staff: SalonReport['staff'], tips: SalonReport['tips']) {
+function renderOwnCommission(
+  staff: SalonReport['staff'],
+  tips: SalonReport['tips'],
+  scope: SalonReport['scope'] = 'own',
+) {
   return renderToStaticMarkup(
     createElement(CommissionsSection, {
-      report: { scope: 'own', staff, tips } as SalonReport,
+      report: { scope, staff, tips } as SalonReport,
       api: new BusinessApi('', { get: vi.fn(), set: vi.fn() }),
       salon: {
         orgId: 'org',
@@ -100,3 +104,26 @@ it.each([
     expect(html).toContain(`Razem do wypłaty (z napiwkami): ${payout}\u00a0zł`);
   },
 );
+
+it('does not expose a legacy team payout to staff even if the server returns location scope', () => {
+  const colleague = { id: 'other', displayName: 'Other', visits: 1, tipsGrosze: 2500 };
+  expect(
+    renderOwnCommission(
+      [
+        {
+          ...colleague,
+          completed: 1,
+          paid: 1,
+          noShow: 0,
+          cancelledByClient: 0,
+          cancelledBySalon: 0,
+          revenueGrosze: 10000,
+          commissionPercent: 50,
+          commissionGrosze: 5000,
+        },
+      ],
+      { totalGrosze: 2500, visits: 1, staff: [colleague] },
+      'location',
+    ),
+  ).toBe('');
+});

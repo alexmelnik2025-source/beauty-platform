@@ -36,9 +36,17 @@ it.each(LOCALES)('keeps the staff statement after the report period controls in 
       onBack: jest.fn(),
     }),
   );
+  expect(html).toContain('aria-expanded="false"');
   const statement = html.indexOf(statementLabels[locale].title);
   expect(statement).toBeGreaterThan(-1);
-  for (const label of [t.reports.today, t.reports.month, t.reports.year, t.reports.custom]) {
+  for (const label of [
+    t.reports.today,
+    t.reports.month,
+    t.reports.year,
+    t.reports.custom,
+    t.reports.lastMonth,
+    t.reports.last30,
+  ]) {
     const control = html.indexOf('aria-label="' + label + '"');
     expect(control).toBeGreaterThan(-1);
     expect(control).toBeLessThan(statement);

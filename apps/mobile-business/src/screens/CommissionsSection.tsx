@@ -38,6 +38,7 @@ type CommissionProps = {
 
 export const CommissionsSection = memo(function CommissionsSection(props: CommissionProps) {
   const { t, locale, salon, report, money } = props;
+  if (salon.role === 'staff' && report.scope !== 'own') return null;
   const canSet = report.scope === 'location' && salon.role !== 'staff';
   return (
     <>
@@ -245,7 +246,11 @@ function CommissionEditor({
       {error ? <ErrorText>{error}</ErrorText> : null}
       {list ? (
         <View style={{ gap: 8 }} testID="commission-list">
-          {list.length === 0 ? <Text style={styles.muted}>{t.schedule.noStaff}</Text> : null}
+          {list.length === 0 ? (
+            <Text role="status" style={styles.muted}>
+              {t.schedule.noStaff}
+            </Text>
+          ) : null}
           {list.map((person) => (
             <CommissionField
               key={person.staffId}

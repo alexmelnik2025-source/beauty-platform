@@ -42,7 +42,9 @@ export function MyStatementSection({ today, ...props }: Props & { today: string 
           a11yLabel={`${title}, ${t.day.previousMonth}`}
           onPress={() => setMonth((current) => adjacentMonth(current, -1))}
         />
-        <Text style={styles.month}>{monthLabel}</Text>
+        <Text accessibilityLiveRegion="polite" style={styles.month}>
+          {monthLabel}
+        </Text>
         <Button
           kind="secondary"
           label="›"
@@ -108,8 +110,8 @@ export function StatementResult({
         <Button kind="link" label={t.retry} onPress={retry} />
       </View>
     );
-  if (!row) return <Text>{t.loading}</Text>;
-  if (!row.visits && !row.payoutGrosze) return <Text>{labels.empty}</Text>;
+  if (!row) return <Text role="status">{t.loading}</Text>;
+  if (!row.visits && !row.payoutGrosze) return <Text role="status">{labels.empty}</Text>;
   const money = reportMoney(row.currency, locale);
   const percentLabel = (label: string, percent: number) =>
     fill(label, { percent: percent.toLocaleString(locale) });
@@ -141,7 +143,7 @@ export function StatementResult({
       {lines.map(([label, amount]) => (
         <View key={label} style={styles.line}>
           <Text style={styles.label}>{label}</Text>
-          <Text>{amount}</Text>
+          <Text style={styles.amount}>{amount}</Text>
         </View>
       ))}
     </View>
@@ -155,6 +157,7 @@ const styles = StyleSheet.create({
   payout: { fontSize: 24, fontWeight: '700', color: colors.ink },
   details: { gap: 6 },
   line: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 },
+  amount: { maxWidth: '100%', flexShrink: 1 },
   label: { color: colors.muted, flexShrink: 1 },
   feedback: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
 });
