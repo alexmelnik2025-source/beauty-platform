@@ -437,6 +437,9 @@ export const pl = {
     inactiveDays: '{days} dni',
     inactiveHint:
       'Byli już u nas, ale nie od tego czasu i nie mają wizyty. Ofertę wysyłaj tylko osobom ze zgodą marketingową.',
+    emptyHint: 'Dodaj pierwszego klienta.',
+    searchHint: 'Zmień lub wyczyść wyszukiwanie.',
+    filtersHint: 'Zmień lub wyczyść filtry.',
     inactiveNone: 'Nikt — wszyscy wracają.',
     /** Task 280: the order of the client list. */
     sort: 'Kolejność',

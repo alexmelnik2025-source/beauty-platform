@@ -122,12 +122,12 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
                   onPress={() => setExpanded(!expanded)}
                 />
                 {expanded && (
-                  <>
+                  <View accessibilityLiveRegion="polite" style={{ gap: 2 }}>
                     <Text style={styles.muted}>
                       {today ? fill(c.today, { hours: today }) : c.closedToday}
                     </Text>
                     <Text style={styles.muted}>{c.hint}</Text>
-                  </>
+                  </View>
                 )}
               </>
             )}

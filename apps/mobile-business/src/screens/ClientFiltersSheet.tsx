@@ -24,6 +24,7 @@ export function FilterChip({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={hint}
       accessibilityState={role === 'button' ? undefined : { checked }}
+      aria-checked={role === 'button' ? undefined : checked}
       onPress={onPress}
       style={[styles.chip, checked && styles.selected]}
     >
@@ -88,7 +89,13 @@ export function ClientFiltersSheet({
           >
             <View style={styles.handle} />
             <View style={styles.title}>
-              {typeof title === 'string' ? <Heading>{title}</Heading> : title}
+              {typeof title === 'string' ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Heading>{title}</Heading>
+                </View>
+              ) : (
+                title
+              )}
               <Button kind="link" label="×" a11yLabel={closeLabel} onPress={onClose} />
             </View>
           </View>

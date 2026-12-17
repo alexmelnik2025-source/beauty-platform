@@ -102,6 +102,7 @@ export function ClientScreen(props: {
   const [ruleFeedback, setRuleFeedback] = useState<{ text: string; bad: boolean } | null>(null);
   const [releaseNote, setReleaseNote] = useState('');
   /** Task 241: the birthday editor (owners and managers), day and month as typed. */
+  const [birthdayProblem, setBirthdayProblem] = useState<'day' | 'month' | null>(null);
   const [birthdayEdit, setBirthdayEdit] = useFormDraft<{ day: string; month: string } | null>(
     `client.${id}.birthdayEdit`,
     null,
@@ -204,9 +205,10 @@ export function ClientScreen(props: {
     if (!client || !birthdayEdit) return;
     const birthday = remove ? null : parseBirthday(birthdayEdit.day, birthdayEdit.month);
     if (birthday === undefined) {
-      setError(c.birthdayInvalid);
+      setBirthdayProblem(parseBirthday('1', birthdayEdit.month) === undefined ? 'month' : 'day');
       return;
     }
+    setBirthdayProblem(null);
     setBusy(true);
     setError('');
     try {
@@ -493,7 +495,7 @@ export function ClientScreen(props: {
         </View>
       </Card>
 
-      {error && error !== c.birthdayInvalid ? <ErrorText>{error}</ErrorText> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {info ? (
         <Text accessibilityLiveRegion="polite" style={styles.info}>
           {info}
@@ -534,30 +536,27 @@ export function ClientScreen(props: {
         {salon.role !== 'staff' && client.phone !== null && !client.anonymizedAt ? (
           birthdayEdit ? (
             <View style={styles.form}>
-              <View style={styles.row}>
-                <FormField
-                  containerStyle={{ flex: 1 }}
-                  error={error === c.birthdayInvalid ? error : undefined}
-                  accessibilityLabel={c.birthdayDay}
-                  placeholder={c.birthdayDay}
-                  placeholderTextColor={colors.placeholder}
-                  value={birthdayEdit.day}
-                  onChangeText={(day) => setBirthdayEdit({ ...birthdayEdit, day })}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  style={[styles.input, styles.dateInput]}
-                />
-                <TextInput
-                  accessibilityLabel={c.birthdayMonth}
-                  placeholder={c.birthdayMonth}
-                  placeholderTextColor={colors.placeholder}
-                  value={birthdayEdit.month}
-                  onChangeText={(month) => setBirthdayEdit({ ...birthdayEdit, month })}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  style={[styles.input, styles.dateInput]}
-                />
-              </View>
+              {(['day', 'month'] as const).map((field) => {
+                const label = field === 'day' ? c.birthdayDay : c.birthdayMonth;
+                return (
+                  <View key={field} style={{ gap: 4 }}>
+                    <Text style={styles.small}>{label}</Text>
+                    <FormField
+                      error={birthdayProblem === field ? c.birthdayInvalid : undefined}
+                      accessibilityLabel={label}
+                      value={birthdayEdit[field]}
+                      editable={!busy}
+                      onChangeText={(value) => {
+                        setBirthdayProblem(null);
+                        setBirthdayEdit({ ...birthdayEdit, [field]: value });
+                      }}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      style={styles.input}
+                    />
+                  </View>
+                );
+              })}
               <View style={styles.row}>
                 <Button label={c.save} busy={busy} onPress={() => saveBirthday()} />
                 {client.birthday ? (
@@ -572,7 +571,10 @@ export function ClientScreen(props: {
                   kind="secondary"
                   label={c.cancel}
                   disabled={busy}
-                  onPress={() => setBirthdayEdit(null)}
+                  onPress={() => {
+                    setBirthdayProblem(null);
+                    setBirthdayEdit(null);
+                  }}
                 />
               </View>
             </View>
@@ -1117,8 +1119,8 @@ const styles = StyleSheet.create({
   identity: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
   identityText: { flex: 1, minWidth: 0, gap: 4 },
   avatar: {
-    width: 56,
-    height: 56,
+    minWidth: 56,
+    minHeight: 56,
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1138,6 +1140,7 @@ const styles = StyleSheet.create({
   tagChipText: { ...chipStyles.label, color: colors.ink, fontSize: 14 },
   chips: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: {
+    maxWidth: '100%',
     textAlign: 'center',
     fontSize: 12,
     color: colors.ink,
@@ -1167,7 +1170,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   noteInput: { minHeight: 90, textAlignVertical: 'top' },
-  dateInput: { flex: 1, minWidth: 110 },
   visit: {
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
