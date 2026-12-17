@@ -25,6 +25,7 @@ export function PriceRange({
   const start = useRef(0);
   const { min, max, currency } = range;
   const span = max - min;
+  if (span <= 0) return null;
   const low = selection.min ?? min,
     high = selection.max ?? max;
   const words = marketWords[locale];
@@ -70,6 +71,7 @@ export function PriceRange({
               key === 'min'
                 ? Math.max(min, Math.min(next, high))
                 : Math.min(max, Math.max(next, low));
+            if (bounded === value) return;
             onChange({ ...selection, [key]: bounded === range[key] ? undefined : bounded });
           };
           const step = Math.min(100, span);
@@ -81,6 +83,8 @@ export function PriceRange({
                 className="market-range"
                 aria-label={label}
                 aria-valuetext={format(value)}
+                aria-valuemin={key === 'min' ? min : low}
+                aria-valuemax={key === 'max' ? max : high}
                 min={min}
                 max={max}
                 value={value}

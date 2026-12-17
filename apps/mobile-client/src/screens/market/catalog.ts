@@ -40,13 +40,18 @@ function byPrice(a: ShopOffer, b: ShopOffer) {
 }
 
 export function priceRange(rows: StockItem[]) {
-  const offers = rows.flatMap((row) => row.offers);
-  const currency = offers[0]?.currency;
-  if (!currency || offers.some((o) => o.currency !== currency)) return;
-  const prices = offers.map((o) => o.priceGrosze);
-  const min = Math.min(...prices);
-  const max = Math.max(...prices);
-  if (min < max) return { min, max, currency };
+  let currency: string | undefined;
+  let min = Infinity,
+    max = -Infinity;
+  for (const row of rows) {
+    for (const offer of row.offers) {
+      currency ??= offer.currency;
+      if (!currency || currency !== offer.currency) return;
+      min = Math.min(min, offer.priceGrosze);
+      max = Math.max(max, offer.priceGrosze);
+    }
+  }
+  if (currency && min < max) return { min, max, currency };
 }
 
 // Filter before grouping so a price, availability and salon always refer to the same offer.
@@ -57,23 +62,25 @@ export function catalogResults(
   query: string,
   locale: Locale,
 ) {
-  const matches = filterMarketProducts(
-    rows,
-    { ...filters, price: '' },
-    category,
-    query.trim().toLocaleLowerCase(locale),
-    locale,
-  );
-  const cards = groupProducts(
-    matches.filter((item) =>
-      item.offers.some(
-        (o) =>
-          (!filters.available || o.available) &&
-          (filters.min == null || o.priceGrosze >= filters.min) &&
-          (filters.max == null || o.priceGrosze <= filters.max),
-      ),
-    ),
-  );
+  const search = query.trim().toLocaleLowerCase(locale);
+  const matches: StockItem[] = [];
+  for (const row of rows) {
+    if (category && row.category !== category) continue;
+    if (filters.brand && row.brand !== filters.brand) continue;
+    const matchName =
+      !search ||
+      [row.name, row.brand].some((value) => value?.toLocaleLowerCase(locale).includes(search));
+    const offers = row.offers.filter(
+      (o) =>
+        (!filters.salon || o.salon.slug === filters.salon) &&
+        (matchName || o.salon.name.toLocaleLowerCase(locale).includes(search)) &&
+        (!filters.available || o.available) &&
+        (filters.min == null || o.priceGrosze >= filters.min) &&
+        (filters.max == null || o.priceGrosze <= filters.max),
+    );
+    if (offers.length) matches.push(offers.length === row.offers.length ? row : { ...row, offers });
+  }
+  const cards = groupProducts(matches);
   // The sort key is the cheapest matching available offer, never an out-of-stock price.
   return filters.price
     ? filterMarketProducts(cards, { brand: '', salon: '', price: filters.price }, null, '', locale)

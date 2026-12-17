@@ -45,6 +45,7 @@ export function Heart({
     <Pressable
       accessibilityRole="button"
       aria-pressed={active}
+      accessibilityState={{ selected: active }}
       accessibilityLabel={label}
       onPress={onPress}
       style={styles.center}
@@ -69,6 +70,7 @@ export function ProductCard({
   t,
   locale,
   basket,
+  selected: inBasket,
   onOpen,
   onToggle,
   saved,
@@ -78,12 +80,12 @@ export function ProductCard({
   expanded?: boolean;
   t: Dictionary;
   locale: Locale;
-  basket: string[];
+
   onOpen: () => void;
   onToggle: (id: string) => void;
   saved: boolean;
   onSave: () => void;
-}) {
+} & ({ basket: string[]; selected?: never } | { selected: boolean; basket?: never })) {
   const surface = useProductSurface();
   const offer = p.offers[0];
   const multi = p.offers.length > 1;
@@ -99,7 +101,7 @@ export function ProductCard({
     : multi
       ? fill(t.shop.salons, { n: String(p.offers.length) })
       : fill(words.at, { salon: offer.salon.name });
-  const selected = !!offer && !multi && basket.includes(offer.productId);
+  const selected = inBasket ?? (!!offer && !multi && basket.includes(offer.productId));
   const type = productType(t, locale, p);
   return (
     <View style={{ gap: 5 }}>

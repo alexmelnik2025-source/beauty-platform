@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import { emptyMarketSelection } from '../../shop';
 import { fill, type Dictionary } from '../../i18n';
@@ -19,11 +19,18 @@ export function FilterScreen(
   const { t, locale, items } = props;
   const words = marketWords[locale];
   const [draft, setDraft] = useState(props.selection);
-  const range = priceRange(items);
+  const range = useMemo(() => priceRange(items), [items]);
   const count = props.count(draft);
   return (
     <View style={{ flex: 1, backgroundColor: colors.card, padding: 16 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
         <Button label="‹" a11yLabel={t.salon.back} kind="link" onPress={props.onBack} />
         <Button
           label={t.catalog.clearLanguages}

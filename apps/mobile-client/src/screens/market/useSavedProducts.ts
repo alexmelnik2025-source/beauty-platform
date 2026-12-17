@@ -1,12 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useReducer } from 'react';
 import { Platform } from 'react-native';
 
 const key = 'beauty.market.saved';
 let pending = Promise.resolve();
 
+type SavedState = { ids: string[]; loaded: boolean; dirty: boolean };
+
+function toggleId(ids: string[], id: string) {
+  return ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id];
+}
+
+// Until storage responds, ids records the toggles to replay over the stored list.
+export function savedReducer(
+  state: SavedState,
+  action: { toggle: string } | { load: unknown },
+): SavedState {
+  if ('toggle' in action) return { ...state, ids: toggleId(state.ids, action.toggle), dirty: true };
+  const list = Array.isArray(action.load) ? action.load : [];
+  const stored = [
+    ...new Set(list.filter((id): id is string => typeof id === 'string' && !!id.trim())),
+  ];
+  return { ...state, loaded: true, ids: state.ids.reduce(toggleId, stored) };
+}
+
 // Product hearts belong to this device. The client favorites API stores salons only.
 export function useSavedProducts() {
-  const [ids, setIds] = useState<string[] | null>(null);
+  const [{ ids, loaded, dirty }, dispatch] = useReducer(savedReducer, {
+    ids: [],
+    loaded: false,
+    dirty: false,
+  });
+  const toggle = useCallback((id: string) => dispatch({ toggle: id }), []);
   useEffect(() => {
     let live = true;
     async function read() {
@@ -15,22 +39,19 @@ export function useSavedProducts() {
         Platform.OS === 'web'
           ? globalThis.localStorage?.getItem(key)
           : await (await import('expo-secure-store')).getItemAsync(key);
-      const list: unknown = JSON.parse(raw ?? '[]');
-      return Array.isArray(list)
-        ? list.filter((value): value is string => typeof value === 'string')
-        : [];
+      return JSON.parse(raw ?? '[]') as unknown;
     }
     void read()
       .catch(() => [])
       .then((list) => {
-        if (live) setIds(list);
+        if (live) dispatch({ load: list });
       });
     return () => {
       live = false;
     };
   }, []);
   useEffect(() => {
-    if (!ids) return;
+    if (!loaded || !dirty) return;
     pending = pending
       .then(async () => {
         const value = JSON.stringify(ids);
@@ -40,12 +61,6 @@ export function useSavedProducts() {
       .catch(() => {
         /* Keep the list in memory when storage is disabled. */
       });
-  }, [ids]);
-  return {
-    ids: ids ?? [],
-    toggle: (id: string) =>
-      setIds((current) =>
-        current?.includes(id) ? current.filter((other) => other !== id) : [...(current ?? []), id],
-      ),
-  };
+  }, [ids, loaded, dirty]);
+  return { ids, toggle };
 }
