@@ -5,6 +5,7 @@ import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { businessSetupWords } from './businessSetupWords';
 import { alertSettingsWords } from './staffAlertSettingsWords';
 
 const switches = [
@@ -35,6 +36,7 @@ export function StaffAlertSettingsSection({
   const [changes, setChanges] = useState<Partial<StaffAlertSettings>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [invalid, setInvalid] = useState<string[]>([]);
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -51,13 +53,27 @@ export function StaffAlertSettingsSection({
     }
   }
   function edit(patch: Partial<StaffAlertSettings>) {
-    setChanges((previous) => ({ ...previous, ...patch }));
+    setInvalid((fields) =>
+      fields.filter(
+        (field) =>
+          !(field in patch) &&
+          !(field === 'awaitingApprovalHours' && patch.awaitingApproval === false),
+      ),
+    );
+    setChanges((previous) => {
+      const next = { ...previous, ...patch };
+      if (patch.awaitingApproval === false && invalid.includes('awaitingApprovalHours')) {
+        delete next.awaitingApprovalHours;
+      }
+      return next;
+    });
     setError('');
     setConflict(false);
     setSaved(false);
   }
   async function save() {
-    if (!settings) return;
+    if (!settings || busy || saved) return;
+    setInvalid([]);
     setBusy(true);
     setError('');
     setSaved(false);
@@ -76,13 +92,36 @@ export function StaffAlertSettingsSection({
         setConflict(true);
         setSettings(null);
         await load();
-      } else setError(errorText(err, t) || t.error.network);
+      } else {
+        const fields =
+          err instanceof ApiError && err.code === 'VALIDATION_ERROR'
+            ? err.details
+                .map(({ path }) => path)
+                .filter(
+                  (path) =>
+                    switches.some((key) => key === path) ||
+                    path === 'tillDifferenceGrosze' ||
+                    (path === 'awaitingApprovalHours' &&
+                      (changes.awaitingApproval ?? settings.awaitingApproval)),
+                )
+            : [];
+        if (fields.length) setInvalid(fields);
+        else setError(errorText(err, t) || t.error.network);
+      }
     } finally {
       setBusy(false);
     }
   }
   const form = settings && { ...settings, ...changes };
+  function fieldError(key: string) {
+    return invalid.includes(key) ? (
+      <ErrorText
+        nativeID={`alert-error-${key}`}
+      >{`! ${businessSetupWords[locale].invalid}`}</ErrorText>
+    ) : null;
+  }
   function choices(
+    key: 'awaitingApprovalHours' | 'tillDifferenceGrosze',
     label: string,
     values: number[],
     selected: number,
@@ -90,7 +129,14 @@ export function StaffAlertSettingsSection({
     choose: (value: number) => void,
   ) {
     return (
-      <View style={{ gap: 6 }}>
+      <View
+        role="group"
+        accessibilityLabel={label}
+        accessible={false}
+        aria-invalid={invalid.includes(key)}
+        aria-describedby={invalid.includes(key) ? `alert-error-${key}` : undefined}
+        style={[{ gap: 6 }, invalid.includes(key) && styles.invalid]}
+      >
         <Text>{label}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {Array.from(new Set([...values, selected])).map((value) => (
@@ -98,12 +144,14 @@ export function StaffAlertSettingsSection({
               key={value}
               kind="secondary"
               label={format(value)}
+              a11yLabel={`${label}: ${format(value)}`}
               selected={value === selected}
               disabled={busy}
               onPress={() => choose(value)}
             />
           ))}
         </View>
+        {fieldError(key)}
       </View>
     );
   }
@@ -127,27 +175,34 @@ export function StaffAlertSettingsSection({
                 <View key={key} style={{ gap: 4 }}>
                   <Pressable
                     accessibilityRole="switch"
+                    aria-invalid={invalid.includes(key)}
+                    aria-describedby={invalid.includes(key) ? `alert-error-${key}` : undefined}
                     aria-checked={form[key]}
                     accessibilityState={{ checked: form[key], disabled: busy }}
                     accessibilityLabel={words[key]}
                     disabled={busy}
                     onPress={() => edit({ [key]: !form[key] })}
-                    style={{
-                      minHeight: 44,
-                      minWidth: 44,
-                      flexDirection: 'row',
-                      gap: 8,
-                      alignItems: 'center',
-                    }}
+                    style={[
+                      {
+                        minHeight: 44,
+                        minWidth: 44,
+                        flexDirection: 'row',
+                        gap: 8,
+                        alignItems: 'center',
+                      },
+                      invalid.includes(key) && styles.invalid,
+                    ]}
                   >
                     <Text style={{ flex: 1 }}>{words[key]}</Text>
                     <View style={[styles.track, form[key] && styles.enabled]}>
                       <View style={styles.thumb} />
                     </View>
                   </Pressable>
+                  {fieldError(key)}
                   {key === 'awaitingApproval' &&
                     form.awaitingApproval &&
                     choices(
+                      'awaitingApprovalHours',
                       words.after,
                       [1, 2, 3, 4, 6, 8, 12, 24],
                       form.awaitingApprovalHours,
@@ -158,16 +213,22 @@ export function StaffAlertSettingsSection({
                 </View>
               ))}
               {choices(
+                'tillDifferenceGrosze',
                 words.tillDifference,
                 [5, 10, 20, 50, 100],
                 form.tillDifferenceGrosze / 100,
                 (v) => words.tillDifferenceValue.replace('{amount}', String(v)),
                 (v) => edit({ tillDifferenceGrosze: Math.round(v * 100) }),
               )}
-              <Button label={words.save} busy={busy} onPress={save} />
+              <Button
+                label={error ? t.retry : words.save}
+                disabled={saved}
+                busy={busy}
+                onPress={save}
+              />
             </>
           )}
-          {error && <ErrorText>{error}</ErrorText>}
+          {error ? <ErrorText>{error}</ErrorText> : null}
           {!form && (busy ? <Text>{t.loading}</Text> : <Button label={t.retry} onPress={load} />)}
           {saved && (
             <Text accessibilityLiveRegion="polite" role="status">
@@ -181,6 +242,7 @@ export function StaffAlertSettingsSection({
 }
 
 const styles = StyleSheet.create({
+  invalid: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, padding: 4 },
   track: {
     width: 40,
     height: 24,
