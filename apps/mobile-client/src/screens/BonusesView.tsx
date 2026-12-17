@@ -83,7 +83,7 @@ const BonusCard = memo(function BonusCard({
             <View role="list" aria-label={t.bonuses.coupons}>
               {card.coupons.map((c) => (
                 <View key={c.id} role="listitem" style={styles.row}>
-                  <View style={{ flex: 1 }}>
+                  <View style={styles.description}>
                     <Text style={styles.strong}>
                       <Text selectable style={styles.code}>
                         {c.code}
@@ -97,7 +97,7 @@ const BonusCard = memo(function BonusCard({
                         : ''}
                     </Text>
                   </View>
-                  <View style={{ alignItems: 'flex-end', maxWidth: '40%' }}>
+                  <View style={{ alignItems: 'flex-end', maxWidth: '100%', marginLeft: 'auto' }}>
                     <Text style={styles.text}>{t.bonuses.coupon[c.status]}</Text>
                     {c.expiresAt ? (
                       <Text style={styles.muted}>
@@ -186,8 +186,8 @@ const HistoryRow = memo(function HistoryRow({
   locale: Locale;
 }) {
   return (
-    <View role="listitem" style={[styles.row, { flexWrap: 'wrap' }]}>
-      <View style={{ flexBasis: 140, flexGrow: 1, flexShrink: 1 }}>
+    <View role="listitem" style={styles.row}>
+      <View style={styles.description}>
         <Text style={styles.text}>
           {t.bonuses.type[h.type]}
           {h.serviceName ? ` · ${h.serviceName}` : ''}
@@ -233,7 +233,7 @@ function BonusDetails({
           <View role="list" aria-label={`${t.bonuses.extraTitle}: ${card.organization.name}`}>
             {card.bonuses.map((b, i) => (
               <View key={i} role="listitem" style={styles.row}>
-                <View style={{ flex: 1 }}>
+                <View style={styles.description}>
                   <Text style={styles.strong}>{b.name}</Text>
                   <Text style={styles.muted}>{extraText(t, b, locale)}</Text>
                 </View>
@@ -256,7 +256,9 @@ const styles = StyleSheet.create({
   text: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   strong: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  description: { flexBasis: 140, flexGrow: 1, flexShrink: 1 },
   row: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',
@@ -266,7 +268,7 @@ const styles = StyleSheet.create({
   },
   code: { fontFamily: 'monospace', fontWeight: '700', letterSpacing: 1 },
   chip: {
-    maxWidth: '45%',
+    maxWidth: '100%',
     fontSize: 12,
     fontWeight: '700',
     color: colors.muted,
@@ -275,7 +277,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 3,
-    overflow: 'hidden',
+    textAlign: 'center',
   },
   chipReady: {
     color: colors.success,
