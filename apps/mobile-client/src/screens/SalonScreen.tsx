@@ -34,9 +34,9 @@ import {
   type PublicLocation,
 } from '../api';
 import { catalogLanguagesStore } from '../storage';
-import { ProductPhoto } from './market/ProductCard';
+import { ProductName, ProductPhoto } from './market/ProductCard';
 import { ProductView } from './ShopScreen';
-import { recentReads, salonShopProduct } from '../shop';
+import { marketPrice, recentReads, salonShopProduct } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import type { ClientAppointmentList } from '../api';
 import { API_URL, WEB_URL } from '../config';
@@ -689,11 +689,8 @@ export function SalonScreen(props: {
                 <Text role="status">{t.shop.empty}</Text>
               ) : (
                 products.products.map((item) => {
-                  const label = [
-                    item.name,
-                    formatPrice(item.priceGrosze, products.currency, locale),
-                    !item.available && t.shop.soldOut,
-                  ]
+                  const price = marketPrice(item.priceGrosze, products.currency, locale);
+                  const label = [item.name, item.brand, price, !item.available && t.shop.soldOut]
                     .filter(Boolean)
                     .join(', ');
                   return (
@@ -704,12 +701,16 @@ export function SalonScreen(props: {
                       style={({ pressed }) => [styles.productRow, pressed && { opacity: 0.6 }]}
                       onPress={() => setProductId(item.id)}
                     >
-                      {item.photoId && (
-                        <View style={[styles.productPhoto, surface]}>
-                          <ProductPhoto id={item.photoId} />
-                        </View>
-                      )}
-                      <Text style={styles.productLabel}>{label}</Text>
+                      <View style={[styles.productPhoto, surface]}>
+                        <ProductPhoto id={item.photoId} />
+                      </View>
+                      <View style={{ flex: 1, gap: 3 }}>
+                        <ProductName name={item.name} />
+                        <Text style={styles.productLabel}>{price}</Text>
+                        {!item.available && (
+                          <Text style={styles.productLabel}>{t.shop.soldOut}</Text>
+                        )}
+                      </View>
                     </Pressable>
                   );
                 })
@@ -924,7 +925,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   productPhoto: { width: 60, height: 60, borderRadius: 10, overflow: 'hidden' },
-  productLabel: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '600' },
+  productLabel: { color: colors.ink, fontSize: 15 },
   actions: {
     position: 'absolute',
     top: 10,
