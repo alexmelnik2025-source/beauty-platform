@@ -601,6 +601,7 @@ export const pl = {
     wholeDay: 'Cały dzień',
   },
   blocks: {
+    noResults: 'Brak wyników',
     reasonRequired: 'Podaj powód blokady',
     title: 'Zablokowany czas',
     add: 'Zablokuj czas',
