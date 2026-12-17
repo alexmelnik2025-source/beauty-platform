@@ -4,6 +4,7 @@ import { VisitActionLayout } from './VisitActionLayout';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { FieldError, FormField } from '../formFields';
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useId,
@@ -18,7 +19,7 @@ import {
   FlatList,
   StyleSheet,
   Text,
-  TextInput,
+  Keyboard,
   View,
   type ScrollViewInstance,
 } from 'react-native';
@@ -46,6 +47,7 @@ import {
   freeTimes,
   maySearchClients,
   newAppointmentBody,
+  newClientErrorField,
   parseTime,
   staffForService,
   walkInDays,
@@ -159,17 +161,22 @@ export function NewVisitScreen(props: {
   const scroll = useRef<ScrollViewInstance>(null);
   const clientPanel = useRef<ComponentRef<typeof View>>(null);
   const reduced = useReducedMotion();
-  function showClient() {
-    // The grid can grow after availability loads without resizing the panel.
-    const content = scroll.current?.getInnerViewRef();
-    if (content) {
-      clientPanel.current?.measureLayout(content, (_, y) => {
-        scroll.current?.scrollTo({ y, animated: !reduced });
-      });
-    }
-  }
+  const slotAlert = useRef<ComponentRef<typeof View>>(null);
+  const revealPanel = useCallback(
+    (panel: typeof clientPanel) => {
+      // The grid can grow after availability loads without resizing the panel.
+      const content = scroll.current?.getInnerViewRef();
+      if (content) {
+        panel.current?.measureLayout(content, (_, y) => {
+          scroll.current?.scrollTo({ y, animated: !reduced });
+        });
+      }
+    },
+    [reduced],
+  );
   const [attempt, setAttempt] = useState(0);
   const [problem, setProblem] = useState<ClientProblem | 'time' | 'client' | null>(null);
+  const [contactError, setContactError] = useState('');
   const [staffChanged, setStaffChanged] = useState(false);
   const [timeError, setTimeError] = useState('');
   const [error, setError] = useState('');
@@ -246,6 +253,7 @@ export function NewVisitScreen(props: {
   );
   const customStart = outside?.start(outsideTime);
   function setStart(value: string) {
+    if (problem === 'time') setProblem(null);
     setOutsideTime('');
     setSlot(value);
   }
@@ -346,6 +354,7 @@ export function NewVisitScreen(props: {
 
   async function save() {
     if (saving.current) return;
+    setContactError('');
     setAttempt((value) => value + 1);
     setProblem(null);
     setTimeError('');
@@ -421,6 +430,12 @@ export function NewVisitScreen(props: {
         setUncertain(submission);
       }
       if (refreshMismatchedAssignment(e)) return;
+      const field = sending && !client && newClientErrorField(e);
+      if (field) {
+        setContactError(errorText(e, t));
+        setProblem(field);
+        return;
+      }
       const kind = createProblem(e);
       if (kind === 'other' || kind === 'forbidden') {
         setError(kind === 'other' ? errorText(e, t) : n.problem.forbidden);
@@ -446,6 +461,13 @@ export function NewVisitScreen(props: {
           : n.badTime
         : n.pickTime
       : timeError;
+
+  useEffect(() => {
+    if (!slotError || walkIn || (outside && outsideTime)) return;
+    Keyboard.dismiss();
+    const frame = requestAnimationFrame(() => revealPanel(slotAlert));
+    return () => cancelAnimationFrame(frame);
+  }, [slotError, attempt, walkIn, outside, outsideTime, revealPanel]);
 
   const heading = (
     <>
@@ -595,19 +617,22 @@ export function NewVisitScreen(props: {
                   {walkInDays(props.today).map((d, i) => (
                     <Button
                       key={d}
+                      selected={walkInDay === d}
                       kind={walkInDay === d ? 'primary' : 'secondary'}
                       label={i === 0 ? n.today : n.yesterday}
                       onPress={() => {
                         setTimeError('');
+                        if (problem === 'time') setProblem(null);
                         setWalkInDay(d);
                       }}
                     />
                   ))}
                 </View>
+                <Text style={styles.label}>{n.startTime}</Text>
                 <FormField
+                  submitAttempt={attempt}
                   error={problem === 'time' ? n.badTime : timeError || undefined}
                   accessibilityLabel={n.startTime}
-                  placeholder={n.startTime}
                   value={walkInTime}
                   inputMode="numeric"
                   maxLength={5}
@@ -661,7 +686,11 @@ export function NewVisitScreen(props: {
                   />
                 </View>
                 <Text style={styles.section}>{n.time}</Text>
-                <ChoiceGroup label={n.time} error={slotError}>
+                <ChoiceGroup
+                  label={n.time}
+                  error={outside && outsideTime ? undefined : slotError}
+                  alertRef={slotAlert}
+                >
                   {availabilityError ? (
                     <>
                       <ErrorText>{availabilityError}</ErrorText>
@@ -689,7 +718,7 @@ export function NewVisitScreen(props: {
                             setProblem(null);
                             setTimeError('');
                             setStart(s.start);
-                            requestAnimationFrame(showClient);
+                            requestAnimationFrame(() => revealPanel(clientPanel));
                           }}
                           style={[styles.time, start === s.start && styles.timeChosen]}
                         >
@@ -736,9 +765,11 @@ export function NewVisitScreen(props: {
                         {customStart ? parseTime(outsideTime) + ' · ' : ''}
                         {n.outsideWork}
                       </Text>
+                      <Text style={styles.label}>{n.startTime}</Text>
                       <FormField
+                        submitAttempt={attempt}
+                        error={outsideTime ? slotError : undefined}
                         accessibilityLabel={n.outsideWork}
-                        placeholder={n.startTime}
                         value={outsideTime}
                         inputMode="numeric"
                         maxLength={5}
@@ -782,10 +813,10 @@ export function NewVisitScreen(props: {
               <>
                 {searchable ? (
                   <>
+                    <Text style={styles.label}>{n.search}</Text>
                     <FormField
                       error={searchError || undefined}
                       accessibilityLabel={n.search}
-                      placeholder={n.search}
                       value={search}
                       onChangeText={setSearch}
                       style={styles.input}
@@ -822,7 +853,7 @@ export function NewVisitScreen(props: {
                     submitAttempt={attempt}
                     error={
                       clientIssue?.problem === 'name'
-                        ? n.badName
+                        ? contactError || n.badName
                         : clientIssue?.problem === 'client'
                           ? n.pickClient
                           : undefined
@@ -839,7 +870,11 @@ export function NewVisitScreen(props: {
                   />
                   <FormField
                     submitAttempt={attempt}
-                    error={clientIssue?.field === 'phone' ? n.badPhone : phoneFeedback?.error}
+                    error={
+                      clientIssue?.field === 'phone'
+                        ? contactError || n.badPhone
+                        : phoneFeedback?.error
+                    }
                     accessibilityLabel={n.phone}
                     placeholder={`${n.phone} (+${dialForTimeZone(props.timeZone)})`}
                     value={phone}
@@ -865,11 +900,11 @@ export function NewVisitScreen(props: {
                       }}
                     />
                   ))}
+                  <Text style={styles.label}>{n.email}</Text>
                   <FormField
                     submitAttempt={attempt}
-                    error={clientIssue?.field === 'email' ? n.badEmail : undefined}
+                    error={clientIssue?.field === 'email' ? contactError || n.badEmail : undefined}
                     accessibilityLabel={n.email}
-                    placeholder={n.email}
                     value={email}
                     inputMode="email"
                     autoCapitalize="none"
@@ -884,7 +919,7 @@ export function NewVisitScreen(props: {
               </>
             )}
           </View>
-          <TextInput
+          <FormField
             accessibilityLabel={n.note}
             placeholder={n.note}
             value={note}
@@ -901,10 +936,12 @@ export function NewVisitScreen(props: {
 
 function ChoiceGroup({
   label,
+  alertRef,
   error,
   children,
 }: {
   label: string;
+  alertRef?: React.RefObject<ComponentRef<typeof View> | null>;
   error?: string;
   children: ReactNode;
 }) {
@@ -918,7 +955,11 @@ function ChoiceGroup({
       style={[styles.choices, error && styles.invalidChoices]}
     >
       {children}
-      <FieldError nativeID={errorId} message={error} />
+      {error ? (
+        <View ref={alertRef} collapsable={false}>
+          <FieldError nativeID={errorId} message={error} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -989,6 +1030,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 15 },
   dayName: { fontSize: 16, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   option: {
+    minHeight: 44,
     backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
@@ -998,6 +1040,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   chosen: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
