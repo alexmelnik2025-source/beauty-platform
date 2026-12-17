@@ -786,7 +786,7 @@ export function BookingScreen(props: {
         ? formatDay(day, locale)
         : null,
     previewHold?.time ?? (step === 'time' ? firstSlot?.time : null),
-    previewHold?.staffName ?? footerStaff?.displayName ?? b.anyMaster,
+    previewHold?.staffName ?? (hasStaff ? staffLabel : null),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -996,7 +996,7 @@ export function BookingScreen(props: {
             ) : null}
             {/* "Any specialist" could pick someone without the language: hidden while filtering. */}
             {!hasStaff ? (
-              <Text role="status" style={styles.muted}>
+              <Text role="status" aria-live="polite" style={styles.muted}>
                 {b.noStaffForService}
               </Text>
             ) : null}
@@ -1076,7 +1076,9 @@ export function BookingScreen(props: {
               </View>
             ) : null}
             {visibleDates.length === 0 ? (
-              <Text style={styles.muted}>{b.noSlotsAtAll}</Text>
+              <Text role="status" aria-live="polite" style={styles.muted}>
+                {b.noSlotsAtAll}
+              </Text>
             ) : (
               <>
                 <ScrollView
@@ -1109,11 +1111,15 @@ export function BookingScreen(props: {
                 </ScrollView>
                 {day ? <Text style={styles.strong}>{formatDay(day, locale)}</Text> : null}
                 {!daySlots && !result?.error ? (
-                  <Text style={styles.muted}>{t.visit.loadingSlots}</Text>
+                  <Text role="status" aria-live="polite" style={styles.muted}>
+                    {t.visit.loadingSlots}
+                  </Text>
                 ) : null}
                 {!heldOnDay && daySlots?.length === 0 ? (
                   <View>
-                    <Text style={styles.muted}>{b.noSlotsDay}</Text>
+                    <Text role="status" aria-live="polite" style={styles.muted}>
+                      {b.noSlotsDay}
+                    </Text>
                     {freeDates.length > 0 && (
                       <Button
                         kind="link"
