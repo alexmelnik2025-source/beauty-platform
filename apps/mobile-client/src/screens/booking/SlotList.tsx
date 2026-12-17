@@ -71,6 +71,6 @@ export const SlotList = memo(function SlotList({
 
 const styles = StyleSheet.create({
   times: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
-  slotCell: { width: '33.33%', paddingHorizontal: 2 },
+  slotCell: { width: '33.33%', minWidth: 92, paddingHorizontal: 2 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
 });
