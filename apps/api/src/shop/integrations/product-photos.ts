@@ -10,7 +10,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
  *
  * The address comes from the seller, so it is fetched carefully: http(s) only, standard ports,
  * never an address inside a private network (checked again after every redirect), a few seconds
- * at most, at most MAX_PHOTO_BYTES, and kept only if its first bytes are a JPEG, PNG or WebP.
+ * at most, bounded bytes (MAX_PHOTO_BYTES by default), and only JPEG, PNG or WebP.
  */
 
 const FETCH_TIMEOUT_MS = 8_000;
@@ -80,6 +80,7 @@ const hostIsPublic = async (url: URL): Promise<boolean> => {
 /** The picture at the seller's address, or null when it cannot (or should not) be taken. */
 export async function fetchProductImage(
   raw: string,
+  limit = MAX_PHOTO_BYTES,
 ): Promise<{ bytes: Buffer; type: string } | null> {
   let url = acceptableUrl(raw);
   const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
@@ -102,7 +103,7 @@ export async function fetchProductImage(
         return null;
       }
       const declared = Number(response.headers.get('content-length'));
-      if (Number.isFinite(declared) && declared > MAX_PHOTO_BYTES) {
+      if (Number.isFinite(declared) && declared > limit) {
         await response.body.cancel();
         return null;
       }
@@ -110,7 +111,7 @@ export async function fetchProductImage(
       let size = 0;
       for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
         size += chunk.length;
-        if (size > MAX_PHOTO_BYTES) return null;
+        if (size > limit) return null;
         chunks.push(Buffer.from(chunk));
       }
       const bytes = Buffer.concat(chunks);
