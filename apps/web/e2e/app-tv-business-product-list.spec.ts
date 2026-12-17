@@ -1,0 +1,139 @@
+import { expect, test, type Page, type Locator } from '@playwright/test';
+import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import {
+  auditBase,
+  expectAuditTextFits,
+  installAuditSession,
+  useAuditPreview,
+} from './audit-business';
+
+const preview = useAuditPreview();
+const t = DICTIONARIES.pl;
+const base = '**' + auditBase;
+const products = Array.from({ length: 72 }, (_, i) => ({
+  id: String(i),
+  name: 'London Grooming Professional Hydrating Conditioner Extra Strength ' + i,
+  barcode: 'TV-' + i,
+  active: true,
+  priceGrosze: 12345678,
+  stockQuantity: 1234,
+  lowStockAt: null,
+  lowStock: false,
+  purchasePriceGrosze: null,
+  supplier: null,
+  inSalonShop: true,
+  inMarketplace: false,
+  catalogProductId: 'card-' + i,
+}));
+const first = products[0]!;
+const last = products[71]!;
+
+async function enlarge(page: Page, sample: Locator) {
+  await expect(sample).toBeVisible();
+  const size = () => sample.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const before = await size();
+  await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+  expect(await size()).toBeCloseTo(before * 1.3, 1);
+}
+
+for (const width of [320, 390]) {
+  test.describe('TV ' + width + 'px at 130%', () => {
+    test.use({ viewport: { width, height: 844 }, isMobile: true, locale: 'pl-PL' });
+    test.beforeEach(async ({ page }) => {
+      await installAuditSession(page, 'owner');
+      await page.route(base + '/products', (route) =>
+        route.fulfill({ json: { products, sold30Days: [], reserved: [] } }),
+      );
+      await page.route(base + '/shop/catalog/*', (route) => {
+        const id = route.request().url().split('/').pop()!;
+        return route.fulfill({
+          json: {
+            id,
+            name: id,
+            brand: 'London Grooming',
+            ean: '5900000' + id.slice(5),
+            photoId: null,
+          },
+        });
+      });
+    });
+    test('shop keeps the last product readable after an empty search', async ({ page }) => {
+      await page.goto(preview());
+      await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+      await enlarge(page, page.getByRole('heading', { name: t.shop.title }));
+      const row = (name: string) => page.getByRole('button', { name, exact: true });
+      await expectAuditTextFits(row(first.name));
+      await expect(row(last.name)).toHaveCount(0);
+      const list = page.getByTestId('products');
+      // Variable-height rows extend the scroll range as FlatList measures each batch.
+      await expect
+        .poll(
+          async () => {
+            await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+            return row(last.name).isVisible();
+          },
+          { intervals: [100, 200, 300] },
+        )
+        .toBe(true);
+      await row(last.name).scrollIntoViewIfNeeded();
+      await expect(row(last.name)).toBeInViewport();
+      await list.evaluate((el) => (el.scrollTop = 0));
+      const search = page.getByRole('textbox', { name: t.products.search });
+      await search.fill('missing');
+      await expect(page.getByTestId('products-search-none')).toHaveText(t.products.searchNone);
+      await search.fill('tv-71');
+      await expectAuditTextFits(row(last.name));
+      await expect(row(last.name)).toContainText(/123\s*456,78/);
+      await row(last.name).click();
+      await expect(row(last.name)).toHaveAttribute('aria-expanded', 'true');
+      await search.fill('');
+      await expect(row(first.name)).toBeVisible();
+    });
+    test('visit picker keeps selection across EAN, empty and name searches', async ({ page }) => {
+      const date = '2026-12-08';
+      await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
+      const visit = {
+        id: 'tv',
+        date,
+        time: '12:00',
+        start: date + 'T11:00:00Z',
+        end: date + 'T11:30:00Z',
+        status: 'confirmed',
+        service: { id: 'cut', name: 'Cut' },
+        staff: { id: 'staff', displayName: 'Anna' },
+        customer: { id: 'ewa', name: 'Ewa' },
+        priceGrosze: 8000,
+        paidAt: null,
+        version: 1,
+        durationMinutes: 30,
+      };
+      const path = base + '/appointments/tv';
+      const reply = (url: string, json: unknown) => page.route(url, (r) => r.fulfill({ json }));
+      await reply(base + '/calendar?*', {
+        from: date,
+        location: { timezone: 'Europe/Warsaw', currency: 'PLN' },
+        staff: [],
+        appointments: [visit],
+      });
+      await reply(path, visit);
+      await reply(path + '/reservations', { reservations: [], toHandGrosze: 0 });
+      await reply(path + '/products', { sales: [], totalGrosze: 0, usedProductIds: [] });
+      await page.goto(preview());
+      await page.getByRole('button', { name: /Ewa · Cut/ }).click();
+      await page.getByRole('button', { name: t.products.openUsedPicker }).click();
+      await enlarge(page, page.getByRole('heading', { name: t.products.usedDuringService }).last());
+      const search = page.getByRole('textbox', { name: t.shop.search });
+      const row = page.getByRole('checkbox', { name: last.name, exact: true });
+      await expect(row).toHaveCount(0);
+      await search.fill('590000071');
+      await expectAuditTextFits(row);
+      await row.click();
+      await search.fill('missing');
+      await expect(page.getByText(t.products.searchNone)).toBeVisible();
+      await search.fill('STRENGTH 71');
+      await expect(row).toBeChecked();
+      await search.fill('');
+      await expect(page.getByRole('checkbox', { name: first.name, exact: true })).toBeVisible();
+    });
+  });
+}

@@ -10,7 +10,7 @@ import {
 } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
-import { DICTIONARIES, LOCALES, fill, type Dictionary } from '../i18n';
+import { fill, type Dictionary } from '../i18n';
 import {
   categoryBody,
   categoryForm,
@@ -780,13 +780,6 @@ export const MemberSummary = memo(function MemberSummary({
   onEdit?: (member: Member) => void;
 }) {
   const r = t.rights;
-  const locale = LOCALES.find((key) => DICTIONARIES[key] === t) ?? 'pl';
-  const allLabel = {
-    pl: 'Wszystkie uprawnienia',
-    en: 'All permissions',
-    uk: 'Усі дозволи',
-    ru: 'Все права',
-  }[locale];
   const exceptions = permissionDifferences(catalog.permissions, category, member.overrides).flatMap(
     ([key, value]) => {
       const label = overrideLabel(key, t);
@@ -804,14 +797,14 @@ export const MemberSummary = memo(function MemberSummary({
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${allLabel}: ${member.user.name}`}
+        accessibilityLabel={`${r.allPermissions}: ${member.user.name}`}
         accessibilityState={{ expanded }}
         aria-expanded={expanded}
         onPress={() => onExpand(expanded ? null : member.membershipId)}
         style={styles.disclosure}
       >
         <Text style={styles.text}>
-          {allLabel} {expanded ? '▴' : '▾'}
+          {r.allPermissions} {expanded ? '▴' : '▾'}
         </Text>
       </Pressable>
       {expanded ? (
