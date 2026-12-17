@@ -44,6 +44,7 @@ import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui
 import { WishesPicker } from '../WishesPicker';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
+import { missingCalendarLink } from './visitCardWords';
 import { VisitLinkButton } from './VisitLinkButton';
 import { VisitProductsCard, CompletedVisitProducts } from './VisitProductsCard';
 import { MoveProductsCard } from './MoveProductsCard';
@@ -220,23 +221,34 @@ export function VisitScreen(props: {
 
   /** Task 411: "Udostępnij wizytę" — when and where, with the route, for a friend or family. */
   const [shareInfo, setShareInfo] = useState('');
+  const sharing = useRef(false);
+  const [shareBusy, setShareBusy] = useState(false);
   async function shareVisit() {
-    const content = visitShareMessage(
-      t.visit.shareText,
-      {
-        service: visit.service.name,
-        staff: visit.staff.displayName,
-        day: formatDay(visit.date, locale),
-        time: visit.time,
-        salon: visit.salon.name,
-        address: salonAddress(visit.salon),
-      },
-      directionsUrl(visit.salon, 'web'),
-    );
-    const result = await shareSalon(content, shareTools(), 'message');
-    setShareInfo(
-      result === 'copied' ? t.visit.shareCopied : result === 'failed' ? t.visit.shareFailed : '',
-    );
+    if (sharing.current) return;
+    sharing.current = true;
+    setShareBusy(true);
+    setShareInfo('');
+    try {
+      const content = visitShareMessage(
+        t.visit.shareText,
+        {
+          service: visit.service.name,
+          staff: visit.staff.displayName,
+          day: formatDay(visit.date, locale),
+          time: visit.time,
+          salon: visit.salon.name,
+          address: salonAddress(visit.salon),
+        },
+        directionsUrl(visit.salon, 'web'),
+      );
+      const result = await shareSalon(content, shareTools(), 'message');
+      setShareInfo(
+        result === 'copied' ? t.visit.shareCopied : result === 'failed' ? t.visit.shareFailed : '',
+      );
+    } finally {
+      sharing.current = false;
+      setShareBusy(false);
+    }
   }
 
   // Android "back" closes the card instead of the app.
@@ -841,9 +853,11 @@ export function VisitScreen(props: {
         <VisitLinkButton
           label={v.addToCalendar}
           success={visitCopy[locale].calendarOpened}
+          missingError={missingCalendarLink[locale]}
+          retry={t.retry}
           openError={visitCopy[locale].openLinkError}
           disabled={busy}
-          getUrl={async () => (await withNetworkTimeout(api.calendarLink(visit.id))).url}
+          getUrl={async () => (await withNetworkTimeout(api.calendarLink(visit.id)))?.url}
           requestError={(cause) => {
             if (!api.signedIn) onSessionEnded();
             return errorText(cause, t);
@@ -858,7 +872,12 @@ export function VisitScreen(props: {
         />
       ) : null}
       {visit.status === 'confirmed' && !moving ? (
-        <Button kind="secondary" label={v.share} onPress={() => void shareVisit()} />
+        <Button
+          kind="secondary"
+          label={v.share}
+          busy={shareBusy}
+          onPress={() => void shareVisit()}
+        />
       ) : null}
       {shareInfo ? (
         <Text role="status" style={styles.muted}>
@@ -869,6 +888,7 @@ export function VisitScreen(props: {
         <VisitLinkButton
           label={v.directions}
           success={visitCopy[locale].directionsOpened}
+          retry={t.retry}
           openError={visitCopy[locale].openLinkError}
           getUrl={() => directionsUrl(visit.salon, Platform.OS)}
         />
@@ -950,7 +970,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 14 },
-  top: { flexDirection: 'row', marginLeft: -8 },
+  top: { alignItems: 'flex-start', marginLeft: -8 },
   when: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -958,7 +978,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  day: { fontSize: 18, fontWeight: '600', color: colors.ink, flexShrink: 1 },
+  day: { maxWidth: '100%', fontSize: 18, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   faded: { color: colors.muted, textDecorationLine: 'line-through' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   small: { color: colors.muted, fontSize: 13, lineHeight: 18, textAlign: 'center' },
