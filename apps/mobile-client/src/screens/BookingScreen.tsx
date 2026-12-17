@@ -1076,7 +1076,7 @@ export function BookingScreen(props: {
               </View>
             ) : null}
             {visibleDates.length === 0 ? (
-              <Text role="status" aria-live="polite" style={styles.muted}>
+              <Text aria-live="polite" style={styles.muted}>
                 {b.noSlotsAtAll}
               </Text>
             ) : (
@@ -1111,13 +1111,13 @@ export function BookingScreen(props: {
                 </ScrollView>
                 {day ? <Text style={styles.strong}>{formatDay(day, locale)}</Text> : null}
                 {!daySlots && !result?.error ? (
-                  <Text role="status" aria-live="polite" style={styles.muted}>
+                  <Text aria-live="polite" style={styles.muted}>
                     {t.visit.loadingSlots}
                   </Text>
                 ) : null}
                 {!heldOnDay && daySlots?.length === 0 ? (
                   <View>
-                    <Text role="status" aria-live="polite" style={styles.muted}>
+                    <Text aria-live="polite" style={styles.muted}>
                       {b.noSlotsDay}
                     </Text>
                     {freeDates.length > 0 && (

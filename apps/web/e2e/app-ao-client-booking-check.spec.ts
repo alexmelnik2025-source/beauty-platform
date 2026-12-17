@@ -74,7 +74,7 @@ for (const width of [320, 390]) {
       await fits(error, width);
       await page.getByRole('button', { name: t.retry }).click();
       await page.getByRole('button', { name: /^Dowolny mistrz,/ }).click();
-      await fits(page.getByRole('status').filter({ hasText: b.noSlotsAtAll }), width);
+      await fits(page.locator('[aria-live="polite"]').filter({ hasText: b.noSlotsAtAll }), width);
       await expect(page.getByRole('button', { name: b.next, exact: true })).toBeDisabled();
       await expect(page.getByRole('alert')).toHaveCount(0);
     });
