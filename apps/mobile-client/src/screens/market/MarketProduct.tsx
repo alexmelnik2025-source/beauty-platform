@@ -12,7 +12,7 @@ import { clientLocation } from '../../clientLocation';
 import { formatKm, formatMoment } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
 import { cartText, deliveryFee, marketPrice, nextVisitAt } from '../../shop';
-import { Button, Chip, colors, Heading, Pressable } from '../../ui';
+import { Button, Chip, colors, Heading, Pressable, useProductSurface } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { ProductActionButton, reserveOne, useProductLock } from '../VisitProductsCard';
 import { marketWords } from '../marketWords';
@@ -63,6 +63,7 @@ export function MarketProduct(
   },
 ) {
   const { api, t, locale, product: p } = props;
+  const surface = useProductSurface();
   const words = marketWords[locale];
   const [choice, choose] = useState(props.initialOfferId);
   const [distances, setDistances] = useState(new Map<string, number>());
@@ -126,7 +127,7 @@ export function MarketProduct(
   return (
     <View style={styles.page}>
       <ScrollView contentContainerStyle={{ paddingBottom: 18 }}>
-        <View style={[styles.hero, p.photoId && { aspectRatio: multi ? 1.55 : 1.16 }]}>
+        <View style={[styles.hero, surface, p.photoId && { aspectRatio: multi ? 1.55 : 1.16 }]}>
           <ProductPhoto id={p.photoId} name={p.name} />
           <View style={styles.back}>
             <Button label="‹" kind="link" a11yLabel={t.shop.backToShop} onPress={props.onBack} />
@@ -344,7 +345,6 @@ export function MarketProduct(
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.card },
   hero: {
-    backgroundColor: colors.productSurface,
     width: '100%',
     padding: 12,
     alignItems: 'flex-start',

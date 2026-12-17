@@ -3,8 +3,16 @@ import type { Locale, ShopProduct } from '../../api';
 import { API_URL } from '../../config';
 import { fill, type Dictionary } from '../../i18n';
 import { marketPrice, marketText } from '../../shop';
-import { colors, Pressable } from '../../ui';
+import { colors, Pressable, useProductSurface } from '../../ui';
 import { marketWords } from '../marketWords';
+
+export function ProductName({ name, expanded = false }: { name: string; expanded?: boolean }) {
+  return (
+    <Text numberOfLines={expanded ? undefined : 2} ellipsizeMode="tail" style={styles.name}>
+      {name}
+    </Text>
+  );
+}
 
 export function ProductPhoto({ id, name }: { id: string | null; name?: string }) {
   return id ? (
@@ -16,7 +24,12 @@ export function ProductPhoto({ id, name }: { id: string | null; name?: string })
       accessibilityLabel={name}
       style={StyleSheet.absoluteFill}
     />
-  ) : null;
+  ) : (
+    <View accessible={false} style={[StyleSheet.absoluteFill, styles.placeholder]}>
+      <View style={styles.cap} />
+      <View style={styles.bottle} />
+    </View>
+  );
 }
 
 export function Heart({
@@ -52,6 +65,7 @@ export function productType(t: Dictionary, locale: Locale, p: ShopProduct) {
 
 export function ProductCard({
   product: p,
+  expanded,
   t,
   locale,
   basket,
@@ -61,6 +75,7 @@ export function ProductCard({
   onSave,
 }: {
   product: ShopProduct;
+  expanded?: boolean;
   t: Dictionary;
   locale: Locale;
   basket: string[];
@@ -69,6 +84,7 @@ export function ProductCard({
   saved: boolean;
   onSave: () => void;
 }) {
+  const surface = useProductSurface();
   const offer = p.offers[0];
   const multi = p.offers.length > 1;
   const labels = marketText[locale];
@@ -93,11 +109,11 @@ export function ProductCard({
         onPress={onOpen}
         style={({ pressed }) => [{ gap: 4 }, pressed && { opacity: 0.65 }]}
       >
-        <View style={styles.photo}>
+        <View style={[styles.photo, surface]}>
           <ProductPhoto id={p.photoId} name={p.name} />
         </View>
         {!!type && <Text style={styles.type}>{type}</Text>}
-        <Text style={styles.name}>{p.name}</Text>
+        <ProductName name={p.name} expanded={expanded} />
         {!!from && <Text style={styles.price}>{from}</Text>}
         <Text style={styles.small}>{pickup}</Text>
       </Pressable>
@@ -133,12 +149,14 @@ export function ProductCard({
 }
 
 const styles = StyleSheet.create({
+  placeholder: { backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
+  cap: { width: 10, height: 5, borderRadius: 1, backgroundColor: colors.muted },
+  bottle: { width: 20, height: 26, borderRadius: 5, borderWidth: 2, borderColor: colors.muted },
   photo: {
     width: '100%',
-    aspectRatio: 1.04,
+    aspectRatio: 1,
     borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: colors.productSurface,
     marginBottom: 3,
   },
   controls: {

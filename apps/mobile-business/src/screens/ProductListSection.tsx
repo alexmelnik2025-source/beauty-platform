@@ -47,6 +47,25 @@ import { DeliveryCard } from './DeliveryCard';
 import { StocktakeCard } from './StocktakeCard';
 import type { SalonChoice } from './SalonsScreen';
 
+type ProductFilter = 'all' | 'active' | 'low';
+
+export function filterProducts(
+  products: Product[] | undefined,
+  query: string,
+  filter: ProductFilter,
+  pinned: (string | null)[],
+) {
+  if (!products) return [];
+  if (filter === 'all' && !query) return products;
+  // Keep unfinished edits and confirmations visible when the search changes.
+  return products.filter(
+    (product) =>
+      pinned.includes(product.id) ||
+      ((filter === 'all' || (filter === 'active' ? product.active : needsReorder(product))) &&
+        (!query || matchesProductSearch(product, query))),
+  );
+}
+
 /**
  * Task 397: the salon's list of products sold at
  * a visit, as in the cabinet (task 395): add, change the name or price, «Nie sprzedajemy» /
@@ -81,7 +100,7 @@ export function ProductListSection(props: {
   const { api, t, salon } = props;
   const p = t.products;
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'active' | 'low'>('all');
+  const [filter, setFilter] = useState<ProductFilter>('all');
   const [moreOpen, setMoreOpen] = useState(false);
   const [adding, setAdding] = useFormDraft('products.adding', false);
   const [addOptions, setAddOptions] = useFormDraft('products.addOptions', false);
@@ -247,19 +266,10 @@ export function ProductListSection(props: {
   const freshLow = parseStock(fresh.low);
   const draftBarcode = parseBarcode(draft.barcode);
   const freshBarcode = parseBarcode(fresh.barcode);
-  const shown = useMemo(() => {
-    if (!products) return [];
-    if (filter === 'all' && !query) return products;
-    return products.filter(
-      (x) =>
-        x.id === writeOffId ||
-        x.id === deliveryId ||
-        x.id === editId ||
-        x.id === askRemove ||
-        (matchesProductSearch(x, query) &&
-          (filter === 'all' || (filter === 'active' ? x.active : needsReorder(x)))),
-    );
-  }, [products, editId, askRemove, writeOffId, deliveryId, query, filter]);
+  const shown = useMemo(
+    () => filterProducts(products, query, filter, [editId, askRemove, writeOffId, deliveryId]),
+    [products, editId, askRemove, writeOffId, deliveryId, query, filter],
+  );
   const toggleHistory = async (id: string) => {
     if (history?.id === id) {
       setHistory(null);
@@ -300,10 +310,13 @@ export function ProductListSection(props: {
   const summary = useMemo(() => {
     if (!products) return null;
     const active = products.filter((x) => x.active);
-    return fill(t.shop.summary, {
-      shown: String(active.filter((x) => x.inSalonShop).length),
-      all: String(active.length),
-    });
+    return {
+      hasInactive: active.length < products.length,
+      text: fill(t.shop.summary, {
+        shown: String(active.filter((x) => x.inSalonShop).length),
+        all: String(active.length),
+      }),
+    };
   }, [products, t.shop.summary]);
   const header = (
     <View style={styles.header}>
@@ -486,7 +499,7 @@ export function ProductListSection(props: {
           </FormCard>
         )}
         <View style={styles.operations}>
-          {summary && <Text style={styles.summary}>{summary}</Text>}
+          {summary && <Text style={styles.summary}>{summary.text}</Text>}
           {products && products.length > 0 && (
             <View style={styles.row}>
               <Button
@@ -695,7 +708,7 @@ export function ProductListSection(props: {
             testID="products-search"
           />
         ) : null}
-        {products?.some((product) => !product.active) ? (
+        {summary?.hasInactive ? (
           <View style={styles.row}>
             <Switch
               accessibilityLabel={t.navigation.active}
@@ -713,7 +726,7 @@ export function ProductListSection(props: {
             accessibilityLiveRegion="polite"
             testID="products-search-none"
           >
-            {filter === 'low' && !toOrder.length ? p.nothingToOrder : p.searchNone}
+            {!query && filter === 'low' && !toOrder.length ? p.nothingToOrder : p.searchNone}
           </Text>
         ) : null}
       </View>
@@ -1168,10 +1181,29 @@ const ProductRow = memo(function ProductRow({
   }, [id, loadCard, attempt]);
   const details = result?.id === id ? result : null;
   const card = details && 'card' in details ? details.card : undefined;
+  const p = t.products;
+  const price = useMemo(
+    () => formatPrice(product.priceGrosze, salon.currency, locale),
+    [product.priceGrosze, salon.currency, locale],
+  );
+  const stock =
+    product.stockQuantity === null
+      ? p.historyNotCounted
+      : product.stockQuantity === 0
+        ? p.stockNone
+        : [
+            fill(t.shop.pieces, { n: String(product.stockQuantity) }),
+            product.lowStock ? p.lowBadge : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
+  const status = product.active ? t.navigation.active : p.notSold;
+  const visibility = productVisibilityLabel(product, p);
   return (
     <Card>
       <Pressable
         accessibilityLabel={product.name}
+        accessibilityHint={[price, stock, status, visibility].join(' · ')}
         accessibilityRole="button"
         accessibilityState={{ expanded: expanded }}
         aria-expanded={expanded}
@@ -1179,7 +1211,21 @@ const ProductRow = memo(function ProductRow({
         style={styles.productRow}
       >
         <ProductPhoto photoId={card?.photoId} api={api} />
-        <ProductSummary product={product} t={t} currency={salon.currency} locale={locale} />
+        <View style={styles.summaryBody}>
+          <View style={styles.productName}>
+            <Text style={styles.name}>{product.name}</Text>
+            <Text style={styles.muted}>{status}</Text>
+            <Text style={styles.muted}>{visibility}</Text>
+          </View>
+          <View style={styles.productAmounts}>
+            <Text style={styles.name}>{price}</Text>
+            <Text
+              style={product.lowStock || product.stockQuantity === 0 ? styles.warn : styles.muted}
+            >
+              {stock}
+            </Text>
+          </View>
+        </View>
         <Text aria-hidden style={styles.muted}>
           {expanded ? '▾' : '›'}
         </Text>
@@ -1214,44 +1260,6 @@ const ProductRow = memo(function ProductRow({
           </Text>
         ))}
     </Card>
-  );
-});
-
-const ProductSummary = memo(function ProductSummary({
-  product,
-  t,
-  currency,
-  locale,
-}: {
-  product: Product;
-  t: Dictionary;
-  currency: string;
-  locale: Locale;
-}) {
-  const p = t.products;
-  return (
-    <>
-      <View style={styles.productName}>
-        <Text style={styles.name}>{product.name}</Text>
-        <Text style={styles.muted}>{product.active ? t.navigation.active : p.notSold}</Text>
-        <Text style={styles.muted}>{productVisibilityLabel(product, p)}</Text>
-      </View>
-      <View style={styles.productAmounts}>
-        <Text style={styles.name}>{formatPrice(product.priceGrosze, currency, locale)}</Text>
-        <Text style={product.lowStock || product.stockQuantity === 0 ? styles.warn : styles.muted}>
-          {product.stockQuantity === null
-            ? p.historyNotCounted
-            : product.stockQuantity === 0
-              ? p.stockNone
-              : [
-                  fill(t.shop.pieces, { n: String(product.stockQuantity) }),
-                  product.lowStock ? p.lowBadge : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-        </Text>
-      </View>
-    </>
   );
 });
 
@@ -1295,8 +1303,16 @@ const styles = StyleSheet.create({
   controls: { gap: 8 },
   invalid: { borderColor: colors.danger },
   productRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  productAmounts: { maxWidth: '40%', alignItems: 'flex-end' },
-  productName: { flex: 1, minWidth: 0 },
+  summaryBody: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    alignItems: 'center',
+  },
+  productAmounts: { maxWidth: '100%', flexShrink: 1 },
+  productName: { flexGrow: 1, flexShrink: 1, flexBasis: 165, minWidth: 0 },
   photo: { width: 42, height: 50, borderRadius: 10, backgroundColor: colors.soft },
   placeholder: { alignItems: 'center', justifyContent: 'center' },
   top: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
