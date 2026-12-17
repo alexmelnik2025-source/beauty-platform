@@ -5,7 +5,7 @@ import { ClientApi, type Locale, type PublicReviews } from '../api';
 import { LOCALE_TAGS, parseInstant } from '../format';
 import { API_URL } from '../config';
 import { tokenStore } from '../storage';
-import { errorText, type FormFailure } from '../errors';
+import { errorText } from '../errors';
 import { FormFeedback } from '../FormFeedback';
 import { fill, type Dictionary } from '../i18n';
 import {
@@ -110,16 +110,16 @@ export const ReviewRow = memo(function ReviewRow({
       </Text>
       {review.text ? <Text style={styles.text}>{review.text}</Text> : null}
       <View style={styles.byline}>
-        {staff && (
+        {staff ? (
           <Text accessible={false} aria-hidden style={styles.initials}>
             {staff
               .split(/\s+/)
               .slice(0, 2)
-              .map((part) => part[0])
+              .map((part) => Array.from(part)[0])
               .join('')
               .toLocaleUpperCase(locale)}
           </Text>
-        )}
+        ) : null}
         <Text style={[styles.muted, { flex: 1, minWidth: 0 }]}>
           {[when, review.serviceName?.trim(), staff && fill(t.salon.withStaff, { name: staff })]
             .filter(Boolean)
@@ -173,9 +173,11 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   const reader = useRef<ClientApi | null>(null);
   const active = useRef<{ key: string; before?: string } | null>(null);
   const reads = useRef(new Map<string, Promise<PublicReviews>>());
-  const [failure, setFailure] = useState<(FormFailure & { before?: string }) | null>(null);
-  const tRef = useRef(t);
-  tRef.current = t;
+  const [failure, setFailure] = useState<{
+    cause: unknown;
+    retry: () => void;
+    before?: string;
+  } | null>(null);
 
   const load = useCallback(
     async (who: string | null, withStars: number | null, before?: string, reuse = false) => {
@@ -230,7 +232,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
         if (active.current === current) {
           setFailure({
             before,
-            message: errorText(e, tRef.current),
+            cause: e,
             retry: () => void load(who, withStars, before),
           });
         }
@@ -358,7 +360,10 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
           </Text>
         ) : null}
         <ReviewRows key={JSON.stringify([staffId, rating])} items={items} t={t} locale={locale} />
-        <FormFeedback failure={failure} retryLabel={t.retry} />
+        <FormFeedback
+          failure={failure && { message: errorText(failure.cause, t), retry: failure.retry }}
+          retryLabel={t.retry}
+        />
         {next && !failure && loading !== 'page' ? (
           <Button
             kind="secondary"
@@ -381,6 +386,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     paddingVertical: 6,
     minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: 12,
     justifyContent: 'center',
     borderRadius: 18,
