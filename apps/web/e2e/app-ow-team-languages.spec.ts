@@ -99,12 +99,11 @@ test('salon specialist languages fit at 320px', async ({ page }) => {
     await page.goto(client.url + '/pl/b/studio-nz');
     await page.getByRole('tab', { name: 'Zespół' }).click();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-    await expectAuditTextFits(page.getByText(/polski, angielski/));
+    const ola = page.getByRole('button', { name: /^Ola, Mówi: polski, angielski/ });
+    await expectAuditTextFits(ola.getByText('PL EN', { exact: true }));
     await page.goto(client.url + path);
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-    await expectAuditTextFits(
-      page.getByRole('button', { name: /^Ola/ }).getByText(/Mówi po: polski, angielski/),
-    );
+    await expectAuditTextFits(ola.getByText('PL EN', { exact: true }));
   } finally {
     client.server.close();
   }

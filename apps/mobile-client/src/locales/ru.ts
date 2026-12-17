@@ -474,6 +474,7 @@ export const ru: Dictionary = {
     back: '‹ Назад',
     book: 'Записаться',
     bookHint: 'Без пароля и регистрации. Код подтверждения придёт на почту.',
+    staffSpeaks: 'Говорит',
     speaks: 'Говорим',
     freeToday: 'На сегодня есть свободное время',
     portfolio: 'Примеры работ',

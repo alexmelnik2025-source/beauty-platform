@@ -469,6 +469,7 @@ export const sq: Dictionary = {
     back: '‹ Kthehu',
     book: 'Rezervo',
     bookHint: 'Pa fjalëkalim, pa llogari — kodi i konfirmimit vjen me email.',
+    staffSpeaks: 'Flet',
     speaks: 'Flasim',
     freeToday: 'Ka orare të lira sot',
     portfolio: 'Shembuj punimesh',

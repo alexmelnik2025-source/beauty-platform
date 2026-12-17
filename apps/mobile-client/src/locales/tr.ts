@@ -470,6 +470,7 @@ export const tr: Dictionary = {
     back: '‹ Geri',
     book: 'Randevu al',
     bookHint: 'Şifre yok, hesap yok — onay kodu e-postayla gelir.',
+    staffSpeaks: 'Konuştuğu dil',
     speaks: 'Konuştuğumuz diller',
     freeToday: 'Bugün müsait',
     portfolio: 'Çalışma örnekleri',

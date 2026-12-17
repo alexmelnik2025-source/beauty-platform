@@ -1,3 +1,4 @@
+import { staffLanguageCodes } from '../staffLanguageCodes';
 import { choiceLabel, filterLabel } from './clientAccessibility';
 import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import {
@@ -1019,15 +1020,12 @@ export function BookingScreen(props: {
                   title={s.displayName}
                   selected={s.id === staffId}
                   photoUrl={s.photoUrl}
-                  // Task 163: the specialist's languages at the choice, as on the site.
+                  codes={staffLanguageCodes(s.languages, t)}
                   meta={
                     [
                       specialtyText(s, t.specialty),
                       // Task 384: the specialist's stars, as on the salon cards of the catalogue.
                       s.rating != null ? ratingText(s, t.catalog.rating, locale) : '',
-                      (s.languages ?? []).length > 0
-                        ? `${b.speaksFilter}: ${(s.languages ?? []).map((l) => t.spoken[l]).join(', ')}`
-                        : '',
                     ]
                       .filter(Boolean)
                       .join(' · ') || undefined
@@ -1596,6 +1594,7 @@ function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string 
 }
 
 function Choice(props: {
+  codes?: ReturnType<typeof staffLanguageCodes>;
   title: string;
   titleID?: string;
   selected: boolean;
@@ -1611,7 +1610,12 @@ function Choice(props: {
       accessibilityRole="button"
       accessibilityState={{ selected: props.selected }}
       aria-pressed={props.selected}
-      accessibilityLabel={choiceLabel(props.title, props.meta, props.free, props.right)}
+      accessibilityLabel={choiceLabel(
+        props.title,
+        [props.codes?.label, props.meta].filter(Boolean).join(', '),
+        props.free,
+        props.right,
+      )}
       onPress={props.onPress}
       style={({ pressed }) => [styles.choice, pressed && { opacity: 0.7 }]}
     >
@@ -1620,6 +1624,7 @@ function Choice(props: {
         <Text nativeID={props.titleID} style={styles.strong}>
           {props.title}
         </Text>
+        {props.codes && <Text style={styles.muted}>{props.codes.text}</Text>}
         {props.meta ? <Text style={styles.muted}>{props.meta}</Text> : null}
         {props.free ? <Text style={styles.free}>{props.free}</Text> : null}
       </View>
