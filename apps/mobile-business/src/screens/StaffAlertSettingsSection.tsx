@@ -176,10 +176,23 @@ export function StaffAlertSettingsSection({
                   <Pressable
                     accessibilityRole="switch"
                     aria-invalid={invalid.includes(key)}
-                    aria-describedby={invalid.includes(key) ? `alert-error-${key}` : undefined}
+                    aria-describedby={
+                      invalid.includes(key)
+                        ? `alert-error-${key}`
+                        : key === 'noShowRebookOffer'
+                          ? 'rebook-offer-hint'
+                          : undefined
+                    }
                     aria-checked={form[key]}
                     accessibilityState={{ checked: form[key], disabled: busy }}
                     accessibilityLabel={words[key]}
+                    accessibilityHint={
+                      invalid.includes(key)
+                        ? businessSetupWords[locale].invalid
+                        : key === 'noShowRebookOffer'
+                          ? words.noShowRebookOfferHint
+                          : undefined
+                    }
                     disabled={busy}
                     onPress={() => edit({ [key]: !form[key] })}
                     style={[
@@ -209,7 +222,9 @@ export function StaffAlertSettingsSection({
                       (v) => words.hours.replace('{n}', String(v)),
                       (v) => edit({ awaitingApprovalHours: v }),
                     )}
-                  {key === 'noShowRebookOffer' && <Text>{words.noShowRebookOfferHint}</Text>}
+                  {key === 'noShowRebookOffer' && (
+                    <Text nativeID="rebook-offer-hint">{words.noShowRebookOfferHint}</Text>
+                  )}
                 </View>
               ))}
               {choices(

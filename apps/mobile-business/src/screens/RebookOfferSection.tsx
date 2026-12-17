@@ -22,22 +22,23 @@ export function offerError(cause: unknown, t: Dictionary) {
         return words.sent;
     }
   }
-  return errorText(cause, t);
+  return errorText(cause, t) || t.error.network;
 }
 
-export function RebookOfferSection({
-  api,
-  orgId,
-  locationId,
-  id,
-  t,
-}: {
+type Props = {
   api: BusinessApi;
   orgId: string;
   locationId: string;
   id: string;
   t: Dictionary;
-}) {
+};
+export function RebookOfferSection(props: Props) {
+  return <VisitOffer key={`${props.orgId}/${props.locationId}/${props.id}`} {...props} />;
+}
+
+function VisitOffer({ api, orgId, locationId, id, t }: Props) {
+  const [attempt, setAttempt] = useState(0);
+  const [alreadySent, setAlreadySent] = useState(false);
   const [offer, setOffer] = useState<RebookOffer | null>(null);
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,19 +48,34 @@ export function RebookOfferSection({
       (result) => {
         if (active) setOffer(result);
       },
-      () => {
-        if (active) setOffer(null);
+      (cause) => {
+        if (!active || (cause instanceof ApiError && [403, 404].includes(cause.status))) return;
+        setFailure({ cause });
       },
     );
     return () => {
       active = false;
     };
-  }, [api, orgId, locationId, id]);
+  }, [api, orgId, locationId, id, attempt]);
 
   const words = t.visit.rebookOffer;
   const state = offerState(offer);
-  if (state === 'hidden') return null;
-  if (state === 'sent')
+  if (state === 'hidden')
+    return failure ? (
+      <View style={{ gap: 6 }}>
+        <ErrorText>{offerError(failure.cause, t)}</ErrorText>
+        <Button
+          kind="secondary"
+          label={t.retry}
+          a11yLabel={`${t.retry} · ${words.send}`}
+          onPress={() => {
+            setFailure(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      </View>
+    ) : null;
+  if (alreadySent || state === 'sent')
     return (
       <Text role="status" accessibilityLiveRegion="polite">
         {words.sent}
@@ -72,7 +88,9 @@ export function RebookOfferSection({
     try {
       setOffer(await api.sendRebookOffer(orgId, locationId, id));
     } catch (cause) {
-      setFailure({ cause });
+      if (cause instanceof ApiError && cause.status === 409 && cause.code === 'ALREADY_SENT') {
+        setAlreadySent(true);
+      } else setFailure({ cause });
     } finally {
       setBusy(false);
     }
