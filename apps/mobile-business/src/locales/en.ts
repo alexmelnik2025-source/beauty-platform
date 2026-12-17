@@ -442,6 +442,9 @@ export const en: Dictionary = {
     inactiveDays: '{days} days',
     inactiveHint:
       'They came before, but not in this time, and have nothing booked. Send offers only to people who agreed to marketing.',
+    emptyHint: 'Add your first client.',
+    searchHint: 'Change or clear your search.',
+    filtersHint: 'Change or clear the filters.',
     inactiveNone: 'Nobody — everyone comes back.',
     /** Task 280: the order of the client list. */
     sort: 'Order',

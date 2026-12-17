@@ -440,6 +440,9 @@ export const ru: Dictionary = {
     inactiveDays: '{days} дней',
     inactiveHint:
       'Уже были, но не за это время и без записи. Предложения — только тем, кто согласился на маркетинг.',
+    emptyHint: 'Добавьте первого клиента.',
+    searchHint: 'Измените или очистите поисковый запрос.',
+    filtersHint: 'Измените или сбросьте фильтры.',
     inactiveNone: 'Никого — все возвращаются.',
     /** Task 280: the order of the client list. */
     sort: 'Порядок',

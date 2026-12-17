@@ -439,6 +439,9 @@ export const uk: Dictionary = {
     inactiveDays: '{days} днів',
     inactiveHint:
       'Уже були, але не за цей час і без запланованого візиту. Пропозиції — лише тим, хто погодився на маркетинг.',
+    emptyHint: 'Додайте першого клієнта.',
+    searchHint: 'Змініть або очистьте пошуковий запит.',
+    filtersHint: 'Змініть або скиньте фільтри.',
     inactiveNone: 'Нікого — усі повертаються.',
     /** Task 280: the order of the client list. */
     sort: 'Порядок',
