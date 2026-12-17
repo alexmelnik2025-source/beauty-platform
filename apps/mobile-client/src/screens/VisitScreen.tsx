@@ -3,7 +3,7 @@ import { bookingProductsWords } from './bookingProductsWords';
 import { visitCopy } from '../locales/visitCopy';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
@@ -451,6 +451,17 @@ export function VisitScreen(props: {
       })),
     [slots, visit.start, locale],
   );
+  const selectDay = useCallback((date: string) => {
+    setChangeFailure(null);
+    setMoveError('');
+    setPickedDay(date);
+    setPending(null);
+  }, []);
+  const selectSlot = useCallback((slot: Slot) => {
+    setChangeFailure(null);
+    setMoveError('');
+    setPending(slot);
+  }, []);
   const activeDay = days.find((d) => d.date === pickedDay) ?? days[0];
   const showReview =
     details?.status === 'completed' ||
@@ -596,43 +607,18 @@ export function VisitScreen(props: {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.days}
               >
-                {days.map((d) => {
-                  const { chip } = d;
-                  const on = d === activeDay;
-                  return (
-                    <Pressable
-                      key={d.date}
-                      accessibilityRole="button"
-                      accessibilityLabel={d.label}
-                      accessibilityState={{ selected: on, disabled: busy }}
-                      aria-pressed={on}
-                      disabled={busy}
-                      onPress={() => {
-                        setChangeFailure(null);
-                        setMoveError('');
-                        setPickedDay(d.date);
-                        setPending(null);
-                      }}
-                      style={[styles.dayChip, on && styles.dayChipOn]}
-                    >
-                      <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
-                      <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
-                    </Pressable>
-                  );
-                })}
+                {days.map((d) => (
+                  <MoveDay key={d.date} d={d} on={d === activeDay} busy={busy} select={selectDay} />
+                ))}
               </ScrollView>
               <View style={styles.times}>
                 {(activeDay?.slots ?? []).map((slot) => (
-                  <Chip
+                  <MoveTime
                     key={slot.start}
-                    label={slot.time}
+                    slot={slot}
                     pressed={pending?.start === slot.start}
-                    disabled={busy}
-                    onPress={() => {
-                      setChangeFailure(null);
-                      setMoveError('');
-                      setPending(slot);
-                    }}
+                    busy={busy}
+                    select={selectSlot}
                   />
                 ))}
               </View>
@@ -891,6 +877,48 @@ export function VisitScreen(props: {
     </ScrollView>
   );
 }
+
+const MoveDay = memo(function MoveDay({
+  d,
+  on,
+  busy,
+  select,
+}: {
+  d: { date: string; chip: ReturnType<typeof dayChip>; label: string };
+  on: boolean;
+  busy: boolean;
+  select: (date: string) => void;
+}) {
+  const { chip } = d;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={d.label}
+      accessibilityState={{ selected: on, disabled: busy }}
+      aria-pressed={on}
+      disabled={busy}
+      onPress={() => select(d.date)}
+      style={[styles.dayChip, on && styles.dayChipOn]}
+    >
+      <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
+      <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
+    </Pressable>
+  );
+});
+
+const MoveTime = memo(function MoveTime({
+  slot,
+  pressed,
+  busy,
+  select,
+}: {
+  slot: Slot;
+  pressed: boolean;
+  busy: boolean;
+  select: (slot: Slot) => void;
+}) {
+  return <Chip label={slot.time} pressed={pressed} disabled={busy} onPress={() => select(slot)} />;
+});
 
 function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string; t: Dictionary }) {
   const [enabled, setEnabled] = useState(false);

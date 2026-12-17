@@ -1,3 +1,4 @@
+import { useBatchedRows } from './useBatchedRows';
 import { ProfileEmpty } from './ProfileEmpty';
 import { TierBadge } from '../TierBadge';
 import { memo, useState } from 'react';
@@ -48,7 +49,7 @@ export const BonusesView = memo(function BonusesView(props: {
   );
 });
 
-function BonusCard({
+const BonusCard = memo(function BonusCard({
   t,
   locale,
   card,
@@ -133,25 +134,7 @@ function BonusCard({
             {showHistory ? (
               <>
                 <View role="list" aria-label={t.bonuses.history}>
-                  {card.history.map((h) => (
-                    <View key={h.id} role="listitem" style={styles.row}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.text}>
-                          {t.bonuses.type[h.type]}
-                          {h.serviceName ? ` · ${h.serviceName}` : ''}
-                        </Text>
-                        <Text style={styles.muted}>
-                          {formatDate(h.createdAt, locale)}
-                          {h.expiresAt && h.points > 0
-                            ? ` · ${fill(t.bonuses.validUntil, { date: formatDate(h.expiresAt, locale) })}`
-                            : ''}
-                        </Text>
-                      </View>
-                      <Text style={styles.strong}>
-                        {bonusMoney(h.points, locale, true, card.currency)}
-                      </Text>
-                    </View>
-                  ))}
+                  <HistoryRows card={card} t={t} locale={locale} />
                 </View>
                 <Text style={styles.muted}>
                   {fill(t.bonuses.lifetime, {
@@ -175,7 +158,51 @@ function BonusCard({
       </Card>
     </View>
   );
+});
+
+function HistoryRows({
+  card,
+  t,
+  locale,
+}: {
+  card: ClientLoyaltyCard;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  return useBatchedRows(card.history).map((entry) => (
+    <HistoryRow key={entry.id} entry={entry} currency={card.currency} t={t} locale={locale} />
+  ));
 }
+
+const HistoryRow = memo(function HistoryRow({
+  entry: h,
+  currency,
+  t,
+  locale,
+}: {
+  entry: ClientLoyaltyCard['history'][number];
+  currency: string;
+  t: Dictionary;
+  locale: Locale;
+}) {
+  return (
+    <View role="listitem" style={styles.row}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.text}>
+          {t.bonuses.type[h.type]}
+          {h.serviceName ? ` · ${h.serviceName}` : ''}
+        </Text>
+        <Text style={styles.muted}>
+          {formatDate(h.createdAt, locale)}
+          {h.expiresAt && h.points > 0
+            ? ` · ${fill(t.bonuses.validUntil, { date: formatDate(h.expiresAt, locale) })}`
+            : ''}
+        </Text>
+      </View>
+      <Text style={styles.strong}>{bonusMoney(h.points, locale, true, currency)}</Text>
+    </View>
+  );
+});
 
 function BonusDetails({
   t,
