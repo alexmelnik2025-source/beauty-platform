@@ -5,7 +5,7 @@ export async function homeDistrict(place: Place | null) {
   if (!place) return null;
   try {
     const [address] = await reverseGeocodeAsync(place);
-    return address?.district || address?.city || null;
+    return [...new Set([address?.city, address?.district].filter(Boolean))].join(', ') || null;
   } catch {
     return null;
   }
