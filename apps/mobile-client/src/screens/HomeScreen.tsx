@@ -107,7 +107,8 @@ export function HomeScreen(props: {
       )
       .then((res) => {
         if (!controller.signal.aborted) {
-          const list = manual ? res.items.filter((s) => placesFor(s).includes(manual)) : res.items;
+          const items = res.items ?? [];
+          const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
           setRecommended(list.slice(0, 6));
           setLoadedLocale(locale);
           setOpenCount(res.openNowCount);
