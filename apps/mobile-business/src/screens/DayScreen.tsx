@@ -146,8 +146,16 @@ export function DayScreen(props: {
   const [mineId, setMineId] = useState<string | null>(null);
   const [filterId, setStaffId] = useState(() => calendarFilters.get(salon) ?? null);
   const calendar = useMemo(
-    () => dayResponse && calendarForTeam(dayResponse, staffList, salon, mineId),
-    [dayResponse, staffList, salon, mineId],
+    () =>
+      dayResponse &&
+      calendarForTeam(
+        dayResponse,
+        staffList,
+        salon,
+        mineId,
+        myPerms?.permissions.viewAllAppointments,
+      ),
+    [dayResponse, staffList, salon, mineId, myPerms],
   );
   const [staffPicker, setStaffPicker] = useState(false);
   const [rights, setRights] = useState<MyRights | null>(null);

@@ -69,3 +69,18 @@ test('staff never sees other or unassigned visits, including before the account 
   expect(visitsOfDay(mine, date).map((v) => v.id)).toEqual(['visit1']);
   expect(calendarForTeam(day, team, salon, null)).toMatchObject({ staff: [], appointments: [] });
 });
+
+test('view-all keeps off-roster cards reachable without exposing other active columns or unassigned visits', () => {
+  const salon = { locationId: 'salon', role: 'staff' } as const;
+  const former = {
+    ...day.appointments[1]!,
+    id: 'old',
+    staff: { id: '3', displayName: 'Inactive' },
+  };
+  const response = { ...day, appointments: [...day.appointments, former] };
+  const personal = calendarForTeam(response, team, salon, '1');
+  expect(personal.appointments.map((v) => v.id)).toEqual(['visit1']);
+  const allowed = calendarForTeam(response, team, salon, '1', true);
+  expect(allowed.staff.map((s) => s.id)).toEqual(['1']);
+  expect(allowed.appointments.map((v) => v.id)).toEqual(['visit1', 'old']);
+});

@@ -12,12 +12,20 @@ export function calendarForTeam(
   team: StaffList,
   salon: Pick<SalonChoice, 'locationId' | 'role'>,
   mine: string | null,
+  viewAllAppointments = false,
 ): Calendar {
   if (salon.role === 'staff') {
+    // The grid stays personal. A permitted off-roster booking (e.g. a former
+    // specialist) still needs its fallback card, with separate edit permissions.
+    const active = new Set(day.staff.map((person) => person.id));
+    for (const person of team) if (person.active) active.add(person.id);
     return {
       ...day,
       staff: day.staff.filter((person) => person.id === mine),
-      appointments: day.appointments.filter((visit) => mine && visit.staff?.id === mine),
+      appointments: day.appointments.filter((visit) => {
+        const id = visit.staff?.id;
+        return !!mine && !!id && (id === mine || (viewAllAppointments && !active.has(id)));
+      }),
       blocks: day.blocks?.filter((block) => !block.staffId || block.staffId === mine),
       timeOff: day.timeOff?.filter((off) => off.staffId === mine),
     };
