@@ -634,8 +634,7 @@ export function ClientsScreen(props: {
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
         data={list ?? undefined}
-        windowSize={9}
-        maxToRenderPerBatch={6}
+        maxToRenderPerBatch={Platform.OS === 'web' ? undefined : 6}
         keyExtractor={clientKey}
         renderItem={renderClient}
         ListHeaderComponent={header}

@@ -125,3 +125,31 @@ for (const [width, role, locale] of [
     });
   });
 }
+
+test.describe('Client list pagination', () => {
+  test.use({ locale: 'pl-PL', viewport: { width: 390, height: 844 }, isMobile: true });
+  test('keeps the first page available and appends the remaining clients', async ({ page }) => {
+    const c = DICTIONARIES.pl.clients;
+    await installAuditSession(page, 'owner');
+    const clients = Array.from({ length: 105 }, (_, i) => ({
+      id: String(i),
+      name: 'AE ' + i,
+      phone: '+48601000' + String(i).padStart(3, '0'),
+    }));
+    await page.route(org + '/customers?*', (route) => {
+      const offset = Number(new URL(route.request().url()).searchParams.get('offset'));
+      return route.fulfill({ json: clients.slice(offset, offset + 50) });
+    });
+    await page.goto(preview());
+    await page.getByRole('tab', { name: c.open, exact: true }).click();
+    const rows = page.getByRole('button').filter({ hasText: /AE \d+/ });
+    const more = page.getByRole('button', { name: c.more, exact: true });
+    await expect(rows).toHaveCount(50);
+    await more.click();
+    await expect(rows).toHaveCount(100);
+    await more.click();
+    await expect(rows).toHaveCount(105);
+    await expect(rows.last()).toContainText('AE 104');
+    await expect(more).toHaveCount(0);
+  });
+});
