@@ -59,6 +59,7 @@ export function DrinkMenuEditor({
         const photo =
           row.photo === undefined ? row.photoUrl && api.absoluteUrl(row.photoUrl) : row.photo?.uri;
         const name = row.name.trim() || String(i + 1);
+        const errorId = `drink-error-${row.key}`;
         const issue =
           validate && !row.name.trim()
             ? s.drinkNameError
@@ -79,6 +80,7 @@ export function DrinkMenuEditor({
                 editable={!busy}
                 maxLength={30}
                 aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? errorId : undefined}
                 accessibilityHint={issue || undefined}
                 value={row.name}
                 onChangeText={(name) => update(row.key, { name })}
@@ -90,7 +92,7 @@ export function DrinkMenuEditor({
                   borderColor: issue ? colors.danger : colors.line,
                 }}
               />
-              {issue ? <ErrorText>! {issue}</ErrorText> : null}
+              {issue ? <ErrorText nativeID={errorId}>! {issue}</ErrorText> : null}
             </FormGroup>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               <Button
@@ -106,7 +108,10 @@ export function DrinkMenuEditor({
                   disabled={busy}
                   label={t.staffProfile.photoRemove}
                   a11yLabel={t.staffProfile.photoRemove + ' · ' + name}
-                  onPress={() => update(row.key, { photo: null })}
+                  onPress={() => {
+                    if (pickerError === row.key) setPickerError('');
+                    update(row.key, { photo: null });
+                  }}
                 />
               ) : null}
               <Button
