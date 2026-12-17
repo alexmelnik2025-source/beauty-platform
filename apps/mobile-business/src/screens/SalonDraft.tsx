@@ -86,7 +86,7 @@ export class SalonDraft {
 const noSubscription = () => () => {};
 
 export function useSalonValue<T>(draft: SalonDraft | null, read: () => T) {
-  return useSyncExternalStore(draft?.subscribe ?? noSubscription, read);
+  return useSyncExternalStore(draft?.subscribe ?? noSubscription, read, read);
 }
 
 export function SalonDraftInput({
@@ -103,6 +103,7 @@ export function SalonDraftInput({
   return (
     <TextInput
       {...props}
+      style={[props.style, { maxWidth: '100%' }]}
       value={value}
       onChangeText={(text) => {
         draft.change(field, text);

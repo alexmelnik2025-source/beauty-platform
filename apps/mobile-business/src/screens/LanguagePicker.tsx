@@ -40,13 +40,14 @@ export const LanguagePicker = memo(function LanguagePicker({
             <Pressable
               key={language}
               accessibilityRole="button"
+              accessibilityLabel={`${codes[language]} · ${LANGUAGE_NAMES[language]}`}
               accessibilityLanguage={language}
               disabled={disabled}
               accessibilityState={{ selected: language === locale, disabled }}
               aria-pressed={language === locale}
               style={[styles.option, language === locale && styles.selected]}
               onPress={() => {
-                if (choiceHandled.current) return;
+                if (disabled || choiceHandled.current) return;
                 choiceHandled.current = true;
                 if (language !== locale) onLocale(language);
                 setOpen(false);
@@ -65,7 +66,7 @@ export const LanguagePicker = memo(function LanguagePicker({
 
 const styles = StyleSheet.create({
   picker: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '100%' },
-  options: { maxWidth: '100%' },
+  options: { gap: 4, maxWidth: '100%' },
   option: {
     ...chipStyles.button,
     padding: 8,
