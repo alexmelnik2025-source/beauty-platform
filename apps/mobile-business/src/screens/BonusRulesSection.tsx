@@ -4,7 +4,7 @@ import { AddButton, Setting, styles as layout, Choice } from './LoyaltyControls'
 import { chipStyles } from './chipStyles';
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale, LoyaltyBonusRules } from '../api';
 import {
@@ -74,6 +74,7 @@ export function BonusRulesSection(props: {
   } | null>('loyaltyBonus.rows', null);
   const [showProblems, setShowProblems] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 
@@ -94,7 +95,7 @@ export function BonusRulesSection(props: {
         }
         setStaff([...known].map(([id, name]) => ({ id, name, local: localIds.has(id) })));
       },
-      (e: unknown) => alive && setNote({ text: errorText(e, t), bad: true }),
+      (e: unknown) => alive && setNote({ text: errorText(e, t) || t.offline.title, bad: true }),
     );
     return () => {
       alive = false;
@@ -136,19 +137,22 @@ export function BonusRulesSection(props: {
   ) : null;
 
   async function persist(rows: BonusRow[]) {
+    if (pending.current) return;
+    setNote(null);
     const checked = bonusToSave(rows);
     setShowProblems(!checked.ok);
-    if (!checked.ok || busy) return;
+    if (!checked.ok) return;
+    pending.current = true;
     setBusy(true);
-    setNote(null);
     try {
       setData(await api.saveLoyaltyBonusRules(salon.orgId, checked.save));
       setDraft((current) => (current?.session === draft?.session ? null : current));
       setChooseStaff(false);
       setNote({ text: l.bonusSaved, bad: false });
     } catch (e) {
-      setNote({ text: errorText(e, t), bad: true });
+      setNote({ text: errorText(e, t) || t.offline.title, bad: true });
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }

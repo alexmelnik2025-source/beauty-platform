@@ -1,6 +1,6 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
-import { Setting, styles } from './LoyaltyControls';
+import { LoyaltyCloseLabel, Setting, styles } from './LoyaltyControls';
 import { LoyaltySpendSheet } from './LoyaltySpendSheet';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
@@ -29,14 +29,22 @@ import { TiersSection } from './TiersSection';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
-export function LoyaltyScreen(props: {
+type LoyaltyProps = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
   timeZone: string;
   onBack: () => void;
-}) {
+};
+export function LoyaltyScreen(props: LoyaltyProps) {
+  return (
+    <LoyaltyCloseLabel.Provider value={props.t.visit.close}>
+      <LoyaltyContent {...props} />
+    </LoyaltyCloseLabel.Provider>
+  );
+}
+function LoyaltyContent(props: LoyaltyProps) {
   const { api, t, salon, onBack } = props;
   const l = t.loyalty;
   const [program, setProgram] = useState<LoyaltyProgram | null>(null);
@@ -85,7 +93,7 @@ export function LoyaltyScreen(props: {
         setProducts(catalog.products);
       })
       .catch((cause) => {
-        if (active) setLoadError(errorText(cause, t));
+        if (active) setLoadError(errorText(cause, t) || t.offline.title);
       });
     return () => {
       active = false;
@@ -137,7 +145,7 @@ export function LoyaltyScreen(props: {
       if (cause instanceof ApiError && cause.status === 409) {
         setError(l.conflict);
         setAttempt((n) => n + 1);
-      } else setError(errorText(cause, t) || (spend ? t.offline.title : ''));
+      } else setError(errorText(cause, t) || t.offline.title);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -175,6 +183,7 @@ export function LoyaltyScreen(props: {
       setSpend(next);
     }
   }
+  const saveError = !spend && error ? <ErrorText>{error}</ErrorText> : null;
   const toggleLabel = form?.enabled ? l.on : l.off;
   return (
     <ScrollView ref={scroll} contentContainerStyle={{ padding: 18, gap: 12 }}>
@@ -231,7 +240,10 @@ export function LoyaltyScreen(props: {
                   </View>
                 </Pressable>
                 {switchOnly && (
-                  <Button label={l.rulesSave} busy={busy} onPress={() => save(form)} />
+                  <>
+                    {saveError}
+                    <Button label={l.rulesSave} busy={busy} onPress={() => save(form)} />
+                  </>
                 )}
               </Card>
               <EarnRulesSection
@@ -320,6 +332,7 @@ export function LoyaltyScreen(props: {
               </Card>
               {expanded && (
                 <>
+                  {saveError}
                   <Button label={l.rulesSave} busy={busy} onPress={() => save(form)} />
                   <Button
                     kind="link"
@@ -334,7 +347,7 @@ export function LoyaltyScreen(props: {
                   />
                 </>
               )}
-              {!spend && error && <ErrorText>{error}</ErrorText>}
+              {!expanded && !switchOnly && saveError}
               {info && (
                 <Text role="status" style={styles.info}>
                   {info}

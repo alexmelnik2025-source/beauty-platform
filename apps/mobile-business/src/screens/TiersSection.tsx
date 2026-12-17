@@ -1,6 +1,6 @@
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale, LoyaltyTiers } from '../api';
 import { loyaltyMoney } from '../loyalty';
@@ -34,6 +34,7 @@ export function TiersSection(props: {
   } | null>('loyaltyTiers.form', null);
   const [showProblems, setShowProblems] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 
@@ -41,7 +42,7 @@ export function TiersSection(props: {
     let alive = true;
     api.loyaltyTiers(salon.orgId).then(
       (d) => alive && setData(d),
-      (e: unknown) => alive && setNote({ text: errorText(e, t), bad: true }),
+      (e: unknown) => alive && setNote({ text: errorText(e, t) || t.offline.title, bad: true }),
     );
     return () => {
       alive = false;
@@ -111,9 +112,12 @@ export function TiersSection(props: {
   const { session } = current;
 
   async function save() {
+    if (pending.current) return;
+    setNote(null);
     const checked = validate();
     setShowProblems(!checked.ok);
     if (!checked.ok) return;
+    pending.current = true;
     setBusy(true);
     try {
       setData(await api.saveLoyaltyTiers(salon.orgId, checked.save));
@@ -121,8 +125,9 @@ export function TiersSection(props: {
       setEditing([]);
       setNote({ text: l.tiersSaved, bad: false });
     } catch (e) {
-      setNote({ text: errorText(e, t), bad: true });
+      setNote({ text: errorText(e, t) || t.offline.title, bad: true });
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
