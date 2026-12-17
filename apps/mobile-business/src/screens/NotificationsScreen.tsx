@@ -298,7 +298,9 @@ export function NotificationsScreen(props: {
           )}
           {loadError && loadError.action !== 'older' && <ErrorText>{loadMessage}</ErrorText>}
           {retryLoad ||
-          (Platform.OS === 'web' && !!inbox && !(loadError?.cause instanceof OfflineError)) ? (
+          (Platform.OS === 'web' &&
+            !!list?.length &&
+            !(loadError?.cause instanceof OfflineError)) ? (
             <Button
               kind="secondary"
               label={retryLoad ? t.retry : t.day.refresh}

@@ -45,7 +45,9 @@ for (const [locale, width] of [
       const retry = page.getByRole('button', { name: t.retry, exact: true });
       await retry.click();
       await expect(list.getByRole('status')).toHaveText(n.empty);
-      await list.getByRole('button', { name: t.day.refresh, exact: true }).click();
+      await expect(list.getByRole('button')).toHaveCount(1);
+      await list.getByRole('button', { name: n.back, exact: true }).click();
+      await page.getByRole('button', { name: n.open, exact: true }).click();
       const row = list.getByRole('button', { name: new RegExp(n.alerts.morning) });
       await expect(row).toHaveAccessibleName(new RegExp(service));
       await expectAuditTextFits(row);
