@@ -37,6 +37,9 @@ for (const locale of auditLocales) {
         const reply = (path: string, json: unknown) =>
           page.route('**/v1/' + path, (r) => r.fulfill({ json }));
         await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'av-client'));
+        // Keep the synthetic session isolated from the real API in the serial CI project.
+        await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
+        await reply('client/me/contact', { name: 'Anna', phone: null });
         let saves = 0;
         await page.route('**/v1/client/me', (route) => {
           if (route.request().method() === 'PATCH' && ++saves === 1) return route.abort();
