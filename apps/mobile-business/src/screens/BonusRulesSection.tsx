@@ -138,10 +138,9 @@ export function BonusRulesSection(props: {
 
   async function persist(rows: BonusRow[]) {
     if (pending.current) return;
-    setNote(null);
     const checked = bonusToSave(rows);
     setShowProblems(!checked.ok);
-    if (!checked.ok) return;
+    if (!checked.ok) return setNote(null);
     pending.current = true;
     setBusy(true);
     try {
@@ -150,7 +149,8 @@ export function BonusRulesSection(props: {
       setChooseStaff(false);
       setNote({ text: l.bonusSaved, bad: false });
     } catch (e) {
-      setNote({ text: errorText(e, t) || t.offline.title, bad: true });
+      const text = errorText(e, t);
+      setNote(text ? { text, bad: true } : null);
     } finally {
       pending.current = false;
       setBusy(false);

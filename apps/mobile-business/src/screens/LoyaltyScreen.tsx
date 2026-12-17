@@ -132,10 +132,10 @@ function LoyaltyContent(props: LoyaltyProps) {
     }
     pending.current = true;
     setBusy(true);
-    setError('');
     setInfo('');
     try {
       setProgram(await api.saveLoyaltyProgram(salon.orgId, result.body));
+      setError('');
       clearSubmitted();
       setSpend(undefined);
       setEditing(false);
@@ -145,7 +145,7 @@ function LoyaltyContent(props: LoyaltyProps) {
       if (cause instanceof ApiError && cause.status === 409) {
         setError(l.conflict);
         setAttempt((n) => n + 1);
-      } else setError(errorText(cause, t) || t.offline.title);
+      } else setError(errorText(cause, t) || (spend ? t.offline.title : ''));
     } finally {
       pending.current = false;
       setBusy(false);

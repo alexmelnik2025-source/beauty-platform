@@ -113,10 +113,9 @@ export function TiersSection(props: {
 
   async function save() {
     if (pending.current) return;
-    setNote(null);
     const checked = validate();
     setShowProblems(!checked.ok);
-    if (!checked.ok) return;
+    if (!checked.ok) return setNote(null);
     pending.current = true;
     setBusy(true);
     try {
@@ -125,7 +124,8 @@ export function TiersSection(props: {
       setEditing([]);
       setNote({ text: l.tiersSaved, bad: false });
     } catch (e) {
-      setNote({ text: errorText(e, t) || t.offline.title, bad: true });
+      const text = errorText(e, t);
+      setNote(text ? { text, bad: true } : null);
     } finally {
       pending.current = false;
       setBusy(false);
