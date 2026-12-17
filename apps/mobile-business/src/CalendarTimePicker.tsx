@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, type ComponentRef } from 'react';
+import { useRef, useState, useLayoutEffect, type ComponentRef } from 'react';
 import { Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { colors, Button, Pressable } from './ui';
 import { clock, minutes } from './calendarTouch';
@@ -21,11 +21,16 @@ function Wheel({
   const row = Math.ceil(44 * Math.max(1, fontScale));
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const settled = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(settled.current), []);
+  // The other wheel may change while this one is settling.
+  const currentChange = useRef(onChange);
+  useLayoutEffect(() => {
+    currentChange.current = onChange;
+  }, [onChange]);
   const position = Math.max(0, values.indexOf(value));
-  useEffect(() => {
+  useLayoutEffect(() => {
     ref.current?.scrollTo({ y: position * row, animated: false });
-  }, [position, row]);
+    return () => clearTimeout(settled.current);
+  }, [position, row, values.length]);
   return (
     <View role="group" accessibilityLabel={field + ' · ' + label} style={{ flex: 1, minWidth: 56 }}>
       <Text style={{ textAlign: 'center', color: colors.muted }}>{label}</Text>
@@ -53,6 +58,8 @@ function Wheel({
           onScroll={
             Platform.OS === 'web'
               ? (event) => {
+                  // React Native Web can deliver the final scroll event after unmount.
+                  if (!ref.current) return;
                   clearTimeout(settled.current);
                   const index = Math.max(
                     0,
@@ -61,8 +68,11 @@ function Wheel({
                       Math.round(event.nativeEvent.contentOffset.y / row),
                     ),
                   );
-                  if (index !== position)
-                    settled.current = setTimeout(() => onChange(values[index]!), 140);
+                  if (event.nativeEvent.contentOffset.y === position * row) return;
+                  settled.current = setTimeout(() => {
+                    ref.current?.scrollTo({ y: index * row, animated: false });
+                    if (index !== position) currentChange.current(values[index]!);
+                  }, 140);
                 }
               : undefined
           }
@@ -165,7 +175,7 @@ export function CalendarTimePicker({
       <Button
         label={label + ' · ' + value}
         kind="secondary"
-        expanded={open}
+        expanded={open && !disabled}
         disabled={disabled}
         onPress={() => setOpen(!open)}
       />

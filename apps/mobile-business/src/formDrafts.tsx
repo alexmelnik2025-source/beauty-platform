@@ -138,28 +138,34 @@ function browserDrafts(prefix: string) {
     // Storage can be disabled in private browsing.
   }
 
-  let previous: DraftsState = entries;
+  const persisted = new Map(entries);
   let closed = false;
   const store = draftStore(entries, (state) => {
     if (closed) return;
-    try {
-      for (const [field, entry] of state) {
-        if (previous.get(field) === entry) continue;
-        // A fresh revision distinguishes an identical edit made in another open tab.
-        const record = JSON.stringify({ ...entry, revision: Math.random().toString(36) });
-        globalThis.localStorage.setItem(prefix + field, record);
-        versions.set(field, record);
-      }
-      for (const field of previous.keys()) {
-        if (state.has(field)) continue;
+    // A full store must still allow saved fields to be removed.
+    for (const field of persisted.keys()) {
+      if (state.has(field)) continue;
+      try {
         if (versions.get(field) === globalThis.localStorage.getItem(prefix + field)) {
           globalThis.localStorage.removeItem(prefix + field);
         }
         versions.delete(field);
+        persisted.delete(field);
+      } catch {
+        // Retry this field on the next change.
       }
-      previous = state;
-    } catch {
-      // The form remains editable in memory if a write fails.
+    }
+    for (const [field, entry] of state) {
+      if (persisted.get(field) === entry) continue;
+      try {
+        // A fresh revision distinguishes an identical edit made in another open tab.
+        const record = JSON.stringify({ ...entry, revision: Math.random().toString(36) });
+        globalThis.localStorage.setItem(prefix + field, record);
+        versions.set(field, record);
+        persisted.set(field, entry);
+      } catch {
+        // Keep this edit in memory without blocking other fields.
+      }
     }
   });
   return {
