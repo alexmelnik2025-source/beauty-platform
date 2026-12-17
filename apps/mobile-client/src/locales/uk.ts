@@ -471,6 +471,7 @@ export const uk: Dictionary = {
     back: '‹ Назад',
     book: 'Записатися',
     bookHint: 'Без пароля й реєстрації. Код підтвердження надійде поштою.',
+    staffSpeaks: 'Говорить',
     speaks: 'Говоримо',
     freeToday: 'Сьогодні є вільний час',
     portfolio: 'Приклади робіт',

@@ -1,3 +1,4 @@
+import { staffLanguageCodes } from '../staffLanguageCodes';
 import { SalonAction } from './SalonAction';
 import { SalonTabs } from './SalonTabs';
 import { visibleTab, type Tab } from './salonSections';
@@ -584,54 +585,55 @@ export function SalonScreen(props: {
         >
           {salon.staff.length > 0 ? (
             <Section title={t.salon.team}>
-              {salon.staff.map((m) => (
-                <View key={m.id} style={{ gap: 6 }}>
-                  <Pressable
-                    role="button"
-                    accessibilityLabel={m.displayName}
-                    onPress={() => props.onBook(salon, { staffId: m.id })}
-                    style={styles.person}
-                  >
-                    <View style={{ alignItems: 'center' }}>
-                      {m.photoUrl ? (
-                        <Image
-                          source={{ uri: `${API_URL}${m.photoUrl}` }}
-                          accessibilityLabel={m.displayName}
-                          style={styles.avatar}
-                        />
-                      ) : (
-                        <View style={[styles.avatar, styles.initial]}>
-                          <Text style={styles.initialText}>
-                            {m.displayName.slice(0, 1).toUpperCase()}
+              {salon.staff.map((m) => {
+                const codes = staffLanguageCodes(m.languages, t);
+                return (
+                  <View key={m.id} style={{ gap: 6 }}>
+                    <Pressable
+                      role="button"
+                      accessibilityLabel={
+                        codes ? m.displayName + ', ' + codes.label : m.displayName
+                      }
+                      onPress={() => props.onBook(salon, { staffId: m.id })}
+                      style={styles.person}
+                    >
+                      <View style={{ alignItems: 'center' }}>
+                        {m.photoUrl ? (
+                          <Image
+                            source={{ uri: `${API_URL}${m.photoUrl}` }}
+                            accessibilityLabel={m.displayName}
+                            style={styles.avatar}
+                          />
+                        ) : (
+                          <View style={[styles.avatar, styles.initial]}>
+                            <Text style={styles.initialText}>
+                              {m.displayName.slice(0, 1).toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                        {m.rating != null && m.reviewCount > 0 && (
+                          <Text style={styles.ratingBadge}>
+                            {ratingText(m, t.catalog.rating, locale)}
                           </Text>
-                        </View>
-                      )}
-                      {m.rating != null && m.reviewCount > 0 && (
-                        <Text style={styles.ratingBadge}>
-                          {ratingText(m, t.catalog.rating, locale)}
-                        </Text>
-                      )}
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.body}>{m.displayName}</Text>
-                      {freeToday.has(m.id) ? (
-                        <Text role="note" style={styles.freeToday}>
-                          ● {t.salon.freeToday}
-                        </Text>
-                      ) : null}
-                      {specialtyText(m, t.specialty) ? (
-                        <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
-                      ) : null}
-                      {m.languages.length > 0 ? (
-                        <Text style={styles.small}>
-                          {t.salon.speaks}: {m.languages.map((l) => t.spoken[l]).join(', ')}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </Pressable>
-                  <StaffPortfolio staff={m} t={t.salon} />
-                </View>
-              ))}
+                        )}
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.body}>{m.displayName}</Text>
+                        {codes && <Text style={styles.small}>{codes.text}</Text>}
+                        {freeToday.has(m.id) ? (
+                          <Text role="note" style={styles.freeToday}>
+                            ● {t.salon.freeToday}
+                          </Text>
+                        ) : null}
+                        {specialtyText(m, t.specialty) ? (
+                          <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
+                        ) : null}
+                      </View>
+                    </Pressable>
+                    <StaffPortfolio staff={m} t={t.salon} />
+                  </View>
+                );
+              })}
             </Section>
           ) : null}
         </View>

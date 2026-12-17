@@ -170,26 +170,19 @@ test('the salon page needs no sign-in and shows the specialists’ languages eve
       .click();
     await expect(app.getByRole('heading', { name: SALON })).toBeVisible();
     // The team with the languages each one speaks.
-    await expect(
-      app
-        .getByText('Mówimy po: ukraiński, polski')
-        .or(app.getByText('Mówimy po: polski, ukraiński'))
-        // Screens left behind (the catalogue) stay mounted but hidden.
-        .filter({ visible: true })
-        .first(),
-    ).toBeVisible();
-    await expect(
-      app.getByText('Mówimy po: ukraiński', { exact: true }).filter({ visible: true }),
-    ).toBeVisible();
+    const staffCodes = (name: RegExp, codes: string) =>
+      app.getByRole('button', { name }).getByText(codes, { exact: true });
+    await expect(staffCodes(/^Taras, Mówi: polski, ukraiński/, 'PL UA')).toBeVisible();
+    await expect(staffCodes(/^Oksana, Mówi: ukraiński/, 'UA')).toBeVisible();
     await shot(app, '163b-client-app-team-languages');
     await app.getByRole('button', { name: 'Strzyżenie', exact: true }).click();
     await signInForBooking(app, 'nk-team-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz mistrza' })).toBeVisible();
-    await expect(app.getByRole('button', { name: /^Piotr/ })).toContainText('Mówi po: polski');
+    await expect(staffCodes(/^Piotr, Mówi: polski/, 'PL')).toBeVisible();
     await app.getByRole('button', { name: /^Mówi po/ }).click();
     await app.getByRole('button', { name: 'ukraiński', exact: true }).click();
     await expect(app.getByRole('button', { name: /^Piotr/ })).toHaveCount(0);
-    await expect(app.getByRole('button', { name: /^Oksana/ })).toContainText('Mówi po: ukraiński');
+    await expect(staffCodes(/^Oksana, Mówi: ukraiński/, 'UA')).toBeVisible();
     await shot(app, '163c-client-app-staff-speaks');
   } finally {
     await phone.close();

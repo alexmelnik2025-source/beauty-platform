@@ -1,3 +1,4 @@
+import { SPOKEN_ORDER } from './staffLanguageCodes';
 import { ApiError, parseEmail, type BookingContact, type PublicLocation, type Slot } from './api';
 import { parseInstant } from './format';
 import { normalizePhone } from './phone';
@@ -54,7 +55,6 @@ export function staffFor(salon: PublicLocation, serviceId: string): PublicLocati
 }
 
 type SpokenLanguage = PublicLocation['staff'][number]['languages'][number];
-const SPOKEN_ORDER: SpokenLanguage[] = ['pl', 'uk', 'ru', 'be', 'en'];
 
 /**
  * Task 81: languages worth a "Speaks" chip on the specialist step — spoken by some, not all,

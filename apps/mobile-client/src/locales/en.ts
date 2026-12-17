@@ -461,6 +461,7 @@ export const en: Dictionary = {
     back: '‹ Back',
     book: 'Book',
     bookHint: 'No password, no account — the confirmation code comes by email.',
+    staffSpeaks: 'Speaks',
     speaks: 'We speak',
     freeToday: 'Available today',
     portfolio: 'Examples of work',

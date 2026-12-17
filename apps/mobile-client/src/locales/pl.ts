@@ -462,6 +462,7 @@ export const pl = {
     back: '‹ Wróć',
     book: 'Umów wizytę',
     bookHint: 'Bez hasła i zakładania konta — kod potwierdzenia przyjdzie na e-mail.',
+    staffSpeaks: 'Mówi',
     speaks: 'Mówimy po',
     freeToday: 'Wolne dziś',
     portfolio: 'Przykłady prac',
