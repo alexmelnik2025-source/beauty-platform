@@ -186,8 +186,8 @@ const HistoryRow = memo(function HistoryRow({
   locale: Locale;
 }) {
   return (
-    <View role="listitem" style={styles.row}>
-      <View style={{ flex: 1 }}>
+    <View role="listitem" style={[styles.row, { flexWrap: 'wrap' }]}>
+      <View style={{ flexBasis: 140, flexGrow: 1, flexShrink: 1 }}>
         <Text style={styles.text}>
           {t.bonuses.type[h.type]}
           {h.serviceName ? ` · ${h.serviceName}` : ''}
@@ -199,7 +199,9 @@ const HistoryRow = memo(function HistoryRow({
             : ''}
         </Text>
       </View>
-      <Text style={styles.strong}>{bonusMoney(h.points, locale, true, currency)}</Text>
+      <Text style={[styles.strong, { maxWidth: '100%' }]}>
+        {bonusMoney(h.points, locale, true, currency)}
+      </Text>
     </View>
   );
 });

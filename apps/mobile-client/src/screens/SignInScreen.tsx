@@ -45,11 +45,7 @@ function SignInField({
         accessibilityHint={error}
         style={[styles.input, style, error && styles.invalid]}
       />
-      {error ? (
-        <View nativeID={errorId}>
-          <ErrorText>! {error}</ErrorText>
-        </View>
-      ) : null}
+      {error ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
     </View>
   );
 }
@@ -200,7 +196,7 @@ export const SignInForm = memo(function SignInForm(
     reason: 'badEmail' | 'badCode' | ApiError;
   } | null>(null);
   const reason = fieldIssue?.reason;
-  const codeWasRejected = reason instanceof ApiError;
+  const codeWasRejected = reason === 'badCode' || reason instanceof ApiError;
   const fieldError = typeof reason === 'string' ? t.signIn[reason] : reason && errorText(reason, t);
   const [requestIssue, setRequestIssue] = useState<{
     error: unknown;
