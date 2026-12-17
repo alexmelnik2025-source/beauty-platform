@@ -20,7 +20,6 @@ import {
 import { ApiError, parseEmail, type ClientApi, type ClientPerson, type Locale } from '../api';
 import { countdown } from '../booking';
 import { errorText, formFailure, isCodeError, validationField } from '../errors';
-import { FormFeedback } from '../FormFeedback';
 import { fill, type Dictionary } from '../i18n';
 import { LanguageRow } from '../LanguageRow';
 import type { RecentSalon } from '../recent';
@@ -29,23 +28,28 @@ import { Button, colors, ErrorText, Heading } from '../ui';
 
 function SignInField({
   error,
+  requestError,
   style,
   ...props
 }: ComponentPropsWithRef<typeof TextInput> & {
   error?: string;
+  requestError?: string;
 }) {
   const errorId = useId();
+  const requestId = useId();
+  const descriptions = [error && errorId, requestError && requestId].filter(Boolean).join(' ');
   return (
     <View style={styles.field}>
       <TextInput
         {...props}
         blurOnSubmit={false}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? errorId : undefined}
-        accessibilityHint={error}
+        aria-describedby={descriptions || undefined}
+        accessibilityHint={[error, requestError].filter(Boolean).join(' ') || undefined}
         style={[styles.input, style, error && styles.invalid]}
       />
       {error ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
+      {requestError ? <ErrorText nativeID={requestId}>{requestError}</ErrorText> : null}
     </View>
   );
 }
@@ -210,13 +214,17 @@ export const SignInForm = memo(function SignInForm(
   const previousRecipient = useRef(sentTo);
   useEffect(() => {
     const changedField = previousRecipient.current !== sentTo;
-    if (!busy && (changedField || focusAfterSend.current || fieldIssue) && field.current) {
+    if (
+      !busy &&
+      (changedField || focusAfterSend.current || fieldIssue || requestIssue) &&
+      field.current
+    ) {
       focusAfterSend.current = false;
       previousRecipient.current = sentTo;
       field.current.focus();
       if (Platform.OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(field.current, 'focus');
     }
-  }, [fieldIssue, sentTo, busy]);
+  }, [fieldIssue, requestIssue, sentTo, busy]);
 
   async function send(email = parseEmail(input)) {
     if (submitting.current || (sentTo && waitingToResend)) return;
@@ -267,6 +275,10 @@ export const SignInForm = memo(function SignInForm(
       else void confirm();
     });
 
+  const retry = failure?.retry ? (
+    <Button kind="secondary" label={t.retry} onPress={failure.retry} disabled={busy} />
+  ) : null;
+
   return (
     <>
       <Heading>{props.booking ? t.signIn.confirm : t.signIn.title}</Heading>
@@ -278,6 +290,7 @@ export const SignInForm = memo(function SignInForm(
               key="email"
               ref={field}
               error={fieldError}
+              requestError={failure?.message}
               accessibilityLabel={t.signIn.email}
               placeholder={t.signIn.email}
               placeholderTextColor={colors.muted}
@@ -294,7 +307,7 @@ export const SignInForm = memo(function SignInForm(
               autoComplete="email"
               inputMode="email"
             />
-            <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+            {retry}
             <Button
               label={t.signIn.sendCode}
               onPress={() => void send()}
@@ -312,6 +325,7 @@ export const SignInForm = memo(function SignInForm(
               key="code"
               ref={field}
               error={fieldError}
+              requestError={failure?.message}
               accessibilityLabel={t.signIn.code}
               placeholder="000000"
               placeholderTextColor={colors.muted}
@@ -330,7 +344,7 @@ export const SignInForm = memo(function SignInForm(
               inputMode="numeric"
               style={styles.code}
             />
-            <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+            {retry}
             <Button
               label={t.signIn.confirm}
               onPress={confirm}
