@@ -91,6 +91,16 @@ it('exposes checked switches and the context of selected alert values', () => {
     expect(tag).toContain('role="switch"');
     expect(tag).toContain('aria-checked="' + checked + '"');
   }
-  expect(html).toContain(words.after + ': 4 godz.');
-  expect(html).toContain(words.tillDifference + ': 10 zł');
+  for (const [label, value] of [
+    [words.after, '4 godz.'],
+    [words.tillDifference, '10 zł'],
+  ]) {
+    const tags = html.split('<');
+    expect(tags.find((tag) => tag.includes('aria-label="' + label + '"'))).toContain(
+      'role="group"',
+    );
+    expect(tags.find((tag) => tag.includes('aria-label="' + value + '"'))).toContain(
+      'aria-pressed="true"',
+    );
+  }
 });

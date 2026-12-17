@@ -51,7 +51,7 @@ for (const width of [320, 390]) {
         version: 1,
         awaitingApproval: true,
         awaitingApprovalHours: 2,
-        tillDifferenceGrosze: 500,
+        tillDifferenceGrosze: 1000,
         morningSummary: true,
         unclosedVisits: true,
         lowStock: true,
@@ -98,6 +98,7 @@ for (const width of [320, 390]) {
       await button(pl.notifications.open).click();
       await button(words.title).click();
       const toggle = page.getByRole('switch', { name: words.morningSummary });
+      await expect(button('10 zł')).toHaveAttribute('aria-pressed', 'true');
       await toggle.click();
       const hours = page.getByRole('group', { name: words.after });
       await hours.getByText('3 godz.', { exact: true }).click();

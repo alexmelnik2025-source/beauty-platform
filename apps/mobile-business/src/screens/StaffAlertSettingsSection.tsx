@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffAlertSettings } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -144,7 +144,7 @@ export function StaffAlertSettingsSection({
               key={value}
               kind="secondary"
               label={format(value)}
-              a11yLabel={`${label}: ${format(value)}`}
+              a11yLabel={Platform.OS === 'web' ? undefined : `${label}: ${format(value)}`}
               selected={value === selected}
               disabled={busy}
               onPress={() => choose(value)}
