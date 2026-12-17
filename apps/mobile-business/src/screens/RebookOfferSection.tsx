@@ -59,7 +59,12 @@ export function RebookOfferSection({
   const words = t.visit.rebookOffer;
   const state = offerState(offer);
   if (state === 'hidden') return null;
-  if (state === 'sent') return <Text accessibilityLiveRegion="polite">{words.sent}</Text>;
+  if (state === 'sent')
+    return (
+      <Text role="status" accessibilityLiveRegion="polite">
+        {words.sent}
+      </Text>
+    );
 
   async function send() {
     setBusy(true);
@@ -74,7 +79,7 @@ export function RebookOfferSection({
   }
 
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 6, minWidth: 0, maxWidth: '100%' }}>
       <Button kind="secondary" label={words.send} onPress={send} busy={busy} />
       <Text style={{ color: colors.muted }}>{words.hint}</Text>
       {failure && <ErrorText>{offerError(failure.cause, t)}</ErrorText>}
