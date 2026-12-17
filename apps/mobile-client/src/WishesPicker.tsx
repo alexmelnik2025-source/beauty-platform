@@ -211,10 +211,10 @@ const styles = StyleSheet.create({
   tile: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   photo: { width: 32, height: 32, borderRadius: 4 },
   choiceOn: { borderColor: colors.ink, backgroundColor: colors.ink },
-  choiceText: { flexShrink: 1, color: colors.ink, fontSize: 14, fontWeight: '600' },
+  choiceText: { minWidth: 0, flexShrink: 1, color: colors.ink, fontSize: 14, fontWeight: '600' },
   choiceTextOn: { color: colors.card },
   input: {
-    minHeight: 56,
+    minHeight: 76,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 10,

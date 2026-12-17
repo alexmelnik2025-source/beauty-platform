@@ -51,8 +51,17 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
   }, []);
   if (failedUrl === url) {
     return unavailable ? (
-      <View style={[styles.salon, { width, alignItems: 'center', justifyContent: 'center' }]}>
-        <Text>{unavailable}</Text>
+      <View
+        accessible={!!label}
+        accessibilityRole={label ? 'image' : undefined}
+        accessibilityLabel={label ? label + ', ' + unavailable : undefined}
+        style={[
+          styles[size],
+          width !== undefined && { width },
+          { alignItems: 'center', justifyContent: 'center' },
+        ]}
+      >
+        <Text style={{ textAlign: 'center' }}>{unavailable}</Text>
       </View>
     ) : null;
   }
@@ -120,7 +129,11 @@ export const StaffPortfolio = memo(function StaffPortfolio({
             }}
             style={{ width: 108, gap: 2 }}
           >
-            <PhotoThumbnail size="work" url={work.url} />
+            <PhotoThumbnail
+              size="work"
+              url={work.url}
+              unavailable={active === null ? t.photoUnavailable : undefined}
+            />
             <Text>{work.caption}</Text>
             <Text style={{ color: colors.muted }}>{work.serviceName}</Text>
           </Pressable>
@@ -149,6 +162,8 @@ export const StaffPortfolio = memo(function StaffPortfolio({
               ) : (
                 <Image
                   key={photo.id}
+                  accessible
+                  accessibilityRole="image"
                   source={{ uri: API_URL + photo.url }}
                   resizeMode="contain"
                   accessibilityLabel={photo.caption || staff.displayName}
