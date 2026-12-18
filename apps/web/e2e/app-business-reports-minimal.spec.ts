@@ -125,3 +125,60 @@ for (const width of [320, 390]) {
     });
   });
 }
+
+test('the monthly summary arriving during a press keeps the 30-day shortcut and totals usable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installAuditSession(page, 'owner');
+  await page.clock.setFixedTime(new Date('2026-12-08T12:00:00Z'));
+  let deliverMonth: (() => Promise<void>) | undefined;
+  await page.route('**' + auditBase + '/reports?*', (route) => {
+    const base = emptyReport(new URL(route.request().url()));
+    const value = base.from === '2026-11-09' ? 12300 : 100;
+    const respond = () =>
+      route.fulfill({
+        json: {
+          ...base,
+          series: [],
+          payouts: [],
+          servicesRanking: { best: [], worst: [], unsold: [] },
+          writeOffs: {
+            quantity: 1,
+            valueGrosze: value,
+            items: [{ name: 'Wosk', quantity: 1, valueGrosze: value }],
+          },
+          tillCloses: {
+            differenceGrosze: value,
+            days: [
+              {
+                date: base.to,
+                countedCashGrosze: value,
+                expectedCashGrosze: 0,
+                differenceGrosze: value,
+              },
+            ],
+          },
+        },
+      });
+    if (base.from === '2026-12-01') deliverMonth = respond;
+    else return respond();
+  });
+  await page.goto(preview());
+  await openBusinessMenu(page, r.open);
+  await expect.poll(() => !!deliverMonth).toBe(true);
+  const shortcut = page.getByRole('button', { name: r.last30, exact: true });
+  await shortcut.hover();
+  await page.mouse.down();
+  await deliverMonth!();
+  await expect(page.getByTestId('report-summary')).toBeAttached();
+  await page.mouse.up();
+  await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
+  const details = page.getByRole('button', { name: r.details, exact: true });
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  for (const id of ['report-write-offs', 'report-till-closes']) {
+    await expect(page.getByTestId(id)).toContainText(/123,00\s*zł/);
+  }
+});

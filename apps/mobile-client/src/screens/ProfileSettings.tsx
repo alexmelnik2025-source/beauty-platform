@@ -1,7 +1,7 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useId, useState, useCallback, useEffect, useRef } from 'react';
 import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { myDataFileName, type ClientApi, type Locale } from '../api';
-import { saveSummaryPreference } from '../visitSummaryPreference';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { LanguageRow } from '../LanguageRow';
 import type { Dictionary } from '../i18n';
 import { saveMyData } from '../myData';
@@ -12,13 +12,14 @@ export function ProfileSettings(props: {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
-  onLocale: (locale: Locale) => void;
+  onLocale: (locale: Locale) => void | Promise<void>;
   onSignOut: () => Promise<void>;
   onSessionEnded: () => void;
   busy: ReadonlySet<string>;
   runAction: (key: string, action: () => Promise<void>) => Promise<void>;
 }) {
   const { api, t, locale, onSessionEnded, busy, runAction } = props;
+  const summaryErrorId = useId();
   const [summary, setSummary] = useState<boolean>();
   const [summaryError, setSummaryError] = useState<{ cause: unknown; next?: boolean }>();
   const [attempt, setAttempt] = useState(0);
@@ -26,7 +27,7 @@ export function ProfileSettings(props: {
   const [pending, setPending] = useState(false);
   useEffect(() => {
     let active = true;
-    api.me().then(
+    withNetworkTimeout(api.me()).then(
       (person) => {
         if (active) setSummary(person.receiveVisitSummary ?? true);
       },
@@ -41,14 +42,17 @@ export function ProfileSettings(props: {
     };
   }, [api, onSessionEnded, attempt]);
 
+  const summaryMessage = summaryError ? errorText(summaryError.cause, t) : undefined;
   async function toggleSummary(next: boolean) {
     if (summary === undefined || saving.current) return;
     saving.current = true;
     setPending(true);
     setSummaryError(undefined);
+    setSummary(next);
     try {
-      await saveSummaryPreference(api, summary, next, setSummary);
+      await withNetworkTimeout(api.setReceiveVisitSummary(next));
     } catch (cause) {
+      setSummary(summary);
       if (!api.signedIn) onSessionEnded();
       else setSummaryError({ cause, next });
     } finally {
@@ -60,7 +64,7 @@ export function ProfileSettings(props: {
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
   const downloadData = useCallback(async () => {
     try {
-      const data = await api.exportData();
+      const data = await withNetworkTimeout(api.exportData());
       await saveMyData(
         JSON.stringify(data, null, 2),
         myDataFileName(data),
@@ -85,10 +89,15 @@ export function ProfileSettings(props: {
   return (
     <>
       <Disclosure label={t.discovery.settings}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View
+          role={summaryMessage ? 'group' : undefined}
+          aria-describedby={summaryMessage ? summaryErrorId : undefined}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+        >
           <Text style={{ flex: 1, color: colors.ink }}>{t.visits.receiveVisitSummary}</Text>
           <Switch
             style={switchTouchTarget}
+            accessibilityHint={summaryMessage}
             accessibilityLabel={t.visits.receiveVisitSummary}
             accessibilityState={{
               checked: summary ?? true,
@@ -100,7 +109,7 @@ export function ProfileSettings(props: {
             onValueChange={toggleSummary}
           />
         </View>
-        {summaryError && <ErrorText>{errorText(summaryError.cause, t)}</ErrorText>}
+        {summaryMessage && <ErrorText nativeID={summaryErrorId}>{summaryMessage}</ErrorText>}
         {summaryError && (
           <Button
             kind="link"
@@ -135,7 +144,11 @@ export function ProfileSettings(props: {
         busy={busy.has('signOut')}
         onPress={() => runAction('signOut', signOut)}
       />
-      <LanguageRow label={t.language} locale={locale} onLocale={props.onLocale} />
+      <LanguageRow
+        label={t.language}
+        locale={locale}
+        onLocale={(next) => withNetworkTimeout(Promise.resolve(props.onLocale(next)))}
+      />
     </>
   );
 }

@@ -57,6 +57,7 @@ function TimeChoice(props: {
         ref={props.controlRef}
         accessibilityRole="button"
         accessibilityLabel={props.label}
+        accessibilityHint={props.error}
         accessibilityValue={{ text: props.value }}
         accessibilityState={{ expanded: open, disabled: props.disabled }}
         aria-invalid={Boolean(props.error)}
@@ -120,14 +121,15 @@ export function WaitlistPanel(props: {
   const [limited, setLimited] = useState(false);
   const [from, setFrom] = useState('12:00');
   const [to, setTo] = useState('19:00');
-  const [windowError, setWindowError] = useState(false);
+  const [windowError, setWindowError] = useState<'windowFrom' | 'windowTo'>();
+  const fromInput = useRef<ComponentRef<typeof View>>(null);
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const toInput = useRef<ComponentRef<typeof View>>(null);
-  function focusWindow() {
+  function focusWindow(field: 'windowFrom' | 'windowTo') {
     Keyboard.dismiss();
-    toInput.current?.focus();
+    (field === 'windowFrom' ? fromInput : toInput).current?.focus();
   }
-  const focusIssue = useRef<'window' | 'name' | null>(null);
+  const focusIssue = useRef<'windowFrom' | 'windowTo' | 'name' | null>(null);
   const submitting = useRef(false);
   const pendingReads = useRef(new Map<string, string>());
   useEffect(
@@ -139,8 +141,8 @@ export function WaitlistPanel(props: {
   const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => {
     if (busy === null && focusIssue.current) {
-      if (focusIssue.current === 'window') focusWindow();
-      else nameInput.current?.focus();
+      if (focusIssue.current === 'name') nameInput.current?.focus();
+      else focusWindow(focusIssue.current);
       focusIssue.current = null;
     }
   }, [busy]);
@@ -172,7 +174,7 @@ export function WaitlistPanel(props: {
   );
   const windowKey = limited ? from + '/' + to : 'all';
   function clearWindowFeedback() {
-    setWindowError(false);
+    setWindowError(undefined);
     setFailure(null);
     setDateError(null);
     setLastDate(null);
@@ -192,7 +194,7 @@ export function WaitlistPanel(props: {
     setFailure(null);
     setDateError(null);
     setNameError('');
-    setWindowError(false);
+    setWindowError(undefined);
     if (!pendingReads.current.has(date) && joinedDates[date]?.windowKey === windowKey) {
       setLastDate(date);
       return;
@@ -204,8 +206,8 @@ export function WaitlistPanel(props: {
       return;
     }
     if (limited && minutes(to) - minutes(from) < 30) {
-      setWindowError(true);
-      focusWindow();
+      setWindowError('windowTo');
+      focusWindow('windowTo');
       return;
     }
     submitting.current = true;
@@ -239,11 +241,12 @@ export function WaitlistPanel(props: {
     } catch (e) {
       if (!submitting.current) return;
       const field = validationField(e, ['name', 'windowFrom', 'windowTo', 'date']);
-      if (field === 'name') focusIssue.current = field;
-      if (field === 'name') setNameError(w.nameNeeded);
-      else if (field === 'windowFrom' || field === 'windowTo') {
-        setWindowError(true);
-        focusIssue.current = 'window';
+      if (field === 'name') {
+        focusIssue.current = field;
+        setNameError(w.nameNeeded);
+      } else if (field === 'windowFrom' || field === 'windowTo') {
+        setWindowError(field);
+        focusIssue.current = field;
       } else if (
         field === 'date' ||
         (e instanceof ApiError && ['WAITLIST_DATE', 'SLOTS_AVAILABLE'].includes(e.code ?? ''))
@@ -284,6 +287,8 @@ export function WaitlistPanel(props: {
           <TimeChoice
             label={words.from}
             value={from}
+            controlRef={fromInput}
+            error={windowError === 'windowFrom' ? words.invalid : undefined}
             disabled={busy !== null}
             options={times.slice(0, -1)}
             change={(value) => {
@@ -297,7 +302,7 @@ export function WaitlistPanel(props: {
             disabled={busy !== null}
             controlRef={toInput}
             options={times.slice(1)}
-            error={windowError ? words.invalid : undefined}
+            error={windowError === 'windowTo' ? words.invalid : undefined}
             change={(value) => {
               setTo(value);
               clearWindowFeedback();

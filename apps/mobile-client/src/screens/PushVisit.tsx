@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
-import type { ClientAppointment } from '../api';
+import { ApiError, type ClientAppointment } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { errorText } from '../errors';
 import { Button, ErrorText, LoadingCards } from '../ui';
@@ -37,13 +37,15 @@ export function PushVisit({
       {error ? (
         <>
           <ErrorText>{errorText(error.cause, t)}</ErrorText>
-          <Button
-            label={t.retry}
-            onPress={() => {
-              setError(undefined);
-              setAttempt((n) => n + 1);
-            }}
-          />
+          {!(error.cause instanceof ApiError && error.cause.status === 404) && (
+            <Button
+              label={t.retry}
+              onPress={() => {
+                setError(undefined);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          )}
         </>
       ) : (
         <LoadingCards label={t.loading} />

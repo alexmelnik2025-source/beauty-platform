@@ -5,13 +5,15 @@ export function listenToCalendarGesture(
   node: HTMLDivElement,
   handlers: RefObject<CalendarGestureProps>,
 ) {
-  let gesture: { y: number; origin: number; armed: boolean; moved: boolean } | null = null;
+  let gesture: { y: number; origin: number; x: number; armed: boolean; moved: boolean } | null =
+    null;
   let pointerId: number | undefined;
   let timer: ReturnType<typeof setTimeout>;
-  function start(clientY: number, mouse: boolean) {
+  function start({ clientX, clientY }: MouseEvent | Touch, mouse: boolean) {
     gesture = {
       y: clientY - node.getBoundingClientRect().top,
       origin: clientY,
+      x: clientX,
       armed: mouse,
       moved: false,
     };
@@ -30,11 +32,11 @@ export function listenToCalendarGesture(
     pointerId = undefined;
     handlers.current.onLock(false);
   }
-  function move(clientY: number, released: boolean) {
+  function move({ clientX, clientY }: MouseEvent | Touch, released: boolean) {
     if (!gesture) return;
     const delta = clientY - gesture.origin;
     if (Math.abs(delta) > 4) gesture.moved = true;
-    if (gesture.moved && !gesture.armed) {
+    if (!gesture.armed && (gesture.moved || Math.abs(clientX - gesture.x) > 4)) {
       clear();
       return;
     }
@@ -52,24 +54,24 @@ export function listenToCalendarGesture(
     if (gesture || e.pointerType === 'touch' || e.button !== 0) return;
     pointerId = e.pointerId;
     node.setPointerCapture(e.pointerId);
-    start(e.clientY, true);
+    start(e, true);
   };
   const drag = (e: PointerEvent) => {
-    if (pointerId === e.pointerId) move(e.clientY, false);
+    if (pointerId === e.pointerId) move(e, false);
   };
   const up = (e: PointerEvent) => {
-    if (pointerId === e.pointerId) move(e.clientY, true);
+    if (pointerId === e.pointerId) move(e, true);
   };
   const touch = (e: TouchEvent) => {
-    if (e.touches.length === 1) start(e.touches[0]!.clientY, false);
+    if (e.touches.length === 1) start(e.touches[0]!, false);
     else cancel();
   };
   const slide = (e: TouchEvent) => {
     if (gesture?.armed && e.cancelable) e.preventDefault();
-    if (e.touches[0]) move(e.touches[0].clientY, false);
+    if (e.touches[0]) move(e.touches[0], false);
   };
   const lift = (e: TouchEvent) => {
-    if (e.changedTouches[0]) move(e.changedTouches[0].clientY, true);
+    if (e.changedTouches[0]) move(e.changedTouches[0], true);
   };
   node.addEventListener('pointerdown', down);
   node.addEventListener('pointermove', drag);

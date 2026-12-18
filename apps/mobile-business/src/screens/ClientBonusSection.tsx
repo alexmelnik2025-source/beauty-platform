@@ -47,7 +47,8 @@ export function ClientBonusSection(props: {
         setLoadError(null);
         setEnabled(program.enabled);
       },
-      (cause: unknown) => alive && setLoadError({ text: errorText(cause, t), attempt }),
+      (cause: unknown) =>
+        alive && setLoadError({ text: errorText(cause, t) || t.offline.title, attempt }),
     );
     return () => {
       alive = false;
@@ -71,7 +72,7 @@ export function ClientBonusSection(props: {
       if (operation === 'adjust' && e instanceof ApiError && e.code === 'LOYALTY_NOT_ENOUGH') {
         setAdjustProblem('balance');
       } else {
-        setNote({ text: bonusErrorText(e, t) ?? errorText(e, t), bad: true });
+        setNote({ text: bonusErrorText(e, t) ?? (errorText(e, t) || t.offline.title), bad: true });
       }
       await reload().catch(() => undefined);
     } finally {
@@ -83,6 +84,7 @@ export function ClientBonusSection(props: {
   function saveAdjust() {
     if (!adjust) return;
     const checked = parseAdjustment(adjust.points, adjust.reason);
+    setNote(null);
     setAdjustProblem(null);
     if (!checked.ok) return setAdjustProblem(checked.problem);
     void run('adjust', async () => {
@@ -203,6 +205,7 @@ export function ClientBonusSection(props: {
             value={adjust.points}
             editable={!busy}
             onChangeText={(points) => {
+              setNote(null);
               setAdjust({ ...adjust, points });
               if (adjustProblem !== 'reason') setAdjustProblem(null);
             }}
@@ -216,6 +219,7 @@ export function ClientBonusSection(props: {
             value={adjust.reason}
             editable={!busy}
             onChangeText={(reason) => {
+              setNote(null);
               setAdjust({ ...adjust, reason });
               if (adjustProblem === 'reason') setAdjustProblem(null);
             }}

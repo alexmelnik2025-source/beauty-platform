@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, useRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { FormScrollView } from '../FormScrollView';
 import { Button, colors, Pressable } from '../ui';
+
+export const LoyaltyCloseLabel = createContext<string | undefined>(undefined);
 
 export function LoyaltySheet({
   title,
@@ -16,6 +18,8 @@ export function LoyaltySheet({
   children: ReactNode;
   footer: ReactNode;
 }) {
+  const closeLabel = useContext(LoyaltyCloseLabel);
+  const start = useRef<{ x: number; y: number } | null>(null);
   return (
     <Modal transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView
@@ -24,15 +28,43 @@ export function LoyaltySheet({
       >
         <Pressable accessible={false} onPress={close} style={StyleSheet.absoluteFill} />
         <View style={styles.sheet} accessibilityViewIsModal onAccessibilityEscape={close}>
-          <View style={styles.handle} />
-          <View style={styles.row}>
-            <Text role="heading" style={[styles.section, styles.flex]}>
-              {title}
-            </Text>
-            <Button label="×" a11yLabel={cancel} kind="link" onPress={close} />
+          <View
+            style={styles.dragArea}
+            onTouchStart={({ nativeEvent: { touches } }) => {
+              const touch = touches[0];
+              start.current =
+                touches.length === 1 && touch ? { x: touch.pageX, y: touch.pageY } : null;
+            }}
+            onTouchCancel={() => {
+              start.current = null;
+            }}
+            onTouchEnd={({ nativeEvent: { changedTouches } }) => {
+              const from = start.current;
+              start.current = null;
+              const touch = changedTouches[0];
+              if (!from || !touch) return;
+              const dy = touch.pageY - from.y;
+              if (dy >= 48 && dy > Math.abs(touch.pageX - from.x) * 1.5) close();
+            }}
+          >
+            <View style={styles.handle} />
+            <View style={styles.row}>
+              <Text role="heading" style={[styles.section, styles.flex]}>
+                {title}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={closeLabel ?? cancel}
+                onPress={close}
+                style={styles.close}
+              >
+                <Text style={styles.section}>×</Text>
+              </Pressable>
+            </View>
           </View>
           <FormScrollView contentContainerStyle={{ gap: 10 }}>{children}</FormScrollView>
           {footer}
+          {closeLabel && <Button kind="link" label={cancel} onPress={close} />}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -173,6 +205,8 @@ export const styles = StyleSheet.create({
     paddingBottom: 28,
     gap: 9,
   },
+  dragArea: { gap: 8, ...(Platform.OS === 'web' && { touchAction: 'none' }) },
+  close: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   handle: {
     width: 40,
     height: 5,
@@ -185,6 +219,7 @@ export const styles = StyleSheet.create({
   details: { flexBasis: 140, flexGrow: 1, minWidth: 0 },
   flex: { flex: 1, minWidth: 0 },
   line: {
+    minHeight: 44,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
     paddingVertical: 10,
@@ -212,6 +247,7 @@ export const styles = StyleSheet.create({
   text: { fontSize: 15, color: colors.ink },
   muted: { fontSize: 14, color: colors.muted },
   input: {
+    minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,
@@ -235,7 +271,14 @@ export const styles = StyleSheet.create({
     padding: 3,
     borderRadius: 12,
   },
-  segment: { flexGrow: 1, flexBasis: 120, justifyContent: 'center', padding: 5, borderRadius: 9 },
+  segment: {
+    minHeight: 44,
+    flexGrow: 1,
+    flexBasis: 120,
+    justifyContent: 'center',
+    padding: 5,
+    borderRadius: 9,
+  },
   add: {
     borderRadius: 16,
     borderWidth: 1,

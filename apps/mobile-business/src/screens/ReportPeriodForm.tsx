@@ -35,9 +35,9 @@ export function ReportPeriodForm({
             accessibilityLabel={t.schedule[key]}
             value={draft[key]}
             placeholder="YYYY-MM-DD"
-            maxLength={10}
+            autoCapitalize="none"
             autoCorrect={false}
-            onChangeText={(value) => setDraft({ ...draft, [key]: value })}
+            onChangeText={(value) => setDraft((previous) => ({ ...previous, [key]: value.trim() }))}
             submitAttempt={attempt}
             error={attempt ? error(key) : undefined}
             style={{

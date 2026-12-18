@@ -14,11 +14,16 @@ export function shareTools(): ShareTools {
     };
   }
   const nav = typeof navigator === 'undefined' ? undefined : navigator;
+  // A restricted browser can throw even when reading the clipboard property.
+  let clipboard: typeof navigator.clipboard | undefined;
+  try {
+    clipboard = nav?.clipboard;
+  } catch {
+    // The browser share menu may still work.
+  }
   return {
     webShare: typeof nav?.share === 'function' ? (data) => nav.share(data) : undefined,
     copy:
-      typeof nav?.clipboard?.writeText === 'function'
-        ? (text) => nav.clipboard.writeText(text)
-        : undefined,
+      typeof clipboard?.writeText === 'function' ? (text) => clipboard.writeText(text) : undefined,
   };
 }

@@ -4,7 +4,8 @@ import type { Calendar, Locale, ServiceList } from '../api';
 import { useCalendarJump } from '../calendarNavigation';
 import { clock } from '../calendarTouch';
 import { DaySummaryPanel } from './DaySummaryPanel';
-import { calendarDate, formatPrice } from '../day';
+import { calendarDate } from '../day';
+import { reportMoney } from '../reports';
 import { dayWindows, overview } from '../dayOverview';
 import { fill } from '../i18n';
 import { Button, Card, colors, Pressable } from '../ui';
@@ -51,16 +52,16 @@ export function DayOverview(props: Props) {
     person.days.some((day) => day.date === date && day.intervals.length > 0),
   );
   useEffect(() => {
+    setFailed(false);
+    setServices(null);
     if (!hasShifts || date < today) return;
     let current = true;
-    setFailed(false);
     api.services(salon.orgId, salon.locationId).then(
       (list) => {
         if (current) setServices(list);
       },
       () => {
         if (current) {
-          setServices(null);
           setFailed(true);
         }
       },
@@ -74,27 +75,32 @@ export function DayOverview(props: Props) {
     ? calendar.appointments.filter((v) => v.staff?.id === staffId)
     : calendar.appointments;
   const totals = overview(visits, date, props.canReport, staff ? mineId : undefined);
+  // The remaining gaps change even when no calendar request is made.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!hasShifts || date !== today) return;
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, [hasShifts, date, today]);
   const windows = useMemo(
     () =>
       !hasShifts || date < today
         ? []
         : services && (!staff || mineId)
-          ? dayWindows(calendar, services, date, staff ? mineId : staffId, new Date())
+          ? dayWindows(calendar, services, date, staff ? mineId : staffId, now)
           : null,
-    [calendar, services, date, staff, mineId, staffId, hasShifts, today],
+    [calendar, services, date, staff, mineId, staffId, hasShifts, today, now],
   );
   const waiting = !staff && date >= today && props.canWait;
-  const amount = (value: number) =>
-    '~' +
-    formatPrice(value, calendar.location.currency ?? salon.currency, locale).replace(
-      /\u00a0(?=\D)/g,
-      ' ',
-    );
+  const currency = calendar.location.currency ?? salon.currency;
+  const money = useMemo(() => reportMoney(currency, locale), [currency, locale]);
+  const amount = (value: number) => '~' + money(value).replace(/\u00a0(?=\D)/g, ' ');
   const metric = (value: string | number, label: string) => (
     <View
+      accessible
       role="group"
       accessibilityLabel={label + ' (' + value + ')'}
-      style={[styles.metric, typeof value === 'string' && { flex: 2.3 }]}
+      style={[styles.metric, typeof value === 'string' && { flexBasis: 144 }]}
     >
       <Text style={styles.number}>{value}</Text>
       <Text style={styles.caption}>{label}</Text>
@@ -111,7 +117,7 @@ export function DayOverview(props: Props) {
           t={t}
           locale={locale}
           date={date}
-          currency={salon.currency}
+          currency={currency}
           refresh={props.reload}
           title={title}
         />
@@ -161,7 +167,7 @@ export function DayOverview(props: Props) {
               {w.name} · {clock(w.start)}–{clock(w.end)}
             </Text>
           ))
-        ) : failed ? (
+        ) : failed && !windows ? (
           <Button kind="secondary" label={t.retry} onPress={() => setRetry((n) => n + 1)} />
         ) : (
           <Text>{windows ? t.day.noWindows : t.loading}</Text>
@@ -172,8 +178,8 @@ export function DayOverview(props: Props) {
   return waiting ? <WaitlistSection {...props} renderSummary={render} /> : render(null, null);
 }
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 6 },
-  metric: { flex: 1, minWidth: 0 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  metric: { flexGrow: 1, flexShrink: 1, flexBasis: 64, minWidth: 0 },
   number: { fontSize: 18, fontWeight: '700' },
   title: { fontSize: 18, fontWeight: '700' },
   caption: { fontSize: 12, color: colors.muted },

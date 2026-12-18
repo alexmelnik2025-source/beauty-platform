@@ -19,14 +19,19 @@ function notify() {
 export function TillSummaryFooter({ salon, date }: { salon: SalonChoice; date: string }) {
   const [controls, display] = useState<ReactNode>(null);
   useLayoutEffect(() => {
-    footers.set(salon, { date, display });
+    if (salon.role === 'staff') return;
+    const footer = { date, display };
+    footers.set(salon, footer);
     notify();
     return () => {
+      if (footers.get(salon) !== footer) return;
       footers.delete(salon);
       notify();
     };
   }, [salon, date]);
-  return controls ? <View style={{ width: '100%', minWidth: 0 }}>{controls}</View> : null;
+  return salon.role !== 'staff' && controls ? (
+    <View style={{ width: '100%', minWidth: 0 }}>{controls}</View>
+  ) : null;
 }
 
 export function useTillSummaryFooter(salon: SalonChoice, date: string) {

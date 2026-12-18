@@ -47,11 +47,24 @@ export function SalonMap(props: {
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [freeToday, setFreeToday] = useState<boolean | null>(null);
-  const [tiles, setTiles] = useState({ attempt: 0, failed: false });
+  const [tiles, setTiles] = useState<{ attempt: number; failed: string[] }>({
+    attempt: 0,
+    failed: [],
+  });
   const { fontScale } = useWindowDimensions();
   const points = useMemo(() => props.salons.filter(hasCoordinates), [props.salons]);
   const height = width > 0 ? mapHeight(width, points.length) : 300;
   const layout = useMemo(() => mapLayout(points, width, height), [points, width, height]);
+  // Keep errors for tiles still on screen when the search area changes.
+  useEffect(() => {
+    setTiles((current) => {
+      const visible = current.failed.filter((key) =>
+        layout?.tiles.some((tile) => tile.key === key),
+      );
+      return visible.length === current.failed.length ? current : { ...current, failed: visible };
+    });
+  }, [layout]);
+  const offline = layout?.tiles.some((tile) => tiles.failed.includes(tile.key));
   const hasMarkers = Boolean(layout?.markers.length);
   const salon = points.find((s) => s.slug === selected) ?? null;
 
@@ -92,9 +105,9 @@ export function SalonMap(props: {
             style={[styles.tile, { left: tile.x, top: tile.y }]}
             onError={() =>
               setTiles((current) =>
-                current.attempt === tiles.attempt && !current.failed
-                  ? { ...current, failed: true }
-                  : current,
+                current.attempt !== tiles.attempt || current.failed.includes(tile.key)
+                  ? current
+                  : { ...current, failed: [...current.failed, tile.key] },
               )
             }
           />
@@ -122,7 +135,7 @@ export function SalonMap(props: {
             </Pressable>
           );
         })}
-        {width > 0 && (!hasMarkers || tiles.failed) ? (
+        {width > 0 && (!hasMarkers || offline) ? (
           <View
             style={[
               styles.empty,
@@ -133,10 +146,10 @@ export function SalonMap(props: {
             pointerEvents="none"
           >
             <Text
-              role={tiles.failed && !props.directionsOnly ? 'alert' : 'status'}
+              role={offline && !props.directionsOnly ? 'alert' : 'status'}
               style={styles.emptyText}
             >
-              {tiles.failed ? t.catalog.mapOffline : t.catalog.mapEmpty}
+              {offline ? t.catalog.mapOffline : t.catalog.mapEmpty}
             </Text>
           </View>
         ) : null}
@@ -198,23 +211,25 @@ export function SalonMap(props: {
             </View>
           </View>
         </View>
-      ) : hasMarkers && !tiles.failed && !props.directionsOnly ? (
+      ) : hasMarkers && !offline && !props.directionsOnly ? (
         <Text style={styles.small}>{t.catalog.mapHint}</Text>
       ) : null}
-      {tiles.failed ? (
+      {offline ? (
         <Button
           kind="secondary"
           label={t.retry}
           a11yLabel={props.directionsOnly ? t.catalog.mapTitle + ', ' + t.retry : t.retry}
           onPress={() => {
-            setTiles((current) => ({ attempt: current.attempt + 1, failed: false }));
+            setTiles((current) => ({ attempt: current.attempt + 1, failed: [] }));
           }}
         />
       ) : null}
       <Pressable
         accessibilityLabel="OpenStreetMap"
         accessibilityRole="link"
-        onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
+        onPress={() =>
+          void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => undefined)
+        }
         style={styles.credit}
       >
         <Text style={styles.creditText}>© OpenStreetMap</Text>

@@ -66,6 +66,7 @@ export function StaffLanguagesField({
         accessibilityLabel={
           staff.displayName + ' · ' + t.team.languages + (summary ? ' · ' + summary.label : '')
         }
+        aria-expanded={open}
         accessibilityState={{ expanded: open, disabled: busy }}
         disabled={busy}
         style={styles.toggle}

@@ -143,7 +143,11 @@ const HistoryRow = memo(function HistoryRow({
   timeZone: string;
   formatters: ReturnType<typeof historyFormatters>;
 }) {
-  const title = historyTitle(entry, t);
+  const title = Object.prototype.hasOwnProperty.call(t.history.actions, entry.action)
+    ? historyTitle(entry, t)
+    : entry.entityName
+      ? `${t.history.otherChange}: ${entry.entityName}`
+      : t.history.otherChange;
   const detail = historyLine(entry, t, locale, timeZone, formatters);
   return (
     <View accessible role="listitem" accessibilityLabel={`${title}. ${detail}`} style={styles.row}>

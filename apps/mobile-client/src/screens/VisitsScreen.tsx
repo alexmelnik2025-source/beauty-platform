@@ -10,6 +10,7 @@ import {
   useEffect,
   useMemo,
   useLayoutEffect,
+  useId,
   useRef,
   useState,
   type ComponentRef,
@@ -718,7 +719,10 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       {panel?.tab === 'past' && panel.summary.completed > 0 ? (
         <SummaryCard summary={panel.summary} t={t} locale={locale} />
       ) : null}
-      {(tab === 'upcoming' || tab === 'past') && items && items.length === 0 ? (
+      {(tab === 'upcoming' || tab === 'past') &&
+      items &&
+      items.length === 0 &&
+      (!error || retryRemoval) ? (
         <View style={{ gap: 8 }}>
           <Text role="status" style={styles.empty}>
             {tab === 'upcoming' ? t.visits.emptyUpcoming : t.visits.emptyPast}
@@ -992,6 +996,8 @@ export const VisitCard = memo(function VisitCard({
   onOpen: (visit: ClientAppointment, action?: 'move' | 'review') => void;
 }) {
   const [productsOpen, setProductsOpen] = useState(false);
+  const statusId = useId();
+  const status = visit.awaitingApproval ? t.visits.waiting : t.visits.status[visit.status];
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
   const address = salonAddress(visit.salon);
   const drink = visitDrink(visit, t);
@@ -1001,7 +1007,10 @@ export const VisitCard = memo(function VisitCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${visit.time} ${visit.service.name}, ${visit.salon.name}`}
-        accessibilityHint={[purchaseLine, t.visit.open].filter(Boolean).join('. ')}
+        aria-describedby={statusId}
+        accessibilityHint={[formatDay(visit.date, locale), status, purchaseLine, t.visit.open]
+          .filter(Boolean)
+          .join('. ')}
         onPress={() => onOpen(visit)}
         style={({ pressed }) => pressed && { opacity: 0.7 }}
       >
@@ -1009,13 +1018,14 @@ export const VisitCard = memo(function VisitCard({
           <View style={styles.cardTop}>
             <Text style={[styles.time, faded && styles.faded]}>{visit.time}</Text>
             <Text
+              nativeID={statusId}
               style={[
                 styles.badge,
                 visit.status === 'confirmed' && styles.badgeOk,
                 (visit.status === 'cancelled' || visit.status === 'no_show') && styles.badgeOff,
               ]}
             >
-              {visit.awaitingApproval ? `⏳ ${t.visits.waiting}` : t.visits.status[visit.status]}
+              {visit.awaitingApproval ? `⏳ ${status}` : status}
             </Text>
           </View>
           <Text style={[styles.service, faded && styles.faded]}>{visit.service.name}</Text>
@@ -1097,6 +1107,7 @@ const styles = StyleSheet.create({
   salonChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   salonChip: {
     maxWidth: '100%',
+    justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 999,

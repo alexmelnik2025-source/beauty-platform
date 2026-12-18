@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Text, type TextInput, View } from 'react-native';
 import type { ClientApi, ClientWaitlistEntry, Locale } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { errorText, isNetworkError } from '../errors';
@@ -28,6 +28,7 @@ export function WaitlistOfferCard({
   const offer = entry.offer!;
   const words = waitlistOfferWords[locale];
   const [left, setLeft] = useState(() => minutesLeft(offer.expiresAt));
+  const phoneInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [phone, setPhone] = useState('');
   const [badPhone, setBadPhone] = useState(false);
   const [failure, setFailure] = useState<{ cause: unknown; action: 'confirm' | 'decline' }>();
@@ -35,11 +36,17 @@ export function WaitlistOfferCard({
   const sending = useRef(false);
   useEffect(() => {
     const timer = setInterval(() => setLeft(minutesLeft(offer.expiresAt)), 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      sending.current = false;
+    };
   }, [offer.expiresAt]);
   useEffect(() => {
     if (!left && !busy) onResult('offerGone');
   }, [left, busy, onResult]);
+  useEffect(() => {
+    if (badPhone && !busy) phoneInput.current?.focus();
+  }, [badPhone, busy]);
   async function respond(action: 'confirm' | 'decline') {
     if (sending.current) return;
     if (!minutesLeft(offer.expiresAt)) {
@@ -52,14 +59,18 @@ export function WaitlistOfferCard({
     setBadPhone(false);
     try {
       const result = await withNetworkTimeout(answerOffer(api, entry, action, phone));
+      if (!sending.current) return;
       if (result === 'badPhone') setBadPhone(true);
       else onResult(result);
     } catch (error) {
+      if (!sending.current) return;
       if (!api.signedIn) onSessionEnded();
       else setFailure({ cause: error, action });
     } finally {
-      sending.current = false;
-      setBusy(false);
+      if (sending.current) {
+        sending.current = false;
+        setBusy(false);
+      }
     }
   }
   if (!left && !busy) return null;
@@ -73,8 +84,10 @@ export function WaitlistOfferCard({
       </Text>
       {offer.needsPhone && (
         <FieldInput
+          {...{ ref: phoneInput }}
           accessibilityLabel={t.book.phone}
           placeholder={t.book.phone}
+          placeholderTextColor={colors.muted}
           keyboardType="phone-pad"
           autoComplete="tel"
           editable={!busy}
@@ -87,6 +100,8 @@ export function WaitlistOfferCard({
           }}
           style={{
             minHeight: 44,
+            fontSize: 17,
+            color: colors.ink,
             padding: 8,
             borderWidth: 1,
             borderRadius: 8,

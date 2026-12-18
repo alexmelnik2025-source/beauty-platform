@@ -46,9 +46,7 @@ export function DeliverySupplierPicker({
         onPress={() => setQuery('')}
         style={styles.trigger}
       >
-        <Text numberOfLines={1} style={styles.label}>
-          {summary}
-        </Text>
+        <Text style={styles.label}>{summary}</Text>
       </Pressable>
       {query !== null && (
         <Modal
@@ -85,7 +83,11 @@ export function DeliverySupplierPicker({
                 accessibilityRole="radiogroup"
                 accessibilityLabel={label}
                 keyboardShouldPersistTaps="handled"
-                ListEmptyComponent={<Text style={styles.label}>{t.salon.choiceNone}</Text>}
+                ListEmptyComponent={
+                  <Text role="status" accessibilityLiveRegion="polite" style={styles.label}>
+                    {t.salon.choiceNone}
+                  </Text>
+                }
                 renderItem={({ item }) => (
                   <Pressable
                     accessibilityRole="radio"

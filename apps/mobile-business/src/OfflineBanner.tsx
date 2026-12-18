@@ -21,8 +21,10 @@ export function OfflineBanner({
       {(retry || notice.retrying) && (
         <Pressable
           accessibilityRole="button"
-          disabled={!retry}
-          accessibilityState={{ busy: notice.retrying, disabled: !retry }}
+          accessibilityLabel={t.offline.retry}
+          aria-busy={notice.retrying}
+          disabled={!retry || notice.retrying}
+          accessibilityState={{ busy: notice.retrying, disabled: !retry || !!notice.retrying }}
           onPress={retry}
           style={styles.retry}
         >
@@ -46,11 +48,12 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: colors.ink,
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     justifyContent: 'center',
     minHeight: 44,
     paddingHorizontal: 18,
     paddingVertical: 8,
   },
-  retryText: { color: colors.card, fontSize: 16, fontWeight: '700' },
+  retryText: { textAlign: 'center', color: colors.card, fontSize: 16, fontWeight: '700' },
   hint: { fontSize: 14, color: colors.muted },
 });
