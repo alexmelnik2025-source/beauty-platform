@@ -90,7 +90,19 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409 && cause.code === 'ALREADY_SENT') {
         setAlreadySent(true);
-      } else setFailure({ cause });
+      } else if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) {
+        setFailure({ cause });
+      } else {
+        // A lost response can hide a successful send. Check before allowing another POST.
+        try {
+          const current = await api.rebookOffer(orgId, locationId, id);
+          setOffer(current);
+          if (offerState(current) === 'available') setFailure({ cause });
+        } catch (checkError) {
+          setOffer(null);
+          setFailure({ cause: checkError });
+        }
+      }
     } finally {
       setBusy(false);
     }
