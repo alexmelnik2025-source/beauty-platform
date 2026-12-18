@@ -52,16 +52,18 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
   if (failedUrl === url) {
     return unavailable ? (
       <View
-        accessible={!!label}
-        accessibilityRole={label ? 'image' : undefined}
-        accessibilityLabel={label ? label + ', ' + unavailable : undefined}
         style={[
           styles[size],
           width !== undefined && { width },
           { alignItems: 'center', justifyContent: 'center' },
         ]}
       >
-        <Text style={{ textAlign: 'center' }}>{unavailable}</Text>
+        <Text
+          accessibilityLabel={label ? label + ', ' + unavailable : undefined}
+          style={{ textAlign: 'center' }}
+        >
+          {unavailable}
+        </Text>
       </View>
     ) : null;
   }
@@ -163,7 +165,6 @@ export const StaffPortfolio = memo(function StaffPortfolio({
                 <Image
                   key={photo.id}
                   accessible
-                  accessibilityRole="image"
                   source={{ uri: API_URL + photo.url }}
                   resizeMode="contain"
                   accessibilityLabel={photo.caption || staff.displayName}
