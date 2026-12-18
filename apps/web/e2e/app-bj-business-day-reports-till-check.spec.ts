@@ -1,0 +1,265 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
+import {
+  auditBase,
+  expectAuditTextFits,
+  installAuditSession,
+  useAuditPreview,
+} from './audit-business';
+
+const preview = useAuditPreview();
+const date = '2026-12-08';
+async function target(control: Locator) {
+  await expect(control).toBeVisible();
+  const box = await control.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+}
+function emptyReport(url: URL) {
+  return {
+    from: url.searchParams.get('from'),
+    to: url.searchParams.get('to'),
+    scope: 'location',
+    location: { currency: 'PLN' },
+    totals: {
+      visits: 0,
+      paid: 0,
+      revenueGrosze: 0,
+      averageTicketGrosze: 0,
+      completed: 0,
+      upcoming: 0,
+      noShow: 0,
+      cancelledByClient: 0,
+      cancelledBySalon: 0,
+      clients: 0,
+      newClients: 0,
+      online: 0,
+    },
+    services: [],
+    categories: [],
+    staff: [],
+    weekdays: [],
+    days: [],
+    payments: [],
+    busyHours: [],
+    topClients: [],
+    unbookedServices: [],
+    tips: { totalGrosze: 0, staff: [] },
+    products: { totalGrosze: 0, quantity: 0, items: [], suppliers: [] },
+    writeOffs: { quantity: 0 },
+    deliveries: { quantity: 0 },
+    stocktakes: { missingQuantity: 0, extraQuantity: 0 },
+    idleProducts: { items: [] },
+    giftVouchers: { sold: 0, payments: 0, activeBalanceGrosze: 0, expired: 0 },
+    discounts: { totalGrosze: 0 },
+    tillCloses: { days: [] },
+    leadTime: { visits: 0 },
+    cancelNotice: { cancelled: 0 },
+    channels: { online: 0 },
+    occupancy: { staff: [] },
+    rebooking: { clients: 0 },
+    newcomers: { clients: 0 },
+    returnInterval: { intervals: 0 },
+    marketing: { clients: 0 },
+  };
+}
+
+for (const [locale, width, role, currency, cash] of [
+  ['pl', 320, 'owner', 'PLN', 1234567891],
+  ['en', 390, 'manager', 'EUR', 0],
+  ['uk', 320, 'staff', 'UAH', 0],
+  ['ru', 390, 'owner', 'USD', 987654321],
+] as const) {
+  test.describe(role + ' ' + locale + ' ' + width, () => {
+    test.use({ viewport: { width, height: 844 }, isMobile: true, locale });
+    test('day summary, till and empty future period after a lost response', async ({ page }) => {
+      const t = DICTIONARIES[locale];
+      const r = t.reports;
+      const own = role === 'staff';
+      const money = (n: number) =>
+        page.evaluate(
+          ({ n, locale, currency }) =>
+            new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {
+              style: 'currency',
+              currency,
+            }).format(n / 100),
+          { n, locale, currency },
+        );
+      const button = (name: string) => page.getByRole('button', { name, exact: true });
+      await installAuditSession(page, role, { viewOwnEarnings: true });
+      await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'));
+      const scope = own ? 'own' : 'location';
+      let attempts = 0;
+      await page.route('**' + auditBase + '/reports?*', (route) => {
+        const base = emptyReport(new URL(route.request().url()));
+        if (base.from === '2027-01-01' && ++attempts === 1) return route.abort();
+        const day = base.from === date;
+        return route.fulfill({
+          json: {
+            ...base,
+            scope,
+            location: { currency },
+            totals: day
+              ? { ...base.totals, completed: 1, paid: 1, visits: 1, revenueGrosze: cash }
+              : base.totals,
+            ownerEarningsGrosze: own ? 987654321 : 0,
+            payouts: [],
+            series: [],
+            servicesRanking: { best: [], worst: [], unsold: [] },
+          },
+        });
+      });
+      await page.route('**' + auditBase + '/reports/day-summary?*', (route) =>
+        route.fulfill({
+          json: {
+            date,
+            scope,
+            staff: [],
+            payments: [],
+            totalGrosze: cash,
+            ownerShareGrosze: own ? null : cash,
+          },
+        }),
+      );
+      await page.route('**' + auditBase + '/reports/till-close?*', (route) =>
+        route.fulfill({
+          json: {
+            date,
+            currency,
+            expectedCashGrosze: cash,
+            visitsCashGrosze: cash,
+            vouchersCashGrosze: 0,
+            visitsProductsGrosze: 0,
+            visitsVoucherGrosze: 0,
+            cashInGrosze: 0,
+            cashOutGrosze: 0,
+            otherPayments: [],
+            movements: [],
+            close: null,
+            unclosedDay: null,
+          },
+        }),
+      );
+      await page.goto(preview());
+      await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+      const summary = button(t.day.summary);
+      await target(summary);
+      const card = page.getByTestId('clients-now');
+      if (own) await expect(card).toHaveCount(0);
+      else
+        await expect(
+          card.getByRole('heading', { name: t.clientsNow.label }),
+        ).toHaveAccessibleDescription(t.salon.onlineOff);
+      await expect(
+        page.getByRole('group', { name: t.day.visits + ' (0)', exact: true }),
+      ).toBeVisible();
+      await summary.click();
+      const close = button(t.day.summaryClose);
+      if (own) {
+        await expect(page.getByTestId('till')).toContainText(t.day.tillOwn);
+        await expect(close).toHaveCount(0);
+        await expect(button(t.day.tillClose)).toHaveCount(0);
+      } else {
+        await target(close);
+        await close.click();
+        const form = summary.locator('..').getByTestId('till-close-form');
+        await expect(form).toContainText(fill(t.day.tillExpected, { sum: await money(cash) }));
+        await expectAuditTextFits(form);
+        await summary.click();
+        await expect(page.getByTestId('till-close-form')).toHaveCount(1);
+      }
+      await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
+      await button(r.open).click();
+      const metrics = page.getByTestId('report-summary');
+      await expect(metrics).toContainText(await money(0));
+      if (own) {
+        await expect(metrics).not.toContainText(r.ownerEarnings);
+        await expect(metrics).not.toContainText(await money(987654321));
+      } else await expect(metrics).toContainText(r.ownerEarnings);
+      await button(r.custom).click();
+      const from = page.getByLabel(t.schedule.from, { exact: true });
+      const to = page.getByLabel(t.schedule.to, { exact: true });
+      const show = button(r.showReport);
+      for (const input of [from, to, show]) await target(input);
+      await from.fill('2027-01-01x');
+      await to.fill('2026-12-31');
+      await show.click();
+      await expect(from).toHaveAccessibleDescription('! ' + r.badDate);
+      await from.fill('2027-01-01');
+      await expect(to).toHaveAccessibleDescription('! ' + r.badRange);
+      expect(attempts).toBe(0);
+      await to.fill('2027-01-02');
+      await show.dblclick();
+      const retry = page
+        .getByTestId('offline-banner')
+        .getByRole('button', { name: t.offline.retry, exact: true });
+      await expect(retry).toBeVisible();
+      expect(attempts).toBe(1);
+      await retry.dblclick();
+      await expect(page.getByText(r.empty, { exact: true })).toBeVisible();
+      await expectAuditTextFits(metrics);
+      expect(attempts).toBe(2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    });
+  });
+}
+
+test.describe('day clock', () => {
+  test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
+  test('a cancelled visit leaves a gap until it becomes too short', async ({ page }) => {
+    await installAuditSession(page, 'owner');
+    await page.clock.install({ time: new Date(date + 'T12:00:00Z') });
+    const staff = {
+      id: 'staff',
+      displayName: 'Aleksandra Katarzyna Kowalska-Wiśniewska',
+      active: true,
+      days: [{ date, intervals: [{ start: '13:00', end: '13:35' }] }],
+    };
+    await page.route('**' + auditBase + '/services', (route) =>
+      route.fulfill({
+        json: [
+          { id: 'cut', name: 'Cięcie', active: true, staffIds: ['staff'], durationMinutes: 30 },
+        ],
+      }),
+    );
+    await page.route('**' + auditBase + '/calendar?*', (route) =>
+      route.fulfill({
+        json: {
+          from: date,
+          to: date,
+          location: { id: 'loc', currency: 'PLN', timezone: 'Europe/Warsaw', slotStepMinutes: 5 },
+          staff: [staff],
+          timeOff: [],
+          blocks: [],
+          appointments: [
+            {
+              id: 'a',
+              date,
+              time: '13:00',
+              start: date + 'T12:00:00Z',
+              end: date + 'T12:30:00Z',
+              staff,
+              customer: { id: 'a', name: null, phone: null },
+              service: { name: 'Cięcie' },
+              status: 'cancelled',
+              priceGrosze: 26000,
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto(preview());
+    await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+    await expect(page.getByRole('group', { name: 'Wizyty (0)' })).toBeVisible();
+    const tile = page.getByRole('button', { name: '1 · wolne okna', exact: true });
+    await target(tile);
+    await tile.click();
+    await expectAuditTextFits(page.getByText(/Aleksandra.*13:35/));
+    await page.clock.fastForward(6 * 60_000);
+    await expect(page.getByRole('button', { name: '0 · wolne okna', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(page.getByText(DICTIONARIES.pl.day.noWindows, { exact: true })).toBeVisible();
+  });
+});
