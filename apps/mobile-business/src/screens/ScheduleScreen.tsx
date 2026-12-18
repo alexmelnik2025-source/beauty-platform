@@ -94,17 +94,20 @@ export function ScheduleScreen(props: {
   const [specialProblem, setSpecialProblem] = useState<'empty' | 'bad' | null>(null);
   const [removingSpecial, setRemovingSpecial] = useState<string | null>(null);
 
+  const reads = useRef(0);
   const load = useCallback(async () => {
+    const request = ++reads.current;
     setLoadError('');
     try {
       const [h, o] = await Promise.all([
         api.workingHours(salon.orgId, salon.locationId, staffId),
         api.timeOff(salon.orgId, salon.locationId, staffId),
       ]);
+      if (request !== reads.current) return;
       setHours(h);
       setOffs(o);
     } catch (e) {
-      setLoadError(errorText(e, t));
+      if (request === reads.current) setLoadError(errorText(e, t));
     }
   }, [api, salon, staffId, t]);
 
@@ -122,7 +125,8 @@ export function ScheduleScreen(props: {
   }, [onBack]);
 
   async function run(action: () => Promise<void | false>, done: string, onSuccess?: () => void) {
-    if (writing.current) return;
+    if (!canEdit || writing.current) return;
+    reads.current++;
     writing.current = true;
     setBusy(true);
     setError('');
@@ -190,7 +194,22 @@ export function ScheduleScreen(props: {
     if (!body.ok) return setBadDay(body.weekday);
     setBadDay(null);
     await run(
-      () => api.setWorkingHours(salon.orgId, salon.locationId, staffId, body.days).then(setHours),
+      async () => {
+        try {
+          setHours(await api.setWorkingHours(salon.orgId, salon.locationId, staffId, body.days));
+        } catch (e) {
+          if (e instanceof ApiError && e.code === 'VALIDATION_ERROR') {
+            // The request omits days off, so the array index is not the weekday.
+            const match = /^days\.(\d+)(?:\.|$)/.exec(e.details[0]?.path ?? '');
+            const day = match && body.days[Number(match[1])];
+            if (day) {
+              setBadDay(day.weekday);
+              return false;
+            }
+          }
+          throw e;
+        }
+      },
       s.weekSaved,
       resetWeek,
     );
@@ -502,7 +521,12 @@ export function ScheduleScreen(props: {
                 </View>
               ) : canEdit ? (
                 <View style={styles.row}>
-                  <Button kind="link" label={s.remove} onPress={() => setRemoving(o.id)} />
+                  <Button
+                    kind="link"
+                    label={s.remove}
+                    a11yLabel={`${s.remove}: ${timeOffText(o, props.locale)}`}
+                    onPress={() => setRemoving(o.id)}
+                  />
                 </View>
               ) : null}
             </Card>

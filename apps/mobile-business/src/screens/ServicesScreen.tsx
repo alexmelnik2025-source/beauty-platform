@@ -10,6 +10,7 @@ import {
   ApiError,
   type BusinessApi,
   type Locale,
+  type NewService,
   type ServiceCategoryList,
   type StaffList,
   type StaffPrices,
@@ -148,6 +149,81 @@ export function ServicesScreen(props: {
   }
 
   const writing = useRef(false);
+  // A dropped POST response leaves the draft open. Only reconcile a retry of the same
+  // request, and never reuse a service that was already listed before the first attempt.
+  const pendingCreate = useRef<{ key: string; known: Set<string> } | null>(null);
+  function serviceKey(service: NewService) {
+    const {
+      name,
+      description,
+      durationMinutes,
+      bufferMinutes,
+      priceGrosze,
+      active,
+      categoryId,
+      color,
+      wishPhotos,
+      staffIds,
+    } = service;
+    return JSON.stringify([
+      name,
+      description,
+      durationMinutes,
+      bufferMinutes,
+      priceGrosze,
+      active,
+      categoryId,
+      color,
+      wishPhotos,
+      [...staffIds].sort(),
+    ]);
+  }
+
+  async function createService(body: NewService) {
+    const key = serviceKey(body);
+    const pending = pendingCreate.current;
+    if (pending?.key === key) {
+      const current = await api.services(salon.orgId, salon.locationId);
+      const matches = current.filter(
+        (row) => !pending.known.has(row.id) && serviceKey(row) === key,
+      );
+      if (matches.length > 1) throw new ApiError(409, 'Ambiguous service creation');
+      if (matches[0]) {
+        pendingCreate.current = null;
+        return matches[0];
+      }
+    }
+    pendingCreate.current = { key, known: new Set(services?.map((row) => row.id)) };
+    try {
+      const result = await api.createService(salon.orgId, salon.locationId, body);
+      pendingCreate.current = null;
+      return result;
+    } catch (e) {
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) pendingCreate.current = null;
+      throw e;
+    }
+  }
+
+  function serviceError(e: unknown) {
+    const fields = {
+      name: 'name',
+      description: 'description',
+      priceGrosze: 'price',
+      durationMinutes: 'duration',
+      bufferMinutes: 'buffer',
+    } as const;
+    if (e instanceof ApiError && e.code === 'VALIDATION_ERROR') {
+      const path = e.details.find((detail) => Object.hasOwn(fields, detail.path))?.path;
+      if (path) {
+        const field = fields[path as keyof typeof fields];
+        if (newDraft && field === 'buffer') setServiceOptions(true);
+        setFieldError({ field, message: u.problem[field] });
+        return;
+      }
+    }
+    setError(errorText(e, t));
+  }
+
   function beginWrite() {
     if (writing.current) return false;
     writing.current = true;
@@ -205,6 +281,7 @@ export function ServicesScreen(props: {
       service,
       form.newCategoryName === undefined ? form : { ...form, categoryId: service.categoryId },
     );
+    setError('');
     setFieldError(null);
     if (!checked.ok) {
       return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
@@ -280,7 +357,7 @@ export function ServicesScreen(props: {
               current?.map((row) => (row.id === service.id ? savedService : row)) ?? null,
           );
         }
-        setError(errorText(e, t));
+        serviceError(e);
       }
     } finally {
       endWrite();
@@ -289,6 +366,7 @@ export function ServicesScreen(props: {
 
   /** Task 310: "Duplikuj" — the copy's form, filled as the service. Nothing is created yet. */
   function duplicate(service: Service) {
+    pendingCreate.current = null;
     clearEdit();
     clearNew();
     setCopyDraft({ id: service.id, fields: {} });
@@ -303,6 +381,7 @@ export function ServicesScreen(props: {
    */
   async function saveCopy(source: Service, copy: CopyForm) {
     const checked = serviceCopy(source, copy);
+    setError('');
     setFieldError(null);
     if (!checked.ok)
       return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
@@ -312,7 +391,7 @@ export function ServicesScreen(props: {
     try {
       const rates = await api.staffPrices(salon.orgId, salon.locationId);
       sourceRates = ratesForm(rates, source.id);
-      created = await api.createService(salon.orgId, salon.locationId, checked.service);
+      created = await createService(checked.service);
       const own = copiedRates(rates, source.id, created.staffIds);
       if (own.prices.length > 0) {
         setRates(await api.saveStaffPrices(salon.orgId, salon.locationId, created.id, own.prices));
@@ -333,8 +412,8 @@ export function ServicesScreen(props: {
         clearCopy();
         setEditDraft({ id: saved.id, fields: {}, rates: sourceRates });
         setRowOptions(saved.id);
-      }
-      setError(errorText(e, t));
+        setError(errorText(e, t));
+      } else serviceError(e);
     } finally {
       endWrite();
     }
@@ -423,6 +502,7 @@ export function ServicesScreen(props: {
 
   /** Task 313: an empty form of a new service. */
   function startNew() {
+    pendingCreate.current = null;
     clearEdit();
     clearCopy();
     setNewDraft({ fields: {}, more: false });
@@ -435,6 +515,7 @@ export function ServicesScreen(props: {
   async function saveNew() {
     if (!fresh) return;
     const checked = newService(fresh);
+    setError('');
     setFieldError(null);
     if (!checked.ok) {
       if (checked.problem === 'buffer') setServiceOptions(true);
@@ -444,7 +525,7 @@ export function ServicesScreen(props: {
     try {
       const categoryId = await resolveCategory(fresh, changeNew);
       if (categoryId === undefined) return;
-      const created = await api.createService(salon.orgId, salon.locationId, {
+      const created = await createService({
         ...checked.service,
         categoryId,
       });
@@ -454,7 +535,7 @@ export function ServicesScreen(props: {
       setFieldError(null);
       await load();
     } catch (e) {
-      setError(errorText(e, t));
+      serviceError(e);
     } finally {
       endWrite();
     }
@@ -784,7 +865,7 @@ export function ServicesScreen(props: {
         <Button kind="link" label={u.back} onPress={onBack} />
       </View>
       <Heading>{u.title}</Heading>
-      {groups && !fresh ? <Button label={u.addService} onPress={startNew} /> : null}
+      {groups && !fresh ? <Button label={u.addService} disabled={busy} onPress={startNew} /> : null}
       {info ? (
         <Text role="status" style={styles.info}>
           {info}
@@ -868,7 +949,7 @@ export function ServicesScreen(props: {
             ) : null}
             <View style={styles.row}>
               <Button label={u.save} busy={busy} onPress={() => void saveNew()} />
-              <Button kind="secondary" label={u.cancel} onPress={clearNew} />
+              <Button kind="secondary" label={u.cancel} disabled={busy} onPress={clearNew} />
             </View>
           </View>
         </Card>
@@ -1024,7 +1105,12 @@ export function ServicesScreen(props: {
                     />
                     <View style={styles.row}>
                       <Button label={u.save} busy={busy} onPress={() => void renameCategory()} />
-                      <Button kind="secondary" label={u.cancel} onPress={clearCategoryEdit} />
+                      <Button
+                        kind="secondary"
+                        label={u.cancel}
+                        disabled={busy}
+                        onPress={clearCategoryEdit}
+                      />
                     </View>
                     <Text style={styles.muted}>
                       {fill(u.categoryRemoveHint, { count: String(group.services.length) })}
@@ -1117,7 +1203,7 @@ export function ServicesScreen(props: {
                 )}
                 <View style={styles.row}>
                   <Button label={u.save} busy={busy} onPress={() => void save(service, form)} />
-                  <Button kind="secondary" label={u.cancel} onPress={clearEdit} />
+                  <Button kind="secondary" label={u.cancel} disabled={busy} onPress={clearEdit} />
                 </View>
               </View>
             ) : copy ? (
@@ -1169,7 +1255,7 @@ export function ServicesScreen(props: {
                 {categoryPicker(copy.categoryId, (categoryId) => changeCopy({ categoryId }))}
                 <View style={styles.row}>
                   <Button label={u.save} busy={busy} onPress={() => void saveCopy(service, copy)} />
-                  <Button kind="secondary" label={u.cancel} onPress={clearCopy} />
+                  <Button kind="secondary" label={u.cancel} disabled={busy} onPress={clearCopy} />
                 </View>
               </View>
             ) : removeId === service.id ? (
@@ -1204,12 +1290,14 @@ export function ServicesScreen(props: {
                   kind="link"
                   label={u.edit}
                   a11yLabel={`${u.edit}: ${service.name}`}
+                  disabled={busy}
                   onPress={() => edit(service)}
                 />
                 <Button
                   kind="link"
                   label={u.duplicate}
                   a11yLabel={`${u.duplicate}: ${service.name}`}
+                  disabled={busy}
                   onPress={() => duplicate(service)}
                 />
                 <Button
@@ -1361,7 +1449,7 @@ const styles = StyleSheet.create({
   screen: { padding: 20 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
-  name: { fontSize: 17, fontWeight: '600', color: colors.ink },
+  name: { maxWidth: '100%', fontSize: 17, fontWeight: '600', color: colors.ink },
   text: { fontSize: 15, color: colors.ink },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
   muted: { color: colors.muted, fontSize: 15 },
@@ -1394,6 +1482,7 @@ const styles = StyleSheet.create({
   boxOn: { backgroundColor: colors.ink },
   chip: {
     ...chipStyles.button,
+    minWidth: 44,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
