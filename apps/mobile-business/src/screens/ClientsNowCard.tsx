@@ -119,10 +119,10 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
                   label={`${t.navigation.more} ${expanded ? '▴' : '▸'}`}
                   a11yLabel={`${t.navigation.more}: ${c.label}`}
                   expanded={expanded}
-                  onPress={() => setExpanded(!expanded)}
+                  onPress={() => setExpanded((open) => !open)}
                 />
                 {expanded && (
-                  <View accessibilityLiveRegion="polite" style={{ gap: 2 }}>
+                  <View accessible accessibilityLiveRegion="polite" style={{ gap: 2 }}>
                     <Text style={styles.muted}>
                       {today ? fill(c.today, { hours: today }) : c.closedToday}
                     </Text>

@@ -32,47 +32,58 @@ export function ReportOverview({
         {metrics.map(
           ([label, amount]) =>
             amount !== null && (
-              <View key={label} style={styles.metric}>
+              <View
+                key={label}
+                accessible
+                role="group"
+                accessibilityLabel={label + ' · ' + money(amount)}
+                style={styles.metric}
+              >
                 <Text style={styles.label}>{label}</Text>
                 <Text style={styles.amount}>{money(amount)}</Text>
               </View>
             ),
         )}
       </View>
-      <Card>
-        <Text accessibilityRole="header" style={styles.title}>
-          {report.granularity === 'month' ? r.chartMonths : r.chartDays}
-        </Text>
-        <View style={styles.chart}>
-          {series.map((point) => (
-            <View
-              key={point.key}
-              accessible
-              accessibilityLabel={point.key + ' · ' + money(point.revenueGrosze)}
-              style={styles.column}
-            >
+      {series.length > 0 && (
+        <Card>
+          <Text accessibilityRole="header" style={styles.title}>
+            {report.granularity === 'month' ? r.chartMonths : r.chartDays}
+          </Text>
+          <View style={styles.chart}>
+            {series.map((point) => (
               <View
-                style={{
-                  position: 'absolute',
-                  bottom: (80 * (Math.max(0, -lowest) + Math.min(0, point.revenueGrosze))) / span,
-                  height: (80 * Math.abs(point.revenueGrosze)) / span,
-                  backgroundColor: colors.ink,
-                  left: 0,
-                  right: 0,
-                  maxWidth: 40,
-                }}
-              />
-            </View>
-          ))}
-        </View>
-        <View style={styles.axis}>
-          <Text>{series[0]?.key}</Text>
-          {series.length > 1 && <Text>{series[series.length - 1]?.key}</Text>}
-        </View>
-      </Card>
+                key={point.key}
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={point.key + ' · ' + money(point.revenueGrosze)}
+                style={styles.column}
+              >
+                <View
+                  style={{
+                    position: 'absolute',
+                    bottom: (80 * (Math.max(0, -lowest) + Math.min(0, point.revenueGrosze))) / span,
+                    height: (80 * Math.abs(point.revenueGrosze)) / span,
+                    backgroundColor: colors.ink,
+                    left: 0,
+                    right: 0,
+                    maxWidth: 40,
+                  }}
+                />
+              </View>
+            ))}
+          </View>
+          <View style={styles.axis}>
+            <Text>{series[0]?.key}</Text>
+            {series.length > 1 && <Text>{series[series.length - 1]?.key}</Text>}
+          </View>
+        </Card>
+      )}
       {(['best', 'worst'] as const).map((key) => (
         <Card key={key}>
-          <Text style={styles.title}>{r[key]}</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            {r[key]}
+          </Text>
           {servicesRanking[key].length ? (
             servicesRanking[key].map((row) => (
               <Text key={row.id}>
@@ -96,10 +107,14 @@ export function ReportOverview({
       )}
       {report.payouts.length > 0 && (
         <Card>
-          <Text style={styles.title}>{report.scope === 'own' ? r.ownPayout : r.teamPayout}</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            {report.scope === 'own' ? r.ownPayout : r.teamPayout}
+          </Text>
           {report.payouts.map((row) => (
             <View key={row.staffId} testID={`report-payout-${row.staffId}`}>
-              <Text style={styles.title}>{row.name}</Text>
+              <Text accessibilityRole="header" style={styles.title}>
+                {row.name}
+              </Text>
               <Text style={styles.payoutDetail}>
                 {fill(r.payoutDetail, {
                   count: String(row.servicesCount),
