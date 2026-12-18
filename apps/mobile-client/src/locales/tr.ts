@@ -5,6 +5,7 @@ import type { Dictionary } from './pl';
 export const tr: Dictionary = {
   discovery: {
     recommended: 'Önerilenler',
+    noRecommendations: 'Henüz önerilen salon yok.',
     emptyVisits: 'Randevularınızı burada göreceksiniz',
     emailCode: 'E-posta koduyla giriş yapın',
     settings: 'Veriler ve onaylar',

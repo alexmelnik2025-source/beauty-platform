@@ -4,6 +4,7 @@ import type { Dictionary } from './pl';
 export const en: Dictionary = {
   discovery: {
     recommended: 'Recommended',
+    noRecommendations: 'No recommended salons yet.',
     emptyVisits: 'Your visits will appear here',
     emailCode: 'Sign in with an email code',
     settings: 'Data and consent',

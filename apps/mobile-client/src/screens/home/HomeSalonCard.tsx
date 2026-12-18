@@ -24,6 +24,7 @@ export function HomeSalonCard(props: {
 }) {
   const { salon, details, variant, locale, t } = props;
   const nameId = useId();
+  const descriptionId = useId();
   const { width } = useWindowDimensions();
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const compact = variant === 'recent';
@@ -52,19 +53,21 @@ export function HomeSalonCard(props: {
   ]
     .filter(Boolean)
     .join(' · ');
+  const description = [
+    rating && `${t.review.rating}: ${rating}`,
+    variant === 'ranked' && count,
+    location,
+    info,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
     <View style={{ width: cardWidth }}>
       <Pressable
         role="button"
         accessibilityLabel={salon.name}
-        accessibilityHint={[
-          rating && `${t.review.rating}: ${rating}`,
-          variant === 'ranked' && count,
-          location,
-          info,
-        ]
-          .filter(Boolean)
-          .join(', ')}
+        accessibilityHint={description}
+        aria-describedby={description ? descriptionId : undefined}
         onPress={() => props.onOpen(salon)}
         style={styles.card}
       >
@@ -79,7 +82,9 @@ export function HomeSalonCard(props: {
               onError={() => setFailedPhoto(photo)}
             />
           ) : (
-            <Text style={styles.placeholder}>{salon.name}</Text>
+            <Text numberOfLines={2} style={[styles.placeholder, !!badge && styles.underBadge]}>
+              {salon.name}
+            </Text>
           )}
           {!!badge && (
             <View aria-hidden style={styles.badge}>
@@ -100,6 +105,11 @@ export function HomeSalonCard(props: {
         {!!location && <Text style={styles.detail}>{location}</Text>}
         {!!info && <Text style={styles.detail}>{info}</Text>}
       </Pressable>
+      {Platform.OS === 'web' && !!description && (
+        <Text nativeID={descriptionId} aria-hidden style={{ display: 'none' }}>
+          {description}
+        </Text>
+      )}
       {props.saved !== undefined && (
         <Pressable
           role="button"
@@ -147,6 +157,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
+  underBadge: { marginTop: 50 },
   badge: {
     position: 'absolute',
     left: 10,

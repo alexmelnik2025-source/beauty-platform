@@ -4,6 +4,7 @@ import type { Dictionary } from './pl';
 export const uk: Dictionary = {
   discovery: {
     recommended: 'Рекомендовані',
+    noRecommendations: 'Поки немає рекомендованих салонів.',
     emptyVisits: 'Тут з’являться ваші візити',
     emailCode: 'Увійдіть за кодом з електронної пошти',
     settings: 'Дані та згоди',

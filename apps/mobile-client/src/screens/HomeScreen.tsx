@@ -6,6 +6,7 @@ import type { Dictionary } from '../i18n';
 import { nearestSalons } from '../location';
 import type { RecentSalon } from '../recent';
 import { Button, colors, ErrorText, Pressable } from '../ui';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { HomeCategories } from './home/HomeCategories';
 import { HomeIcon } from './home/HomeIcon';
 import { HomeSalonCard } from './home/HomeSalonCard';
@@ -96,18 +97,20 @@ export function HomeScreen(props: {
   const hasRecommended = suggestions.length > 0;
   useEffect(() => {
     const controller = new AbortController();
+    setLoadedLocale(undefined);
     setFailure('');
     setRecommended([]);
     setOpenCount(0);
     const q = manual?.split(', ').at(-1);
-    api
-      .directory(
+    withNetworkTimeout(
+      api.directory(
         { bestRated: true, q, pageSize: manual ? 50 : 6 },
         { locale, signal: controller.signal, refresh: attempt > 0 },
-      )
+      ),
+    )
       .then((res) => {
         if (!controller.signal.aborted) {
-          const items = res.items ?? [];
+          const items = res.items;
           const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
           setRecommended(list.slice(0, 6));
           setLoadedLocale(locale);
@@ -116,6 +119,7 @@ export function HomeScreen(props: {
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
+          controller.abort();
           setRecommended([]);
           setFailure(errorText(err, t));
           setLoadedLocale(locale);
@@ -141,13 +145,14 @@ export function HomeScreen(props: {
         setNearby([]);
         return;
       }
-      const res = await api.directory(
-        { near: place, pageSize: 4 },
-        { locale, signal: controller.signal },
+      const res = await withNetworkTimeout(
+        api.directory({ near: place, pageSize: 4 }, { locale, signal: controller.signal }),
       );
       if (!controller.signal.aborted) setNearby(nearestSalons(res.items, 4));
     }
-    void load().catch(() => undefined);
+    void load().catch(() => {
+      if (!controller.signal.aborted) setNearby([]);
+    });
     return () => {
       controller.abort();
       subscription.remove();
@@ -161,9 +166,8 @@ export function HomeScreen(props: {
     void Promise.all(
       missing
         .map(async (salon) => {
-          const list = await api.directory(
-            { q: salon.name },
-            { locale, signal: controller.signal },
+          const list = await withNetworkTimeout(
+            api.directory({ q: salon.name }, { locale, signal: controller.signal }),
           );
           return list.items.find((item) => item.slug === salon.slug);
         })
@@ -179,8 +183,7 @@ export function HomeScreen(props: {
     setFavorites(null);
     setFavoriteFailure('');
     if (signedIn && visible && hasRecommended)
-      api
-        .favorites()
+      withNetworkTimeout(api.favorites())
         .then((res) => {
           if (live) setFavorites(res.items.map((s) => s.slug));
         })
@@ -284,6 +287,14 @@ export function HomeScreen(props: {
             <ErrorText>{failure}</ErrorText>
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
+        ) : loadedLocale !== locale ? (
+          <Text role="status" aria-live="polite">
+            {t.loading}
+          </Text>
+        ) : !hasRecommended ? (
+          <Text role="status" aria-live="polite">
+            {t.discovery.noRecommendations}
+          </Text>
         ) : (
           cards(suggestions, 'recommended')
         )}
