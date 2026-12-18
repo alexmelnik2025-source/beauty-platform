@@ -163,21 +163,24 @@ export function ToHandSection(props: {
   };
 
   if (readError !== null) {
-    if (!readError) return null;
     return (
       <View style={styles.card} testID="visit-to-hand">
         <Text style={styles.title} accessibilityRole="header">
           {p.toHandTitle}
         </Text>
-        <Text role="status" accessibilityLiveRegion="polite" style={styles.error}>
-          {readError}
-        </Text>
-        <Button
-          kind="secondary"
-          label={t.day.refresh}
-          a11yLabel={`${t.day.refresh}: ${p.toHandTitle}`}
-          onPress={() => setAttempt((n) => n + 1)}
-        />
+        {readError ? (
+          <>
+            <Text role="status" accessibilityLiveRegion="polite" style={styles.error}>
+              {readError}
+            </Text>
+            <Button
+              kind="secondary"
+              label={t.day.refresh}
+              a11yLabel={`${t.day.refresh}: ${p.toHandTitle}`}
+              onPress={() => setAttempt((n) => n + 1)}
+            />
+          </>
+        ) : null}
       </View>
     );
   }

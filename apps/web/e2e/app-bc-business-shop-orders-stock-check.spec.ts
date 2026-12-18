@@ -200,7 +200,14 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         const card = page.getByTestId('stocktake');
         const count = (name: string) =>
           card.getByRole('textbox', { name: fill(t.products.stocktakeCount, { name }) });
+        const title = card.getByText(product.name, { exact: true });
+        const titleBox = (await title.boundingBox())!;
+        const fieldBox = (await count(product.name).boundingBox())!;
+        expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(fieldBox.x);
         await count(product.name).fill('100000');
+        expect(
+          await count(product.name).evaluate((node) => node.scrollWidth <= node.clientWidth),
+        ).toBe(true);
         await count('Serum').fill('0');
         await button(card, t.products.stocktakeSave).click();
         await expect(count('Serum')).toHaveAccessibleDescription('! ' + t.error.generic);
