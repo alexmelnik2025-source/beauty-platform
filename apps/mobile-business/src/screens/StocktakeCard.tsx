@@ -1,7 +1,7 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import type { BusinessApi, Product, Stocktake } from '../api';
+import { ApiError, type BusinessApi, type Product, type Stocktake } from '../api';
 import { errorText } from '../errors';
 import { invalidateSaleStock } from './ProductSalesSection';
 import { useFormDraft } from '../formDrafts';
@@ -10,6 +10,16 @@ import { stocktakeCount } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
 import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
+
+export function stocktakeErrorProduct(cause: unknown, changes: { productId: string }[]) {
+  if (cause instanceof ApiError && cause.status === 400) {
+    for (const { path } of cause.details) {
+      const match = /^counts\.(\d+)\.(quantity|productId)$/.exec(path);
+      if (match) return changes[Number(match[1])]?.productId;
+    }
+  }
+  return changes.length === 1 ? changes[0]?.productId : undefined;
+}
 
 const EMPTY_COUNTS: Record<string, string> = {};
 
@@ -100,7 +110,7 @@ export function StocktakeCard(props: {
   const changeCount = useCallback(
     (id: string, value: string) => {
       setDrafts((previous) => ({ ...previous, [id]: value }));
-      setError(null);
+      setError((previous) => (previous?.productId && previous.productId !== id ? previous : null));
     },
     [setDrafts],
   );
@@ -146,8 +156,8 @@ export function StocktakeCard(props: {
     } catch (e) {
       if (!signal.aborted)
         setError({
-          message: errorText(e, t),
-          productId: changes.length === 1 ? changes[0]?.productId : undefined,
+          message: errorText(e, t) || t.error.network,
+          productId: stocktakeErrorProduct(e, changes),
         });
     } finally {
       saving.current = false;
@@ -197,7 +207,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 14 },
   warn: { color: colors.danger, fontSize: 14, marginTop: 4, textAlign: 'right' },
   invalidInput: { borderColor: colors.danger },
-  field: { width: 112, maxWidth: '100%' },
+  field: { width: 116, maxWidth: '100%' },
   input: {
     minHeight: 44,
     backgroundColor: colors.card,

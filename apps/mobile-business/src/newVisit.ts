@@ -293,3 +293,23 @@ export function clientFieldProblem(
   if (!attempt || !problem || problem === 'time') return null;
   return { field: problem === 'client' ? 'name' : problem, problem };
 }
+
+/** Only map errors that refer to editable new-client fields. */
+export function newClientErrorField(error: unknown): ClientProblem | null {
+  if (!(error instanceof ApiError)) return null;
+  if (error.code === 'CUSTOMER_EMAIL_EXISTS') return 'email';
+  if (error.code === 'CUSTOMER_PHONE_EXISTS') return 'phone';
+  if (error.code !== 'VALIDATION_ERROR') return null;
+  switch (error.details[0]?.path) {
+    case 'customer.name':
+      return 'name';
+    case 'customer.email':
+    case 'email':
+      return 'email';
+    case 'customer.phone':
+    case 'phone':
+      return 'phone';
+    default:
+      return null;
+  }
+}

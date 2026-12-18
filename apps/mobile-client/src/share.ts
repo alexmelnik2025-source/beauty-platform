@@ -41,14 +41,30 @@ export interface ShareTools {
   copy?: (text: string) => Promise<void>;
 }
 
+// Each tap builds fresh tools and content. Join only identical, still pending requests.
+const pending = new Map<string, Promise<ShareResult>>();
+
 /**
  * Shares with what the platform has: share sheet → browser menu → copying the link (or, with
  * `copy: 'message'`, the whole text — task 411).
  */
-export async function shareSalon(
+export function shareSalon(
   content: ShareMessage,
   tools: ShareTools,
   copy: 'url' | 'message' = 'url',
+): Promise<ShareResult> {
+  const key = JSON.stringify([content.title, content.message, content.url, copy]);
+  const active = pending.get(key);
+  if (active) return active;
+  const request = send(content, tools, copy).finally(() => pending.delete(key));
+  pending.set(key, request);
+  return request;
+}
+
+async function send(
+  content: ShareMessage,
+  tools: ShareTools,
+  copy: 'url' | 'message',
 ): Promise<ShareResult> {
   if (tools.native) {
     try {

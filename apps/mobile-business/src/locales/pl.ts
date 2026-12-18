@@ -601,6 +601,7 @@ export const pl = {
     wholeDay: 'Cały dzień',
   },
   blocks: {
+    noResults: 'Brak wyników',
     reasonRequired: 'Podaj powód blokady',
     title: 'Zablokowany czas',
     add: 'Zablokuj czas',
@@ -1308,6 +1309,8 @@ export const pl = {
     ownerOnly: 'Tylko właściciel salonu może pobrać lub usunąć dane klienta.',
   },
   rights: {
+    otherPermission: 'Inne uprawnienie',
+    frontDesk: 'Obsługa recepcji',
     allPermissions: 'Wszystkie uprawnienia',
     open: 'Uprawnienia',
     title: 'Uprawnienia',
@@ -1947,6 +1950,7 @@ export const pl = {
     conflict: 'Ktoś właśnie zmienił ustawienia — pokazujemy aktualne.',
   },
   history: {
+    otherChange: 'Inna zmiana',
     open: 'Dziennik zmian',
     back: '‹ Wróć',
     title: 'Dziennik zmian',

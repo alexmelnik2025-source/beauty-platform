@@ -606,6 +606,7 @@ export const en: Dictionary = {
     wholeDay: 'All day',
   },
   blocks: {
+    noResults: 'No results',
     reasonRequired: 'Enter a reason',
     title: 'Blocked time',
     add: 'Block time',
@@ -1312,6 +1313,8 @@ export const en: Dictionary = {
     ownerOnly: 'Only the salon owner can download or erase client data.',
   },
   rights: {
+    otherPermission: 'Other permission',
+    frontDesk: 'Front desk access',
     allPermissions: 'All permissions',
     open: 'Permissions',
     title: 'Permissions',
@@ -1950,6 +1953,7 @@ export const en: Dictionary = {
     conflict: 'Someone has just changed the settings — showing the current ones.',
   },
   history: {
+    otherChange: 'Other change',
     open: 'Change log',
     back: '‹ Back',
     title: 'Change log',

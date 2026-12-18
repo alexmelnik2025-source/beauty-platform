@@ -19,6 +19,7 @@ import { errorText } from '../../errors';
 import { matchingPlaces, recentPlaces } from './homePlaces';
 import { savePlaces, savedPlaces } from './homePosition';
 import { placeWords } from './placeWords';
+import { LocationArrow } from './icons/LocationArrow';
 
 type Props = {
   api: ClientApi;
@@ -106,6 +107,7 @@ export function LocationPill(props: Props) {
       <View style={styles.row}>
         <Pressable
           ref={anchor}
+          hitSlop={4}
           role="button"
           accessibilityLabel={`${words.location}: ${name}, ${words.change}`}
           accessibilityState={{ expanded: open }}
@@ -118,11 +120,9 @@ export function LocationPill(props: Props) {
           }
         >
           <View style={[styles.pill, open && styles.active]}>
-            <Text aria-hidden style={styles.pin}>
-              📍
-            </Text>
+            <LocationArrow color={open ? colors.card : colors.ink} />
             <Text style={[styles.title, open && styles.white]}>{name}</Text>
-            <Text aria-hidden style={open && styles.white}>
+            <Text aria-hidden style={[styles.caret, open && styles.white]}>
               ▾
             </Text>
           </View>
@@ -207,21 +207,21 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   target: { flexShrink: 1, justifyContent: 'center' },
   pill: {
-    minHeight: 32,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 22,
+    minHeight: 26,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.card,
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
   },
   active: { backgroundColor: colors.ink, borderColor: colors.ink },
   white: { color: colors.card },
-  pin: { fontSize: 13 },
-  title: { fontSize: 14, fontWeight: '600', flexShrink: 1, color: colors.ink },
+  caret: { fontSize: 11, color: colors.ink },
+  title: { fontSize: 13, fontWeight: '600', flexShrink: 1, color: colors.ink },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(255,255,255,0.28)',

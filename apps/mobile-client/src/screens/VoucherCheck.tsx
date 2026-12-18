@@ -53,7 +53,10 @@ export function VoucherResult({
   const money = (value: number) => formatPrice(value, voucher.currency ?? 'PLN', locale);
   return (
     <View role="status" aria-live="polite" style={styles.result}>
-      <Text nativeID={statusId} style={styles.body}>
+      <Text
+        nativeID={statusId}
+        style={[styles.body, voucher.status === 'expired' && { color: colors.danger }]}
+      >
         {voucherStatus(voucher.status, t)}
         {' · '}
         {voucher.validUntil
@@ -115,7 +118,8 @@ function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps)
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [invalidCode, setInvalidCode] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
+  const error = failure ? errorText(failure.cause, t) : '';
   const [voucher, setVoucher] = useState<PublicGiftVoucher | null>(null);
 
   async function check() {
@@ -129,7 +133,7 @@ function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps)
     const current = Symbol();
     pending.current = current;
     setBusy(true);
-    setError('');
+    setFailure(null);
     setInvalidCode(false);
     try {
       const result = await withNetworkTimeout(reader.current.voucherBalance(slug, lookupCode));
@@ -140,7 +144,7 @@ function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps)
         setInvalidCode(true);
         setVoucher(null);
         field.current?.focus();
-      } else setError(errorText(err, t));
+      } else setFailure({ cause: err });
     } finally {
       if (current === pending.current) {
         pending.current = null;
@@ -199,13 +203,13 @@ function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps)
           setCode(value);
           setBusy(false);
           setVoucher(null);
-          setError('');
+          setFailure(null);
           setInvalidCode(false);
         }}
         onSubmitEditing={() => void check()}
         autoCapitalize="characters"
         autoCorrect={false}
-        style={[styles.input, invalidCode && styles.invalid]}
+        style={[styles.input, (invalidCode || voucher?.status === 'expired') && styles.invalid]}
       />
       {message ? (
         <View nativeID={errorId}>

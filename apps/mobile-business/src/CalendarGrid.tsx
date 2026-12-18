@@ -23,6 +23,7 @@ import {
   type PermissionCatalog,
   type TimeBlock,
 } from './api';
+import { pickupLabel } from './pickupWords';
 import { dayVisitLabel } from './screens/useDayList';
 import { timeIn, todayIn, type DayVisit } from './day';
 import { canRemoveBlock } from './blocks';
@@ -136,9 +137,38 @@ export function CalendarGrid(props: Props) {
     date === todayIn(calendar.location.timezone, now)
       ? minutes(timeIn(now.toISOString(), calendar.location.timezone))
       : NaN;
-  if (!columns.length || !spans.length) return <Text>{t.day.nobodyWorks}</Text>;
+  const arrivals = calendar.pickupTimes?.filter(
+    (iso) => todayIn(calendar.location.timezone, new Date(iso)) === date,
+  );
+  const pickups = arrivals?.length ? (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, paddingVertical: 4 }}>
+      {arrivals.map((iso, i) => (
+        <Text
+          key={iso + i}
+          style={{
+            color: colors.ink,
+            fontSize: 13,
+            fontWeight: '600',
+            backgroundColor: colors.card,
+            borderRadius: 8,
+            padding: 5,
+          }}
+        >
+          {pickupLabel(t)} ~{timeIn(iso, calendar.location.timezone)}
+        </Text>
+      ))}
+    </View>
+  ) : null;
+  if (!columns.length || !spans.length)
+    return (
+      <View>
+        {pickups}
+        <Text>{t.day.nobodyWorks}</Text>
+      </View>
+    );
   return (
     <View>
+      {pickups}
       {props.detailed && columns.length > 1 && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
           {columns.map(({ person }) => (

@@ -146,8 +146,8 @@ export function mapLayout<T extends MapPoint>(
   const left = ((west + east) / 2) * world - width / 2;
   const top = ((north + south) / 2) * world - height / 2;
   const tiles: MapTile[] = [];
-  for (let x = Math.floor(left / TILE_SIZE); x <= Math.floor((left + width) / TILE_SIZE); x++) {
-    for (let y = Math.floor(top / TILE_SIZE); y <= Math.floor((top + height) / TILE_SIZE); y++) {
+  for (let x = Math.floor(left / TILE_SIZE); x < Math.ceil((left + width) / TILE_SIZE); x++) {
+    for (let y = Math.floor(top / TILE_SIZE); y < Math.ceil((top + height) / TILE_SIZE); y++) {
       if (y < 0 || y >= world) continue;
       const wrapped = ((x % world) + world) % world;
       tiles.push({

@@ -23,6 +23,9 @@ import {
 } from '../organizations/membership.guard';
 import {
   orderCodeInput,
+  guestPickupInput,
+  pickupSchedule,
+  type GuestPickupInput,
   guestShippingInput,
   shippingAction,
   shippingOrder,
@@ -52,6 +55,28 @@ export class PublicShippingController {
     @Body(new ZodValidationPipe(orderCodeInput)) body: CodeInput,
   ) {
     return this.shipping.requestCode(slug, body, req.ip ?? 'unknown');
+  }
+  @Get('locations/:slug/shop/pickups')
+  @ApiZodResponse(pickupSchedule)
+  times(@Req() req: AppRequest, @Param('slug') slug: string) {
+    this.limiter.hit('pickup-times:' + req.ip, 60, 60_000);
+    return this.shipping.times(slug);
+  }
+  @Post('locations/:slug/shop/pickups')
+  @Idempotent()
+  @ApiZodBody(guestPickupInput)
+  @ApiZodResponse(shippingOrder, 201)
+  pickup(
+    @Req() req: AppRequest,
+    @Param('slug') slug: string,
+    @Body(new ZodValidationPipe(guestPickupInput)) body: GuestPickupInput,
+  ) {
+    return this.shipping.create(
+      slug,
+      body,
+      { code: body.code, email: body.email },
+      req.ip ?? 'unknown',
+    );
   }
   @Post('locations/:slug/shop/orders')
   @Idempotent()

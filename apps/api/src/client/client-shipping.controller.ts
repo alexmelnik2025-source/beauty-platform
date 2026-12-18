@@ -7,6 +7,8 @@ import type { AppRequest } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   shippingOrders,
+  pickupInput,
+  type PickupInput,
   shippingInput,
   shippingOrder,
   type ShippingInput,
@@ -25,7 +27,24 @@ export class ClientShippingController {
   @Get('shop/orders')
   @ApiZodResponse(shippingOrders)
   list(@CurrentClient() client: ClientAuth) {
-    return this.shipping.mine(client.personId);
+    return this.shipping.mine(client.personId, client.email);
+  }
+  @Post('locations/:slug/shop/pickups')
+  @Idempotent()
+  @ApiZodBody(pickupInput)
+  @ApiZodResponse(shippingOrder, 201)
+  pickup(
+    @CurrentClient() client: ClientAuth,
+    @Req() req: AppRequest,
+    @Param('slug') slug: string,
+    @Body(new ZodValidationPipe(pickupInput)) body: PickupInput,
+  ) {
+    return this.shipping.create(
+      slug,
+      body,
+      { email: client.email, personId: client.personId },
+      req.ip ?? 'unknown',
+    );
   }
   @Post('locations/:slug/shop/orders')
   @Idempotent()

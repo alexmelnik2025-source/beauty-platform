@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
 import { tierText } from '../bonus';
@@ -20,9 +20,11 @@ export function SalonTierRow({
   locale: Locale;
   onPress: () => void;
 }) {
+  const detailId = useId();
   const [card, setCard] = useState<ClientLoyaltyCard>();
   useEffect(() => {
     let live = true;
+    setCard(undefined);
     void withNetworkTimeout(api.loyalty())
       .then(({ items }) => {
         if (live) setCard(items.find((item) => item.bookingSlug === slug));
@@ -42,6 +44,7 @@ export function SalonTierRow({
     <Pressable
       role="button"
       accessibilityLabel={tier.title}
+      aria-describedby={detailId}
       accessibilityHint={`${tier.detail}. ${t.bonuses.tab}`}
       onPress={onPress}
       style={styles.row}
@@ -49,7 +52,9 @@ export function SalonTierRow({
       <TierBadge t={t} tier={card.tier} />
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>{tier.title}</Text>
-        <Text style={styles.detail}>{tier.detail}</Text>
+        <Text nativeID={detailId} style={styles.detail}>
+          {tier.detail}
+        </Text>
       </View>
       <Text style={styles.arrow}>›</Text>
     </Pressable>

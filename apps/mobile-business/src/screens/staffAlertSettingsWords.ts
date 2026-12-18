@@ -15,8 +15,7 @@ export const alertSettingsWords = {
     masterStatement:
       'Rozliczenie dla każdego specjalisty 1. dnia o 9:00 — tylko jego wizyty i wypłata (także e-mail)',
     noShowRebookOffer: 'Przycisk „Wyślij propozycję nowego terminu” przy wizycie „Nie przyszedł”',
-    noShowRebookOfferHint:
-      'Klient dostaje jeden e-mail „Umów nowy termin” z linkiem do rezerwacji — raz na wizytę.',
+    noShowRebookOfferHint: 'Klient otrzyma e-mail z linkiem do rezerwacji tylko raz na wizytę.',
     tillDifference: '„Zamknij kasę”: ostrzeż, gdy różnica gotówki lub karty przekracza',
     tillDifferenceValue: '{amount} zł',
     save: 'Zapisz',
@@ -38,8 +37,7 @@ export const alertSettingsWords = {
     masterStatement:
       'A statement for each specialist on the 1st at 9:00 — only their visits and payout (also by e-mail)',
     noShowRebookOffer: '“Send a new date proposal” button on a “Did not come” visit',
-    noShowRebookOfferHint:
-      'The client gets one e-mail “Book a new date” with the booking link — once per visit.',
+    noShowRebookOfferHint: 'The client receives one email with a booking link per visit.',
     tillDifference: '“Close the till”: warn when the cash or card difference is over',
     tillDifferenceValue: '{amount} zł',
     save: 'Save',
@@ -61,8 +59,7 @@ export const alertSettingsWords = {
     masterStatement:
       'Розрахунок для кожного спеціаліста 1-го числа о 9:00 — лише його візити й виплата (також e-mail)',
     noShowRebookOffer: 'Кнопка «Надіслати пропозицію нового часу» у візиті «Не прийшов»',
-    noShowRebookOfferHint:
-      'Клієнт отримує один e-mail «Запишіться на новий час» з посиланням на запис — раз на візит.',
+    noShowRebookOfferHint: 'Клієнт отримає лист із посиланням на запис лише раз за візит.',
     tillDifference: '«Закрити касу»: попередити, коли різниця готівки або картки більша за',
     tillDifferenceValue: '{amount} zł',
     save: 'Зберегти',
@@ -84,8 +81,7 @@ export const alertSettingsWords = {
     masterStatement:
       'Расчёт для каждого мастера 1-го числа в 9:00 — только его визиты и выплата (также e-mail)',
     noShowRebookOffer: 'Кнопка «Отправить предложение нового времени» у визита «Не пришёл»',
-    noShowRebookOfferHint:
-      'Клиент получает одно письмо «Запишитесь на новое время» со ссылкой на запись — один раз на визит.',
+    noShowRebookOfferHint: 'Клиент получит письмо со ссылкой на запись только один раз за визит.',
     tillDifference: '«Закрыть кассу»: предупредить, если разница наличных или карты больше',
     tillDifferenceValue: '{amount} zł',
     save: 'Сохранить',

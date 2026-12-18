@@ -42,6 +42,8 @@ export function DiscountedTime({
 
 const styles = StyleSheet.create({
   slot: {
+    minHeight: 44,
+    minWidth: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,

@@ -41,7 +41,11 @@ export function LoyaltySpendSheet(props: {
       footer={
         <>
           {props.error && <ErrorText>{props.error}</ErrorText>}
-          <Button label={w.save} busy={busy} onPress={() => props.save(current)} />
+          <Button
+            label={props.error ? t.retry : w.save}
+            busy={busy}
+            onPress={() => props.save(current)}
+          />
         </>
       }
     >
@@ -55,6 +59,7 @@ export function LoyaltySpendSheet(props: {
             count(current.spendProducts, current.spendProductIds, props.products.length),
         ]}
         second={products}
+        disabled={busy}
         select={setProducts}
       />
       <View>

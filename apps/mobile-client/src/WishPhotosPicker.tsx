@@ -126,8 +126,8 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
   function problem(err: unknown): string {
     if (err instanceof ApiError) {
       if (err.code === 'TOO_MANY_PHOTOS') return w.photosTooMany;
-      if (err.code === 'PHOTO_TOO_LARGE') return w.photosTooLarge;
-      if (err.code === 'UNSUPPORTED_PHOTO') return w.photosBadType;
+      if (err.status === 413 || err.code === 'PHOTO_TOO_LARGE') return w.photosTooLarge;
+      if (err.status === 415 || err.code === 'UNSUPPORTED_PHOTO') return w.photosBadType;
     }
     return errorText(err, t);
   }
@@ -144,6 +144,7 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
     }).catch(() => null);
     if (signal.aborted) return;
     if (!picked) {
+      setFailedUpload(null);
       setFailure({ message: w.photosNoAccess });
       return;
     }

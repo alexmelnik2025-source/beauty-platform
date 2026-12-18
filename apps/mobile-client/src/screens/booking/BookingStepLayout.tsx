@@ -15,7 +15,11 @@ export function StepHeader(props: {
     <View style={styles.header}>
       <View style={styles.nav}>
         <Button kind="link" label={props.back} disabled={props.busy} onPress={props.onBack} />
-        {props.progress && <Text style={styles.progress}>{props.progress}</Text>}
+        {props.progress && (
+          <Text aria-live="polite" style={styles.progress}>
+            {props.progress}
+          </Text>
+        )}
         <Button
           kind="link"
           label="×"

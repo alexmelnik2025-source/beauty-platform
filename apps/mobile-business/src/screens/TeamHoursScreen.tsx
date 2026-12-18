@@ -208,7 +208,9 @@ export function TeamHoursScreen(props: {
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : team.length === 0 ? (
-        <Text style={styles.muted}>{s.noStaff}</Text>
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+          {s.noStaff}
+        </Text>
       ) : (
         <>
           {team.map((member, i) => {
@@ -237,6 +239,7 @@ export function TeamHoursScreen(props: {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={member.displayName}
+                  accessibilityHint={member.active ? undefined : p.inactive}
                   accessibilityActions={actions}
                   onAccessibilityAction={({ nativeEvent: { actionName } }) => {
                     if (actionName === 'moveUp') void move(i, i - 1);
@@ -342,6 +345,12 @@ const styles = StyleSheet.create({
     color: colors.ink,
     marginBottom: 6,
   },
-  option: { flex: 1, paddingVertical: 14, paddingHorizontal: 16, justifyContent: 'center' },
+  option: {
+    minHeight: 44,
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+  },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink },
 });

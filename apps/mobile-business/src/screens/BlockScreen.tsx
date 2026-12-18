@@ -1,4 +1,9 @@
-import { FormScrollView as ScrollView } from '../FormScrollView';
+import {
+  FormButton,
+  FormGroup,
+  FormSection,
+  FormScrollView as ScrollView,
+} from '../FormScrollView';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type TimeBlock } from '../api';
@@ -102,6 +107,13 @@ export function BlockScreen(props: {
   const currentTarget = props.targets.find((target) => target.staffId === staffId);
   const targetLabel = touch ? t.touch.employee : b.who;
 
+  const matches = pickerOpen
+    ? (searchable ? props.targets : staff).filter((target) =>
+        (target.name ?? b.wholeSalon)
+          .toLocaleLowerCase(props.locale)
+          .includes(query.trim().toLocaleLowerCase(props.locale)),
+      )
+    : [];
   const pickerLabel =
     currentTarget?.name ?? (searchable && staffId === null ? b.wholeSalon : t.touch.employee);
   function chooseTarget(id: string | null) {
@@ -238,6 +250,7 @@ export function BlockScreen(props: {
       } else if (e instanceof ApiError && e.code === 'VALIDATION_ERROR') {
         const issues: FieldErrors = {};
         for (const { path } of e.details) {
+          if (path === 'note' && absence) issues.reason = t.error.generic;
           if (path === '') issues.end = b.badRange;
           if (
             path === 'start' ||
@@ -437,21 +450,20 @@ export function BlockScreen(props: {
                     keyboardShouldPersistTaps="handled"
                     contentContainerStyle={styles.stepper}
                   >
-                    {(searchable ? props.targets : staff)
-                      .filter((target) =>
-                        (target.name ?? b.wholeSalon)
-                          .toLocaleLowerCase(props.locale)
-                          .includes(query.trim().toLocaleLowerCase(props.locale)),
-                      )
-                      .map((target) => (
-                        <ChoiceButton
-                          key={target.staffId ?? 'salon'}
-                          label={target.name ?? b.wholeSalon}
-                          selected={staffId === target.staffId}
-                          disabled={busy}
-                          onPress={() => chooseTarget(target.staffId)}
-                        />
-                      ))}
+                    {!matches.length && (
+                      <Text role="status" style={styles.muted}>
+                        {b.noResults}
+                      </Text>
+                    )}
+                    {matches.map((target) => (
+                      <ChoiceButton
+                        key={target.staffId ?? 'salon'}
+                        label={target.name ?? b.wholeSalon}
+                        selected={staffId === target.staffId}
+                        disabled={busy}
+                        onPress={() => chooseTarget(target.staffId)}
+                      />
+                    ))}
                   </ScrollView>
                   <Button kind="link" label={t.visit.close} onPress={() => setPickerOpen(false)} />
                 </View>
@@ -600,41 +612,44 @@ export function BlockScreen(props: {
         </View>
       ) : null}
 
-      <View style={styles.stepper}>
-        <Text style={styles.label}>{touch ? t.touch.optionalReason : b.reason}</Text>
-        <TextInput
-          accessibilityLabel={touch ? t.touch.optionalReason : b.reason}
-          accessibilityHint={reasonError}
-          aria-invalid={!!reasonError}
-          aria-describedby={reasonError ? 'block-reason-error' : undefined}
-          value={reason}
-          editable={!busy}
-          onChangeText={(value) => {
-            setReason(value);
-            clearField('reason');
-          }}
-          maxLength={200}
-          style={[styles.input, reasonError && styles.invalidInput]}
-        />
-        {fieldError('reason', reasonError)}
-      </View>
-      {error ? <ErrorText>{error}</ErrorText> : null}
-      <View style={styles.row}>
-        <Button
-          label={absence ? t.schedule.save : edit ? t.salon.save : b.save}
-          busy={busy}
-          onPress={save}
-        />
-        <Button
-          kind="secondary"
-          label={b.cancel}
-          disabled={busy}
-          onPress={() => {
-            clearDraft();
-            onBack();
-          }}
-        />
-      </View>
+      <FormSection>
+        <FormGroup style={styles.stepper}>
+          <Text style={styles.label}>{touch ? t.touch.optionalReason : b.reason}</Text>
+          <TextInput
+            accessibilityLabel={touch ? t.touch.optionalReason : b.reason}
+            aria-required={!touch}
+            accessibilityHint={reasonError}
+            aria-invalid={!!reasonError}
+            aria-describedby={reasonError ? 'block-reason-error' : undefined}
+            value={reason}
+            editable={!busy}
+            onChangeText={(value) => {
+              setReason(value);
+              clearField('reason');
+            }}
+            maxLength={200}
+            style={[styles.input, reasonError && styles.invalidInput]}
+          />
+          {fieldError('reason', reasonError)}
+          {error ? <ErrorText>{error}</ErrorText> : null}
+        </FormGroup>
+        <View style={styles.row}>
+          <FormButton
+            label={absence ? t.schedule.save : edit ? t.salon.save : b.save}
+            busy={busy}
+            onPress={save}
+          />
+          <Button
+            kind="secondary"
+            label={b.cancel}
+            disabled={busy}
+            onPress={() => {
+              clearDraft();
+              onBack();
+            }}
+          />
+        </View>
+      </FormSection>
       {edit &&
         (confirmRemove ? (
           <View style={styles.stepper}>

@@ -453,6 +453,7 @@ export const calendarSchema = responseSchema(
     }),
     from: z.string(),
     to: z.string(),
+    pickupTimes: z.array(z.string()).optional(),
     staff: z.array(calendarStaffSchema),
     timeOff: z.array(
       z.strictObject({

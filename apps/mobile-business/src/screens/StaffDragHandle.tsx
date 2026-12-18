@@ -14,7 +14,7 @@ export function StaffDragHandle({
   active: boolean;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const start = useRef(0);
+  const start = useRef({ x: 0, y: 0 });
   const dragging = useRef(false);
   useEffect(() => () => clearTimeout(timer.current), []);
   function finish(cancelled: boolean) {
@@ -37,7 +37,7 @@ export function StaffDragHandle({
       importantForAccessibility="no-hide-descendants"
       onStartShouldSetResponder={() => true}
       onResponderGrant={(event) => {
-        start.current = event.nativeEvent.pageY;
+        start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
         timer.current = setTimeout(() => {
           dragging.current = true;
           Vibration.vibrate(12);
@@ -45,9 +45,10 @@ export function StaffDragHandle({
         }, 450);
       }}
       onResponderMove={(event) => {
-        const dy = event.nativeEvent.pageY - start.current;
+        const dy = event.nativeEvent.pageY - start.current.y;
         if (dragging.current) onDrag(dy);
-        else if (Math.abs(dy) > 8) finish(true);
+        else if (Math.abs(dy) > 8 || Math.abs(event.nativeEvent.pageX - start.current.x) > 8)
+          finish(true);
       }}
       onResponderTerminationRequest={() => !dragging.current}
       onResponderTerminate={() => finish(true)}

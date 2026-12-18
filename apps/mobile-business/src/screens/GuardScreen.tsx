@@ -28,6 +28,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
+type ReleaseError = { message: string; note: boolean };
 const settingsCache = new SalonReadCache<CancellationGuard>();
 const clientsCache = new SalonReadCache<GuardedClients>();
 
@@ -65,6 +66,7 @@ export function GuardScreen(props: {
   const [attemptedSave, setAttemptedSave] = useState(false);
   const checked = settings && form ? guardRulesToSave(settings, form) : null;
   const [serverProblems, setServerProblems] = useState<GuardProblem[]>([]);
+  const [releaseError, setReleaseError] = useState<ReleaseError | null>(null);
   const [rulesError, setRulesError] = useState('');
   const dirty = form && JSON.stringify(savedForm) !== JSON.stringify(form);
   const hasProblem = (field: GuardProblem) =>
@@ -127,7 +129,11 @@ export function GuardScreen(props: {
     return () => sub.remove();
   }, [back]);
 
-  async function run(action: (signal: AbortSignal) => Promise<void>, done: string, rules = false) {
+  async function run(
+    action: (signal: AbortSignal) => Promise<void>,
+    done: string,
+    source: 'rules' | 'release' | 'switch' = 'switch',
+  ) {
     if (pending.current) return;
     const setPending = (next: typeof phase) => {
       pending.current = next;
@@ -139,6 +145,7 @@ export function GuardScreen(props: {
     };
     setPending('saving');
     setError('');
+    setReleaseError(null);
     setInfo('');
     setServerProblems([]);
     setRulesError('');
@@ -166,9 +173,17 @@ export function GuardScreen(props: {
         setError(g.conflict);
         await refresh();
       } else {
-        const fields = rules && e instanceof ApiError ? guardFieldProblems(e.details) : [];
+        const fields =
+          source === 'rules' && e instanceof ApiError ? guardFieldProblems(e.details) : [];
         if (fields.length) setServerProblems(fields);
-        else if (rules) setRulesError(errorText(e, t));
+        else if (source === 'release') {
+          const message = errorText(e, t);
+          if (message)
+            setReleaseError({
+              message,
+              note: e instanceof ApiError && e.details.some((issue) => issue.path === 'note'),
+            });
+        } else if (source === 'rules') setRulesError(errorText(e, t));
         else setError(errorText(e, t));
       }
     } finally {
@@ -222,19 +237,23 @@ export function GuardScreen(props: {
         setEdits(null);
       },
       g.rulesSaved,
-      true,
+      'rules',
     );
   }
 
   function release(customerId: string, note: string, clearNote: () => void) {
-    void run(async (signal) => {
-      await withNetworkTimeout(
-        api.releaseGuard(salon.orgId, salon.locationId, customerId, note),
-        signal,
-      );
-      clearNote();
-      setReleaseId(null);
-    }, g.released);
+    void run(
+      async (signal) => {
+        await withNetworkTimeout(
+          api.releaseGuard(salon.orgId, salon.locationId, customerId, note),
+          signal,
+        );
+        clearNote();
+        setReleaseId(null);
+      },
+      g.released,
+      'release',
+    );
   }
 
   const rules = settings ? ruleLines(settings, t) : [];
@@ -470,10 +489,15 @@ export function GuardScreen(props: {
               draftKey={`${draftKey}.client.${client.customerId}.note`}
               label={fill(g.releaseOne, { name: client.name })}
               tooLong={t.messages.badText}
+              error={releaseError}
+              clearError={() => setReleaseError(null)}
               g={g}
               busy={busy}
               onRelease={(note, clearNote) => release(client.customerId, note, clearNote)}
-              onCancel={() => setReleaseId(null)}
+              onCancel={() => {
+                setReleaseError(null);
+                setReleaseId(null);
+              }}
             />
           ) : (
             <Button
@@ -481,7 +505,10 @@ export function GuardScreen(props: {
               disabled={busy}
               label={g.release}
               a11yLabel={fill(g.releaseOne, { name: client.name })}
-              onPress={() => setReleaseId(client.customerId)}
+              onPress={() => {
+                setReleaseError(null);
+                setReleaseId(client.customerId);
+              }}
             />
           )}
         </Card>
@@ -492,6 +519,8 @@ export function GuardScreen(props: {
 
 function ReleaseForm(props: {
   tooLong: string;
+  error: ReleaseError | null;
+  clearError: () => void;
   draftKey: string;
   label: string;
   g: Dictionary['guard'];
@@ -503,6 +532,7 @@ function ReleaseForm(props: {
   const [note, setNote] = useFormDraft(props.draftKey, '');
   const errorId = useId();
   const invalid = note.trim().length > 500;
+  const message = invalid ? props.tooLong : props.error?.note ? props.error.message : undefined;
   return (
     <FormView role="group" accessibilityLabel={props.label} style={{ gap: 8 }}>
       <Text style={styles.text}>{g.releaseAsk}</Text>
@@ -510,22 +540,30 @@ function ReleaseForm(props: {
         <TextInput
           accessibilityLabel={g.note}
           editable={!busy}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? errorId : undefined}
-          accessibilityHint={invalid ? props.tooLong : undefined}
+          aria-invalid={!!message}
+          aria-describedby={message ? errorId : undefined}
+          accessibilityHint={message || undefined}
           multiline
           placeholder={g.note}
           placeholderTextColor={colors.placeholder}
           value={note}
-          onChangeText={setNote}
-          style={[styles.input, invalid && styles.invalid]}
+          onChangeText={(value) => {
+            setNote(value);
+            props.clearError();
+          }}
+          style={[
+            styles.input,
+            { minHeight: 80, maxHeight: 144, textAlignVertical: 'top' },
+            !!message && styles.invalid,
+          ]}
         />
-        {invalid && (
+        {!!message && (
           <View nativeID={errorId}>
-            <ErrorText>! {props.tooLong}</ErrorText>
+            <ErrorText>! {message}</ErrorText>
           </View>
         )}
       </FormGroup>
+      {props.error && !props.error.note && <ErrorText>{props.error.message}</ErrorText>}
       <View style={styles.row}>
         <FormButton
           disabled={invalid}
@@ -599,6 +637,7 @@ function Field(props: {
       <Text style={styles.label}>{props.label}</Text>
       <TextInput
         accessibilityLabel={props.label}
+        aria-required
         editable={!props.disabled}
         accessibilityHint={props.error}
         aria-invalid={Boolean(props.error)}

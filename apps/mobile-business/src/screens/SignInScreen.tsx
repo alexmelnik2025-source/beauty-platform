@@ -132,7 +132,7 @@ export function SignInScreen(props: {
               accessibilityHint={message ?? undefined}
               editable={!busy}
               aria-invalid={invalid}
-              aria-describedby={error ? 'signin-error' : undefined}
+              aria-describedby={message ? 'signin-error' : undefined}
               placeholder={t.fieldHints.contact}
               placeholderTextColor={colors.muted}
               value={input}
@@ -168,11 +168,12 @@ export function SignInScreen(props: {
               accessibilityHint={message ?? undefined}
               editable={!busy}
               aria-invalid={invalid}
-              aria-describedby={error ? 'signin-error' : 'signin-delivery'}
+              aria-describedby={message ? 'signin-error' : 'signin-delivery'}
               placeholder="000000"
               placeholderTextColor={colors.muted}
               value={code}
               onChangeText={(v) => {
+                // Strip separators before limiting pasted codes to six digits.
                 setCode(v.replace(/\D/g, '').slice(0, 6));
                 setError(null);
               }}
@@ -180,7 +181,6 @@ export function SignInScreen(props: {
               autoComplete="one-time-code"
               textContentType="oneTimeCode"
               inputMode="numeric"
-              maxLength={6}
               style={[styles.input, styles.code, invalid && styles.invalid]}
             />
             {feedback}

@@ -1,0 +1,14 @@
+import { DICTIONARIES, LOCALES, type Dictionary } from './i18n';
+
+export const pickupWords = {
+  pl: { label: 'Odbiór', hand: 'Wydaj i przyjmij płatność', payment: 'Płatność w salonie' },
+  en: { label: 'Pickup', hand: 'Hand over and collect payment', payment: 'Pay at the salon' },
+  uk: { label: 'Самовивіз', hand: 'Видати й прийняти оплату', payment: 'Оплата в салоні' },
+  ru: { label: 'Самовывоз', hand: 'Выдать и принять оплату', payment: 'Оплата в салоне' },
+  tr: { label: 'Teslim alma', hand: 'Teslim et ve ödemeyi al', payment: 'Salonda ödeme' },
+  sq: { label: 'Tërheqja', hand: 'Dorëzo dhe merr pagesën', payment: 'Pagesa në sallon' },
+};
+
+export function pickupLabel(t: Dictionary) {
+  return pickupWords[LOCALES.find((locale) => DICTIONARIES[locale] === t) ?? 'pl'].label;
+}
