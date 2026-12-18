@@ -38,5 +38,5 @@ export function VisitActionLayout({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   footer: { paddingHorizontal: 16, paddingVertical: 8, gap: 4, backgroundColor: colors.card },
-  pill: { borderRadius: 999, overflow: 'hidden' },
+  pill: { borderRadius: 24, overflow: 'hidden' },
 });

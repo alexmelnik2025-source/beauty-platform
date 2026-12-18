@@ -150,8 +150,20 @@ export function WeekScreen({
         year: 'numeric',
         timeZone: 'UTC',
       }).format(new Date(first));
+    const last = addDays(first, 6);
+    const year = today.slice(0, 4);
+    if (!first.startsWith(year) || !last.startsWith(year)) {
+      const formatter = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
+        timeZone: 'UTC',
+        weekday: full ? 'long' : undefined,
+        day: '2-digit',
+        month: full ? 'long' : '2-digit',
+        year: 'numeric',
+      });
+      return [first, last].map((day) => formatter.format(new Date(day))).join(' – ');
+    }
     const format = full ? dayTitle : calendarDate;
-    return [format(first, locale), format(addDays(first, 6), locale)].join(full ? ' – ' : '–');
+    return [format(first, locale), format(last, locale)].join(full ? ' – ' : '–');
   }
   const visible = shown?.from ?? from;
   const ink = { color: theme.ink };
@@ -190,7 +202,7 @@ export function WeekScreen({
         <Text
           accessibilityLiveRegion="polite"
           accessibilityLabel={range(visible, true)}
-          style={{ color: theme.muted }}
+          style={{ color: theme.muted, maxWidth: '100%' }}
         >
           {range(visible, false)}
         </Text>
