@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   BackHandler,
   RefreshControl,
@@ -151,21 +151,20 @@ export function WeekScreen({
         timeZone: 'UTC',
       }).format(new Date(first));
     const last = addDays(first, 6);
-    const year = today.slice(0, 4);
-    if (!first.startsWith(year) || !last.startsWith(year)) {
-      const formatter = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
-        timeZone: 'UTC',
-        weekday: full ? 'long' : undefined,
-        day: '2-digit',
-        month: full ? 'long' : '2-digit',
-        year: 'numeric',
-      });
-      return [first, last].map((day) => formatter.format(new Date(day))).join(' – ');
-    }
     const format = full ? dayTitle : calendarDate;
     return [format(first, locale), format(last, locale)].join(full ? ' – ' : '–');
   }
   const visible = shown?.from ?? from;
+  const rangeId = useId();
+  const firstYear = visible.slice(0, 4);
+  const lastYear = addDays(visible, 6).slice(0, 4);
+  const years = month
+    ? ''
+    : firstYear !== lastYear
+      ? firstYear + '–' + lastYear
+      : firstYear !== today.slice(0, 4)
+        ? firstYear
+        : '';
   const ink = { color: theme.ink };
   function control(label: string, press: () => void, name = label, disabled = false) {
     return (
@@ -199,13 +198,22 @@ export function WeekScreen({
         <Text accessibilityRole="header" style={[s.title, ink]}>
           {month ? w.month : w.title}
         </Text>
-        <Text
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={range(visible, true)}
-          style={{ color: theme.muted, maxWidth: '100%' }}
-        >
-          {range(visible, false)}
-        </Text>
+        <View style={[s.dates, s.wrap]}>
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityLabel={range(visible, true)}
+            accessibilityHint={years || undefined}
+            aria-describedby={years ? rangeId : undefined}
+            style={{ color: theme.muted }}
+          >
+            {range(visible, false)}
+          </Text>
+          {years ? (
+            <Text nativeID={rangeId} accessible={false} aria-hidden style={{ color: theme.muted }}>
+              {years}
+            </Text>
+          ) : null}
+        </View>
       </View>
       <View style={[s.row, s.controls]}>
         {control('‹', () => browse(-1), month ? t.day.previousMonth : w.previous)}
@@ -252,6 +260,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  dates: { flexDirection: 'row', gap: 6, maxWidth: '100%' },
   wrap: { flexWrap: 'wrap' },
   salon: { fontSize: 15, fontWeight: '600', flexShrink: 1, minWidth: 0, paddingRight: 8 },
   title: { fontSize: 26, fontWeight: '800' },

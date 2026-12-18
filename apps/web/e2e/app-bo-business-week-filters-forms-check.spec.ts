@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, LOCALES, fill } from '../../mobile-business/src/i18n';
+import { dayTitle } from '../../mobile-business/src/day';
 import { saveVisitLabel } from '../../mobile-business/src/screens/visitPrimaryAction';
 import {
   auditBase,
@@ -76,9 +77,13 @@ for (const locale of LOCALES)
         const day = page.getByTestId('load-day-2027-01-01');
         await target(day);
         await expect(page.getByTestId('load-day-' + date)).toHaveAccessibleName(/0%/);
-        const range = page.getByText(/2026.*2027/);
+        const range = page.getByLabel(
+          dayTitle('2026-12-28', locale) + ' – ' + dayTitle('2027-01-03', locale),
+          { exact: true },
+        );
         await expectAuditTextFits(range);
-        await expect(range).toHaveAttribute('aria-label', /2026.*2027/);
+        await expectAuditTextFits(page.getByText('2026–2027', { exact: true }));
+        await expect(range).toHaveAccessibleDescription('2026–2027');
         await day.click();
         await expect(page.getByTestId('week-2027-01-01')).toBeVisible();
         await button(t.week.openMonth).click();
