@@ -16,6 +16,7 @@ import {
 } from '../profile';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
+import { salonChoiceName } from './salonChoiceDetails';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 
 const profiles = new SalonReadCache<StaffList[number]>();
@@ -37,7 +38,12 @@ type ProfileProps = {
 export function ProfileScreen(props: ProfileProps) {
   return (
     <StaffProfile
-      key={JSON.stringify([props.salon.orgId, props.salon.locationId, props.staffId])}
+      key={JSON.stringify([
+        props.salon.orgId,
+        props.salon.locationId,
+        salonSelectionKey(props.salon),
+        props.staffId,
+      ])}
       {...props}
     />
   );
@@ -149,7 +155,7 @@ function StaffProfile(props: ProfileProps) {
                 {summary.text}
               </Text>
             )}
-            <Text style={styles.muted}>{salon.locationName}</Text>
+            <Text style={styles.muted}>{salonChoiceName(salon)}</Text>
           </Card>
           <Text nativeID="profile-languages-label" style={styles.section}>
             {p.languages}

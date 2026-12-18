@@ -67,6 +67,7 @@ function PickPhoto({
   disabled,
   save,
   onSaved,
+  onBusyChange,
 }: {
   salon: SalonChoice;
   t: Dictionary;
@@ -76,6 +77,7 @@ function PickPhoto({
   disabled?: boolean;
   save: (file: Upload) => Promise<unknown>;
   onSaved: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [pending, setPending] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,6 +89,7 @@ function PickPhoto({
     submitting.current = true;
     const signal = lifetime.current!.signal;
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
     try {
       if (!asset) {
@@ -119,10 +122,17 @@ function PickPhoto({
       setPending(null);
       onSaved();
     } catch (e) {
-      if (!signal.aborted) setError(uploadErrorText(e, t) ?? errorText(e, t));
+      if (!signal.aborted) {
+        const problem = uploadErrorText(e, t);
+        if (problem) setPending(null);
+        setError(problem ?? errorText(e, t));
+      }
     } finally {
       submitting.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) {
+        setBusy(false);
+        onBusyChange?.(false);
+      }
     }
   }
   return (
@@ -247,6 +257,7 @@ function PortfolioGallery({
   const [rows, setRows] = useState<PortfolioPhotos | null>(null);
   const [services, setServices] = useState<ServiceList>([]);
   const [service, setService] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [caption, setCaption] = useState('');
   const [selected, setSelected] = useState<PortfolioPhotos[number] | null>(null);
   const [removing, setRemoving] = useState('');
@@ -273,7 +284,7 @@ function PortfolioGallery({
       active = false;
     };
   }, [api, salon, staffId, editable, attempt, t]);
-  const serviceId = service || services[0]?.id || '';
+  const serviceId = services.some((s) => s.id === service) ? service : services[0]?.id || '';
   const [deleteBusy, setDeleteBusy] = useState(false);
   async function remove(id: string) {
     setDeleteBusy(true);
@@ -338,6 +349,7 @@ function PortfolioGallery({
             <Button
               key={s.id}
               kind="secondary"
+              disabled={uploading}
               selected={s.id === serviceId}
               label={s.name}
               onPress={() => setService(s.id)}
@@ -346,6 +358,7 @@ function PortfolioGallery({
           <Text>{p.caption}</Text>
           <FormField
             accessibilityLabel={p.caption}
+            editable={!uploading}
             value={caption}
             maxLength={200}
             onChangeText={setCaption}
@@ -353,6 +366,7 @@ function PortfolioGallery({
           />
           <PickPhoto
             confirm
+            onBusyChange={setUploading}
             t={t}
             salon={salon}
             label={p.addWork}
