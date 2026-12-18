@@ -1312,6 +1312,8 @@ export const uk: Dictionary = {
     ownerOnly: 'Лише власник салону може завантажити або видалити дані клієнта.',
   },
   rights: {
+    otherPermission: 'Інший дозвіл',
+    frontDesk: 'Доступ до рецепції',
     allPermissions: 'Усі дозволи',
     open: 'Права доступу',
     title: 'Права доступу',
@@ -1949,6 +1951,7 @@ export const uk: Dictionary = {
     conflict: 'Хтось щойно змінив налаштування — показуємо актуальні.',
   },
   history: {
+    otherChange: 'Інша зміна',
     open: 'Журнал змін',
     back: '‹ Назад',
     title: 'Журнал змін',

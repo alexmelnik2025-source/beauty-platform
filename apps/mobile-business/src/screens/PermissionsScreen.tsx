@@ -31,6 +31,12 @@ import { readWhileOpen } from './BookingLinkScreen';
 import { SalonReadCache } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
+function permissionLabel(key: string, t: Dictionary) {
+  if (key === 'frontDesk') return t.rights.frontDesk;
+  const label = overrideLabel(key, t);
+  return typeof label === 'string' ? label : t.rights.otherPermission;
+}
+
 type Category = StaffCategoryList[number];
 type Member = MemberList[number];
 type Editor = { kind: 'member' | 'category'; id: string };
@@ -308,8 +314,6 @@ function SalonPermissions(props: Props) {
     );
   }
 
-  const label = (key: string) => (r.names as Record<string, string>)[key] ?? key;
-
   const editMember = useCallback(
     (member: Member) => {
       setInfo('');
@@ -401,7 +405,7 @@ function SalonPermissions(props: Props) {
           <MemberPermission
             key={key}
             permission={key}
-            label={label(key)}
+            label={permissionLabel(key, t)}
             r={r}
             allowed={now[key]}
             value={exceptionOf(open.overrides, key)}
@@ -466,7 +470,7 @@ function SalonPermissions(props: Props) {
           <CategoryPermission
             key={key}
             permission={key}
-            label={label(key)}
+            label={permissionLabel(key, t)}
             on={catForm.permissions[key]}
             busy={busy}
             onChange={toggleCategoryPermission}
@@ -565,14 +569,22 @@ function SalonPermissions(props: Props) {
           <Text role="heading" aria-level={2} style={styles.section}>
             {r.people}
           </Text>
-          {people.length === 0 ? <Text style={styles.muted}>{r.noPeople}</Text> : null}
+          {people.length === 0 ? (
+            <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+              {r.noPeople}
+            </Text>
+          ) : null}
           {people.map(memberCard)}
 
           <Text role="heading" aria-level={2} style={styles.section}>
             {r.categories}
           </Text>
           <Text style={styles.small}>{r.categoriesHint}</Text>
-          {categories.length === 0 ? <Text style={styles.muted}>{r.noCategories}</Text> : null}
+          {categories.length === 0 ? (
+            <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+              {r.noCategories}
+            </Text>
+          ) : null}
           {categories.map(categoryCard)}
           {categoryId === 'new' ? categoryEditor() : null}
           {isOwner && !catForm ? (
@@ -780,10 +792,9 @@ export const MemberSummary = memo(function MemberSummary({
   onEdit?: (member: Member) => void;
 }) {
   const r = t.rights;
-  const exceptions = permissionDifferences(catalog.permissions, category, member.overrides).flatMap(
+  const exceptions = permissionDifferences(catalog.permissions, category, member.overrides).map(
     ([key, value]) => {
-      const label = overrideLabel(key, t);
-      return label ? [`${label} — ${value ? r.allow : r.deny}`] : [];
+      return `${permissionLabel(key, t)} — ${value ? r.allow : r.deny}`;
     },
   );
   return (
@@ -816,7 +827,7 @@ export const MemberSummary = memo(function MemberSummary({
             ),
           }).map(([key, allowed]) => (
             <Text key={key} style={styles.text}>
-              {overrideLabel(key, t) ?? key} — {allowed ? r.allow : r.deny}
+              {permissionLabel(key, t)} — {allowed ? r.allow : r.deny}
             </Text>
           ))}
         </View>

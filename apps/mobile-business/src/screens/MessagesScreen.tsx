@@ -1,6 +1,6 @@
-import { FormScrollView as ScrollView } from '../FormScrollView';
+import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { onReadRetry, OfflineError } from '../network';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -151,6 +151,10 @@ export function MessagesScreen(props: {
   const [error, setError] = useState('');
   const [edits, setEdits] = useFormDraft(`messages.${salon.orgId}.${salon.locationId}`, noEdits);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
+  const invalidInput = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (fieldError) invalidInput.current?.focus();
+  }, [fieldError]);
   const [selected, setSelected] = useState<MessageRow | null>(null);
   const previewVersion = useRef(0);
   function showFieldError(problem: FieldError) {
@@ -337,30 +341,33 @@ export function MessagesScreen(props: {
     return (
       <>
         <Text style={styles.label}>{m[field]}</Text>
-        <TextInput
-          accessibilityLabel={m[field]}
-          value={form?.[field]}
-          multiline={field === 'winbackText'}
-          keyboardType={field === 'winbackText' ? 'default' : 'number-pad'}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? field + '-error' : undefined}
-          accessibilityHint={invalid ? message : undefined}
-          scrollEnabled={field !== 'winbackText'}
-          style={[
-            styles.input,
-            field === 'winbackText' && styles.multiline,
-            invalid && styles.invalid,
-          ]}
-          onChangeText={(value) => {
-            if (invalid) setFieldError(null);
-            edit({ [field]: value });
-          }}
-        />
-        {invalid && (
-          <View nativeID={field + '-error'}>
-            <ErrorText>! {message}</ErrorText>
-          </View>
-        )}
+        <FormGroup style={{ gap: 4 }}>
+          <TextInput
+            ref={invalid ? invalidInput : undefined}
+            accessibilityLabel={m[field]}
+            value={form?.[field]}
+            multiline={field === 'winbackText'}
+            keyboardType={field === 'winbackText' ? 'default' : 'number-pad'}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? field + '-error' : undefined}
+            accessibilityHint={invalid ? message : undefined}
+            scrollEnabled={field !== 'winbackText'}
+            style={[
+              styles.input,
+              field === 'winbackText' && styles.multiline,
+              invalid && styles.invalid,
+            ]}
+            onChangeText={(value) => {
+              if (invalid) setFieldError(null);
+              edit({ [field]: value });
+            }}
+          />
+          {invalid && (
+            <View nativeID={field + '-error'}>
+              <ErrorText>! {message}</ErrorText>
+            </View>
+          )}
+        </FormGroup>
       </>
     );
   }
@@ -512,7 +519,6 @@ export function MessagesScreen(props: {
               'hold',
               m.hold,
               <>
-                {' '}
                 <View role="group" accessibilityLabel={m.hold} style={styles.row}>
                   {HOLD_MINUTES.map((minutes) => (
                     <Chip
@@ -521,7 +527,10 @@ export function MessagesScreen(props: {
                         minutes === 0 ? m.holdOff : fill(m.holdMinutes, { n: String(minutes) })
                       }
                       on={form.waitlistHoldMinutes === minutes}
-                      onPress={() => edit({ waitlistHoldMinutes: minutes })}
+                      onPress={() => {
+                        if (fieldError === 'waitlistHoldMinutes') setFieldError(null);
+                        edit({ waitlistHoldMinutes: minutes });
+                      }}
                     />
                   ))}
                 </View>
@@ -567,24 +576,27 @@ export function MessagesScreen(props: {
                 {form.rebookOn ? (
                   <>
                     <Text style={styles.label}>{m.rebookDays}</Text>
-                    <TextInput
-                      accessibilityLabel={m.rebookDays}
-                      aria-invalid={invalidDays}
-                      accessibilityHint={invalidDays ? m.badDays : undefined}
-                      aria-describedby={invalidDays ? 'rebook-days-error' : undefined}
-                      value={form.rebookDays}
-                      onChangeText={(rebookDays) => {
-                        if (invalidDays) setFieldError(null);
-                        edit({ rebookDays });
-                      }}
-                      keyboardType="number-pad"
-                      style={[styles.input, invalidDays && styles.invalid]}
-                    />
-                    {invalidDays && (
-                      <View nativeID="rebook-days-error">
-                        <ErrorText>! {m.badDays}</ErrorText>
-                      </View>
-                    )}
+                    <FormGroup style={{ gap: 4 }}>
+                      <TextInput
+                        ref={invalidDays ? invalidInput : undefined}
+                        accessibilityLabel={m.rebookDays}
+                        aria-invalid={invalidDays}
+                        accessibilityHint={invalidDays ? m.badDays : undefined}
+                        aria-describedby={invalidDays ? 'rebook-days-error' : undefined}
+                        value={form.rebookDays}
+                        onChangeText={(rebookDays) => {
+                          if (invalidDays) setFieldError(null);
+                          edit({ rebookDays });
+                        }}
+                        keyboardType="number-pad"
+                        style={[styles.input, invalidDays && styles.invalid]}
+                      />
+                      {invalidDays && (
+                        <View nativeID="rebook-days-error">
+                          <ErrorText>! {m.badDays}</ErrorText>
+                        </View>
+                      )}
+                    </FormGroup>
                     <View style={styles.switchRow}>
                       <Text aria-hidden style={styles.switchLabel}>
                         {m.rebookText}
@@ -601,27 +613,30 @@ export function MessagesScreen(props: {
                       />
                     </View>
                     {customTextEnabled && (
-                      <TextInput
-                        accessibilityLabel={m.rebookText}
-                        aria-invalid={invalidText}
-                        accessibilityHint={invalidText ? textError : undefined}
-                        aria-describedby={invalidText ? 'rebook-text-error' : undefined}
-                        placeholder={m.rebookPlaceholder}
-                        placeholderTextColor={colors.placeholder}
-                        value={form.rebookText}
-                        onChangeText={(rebookText) => {
-                          if (invalidText) setFieldError(null);
-                          edit({ customText: true, rebookText });
-                        }}
-                        multiline
-                        scrollEnabled={false}
-                        style={[styles.input, styles.multiline, invalidText && styles.invalid]}
-                      />
-                    )}
-                    {customTextEnabled && invalidText && (
-                      <View nativeID="rebook-text-error">
-                        <ErrorText>! {textError}</ErrorText>
-                      </View>
+                      <FormGroup style={{ gap: 4 }}>
+                        <TextInput
+                          ref={invalidText ? invalidInput : undefined}
+                          accessibilityLabel={m.rebookText}
+                          aria-invalid={invalidText}
+                          accessibilityHint={invalidText ? textError : undefined}
+                          aria-describedby={invalidText ? 'rebook-text-error' : undefined}
+                          placeholder={m.rebookPlaceholder}
+                          placeholderTextColor={colors.placeholder}
+                          value={form.rebookText}
+                          onChangeText={(rebookText) => {
+                            if (invalidText) setFieldError(null);
+                            edit({ customText: true, rebookText });
+                          }}
+                          multiline
+                          scrollEnabled={false}
+                          style={[styles.input, styles.multiline, invalidText && styles.invalid]}
+                        />
+                        {invalidText && (
+                          <View nativeID="rebook-text-error">
+                            <ErrorText>! {textError}</ErrorText>
+                          </View>
+                        )}
+                      </FormGroup>
                     )}
                   </>
                 ) : null}
