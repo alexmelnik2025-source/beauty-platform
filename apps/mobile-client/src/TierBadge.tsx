@@ -4,8 +4,8 @@ import type { ClientLoyaltyCard } from './api';
 import { fill, type Dictionary } from './i18n';
 
 export function TierBadge({ t, tier }: { t: Dictionary; tier: ClientLoyaltyCard['tier'] }) {
-  if (!tier?.current) return null;
-  const { name } = tier.current;
+  const name = tier?.current?.name?.trim();
+  if (!tier || !name) return null;
   return (
     <Text
       accessibilityLabel={fill(t.bonuses.tier, { name })}
