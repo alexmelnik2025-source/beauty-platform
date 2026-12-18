@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { PagerSurface } from './PagerSurface';
 import { TabPageContext } from './tabPage';
@@ -21,6 +21,8 @@ export function BusinessTabPager({
 }) {
   const reduced = useReducedMotion();
   const [nested, setNested] = useState(false);
+  const activePage = useMemo(() => ({ active: true, setNested }), []);
+  const inactivePage = useMemo(() => ({ active: false, setNested }), []);
   const index = tabs.findIndex(({ id }) => id === selected);
   return (
     <PagerSurface
@@ -28,7 +30,10 @@ export function BusinessTabPager({
       index={index}
       enabled={enabled && !nested}
       reduced={reduced}
-      onSelect={(i) => onSelect(tabs[i]!.id)}
+      onSelect={(i) => {
+        const tab = tabs[i];
+        if (tab && tab.id !== selected) onSelect(tab.id);
+      }}
     >
       {tabs.map(({ id, label }, i) => {
         const active = selected === id;
@@ -45,7 +50,7 @@ export function BusinessTabPager({
             style={{ flex: 1 }}
           >
             {Math.abs(index - i) <= 1 && (
-              <TabPageContext.Provider value={{ active, setNested }}>
+              <TabPageContext.Provider value={active ? activePage : inactivePage}>
                 {children[id]}
               </TabPageContext.Provider>
             )}
