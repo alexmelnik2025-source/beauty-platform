@@ -30,7 +30,7 @@ export function OrderRowMenu({
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <View>
+    <View style={{ maxWidth: '100%' }}>
       <View style={{ minWidth: 44, alignSelf: 'flex-start' }}>
         <Button
           kind="secondary"
@@ -57,12 +57,14 @@ export function ShippingOrderRow({
   locale,
   order,
   onChanged,
+  onBusyChange,
 }: {
   api: BusinessApi;
   salon: SalonChoice;
   t: Dictionary;
   locale: Locale;
   order: ShippingOrder;
+  onBusyChange: (busy: boolean) => void;
   onChanged: (updated: ShippingOrder) => void;
 }) {
   const s = t.shipping;
@@ -81,6 +83,7 @@ export function ShippingOrderRow({
       return;
     }
     lock.current = true;
+    onBusyChange(true);
     setBusy(true);
     setError(null);
     try {
@@ -112,10 +115,11 @@ export function ShippingOrderRow({
         text:
           cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
             ? t.products.outOfStock
-            : errorText(cause, t),
+            : errorText(cause, t) || t.error.network,
       });
     } finally {
       lock.current = false;
+      onBusyChange(false);
       setBusy(false);
     }
   }
