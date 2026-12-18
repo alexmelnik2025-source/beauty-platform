@@ -4,6 +4,7 @@ import type { ClientApi, DirectorySalon, Locale } from '../api';
 import { formatKm, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { OpenNow, SalonRating } from '../OpenNow';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { nearestSalons } from '../location';
 import { oneDecimal } from '../salonReviews';
 import { addressText } from '../salon';
@@ -35,15 +36,20 @@ export function NearbySalons(props: {
     setSalons([]);
     setError('');
     const controller = new AbortController();
-    api
-      .directory(
+    withNetworkTimeout(
+      api.directory(
         { nearSalon: slug, pageSize: NEARBY_COUNT },
         { locale, signal: controller.signal, refresh: attempt > 0 },
-      )
+      ),
+    )
       .then(
         (res) => !controller.signal.aborted && setSalons(nearestSalons(res.items, NEARBY_COUNT)),
       )
-      .catch((reason) => !controller.signal.aborted && setError(errorText(reason, t)));
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        controller.abort();
+        setError(errorText(reason, t));
+      });
     return () => {
       controller.abort();
     };
@@ -72,7 +78,7 @@ export function NearbySalons(props: {
             km: formatKm(s.distanceKm ?? 0, locale),
           });
           const price =
-            s.priceFromGrosze !== null
+            s.priceFromGrosze != null
               ? fill(t.catalog.priceFrom, {
                   price: formatPrice(s.priceFromGrosze, s.currency, locale),
                 })

@@ -1,7 +1,7 @@
 import { useId, useState, useCallback, useEffect, useRef } from 'react';
 import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { myDataFileName, type ClientApi, type Locale } from '../api';
-import { saveSummaryPreference } from '../visitSummaryPreference';
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { LanguageRow } from '../LanguageRow';
 import type { Dictionary } from '../i18n';
 import { saveMyData } from '../myData';
@@ -12,7 +12,7 @@ export function ProfileSettings(props: {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
-  onLocale: (locale: Locale) => void;
+  onLocale: (locale: Locale) => void | Promise<void>;
   onSignOut: () => Promise<void>;
   onSessionEnded: () => void;
   busy: ReadonlySet<string>;
@@ -27,7 +27,7 @@ export function ProfileSettings(props: {
   const [pending, setPending] = useState(false);
   useEffect(() => {
     let active = true;
-    api.me().then(
+    withNetworkTimeout(api.me()).then(
       (person) => {
         if (active) setSummary(person.receiveVisitSummary ?? true);
       },
@@ -48,9 +48,11 @@ export function ProfileSettings(props: {
     saving.current = true;
     setPending(true);
     setSummaryError(undefined);
+    setSummary(next);
     try {
-      await saveSummaryPreference(api, summary, next, setSummary);
+      await withNetworkTimeout(api.setReceiveVisitSummary(next));
     } catch (cause) {
+      setSummary(summary);
       if (!api.signedIn) onSessionEnded();
       else setSummaryError({ cause, next });
     } finally {
@@ -62,7 +64,7 @@ export function ProfileSettings(props: {
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
   const downloadData = useCallback(async () => {
     try {
-      const data = await api.exportData();
+      const data = await withNetworkTimeout(api.exportData());
       await saveMyData(
         JSON.stringify(data, null, 2),
         myDataFileName(data),
@@ -142,7 +144,11 @@ export function ProfileSettings(props: {
         busy={busy.has('signOut')}
         onPress={() => runAction('signOut', signOut)}
       />
-      <LanguageRow label={t.language} locale={locale} onLocale={props.onLocale} />
+      <LanguageRow
+        label={t.language}
+        locale={locale}
+        onLocale={(next) => withNetworkTimeout(Promise.resolve(props.onLocale(next)))}
+      />
     </>
   );
 }
