@@ -21,7 +21,7 @@ const statusCache = new SalonReadCache<BaseIntegration>();
 function failureText(cause: unknown, t: Dictionary) {
   return cause instanceof ApiError && cause.code?.startsWith('BASE_')
     ? baseErrorText(cause.code, t)
-    : errorText(cause, t);
+    : errorText(cause, t) || t.error.network;
 }
 
 export function baseConnectionLabel(
@@ -190,6 +190,7 @@ export function BaseStatusCard(props: {
           label={`${t.navigation.more} ${expanded ? '▴' : '▸'}`}
           a11yLabel={`${t.navigation.more}: ${s.title}`}
           expanded={expanded}
+          disabled={busy}
           onPress={() => setExpanded(!expanded)}
         />
         {expanded && (

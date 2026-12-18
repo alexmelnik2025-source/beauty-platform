@@ -107,7 +107,14 @@ export function ToHandSection(props: {
 
   const run = async (reservationId: string, action: Action) => {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || submitting.current) return;
+    if (
+      !canChange ||
+      (action === 'hand-over' && !completed) ||
+      !signal ||
+      signal.aborted ||
+      submitting.current
+    )
+      return;
     submitting.current = true;
     setBusy(true);
     setError(null);
@@ -130,7 +137,9 @@ export function ToHandSection(props: {
       invalidateSaleStock(salon, action === 'hand-over');
       if (signal.aborted) return;
       const message =
-        e instanceof ApiError && e.code === 'OUT_OF_STOCK' ? p.outOfStock : errorText(e, t);
+        e instanceof ApiError && e.code === 'OUT_OF_STOCK'
+          ? p.outOfStock
+          : errorText(e, t) || t.error.network;
       setError({ id: reservationId, action, message });
       // The mutation may have reached the server. Keep the row available if the refresh also fails.
       await load().then(
@@ -154,24 +163,21 @@ export function ToHandSection(props: {
   };
 
   if (readError !== null) {
+    if (!readError) return null;
     return (
       <View style={styles.card} testID="visit-to-hand">
         <Text style={styles.title} accessibilityRole="header">
           {p.toHandTitle}
         </Text>
-        {readError ? (
-          <>
-            <Text role="status" accessibilityLiveRegion="polite" style={styles.error}>
-              {readError}
-            </Text>
-            <Button
-              kind="secondary"
-              label={t.day.refresh}
-              a11yLabel={`${t.day.refresh}: ${p.toHandTitle}`}
-              onPress={() => setAttempt((n) => n + 1)}
-            />
-          </>
-        ) : null}
+        <Text role="status" accessibilityLiveRegion="polite" style={styles.error}>
+          {readError}
+        </Text>
+        <Button
+          kind="secondary"
+          label={t.day.refresh}
+          a11yLabel={`${t.day.refresh}: ${p.toHandTitle}`}
+          onPress={() => setAttempt((n) => n + 1)}
+        />
       </View>
     );
   }
@@ -182,6 +188,7 @@ export function ToHandSection(props: {
 
   const priceLabel = fill(p.priceIn, { currency: salon.currency });
   const showTotal =
+    waiting.length > 0 &&
     validAmount(data.toHandGrosze) &&
     data.toHandGrosze > 0 &&
     waiting.every((r) => validAmount(r.totalGrosze));
