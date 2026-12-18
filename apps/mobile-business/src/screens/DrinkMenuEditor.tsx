@@ -138,7 +138,7 @@ export function DrinkMenuEditor({
             </View>
             {confirm === row.key ? (
               <>
-                <Text>
+                <Text accessibilityLiveRegion="polite" role="alert">
                   {s.removeDrinkAsk} {name}
                 </Text>
                 <Button

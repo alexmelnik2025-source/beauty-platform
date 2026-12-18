@@ -141,7 +141,12 @@ export function StatementResult({
         {labels.payout} · {money(row.payoutGrosze)}
       </Text>
       {lines.map(([label, amount]) => (
-        <View key={label} style={styles.line}>
+        <View
+          key={label}
+          accessible
+          accessibilityLabel={label + ' · ' + amount}
+          style={styles.line}
+        >
           <Text style={styles.label}>{label}</Text>
           <Text style={styles.amount}>{amount}</Text>
         </View>

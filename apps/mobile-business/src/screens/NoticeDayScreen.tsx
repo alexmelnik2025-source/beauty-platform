@@ -9,15 +9,7 @@ import { LoadingSkeleton } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { dayVisitLabel } from './useDayList';
 
-export function NoticeDayScreen({
-  api,
-  salon,
-  date,
-  locale,
-  t,
-  onBack,
-  onVisit,
-}: {
+type Props = {
   api: BusinessApi;
   salon: SalonChoice;
   date: string;
@@ -25,7 +17,14 @@ export function NoticeDayScreen({
   t: Dictionary;
   onBack: () => void;
   onVisit: (id: string) => void;
-}) {
+};
+
+export function NoticeDayScreen(props: Props) {
+  const { salon, date } = props;
+  return <DayContent key={JSON.stringify([salon.orgId, salon.locationId, date])} {...props} />;
+}
+
+function DayContent({ api, salon, date, locale, t, onBack, onVisit }: Props) {
   const [visits, setVisits] = useState<DayVisit[] | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [revision, retry] = useState(0);
