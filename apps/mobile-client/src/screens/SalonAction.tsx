@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, Pressable } from '../ui';
 
@@ -16,13 +17,24 @@ export function SalonAction({
   expanded?: boolean;
   onPress: () => void;
 }) {
+  const lastShare = useRef(-Infinity);
+  function press() {
+    // A clipboard share can finish before the second tap arrives.
+    if (icon === 'share') {
+      const now = performance.now();
+      if (now - lastShare.current < 300) return;
+      lastShare.current = now;
+    }
+    onPress();
+  }
+
   return (
     <Pressable
       role="button"
       accessibilityLabel={label ?? title}
       accessibilityHint={hint}
       aria-expanded={expanded}
-      onPress={onPress}
+      onPress={press}
       style={[styles.row, icon !== 'bag' && styles.border]}
     >
       <View aria-hidden style={styles.icon}>
