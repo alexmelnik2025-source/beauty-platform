@@ -33,7 +33,8 @@ function split(url: string): { path: string[]; query: URLSearchParams } | null {
   const path = (match[2] ?? '').replace(/\/+$/, '').split('/');
   if (scheme === 'http' || scheme === 'https') {
     const host = path.shift();
-    if (!host) return null;
+    // URL normalizes backslashes and strips tabs/newlines before checking the origin.
+    if (!host || /[\\@\t\r\n]/.test(host)) return null;
     try {
       const link = new URL(url.trim());
       if (link.username || link.password) return null;
@@ -72,8 +73,13 @@ export function parseDeepLink(url: string | null | undefined): DeepLink | null {
     slug = path[2];
   if (!slug || !SLUG.test(slug)) return null;
   slug = slug.toLowerCase();
-  const service = query.get('service') ?? '';
-  const staff = query.get('staff') ?? '';
+  // Ambiguous presets must not silently book the first of two different services.
+  const singleId = (key: string) => {
+    const values = query.getAll(key);
+    return values.length === 1 ? (values[0] ?? '') : '';
+  };
+  const service = singleId('service');
+  const staff = singleId('staff');
   if (!ID.test(service)) return ID.test(staff) ? { slug, preset: { staffId: staff } } : { slug };
   return { slug, preset: { serviceId: service, ...(ID.test(staff) ? { staffId: staff } : {}) } };
 }
