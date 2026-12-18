@@ -11,7 +11,7 @@ export interface CalendarGestureProps {
   onLock: (locked: boolean) => void;
 }
 export function CalendarGesture(props: CalendarGestureProps) {
-  const gesture = useRef<{ y: number; pageY: number; armed: boolean } | null>(null);
+  const gesture = useRef<{ y: number; pageX: number; pageY: number; armed: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { onLock } = props;
   useEffect(
@@ -32,7 +32,7 @@ export function CalendarGesture(props: CalendarGestureProps) {
     if (!g) return;
     const dy = event.nativeEvent.pageY - g.pageY;
     if (g.armed) props.onDrag(g.y, dy, released);
-    else if (Math.abs(dy) > 7) {
+    else if (Math.abs(dy) > 7 || Math.abs(event.nativeEvent.pageX - g.pageX) > 7) {
       clear();
       props.onCancel();
       return;
@@ -52,7 +52,12 @@ export function CalendarGesture(props: CalendarGestureProps) {
       }}
       onStartShouldSetResponder={() => true}
       onResponderGrant={(event) => {
-        const g = { y: event.nativeEvent.locationY, pageY: event.nativeEvent.pageY, armed: false };
+        const g = {
+          y: event.nativeEvent.locationY,
+          pageX: event.nativeEvent.pageX,
+          pageY: event.nativeEvent.pageY,
+          armed: false,
+        };
         gesture.current = g;
         timer.current = setTimeout(() => {
           g.armed = true;
