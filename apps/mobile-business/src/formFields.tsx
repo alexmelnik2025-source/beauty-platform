@@ -51,7 +51,7 @@ export function FieldError({ message, nativeID }: { message?: string; nativeID?:
       role="alert"
       accessibilityLiveRegion={Platform.OS === 'android' ? 'polite' : undefined}
       nativeID={nativeID}
-      style={{ color: colors.danger, fontSize: 15, flexShrink: 1 }}
+      style={{ color: colors.danger, fontSize: 15, flexShrink: 1, minWidth: 0 }}
     >
       ! {message}
     </Text>
@@ -111,8 +111,12 @@ export function FormField({
             ? [input.accessibilityHint, error].filter(Boolean).join('. ')
             : input.accessibilityHint
         }
-        aria-invalid={!!error}
-        style={[{ minHeight: 44, minWidth: 44 }, style, error && { borderColor: colors.danger }]}
+        aria-invalid={invalid}
+        style={[
+          { minHeight: 44, minWidth: 44 },
+          style,
+          error && { borderWidth: 1, borderColor: colors.danger },
+        ]}
       />
       <FieldError message={error} nativeID={errorId} />
     </View>
