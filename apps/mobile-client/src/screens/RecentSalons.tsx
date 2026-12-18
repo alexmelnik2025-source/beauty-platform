@@ -24,12 +24,9 @@ export const RecentSalons = memo(function RecentSalons(props: {
       </Text>
       <View style={width <= 390 || fontScale >= 1.3 ? styles.recentColumn : styles.recentRow}>
         {props.recent.map((salon) => (
-          <Button
-            key={salon.slug}
-            kind="link"
-            label={salon.name}
-            onPress={() => props.onOpen(salon)}
-          />
+          <View key={salon.slug} style={styles.salon}>
+            <Button kind="link" label={salon.name} onPress={() => props.onOpen(salon)} />
+          </View>
         ))}
       </View>
       <Button kind="link" label={t.catalog.recentClear} onPress={props.onClear} />
@@ -40,6 +37,7 @@ export const RecentSalons = memo(function RecentSalons(props: {
 const styles = StyleSheet.create({
   recent: { gap: 2 },
   recentTitle: { color: colors.muted, fontSize: 13, fontWeight: '700', letterSpacing: 1 },
+  salon: { minWidth: 44, maxWidth: '100%' },
   recentColumn: { gap: 4 },
   recentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 4 },
 });
