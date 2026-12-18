@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { errorText } from '../errors';
-import { salonChoiceDetails } from './salonChoiceDetails';
+import { salonChoiceDetails, salonChoiceName } from './salonChoiceDetails';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 
 export type SalonChoice = {
@@ -75,6 +75,7 @@ export function SalonsScreen(props: {
       ) : null}
       {props.choices.length === 0 ? <Text style={styles.text}>{t.salons.none}</Text> : null}
       {props.choices.map((c) => {
+        const name = salonChoiceName(c);
         const details = salonChoiceDetails(c, t.salons.role[c.role]);
         const detailsId = `salon-details-${encodeURIComponent(c.orgId)}/${encodeURIComponent(c.locationId)}`;
         return (
@@ -83,9 +84,9 @@ export function SalonsScreen(props: {
             disabled={signingOut}
             accessibilityState={{ disabled: signingOut }}
             accessibilityRole="button"
-            accessibilityLabel={c.locationName}
-            accessibilityHint={details}
-            aria-describedby={detailsId}
+            accessibilityLabel={name || details}
+            accessibilityHint={name ? details : undefined}
+            aria-describedby={name ? detailsId : undefined}
             onPress={() =>
               navigate(() => {
                 selections.set(c, (selections.get(c) ?? 0) + 1);
@@ -105,10 +106,12 @@ export function SalonsScreen(props: {
             }
             style={({ pressed }) => [styles.choice, pressed && { opacity: 0.6 }]}
           >
-            <Text style={styles.name}>{c.locationName}</Text>
-            <Text nativeID={detailsId} style={styles.text}>
-              {details}
-            </Text>
+            <Text style={styles.name}>{name || details}</Text>
+            {name && (
+              <Text nativeID={detailsId} style={styles.text}>
+                {details}
+              </Text>
+            )}
           </Pressable>
         );
       })}
