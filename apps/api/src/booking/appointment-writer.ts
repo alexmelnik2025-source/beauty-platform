@@ -238,6 +238,23 @@ export class AppointmentWriter {
     await tx.appointmentEvent.create({
       data: { appointmentId, type, actor, actorUserId, data },
     });
+    if (actor === 'staff') {
+      const visit = await tx.appointment.findFirst({
+        where: { id: appointmentId, autoCompletedAt: { not: null } },
+        select: { location: { select: { organizationId: true } } },
+      });
+      if (visit)
+        await tx.auditLog.create({
+          data: {
+            organizationId: visit.location.organizationId,
+            actorUserId,
+            entityType: 'appointment',
+            entityId: appointmentId,
+            action: 'appointment.' + type,
+            metadata: data,
+          },
+        });
+    }
     const previousStaffId =
       typeof data === 'object' && data !== null && 'fromStaffId' in data
         ? String((data as { fromStaffId: unknown }).fromStaffId)

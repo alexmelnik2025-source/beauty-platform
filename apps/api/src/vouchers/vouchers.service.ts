@@ -405,9 +405,9 @@ export class VouchersService {
     }
     const taken = await this.prisma.$transaction(async (tx) => {
       if (input.appointmentId) {
-        const [visit] = await tx.$queryRaw<{ bonus_service_grosze: number }[]>`
-          SELECT bonus_service_grosze FROM appointment WHERE id = ${input.appointmentId}::uuid FOR UPDATE`;
-        if (visit?.bonus_service_grosze)
+        const [visit] = await tx.$queryRaw<{ locked: boolean }[]>`
+          SELECT (bonus_service_grosze>0 OR reserved_bonus_grosze>0 OR checkout_method IS NOT NULL) AS locked FROM appointment WHERE id = ${input.appointmentId}::uuid FOR UPDATE`;
+        if (visit?.locked)
           throw new AppException(
             HttpStatus.CONFLICT,
             'VISIT_ALREADY_PAID',
@@ -472,6 +472,12 @@ export class VouchersService {
     if (!voucher) throw notFound('Gift voucher');
     const use = await this.prisma.giftVoucherUse.findFirst({ where: { id: useId, voucherId } });
     if (!use) throw notFound('Gift voucher payment');
+    if (use.checkout && !use.undoneAt)
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VISIT_ALREADY_PAID',
+        'Refund the visit to undo this payment',
+      );
     if (voucher.cancelledAt) {
       throw new AppException(HttpStatus.CONFLICT, 'VOUCHER_CANCELLED', 'The voucher was cancelled');
     }

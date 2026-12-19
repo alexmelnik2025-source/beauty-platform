@@ -102,7 +102,7 @@ export class ClientLoyaltyService {
       // Keep the salon visible while it holds the client's money or an active coupon.
       if (!p.enabled && !account?.balance && !coupons.some((c) => c.status === 'active')) continue;
 
-      const balance = account?.balance ?? 0;
+      const balance = account ? account.balance - account.reservedGrosze : 0;
       const rewards = p.rewards.map((r) => ({
         id: r.id,
         name: r.name,

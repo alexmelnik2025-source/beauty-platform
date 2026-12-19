@@ -311,6 +311,8 @@ export class VisitCoupons {
       where: {
         id: visit.id,
         version: visit.version,
+        reservedBonusGrosze: 0,
+        bonusServiceGrosze: 0,
         status: { in: ['confirmed', 'completed'] },
         paidAt: null,
         tierDiscountGrosze: 0,
@@ -337,6 +339,8 @@ export class VisitCoupons {
       where: {
         id: visit.id,
         version: visit.version,
+        reservedBonusGrosze: 0,
+        bonusServiceGrosze: 0,
         status: { in: ['confirmed', 'completed'] },
         paidAt: null,
         tierDiscountGrosze: visit.tierDiscountGrosze,
@@ -445,6 +449,8 @@ export class VisitCoupons {
       where: {
         id: visit.id,
         version: visit.version,
+        reservedBonusGrosze: 0,
+        bonusServiceGrosze: 0,
         status: { in: ['confirmed', 'completed'] },
         paidAt: null,
       },
@@ -481,6 +487,8 @@ export class VisitCoupons {
       where: {
         id: visit.id,
         version: visit.version,
+        reservedBonusGrosze: 0,
+        bonusServiceGrosze: 0,
         status: { in: ['confirmed', 'completed'] },
         paidAt: null,
       },

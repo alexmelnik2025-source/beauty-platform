@@ -6867,6 +6867,66 @@
                   "paid": {
                     "type": "boolean"
                   },
+                  "checkout": {
+                    "type": "object",
+                    "properties": {
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "card",
+                          "blik",
+                          "voucher",
+                          "mixed"
+                        ]
+                      },
+                      "cashGrosze": {
+                        "default": 0,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "voucherCode": {
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      "serviceIds": {
+                        "default": [],
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      },
+                      "discountGrosze": {
+                        "default": 0,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "tipGrosze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "payTipNow": {
+                        "type": "boolean"
+                      },
+                      "totalGrosze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "method",
+                      "tipGrosze",
+                      "totalGrosze"
+                    ],
+                    "additionalProperties": false
+                  },
                   "bonusGrosze": {
                     "type": "integer",
                     "exclusiveMinimum": 0,
@@ -11817,6 +11877,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "bonusGrosze": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 10000000
+                  },
                   "holdToken": {
                     "type": "string",
                     "minLength": 20,
@@ -12376,6 +12441,117 @@
           }
         ],
         "summary": "Remove one of my example photos before the visit (task 80j)",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/holds/{holdId}/bonus": {
+      "post": {
+        "operationId": "ClientController_holdBonus",
+        "parameters": [
+          {
+            "name": "holdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holdToken": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "holdToken"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitBonus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/appointments/{id}/bonus": {
+      "put": {
+        "operationId": "ClientController_reserveBonus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountGrosze": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  }
+                },
+                "required": [
+                  "amountGrosze"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAppointment"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "client app"
         ]
@@ -20158,6 +20334,105 @@
           "createdAt": {
             "type": "string"
           },
+          "autoCompletedAt": {
+            "type": "string"
+          },
+          "paidBonusGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tipMethod": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cash",
+                  "card",
+                  "blik",
+                  "transfer",
+                  "other"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "voucher"
+                ]
+              }
+            ]
+          },
+          "tipPaidOut": {
+            "type": "boolean"
+          },
+          "checkoutMethod": {
+            "type": "string"
+          },
+          "splitCashGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "checkoutServices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "priceGrosze"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "serviceOptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "priceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "priceGrosze"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "productsGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "voucherGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "availableBonusGrosze": {
             "description": "Amount this visit can pay now from the client’s balance in this salon, in PLN grosze",
             "type": "integer",
@@ -20173,6 +20448,9 @@
                   "type": "string"
                 },
                 "actor": {
+                  "type": "string"
+                },
+                "actorName": {
                   "type": "string"
                 },
                 "at": {
@@ -22900,6 +23178,21 @@
             },
             "description": "Loyalty coupons used on this visit"
           },
+          "availableBonusGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "reservedBonusGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "paidBonusGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "canRate": {
             "type": "boolean",
             "description": "«Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet"
@@ -23229,6 +23522,21 @@
                     "additionalProperties": false
                   },
                   "description": "Loyalty coupons used on this visit"
+                },
+                "availableBonusGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "reservedBonusGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "paidBonusGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 },
                 "canRate": {
                   "type": "boolean",
@@ -38325,6 +38633,12 @@
                 "id": {
                   "type": "string"
                 },
+                "tipAppointmentId": {
+                  "type": "string"
+                },
+                "tipStaffName": {
+                  "type": "string"
+                },
                 "kind": {
                   "type": "string",
                   "enum": [
@@ -38966,6 +39280,20 @@
           "name",
           "locale",
           "emailVerified"
+        ],
+        "additionalProperties": false
+      },
+      "VisitBonus": {
+        "type": "object",
+        "properties": {
+          "availableGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "availableGrosze"
         ],
         "additionalProperties": false
       },

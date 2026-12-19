@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { visitBonusSchema } from './client.responses';
+import { releaseHoldSchema } from '../booking/booking.schemas';
 import { visitWishesInputSchema, type VisitWishesInput } from '../booking/visit-wishes';
 import {
   Body,
@@ -76,6 +79,9 @@ import { ClientLoyaltyService } from './client-loyalty.service';
 import { clientExportSchema, type ClientExportResponse } from './client-export.responses';
 import { ClientExportService } from './client-export.service';
 
+const reserveBonusSchema = z.strictObject({
+  amountGrosze: z.number().int().min(0).max(10_000_000),
+});
 const MINUTE = 60_000;
 const idPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Appointment') });
 const holdIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Hold') });
@@ -388,6 +394,33 @@ export class ClientController {
     @Param('photoId', photoPipe) photoId: string,
   ): Promise<void> {
     return this.clients.removePhoto(client, id, photoId);
+  }
+
+  @Post('holds/:holdId/bonus')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ClientGuard)
+  @ApiBearerAuth()
+  @ApiZodBody(releaseHoldSchema)
+  @ApiZodResponse(visitBonusSchema)
+  holdBonus(
+    @CurrentClient() client: ClientAuth,
+    @Param('holdId', holdIdPipe) id: string,
+    @Body(new ZodValidationPipe(releaseHoldSchema)) body: { holdToken: string },
+  ) {
+    return this.booking.holdBonus(id, body.holdToken, client.email);
+  }
+
+  @Put('appointments/:id/bonus')
+  @UseGuards(ClientGuard)
+  @ApiBearerAuth()
+  @ApiZodBody(reserveBonusSchema)
+  @ApiZodResponse(clientAppointmentSchema)
+  reserveBonus(
+    @CurrentClient() client: ClientAuth,
+    @Param('id', idPipe) id: string,
+    @Body(new ZodValidationPipe(reserveBonusSchema)) body: { amountGrosze: number },
+  ) {
+    return this.clients.reserveBonus(client, id, body.amountGrosze);
   }
 
   @Get('appointments/:id/coupons')

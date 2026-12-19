@@ -1,6 +1,28 @@
 import type { Dictionary } from './pl';
 
 export const en: Dictionary = {
+  checkout: {
+    settle: 'Check out',
+    auto: 'Completed automatically',
+    add: '+ Service / product',
+    discount: 'Discount',
+    tips: 'Tip for {name}',
+    custom: 'Custom',
+    next: 'Next',
+    terminal: 'Card · terminal',
+    voucher: 'Voucher',
+    mixed: 'Mixed (part cash)',
+    ask: 'Pay {name} in cash from the till?',
+    now: 'Yes, now',
+    later: 'No, with payroll',
+    out: 'Cash to specialist',
+    paidBonus: 'Paid with bonuses',
+    paidTips: 'Tips paid from the till',
+    code: 'Voucher code',
+    invalid: 'Check the amount',
+    noRevenue: 'Tip (not revenue)',
+    tipReturned: 'Tip returned',
+  },
   appTitle: 'Salon',
   loading: 'Loading…',
   retry: 'Try again',
