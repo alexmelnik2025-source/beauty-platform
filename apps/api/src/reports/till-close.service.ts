@@ -1,8 +1,9 @@
+import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
 import { visitTender } from './visit-tender';
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { AppException, notFound } from '../common/app-exception';
+import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
-import type { Location, PaymentMethod } from '../generated/prisma/client';
+import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
@@ -127,7 +128,7 @@ const dayNotStarted = (): AppException =>
  * in the till; the app puts it beside what the visits of that day paid in cash (task 227)
  * should have brought and shows the difference. Counting again replaces the note. Only for
  * those who see the whole salon (owners and the location's managers); a specialist gets 403.
- * Tips are not part of it — the app does not know how a tip was paid.
+ * Tips are not receipts. Cash payouts and returns already appear in the movements.
  *
  * Task 236: cash put into the till (change for the day) or taken out of it (bought towels,
  * taken to the bank) is noted with a reason; the till should then hold the cash visits plus
@@ -140,8 +141,36 @@ export class TillCloseService {
     private readonly access: LocationAccessService,
   ) {}
 
+  // Re-read the entire snapshot on concurrent confirmations, never just retry the write.
+  private async settle<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await this.prisma.$transaction(work, { isolationLevel: 'Serializable' });
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'P2034') throw error;
+      }
+    }
+    throw settlementConflict();
+  }
+
+  async day(m: MembershipContext, userId: string, locationId: string, date: string) {
+    const location = await this.access.readable(m, locationId);
+    if (m.role === 'staff' && !location.controlledAccounting && !m.permissions.viewOwnEarnings)
+      throw forbidden();
+    return readDay(this.prisma, location, date, m.role === 'staff' ? userId : undefined);
+  }
+
+  async finish(m: MembershipContext, userId: string, locationId: string, input: Finish) {
+    await this.access.readable(m, locationId);
+    return this.settle(async (tx) => {
+      const current = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
+      return finishShift(tx, current, m, userId, input);
+    });
+  }
+
   async get(m: MembershipContext, locationId: string, date: string): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId, 'viewReports');
+    if (location.controlledAccounting && m.role === 'staff') throw forbidden();
     return this.view(location, date);
   }
 
@@ -155,21 +184,36 @@ export class TillCloseService {
     if (input.date > localToday(Date.now(), location.timezone)) {
       throw dayNotStarted();
     }
-    const { expected } = await this.cash(location, input.date);
-    const date = new Date(`${input.date}T00:00:00Z`);
-    const data = {
-      countedCashGrosze: input.countedCashGrosze,
-      expectedCashGrosze: expected,
-      note: input.note?.trim() || null,
-      nonCashChecked: input.nonCashChecked ?? false,
-      closedByUserId: userId,
-      closedByName: await this.userName(userId),
-      closedAt: new Date(),
-    };
-    await this.prisma.tillClose.upsert({
-      where: { locationId_date: { locationId, date } },
-      create: { locationId, date, ...data },
-      update: data,
+    const closedByName = await this.userName(userId);
+    await this.settle(async (tx) => {
+      const current = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
+      if (current.controlledAccounting) {
+        const day = await readDay(tx, current, input.date);
+        if (!input.fiscal || day.staff.some((s) => !s.settled)) throw settlementConflict();
+      } else if (input.fiscal) throw settlementConflict();
+      const { expected } = await this.cash(current, input.date, tx);
+      const date = new Date(input.date);
+      const data = {
+        countedCashGrosze: input.countedCashGrosze,
+        expectedCashGrosze: expected,
+        note: input.note?.trim() || null,
+        nonCashChecked: input.nonCashChecked ?? false,
+        closedByUserId: userId,
+        closedByName,
+        closedAt: new Date(),
+        ...(input.fiscal
+          ? {
+              fiscalTotalGrosze: input.fiscal.totalGrosze,
+              fiscalServicesGrosze: input.fiscal.servicesGrosze ?? null,
+              fiscalProductsGrosze: input.fiscal.productsGrosze ?? null,
+            }
+          : {}),
+      };
+      await tx.tillClose.upsert({
+        where: { locationId_date: { locationId, date } },
+        create: { locationId, date, ...data },
+        update: data,
+      });
     });
     return this.view(location, input.date);
   }
@@ -224,6 +268,7 @@ export class TillCloseService {
     query: VisitsCsvQuery,
   ): Promise<{ csv: string; fileName: string }> {
     const location = await this.access.writable(m, locationId, 'viewReports');
+    if (location.controlledAccounting && m.role === 'staff') throw forbidden();
     const days = {
       gte: new Date(`${query.from}T00:00:00Z`),
       lte: new Date(`${query.to}T00:00:00Z`),
@@ -312,6 +357,7 @@ export class TillCloseService {
     return {
       date,
       currency: location.currency,
+      controlled: location.controlledAccounting,
       expectedCashGrosze: cash.expected,
       visitsCashGrosze: cash.visits,
       visitsVoucherGrosze: cash.visitsVouchers,
@@ -335,6 +381,15 @@ export class TillCloseService {
       })),
       close: row
         ? {
+            ...(row.fiscalTotalGrosze !== null
+              ? {
+                  fiscal: {
+                    totalGrosze: row.fiscalTotalGrosze,
+                    servicesGrosze: row.fiscalServicesGrosze ?? undefined,
+                    productsGrosze: row.fiscalProductsGrosze ?? undefined,
+                  },
+                }
+              : {}),
             countedCashGrosze: row.countedCashGrosze,
             expectedCashGrosze: row.expectedCashGrosze,
             differenceGrosze: row.countedCashGrosze - row.expectedCashGrosze,
@@ -412,12 +467,12 @@ export class TillCloseService {
    * What should be in the till: the visits of the day that took place and were paid in cash
    * (price minus discounts, with the products sold at them), plus cash put in, minus cash taken out (task 236).
    */
-  private async cash(location: Location, date: string) {
+  private async cash(location: Location, date: string, db: Prisma.TransactionClient = this.prisma) {
     const [{ cash: visits, vouchers: visitsVouchers, products }, vouchers, movements] =
       await Promise.all([
-        this.visitsCash(location, date),
-        this.vouchersCash(location, date),
-        this.prisma.tillMovement.findMany({
+        this.visitsCash(location, date, db),
+        this.vouchersCash(location, date, db),
+        db.tillMovement.findMany({
           where: { locationId: location.id, date: new Date(`${date}T00:00:00Z`) },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         }),
@@ -447,8 +502,9 @@ export class TillCloseService {
   private async visitsCash(
     location: Location,
     date: string,
+    db: Prisma.TransactionClient,
   ): Promise<{ cash: number; vouchers: number; products: number }> {
-    const rows = await this.prisma.appointment.findMany({
+    const rows = await db.appointment.findMany({
       where: {
         locationId: location.id,
         status: 'completed',
@@ -487,8 +543,12 @@ export class TillCloseService {
    * Task 547: what gift vouchers sold that day (salon time) for cash brought — not cancelled ones
    * (a cancelled voucher's money was given back).
    */
-  private async vouchersCash(location: Location, date: string): Promise<number> {
-    const sum = await this.prisma.giftVoucher.aggregate({
+  private async vouchersCash(
+    location: Location,
+    date: string,
+    db: Prisma.TransactionClient,
+  ): Promise<number> {
+    const sum = await db.giftVoucher.aggregate({
       where: {
         locationId: location.id,
         paymentMethod: 'cash',

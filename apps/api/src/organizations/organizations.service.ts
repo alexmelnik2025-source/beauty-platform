@@ -264,7 +264,11 @@ export class OrganizationsService {
     locationId: string,
     input: UpdateLocationInput,
   ): Promise<LocationResponse> {
-    await this.access.writable(membership, locationId, 'manageSettings');
+    await this.access.writable(
+      membership,
+      locationId,
+      input.controlledAccounting === undefined ? 'manageSettings' : undefined,
+    );
 
     const { version, drinkMenu, ...fields } = input;
     assertCoordinatePair(fields);

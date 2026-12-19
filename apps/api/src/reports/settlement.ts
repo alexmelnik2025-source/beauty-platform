@@ -1,0 +1,253 @@
+import { HttpStatus } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { AppException, forbidden, notFound } from '../common/app-exception';
+import { responseSchema } from '../common/openapi';
+import type { MembershipContext } from '../common/request-context';
+import type { Location, Prisma } from '../generated/prisma/client';
+import { localDateSchema } from '../scheduling/scheduling.schemas';
+import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
+import { visitTender } from './visit-tender';
+
+export const finishSchema = z.strictObject({
+  date: localDateSchema,
+  staffId: z.uuid(),
+  snapshot: z.string().length(64),
+});
+export type Finish = z.infer<typeof finishSchema>;
+
+const amount = z.number().int();
+const shiftSchema = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  clients: amount,
+  totalGrosze: amount,
+  cashGrosze: amount,
+  cardGrosze: amount,
+  tipsOutGrosze: amount,
+  missing: amount,
+  settled: z.boolean(),
+  snapshot: z.string(),
+  visits: z.array(
+    z.strictObject({
+      id: z.string(),
+      version: amount,
+      time: z.string(),
+      customer: z.string(),
+      completed: z.boolean(),
+      paid: z.boolean(),
+      marked: z.boolean(),
+      method: z.string().nullable(),
+      amountGrosze: amount,
+      dueGrosze: amount,
+      bonusGrosze: amount,
+      voucherGrosze: amount,
+      tipGrosze: amount,
+      tipPaidOut: z.boolean(),
+    }),
+  ),
+});
+export const settlementSchema = responseSchema(
+  'DaySettlement',
+  z.strictObject({
+    date: z.string(),
+    controlled: z.boolean(),
+    scope: z.enum(['own', 'location']),
+    servicesGrosze: amount,
+    productsGrosze: amount,
+    staff: z.array(shiftSchema),
+  }),
+);
+export type DaySettlement = z.infer<typeof settlementSchema>;
+type Shift = DaySettlement['staff'][number];
+
+export const settlementConflict = () =>
+  new AppException(
+    HttpStatus.CONFLICT,
+    'SETTLEMENT_PENDING',
+    'Review the day and finish all outstanding visits and shifts',
+  );
+
+export async function readDay(
+  db: Prisma.TransactionClient,
+  location: Location,
+  date: string,
+  ownUserId?: string,
+): Promise<DaySettlement> {
+  const { id: locationId, timezone, controlledAccounting: controlled } = location;
+  const day = {
+    locationId,
+    date: new Date(date),
+    ...(ownUserId ? { staff: { userId: ownUserId } } : {}),
+  };
+  const ownStaff =
+    controlled && ownUserId
+      ? await db.staffMember.findMany({
+          where: { locationId, userId: ownUserId },
+          select: { id: true },
+        })
+      : null;
+  const [visits, movements, shifts] = await Promise.all([
+    db.appointment.findMany({
+      where: {
+        locationId,
+        ...(ownUserId ? { staff: { userId: ownUserId } } : {}),
+        status: controlled ? { in: ['confirmed', 'completed'] } : 'completed',
+        startAt: {
+          gte: new Date(zonedToInstant(date, 0, timezone)),
+          lt: new Date(zonedToInstant(addDays(date, 1), 0, timezone)),
+        },
+      },
+      select: {
+        id: true,
+        version: true,
+        staff: { select: { id: true, displayName: true } },
+        customerId: true,
+        customer: { select: { name: true } },
+        status: true,
+        startAt: true,
+        priceGrosze: true,
+        discountGrosze: true,
+        paidAt: true,
+        paymentMethod: true,
+        checkoutMethod: true,
+        splitCashGrosze: true,
+        reservedBonusGrosze: true,
+        bonusServiceGrosze: true,
+        bonusProductGrosze: true,
+        tipGrosze: true,
+        tipPaidOut: true,
+        voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+        productSales: { select: { quantity: true, unitPriceGrosze: true } },
+      },
+      orderBy: [{ staff: { displayName: 'asc' } }, { startAt: 'asc' }, { id: 'asc' }],
+    }),
+    controlled
+      ? db.tillMovement.findMany({
+          where: {
+            locationId,
+            date: day.date,
+            tipAppointmentId: { not: null },
+            tipStaffId: { not: null },
+            ...(ownStaff ? { tipStaffId: { in: ownStaff.map((s) => s.id) } } : {}),
+          },
+          select: { tipStaffId: true, tipStaffName: true, amountGrosze: true, kind: true },
+        })
+      : [],
+    controlled ? db.shiftSettlement.findMany({ where: day }) : [],
+  ]);
+  const staff = new Map<string, Shift>();
+  const customers = new Map<string, Set<string>>();
+  function person(id: string, name: string) {
+    let row = staff.get(id);
+    if (!row) {
+      row = {
+        id,
+        name,
+        clients: 0,
+        totalGrosze: 0,
+        cashGrosze: 0,
+        cardGrosze: 0,
+        tipsOutGrosze: 0,
+        missing: 0,
+        settled: false,
+        snapshot: '',
+        visits: [],
+      };
+      staff.set(id, row);
+      customers.set(id, new Set());
+    }
+    return row;
+  }
+  let servicesGrosze = 0,
+    productsGrosze = 0;
+  for (const v of visits) {
+    const row = person(v.staff.id, v.staff.displayName);
+    const tender = visitTender(v);
+    const completed = v.status === 'completed';
+    const paid = !!v.paidAt;
+    const method = v.checkoutMethod ?? v.paymentMethod;
+    const marked = completed && ((paid && !!method) || tender.received === 0);
+    row.clients = customers.get(row.id)!.add(v.customerId ?? v.id).size;
+    // A booking estimate is never a payment or a cash movement.
+    row.totalGrosze += tender.service + (paid ? tender.products : 0);
+    if (!controlled) continue;
+    if (!marked) row.missing++;
+    if (marked) {
+      const cash = v.paymentMethod === 'cash' ? tender.received : v.splitCashGrosze;
+      row.cashGrosze += cash;
+      if (v.paymentMethod === 'card' || v.paymentMethod === 'blik')
+        row.cardGrosze += tender.received - cash;
+      servicesGrosze += tender.received - tender.productTender;
+      productsGrosze += tender.productTender;
+    }
+    row.visits.push({
+      id: v.id,
+      version: v.version,
+      time: instantToLocal(v.startAt.getTime(), timezone).time,
+      customer: v.customer?.name ?? '',
+      completed,
+      paid,
+      marked,
+      method,
+      amountGrosze: tender.service + tender.products,
+      dueGrosze: tender.received,
+      bonusGrosze: tender.bonus + v.reservedBonusGrosze,
+      voucherGrosze: tender.voucher,
+      tipGrosze: v.tipGrosze,
+      tipPaidOut: v.tipPaidOut,
+    });
+  }
+  // Payouts and reversals belong to the day cash actually moved, even for an older visit.
+  for (const mv of movements) {
+    const row = person(mv.tipStaffId!, mv.tipStaffName ?? '');
+    row.tipsOutGrosze += mv.kind === 'out' ? mv.amountGrosze : -mv.amountGrosze;
+  }
+  const confirmed = new Map(shifts.map((shift) => [shift.staffId, shift.snapshot]));
+  for (const row of staff.values()) {
+    if (!controlled) continue;
+    if (!row.visits.length && !row.tipsOutGrosze) {
+      staff.delete(row.id);
+      continue;
+    }
+    // A refund, an extra product or a late arrival invalidates an earlier confirmation.
+
+    row.snapshot = createHash('sha256').update(JSON.stringify(row)).digest('hex');
+    row.settled = !row.missing && confirmed.get(row.id) === row.snapshot;
+  }
+  return {
+    date,
+    scope: ownUserId ? 'own' : 'location',
+    controlled,
+    servicesGrosze,
+    productsGrosze,
+    staff: [...staff.values()],
+  };
+}
+
+export async function finishShift(
+  db: Prisma.TransactionClient,
+  location: Location,
+  m: MembershipContext,
+  userId: string,
+  input: Finish,
+) {
+  if (m.role === 'staff' && !m.permissions.changeOwnAppointments) throw forbidden();
+  if (!location.controlledAccounting) throw forbidden();
+  if (input.date > localToday(Date.now(), location.timezone)) throw settlementConflict();
+  const day = await readDay(db, location, input.date, m.role === 'staff' ? userId : undefined);
+  const row = day.staff.find((s) => s.id === input.staffId);
+  if (!row) throw notFound('Shift');
+  if (row.missing || row.snapshot !== input.snapshot) throw settlementConflict();
+  if (!row.settled) {
+    const key = { locationId: location.id, date: new Date(input.date), staffId: row.id };
+    const data = { settledAt: new Date(), settledByUserId: userId, snapshot: row.snapshot };
+    await db.shiftSettlement.upsert({
+      where: { locationId_date_staffId: key },
+      create: { ...key, ...data },
+      update: data,
+    });
+    row.settled = true;
+  }
+  return day;
+}

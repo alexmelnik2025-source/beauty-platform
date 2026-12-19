@@ -479,6 +479,8 @@ model LocationDrink {
 
 /// A salon / branch. Booking settings live here.
 model Location {
+  controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
+  shiftSettlements            ShiftSettlement[]
   shopOrders                  ShopOrder[]
   orderCodes                  ShopOrderCode[]
   shippingPriceGrosze         Int               @default(0) @map("shipping_price_grosze")
@@ -651,6 +653,7 @@ model ServiceCategory {
 
 /// A person who performs services at a location. May or may not have a user account.
 model StaffMember {
+  shiftSettlements          ShiftSettlement[]
   id                        String      @id @default(uuid(7)) @db.Uuid
   locationId                String      @map("location_id") @db.Uuid
   userId                    String?     @map("user_id") @db.Uuid
@@ -1703,6 +1706,9 @@ model VisitReview {
 /// a day, beside what the visits paid in cash that day should have brought. One per salon day;
 /// counting again replaces it. Only a note — no payment systems.
 model TillClose {
+  fiscalTotalGrosze    Int?     @map("fiscal_total_grosze")
+  fiscalServicesGrosze Int?     @map("fiscal_services_grosze")
+  fiscalProductsGrosze Int?     @map("fiscal_products_grosze")
   id                 String   @id @default(uuid(7)) @db.Uuid
   locationId         String   @map("location_id") @db.Uuid
   /// Local date at the location.
@@ -2309,4 +2315,19 @@ model TillCardCount {
 
   @@id([locationId, date])
   @@map("till_card_count")
+}
+
+model ShiftSettlement {
+  locationId      String   @map("location_id") @db.Uuid
+  staffId         String   @map("staff_id") @db.Uuid
+  date            DateTime @db.Date
+  settledAt       DateTime @map("settled_at") @db.Timestamptz(3)
+  settledByUserId String   @map("settled_by_user_id") @db.Uuid
+  snapshot        String
+
+  location Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  staff    StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, date, staffId])
+  @@map("shift_settlement")
 }

@@ -1,0 +1,35 @@
+import type { FiscalReport, Locale, Shift } from './api';
+import { fill, type Dictionary } from './i18n';
+import { parseCash } from './tillClose';
+
+export function quantity(n: number, locale: Locale, t: Dictionary, mark = false) {
+  const w = t.accounting;
+  const plural = new Intl.PluralRules(locale).select(n);
+  const [one, few, many] = mark ? [w.markOne, w.markFew, w.markMany] : [w.one, w.few, w.many];
+  const label = plural === 'one' ? one : plural === 'few' ? few : many;
+  return fill(label, { n: String(n) });
+}
+export function shiftLabel(row: Shift, locale: Locale, t: Dictionary) {
+  if (row.settled) return t.accounting.finished;
+  return t.accounting.finish + (row.missing ? ' · ' + quantity(row.missing, locale, t, true) : '');
+}
+
+export function fiscalReport(
+  total: string,
+  split: boolean,
+  services: string,
+  products: string,
+): FiscalReport | null {
+  const totalGrosze = parseCash(total);
+  if (totalGrosze === null) return null;
+  if (!split) return { totalGrosze };
+  const servicesGrosze = parseCash(services);
+  const productsGrosze = parseCash(products);
+  if (
+    servicesGrosze === null ||
+    productsGrosze === null ||
+    servicesGrosze + productsGrosze !== totalGrosze
+  )
+    return null;
+  return { totalGrosze, servicesGrosze, productsGrosze };
+}

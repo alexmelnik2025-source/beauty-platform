@@ -180,8 +180,11 @@ export interface NewInvitation {
 }
 /** Task 150: who changed what in the salon (owner only). */
 export type AuditLog = components['schemas']['AuditLog'];
-/** Task 201: the salon's reviews (task 165b) in the app. */
+export type DaySettlement = components['schemas']['DaySettlement'];
+export type Shift = DaySettlement['staff'][number];
+export type FiscalReport = NonNullable<NonNullable<TillClose['close']>['fiscal']>;
 export type DaySummary = components['schemas']['DaySummary'];
+/** Task 201: the salon's reviews (task 165b) in the app. */
 export type SalonReviews = components['schemas']['SalonReviews'];
 export type ReviewSettings = components['schemas']['ReviewSettings'];
 export type Availability = components['schemas']['Availability'];
@@ -447,6 +450,22 @@ export class BusinessApi {
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/legal-templates`,
     );
+  }
+
+  settlement(
+    orgId: string,
+    locationId: string,
+    date: string,
+    shift?: Pick<Shift, 'id' | 'snapshot'>,
+  ) {
+    const path = `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/settlement`;
+    return shift
+      ? this.authed<DaySettlement>('PUT', path, {
+          date,
+          staffId: shift.id,
+          snapshot: shift.snapshot,
+        })
+      : this.authed<DaySettlement>('GET', path + '?date=' + enc(date));
   }
 
   daySummary(orgId: string, locationId: string, date: string) {
@@ -2283,13 +2302,18 @@ export class BusinessApi {
     countedCashGrosze: number,
     note: string | null,
     nonCashChecked?: boolean,
+    fiscal?: FiscalReport,
   ): Promise<TillClose> {
     return this.authed<TillClose>(
       'PUT',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-close`,
-      nonCashChecked === undefined
-        ? { date, countedCashGrosze, note }
-        : { date, countedCashGrosze, note, nonCashChecked },
+      {
+        date,
+        countedCashGrosze,
+        note,
+        ...(nonCashChecked === undefined ? {} : { nonCashChecked }),
+        ...(fiscal ? { fiscal } : {}),
+      },
     );
   }
 
