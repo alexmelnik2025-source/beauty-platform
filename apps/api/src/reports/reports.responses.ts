@@ -819,6 +819,8 @@ export const tillCloseSchema = responseSchema(
       .array(
         z.strictObject({
           id: z.string(),
+          tipAppointmentId: z.string().optional(),
+          tipStaffName: z.string().optional(),
           kind: z.enum(['in', 'out']),
           amountGrosze: money('The amount put in or taken out'),
           note: z.string().describe('Why (e.g. "change for the day", "towels")'),

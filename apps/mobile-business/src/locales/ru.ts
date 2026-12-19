@@ -1,6 +1,28 @@
 import type { Dictionary } from './pl';
 
 export const ru: Dictionary = {
+  checkout: {
+    settle: 'Рассчитать',
+    auto: 'Завершён автоматически',
+    add: '+ Услуга / товар',
+    discount: 'Скидка',
+    tips: 'Чаевые для {name}',
+    custom: 'Своя сумма',
+    next: 'Дальше',
+    terminal: 'Карта · терминал',
+    voucher: 'Сертификат',
+    mixed: 'Смешанная (часть наличными)',
+    ask: 'Выдать {name} наличными из кассы?',
+    now: 'Да, сейчас',
+    later: 'Нет, с зарплатой',
+    out: 'Из кассы мастеру',
+    paidBonus: 'Оплачено бонусами',
+    paidTips: 'Чаевые выданы из кассы',
+    code: 'Код сертификата',
+    invalid: 'Проверьте сумму',
+    noRevenue: 'Чаевые (не выручка)',
+    tipReturned: 'Возврат чаевых',
+  },
   appTitle: 'Салон',
   loading: 'Загрузка…',
   retry: 'Попробовать снова',

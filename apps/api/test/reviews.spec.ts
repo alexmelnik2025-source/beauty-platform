@@ -532,6 +532,7 @@ describe('showing reviews', () => {
         data: {
           ...fields,
           holdContact: undefined,
+          checkoutServices: undefined,
           startAt,
           endAt: new Date(startAt.getTime() + 30 * 60_000),
           blockedUntil: new Date(startAt.getTime() + 30 * 60_000),

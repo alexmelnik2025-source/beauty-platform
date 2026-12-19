@@ -44,12 +44,17 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   appointmentId: string;
   canChange: boolean;
   completed: boolean;
+  onTotal?: (value: number) => void;
 }) {
   const { api, t, salon, appointmentId, canChange } = props;
   const p = t.products;
   const [codeError, setCodeError] = useState('');
   const [products, setProducts] = useState<VisitSaleProduct[]>([]);
   const [sales, setSales] = useState<VisitProductSales | null>(null);
+  const { onTotal } = props;
+  useEffect(() => {
+    if (sales) onTotal?.(sales.totalGrosze);
+  }, [sales, onTotal]);
   const [readAttempt, setReadAttempt] = useState(0);
   const [readFailure, setReadFailure] = useState<{ cause: unknown; attempt: number } | null>(null);
   const submitting = useRef(false);

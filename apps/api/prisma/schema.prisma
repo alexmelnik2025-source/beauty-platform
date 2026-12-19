@@ -934,6 +934,15 @@ model ConsentRecord {
 /// No two held/confirmed rows of one staff member may overlap: enforced by the
 /// exclusion constraint "appointment_no_overlap" (see the migration).
 model Appointment {
+  autoCompletedAt        DateTime?         @map("auto_completed_at") @db.Timestamptz(3)
+  reservedBonusGrosze    Int               @default(0) @map("reserved_bonus_grosze")
+  checkoutMethod         String?           @map("checkout_method")
+  checkoutDiscountGrosze Int               @default(0) @map("checkout_discount_grosze")
+  checkoutServices       Json?             @map("checkout_services")
+  splitCashGrosze        Int               @default(0) @map("split_cash_grosze")
+  tipMethod              PaymentMethod?    @map("tip_method")
+  tipPaidOut             Boolean           @default(false) @map("tip_paid_out")
+
   wishDrinkId         String?           @map("wish_drink_id") @db.Uuid
   wishDrinkName       String?           @map("wish_drink_name") @db.VarChar(30)
   selectedDrink       LocationDrink?    @relation(fields: [wishDrinkId], references: [id], onDelete: SetNull)
@@ -1036,6 +1045,7 @@ model Appointment {
   @@index([staffId, startAt])
   @@index([customerId])
   @@index([status, holdExpiresAt])
+  @@index([status, endAt])
   @@map("appointment")
 }
 
@@ -1333,6 +1343,7 @@ model LoyaltyEarnRule {
 /// A client's balance in one salon's program: stamps of the current cycle or points.
 /// Never below zero (CHECK constraint "loyalty_account_balance_not_negative").
 model LoyaltyAccount {
+  reservedGrosze Int      @default(0) @map("reserved_grosze")
   id             String   @id @default(uuid(7)) @db.Uuid
   programId      String   @map("program_id") @db.Uuid
   customerId     String   @map("customer_id") @db.Uuid
@@ -1726,6 +1737,10 @@ enum TillMovementKind {
 /// with a note why. The till close (task 232) expects the cash visits plus what was put in
 /// minus what was taken out. Only a note — no payment systems.
 model TillMovement {
+  tipAppointmentId String?          @map("tip_appointment_id") @db.Uuid
+  tipStaffId       String?          @map("tip_staff_id") @db.Uuid
+  tipStaffName     String?          @map("tip_staff_name")
+
   id              String           @id @default(uuid(7)) @db.Uuid
   locationId      String           @map("location_id") @db.Uuid
   /// Local date at the location.
@@ -2048,6 +2063,7 @@ model GiftVoucher {
 
 /// Task 490: one payment with a gift voucher.
 model GiftVoucherUse {
+  checkout        Boolean @default(false)
   id              String    @id @default(uuid(7)) @db.Uuid
   voucherId       String    @map("voucher_id") @db.Uuid
   amountGrosze    Int       @map("amount_grosze")

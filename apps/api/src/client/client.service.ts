@@ -20,6 +20,7 @@ import { VisitPhotosService } from '../booking/visit-photos.service';
 import type { VisitPhotoListResponse } from '../booking/visit-photos.responses';
 import { PublicBookingService, tooLate } from '../booking/public-booking.service';
 import type { VisitCouponsResponse } from '../booking/booking.responses';
+import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
 import { ReviewsService } from '../reviews/reviews.service';
 import { createClientSession } from './client-session';
@@ -86,6 +87,7 @@ export class ClientService {
     private readonly limiter: RateLimiterService,
     private readonly booking: PublicBookingService,
     private readonly visitCoupons: VisitCoupons,
+    private readonly ledger: LoyaltyLedger,
     private readonly writer: AppointmentWriter,
     private readonly visitPhotos: VisitPhotosService,
     private readonly reviews: ReviewsService,
@@ -306,12 +308,33 @@ export class ClientService {
       this.visitCoupons.usedOn(this.prisma, [a]),
       this.reviews.toRate([a]),
     ]);
-    return this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id));
+    return {
+      ...this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id)),
+      ...(a.status === 'confirmed' && !a.reservedBonusGrosze && a.startAt.getTime() > Date.now()
+        ? { availableBonusGrosze: await this.ledger.availableForVisit(this.prisma, a) }
+        : {}),
+    };
   }
 
-  // ── Loyalty coupons on an upcoming visit (task 10d) ───
+  async reserveBonus(auth: ClientAuth, id: string, amount: number) {
+    const visit = await this.mine(auth, id);
+    await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.appointment.updateMany({
+        where: {
+          id,
+          version: visit.version,
+          customerId: visit.customerId,
+          status: 'confirmed',
+          startAt: { gt: new Date() },
+        },
+        data: { version: { increment: 1 } },
+      });
+      if (!changed.count) throw tooLate();
+      await this.ledger.reserve(tx, visit, amount);
+    });
+    return this.get(auth, id);
+  }
 
-  /** The client's coupons in this salon: used on the visit, and the others with what each takes off. */
   async coupons(auth: ClientAuth, id: string): Promise<VisitCouponsResponse> {
     const a = await this.mine(auth, id);
     return this.visitCoupons.overview(this.prisma, couponVisit(a), true);
@@ -440,6 +463,8 @@ export class ClientService {
     return {
       ...this.booking.toPublic(a),
       canRate,
+      reservedBonusGrosze: a.reservedBonusGrosze,
+      paidBonusGrosze: a.bonusServiceGrosze + a.bonusProductGrosze,
       discountGrosze: a.discountGrosze,
       coupons: coupons.map((c) => ({
         id: c.id,

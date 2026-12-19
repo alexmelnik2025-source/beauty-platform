@@ -3,6 +3,11 @@ import { publicAppointmentSchema } from '../booking/public-booking.responses';
 import { localeSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 
+export const visitBonusSchema = responseSchema(
+  'VisitBonus',
+  z.strictObject({ availableGrosze: z.number().int() }),
+);
+
 export const clientPersonSchema = responseSchema(
   'ClientPerson',
   z.strictObject({
@@ -78,6 +83,9 @@ export const clientAppointmentSchema = responseSchema(
         }),
       )
       .describe('Loyalty coupons used on this visit'),
+    availableBonusGrosze: z.number().int().optional(),
+    reservedBonusGrosze: z.number().int().optional(),
+    paidBonusGrosze: z.number().int().optional(),
     canRate: z
       .boolean()
       .describe(

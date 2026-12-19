@@ -194,8 +194,81 @@ export class LoyaltyLedger {
     });
     if (!account || !account.balance) return 0;
     const expired = await this.dueBy(db, account.id, account.balance, new Date());
-    const amount = await bonusAllocation(db, visit, account.program, account.balance - expired);
+    const amount = await bonusAllocation(
+      db,
+      visit,
+      account.program,
+      account.balance - account.reservedGrosze - expired,
+    );
     return amount.service + amount.products;
+  }
+
+  /** Caller holds the appointment row. Only the authenticated client's salon account funds a hold. */
+  async reserve(
+    tx: Prisma.TransactionClient,
+    visit: BonusVisit & { reservedBonusGrosze: number },
+    amount: number,
+  ) {
+    const previous = visit.reservedBonusGrosze;
+    if (previous === amount) return;
+    const program = await tx.loyaltyProgram.findUnique({
+      where: { organizationId: visit.location.organizationId },
+    });
+    if (!program || !visit.customerId) throw notEnough();
+    const account = await this.lockedAccount(tx, program.id, visit.customerId);
+    if (amount > 0) {
+      const expired = await this.expireDue(tx, account.id);
+      const allocation = await bonusAllocation(
+        tx,
+        visit,
+        program,
+        account.balance + previous - expired,
+      );
+      if (amount > allocation.service) throw notEnough();
+    }
+    await tx.loyaltyAccount.update({
+      where: { id: account.id },
+      data: { reservedGrosze: { increment: amount - previous } },
+    });
+    await tx.appointment.update({ where: { id: visit.id }, data: { reservedBonusGrosze: amount } });
+  }
+
+  /** A reservation is a promise at booking time, even if the program changes before the visit. */
+  async settleReservation(
+    tx: Prisma.TransactionClient,
+    visit: BonusVisit & { reservedBonusGrosze: number },
+    spend: boolean,
+  ) {
+    const amount = visit.reservedBonusGrosze;
+    if (!amount) return;
+    const account = await tx.loyaltyAccount.findFirstOrThrow({
+      where: {
+        customerId: visit.customerId!,
+        program: { organizationId: visit.location.organizationId },
+      },
+    });
+    const updated = await tx.loyaltyAccount.update({
+      where: { id: account.id, reservedGrosze: { gte: amount } },
+      data: {
+        reservedGrosze: { decrement: amount },
+        ...(spend ? { balance: { decrement: amount } } : {}),
+      },
+    });
+    await tx.appointment.update({
+      where: { id: visit.id },
+      data: { reservedBonusGrosze: 0, ...(spend ? { bonusServiceGrosze: amount } : {}) },
+    });
+    if (spend)
+      await tx.loyaltyTransaction.create({
+        data: {
+          accountId: account.id,
+          appointmentId: visit.id,
+          type: 'redeem',
+          points: -amount,
+          balanceAfter: updated.balance,
+          dedupeKey: 'reservation:' + visit.id,
+        },
+      });
   }
 
   /** The caller already holds the visit lock. Reprice the quote under the salon account lock. */
@@ -275,7 +348,7 @@ export class LoyaltyLedger {
     });
     if (!earn) return 0;
     const [locked] = await tx.$queryRaw<{ balance: number }[]>`
-      SELECT balance FROM loyalty_account WHERE id = ${earn.accountId}::uuid FOR UPDATE`;
+      SELECT balance - reserved_grosze AS balance FROM loyalty_account WHERE id = ${earn.accountId}::uuid FOR UPDATE`;
     const taken = Math.min(earn.points, locked?.balance ?? 0);
     const updated = await tx.loyaltyAccount.update({
       where: { id: earn.accountId },
@@ -441,7 +514,7 @@ export class LoyaltyLedger {
     now = new Date(),
   ): Promise<number> {
     const [locked] = await tx.$queryRaw<{ balance: number }[]>`
-      SELECT balance FROM loyalty_account WHERE id = ${accountId}::uuid FOR UPDATE`;
+      SELECT balance - reserved_grosze AS balance FROM loyalty_account WHERE id = ${accountId}::uuid FOR UPDATE`;
     const due = await this.dueBy(tx, accountId, locked?.balance ?? 0, now);
     if (due <= 0) return 0;
     const updated = await tx.loyaltyAccount.update({
@@ -509,7 +582,7 @@ export class LoyaltyLedger {
       VALUES (${uuidV7()}::uuid, ${programId}::uuid, ${customerId}::uuid, now())
       ON CONFLICT (program_id, customer_id) DO NOTHING`;
     const [row] = await tx.$queryRaw<{ id: string; balance: number }[]>`
-      SELECT id::text AS id, balance FROM loyalty_account
+      SELECT id::text AS id, balance - reserved_grosze AS balance FROM loyalty_account
       WHERE program_id = ${programId}::uuid AND customer_id = ${customerId}::uuid
       FOR UPDATE`;
     if (!row) throw new Error('Loyalty account was not created');

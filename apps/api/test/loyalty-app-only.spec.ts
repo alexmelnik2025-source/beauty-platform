@@ -1,3 +1,4 @@
+import { AutoCompleteService, COMPLETION_DELAY } from '../src/booking/auto-complete.service';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import { earnsLoyalty } from '../src/loyalty/loyalty-ledger';
@@ -361,5 +362,281 @@ describe('loyalty only for visits booked in the client app (owner 30.11.2026)', 
       .expect(201);
     expect(await cameAndPaid(booked.body.id)).toBe(0);
     expect(await earned()).toBe(0);
+  });
+});
+
+describe('CO1 – visit completion, payment and reserved bonuses', () => {
+  async function setup() {
+    const auth = await signIn('mobile');
+    const customer = await ctx.prisma.customer.create({
+      data: { organizationId: orgId, name: CLIENT.name, email: CLIENT.email, phone: CLIENT.phone },
+    });
+    const program = await ctx.prisma.loyaltyProgram.update({
+      where: { organizationId: orgId },
+      data: { spendPercent: 30, minimumBalanceGrosze: 0 },
+    });
+    const account = await ctx.prisma.loyaltyAccount.create({
+      data: { customerId: customer.id, programId: program.id, balance: 3000 },
+    });
+    const hold = await holdAt({});
+    const path = '/v1/client/holds/' + hold.holdId;
+    const quote = await ctx
+      .http()
+      .post(path + '/bonus')
+      .set(auth)
+      .send({ holdToken: hold.holdToken })
+      .expect(200);
+    expect(quote.body.availableGrosze).toBe(2400);
+    const confirm = (bonusGrosze: number) =>
+      ctx
+        .http()
+        .post(path + '/confirm')
+        .set(auth)
+        .send({ ...CLIENT, holdToken: hold.holdToken, bonusGrosze });
+    await confirm(2401).expect(409);
+    await confirm(2400).expect(200);
+    const id = hold.holdId;
+    const read = () => ctx.prisma.loyaltyAccount.findUniqueOrThrow({ where: { id: account.id } });
+    expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 2400 });
+    return {
+      id,
+      auth,
+      read,
+      worker: ctx.app.get(AutoCompleteService),
+      visit: () => ctx.prisma.appointment.findUniqueOrThrow({ where: { id } }),
+    };
+  }
+  async function past(id: string) {
+    const endAt = new Date(Date.now() - 60_000);
+    return ctx.prisma.appointment.update({
+      where: { id },
+      data: { startAt: new Date(endAt.getTime() - 30 * 60_000), endAt, blockedUntil: endAt },
+    });
+  }
+  it('reserves only available funds, releases on client cancellation and allows a new selection', async () => {
+    const { id, read, auth } = await setup();
+    const second = await bookSignedIn(auth, {});
+    const reserve = (amountGrosze: number) =>
+      ctx
+        .http()
+        .put('/v1/client/appointments/' + second + '/bonus')
+        .set(auth)
+        .send({ amountGrosze });
+    await reserve(601).expect(409);
+    await ctx
+      .http()
+      .post('/v1/client/appointments/' + id + '/cancel')
+      .set(auth)
+      .send({})
+      .expect(200);
+    expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 0 });
+    await reserve(2100).expect(200);
+    expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 2100 });
+    await reserve(0).expect(200);
+    expect((await read()).reservedGrosze).toBe(0);
+  });
+  it('does not race the writer of a backdated visit or lose that visit on the next pass', async () => {
+    const { id, worker, read } = await setup();
+    const a = await past(id);
+    const createdAt = new Date(a.endAt.getTime() + COMPLETION_DELAY + 1);
+    await ctx.prisma.appointment.update({ where: { id }, data: { createdAt } });
+    expect(await worker.run(createdAt)).toBe(0);
+    expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 2400 });
+    expect(await worker.run(new Date(createdAt.getTime() + 60_000))).toBe(1);
+    expect(await read()).toMatchObject({ balance: 600, reservedGrosze: 0 });
+  });
+  it('leaves a no-show alone and releases the hold before the deadline', async () => {
+    const { id, read, worker } = await setup();
+    const a = await past(id);
+    await ctx
+      .http()
+      .post(base + '/appointments/' + id + '/status')
+      .set(owner.auth)
+      .send({ version: a.version, status: 'no_show' })
+      .expect(200);
+    expect(await worker.run(new Date(a.endAt.getTime() + COMPLETION_DELAY))).toBe(0);
+    expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 0 });
+  });
+  it('completes at exactly +30 minutes once across workers, restricts corrections and records their author and values', async () => {
+    const { id, read, worker, visit } = await setup();
+    const a = await past(id);
+    const staff = await signUp(ctx, 'kasia@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: staff.userId,
+        role: 'staff',
+        locations: { create: [{ locationId: a.locationId }] },
+      },
+    });
+    await ctx.prisma.staffMember.update({ where: { id: staffId }, data: { userId: staff.userId } });
+    const due = a.endAt.getTime() + COMPLETION_DELAY;
+    expect(await worker.run(new Date(due - 1))).toBe(0);
+    expect(
+      await Promise.all([worker.run(new Date(due)), worker.run(new Date(due))]).then((rows) =>
+        rows.reduce((a, b) => a + b),
+      ),
+    ).toBe(1);
+    const done = await visit();
+    expect(done).toMatchObject({
+      status: 'completed',
+      bonusServiceGrosze: 2400,
+      reservedBonusGrosze: 0,
+    });
+    expect(await read()).toMatchObject({ balance: 600, reservedGrosze: 0 });
+    expect(
+      await ctx.prisma.loyaltyTransaction.count({ where: { appointmentId: id, type: 'redeem' } }),
+    ).toBe(1);
+    expect(
+      await ctx.prisma.appointmentEvent.count({
+        where: { appointmentId: id, type: 'completed', actor: 'system' },
+      }),
+    ).toBe(1);
+    const change = () =>
+      ctx
+        .http()
+        .post(base + '/appointments/' + id + '/status')
+        .send({ version: done.version, status: 'no_show' });
+    await change().set(staff.auth).expect(403);
+    const corrected = await change().set(owner.auth).expect(200);
+    expect(corrected.body.history).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'completed',
+          actor: 'system',
+          data: expect.objectContaining({ automatic: true }),
+        }),
+        expect.objectContaining({
+          type: 'no_show',
+          actorName: expect.any(String),
+          data: { from: 'completed', to: 'no_show' },
+        }),
+      ]),
+    );
+    expect(
+      await ctx.prisma.auditLog.findFirst({
+        where: { entityId: id, action: 'appointment.no_show' },
+      }),
+    ).toMatchObject({ actorUserId: owner.userId, metadata: { from: 'completed', to: 'no_show' } });
+    expect((await read()).balance).toBe(3000);
+  });
+  it('keeps the client payment locked and includes card tips in terminal receipts, never in revenue', async () => {
+    const { id, read, worker, visit } = await setup();
+    const a = await past(id);
+    await worker.run(new Date(a.endAt.getTime() + COMPLETION_DELAY));
+    const { version } = await visit();
+    const pay = (body: object) =>
+      ctx
+        .http()
+        .post(base + '/appointments/' + id + '/payment')
+        .set(owner.auth)
+        .send({ paid: true, version, ...body });
+    await pay({ bonusGrosze: 100 }).expect(409);
+    const checkout = { method: 'card', tipGrosze: 400, payTipNow: true, totalGrosze: 6000 };
+    await pay({ checkout: { ...checkout, totalGrosze: 6001 } }).expect(409);
+    await pay({ checkout }).expect(200);
+    await pay({ checkout }).expect(409);
+    expect(await visit()).toMatchObject({
+      priceGrosze: 8000,
+      tipMethod: 'card',
+      tipGrosze: 400,
+      bonusServiceGrosze: 2400,
+    });
+    expect((await read()).balance).toBe(880);
+    expect(await ctx.prisma.tillMovement.findMany({ where: { tipAppointmentId: id } })).toEqual([
+      expect.objectContaining({ kind: 'out', amountGrosze: 400, tipStaffId: staffId }),
+    ]);
+    const till = async (date: string) =>
+      (
+        await ctx
+          .http()
+          .get(base + '/reports/till-close')
+          .query({ date })
+          .set(owner.auth)
+          .expect(200)
+      ).body;
+    expect((await till(localToday(Date.now(), TZ))).expectedCashGrosze).toBe(-400);
+    const receipts = await till(localToday(a.startAt.getTime(), TZ));
+    expect(receipts.otherPayments).toContainEqual(
+      expect.objectContaining({ method: 'card', totalGrosze: 6000 }),
+    );
+    expect(receipts.bonusesGrosze).toBe(2400);
+    const summary = await ctx
+      .http()
+      .get(base + '/reports/day-summary')
+      .query({ date: localToday(a.startAt.getTime(), TZ) })
+      .set(owner.auth)
+      .expect(200);
+    expect(summary.body.staff[0]).toMatchObject({ tipsGrosze: 400, payoutGrosze: 0 });
+    await pay({ paid: false, version: version + 1 }).expect(200);
+    expect((await till(localToday(Date.now(), TZ))).expectedCashGrosze).toBe(0);
+    expect((await read()).balance).toBe(3000);
+  });
+
+  it('splits cash and card, keeps deferred tips for payroll, and applies an extra service and discount', async () => {
+    const { id, worker, visit } = await setup();
+    const a = await past(id);
+    await worker.run(new Date(a.endAt.getTime() + COMPLETION_DELAY));
+    const checkout = {
+      method: 'mixed',
+      serviceIds: [serviceId],
+      discountGrosze: 1000,
+      tipGrosze: 500,
+      cashGrosze: 4000,
+      payTipNow: false,
+      totalGrosze: 13100,
+    };
+    await ctx
+      .http()
+      .post(base + '/appointments/' + id + '/payment')
+      .set(owner.auth)
+      .send({ version: (await visit()).version, paid: true, checkout })
+      .expect(200);
+    const date = localToday(a.startAt.getTime(), TZ);
+    const report = async (name: string) =>
+      (
+        await ctx
+          .http()
+          .get(base + '/reports/' + name)
+          .query({ date })
+          .set(owner.auth)
+          .expect(200)
+      ).body;
+    const till = await report('till-close');
+    expect(till.expectedCashGrosze).toBe(4000);
+    expect(till.otherPayments).toContainEqual(
+      expect.objectContaining({ method: 'card', totalGrosze: 9100 }),
+    );
+    expect((await report('day-summary')).staff[0]).toMatchObject({
+      tipsGrosze: 500,
+      payoutGrosze: 500,
+    });
+  });
+  it('charges only a valid salon voucher and reverses the checkout use with the payment', async () => {
+    const { id, worker, visit } = await setup();
+    const a = await past(id);
+    await worker.run(new Date(a.endAt.getTime() + COMPLETION_DELAY));
+    const voucher = await ctx.prisma.giftVoucher.create({
+      data: { locationId: a.locationId, code: 'ACDEFGHK', amountGrosze: 6000, balanceGrosze: 6000 },
+    });
+    const balance = async () =>
+      (await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id: voucher.id } })).balanceGrosze;
+    const pay = async (voucherCode?: string, status = 200) => {
+      const checkout = voucherCode
+        ? { method: 'voucher', tipGrosze: 0, totalGrosze: 5600, voucherCode }
+        : undefined;
+      const { version } = await visit();
+      await ctx
+        .http()
+        .post(base + '/appointments/' + id + '/payment')
+        .set(owner.auth)
+        .send({ paid: !!checkout, version, checkout })
+        .expect(status);
+    };
+    await pay('invalid', 409);
+    await pay(voucher.code);
+    expect(await balance()).toBe(400);
+    await pay();
+    expect(await balance()).toBe(6000);
   });
 });

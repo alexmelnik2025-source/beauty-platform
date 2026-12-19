@@ -39,10 +39,15 @@ export async function otherPaymentsOfDay(
         status: 'completed',
         paidAt: { not: null },
         paymentMethod: { in: methods },
+        OR: [{ checkoutMethod: null }, { checkoutMethod: { not: 'voucher' } }],
         startAt: { gte: from, lt: to },
       },
       select: {
         paymentMethod: true,
+        tipMethod: true,
+        tipGrosze: true,
+        checkoutMethod: true,
+        splitCashGrosze: true,
         priceGrosze: true,
         discountGrosze: true,
         bonusServiceGrosze: true,
@@ -86,8 +91,15 @@ export async function otherPaymentsOfDay(
     const cod = method === 'other' ? (deliveries._sum.totalGrosze ?? 0) : 0;
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
-    const productsGrosze = tenders.reduce((sum, t) => sum + t.productTender, 0);
-    const visitsGrosze = tenders.reduce((sum, t) => sum + t.received, 0);
+    const productsGrosze = tenders.reduce(
+      (sum, t, i) => sum + Math.min(t.productTender, t.received - own[i]!.splitCashGrosze),
+      0,
+    );
+    const visitsGrosze = own.reduce(
+      (sum, v, i) =>
+        sum + tenders[i]!.received - v.splitCashGrosze + (v.tipMethod === method ? v.tipGrosze : 0),
+      0,
+    );
     const sold = vouchers.find((v) => v.paymentMethod === method);
     const vouchersGrosze = sold?._sum.amountGrosze ?? 0;
     return {
@@ -195,7 +207,7 @@ export class TillCloseService {
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
     const row = await this.prisma.tillMovement.findFirst({
-      where: { id: movementId, locationId },
+      where: { id: movementId, locationId, tipAppointmentId: null },
     });
     if (!row) throw notFound('Till movement');
     await this.prisma.tillMovement.delete({ where: { id: row.id } });
@@ -289,7 +301,6 @@ export class TillCloseService {
         where: {
           locationId: location.id,
           status: 'completed',
-          paidAt: { not: null },
           startAt: {
             gte: new Date(zonedToInstant(date, 0, location.timezone)),
             lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
@@ -313,6 +324,9 @@ export class TillCloseService {
       cashOutGrosze: cash.cashOut,
       movements: cash.movements.map((mv) => ({
         id: mv.id,
+        ...(mv.tipAppointmentId
+          ? { tipAppointmentId: mv.tipAppointmentId, tipStaffName: mv.tipStaffName ?? '' }
+          : {}),
         kind: mv.kind,
         amountGrosze: mv.amountGrosze,
         note: mv.note,
@@ -347,7 +361,7 @@ export class TillCloseService {
           locationId: location.id,
           status: 'completed',
           paidAt: { not: null },
-          paymentMethod: 'cash',
+          OR: [{ paymentMethod: 'cash' }, { splitCashGrosze: { gt: 0 } }],
           startAt: {
             gte: new Date(zonedToInstant(from, 0, location.timezone)),
             lt: new Date(zonedToInstant(date, 0, location.timezone)),
@@ -439,13 +453,14 @@ export class TillCloseService {
         locationId: location.id,
         status: 'completed',
         paidAt: { not: null },
-        paymentMethod: 'cash',
+        OR: [{ paymentMethod: 'cash' }, { splitCashGrosze: { gt: 0 } }],
         startAt: {
           gte: new Date(zonedToInstant(date, 0, location.timezone)),
           lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
         },
       },
       select: {
+        splitCashGrosze: true,
         priceGrosze: true,
         discountGrosze: true,
         bonusServiceGrosze: true,
@@ -459,9 +474,11 @@ export class TillCloseService {
     let products = 0;
     for (const a of rows) {
       const tender = visitTender(a);
-      cash += tender.received;
+      cash += a.splitCashGrosze || tender.received;
       vouchers += tender.voucher;
-      products += tender.productTender;
+      products += a.splitCashGrosze
+        ? Math.max(0, a.splitCashGrosze - (tender.received - tender.productTender))
+        : tender.productTender;
     }
     return { cash, vouchers, products };
   }

@@ -290,7 +290,22 @@ export class ClientApi {
     return this.authed<ClientAppointmentList>('GET', `/v1/client/appointments?scope=${scope}`);
   }
 
-  /** One of my visits, as it is now (status, whether it can still be changed online). */
+  visitBonus(visit: Hold) {
+    return this.authed<{ availableGrosze: number }>(
+      'POST',
+      '/v1/client/holds/' + encodeURIComponent(visit.holdId) + '/bonus',
+      { holdToken: visit.holdToken },
+    );
+  }
+
+  reserveBonus(id: string, amountGrosze: number) {
+    return this.authed<ClientAppointment>(
+      'PUT',
+      '/v1/client/appointments/' + encodeURIComponent(id) + '/bonus',
+      { amountGrosze },
+    );
+  }
+
   appointment(id: string): Promise<ClientAppointment> {
     return this.authed<ClientAppointment>(
       'GET',
@@ -583,6 +598,7 @@ export class ClientApi {
     locale: Locale,
     wishes?: ClientAppointment['wishes'],
     payNoticeAccepted = false,
+    bonusGrosze?: number,
   ): Promise<BookingConfirmed> {
     return this.authed<BookingConfirmed>(
       'POST',
@@ -591,6 +607,7 @@ export class ClientApi {
         holdToken: hold.holdToken,
         ...contact,
         locale,
+        ...(bonusGrosze ? { bonusGrosze } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },

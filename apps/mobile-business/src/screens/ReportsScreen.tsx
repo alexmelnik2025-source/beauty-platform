@@ -304,7 +304,11 @@ export function ReportsScreen(props: {
             {payments.map((p) => (
               <View key={p.method} style={styles.cardTop}>
                 <Text style={styles.name}>
-                  {p.method === 'unknown' ? r.paymentsUnknown : t.visit.paymentMethods[p.method]}
+                  {p.method === 'unknown'
+                    ? r.paymentsUnknown
+                    : p.method === 'bonusy'
+                      ? t.checkout.paidBonus
+                      : t.visit.paymentMethods[p.method]}
                 </Text>
                 <Text style={styles.muted}>
                   {fill(r.paymentsRow, { amount: money(p.revenueGrosze), n: String(p.paid) })}

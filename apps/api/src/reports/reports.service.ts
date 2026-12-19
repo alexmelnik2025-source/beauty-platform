@@ -220,9 +220,13 @@ export class ReportsService {
         tierDiscountGrosze: true,
         listPriceGrosze: true,
         paidAt: true,
+        splitCashGrosze: true,
+        checkoutMethod: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
         paymentMethod: true,
+        tipPaidOut: true,
+        tipMethod: true,
         tipGrosze: true,
         cancelledBy: true,
         cancelledAt: true,
@@ -270,6 +274,7 @@ export class ReportsService {
     const busy = new Map<string, { weekday: number; hour: number; visits: number }>();
     // Task 229: tips of the visits that took place — by specialist; not part of the revenue.
     const tips = { totalGrosze: 0, visits: 0 };
+    const unpaidTips = new Map<string, number>();
     const tipsByStaff = new Map<
       string,
       { id: string; displayName: string; tipsGrosze: number; visits: number }
@@ -348,7 +353,14 @@ export class ReportsService {
           }
         }
         if (client) client.completed++;
+        if (a.bonusServiceGrosze || a.bonusProductGrosze) {
+          bonusPayment.paid++;
+          bonusPayment.serviceGrosze += a.bonusServiceGrosze;
+          bonusPayment.productsGrosze += a.bonusProductGrosze;
+        }
         if (a.tipGrosze > 0) {
+          if (!a.tipPaidOut && a.tipMethod !== 'cash')
+            unpaidTips.set(a.staff.id, (unpaidTips.get(a.staff.id) ?? 0) + a.tipGrosze);
           tips.totalGrosze += a.tipGrosze;
           tips.visits++;
           const tipRow =
@@ -366,17 +378,21 @@ export class ReportsService {
           }
           totals.discountGrosze += a.discountGrosze;
           const method: PaymentKey = a.paymentMethod ?? 'unknown';
-          if (a.bonusServiceGrosze || a.bonusProductGrosze) {
-            bonusPayment.paid++;
-            bonusPayment.serviceGrosze += a.bonusServiceGrosze;
-            bonusPayment.productsGrosze += a.bonusProductGrosze;
+
+          const cash = Math.min(a.splitCashGrosze, paid - a.bonusServiceGrosze);
+          if (cash) {
+            const row =
+              payments.get('cash') ??
+              payments.set('cash', { method: 'cash', paid: 0, revenueGrosze: 0 }).get('cash')!;
+            row.paid++;
+            row.revenueGrosze += cash;
           }
-          if (paid > a.bonusServiceGrosze || !a.bonusServiceGrosze) {
+          if (paid > a.bonusServiceGrosze + cash || (!a.bonusServiceGrosze && !cash)) {
             const payment =
               payments.get(method) ??
               payments.set(method, { method, paid: 0, revenueGrosze: 0 }).get(method)!;
             payment.paid++;
-            payment.revenueGrosze += paid - a.bonusServiceGrosze;
+            payment.revenueGrosze += paid - a.bonusServiceGrosze - cash;
           }
           if (day) day.revenueGrosze += paid;
           weekday.revenueGrosze += paid;
@@ -422,7 +438,7 @@ export class ReportsService {
         commissionPermille: commissions.get(s.id)?.commissionPermille ?? null,
         productCommissionPermille: commissions.get(s.id)?.productCommissionPermille ?? 0,
       })),
-      new Map([...tipsByStaff.values()].map((t) => [t.id, t.tipsGrosze])),
+      unpaidTips,
       new Map(products.staff.map((s) => [s.id, s.totalGrosze])),
     );
     const granularity = query.granularity ?? 'day';
@@ -1313,7 +1329,7 @@ export class ReportsService {
   ): Promise<{ csv: string; fileName: string }> {
     const location = await this.access.writable(m, locationId, 'viewReports');
     const report = await this.get(m, userId, locationId, query);
-    const tips = new Map(report.tips.staff.map((s) => [s.id, s.tipsGrosze]));
+    const tips = new Map(report.payouts.map((s) => [s.staffId, s.tipsGrosze]));
     const payoutRows = new Map(report.payouts.map((p) => [p.staffId, p]));
     const csv = payoutCsv(
       report.staff.map((s) => ({
@@ -2046,14 +2062,19 @@ export class ReportsService {
         priceGrosze: true,
         discountGrosze: true,
         paymentMethod: true,
+        splitCashGrosze: true,
+        checkoutMethod: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
+        tipPaidOut: true,
+        tipMethod: true,
         tipGrosze: true,
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
       },
       orderBy: [{ staff: { displayName: 'asc' } }, { startAt: 'asc' }, { id: 'asc' }],
     });
+    const unpaidTips = new Map<string, number>();
     const staff = new Map<string, DaySummary['staff'][number]>();
     const payments = new Map<DaySummary['payments'][number]['method'], number>();
     for (const visit of visits) {
@@ -2082,10 +2103,13 @@ export class ReportsService {
       row.productsQuantity += visit.productSales.reduce((sum, sale) => sum + sale.quantity, 0);
       row.productsGrosze += tender.products;
       row.tipsGrosze += visit.tipGrosze;
+      if (!visit.tipPaidOut && visit.tipMethod !== 'cash')
+        unpaidTips.set(row.id, (unpaidTips.get(row.id) ?? 0) + visit.tipGrosze);
       row.totalGrosze += tender.received;
       staff.set(row.id, row);
       for (const [method, amount] of [
-        [visit.paymentMethod ?? 'unknown', tender.received],
+        [visit.paymentMethod ?? 'unknown', tender.received - visit.splitCashGrosze],
+        ['cash', visit.splitCashGrosze],
         ['voucher', tender.voucher],
         ['bonus', tender.bonus],
       ] as const) {
@@ -2106,7 +2130,7 @@ export class ReportsService {
         ...row,
         commissionGrosze: commission,
         productCommissionGrosze: productCommission,
-        payoutGrosze: commission + productCommission + row.tipsGrosze,
+        payoutGrosze: commission + productCommission + (unpaidTips.get(row.id) ?? 0),
       };
     });
     const ownerShare = rows.reduce(

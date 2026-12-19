@@ -1,6 +1,28 @@
 import type { Dictionary } from './pl';
 
 export const uk: Dictionary = {
+  checkout: {
+    settle: 'Розрахувати',
+    auto: 'Завершено автоматично',
+    add: '+ Послуга / товар',
+    discount: 'Знижка',
+    tips: 'Чайові для {name}',
+    custom: 'Інша сума',
+    next: 'Далі',
+    terminal: 'Картка · термінал',
+    voucher: 'Сертифікат',
+    mixed: 'Змішана (частина готівкою)',
+    ask: 'Видати {name} готівкою з каси?',
+    now: 'Так, зараз',
+    later: 'Ні, із зарплатою',
+    out: 'З каси майстру',
+    paidBonus: 'Сплачено бонусами',
+    paidTips: 'Чайові видано з каси',
+    code: 'Код сертифіката',
+    invalid: 'Перевірте суму',
+    noRevenue: 'Чайові (не виручка)',
+    tipReturned: 'Повернення чайових',
+  },
   appTitle: 'Салон',
   loading: 'Завантаження…',
   retry: 'Спробувати ще раз',

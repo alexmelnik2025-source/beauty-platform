@@ -660,7 +660,7 @@ export class ProductsService {
       // Task 622: the visit and the product are read again under row locks, so a parallel
       // "did not come" or a stocktake that starts counting the product cannot slip in between.
       const [current] = await tx.$queryRaw<{ status: string }[]>`
-        SELECT status::text AS status FROM appointment WHERE id = ${appointmentId}::uuid FOR UPDATE`;
+        SELECT status::text AS status FROM appointment WHERE checkout_method IS NULL AND id = ${appointmentId}::uuid FOR UPDATE`;
       if (current?.status !== 'completed') {
         throw new AppException(
           HttpStatus.CONFLICT,
@@ -749,9 +749,11 @@ export class ProductsService {
   ): Promise<VisitProductSalesResponse> {
     await this.appointments.changeable(m, userId, locationId, appointmentId);
     await this.prisma.$transaction(async (tx) => {
-      const [visit] = await tx.$queryRaw<{ bonus_product_grosze: number; paid_at: Date | null }[]>`
-        SELECT bonus_product_grosze, paid_at FROM appointment WHERE id = ${appointmentId}::uuid FOR UPDATE`;
-      if (visit?.bonus_product_grosze)
+      const [visit] = await tx.$queryRaw<
+        { checkout_method: string | null; bonus_product_grosze: number; paid_at: Date | null }[]
+      >`
+        SELECT checkout_method,bonus_product_grosze, paid_at FROM appointment WHERE id = ${appointmentId}::uuid FOR UPDATE`;
+      if (visit?.checkout_method || visit?.bonus_product_grosze)
         throw new AppException(
           HttpStatus.CONFLICT,
           'VISIT_ALREADY_PAID',

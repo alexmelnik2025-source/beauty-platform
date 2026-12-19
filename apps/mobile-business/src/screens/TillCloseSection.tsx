@@ -273,7 +273,13 @@ function TillMovements(props: PartProps) {
   };
 
   const rowText = (m: TillClose['movements'][number]) =>
-    `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.note}`;
+    m.tipAppointmentId
+      ? (m.kind === 'out' ? t.checkout.paidTips : t.checkout.tipReturned) +
+        ': ' +
+        m.tipStaffName +
+        ' ' +
+        money(m.amountGrosze)
+      : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.note}`;
 
   return (
     <View style={styles.box}>
@@ -292,15 +298,17 @@ function TillMovements(props: PartProps) {
                   }),
                 })}
               </Text>
-              <Button
-                kind="link"
-                label={d.tillMoveRemove}
-                a11yLabel={fill(d.tillMoveRemoveLabel, { what: rowText(m) })}
-                disabled={busy}
-                onPress={() =>
-                  void run(() => api.removeTillMovement(salon.orgId, salon.locationId, m.id))
-                }
-              />
+              {!m.tipAppointmentId && (
+                <Button
+                  kind="link"
+                  label={d.tillMoveRemove}
+                  a11yLabel={fill(d.tillMoveRemoveLabel, { what: rowText(m) })}
+                  disabled={busy}
+                  onPress={() =>
+                    void run(() => api.removeTillMovement(salon.orgId, salon.locationId, m.id))
+                  }
+                />
+              )}
             </View>
           ))}
         </View>

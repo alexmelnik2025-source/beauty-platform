@@ -146,6 +146,20 @@ export const appointmentListSchema = responseSchema('AppointmentList', z.array(a
 export const appointmentDetailSchema = responseSchema(
   'AppointmentDetail',
   appointmentSchema.extend({
+    autoCompletedAt: z.string().optional(),
+    paidBonusGrosze: z.number().int().optional(),
+    tipMethod: z.union([paymentMethodSchema, z.literal('voucher')]).optional(),
+    tipPaidOut: z.boolean().optional(),
+    checkoutMethod: z.string().optional(),
+    splitCashGrosze: z.number().int().optional(),
+    checkoutServices: z
+      .array(z.strictObject({ id: z.string(), name: z.string(), priceGrosze: z.number().int() }))
+      .optional(),
+    serviceOptions: z
+      .array(z.strictObject({ id: z.string(), name: z.string(), priceGrosze: z.number().int() }))
+      .optional(),
+    productsGrosze: z.number().int().optional(),
+    voucherGrosze: z.number().int().optional(),
     availableBonusGrosze: z
       .number()
       .int()
@@ -157,6 +171,7 @@ export const appointmentDetailSchema = responseSchema(
       z.strictObject({
         type: z.string(),
         actor: z.string(),
+        actorName: z.string().optional(),
         at: z.string(),
         data: z.unknown(),
       }),
