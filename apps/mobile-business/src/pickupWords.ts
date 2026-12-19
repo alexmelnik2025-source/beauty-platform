@@ -12,3 +12,32 @@ export const pickupWords = {
 export function pickupLabel(t: Dictionary) {
   return pickupWords[LOCALES.find((locale) => DICTIONARIES[locale] === t) ?? 'pl'].label;
 }
+
+export const pickupDesk = {
+  pl: {
+    ready: 'Gotowe do odbioru',
+    code: 'Kod zamówienia',
+    missing: 'Nie znaleziono zamówienia. Sprawdź kod.',
+  },
+  en: {
+    ready: 'Ready for pickup',
+    code: 'Order code',
+    missing: 'Order not found. Check the code.',
+  },
+  ru: { ready: 'Готово к выдаче', code: 'Код заказа', missing: 'Заказ не найден. Проверьте код.' },
+  uk: {
+    ready: 'Готово до видачі',
+    code: 'Код замовлення',
+    missing: 'Замовлення не знайдено. Перевірте код.',
+  },
+  tr: {
+    ready: 'Teslim almaya hazır',
+    code: 'Sipariş kodu',
+    missing: 'Sipariş bulunamadı. Kodu kontrol edin.',
+  },
+  sq: {
+    ready: 'Gati për tërheqje',
+    code: 'Kodi i porosisë',
+    missing: 'Porosia nuk u gjet. Kontrollo kodin.',
+  },
+};

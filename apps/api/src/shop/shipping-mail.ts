@@ -63,6 +63,7 @@ export async function queueOrderMail(
     email: string;
     locale: Locale;
     status: ShopOrderStatus;
+    pickupAt: Date | null;
     carrier: string | null;
     trackingNumber: string | null;
   },
@@ -70,7 +71,17 @@ export async function queueOrderMail(
   statusUrl: string,
 ) {
   if (order.status === 'delivered') return;
-  const subject = subjects[order.locale][order.status];
+  const subject =
+    order.pickupAt && order.status === 'accepted'
+      ? {
+          pl: 'Gotowe do odbioru',
+          en: 'Ready for pickup',
+          ru: 'Заказ готов к выдаче',
+          uk: 'Замовлення готове до видачі',
+          tr: 'Teslim almaya hazır',
+          sq: 'Gati për tërheqje',
+        }[order.locale]
+      : subjects[order.locale][order.status];
   const number = order.status === 'shipped' ? order.trackingNumber : null;
   const tracking =
     order.carrier === 'inpost'

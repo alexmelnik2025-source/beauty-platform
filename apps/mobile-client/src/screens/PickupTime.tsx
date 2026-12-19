@@ -29,35 +29,15 @@ export function PickupTime({
 }) {
   const slug = order.offer.salon.slug;
   const labels = cartText[locale];
-  const [expanded, setExpanded] = useState(false);
   const words = pickupWords[locale];
-  const [schedule, setSchedule] = useState<Schedule>();
-  const [attempt, setAttempt] = useState(0);
-  const [day, setDay] = useState('');
   const [pickupAt, setPickupAt] = useState('');
+  const [revision, reload] = useState(0);
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState('');
   const [code, setCode] = useState('');
   const [failure, setFailure] = useState('');
-  const [readError, setReadError] = useState('');
   const [fieldError, setFieldError] = useState('');
   const retry = useRef<{ payload: string; key: string } | null>(null);
-  const selected = schedule?.days.find((d) => d.date === day);
-  useEffect(() => {
-    const controller = new AbortController();
-    setSchedule(undefined);
-    setReadError('');
-    withNetworkTimeout(pickupSchedule(slug, controller.signal)).then(
-      (result) => {
-        if (!controller.signal.aborted) setSchedule(result);
-      },
-      (cause) => {
-        if (!controller.signal.aborted) setReadError(errorText(cause, t));
-      },
-    );
-    return () => controller.abort();
-  }, [slug, attempt, t]);
-
   async function submit(resend = false) {
     if (!pickupAt || !lock.acquire()) return;
     setFailure('');
@@ -89,8 +69,7 @@ export function PickupTime({
       if (cause instanceof ApiError && cause.code === 'INVALID_PICKUP_TIME') {
         setFailure(words.expired);
         setPickupAt('');
-        setExpanded(true);
-        setAttempt((n) => n + 1);
+        reload((n) => n + 1);
       } else if (cause instanceof ApiError && cause.code === 'OUT_OF_STOCK' && onSoldOut)
         onSoldOut();
       else if (isCodeError(cause)) setFieldError(t.signIn.badCode);
@@ -105,13 +84,6 @@ export function PickupTime({
     }
   }
 
-  const dateLabel = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    timeZone: 'UTC',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
-  const chosen = selected?.slots.find((slot) => slot.pickupAt === pickupAt);
   const field = {
     borderWidth: 1,
     borderRadius: 12,
@@ -124,91 +96,19 @@ export function PickupTime({
       <Card>
         <Text style={{ fontWeight: '600' }}>{labels.point}</Text>
         <Address api={api} locale={locale} offer={order.offer} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          aria-expanded={expanded}
-          accessibilityLabel={labels.when}
-          disabled={lock.busy}
-          onPress={() => setExpanded(!expanded)}
-          style={{
-            borderTopWidth: 1,
-            borderColor: colors.line,
-            paddingVertical: 10,
-            marginTop: 6,
-            justifyContent: 'center',
-            gap: 3,
+        <PickupPicker
+          key={revision}
+          initialOpen={revision > 0}
+          slug={slug}
+          locale={locale}
+          t={t}
+          busy={lock.busy}
+          pickupAt={pickupAt}
+          onChange={(value) => {
+            setPickupAt(value);
+            setFailure('');
           }}
-        >
-          <Text style={{ fontWeight: '600' }}>
-            {labels.when} {expanded ? '⌃' : '›'}
-          </Text>
-          <Text style={{ color: colors.muted }}>
-            {selected && chosen
-              ? dateLabel.format(new Date(selected.date)) + ' · ' + chosen.time
-              : words.day + ' · ' + words.time}{' '}
-            (±15 min)
-          </Text>
-        </Pressable>
-        {readError || schedule?.days.length === 0 ? (
-          <View>
-            {readError ? <ErrorText>{readError}</ErrorText> : <Text>{words.empty}</Text>}
-            <Button
-              kind="link"
-              label={t.retry}
-              disabled={lock.busy}
-              onPress={() => setAttempt((n) => n + 1)}
-            />
-          </View>
-        ) : (
-          expanded &&
-          (!schedule ? (
-            <ActivityIndicator accessibilityLabel={words.day} />
-          ) : (
-            <>
-              <Text style={{ fontWeight: '600' }}>{words.day}</Text>
-              <ScrollView
-                horizontal
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={{ gap: 6 }}
-              >
-                {schedule.days.map((d) => (
-                  <Chip
-                    key={d.date}
-                    pressed={d.date === day}
-                    disabled={lock.busy}
-                    label={dateLabel.format(new Date(d.date))}
-                    onPress={() => {
-                      setDay(d.date);
-                      setPickupAt('');
-                      setFailure('');
-                    }}
-                  />
-                ))}
-              </ScrollView>
-              {selected && (
-                <>
-                  <Text style={{ fontWeight: '600' }}>{words.time} (±15 min)</Text>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                    {selected.slots.map((slot) => (
-                      <Chip
-                        key={slot.pickupAt}
-                        pressed={pickupAt === slot.pickupAt}
-                        disabled={lock.busy}
-                        label={slot.time}
-                        onPress={() => {
-                          setPickupAt(slot.pickupAt);
-                          setExpanded(false);
-                          setFailure('');
-                        }}
-                      />
-                    ))}
-                  </View>
-                </>
-              )}
-            </>
-          ))
-        )}
+        />
         <Text style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 10, marginTop: 6 }}>
           {labels.payment}
         </Text>
@@ -273,5 +173,142 @@ export function PickupTime({
         submit={() => void submit()}
       />
     </View>
+  );
+}
+
+export function PickupPicker({
+  slug,
+  locale,
+  t,
+  busy,
+  pickupAt,
+  onChange,
+  initialOpen,
+}: {
+  slug: string;
+  locale: Locale;
+  t: Dictionary;
+  busy: boolean;
+  pickupAt: string;
+  onChange: (value: string) => void;
+  initialOpen: boolean;
+}) {
+  const labels = cartText[locale];
+  const [readError, setReadError] = useState('');
+  const [expanded, setExpanded] = useState(initialOpen);
+  const words = pickupWords[locale];
+  const [schedule, setSchedule] = useState<Schedule>();
+  const [attempt, setAttempt] = useState(0);
+  const [day, setDay] = useState('');
+
+  const selected = schedule?.days.find((d) => d.date === day);
+  useEffect(() => {
+    const controller = new AbortController();
+    setSchedule(undefined);
+    setReadError('');
+    withNetworkTimeout(pickupSchedule(slug, controller.signal)).then(
+      (result) => {
+        if (!controller.signal.aborted) setSchedule(result);
+      },
+      (cause) => {
+        if (!controller.signal.aborted) setReadError(errorText(cause, t));
+      },
+    );
+    return () => controller.abort();
+  }, [slug, attempt, t]);
+
+  const dateLabel = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  const chosen = selected?.slots.find((slot) => slot.pickupAt === pickupAt);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        accessibilityLabel={labels.when}
+        disabled={busy}
+        onPress={() => setExpanded(!expanded)}
+        style={{
+          borderTopWidth: 1,
+          borderColor: colors.line,
+          paddingVertical: 10,
+          marginTop: 6,
+          justifyContent: 'center',
+          gap: 3,
+        }}
+      >
+        <Text style={{ fontWeight: '600' }}>
+          {labels.when} {expanded ? '⌃' : '›'}
+        </Text>
+        <Text style={{ color: colors.muted }}>
+          {selected && chosen
+            ? dateLabel.format(new Date(selected.date)) + ' · ' + chosen.time
+            : words.day + ' · ' + words.time}{' '}
+          (±15 min)
+        </Text>
+      </Pressable>
+      {readError || schedule?.days.length === 0 ? (
+        <View>
+          {readError ? <ErrorText>{readError}</ErrorText> : <Text>{words.empty}</Text>}
+          <Button
+            kind="link"
+            label={t.retry}
+            disabled={busy}
+            onPress={() => setAttempt((n) => n + 1)}
+          />
+        </View>
+      ) : (
+        expanded &&
+        (!schedule ? (
+          <ActivityIndicator accessibilityLabel={words.day} />
+        ) : (
+          <>
+            <Text style={{ fontWeight: '600' }}>{words.day}</Text>
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 6 }}
+            >
+              {schedule.days.map((d) => (
+                <Chip
+                  key={d.date}
+                  pressed={d.date === day}
+                  disabled={busy}
+                  label={dateLabel.format(new Date(d.date))}
+                  onPress={() => {
+                    setDay(d.date);
+                    onChange('');
+                  }}
+                />
+              ))}
+            </ScrollView>
+            {selected && (
+              <>
+                <Text style={{ fontWeight: '600' }}>{words.time} (±15 min)</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {selected.slots.map((slot) => (
+                    <Chip
+                      key={slot.pickupAt}
+                      pressed={pickupAt === slot.pickupAt}
+                      disabled={busy}
+                      label={slot.time}
+                      onPress={() => {
+                        onChange(slot.pickupAt);
+                        setExpanded(false);
+                      }}
+                    />
+                  ))}
+                </View>
+              </>
+            )}
+          </>
+        ))
+      )}
+    </>
   );
 }

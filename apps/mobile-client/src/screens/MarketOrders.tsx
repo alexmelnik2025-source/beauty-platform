@@ -1,0 +1,510 @@
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ApiError, type Locale } from '../api';
+import { formatInstant, formatPrice } from '../format';
+import { errorText } from '../errors';
+import type { Dictionary } from '../i18n';
+import { visitCopy } from '../locales/visitCopy';
+import { cartText, marketText, trackingLink } from '../shop';
+import { directionsUrl } from '../salon';
+import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { QrView } from '../QrView';
+import { withNetworkTimeout } from '../withNetworkTimeout';
+import { PickupPicker } from './PickupTime';
+import { marketOrders, refreshGuest, editPickup, type Ticket } from './pickupOrder';
+import { pickupMessage, pickupWords } from './pickupWords';
+import { isActive, orderCode, orderWords, statusText } from './orderWords';
+import { marketWords, productCount } from './marketWords';
+import { ProductPhoto } from './market/ProductCard';
+import { TrackingAction } from './ShippingOrders';
+import { useProductLock } from './VisitProductsCard';
+
+type Copy = { t: Dictionary; locale: Locale };
+type TabProps = Copy & {
+  count: number;
+  onCart: () => void;
+  onOrders: () => void;
+  selected?: boolean;
+};
+
+export function useMarketOrders(signedIn: boolean, t: Dictionary) {
+  const [rows, setRows] = useState<Ticket[]>([]);
+  const [failure, setFailure] = useState('');
+  const [loading, setLoading] = useState(signedIn);
+  const active = useRef<AbortController | null>(null);
+  const guests = useRef<Ticket[]>([]);
+  async function refresh() {
+    if (!signedIn && !guests.current.length) return;
+    active.current?.abort();
+    const request = new AbortController();
+    active.current = request;
+    setFailure('');
+    setLoading(true);
+    try {
+      const result = signedIn
+        ? (await withNetworkTimeout(marketOrders(request.signal))).orders
+        : await withNetworkTimeout(
+            Promise.all(
+              guests.current.map((order) =>
+                isActive(order) ? refreshGuest(order, request.signal) : order,
+              ),
+            ),
+          );
+      if (!request.signal.aborted) {
+        if (!signedIn) guests.current = result;
+        setRows(result);
+      }
+    } catch (e) {
+      if (!request.signal.aborted) setFailure(errorText(e, t));
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
+    }
+  }
+  useEffect(() => {
+    if (signedIn) guests.current = [];
+    setRows(guests.current);
+    setLoading(signedIn);
+    setFailure('');
+    void refresh();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+    return () => {
+      active.current?.abort();
+      sub.remove();
+    };
+  }, [signedIn, t]);
+  function update(order: Ticket) {
+    active.current?.abort();
+    setLoading(false);
+    setFailure('');
+    const upsert = (old: Ticket[]) => [order, ...old.filter((o) => o.id !== order.id)];
+    if (!signedIn) guests.current = upsert(guests.current);
+    setRows(upsert);
+  }
+  return {
+    rows,
+    loading,
+    failure,
+    refresh: signedIn || rows.some((o) => o.statusToken) ? refresh : undefined,
+    update,
+    count: rows.filter(isActive).length,
+  };
+}
+
+export function MarketTabs({ locale, count, selected = false, onCart, onOrders }: TabProps) {
+  return (
+    <View style={s.tabs}>
+      {[marketText[locale].cart, visitCopy[locale].ordersTab + ' (' + count + ')'].map(
+        (label, i) => {
+          const chosen = selected === (i === 1);
+          return (
+            <Pressable
+              key={i}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: chosen }}
+              accessibilityLabel={label}
+              onPress={i ? onOrders : onCart}
+              style={[s.tab, chosen && s.selected]}
+            >
+              <Text style={[s.center, chosen && s.bold]}>{label}</Text>
+            </Pressable>
+          );
+        },
+      )}
+    </View>
+  );
+}
+
+function when(o: Ticket, locale: Locale) {
+  if (!o.pickupAt) return marketWords[locale].courier;
+  return formatInstant(o.pickupAt, locale, {
+    timeZone: o.pickupTimezone,
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+}
+function summary(o: Ticket, locale: Locale) {
+  return (
+    productCount(
+      locale,
+      o.items.reduce((n, row) => n + row.quantity, 0),
+    ) +
+    ' · ' +
+    formatPrice(o.totalGrosze, o.currency, locale)
+  );
+}
+function Badge({ order: o, locale, t }: Copy & { order: Ticket }) {
+  const cancelled = o.status === 'cancelled';
+  const waiting = o.status === 'new';
+  return (
+    <Text
+      style={[
+        s.badge,
+        {
+          color: cancelled ? colors.danger : waiting ? '#765000' : colors.success,
+          backgroundColor: cancelled ? '#ffebea' : waiting ? '#fff3d4' : colors.successSurface,
+        },
+      ]}
+    >
+      {statusText(o, locale, t)}
+    </Text>
+  );
+}
+
+export function MarketOrders(
+  props: TabProps & {
+    data: ReturnType<typeof useMarketOrders>;
+    open: (o: Ticket) => void;
+    back: () => void;
+  },
+) {
+  const { t, locale, data, back } = props;
+  const w = orderWords[locale];
+  return (
+    <ScrollView contentContainerStyle={s.list}>
+      <Button label={t.shop.backToShop} kind="link" onPress={back} />
+      <Heading>{marketText[locale].title}</Heading>
+      <MarketTabs {...props} selected />
+      {data.failure ? (
+        <ErrorText>{data.failure}</ErrorText>
+      ) : data.loading ? (
+        <Text role="status">{t.loading}</Text>
+      ) : !data.rows.length ? (
+        <Text role="status">{w.empty}</Text>
+      ) : null}
+      {[true, false].map((active) => {
+        const rows = data.rows.filter((o) => isActive(o) === active);
+        return rows.length ? (
+          <View key={String(active)} style={{ gap: 8 }}>
+            <Text role="heading" style={s.caption}>
+              {active ? w.active : w.done}
+            </Text>
+            {rows.map((o) => {
+              const name = o.salonName ?? marketWords[locale].courier;
+              const line =
+                (o.pickupAt ? cartText[locale].collection + ' ' : '') +
+                when(o, locale) +
+                ' · ' +
+                summary(o, locale);
+              return (
+                <Pressable
+                  key={o.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={[name, line, statusText(o, locale, t)].join(', ')}
+                  onPress={() => props.open(o)}
+                  style={s.row}
+                >
+                  <View style={[s.initial, !active && { backgroundColor: colors.muted }]}>
+                    <Text style={{ color: colors.card, fontWeight: '700' }}>
+                      {Array.from(name)[0]}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, gap: 5 }}>
+                    <Text style={s.bold}>{name}</Text>
+                    <Text style={s.muted}>{line}</Text>
+                    <Badge order={o} t={t} locale={locale} />
+                  </View>
+                  <Text style={s.muted}>›</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null;
+      })}
+      {data.refresh && (
+        <Button
+          kind="secondary"
+          disabled={data.loading}
+          label={data.failure ? t.retry : t.visits.refresh}
+          onPress={data.refresh}
+        />
+      )}
+    </ScrollView>
+  );
+}
+
+export function OrderTicket({
+  order: o,
+  t,
+  locale,
+  onChange,
+  receipt = false,
+  signedIn,
+  onRefresh,
+}: Copy & {
+  order: Ticket;
+  onChange: (o: Ticket) => void;
+  receipt?: boolean;
+  signedIn: boolean;
+  onRefresh?: () => void;
+}) {
+  const w = orderWords[locale],
+    cart = cartText[locale];
+  const [expanded, expand] = useState(false);
+  const [action, choose] = useState<'time' | 'cancel'>();
+  const [time, pick] = useState('');
+  const [failure, fail] = useState('');
+  const [revision, reload] = useState(0);
+  const lock = useProductLock();
+  const code = orderCode(o.id);
+  const step = o.status === 'accepted' ? 1 : o.status === 'delivered' ? 2 : 0;
+  const price = (n: number) => formatPrice(n, o.currency, locale);
+  const tracking = trackingLink(o.carrier, o.trackingNumber);
+  const address = o.pickupAt
+    ? o.salonAddress
+    : [o.street, o.postalCode, o.city].filter(Boolean).join(', ');
+  const editable = isActive(o) && o.pickupAt && (signedIn || !!o.editToken);
+  function reset() {
+    choose(undefined);
+    fail('');
+    pick('');
+  }
+  async function submit() {
+    if (!action || !lock.acquire()) return;
+    fail('');
+    try {
+      const changed = await withNetworkTimeout(
+        editPickup(o, action === 'time' ? { pickupAt: time } : { status: 'cancelled' }),
+      );
+      onChange(changed);
+      reset();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'INVALID_PICKUP_TIME') {
+        fail(pickupWords[locale].expired);
+        pick('');
+        reload((n) => n + 1);
+      } else {
+        fail(errorText(e, t));
+        onRefresh?.();
+      }
+    } finally {
+      lock.release();
+    }
+  }
+  return (
+    <View style={{ gap: 12 }}>
+      <Card>
+        <Text style={[s.caption, s.center]}>
+          {o.pickupAt ? cart.pickup : marketWords[locale].courier} · {o.salonName}
+        </Text>
+        {o.pickupAt ? (
+          <>
+            <Text style={s.date}>{when(o, locale)}</Text>
+            {receipt && o.status !== 'cancelled' ? (
+              <Text role="status" style={[s.muted, s.center]}>
+                {pickupMessage(o, locale)}
+              </Text>
+            ) : (
+              <Text style={[s.muted, s.center]}>±15 min · {w.payment}</Text>
+            )}
+            {isActive(o) && (
+              <>
+                <QrView text={code} label={w.show + ' ' + code} module={5} />
+                <Text selectable style={s.code}>
+                  {code.slice(0, 4)} {code.slice(4)}
+                </Text>
+                <Text style={[s.muted, s.center]}>{w.show}</Text>
+              </>
+            )}
+            {o.status === 'cancelled' ? (
+              <Badge order={o} locale={locale} t={t} />
+            ) : (
+              <View
+                accessible
+                accessibilityLabel={statusText(o, locale, t)}
+                style={{ flexDirection: 'row', gap: 5 }}
+              >
+                {[w.placed, w.ready, w.collected].map((label, i) => (
+                  <View key={label} style={{ flex: i === 1 ? 1.5 : 1, gap: 5 }}>
+                    <View
+                      style={{
+                        height: 5,
+                        borderRadius: 4,
+                        backgroundColor: i <= step ? colors.ink : colors.line,
+                      }}
+                    />
+                    <Text style={[s.center, { fontSize: 12 }, i === step ? s.bold : s.muted]}>
+                      {label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
+          </>
+        ) : (
+          <>
+            {receipt && <Text role="status">{t.shipping.done}</Text>}
+            <Badge order={o} locale={locale} t={t} />
+            <Text style={s.bold}>{cart.address}</Text>
+            <Text>{address}</Text>
+            {o.status === 'shipped' && (
+              <>
+                <Text>
+                  {o.carrier} {o.trackingNumber}
+                </Text>
+                {tracking && o.trackingNumber && (
+                  <TrackingAction url={tracking} number={o.trackingNumber} t={t} />
+                )}
+              </>
+            )}
+            {!signedIn && <Text>{t.shipping.emailStatus}</Text>}
+          </>
+        )}
+      </Card>
+      <Card>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={summary(o, locale)}
+          accessibilityState={{ expanded }}
+          aria-expanded={expanded}
+          onPress={() => expand(!expanded)}
+          style={s.summary}
+        >
+          <Text style={[s.bold, { flex: 1 }]}>{summary(o, locale)}</Text>
+          <Text>{expanded ? '⌃' : '⌄'}</Text>
+        </Pressable>
+        {expanded ? (
+          <>
+            {o.items.map((row, i) => (
+              <View key={row.productId ?? i} style={s.item}>
+                <View style={{ width: 48, height: 48 }}>
+                  <ProductPhoto id={row.photoId ?? null} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  {!!row.brand && <Text style={s.caption}>{row.brand}</Text>}
+                  <Text>{row.name}</Text>
+                  <Text>
+                    {row.quantity} × {price(row.unitPriceGrosze)}
+                  </Text>
+                </View>
+              </View>
+            ))}
+            {!o.pickupAt && (
+              <Text>
+                {cart.delivery} · {price(o.shippingGrosze)}
+              </Text>
+            )}
+            <Text style={s.bold}>
+              {o.pickupAt && isActive(o) ? w.due : cart.total} · {price(o.totalGrosze)}
+            </Text>
+          </>
+        ) : (
+          o.items.map((row, i) => (
+            <Text key={row.productId ?? i} style={s.muted}>
+              {row.name} × {row.quantity}
+            </Text>
+          ))
+        )}
+      </Card>
+      {o.pickupAt && !!address && <Text style={s.center}>{address}</Text>}
+      {action && editable ? (
+        <Card>
+          {action === 'time' && o.salonSlug ? (
+            <PickupPicker
+              key={revision}
+              initialOpen
+              slug={o.salonSlug}
+              t={t}
+              locale={locale}
+              busy={lock.busy}
+              pickupAt={time}
+              onChange={(v) => {
+                pick(v);
+                fail('');
+              }}
+            />
+          ) : (
+            <Text role="alert">{w.question}</Text>
+          )}
+          <Button
+            disabled={lock.busy || (action === 'time' && (!time || time === o.pickupAt))}
+            label={action === 'time' ? w.save : w.confirm}
+            onPress={submit}
+          />
+          <Button disabled={lock.busy} kind="link" label={t.salon.back} onPress={reset} />
+        </Card>
+      ) : (
+        <View style={s.actions}>
+          {o.pickupAt && !!address && (
+            <Button
+              label={w.route}
+              onPress={() =>
+                void Linking.openURL(
+                  directionsUrl(
+                    { name: o.salonName ?? '', addressLine: address, city: '', postalCode: '' },
+                    Platform.OS,
+                  ),
+                ).catch(() => fail(visitCopy[locale].openLinkError))
+              }
+            />
+          )}
+          {editable && o.salonSlug && (
+            <Button kind="secondary" label={w.change} onPress={() => choose('time')} />
+          )}
+          {editable && (
+            <Button kind="secondary" label={w.cancel} onPress={() => choose('cancel')} />
+          )}
+        </View>
+      )}
+      {!!failure && <ErrorText>{failure}</ErrorText>}
+      {onRefresh && (
+        <Button kind="link" disabled={lock.busy} label={t.visits.refresh} onPress={onRefresh} />
+      )}
+    </View>
+  );
+}
+const s = StyleSheet.create({
+  list: { padding: 16, gap: 16, paddingBottom: 50, backgroundColor: colors.background },
+  tabs: { flexDirection: 'row', backgroundColor: colors.soft, padding: 4, borderRadius: 14 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, padding: 4 },
+  selected: { backgroundColor: colors.card },
+  center: { textAlign: 'center' },
+  bold: { fontWeight: '700', color: colors.ink },
+  muted: { color: colors.muted },
+  caption: { color: colors.muted, textTransform: 'uppercase', fontWeight: '600', fontSize: 13 },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 20,
+    padding: 14,
+  },
+  initial: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.ink,
+  },
+  badge: {
+    fontWeight: '600',
+    fontSize: 13,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  date: { fontWeight: '800', fontSize: 28, textAlign: 'center', color: colors.ink },
+  code: {
+    letterSpacing: 3,
+    fontSize: 23,
+    fontWeight: '800',
+    textAlign: 'center',
+    backgroundColor: colors.background,
+    padding: 8,
+    borderRadius: 12,
+  },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
+});

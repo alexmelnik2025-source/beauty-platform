@@ -72,7 +72,11 @@ export class CalendarService {
       this.blocks.list(m, userId, locationId, query),
       m.permissions.manageShop
         ? this.prisma.shopOrder.findMany({
-            where: { locationId, status: 'new', pickupAt: { gte: rangeStart, lt: rangeEnd } },
+            where: {
+              locationId,
+              status: { in: ['new', 'accepted'] },
+              pickupAt: { gte: rangeStart, lt: rangeEnd },
+            },
             select: { pickupAt: true },
             orderBy: { pickupAt: 'asc' },
           })
