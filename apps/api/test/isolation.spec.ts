@@ -152,6 +152,8 @@ function validBody(route: Route): object {
   if (p.endsWith('/appointments/:appointmentId/approve')) return { version: 1 };
   if (p.endsWith('/appointments/:appointmentId/payment')) return { version: 1, paid: true };
   if (p.endsWith('/appointments/:appointmentId/tip')) return { version: 1, tipGrosze: 1000 };
+  if (p.endsWith('/reports/settlement/reminder'))
+    return { date: DATE, staffId: currentIds?.staffId, action: 'unlock' };
   if (p.endsWith('/reports/settlement'))
     return { date: DATE, staffId: currentIds?.staffId, snapshot: '0'.repeat(64) };
   if (p.endsWith('/reports/till-close')) return { date: DATE, countedCashGrosze: 1000 };

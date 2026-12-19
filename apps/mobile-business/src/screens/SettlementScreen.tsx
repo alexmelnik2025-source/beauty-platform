@@ -488,6 +488,19 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
                     onPress={() => select(person.id)}
                   />
                 )}
+                {salon.role === 'owner' && person.canUnlock && !person.settled && (
+                  <Button
+                    kind="secondary"
+                    label={fill(t.reminder.unlock, { name: person.name })}
+                    disabled={busy}
+                    onPress={() =>
+                      run(async () => {
+                        await api.changeReminder(orgId, locationId, date, person.id, 'unlock');
+                        await refresh();
+                      })
+                    }
+                  />
+                )}
               </Card>
             ))}
             {till && (

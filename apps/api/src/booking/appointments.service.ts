@@ -27,6 +27,7 @@ import {
 } from '../loyalty/visit-coupons';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { shiftReminder } from '../reports/shift-reminders';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import { AppointmentWriter, slotTaken, timesFor, versionConflict } from './appointment-writer';
@@ -138,6 +139,49 @@ export class AppointmentsService {
     query: ListAppointmentsQuery,
   ): Promise<AppointmentResponse[]> {
     const location = await this.access.readable(m, locationId);
+    if (await shiftReminder(this.prisma, location, m, userId)) throw forbidden();
+    return this.visibleVisits(m, userId, location, query);
+  }
+
+  async calendarVisits(
+    m: MembershipContext,
+    userId: string,
+    location: Location,
+    query: ListAppointmentsQuery,
+  ) {
+    const now = Date.now();
+    const reminder = await shiftReminder(this.prisma, location, m, userId, true, now);
+    if (!reminder?.locked)
+      return { reminder, appointments: await this.visibleVisits(m, userId, location, query) };
+    // Never serialize the full appointment (including service, price or contact) into a locked calendar.
+    const today = localToday(now, location.timezone);
+    const visits = await this.prisma.appointment.findMany({
+      where: {
+        locationId: location.id,
+        staff: { userId },
+        status: { in: ['confirmed', 'completed'] },
+        startAt: {
+          gte: new Date(zonedToInstant(today, 0, location.timezone)),
+          lt: new Date(zonedToInstant(addDays(today, 1), 0, location.timezone)),
+        },
+      },
+      select: { startAt: true, customer: { select: { name: true } } },
+      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+    });
+    const schedule = visits.map((v) => ({
+      time: instantToLocal(+v.startAt, location.timezone).time,
+      customer: v.customer?.name ?? '',
+    }));
+    return { appointments: [], reminder: { ...reminder, today, schedule } };
+  }
+
+  private async visibleVisits(
+    m: MembershipContext,
+    userId: string,
+    location: Location,
+    query: ListAppointmentsQuery,
+  ) {
+    const locationId = location.id;
     const ownStaffIds = await this.visibleStaffIds(m, userId, locationId);
     const from = zonedToInstant(query.from, 0, location.timezone);
     const to = zonedToInstant(addDays(query.to, 1), 0, location.timezone);
@@ -244,6 +288,7 @@ export class AppointmentsService {
     input: CreateAppointmentInput,
   ): Promise<AppointmentDetailResponse> {
     const location = await this.access.readable(m, locationId);
+    if (await shiftReminder(this.prisma, location, m, userId)) throw forbidden();
     await this.assertMayActFor(m, userId, locationId, input.staffId, 'createOwnAppointments');
     this.assertMayBookOutsideHours(m, input.allowOutsideHours);
 
@@ -1099,7 +1144,7 @@ export class AppointmentsService {
     locationId: string,
     appointmentId: string,
   ): Promise<Loaded> {
-    await this.access.readable(m, locationId);
+    const location = await this.access.readable(m, locationId);
     const appointment = await this.prisma.appointment.findFirst({
       where: { id: appointmentId, locationId, status: { not: 'expired' } },
       include,
@@ -1107,6 +1152,9 @@ export class AppointmentsService {
     if (!appointment) throw notFound('Appointment');
     const visible = await this.visibleStaffIds(m, userId, locationId);
     if (visible && !visible.includes(appointment.staffId)) throw notFound('Appointment');
+    const block = await shiftReminder(this.prisma, location, m, userId);
+    if (block && localToday(+appointment.startAt, location.timezone) !== block.date)
+      throw forbidden();
     return appointment;
   }
 

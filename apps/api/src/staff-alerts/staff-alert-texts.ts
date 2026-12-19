@@ -278,3 +278,58 @@ export const MONTHLY_WORDS: Record<Locale, MonthlyWords> = {
     footer: 'Mund ta çaktivizoni në aplikacion: Njoftimet → Cilësimet e njoftimeve.',
   },
 };
+
+export const SETTLEMENT_WORDS: Record<
+  Locale,
+  Record<'end' | 'review' | 'remind' | 'missing' | 'manager' | 'cover', string>
+> = {
+  pl: {
+    end: 'Zmiana zakończona',
+    review: 'Rozlicz dzień {date} — gotówka, karta i napiwki.',
+    remind: 'Rozlicz dzień, {name}',
+    missing: '{date} · Wizyty bez oznaczonej płatności: {n}. Dotknij, aby rozliczyć.',
+    manager: '{name} nie rozliczył dnia',
+    cover: 'Nie można zamknąć kasy za {date}. Rozliczyć za niego?',
+  },
+  en: {
+    end: 'Your shift has ended',
+    review: 'Settle {date} — cash, card and tips.',
+    remind: 'Settle your day, {name}',
+    missing: '{date} · Visits without a payment method: {n}. Tap to settle.',
+    manager: '{name} hasn’t settled the day',
+    cover: 'The till for {date} can’t be closed. Settle for them?',
+  },
+  uk: {
+    end: 'Зміна закінчилася',
+    review: 'Розрахуй день {date} — готівка, картка й чайові.',
+    remind: 'Розрахуй день, {name}',
+    missing: '{date} · Візитів без позначки про оплату: {n}. Натисни, щоб розрахувати.',
+    manager: '{name} не розрахував день',
+    cover: 'Касу за {date} неможливо закрити. Розрахувати за нього?',
+  },
+  ru: {
+    end: 'Смена закончилась',
+    review: 'Рассчитай день {date} — наличные, карта и чаевые.',
+    remind: 'Закрой день, {name}',
+    missing: '{date} · Визитов без отметки оплаты: {n}. Нажми, чтобы рассчитать.',
+    manager: '{name} не рассчитал день',
+    cover: 'Кассу за {date} нельзя закрыть. Рассчитать за него?',
+  },
+  tr: {
+    end: 'Vardiyan bitti',
+    review: '{date} gününün hesabını kapat — nakit, kart ve bahşişler.',
+    remind: 'Günü kapat, {name}',
+    missing:
+      '{date} · Ödeme yöntemi işaretlenmemiş randevu sayısı: {n}. Hesabı kapatmak için dokun.',
+    manager: '{name} günün hesabını kapatmadı',
+    cover: '{date} kasası kapatılamıyor. Onun yerine hesabı kapatmak ister misin?',
+  },
+  sq: {
+    end: 'Turni mbaroi',
+    review: 'Mbyll llogaritë e datës {date} — para në dorë, kartë dhe bakshishe.',
+    remind: 'Mbyll llogaritë e ditës, {name}',
+    missing: '{date} · Vizita pa mënyrë pagese: {n}. Prek për të mbyllur llogaritë.',
+    manager: '{name} nuk i ka mbyllur llogaritë e ditës',
+    cover: 'Arka e datës {date} nuk mund të mbyllet. T’i mbyllësh llogaritë në vend të tij?',
+  },
+};

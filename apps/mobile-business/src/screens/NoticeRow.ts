@@ -31,6 +31,22 @@ function describeNotice(
         .join(' · '),
     };
   switch (notice.type) {
+    case 'settlement.reminder': {
+      const manager = data.shift?.kind === 'manager';
+      return {
+        title: manager
+          ? fill(t.reminder.pending, { name: data.staffName ?? '' })
+          : t.reminder.title,
+        body: [
+          day,
+          manager
+            ? t.reminder.cover
+            : data.shift?.missing
+              ? fill(t.reminder.missing, { n: String(data.shift.missing) })
+              : t.reminder.review,
+        ].join(' · '),
+      };
+    }
     case 'summary.morning': {
       const s = data.summary;
       return {

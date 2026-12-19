@@ -452,6 +452,17 @@ export class BusinessApi {
     );
   }
 
+  async changeReminder(
+    orgId: string,
+    locationId: string,
+    date: string,
+    staffId: string,
+    action: 'snooze' | 'unlock',
+  ) {
+    const path = `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/settlement/reminder`;
+    await this.withSession(() => this.request('PUT', path, { date, staffId, action }, true));
+  }
+
   settlement(
     orgId: string,
     locationId: string,

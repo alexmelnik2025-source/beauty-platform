@@ -2,12 +2,13 @@ import type { Locale } from '../generated/prisma/client';
 import type { NotificationData } from '../common/system.responses';
 import type { PushMessage } from '../push/push.sender';
 import { formatMoney } from '../common/currency';
-import { ALERT_WORDS, fill, MONTHLY_WORDS } from './staff-alert-texts';
+import { SETTLEMENT_WORDS, ALERT_WORDS, fill, MONTHLY_WORDS } from './staff-alert-texts';
 
 /** The automation kinds (owner 08.12.2026); see NOTIFICATION_TYPES. */
 export const ALERT_TYPES = [
   'summary.morning',
   'visits.unclosed',
+  'settlement.reminder',
   'shop.sync_failed',
   'shop.low_stock',
   'appointment.awaiting_approval',
@@ -34,6 +35,26 @@ export function alertPushMessage(
   const calendar = `/${locale}/app/calendar${day}`;
   const tag = `${notification.type}:${data.locationId ?? ''}:${data.date ?? ''}`;
   switch (notification.type) {
+    case 'settlement.reminder': {
+      const words = SETTLEMENT_WORDS[locale];
+      const shift = data.shift;
+      const manager = shift?.kind === 'manager';
+      const end = shift?.kind === 'end';
+      const values = {
+        name: data.staffName ?? '',
+        date: data.date ? data.date.slice(8) + '.' + data.date.slice(5, 7) : '',
+        n: shift?.missing ?? 0,
+      };
+      return {
+        title: fill(manager ? words.manager : end ? words.end : words.remind, values),
+        body: fill(
+          manager ? words.cover : end || !shift?.missing ? words.review : words.missing,
+          values,
+        ),
+        url: calendar,
+        tag: tag + ':' + (shift?.staffId ?? ''),
+      };
+    }
     case 'summary.morning': {
       const s = data.summary;
       const body = [

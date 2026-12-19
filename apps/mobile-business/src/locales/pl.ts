@@ -1,5 +1,20 @@
 /** Polish — the base dictionary; the other languages must have exactly the same keys. */
 export const pl = {
+  reminder: {
+    title: 'Rozlicz swój dzień',
+    ended: 'Zmiana zakończyła się o {time}.',
+    review: 'Sprawdź płatności i zakończ zmianę.',
+    total: 'Dzisiejsze wizyty',
+    missing: 'Wizyty bez oznaczonej płatności: {n}',
+    now: 'Rozlicz teraz',
+    snooze: 'Przypomnij za 30 min (jeszcze 1 raz)',
+    first: 'Najpierw rozlicz {date}',
+    yesterday: 'Rozlicz wczoraj',
+    hint: 'Widać godziny i imiona klientów. Usługi, ceny i nowe rezerwacje będą dostępne po rozliczeniu. Właściciel może odblokować grafik.',
+    unlock: 'Odblokuj grafik · {name}',
+    pending: '{name} nie rozliczył dnia',
+    cover: 'Rozliczyć za niego?',
+  },
   accounting: {
     mode: 'Tryb rozliczeń',
     simple: 'Prosty',

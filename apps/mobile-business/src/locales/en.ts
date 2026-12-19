@@ -1,6 +1,21 @@
 import type { Dictionary } from './pl';
 
 export const en: Dictionary = {
+  reminder: {
+    title: 'Settle your day',
+    ended: 'Your shift ended at {time}.',
+    review: 'Check payments and finish your shift.',
+    total: 'Visits today',
+    missing: 'Visits without a payment method: {n}',
+    now: 'Settle now',
+    snooze: 'Remind me in 30 min (once left)',
+    first: 'Settle {date} first',
+    yesterday: 'Settle yesterday',
+    hint: 'You can see times and client names. Services, prices and new bookings will be available after settlement. The owner can unlock your schedule.',
+    unlock: 'Unlock schedule · {name}',
+    pending: '{name} hasn’t settled the day',
+    cover: 'Settle for them?',
+  },
   accounting: {
     mode: 'Accounting mode',
     simple: 'Simple',

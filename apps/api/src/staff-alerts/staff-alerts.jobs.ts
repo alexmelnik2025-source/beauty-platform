@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nest
 import type { NotificationData } from '../common/system.responses';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Prisma, StaffAlertSettings } from '../generated/prisma/client';
+import { HALF_HOUR, pendingShifts } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import type { AlertType } from './alert-push';
@@ -103,11 +104,18 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
   /** Makes every alert due at `now`; returns how many feed rows were made. */
   async run(now = new Date()): Promise<number> {
     const locations = await this.prisma.location.findMany({
-      select: { id: true, organizationId: true, timezone: true, staffAlertSettings: true },
+      select: {
+        id: true,
+        organizationId: true,
+        timezone: true,
+        staffAlertSettings: true,
+        controlledAccounting: true,
+      },
     });
     let made = 0;
     for (const location of locations) {
       const on = alertSwitches(location.staffAlertSettings);
+      if (location.controlledAccounting) made += await this.settlementReminders(location, now);
       if (on.morningSummary) made += await this.morningSummary(location, now);
       if (on.unclosedVisits) made += await this.unclosedVisits(location, now);
       if (on.awaitingApproval) {
@@ -123,6 +131,75 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
       .map((l) => l.id);
     made += await this.lowStock(lowStockOn, now);
     return made;
+  }
+
+  private async settlementReminders(
+    location: SalonLocation & { controlledAccounting: boolean },
+    now: Date,
+  ) {
+    const { id: locationId, organizationId, timezone } = location;
+    const local = instantToLocal(+now, timezone);
+    const morning = this.dueDay(timezone, now, 8 * 60, EVERY_MS / 60000);
+    const managerTime = this.dueDay(timezone, now, 21 * 60, EVERY_MS / 60000);
+    const rows: AlertRow[] = [];
+    const managers = managerTime ? await this.managers(location) : [];
+    const dates = morning ? [addDays(local.date, -1), local.date] : [local.date];
+    for (const date of dates) {
+      const yesterday = date !== local.date;
+      const { pending } = await pendingShifts(this.prisma, location, date);
+      if (!pending.length) continue;
+      const members = await this.prisma.membership.findMany({
+        where: {
+          organizationId,
+          status: 'active',
+          role: 'staff',
+          staffAccess: { not: 'reception' },
+          locations: { some: { locationId } },
+          userId: { in: pending.flatMap((s) => (s.userId ? [s.userId] : [])) },
+        },
+        select: { userId: true },
+      });
+      const recipients = new Set(members.map((m) => m.userId));
+      for (const { row, end, userId, state } of pending) {
+        const elapsed = +now - end;
+        const enqueue = (
+          recipient: string,
+          kind: 'manager' | 'end' | 'repeat' | 'morning',
+          slot: string,
+        ) => {
+          rows.push({
+            userId: recipient,
+            organizationId,
+            type: 'settlement.reminder',
+            data: {
+              locationId,
+              date,
+              time: local.time,
+              staffName: row.name,
+              shift: { staffId: row.id, missing: row.missing, kind },
+            },
+            dedupeKey: `settlement:${locationId}:${date}:${row.id}:${recipient}:${slot}`,
+          });
+        };
+        if (managerTime) for (const manager of managers) enqueue(manager, 'manager', 'manager');
+        if (
+          !userId ||
+          !recipients.has(userId) ||
+          elapsed < 0 ||
+          (state?.snoozedUntil && +state.snoozedUntil > +now)
+        )
+          continue;
+        if (yesterday) {
+          enqueue(userId, 'morning', 'morning');
+          continue;
+        }
+        // Only the current polling window. A restart must not replay all evening slots.
+        const slot = end + Math.floor(elapsed / HALF_HOUR) * HALF_HOUR;
+        if (+now - slot < EVERY_MS && slot <= zonedToInstant(date, 22 * 60, timezone))
+          enqueue(userId, slot === end ? 'end' : 'repeat', String(slot));
+      }
+    }
+    return this.insert(this.prisma, rows);
   }
 
   // ── AU-C4 / AU-C10: the 1st at 09:00 ─────────

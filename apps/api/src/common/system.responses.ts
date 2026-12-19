@@ -16,6 +16,7 @@ export const NOTIFICATION_TYPES = [
   // Automation (owner 08.12.2026): what the app tells the salon by itself.
   'summary.morning',
   'visits.unclosed',
+  'settlement.reminder',
   'shop.sync_failed',
   'shop.low_stock',
   'appointment.awaiting_approval',
@@ -85,6 +86,13 @@ export const notificationDataSchema = z
       .describe(
         '"Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; summary.morning: the products to prepare for the day; left out when none',
       ),
+    shift: z
+      .strictObject({
+        staffId: z.string(),
+        missing: z.number().int(),
+        kind: z.enum(['end', 'repeat', 'morning', 'manager']),
+      })
+      .optional(),
     summary: z
       .strictObject({
         visits: z.number().int(),
@@ -137,7 +145,7 @@ export const notificationSchema = responseSchema(
     type: z
       .enum(NOTIFICATION_TYPES)
       .describe(
-        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)',
+        'booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)',
       ),
     appointmentId: z.string().nullable(),
     data: notificationDataSchema,

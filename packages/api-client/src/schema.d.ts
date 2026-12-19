@@ -4372,6 +4372,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/settlement/reminder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Snooze your shift once or unlock yesterday for a specialist (owner only) */
+        put: operations["ReportsController_reminder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/day-summary": {
         parameters: {
             query?: never;
@@ -5652,6 +5669,20 @@ export interface components {
             };
             from: string;
             to: string;
+            reminder?: {
+                date: string;
+                staffId: string;
+                locked: boolean;
+                canSnooze: boolean;
+                end: string;
+                visits: number;
+                missing: number;
+                today?: string;
+                schedule?: {
+                    time: string;
+                    customer: string;
+                }[];
+            };
             pickupTimes?: string[];
             staff: {
                 id: string;
@@ -6712,6 +6743,7 @@ export interface components {
                 tipsOutGrosze: number;
                 missing: number;
                 settled: boolean;
+                canUnlock?: boolean;
                 snapshot: string;
                 visits: {
                     id: string;
@@ -7667,10 +7699,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7694,6 +7726,12 @@ export interface components {
                 by?: "client" | "salon";
                 /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; summary.morning: the products to prepare for the day; left out when none */
                 products?: string[];
+                shift?: {
+                    staffId: string;
+                    missing: number;
+                    /** @enum {string} */
+                    kind: "end" | "repeat" | "morning" | "manager";
+                };
                 /** @description summary.morning (AU-C1): the day of the whole salon or of one specialist */
                 summary?: {
                     visits: number;
@@ -7779,10 +7817,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -7806,6 +7844,12 @@ export interface components {
                 by?: "client" | "salon";
                 /** @description "Dodaj produkt do wizyty": for an online booking, the products the client chose to buy, as "Name ×quantity" — the salon puts them aside; for product_added, the product the client just added to the booked visit; summary.morning: the products to prepare for the day; left out when none */
                 products?: string[];
+                shift?: {
+                    staffId: string;
+                    missing: number;
+                    /** @enum {string} */
+                    kind: "end" | "repeat" | "morning" | "manager";
+                };
                 /** @description summary.morning (AU-C1): the day of the whole salon or of one specialist */
                 summary?: {
                     visits: number;
@@ -18124,6 +18168,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DaySettlement"];
                 };
+            };
+        };
+    };
+    ReportsController_reminder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    date: string;
+                    /** Format: uuid */
+                    staffId: string;
+                    /** @enum {string} */
+                    action: "snooze" | "unlock";
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
