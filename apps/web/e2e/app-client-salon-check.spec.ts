@@ -73,6 +73,7 @@ for (const locale of ['pl', 'ru'] as const) {
       for (const signedIn of [false, true]) {
         test(`salon at 130% as ${signedIn ? 'client' : 'guest'}`, async ({ page }) => {
           const t = DICTIONARIES[locale];
+          await page.route('**/v1/**', (route) => route.fulfill({ status: 404, json: {} }));
           const reply = (path: string, json: unknown) =>
             page.route('**/v1/' + path, (route) => route.fulfill({ json }));
           const detail = 'public/locations/' + salon.slug;
@@ -96,10 +97,7 @@ for (const locale of ['pl', 'ru'] as const) {
             nextBefore: null,
           });
           if (signedIn) {
-            await page.addInitScript(() =>
-              localStorage.setItem('beauty.client.session', 'e2e-client'),
-            );
-            await reply('client/me', { email: 'anna@example.test', locale });
+            await mockBookingAccount(page, locale);
             await reply('client/favorites', { items: [] });
           }
           await page.goto(app.url + '/' + locale + '/b/' + salon.slug);
