@@ -69,10 +69,16 @@ async function clientHeaders() {
 }
 
 export async function marketOrders(signal: AbortSignal) {
-  return request<{ orders: Ticket[] }>('client/shop/orders', {
+  const response = await request<{ orders: Ticket[] }>('client/shop/orders', {
     signal,
     headers: await clientHeaders(),
   });
+  if (
+    !Array.isArray(response?.orders) ||
+    response.orders.some((o) => !o?.id || !Array.isArray(o.items))
+  )
+    throw new ApiError(502, 'Invalid order list');
+  return response;
 }
 
 export async function editPickup(

@@ -349,6 +349,14 @@ for (const locale of auditLocales) {
         return route.fulfill({ status: 404, json: {} });
       });
       await prepare(page, locale);
+      const orderReads: string[] = [];
+      await page.route('**/v1/client/shop/orders', (route) => {
+        const request = route.request();
+        orderReads.push(request.method());
+        expect(request.headers().authorization).toBe('Bearer test-session');
+        expect(request.headers().accept).toBe('application/vnd.beauty.ticket+json');
+        return route.fulfill({ json: { orders: [] } });
+      });
       await page.goto(app.url);
       const languageAudit = await page.evaluateHandle(
         ({ foreign, keys }) => ({
@@ -416,6 +424,10 @@ for (const locale of auditLocales) {
       await expect(heading('Market')).toBeVisible();
       await screen('shop', page.getByText(t.shop.empty, { exact: true }));
       await info.attach('audit', { body: findings.join('\n'), contentType: 'text/plain' });
+      await expect.poll(() => orderReads).toEqual(['GET']);
+      await expect(
+        page.getByRole('tab', { name: visitCopy[locale].ordersTab + ' (0)', exact: true }),
+      ).toBeVisible();
       expect(unexpected).toEqual([]);
       expect(findings).toEqual([]);
     });
