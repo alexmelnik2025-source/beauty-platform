@@ -6,6 +6,15 @@ import { AppointmentWriter } from './appointment-writer';
 
 export const COMPLETION_DELAY = 30 * 60_000;
 
+export function completionCutoffs(now: Date) {
+  return {
+    endAt: { lte: new Date(now.getTime() - COMPLETION_DELAY) },
+    // Only a backdated record can be newly created and already overdue. Give its
+    // writer a minute to finish recording attendance before settling client funds.
+    createdAt: { lte: new Date(now.getTime() - 60_000) },
+  };
+}
+
 @Injectable()
 export class AutoCompleteService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
@@ -43,10 +52,7 @@ export class AutoCompleteService implements OnModuleInit, OnModuleDestroy {
   async run(now = new Date()) {
     const where = {
       status: 'confirmed' as const,
-      endAt: { lte: new Date(now.getTime() - COMPLETION_DELAY) },
-      // Only a backdated record can be newly created and already overdue. Give its
-      // writer a minute to finish recording attendance before settling client funds.
-      createdAt: { lte: new Date(now.getTime() - 60_000) },
+      ...completionCutoffs(now),
     };
     const visits = await this.prisma.appointment.findMany({
       where,

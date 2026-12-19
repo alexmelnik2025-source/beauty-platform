@@ -1,5 +1,5 @@
 import { checkout, checkoutLines, extraServices, undoCheckout } from './checkout';
-import { COMPLETION_DELAY } from './auto-complete.service';
+import { completionCutoffs } from './auto-complete.service';
 import { toWishes } from './visit-wishes';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
@@ -95,10 +95,11 @@ const outsideHours = (): AppException =>
 export const STAFF_CANCEL_LIMIT_MS = 12 * 60 * 60_000;
 
 function assertCorrection(m: MembershipContext, a: Appointment) {
+  if (m.role !== 'staff') return;
+  const cutoff = completionCutoffs(new Date());
   if (
-    m.role === 'staff' &&
-    (a.autoCompletedAt ||
-      (a.status === 'confirmed' && Date.now() >= a.endAt.getTime() + COMPLETION_DELAY))
+    a.autoCompletedAt ||
+    (a.status === 'confirmed' && a.endAt <= cutoff.endAt.lte && a.createdAt <= cutoff.createdAt.lte)
   )
     throw forbidden();
 }

@@ -221,6 +221,12 @@ describe('one client cannot reach another client’s visit (SEC-CLI-01)', () => 
           .http()
           .delete(`/v1/client/appointments/${visit.id}/photos/00000000-0000-7000-8000-000000000000`)
           .set(ewa),
+      'PUT /v1/client/appointments/:id/bonus': () =>
+        ctx
+          .http()
+          .put(`/v1/client/appointments/${visit.id}/bonus`)
+          .set(ewa)
+          .send({ amountGrosze: 100 }),
       'GET /v1/client/appointments/:id/coupons': () =>
         ctx.http().get(`/v1/client/appointments/${visit.id}/coupons`).set(ewa),
       'POST /v1/client/appointments/:id/coupons': () =>
