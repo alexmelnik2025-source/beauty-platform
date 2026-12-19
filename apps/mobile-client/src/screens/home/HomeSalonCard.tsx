@@ -24,7 +24,9 @@ export function HomeSalonCard(props: {
 }) {
   const { salon, details, variant, locale, t } = props;
   const nameId = useId();
-  const descriptionId = useId();
+  const scoreId = useId();
+  const locationId = useId();
+  const infoId = useId();
   const { width } = useWindowDimensions();
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const compact = variant === 'recent';
@@ -67,7 +69,10 @@ export function HomeSalonCard(props: {
         role="button"
         accessibilityLabel={salon.name}
         accessibilityHint={description}
-        aria-describedby={description ? descriptionId : undefined}
+        aria-describedby={
+          [score && scoreId, location && locationId, info && infoId].filter(Boolean).join(' ') ||
+          undefined
+        }
         onPress={() => props.onOpen(salon)}
         style={styles.card}
       >
@@ -82,13 +87,18 @@ export function HomeSalonCard(props: {
               onError={() => setFailedPhoto(photo)}
             />
           ) : (
-            <Text numberOfLines={2} style={[styles.placeholder, !!badge && styles.underBadge]}>
+            <Text
+              numberOfLines={badge ? 2 : undefined}
+              style={[styles.placeholder, !!badge && styles.underBadge]}
+            >
               {salon.name}
             </Text>
           )}
           {!!badge && (
             <View aria-hidden style={styles.badge}>
-              <Text style={styles.badgeText}>{badge}</Text>
+              <Text nativeID={variant === 'ranked' ? scoreId : undefined} style={styles.badgeText}>
+                {badge}
+              </Text>
             </View>
           )}
         </View>
@@ -97,19 +107,22 @@ export function HomeSalonCard(props: {
             {salon.name}
           </Text>
           {!!score && variant !== 'ranked' && (
-            <Text aria-hidden style={styles.score}>
+            <Text nativeID={scoreId} aria-hidden style={styles.score}>
               {score}
             </Text>
           )}
         </View>
-        {!!location && <Text style={styles.detail}>{location}</Text>}
-        {!!info && <Text style={styles.detail}>{info}</Text>}
+        {!!location && (
+          <Text nativeID={locationId} style={styles.detail}>
+            {location}
+          </Text>
+        )}
+        {!!info && (
+          <Text nativeID={infoId} style={styles.detail}>
+            {info}
+          </Text>
+        )}
       </Pressable>
-      {Platform.OS === 'web' && !!description && (
-        <Text nativeID={descriptionId} aria-hidden style={{ display: 'none' }}>
-          {description}
-        </Text>
-      )}
       {props.saved !== undefined && (
         <Pressable
           role="button"
