@@ -33,7 +33,23 @@ export type VisitsCsvQuery = z.infer<typeof visitsCsvQuerySchema>;
 export const tillCloseQuerySchema = z.object({ date: localDateSchema });
 
 /** Task 232: the cash counted in the till at the end of the day. */
+const fiscalAmount = z.number().int().min(0).max(100_000_000);
 export const closeTillSchema = z.object({
+  fiscal: z
+    .strictObject({
+      totalGrosze: fiscalAmount,
+      servicesGrosze: fiscalAmount.optional(),
+      productsGrosze: fiscalAmount.optional(),
+    })
+    .refine(
+      (f) =>
+        (f.servicesGrosze === undefined && f.productsGrosze === undefined) ||
+        (f.servicesGrosze !== undefined &&
+          f.productsGrosze !== undefined &&
+          f.servicesGrosze + f.productsGrosze === f.totalGrosze),
+      'Enter both categories adding up to the daily total',
+    )
+    .optional(),
   date: localDateSchema,
   countedCashGrosze: z.number().int().min(0).max(100_000_000),
   note: z.string().max(500).nullish(),

@@ -4354,6 +4354,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Local booking totals or shifts, restricted to own staff profiles for specialists */
+        get: operations["ReportsController_settlement"];
+        /** Finish a reviewed shift, rejecting stale or incomplete payments */
+        put: operations["ReportsController_finish"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/day-summary": {
         parameters: {
             query?: never;
@@ -6677,6 +6695,42 @@ export interface components {
                 clients: number;
             }[];
         };
+        DaySettlement: {
+            date: string;
+            controlled: boolean;
+            /** @enum {string} */
+            scope: "own" | "location";
+            servicesGrosze: number;
+            productsGrosze: number;
+            staff: {
+                id: string;
+                name: string;
+                clients: number;
+                totalGrosze: number;
+                cashGrosze: number;
+                cardGrosze: number;
+                tipsOutGrosze: number;
+                missing: number;
+                settled: boolean;
+                snapshot: string;
+                visits: {
+                    id: string;
+                    version: number;
+                    time: string;
+                    customer: string;
+                    completed: boolean;
+                    paid: boolean;
+                    marked: boolean;
+                    method: string | null;
+                    amountGrosze: number;
+                    dueGrosze: number;
+                    bonusGrosze: number;
+                    voucherGrosze: number;
+                    tipGrosze: number;
+                    tipPaidOut: boolean;
+                }[];
+            }[];
+        };
         DaySummary: {
             date: string;
             /** @enum {string} */
@@ -7037,6 +7091,7 @@ export interface components {
             missing: string[];
         };
         Location: {
+            controlledAccounting?: boolean;
             id: string;
             organizationId: string;
             name: string;
@@ -7109,6 +7164,7 @@ export interface components {
             updatedAt: string;
         };
         LocationList: {
+            controlledAccounting?: boolean;
             id: string;
             organizationId: string;
             name: string;
@@ -9833,6 +9889,7 @@ export interface components {
             };
         };
         TillClose: {
+            controlled?: boolean;
             date: string;
             currency: string;
             /** @description What should be in the till now: cash visits plus gift vouchers sold for cash plus cash put in minus cash taken out, in hundredths of the salon currency */
@@ -9886,6 +9943,11 @@ export interface components {
             }[];
             /** @description null — the till of that day was not counted yet */
             close: {
+                fiscal?: {
+                    totalGrosze: number;
+                    servicesGrosze?: number;
+                    productsGrosze?: number;
+                };
                 /** @description The cash counted in the till, in hundredths of the salon currency */
                 countedCashGrosze: number;
                 /** @description What should have been in the till when it was counted, in hundredths of the salon currency */
@@ -10917,6 +10979,7 @@ export interface operations {
                     description?: string | null;
                     bookingTerms?: string | null;
                     privacyPolicy?: string | null;
+                    controlledAccounting?: boolean;
                     drinkMenu?: {
                         /** Format: uuid */
                         id?: string;
@@ -18011,6 +18074,59 @@ export interface operations {
             };
         };
     };
+    ReportsController_settlement: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySettlement"];
+                };
+            };
+        };
+    };
+    ReportsController_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    date: string;
+                    /** Format: uuid */
+                    staffId: string;
+                    snapshot: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DaySettlement"];
+                };
+            };
+        };
+    };
     ReportsController_daySummary: {
         parameters: {
             query: {
@@ -18199,6 +18315,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    fiscal?: {
+                        totalGrosze: number;
+                        servicesGrosze?: number;
+                        productsGrosze?: number;
+                    };
                     date: string;
                     countedCashGrosze: number;
                     note?: string | null;

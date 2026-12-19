@@ -773,6 +773,7 @@ export type SalonReport = z.infer<typeof salonReportSchema>;
 export const tillCloseSchema = responseSchema(
   'TillClose',
   z.strictObject({
+    controlled: z.boolean().optional(),
     date: z.string(),
     currency: z.string(),
     expectedCashGrosze: money(
@@ -831,6 +832,13 @@ export const tillCloseSchema = responseSchema(
       .describe('Task 236: cash put in or taken out that day, oldest first'),
     close: z
       .strictObject({
+        fiscal: z
+          .strictObject({
+            totalGrosze: z.number().int(),
+            servicesGrosze: z.number().int().optional(),
+            productsGrosze: z.number().int().optional(),
+          })
+          .optional(),
         countedCashGrosze: money('The cash counted in the till'),
         expectedCashGrosze: money('What should have been in the till when it was counted'),
         differenceGrosze: z

@@ -31,6 +31,7 @@ export interface SalonForm {
   postalCode: string;
   phone: string;
   description: string;
+  controlledAccounting: boolean;
   onlineBookingEnabled: boolean;
   /** Task 319, "Zasady rezerwacji" — typed by the person, checked on save. */
   minLeadMinutes: string;
@@ -80,6 +81,7 @@ export function salonForm(location: Location): SalonForm {
     postalCode: location.postalCode,
     phone: location.phone ?? '',
     description: location.description ?? '',
+    controlledAccounting: !!location.controlledAccounting,
     onlineBookingEnabled: location.onlineBookingEnabled,
     minLeadMinutes: String(location.minLeadMinutes),
     bookingHorizonDays: String(location.bookingHorizonDays),
@@ -118,6 +120,7 @@ export interface SalonChanges {
   postalCode?: string;
   phone?: string | null;
   description?: string;
+  controlledAccounting?: boolean;
   onlineBookingEnabled?: boolean;
   minLeadMinutes?: number;
   bookingHorizonDays?: number;
@@ -219,6 +222,8 @@ export function salonChanges(
   if (city !== location.city) changes.city = city;
   if (postalCode !== location.postalCode) changes.postalCode = postalCode;
   if (description !== (location.description ?? '')) changes.description = description;
+  if (form.controlledAccounting !== !!location.controlledAccounting)
+    changes.controlledAccounting = form.controlledAccounting;
   if (form.onlineBookingEnabled !== location.onlineBookingEnabled) {
     changes.onlineBookingEnabled = form.onlineBookingEnabled;
   }

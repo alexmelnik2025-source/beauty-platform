@@ -129,7 +129,9 @@ export function TillCloseSection(props: {
             <TillMovements {...props} view={view} write={write} busy={busy} />
           </Disclosure>
           <OtherPayments {...props} view={view} write={write} busy={busy} />
-          <TillCount {...props} view={view} write={write} busy={busy} footer={footer} />
+          {!view.controlled && (
+            <TillCount {...props} view={view} write={write} busy={busy} footer={footer} />
+          )}
         </View>
       )}
     </TillReport>
@@ -153,8 +155,8 @@ export function TillReminder(props: {
   const { salon, today, t } = props;
   return (
     <TillReport {...props} key={reportKey(salon, today)} date={today}>
-      {({ unclosedDay }) =>
-        unclosedDay ? (
+      {({ unclosedDay, controlled }) =>
+        unclosedDay && controlled !== false ? (
           <View style={styles.reminder} testID="till-reminder">
             <Text role="status" style={[styles.diff, { flex: 1 }]}>
               {fill(t.day.tillUnclosed, { day: dayTitle(unclosedDay, props.locale) })}

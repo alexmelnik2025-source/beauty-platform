@@ -54,6 +54,7 @@ import {
 } from './reports.schemas';
 import { CSV_LOCALES } from './visits-csv';
 import { ReportsService } from './reports.service';
+import { settlementSchema, finishSchema, type Finish } from './settlement';
 import { TillCloseService } from './till-close.service';
 
 const locationIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Location') });
@@ -88,6 +89,34 @@ export class ReportsController {
     @Query(new ZodValidationPipe(reportQuerySchema)) query: ReportQuery,
   ): Promise<SalonReport> {
     return this.reports.get(m, auth.userId, locationId, query);
+  }
+
+  @Get('settlement')
+  @ApiOperation({
+    summary: 'Local booking totals or shifts, restricted to own staff profiles for specialists',
+  })
+  @ApiQuery({ name: 'date', example: '2026-12-17' })
+  @ApiZodResponse(settlementSchema)
+  settlement(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) id: string,
+    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+  ) {
+    return this.till.day(m, auth.userId, id, query.date);
+  }
+
+  @Put('settlement')
+  @ApiOperation({ summary: 'Finish a reviewed shift, rejecting stale or incomplete payments' })
+  @ApiZodBody(finishSchema)
+  @ApiZodResponse(settlementSchema)
+  finish(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) id: string,
+    @Body(new ZodValidationPipe(finishSchema)) input: Finish,
+  ) {
+    return this.till.finish(m, auth.userId, id, input);
   }
 
   @Get('day-summary')

@@ -55,7 +55,15 @@ import { locationCache } from './MessagesScreen';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 
 type SettingsSection =
-  'online' | 'details' | 'languages' | 'country' | 'rules' | 'questions' | 'legal' | 'photos';
+  | 'accounting'
+  | 'online'
+  | 'details'
+  | 'languages'
+  | 'country'
+  | 'rules'
+  | 'questions'
+  | 'legal'
+  | 'photos';
 
 const photoCache = new SalonReadCache<SalonPhoto[]>();
 
@@ -628,6 +636,16 @@ export function SalonScreen(props: {
       title: t.navigation.salonDetails,
       hint: location?.name ?? salon.locationName,
     },
+    ...(salon.role === 'staff'
+      ? []
+      : [
+          {
+            key: 'accounting' as const,
+            icon: '◉',
+            title: t.accounting.mode,
+            hint: form?.controlledAccounting ? t.accounting.control : t.accounting.simple,
+          },
+        ]),
     { key: 'languages', icon: '◎', title: s.languages, hint: s.languagesHint },
     { key: 'country', icon: '◷', title: s.country, hint: s.timeZoneHint },
     { key: 'rules', icon: '▦', title: s.rules, hint: s.stepHint },
@@ -728,6 +746,47 @@ export function SalonScreen(props: {
         {draft && form ? (
           selected ? (
             {
+              accounting: () => (
+                <>
+                  <Text style={styles.small}>{t.accounting.auto}</Text>
+                  {[false, true].map((control) => {
+                    const selected = form.controlledAccounting === control;
+                    const label = control ? t.accounting.control : t.accounting.simple;
+                    return (
+                      <Pressable
+                        key={label}
+                        accessibilityRole="radio"
+                        accessibilityLabel={label}
+                        aria-checked={selected}
+                        accessibilityState={{ checked: selected }}
+                        onPress={() => draft.change('controlledAccounting', control)}
+                        style={{
+                          borderRadius: 20,
+                          padding: 16,
+                          backgroundColor: colors.card,
+                          borderWidth: 2,
+                          borderColor: selected ? colors.ink : colors.line,
+                          gap: 8,
+                        }}
+                      >
+                        <View style={styles.row}>
+                          <Text style={[styles.value, { flex: 1 }]}>{label}</Text>
+                          <Text aria-hidden style={{ fontSize: 24 }}>
+                            {selected ? '◉' : '○'}
+                          </Text>
+                        </View>
+                        {(control ? t.accounting.controlHint : t.accounting.simpleHint)
+                          .split('\n')
+                          .map((line) => (
+                            <Text key={line} style={styles.small}>
+                              • {line}
+                            </Text>
+                          ))}
+                      </Pressable>
+                    );
+                  })}
+                </>
+              ),
               online: () => (
                 <Card>
                   <View style={styles.switchRow}>

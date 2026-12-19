@@ -39,6 +39,7 @@ import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
 import { errorText } from '../errors';
+import { SettlementEntry, SettlementScreen } from './SettlementScreen';
 import { DayOverview } from './DayOverview';
 import { fill, type Dictionary } from '../i18n';
 import {
@@ -163,6 +164,7 @@ export function DayScreen(props: {
   const [canReport, setCanReport] = useState(salon.role !== 'staff');
   const [reportsOpen, setReportsOpen] = useState(false);
   const [weekOpen, setWeekOpen] = useState(false);
+  const [settlementOpen, setSettlementOpen] = useState(false);
   const [salonOpen, setSalonOpen] = useState(false);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [salonName, setSalonName] = useState(salon.locationName);
@@ -266,7 +268,17 @@ export function DayScreen(props: {
       alive = false;
     };
   }, [api, salon, date, today, canReport, dayResponse]);
-  const till = dayReport && tillOf(dayReport.report, date, dayReport.close);
+  // In simple mode the booking summary is enough unless there are actual receipts or a prior count.
+  const till =
+    dayReport &&
+    (dayReport.close?.controlled !== false ||
+      dayReport.close.close ||
+      dayReport.report.totals.paid ||
+      dayReport.close.movements.length ||
+      dayReport.close.otherPayments.length ||
+      dayReport.close.vouchersCashGrosze)
+      ? tillOf(dayReport.report, date, dayReport.close)
+      : null;
 
   const canBrowseSalon = salon.role !== 'staff';
   const access = businessMenuAccess(salon.role, myPerms?.permissions);
@@ -657,6 +669,21 @@ export function DayScreen(props: {
       />
     );
   }
+
+  if (settlementOpen)
+    return (
+      <SettlementScreen
+        api={api}
+        salon={salon}
+        t={t}
+        locale={props.locale}
+        date={date}
+        onBack={() => {
+          setSettlementOpen(false);
+          void load();
+        }}
+      />
+    );
 
   if (salonOpen) {
     return (
@@ -1121,6 +1148,18 @@ export function DayScreen(props: {
           <View nativeID={gridId}>{renderGrid(calendar, date, load, setLocked)}</View>
         )}
       {visitCards}
+      {calendar?.from === date && date <= today && (
+        <SettlementEntry
+          key={date}
+          api={api}
+          salon={salon}
+          t={t}
+          locale={props.locale}
+          date={date}
+          reload={reloads}
+          open={() => setSettlementOpen(true)}
+        />
+      )}
       {calendar?.from === date && (
         <DayOverview
           key={'overview-' + date}

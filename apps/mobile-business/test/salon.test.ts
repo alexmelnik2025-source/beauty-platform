@@ -45,6 +45,7 @@ const salon = (over: Partial<Location> = {}) =>
 describe('salonForm', () => {
   it('starts with the salon as saved, empty texts for what is not set', () => {
     expect(salonForm(salon({ phone: null }))).toEqual({
+      controlledAccounting: false,
       name: 'Gestalt Barbershop',
       addressLine: 'ul. Józefa Bema 91',
       city: 'Warszawa',

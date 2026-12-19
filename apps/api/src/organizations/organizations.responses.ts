@@ -25,6 +25,7 @@ export const organizationListSchema = responseSchema(
 export const locationSchema = responseSchema(
   'Location',
   z.strictObject({
+    controlledAccounting: z.boolean().optional(),
     id: z.string(),
     organizationId: z.string(),
     name: z.string(),

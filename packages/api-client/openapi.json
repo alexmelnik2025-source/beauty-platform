@@ -1626,6 +1626,9 @@
                       }
                     ]
                   },
+                  "controlledAccounting": {
+                    "type": "boolean"
+                  },
                   "drinkMenu": {
                     "maxItems": 12,
                     "type": "array",
@@ -17497,6 +17500,115 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/settlement": {
+      "get": {
+        "operationId": "ReportsController_settlement",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-17"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaySettlement"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Local booking totals or shifts, restricted to own staff profiles for specialists",
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "operationId": "ReportsController_finish",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string"
+                  },
+                  "staffId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "snapshot": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "date",
+                  "staffId",
+                  "snapshot"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DaySettlement"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Finish a reviewed shift, rejecting stale or incomplete payments",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/day-summary": {
       "get": {
         "operationId": "ReportsController_daySummary",
@@ -17940,6 +18052,30 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "fiscal": {
+                    "type": "object",
+                    "properties": {
+                      "totalGrosze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000000
+                      },
+                      "servicesGrosze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000000
+                      },
+                      "productsGrosze": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000000
+                      }
+                    },
+                    "required": [
+                      "totalGrosze"
+                    ],
+                    "additionalProperties": false
+                  },
                   "date": {
                     "type": "string"
                   },
@@ -26215,6 +26351,187 @@
         ],
         "additionalProperties": false
       },
+      "DaySettlement": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "controlled": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "own",
+              "location"
+            ]
+          },
+          "servicesGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "productsGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "clients": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "totalGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "cashGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "cardGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "tipsOutGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "missing": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "settled": {
+                  "type": "boolean"
+                },
+                "snapshot": {
+                  "type": "string"
+                },
+                "visits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "time": {
+                        "type": "string"
+                      },
+                      "customer": {
+                        "type": "string"
+                      },
+                      "completed": {
+                        "type": "boolean"
+                      },
+                      "paid": {
+                        "type": "boolean"
+                      },
+                      "marked": {
+                        "type": "boolean"
+                      },
+                      "method": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "amountGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "dueGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "bonusGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "voucherGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "tipGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "tipPaidOut": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "time",
+                      "customer",
+                      "completed",
+                      "paid",
+                      "marked",
+                      "method",
+                      "amountGrosze",
+                      "dueGrosze",
+                      "bonusGrosze",
+                      "voucherGrosze",
+                      "tipGrosze",
+                      "tipPaidOut"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "clients",
+                "totalGrosze",
+                "cashGrosze",
+                "cardGrosze",
+                "tipsOutGrosze",
+                "missing",
+                "settled",
+                "snapshot",
+                "visits"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "date",
+          "controlled",
+          "scope",
+          "servicesGrosze",
+          "productsGrosze",
+          "staff"
+        ],
+        "additionalProperties": false
+      },
       "DaySummary": {
         "type": "object",
         "properties": {
@@ -27566,6 +27883,9 @@
       "Location": {
         "type": "object",
         "properties": {
+          "controlledAccounting": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -27869,6 +28189,9 @@
         "items": {
           "type": "object",
           "properties": {
+            "controlledAccounting": {
+              "type": "boolean"
+            },
             "id": {
               "type": "string"
             },
@@ -38501,6 +38824,9 @@
       "TillClose": {
         "type": "object",
         "properties": {
+          "controlled": {
+            "type": "boolean"
+          },
           "date": {
             "type": "string"
           },
@@ -38680,6 +39006,30 @@
             "description": "null — the till of that day was not counted yet",
             "type": "object",
             "properties": {
+              "fiscal": {
+                "type": "object",
+                "properties": {
+                  "totalGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "servicesGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "productsGrosze": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "totalGrosze"
+                ],
+                "additionalProperties": false
+              },
               "countedCashGrosze": {
                 "type": "integer",
                 "minimum": -9007199254740991,

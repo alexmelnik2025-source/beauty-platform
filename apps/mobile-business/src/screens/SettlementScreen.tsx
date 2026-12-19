@@ -1,0 +1,564 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
+import { formatPrice } from '../day';
+import { errorText } from '../errors';
+import { fill, type Dictionary } from '../i18n';
+import { fiscalReport, quantity, shiftLabel } from '../settlement';
+import { cashInput, parseCash, signed } from '../tillClose';
+import { parseTip, tipInput } from '../tip';
+import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import type { SalonChoice } from './SalonsScreen';
+import { VisitActionLayout } from './VisitActionLayout';
+
+type Props = { api: BusinessApi; salon: SalonChoice; date: string; t: Dictionary; locale: Locale };
+type Money = (value: number) => string;
+type Visit = Shift['visits'][number];
+type Method = Exclude<Checkout['method'], 'mixed'>;
+const shortDate = (date: string) => date.slice(8) + '.' + date.slice(5, 7);
+const title = (p: Props) =>
+  (p.salon.role === 'staff' ? p.t.accounting.myDay : p.t.accounting.till) +
+  ' · ' +
+  shortDate(p.date);
+
+export function SettlementEntry(props: Props & { reload: number; open: () => void }) {
+  const { api, salon, date, t, locale, reload } = props;
+  const [day, setDay] = useState<DaySettlement>();
+  useEffect(() => {
+    let active = true;
+    api
+      .settlement(salon.orgId, salon.locationId, date)
+      .then((data) => {
+        if (active && data.date === date && (salon.role !== 'staff' || data.scope === 'own'))
+          setDay(data);
+      })
+      .catch(() => {
+        if (active) setDay(undefined);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, salon, date, reload]);
+  if (!day) return null;
+  if (day.controlled) return <Button label={title(props)} onPress={props.open} />;
+  if (!day.staff.length) return null;
+  const formatter = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: salon.currency,
+    minimumFractionDigits: 0,
+  });
+  return (
+    <Card>
+      <Text style={s.bold}>{t.accounting.summary}</Text>
+      {day.staff.map((r) => (
+        <Line
+          key={r.id}
+          label={r.name}
+          value={quantity(r.clients, locale, t) + ' · ' + formatter.format(r.totalGrosze / 100)}
+        />
+      ))}
+    </Card>
+  );
+}
+
+function Line({ label, value, warn = false }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <View style={s.row}>
+      <Text style={s.label}>{label}</Text>
+      <Text style={[s.bold, warn && s.warn]}>{value}</Text>
+    </View>
+  );
+}
+
+function Field({
+  label,
+  value,
+  set,
+  invalid,
+  t,
+  numeric = true,
+}: {
+  label: string;
+  value: string;
+  set: (v: string) => void;
+  invalid?: boolean;
+  t: Dictionary;
+  numeric?: boolean;
+}) {
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={s.label}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={set}
+        keyboardType={numeric ? 'decimal-pad' : 'default'}
+        autoCapitalize={numeric ? 'none' : 'characters'}
+        style={[s.input, invalid && { borderColor: colors.danger }]}
+      />
+      {invalid && <ErrorText>{t.checkout.invalid}</ErrorText>}
+    </View>
+  );
+}
+
+function VisitPayment({
+  visit: v,
+  t,
+  money,
+  busy,
+  pay,
+}: {
+  visit: Visit;
+  t: Dictionary;
+  money: Money;
+  busy: boolean;
+  pay: (method: Method, checkout: Checkout) => Promise<void>;
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  const [method, choose] = useState<Method>();
+  const [tip, setTip] = useState(tipInput(v.tipGrosze));
+  const [code, setCode] = useState('');
+  const [payout, setPayout] = useState<boolean>();
+  const tipGrosze = parseTip(tip);
+  const ask = !v.paid && !!tipGrosze && method !== 'cash';
+  const labels = { ...t.visit.paymentMethods, voucher: t.checkout.voucher };
+  const canPay = v.completed && !v.marked;
+  const methods: Method[] =
+    v.paid && !v.marked ? ['cash', 'card', 'blik'] : ['cash', 'card', 'blik', 'voucher'];
+  const selected = v.method ?? method;
+  return (
+    <Card>
+      <Line label={v.time + ' ' + v.customer} value={money(v.amountGrosze)} />
+      {v.bonusGrosze > 0 && (
+        <Line label={'🔒 ' + t.visit.paymentMethods.bonusy} value={money(v.bonusGrosze)} />
+      )}
+      {v.voucherGrosze > 0 && <Line label={t.checkout.voucher} value={money(v.voucherGrosze)} />}
+      {!v.completed ? (
+        <Text style={s.muted}>{t.accounting.unfinished}</Text>
+      ) : v.method === 'mixed' ? (
+        <Text>{t.checkout.mixed}</Text>
+      ) : v.method === 'transfer' || v.method === 'other' ? (
+        <Text>{labels[v.method]}</Text>
+      ) : (
+        v.dueGrosze > 0 && (
+          <View style={s.methods}>
+            {methods.map((m) => {
+              const active = m === selected;
+              return (
+                <Pressable
+                  key={m}
+                  accessibilityRole="button"
+                  accessibilityLabel={labels[m]}
+                  aria-pressed={active}
+                  accessibilityState={{ selected: active, disabled: busy || !canPay }}
+                  disabled={busy || !canPay}
+                  onPress={() => {
+                    choose(m);
+                    setPayout(undefined);
+                  }}
+                  style={[
+                    s.method,
+                    { flexBasis: width / fontScale < 420 ? '42%' : '20%' },
+                    active ? s.active : canPay && !method && s.missing,
+                  ]}
+                >
+                  <Text style={[s.choice, active ? s.light : canPay && !method && s.warn]}>
+                    {labels[m]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )
+      )}
+      {v.marked || v.paid
+        ? v.tipGrosze > 0 && (
+            <Text style={s.muted}>
+              {fill(t.visit.tipShown, { amount: money(v.tipGrosze) })}
+              {v.tipPaidOut ? ' · ' + t.checkout.paidTips : ''}
+            </Text>
+          )
+        : null}
+      {canPay &&
+        (!method ? (
+          <Text style={s.warn}>{t.accounting.missing}</Text>
+        ) : (
+          <>
+            {!v.paid && (
+              <Field
+                t={t}
+                label={t.checkout.noRevenue}
+                value={tip}
+                set={setTip}
+                invalid={tipGrosze === null}
+              />
+            )}
+            {method === 'voucher' && (
+              <Field t={t} label={t.checkout.code} value={code} set={setCode} numeric={false} />
+            )}
+            {ask && (
+              <>
+                <Text>{t.checkout.out}</Text>
+                <Button
+                  kind="secondary"
+                  label={t.checkout.now}
+                  selected={payout === true}
+                  onPress={() => setPayout(true)}
+                />
+                <Button
+                  kind="secondary"
+                  label={t.checkout.later}
+                  selected={payout === false}
+                  onPress={() => setPayout(false)}
+                />
+              </>
+            )}
+            <Button
+              disabled={
+                busy ||
+                tipGrosze === null ||
+                (ask && payout === undefined) ||
+                (method === 'voucher' && !code.trim())
+              }
+              label={
+                t.checkout.settle + ' · ' + money(v.dueGrosze + (v.paid ? 0 : (tipGrosze ?? 0)))
+              }
+              onPress={() =>
+                pay(method, {
+                  method,
+                  tipGrosze: tipGrosze ?? 0,
+                  totalGrosze: v.dueGrosze + (tipGrosze ?? 0),
+                  ...(ask ? { payTipNow: payout } : {}),
+                  ...(method === 'voucher' ? { voucherCode: code.trim() } : {}),
+                })
+              }
+            />
+          </>
+        ))}
+    </Card>
+  );
+}
+
+function ShiftTotals({ row, t, money }: { row: Shift; t: Dictionary; money: Money }) {
+  const labels = t.visit.paymentMethods;
+  return (
+    <View style={s.totals}>
+      <Line label={labels.cash} value={money(row.cashGrosze)} />
+      <Line label={labels.card + ' / ' + labels.blik} value={money(row.cardGrosze)} />
+      <Line label={t.accounting.tips} value={money(0 - row.tipsOutGrosze)} />
+      <Line label={t.accounting.mine} value={money(row.cashGrosze - row.tipsOutGrosze)} />
+    </View>
+  );
+}
+
+export function SettlementScreen(props: Props & { onBack: () => void }) {
+  const { api, salon, date, t, locale, onBack } = props;
+  const w = t.accounting;
+  const { orgId, locationId } = salon;
+  const manager = salon.role !== 'staff';
+  const [day, setDay] = useState<DaySettlement>();
+  const [till, setTill] = useState<TillClose>();
+  const [selected, select] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [counted, setCounted] = useState('');
+  const [total, setTotal] = useState('');
+  const [split, setSplit] = useState(false);
+  const [services, setServices] = useState('');
+  const [products, setProducts] = useState('');
+  const [saved, setSaved] = useState(false);
+  const money = (n: number) => formatPrice(n, salon.currency, locale);
+  const run = useCallback(
+    async (action: () => Promise<void>) => {
+      setBusy(true);
+      setError('');
+      setSaved(false);
+      try {
+        await action();
+      } catch (e) {
+        setError(errorText(e, t) || t.error.network);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [t],
+  );
+  const refresh = useCallback(
+    async (initial = false) => {
+      const data = await api.settlement(orgId, locationId, date);
+      if (data.date !== date || !data.controlled || data.scope !== (manager ? 'location' : 'own'))
+        throw new Error();
+      const view = manager ? await api.tillClose(orgId, locationId, date) : undefined;
+      setDay(data);
+      setTill(view);
+      if (initial && view?.close) {
+        const f = view.close.fiscal;
+        setCounted(cashInput(view.close.countedCashGrosze));
+        if (f) {
+          setTotal(cashInput(f.totalGrosze));
+          if (f.servicesGrosze != null && f.productsGrosze != null) {
+            setSplit(true);
+            setServices(cashInput(f.servicesGrosze));
+            setProducts(cashInput(f.productsGrosze));
+          }
+        }
+      }
+    },
+    [api, date, locationId, orgId, manager],
+  );
+  useEffect(() => {
+    void run(() => refresh(true));
+  }, [run, refresh]);
+  const row = selected
+    ? day?.staff.find((r) => r.id === selected)
+    : !manager && day?.staff.length === 1
+      ? day.staff[0]
+      : undefined;
+  function back() {
+    if (busy) return;
+    if (selected) {
+      select(undefined);
+      setError('');
+    } else onBack();
+  }
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  });
+  const waiting = day?.staff.find((r) => !r.settled);
+  const cash = parseCash(counted);
+  const fiscal = fiscalReport(total, split, services, products);
+  const finish = () =>
+    run(async () => {
+      if (!row) return;
+      await api.settlement(orgId, locationId, date, row);
+      await refresh();
+      select(undefined);
+    });
+  const close = () =>
+    run(async () => {
+      if (!till || !fiscal || cash === null || waiting) return;
+      const result = await api.closeTill(
+        orgId,
+        locationId,
+        date,
+        cash,
+        till.close?.note ?? null,
+        till.close?.nonCashChecked,
+        fiscal,
+      );
+      setTill(result);
+      setSaved(true);
+    });
+  function comparison(label: string, text: string, set: (v: string) => void, expected: number) {
+    const value = parseCash(text);
+    return (
+      <>
+        <Field
+          t={t}
+          label={label}
+          value={text}
+          set={(v) => {
+            setSaved(false);
+            set(v);
+          }}
+          invalid={!!text && value === null}
+        />
+        {value !== null && (
+          <Line
+            warn={value !== expected}
+            label={w.difference}
+            value={signed(value - expected, money)}
+          />
+        )}
+      </>
+    );
+  }
+  const heading = selected && row ? row.name + ' · ' + shortDate(date) : title(props);
+  return (
+    <VisitActionLayout
+      contentStyle={s.body}
+      error={
+        error ? (
+          <>
+            <ErrorText>{error}</ErrorText>
+          </>
+        ) : null
+      }
+      action={
+        row ? (
+          <Button
+            label={shiftLabel(row, locale, t)}
+            disabled={row.missing > 0 || row.settled || !!error}
+            busy={busy}
+            onPress={finish}
+          />
+        ) : till ? (
+          <Button
+            label={
+              saved
+                ? t.day.tillClosed
+                : t.day.tillClose + (waiting ? ' · ' + fill(w.wait, { name: waiting.name }) : '')
+            }
+            busy={busy}
+            disabled={!!waiting || !fiscal || cash === null || saved || !!error}
+            onPress={close}
+          />
+        ) : error ? (
+          <Button label={t.day.refresh} onPress={() => run(() => refresh(true))} />
+        ) : null
+      }
+    >
+      <View style={s.row}>
+        <Button kind="link" label={t.visit.back} onPress={back} disabled={busy} />
+        <Button
+          kind="link"
+          label={t.day.refresh}
+          onPress={() => run(() => refresh(!day))}
+          disabled={busy}
+        />
+      </View>
+      <Heading>{heading}</Heading>
+      {!day && !error && <Text>{t.loading}</Text>}
+      {day && !day.staff.length && <Text>{w.empty}</Text>}
+      {row ? (
+        <>
+          <Text style={s.muted}>{w.mark}</Text>
+          {row.visits.map((v) => (
+            <VisitPayment
+              key={v.id + '-' + v.version}
+              visit={v}
+              t={t}
+              money={money}
+              busy={busy}
+              pay={(method, checkout) =>
+                run(async () => {
+                  if (v.paid && method !== 'voucher')
+                    await api.setPaid(orgId, locationId, v.id, v.version, true, method);
+                  else await api.checkout(orgId, locationId, v.id, v.version, checkout);
+                  await refresh();
+                })
+              }
+            />
+          ))}
+          <ShiftTotals row={row} money={money} t={t} />
+        </>
+      ) : (
+        day && (
+          <>
+            {day.staff.map((person) => (
+              <Card key={person.id}>
+                <View style={s.row}>
+                  <Text style={s.bold}>{person.name}</Text>
+                  <Text
+                    style={[s.bold, { color: person.settled ? colors.success : colors.danger }]}
+                  >
+                    {person.settled ? w.done : w.pending}
+                  </Text>
+                </View>
+                <Text style={s.muted}>
+                  {w.visits} · {person.visits.length}
+                  {person.missing ? ' · ' + w.missing + ' ' + person.missing : ''}
+                </Text>
+                <Line label={t.visit.paymentMethods.cash} value={money(person.cashGrosze)} />
+                <Line
+                  label={t.visit.paymentMethods.card + ' / ' + t.visit.paymentMethods.blik}
+                  value={money(person.cardGrosze)}
+                />
+                {!!person.tipsOutGrosze && (
+                  <Line label={w.tips} value={money(-person.tipsOutGrosze)} />
+                )}
+                {(!manager || !person.settled) && (
+                  <Button
+                    label={
+                      manager ? fill(w.cover, { name: person.name }) : w.myDay + ' · ' + person.name
+                    }
+                    kind="link"
+                    disabled={busy}
+                    onPress={() => select(person.id)}
+                  />
+                )}
+              </Card>
+            ))}
+            {till && (
+              <Card>
+                <Line label={w.expected} value={money(till.expectedCashGrosze)} />
+                {comparison(w.counted, counted, setCounted, till.expectedCashGrosze)}
+                <View style={s.divider} />
+                <Line label={w.app} value={money(day.servicesGrosze + day.productsGrosze)} />
+                {comparison(w.fiscal, total, setTotal, day.servicesGrosze + day.productsGrosze)}
+                <Button
+                  label={w.split}
+                  kind="link"
+                  expanded={split}
+                  onPress={() => {
+                    setSplit(!split);
+                    setSaved(false);
+                  }}
+                />
+                {split && (
+                  <>
+                    {comparison(w.services, services, setServices, day.servicesGrosze)}
+                    {comparison(w.products, products, setProducts, day.productsGrosze)}
+                    {parseCash(total) !== null &&
+                      parseCash(services) !== null &&
+                      parseCash(products) !== null &&
+                      !fiscal && <ErrorText>{w.mismatch}</ErrorText>}
+                  </>
+                )}
+                {till.close && (
+                  <Text style={s.muted}>
+                    {t.day.tillClosed} · {till.close.closedByName}
+                  </Text>
+                )}
+              </Card>
+            )}
+          </>
+        )
+      )}
+    </VisitActionLayout>
+  );
+}
+
+const s = StyleSheet.create({
+  body: { padding: 16, gap: 12, flexGrow: 1 },
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  bold: { fontSize: 16, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  label: { fontSize: 16, color: colors.ink, flexShrink: 1 },
+  muted: { fontSize: 14, color: colors.muted },
+  warn: { color: colors.danger, fontWeight: '600' },
+  methods: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 6 },
+  method: {
+    flexGrow: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  choice: { fontWeight: '600', color: colors.ink, fontSize: 14 },
+  light: { color: colors.card },
+  active: { backgroundColor: colors.ink, borderColor: colors.ink },
+  missing: { borderColor: colors.danger, borderStyle: 'dashed' },
+  input: {
+    fontSize: 16,
+    padding: 10,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    color: colors.ink,
+  },
+  totals: { marginTop: 'auto', gap: 10, paddingTop: 16 },
+  divider: { height: 1, backgroundColor: colors.line, marginVertical: 10 },
+});

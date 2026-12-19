@@ -184,8 +184,9 @@ export const updateLocationSchema = z
   .object(locationFields)
   .partial()
   .extend({
-    /** The version you read; a mismatch means someone else changed the location meanwhile. */
+    controlledAccounting: z.boolean().optional(),
     drinkMenu: menuInput.optional(),
+    /** The version you read; a mismatch means someone else changed the location meanwhile. */
     version: z.number().int().min(1),
   });
 
