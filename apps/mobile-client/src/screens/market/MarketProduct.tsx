@@ -1,44 +1,41 @@
 import { Sizes, Gallery } from './Variants';
 import { OldPrice } from './OldPrice';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import {
-  ApiError,
-  type ClientApi,
-  type ClientAppointment,
-  type Locale,
-  type ShopOffer,
-  type ShopProduct,
-} from '../../api';
+import { type ClientApi, type Locale, type ShopOffer, type ShopProduct } from '../../api';
 import { clientLocation } from '../../clientLocation';
-import { formatKm, formatMoment } from '../../format';
+import { formatKm } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
-import { cartText, deliveryFee, marketPrice, nextVisitAt } from '../../shop';
+import { cartText, deliveryFee, marketPrice } from '../../shop';
 import { Button, Chip, colors, Heading, Pressable, useProductSurface } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
-import { ProductActionButton, reserveOne, useProductLock } from '../VisitProductsCard';
 import { marketWords } from '../marketWords';
 import { adjacentOffer } from './catalog';
 import { Heart, ProductPhoto, productType } from './ProductCard';
 
-export type MarketActions = {
+type MarketActions = {
   product: ShopProduct;
   initialOfferId: string;
-  basket: string[];
+  basket: ReadonlyMap<string, number>;
   saved: boolean;
   onSave: () => void;
   onAdd: (offer: ShopOffer) => void;
-  onPickup: (offer: ShopOffer) => void;
   onOpenSalon: (salon: ShopOffer['salon']) => void;
-  onReserved: (offer: ShopOffer) => void;
-  onSoldOut: (offer: ShopOffer) => void;
 };
 
-function Address({ api, offer, locale }: { api: ClientApi; offer: ShopOffer; locale: Locale }) {
+export function Address({
+  api,
+  offer,
+  locale,
+}: {
+  api: ClientApi;
+  offer: ShopOffer;
+  locale: Locale;
+}) {
   const { salon } = offer;
   const [address, setAddress] = useState('');
   useEffect(() => {
-    if (salon.addressLine || salon.city) return;
+    if (salon.addressLine) return;
     const controller = new AbortController();
     api.salon(salon.slug, { locale, signal: controller.signal }).then(
       (s) => {
@@ -49,7 +46,7 @@ function Address({ api, offer, locale }: { api: ClientApi; offer: ShopOffer; loc
     );
     return () => controller.abort();
   }, [api, locale, salon]);
-  const line = [salon.addressLine, salon.city].filter(Boolean).join(', ') || address;
+  const line = address || [salon.addressLine, salon.city].filter(Boolean).join(', ');
   return line ? <Text style={styles.small}>{line}</Text> : null;
 }
 
@@ -58,8 +55,6 @@ export function MarketProduct(
     api: ClientApi;
     t: Dictionary;
     locale: Locale;
-    visits: ClientAppointment[] | null;
-    visitStatus: ReactNode;
     onBack: () => void;
     onDelivery: (offer: ShopOffer) => void;
   },
@@ -72,8 +67,6 @@ export function MarketProduct(
   const [order, setOrder] = useState<'nearest' | 'cheapest'>('cheapest');
   const [locating, setLocating] = useState(false);
   const [distanceError, setDistanceError] = useState(false);
-  const [reservations, setReservations] = useState(new Map<string, string>());
-  const lock = useProductLock();
   const radios = useRef(new Map<string, ComponentRef<typeof View>>());
   const chosen = p.offers.find((o) => o.productId === choice) ?? p.offers[0];
   const offers = p.offers.filter((o) => o.variantLabel === chosen?.variantLabel);
@@ -83,8 +76,7 @@ export function MarketProduct(
   const current = selected ?? offers[0];
   const photo = current?.variantPhotoId ?? p.photoIds?.[0] ?? p.photoId;
   const gallery = (p.photoIds?.length ?? 0) > 1;
-  const reserved = current && reservations.get(current.productId);
-  const inCart = selected && props.basket.includes(selected.productId);
+  const inCart = selected && props.basket.has(selected.productId);
   const price = (offer: ShopOffer) => marketPrice(offer.priceGrosze, offer.currency, locale);
   const distance = (o: ShopOffer) => distances.get(o.salon.slug) ?? Infinity;
   const sorted =
@@ -96,11 +88,6 @@ export function MarketProduct(
   const comparable = offers.every((o) => o.currency === current?.currency);
   const type = productType(t, locale, p);
   const [beforeSalon, afterSalon] = words.at.split('{salon}');
-  const visit = selected && props.visits && nextVisitAt(props.visits, selected.salon.slug);
-  const when = visit ? formatMoment(visit.start, visit.timezone, locale) : '';
-  const label = fill(words.reserve, { when });
-  const reserve = visit && selected ? reserveOne(api, visit.id, selected.productId) : null;
-
   async function nearest() {
     if (distances.size) return setOrder('nearest');
     setLocating(true);
@@ -150,13 +137,7 @@ export function MarketProduct(
           )}
           {!!type && <Text style={styles.type}>{type}</Text>}
           <Heading>{p.name}</Heading>
-          <Sizes
-            offers={p.offers}
-            current={current}
-            choose={choose}
-            disabled={lock.busy}
-            soldOut={t.shop.soldOut}
-          />
+          <Sizes offers={p.offers} current={current} choose={choose} soldOut={t.shop.soldOut} />
           {!multi && current && <OldPrice offer={current} locale={locale} />}
           {!multi && current && <Text style={styles.price}>{price(current)}</Text>}
           {multi && (
@@ -204,9 +185,9 @@ export function MarketProduct(
                         if (node) radios.current.set(o.productId, node);
                         else radios.current.delete(o.productId);
                       }}
-                      tabIndex={Platform.OS === 'web' ? (active && !lock.busy ? 0 : -1) : undefined}
+                      tabIndex={Platform.OS === 'web' ? (active ? 0 : -1) : undefined}
                       onKeyDown={(event) => {
-                        if (Platform.OS !== 'web' || lock.busy || !o.available) return;
+                        if (Platform.OS !== 'web' || !o.available) return;
                         const key = event.nativeEvent.key;
                         const forward = key === 'ArrowRight' || key === 'ArrowDown';
                         if (!forward && key !== 'ArrowLeft' && key !== 'ArrowUp') return;
@@ -217,9 +198,9 @@ export function MarketProduct(
                           radios.current.get(next.productId)?.focus();
                         }
                       }}
-                      accessibilityState={{ checked: active, disabled: !o.available || lock.busy }}
+                      accessibilityState={{ checked: active, disabled: !o.available }}
                       aria-checked={active}
-                      disabled={!o.available || lock.busy}
+                      disabled={!o.available}
                       onPress={() => choose(o.productId)}
                       style={[styles.offer, active && styles.selected]}
                     >
@@ -280,7 +261,6 @@ export function MarketProduct(
               {selected && selected.fulfillment?.includes('shipping') && (
                 <Pressable
                   accessibilityRole="button"
-                  disabled={lock.busy}
                   onPress={() => props.onDelivery(selected)}
                   style={styles.shipping}
                 >
@@ -292,53 +272,17 @@ export function MarketProduct(
               )}
             </View>
           )}
-          {props.visitStatus}
-          {!selected && !reserved && (
+          {!selected && (
             <Text role="status" style={styles.small}>
               {t.shop.soldOut}
             </Text>
           )}
-          {selected && !reserved && (
+          {selected && (
             <Button
               kind="secondary"
               label={cartText[locale].pickup}
-              disabled={lock.busy}
-              onPress={() => props.onPickup(selected)}
+              onPress={() => props.onAdd(selected)}
             />
-          )}
-          {reserved ? (
-            <Text role="alert" style={styles.name}>
-              {fill(t.shop.reserved, { when: reserved })}
-            </Text>
-          ) : (
-            selected &&
-            reserve && (
-              <ProductActionButton
-                key={selected.productId}
-                api={api}
-                t={t}
-                lock={lock}
-                kind="secondary"
-                label={label}
-                a11yLabel={label + ', ' + p.name + ': ' + selected.salon.name}
-                action={async (retry) => {
-                  try {
-                    const result = await reserve(retry);
-                    if (
-                      result.available.some(
-                        (item) => item.id === selected.productId && !item.available,
-                      )
-                    )
-                      props.onSoldOut(selected);
-                    setReservations((previous) => new Map(previous).set(selected.productId, when));
-                    props.onReserved(selected);
-                  } catch (error) {
-                    if (!(error instanceof ApiError && error.code === 'OUT_OF_STOCK')) throw error;
-                    props.onSoldOut(selected);
-                  }
-                }}
-              />
-            )
           )}
           {!!p.description && <Text style={styles.description}>{p.description}</Text>}
         </View>
@@ -348,7 +292,6 @@ export function MarketProduct(
           <View style={{ flex: 1 }}>
             <Button
               label={(inCart ? words.added : words.add) + ' · ' + price(selected)}
-              disabled={lock.busy}
               onPress={() => props.onAdd(selected)}
             />
           </View>

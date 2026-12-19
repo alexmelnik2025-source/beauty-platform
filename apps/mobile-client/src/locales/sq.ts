@@ -331,7 +331,7 @@ export const sq: Dictionary = {
   /** Task Q3 (screen 2): the "Sklep" tab — products from salons, picked up at the salon. */
   shipping: {
     method: 'Mënyra e dorëzimit',
-    pickup: 'Marrje në sallon',
+    pickup: 'Tërheqje në pikë',
     courier: 'Dërgesë me korrier — {price}, pagesë në dorëzim',
     free: 'Dërgesë falas nga {price}',
     street: 'Rruga dhe numri i banesës',
@@ -378,7 +378,7 @@ export const sq: Dictionary = {
     more: 'Shfaq më shumë',
     backToShop: '‹ Dyqani',
     where: 'Ku merret',
-    pickup: 'Marrje në sallon, pagesë në vend.',
+    pickup: 'Tërheqje në pikë, pagesë në vend.',
     book: 'Rezervo vizitë',
     bookAndPickUp: 'Rezervo dhe merre',
     reserve: 'Do ta marr në vizitë · {when}',

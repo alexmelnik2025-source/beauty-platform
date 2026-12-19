@@ -124,7 +124,7 @@ for (const width of [320, 1280]) {
       pl.shop.title,
       new RegExp('^' + product),
     );
-    const pickup = page.getByRole('button', { name: 'Odbiór w salonie', exact: true });
+    const pickup = page.getByRole('button', { name: 'Odbiór w punkcie', exact: true });
     await expect(pickup).toHaveAttribute('aria-pressed', 'true');
     await page.evaluate(() => {
       for (const sheet of document.styleSheets)

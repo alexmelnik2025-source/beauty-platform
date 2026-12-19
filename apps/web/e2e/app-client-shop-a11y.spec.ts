@@ -1,5 +1,10 @@
 import { openClientTab } from './client-tabs';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import {
+  recentMarketSalons,
+  openSalonProductFromMarket,
+  mockMarketSalon,
+  salonStock,
+} from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serveApp } from './mobile-app';
 
@@ -226,13 +231,17 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   await item.click();
   await expect(page.getByRole('img', { name: product.name })).toBeVisible();
   await expectLargeTextFits(page.getByRole('heading', { name: product.name }));
+  await mockMarketSalon(page, salon);
+  await openSalonProductFromMarket(page, salon.name, 'Sklep', new RegExp('^' + product.name));
   const reserve = page.getByRole('button', {
-    name: new RegExp('^Odłóż na wizytę .*, ' + product.name + ': ' + salon.name + '$'),
+    name: new RegExp('^Odbiorę przy wizycie · .*, ' + product.name + ': ' + salon.name + '$'),
   });
   await expectLargeTextFits(reserve);
   await expectTarget(reserve);
   await reserve.click();
   await expect(page.getByRole('alert')).toContainText('Odłożone na wizytę');
+  await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
+  await page.getByRole('button', { name: '‹ Wróć', exact: true }).first().click();
   await page.getByRole('button', { name: '‹ Sklep' }).click();
   await page.getByRole('button', { name: '‹ Wróć' }).click();
   await openClientTab(page, 'visits');

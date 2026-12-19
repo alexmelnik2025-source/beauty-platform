@@ -325,7 +325,7 @@ export const en: Dictionary = {
   /** Task Q3 (screen 2): the "Sklep" tab — products from salons, picked up at the salon. */
   shipping: {
     method: 'Delivery method',
-    pickup: 'Salon pickup',
+    pickup: 'Pickup at a collection point',
     courier: 'Courier delivery — {price}, cash on delivery',
     free: 'Free delivery from {price}',
     street: 'Street and house or apartment number',
@@ -372,7 +372,7 @@ export const en: Dictionary = {
     more: 'Show more',
     backToShop: '‹ Shop',
     where: 'Where to pick it up',
-    pickup: 'Pick-up at the salon, pay on the spot.',
+    pickup: 'Pickup at a collection point, pay on pickup.',
     book: 'Book a visit',
     bookAndPickUp: 'Book and pick it up',
     reserve: 'Pick up at my visit · {when}',

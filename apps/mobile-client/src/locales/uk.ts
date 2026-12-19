@@ -333,7 +333,7 @@ export const uk: Dictionary = {
   /** Task Q3 (screen 2): the "Sklep" tab — products from salons, picked up at the salon. */
   shipping: {
     method: 'Спосіб отримання',
-    pickup: 'Самовивіз із салону',
+    pickup: 'Забрати в пункті',
     courier: 'Доставка кур’єром — {price}, оплата при отриманні',
     free: 'Безкоштовна доставка від {price}',
     street: 'Вулиця, будинок і квартира',
@@ -380,7 +380,7 @@ export const uk: Dictionary = {
     more: 'Показати ще',
     backToShop: '‹ Магазин',
     where: 'Де забрати',
-    pickup: 'Самовивіз у салоні, оплата на місці.',
+    pickup: 'Забрати в пункті, оплата на місці.',
     book: 'Записатися',
     bookAndPickUp: 'Записатися і забрати',
     reserve: 'Заберу на візиті · {when}',

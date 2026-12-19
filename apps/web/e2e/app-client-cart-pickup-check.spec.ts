@@ -1,9 +1,16 @@
+import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { cartText, marketText } from '../../mobile-client/src/shop';
 import { enlargeText } from './app-audit-client-fixture';
 import { openClientTab } from './client-tabs';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import {
+  recentMarketSalons,
+  salonStock,
+  cartSlot,
+  chooseCartSlot,
+  mockCartSchedule,
+} from './market-fixture';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -123,59 +130,83 @@ for (const locale of ['pl', 'ru'] as const) {
           await mockShop(page, locale);
           const ordered: string[] = [];
           let failOnce = count === 3;
-          await page.route('**/v1/client/appointments/previous/products/pickup', (r) => {
+          await mockCartSchedule(page, salon.slug);
+          const keys: string[] = [];
+          await page.route('**/v1/client/locations/studio/shop/pickups', (r) => {
             expect(r.request().method()).toBe('POST');
+            const key = r.request().headers()['idempotency-key']!;
+            expect(key).toBeTruthy();
+            keys.push(key);
+            expect(r.request().postDataJSON()).toEqual({
+              pickupAt: cartSlot.pickupAt,
+              locale,
+              items: products.slice(0, count).map((p) => ({ productId: p.id, quantity: 1 })),
+            });
             if (failOnce) {
               failOnce = false;
               return r.fulfill({ status: 500, json: {} });
             }
-            const { productId, quantity } = r.request().postDataJSON();
-            expect(quantity).toBe(1);
-            ordered.push(productId);
-            return r.fulfill({ json: { products } });
+            for (const item of r.request().postDataJSON().items) ordered.push(item.productId);
+            return r.fulfill({
+              json: {
+                id: 'cart-order',
+                pickupAt: cartSlot.pickupAt,
+                pickupTimezone: 'Europe/Warsaw',
+                currency: 'PLN',
+                totalGrosze: count === 1 ? 1500 : 9000,
+                items: products.slice(0, count).map((p) => ({ ...p, quantity: 1 })),
+              },
+            });
           });
           await page.goto(app.url);
           await openClientTab(page, 'market');
           const button = (name: string) => page.getByRole('button', { name, exact: true });
-          const text = (value: string) => page.getByText(value, { exact: true });
+          const sheet = page.getByRole('dialog');
+          const text = (value: string) => sheet.getByText(value, { exact: true });
           await enlargeText(page.getByRole('heading', { name: market.title, exact: true }), width);
           const items = products.slice(0, count);
           for (const item of items)
             await button(market.add + ': ' + item.name + ', ' + salon.name).click();
           await button(market.cart + ', ' + count).click();
-          await readable(text(cart.count + ': ' + count));
-          await readable(
-            text(t.visitProducts.total.replace('{amount}', count === 1 ? '15 zł' : '90 zł')),
-          );
+          await readable(sheet.getByLabel(cart.count + ': ' + count));
+          const total = text(cart.total).locator('..');
+          await expect(total).toContainText(count === 1 ? '15 zł' : '90 zł');
+          await readable(total);
+          await readable(text(cart.payment));
           for (const item of items) {
             await readable(text(item.name));
             await usable(button(market.remove + ': ' + item.name + ', ' + salon.name));
           }
           await noDelivery(page);
-          await usable(button(cart.pickup));
-          await button(cart.pickup).click();
-          await usable(button(market.cart));
+          await readable(text(cart.pickup));
+          await usable(button(cart.when));
+          await usable(button(cart.close));
+          await chooseCartSlot(page, cart.when);
           for (const item of items) await readable(text(item.name));
           await noDelivery(page);
-          await usable(button(cart.hold));
-          await button(cart.hold).click();
+          const submit = button(pickupWords[locale].submit);
+          await usable(submit);
+          await submit.click();
           if (count === 3) {
             await expect(text(t.error.generic)).toHaveCount(1);
             await expect(page.getByRole('alert')).toHaveText([t.error.generic]);
             await readable(text(t.error.generic));
-            await expect(text(t.visitProducts.pickupOrdered)).toHaveCount(0);
-            await button(cart.hold).click();
+            await expect(sheet.getByRole('status')).toHaveCount(0);
+            await submit.click();
             await expect(text(t.error.generic)).toHaveCount(0);
           }
-          const confirmations = page
-            .getByRole('status')
-            .filter({ hasText: t.visitProducts.pickupOrdered });
-          await expect(confirmations).toHaveCount(count);
-          for (const confirmation of await confirmations.all()) await readable(confirmation);
+          const confirmation = sheet.getByRole('status');
+          await expect(confirmation).toContainText('10:15');
+          await readable(confirmation);
+          for (const item of items) await readable(text(item.name + ' × 1'));
+          expect(keys).toHaveLength(count === 3 ? 2 : 1);
+          expect(new Set(keys).size).toBe(1);
+          await usable(button(market.cart));
           expect(ordered.sort()).toEqual(items.map((item) => item.id).sort());
           await button(market.cart).click();
           await readable(page.getByRole('status').filter({ hasText: market.empty }));
-          await expect(button(cart.pickup)).toHaveCount(0);
+          await expect(text(cart.pickup)).toHaveCount(0);
+          await expect(submit).toHaveCount(0);
           await noDelivery(page);
         });
       }

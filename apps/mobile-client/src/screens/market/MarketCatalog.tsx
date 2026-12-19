@@ -12,7 +12,13 @@ import {
 import type { Locale, ShopCategory, ShopProduct } from '../../api';
 import type { Dictionary } from '../../i18n';
 import { errorText } from '../../errors';
-import { emptyMarketSelection, marketCategories, marketText } from '../../shop';
+import {
+  basketCount,
+  type Basket,
+  emptyMarketSelection,
+  marketCategories,
+  marketText,
+} from '../../shop';
 import { Button, Chip, colors, ErrorText, Pressable } from '../../ui';
 import { MarketFilters } from '../MarketFilters';
 import { marketSummary, marketWords, productCount } from '../marketWords';
@@ -37,7 +43,7 @@ type CatalogProps = {
   locale: Locale;
   state: CatalogState;
   onChange: (state: CatalogState) => void;
-  basket: string[];
+  basket: Basket;
   saved: string[];
   onSave: (id: string) => void;
   onToggle: (id: string) => void;
@@ -77,11 +83,20 @@ const CatalogCard = memo(function CatalogCard({
   );
 });
 
+export function BagIcon() {
+  return (
+    <View style={styles.bag}>
+      <View style={styles.loop} />
+    </View>
+  );
+}
+
 export function MarketCatalog(props: CatalogProps) {
   const { t, locale, items, state, basket, saved, busy, failure } = props;
   const { category, query, filters, savedOnly } = state;
   const words = marketWords[locale],
     labels = marketText[locale];
+  const count = basketCount(basket);
   const [editing, setEditing] = useState(false);
   const cardWidth = (Math.min(640, useWindowDimensions().width) - 32 - 10) / 2;
   const categories = useMemo(() => marketCategories(items), [items]);
@@ -165,7 +180,7 @@ export function MarketCatalog(props: CatalogProps) {
       locale={locale}
       actions={actions}
       selected={
-        item.offers.length === 1 && !!item.offers[0] && basket.includes(item.offers[0].productId)
+        item.offers.length === 1 && !!item.offers[0] && basket.has(item.offers[0].productId)
       }
       saved={savedIds.has(item.id)}
     />
@@ -249,16 +264,14 @@ export function MarketCatalog(props: CatalogProps) {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={basket.length ? labels.cart + ', ' + basket.length : labels.cart}
+              accessibilityLabel={count ? labels.cart + ', ' + count : labels.cart}
               onPress={props.onCart}
               style={styles.cart}
             >
-              <View style={styles.bag}>
-                <View style={styles.loop} />
-              </View>
-              {basket.length > 0 && (
+              <BagIcon />
+              {count > 0 && (
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{basket.length}</Text>
+                  <Text style={styles.badgeText}>{count}</Text>
                 </View>
               )}
             </Pressable>
@@ -406,9 +419,7 @@ export function MarketCatalog(props: CatalogProps) {
             </View>
           )}
           {featured.length > 0 && visible.length > featured.length && (
-            <Text role="heading" aria-level={2} style={styles.section}>
-              {t.shop.more}
-            </Text>
+            <Button kind="secondary" label={t.shop.more} onPress={() => update({ all: true })} />
           )}
         </View>
       }

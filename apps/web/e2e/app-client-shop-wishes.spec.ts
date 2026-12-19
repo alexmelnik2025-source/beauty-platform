@@ -1,3 +1,4 @@
+import { openSalonProductFromMarket } from './market-fixture';
 import { signInForBooking } from './booking-account';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -216,11 +217,14 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await item.click();
     await expectNameFits(page.getByRole('heading', { name: product }));
     await expectNameFits(page.getByText(salonName, { exact: true }).filter({ visible: true }));
-    const reserve = page.getByRole('button', { name: /^Odłóż na wizytę .+,/ });
+    await openSalonProductFromMarket(page, salonName, 'Sklep', new RegExp('^' + product));
+    const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie · .+,/ });
     await reserve.click();
     await expect(page.getByRole('alert')).toContainText('Odłożone na wizytę');
     await expect(reserve).toHaveCount(0);
 
+    await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
+    await page.getByRole('button', { name: '‹ Wróć', exact: true }).first().click();
     await page.getByRole('button', { name: '‹ Sklep', exact: true }).click();
     await page.getByRole('tab', { name: 'Wizyty', exact: true }).click();
     await page.getByRole('button', { name: /Pielęgnacja włosów, Pracownia/ }).click();
