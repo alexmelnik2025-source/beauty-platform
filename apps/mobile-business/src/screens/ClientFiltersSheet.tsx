@@ -59,7 +59,12 @@ export function ClientFiltersSheet({
       onShow={onShow}
     >
       <View style={styles.overlay}>
-        <Pressable accessible={false} onPress={onClose} style={StyleSheet.absoluteFill} />
+        <Pressable
+          accessible={false}
+          focusable={false}
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+        />
         <View
           testID={testID}
           style={styles.sheet}
@@ -134,7 +139,7 @@ const styles = StyleSheet.create({
   content: { gap: 10, paddingBottom: 16 },
   chip: {
     ...chipStyles.button,
-    borderRadius: 999,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.card,
