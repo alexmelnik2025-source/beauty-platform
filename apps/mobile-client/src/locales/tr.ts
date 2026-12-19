@@ -332,7 +332,7 @@ export const tr: Dictionary = {
   /** Task Q3 (screen 2): the "Sklep" tab — products from salons, picked up at the salon. */
   shipping: {
     method: 'Teslimat yöntemi',
-    pickup: 'Salondan teslim alma',
+    pickup: 'Teslim noktasından al',
     courier: 'Kurye ile teslimat — {price}, kapıda ödeme',
     free: '{price} ve üzeri ücretsiz teslimat',
     street: 'Sokak, bina ve daire numarası',
@@ -379,7 +379,7 @@ export const tr: Dictionary = {
     more: 'Daha fazla göster',
     backToShop: '‹ Mağaza',
     where: 'Nereden teslim alınır',
-    pickup: 'Salonda teslim, ödeme yerinde.',
+    pickup: 'Teslim noktasından al, yerinde ödeme.',
     book: 'Randevu al',
     bookAndPickUp: 'Randevu al ve teslim al',
     reserve: 'Ziyaretimde alacağım · {when}',

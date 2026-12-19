@@ -106,7 +106,7 @@ for (const width of [320, 1280]) {
     await page.goto(app.url + '/pl/b/' + slug);
     await page.getByRole('button', { name: pl.shop.title, exact: true }).click();
     await page.getByRole('button', { name: new RegExp(product) }).click();
-    const pickup = page.getByRole('button', { name: 'Odbiór w salonie', exact: true });
+    const pickup = page.getByRole('button', { name: 'Odbiór w punkcie', exact: true });
     await expect(pickup).toHaveAttribute('aria-pressed', 'true');
     await page.evaluate(() => {
       for (const sheet of document.styleSheets)

@@ -1,5 +1,10 @@
 import { openClientTab } from './client-tabs';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import {
+  recentMarketSalons,
+  openSalonProductFromMarket,
+  mockMarketSalon,
+  salonStock,
+} from './market-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
@@ -89,7 +94,7 @@ test('an offline catalog retries to empty and distinguishes a sold-out item from
   await expect(missing).toContainText(/99\s*zł/);
   await missing.click();
   await expect(page.getByRole('status')).toHaveText(pl.shop.soldOut);
-  await expect(page.getByRole('button', { name: 'Odbiorę w salonie' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Odbiór w punkcie' })).toHaveCount(0);
 });
 
 test('reserving the last piece updates the catalog until cancellation on the visit', async ({
@@ -142,18 +147,22 @@ test('reserving the last piece updates the catalog until cancellation on the vis
   const row = page.getByRole('button', { name: /^Serum regenerujące,/ });
   await expectFits(row.getByText(/^12,99\s*zł$/));
   await row.click();
+  await mockMarketSalon(page, salon);
+  await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Serum regenerujące,/);
   const reserve = page.getByRole('button', {
-    name: /^Odłóż na wizytę .*Serum regenerujące: Salon IB$/,
+    name: /^Odbiorę przy wizycie · .*Serum regenerujące: Salon IB$/,
   });
   await expectFits(reserve);
   await reserve.click();
   await expect(page.getByRole('alert')).toContainText('Odłożone na wizytę');
-  await page.getByRole('button', { name: pl.shop.backToShop }).click();
+  await page.getByRole('button', { name: pl.salon.back, exact: true }).click();
   await expect(row).toHaveAccessibleName(/12,99\s*zł, Chwilowo brak$/);
   await row.click();
   await expect(page.getByRole('status')).toHaveText(pl.shop.soldOut);
   await expect(reserve).toHaveCount(0);
-  await page.getByRole('button', { name: pl.shop.backToShop }).click();
+  await page.getByRole('button', { name: pl.salon.back, exact: true }).click();
+  await page.getByRole('button', { name: pl.salon.back, exact: true }).first().click();
+  await page.getByRole('button', { name: pl.shop.backToShop, exact: true }).click();
   await page.getByRole('button', { name: pl.salon.back }).click();
   await openClientTab(page, 'visits');
   await page.getByRole('button', { name: /Strzyżenie, Salon IB/ }).click();
@@ -167,6 +176,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
   await entry.click();
   await expect(row).not.toContainText(pl.shop.soldOut);
   await row.click();
+  await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Serum regenerujące,/);
   await expect(reserve).toBeEnabled();
   expect(writes).toEqual(['reserve', 'cancel']);
 });

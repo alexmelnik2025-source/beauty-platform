@@ -1,15 +1,7 @@
 import { Sizes, Gallery } from './market/Variants';
 import { OldPrice } from './market/OldPrice';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  FlatList,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { memo, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   ClientApi,
   ClientAppointment,
@@ -29,22 +21,19 @@ import {
   sizeName,
   deliveryFee,
   clientMarket,
-  marketText,
-  markOfferSoldOut,
+  setQuantity,
   recentReads,
+  type Basket,
+  markOfferSoldOut,
   nextVisitAt,
-  basketTotals,
   marketPrice,
-  cartText,
 } from '../shop';
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
 import { Button, Card, Chip, colors, ErrorText, Heading } from '../ui';
 
-import { pickupGroups } from './pickupOrder';
-import { CartPickup, PickupButton } from './CartPickup';
+import { CartPickup } from './CartPickup';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
-import { MarketProduct, type MarketActions } from './market/MarketProduct';
-import { ProductCard } from './market/ProductCard';
+import { MarketProduct } from './market/MarketProduct';
 import { cardId, groupProducts, type StockItem } from './market/catalog';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
@@ -56,37 +45,22 @@ export function ShopScreen(props: {
   t: Dictionary;
   locale: Locale;
   onBack: () => void;
-  /** Signed in: an offer at a salon where I have a visit ahead offers "Odbiorę przy wizycie". */
   signedIn: boolean;
-  /** "Umów wizytę" at an offer: the salon's page with its booking. */
   onOpenSalon: (salon: { slug: string; name: string }) => void;
-  /** "Zapisz się i odbierz": the salon's booking; the product is put aside once it is booked. */
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
   const { api, t, locale } = props;
-  const labels = marketText[locale];
   const [catalog, setCatalog] = useState(initialCatalog);
   const saved = useSavedProducts();
   const [items, setItems] = useState<StockItem[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(true);
   const [failure, setFailure] = useState<unknown>(null);
-  const [basket, setBasket] = useState<string[]>([]);
-  const [showBasket, setShowBasket] = useState(false);
-  const [checkout, setCheckout] = useState<ShopProduct[] | null>(null);
+  const [basket, setBasket] = useState<Basket>(new Map());
+  const [sheet, setSheet] = useState<{ courier?: string } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const open = openId ? items.find((product) => product.id === openId) : null;
-  const detail =
-    open && !showBasket
-      ? groupProducts(items.filter((row) => cardId(row) === cardId(open)))[0]
-      : open;
-  const markSoldOut = useCallback((productId: string, offerId: string) => {
-    setBasket((ids) => ids.filter((id) => id !== offerId));
-    setItems((rows) =>
-      rows.map((row) => (row.id === productId ? markOfferSoldOut(row, offerId) : row)),
-    );
-  }, []);
-  const visits = useMemo(() => recentReads<ClientAppointmentList>(), [api, props.signedIn]);
+  const open = items.find((product) => product.id === openId);
+  const detail = open && groupProducts(items.filter((row) => cardId(row) === cardId(open)))[0];
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
@@ -100,8 +74,13 @@ export function ShopScreen(props: {
       .then((rows) => {
         if (controller.signal.aborted) return;
         setItems(rows);
-        setBasket((ids) =>
-          ids.filter((id) => rows.some((row) => row.id === id && row.offers[0]?.available)),
+        setBasket(
+          (ids) =>
+            new Map(
+              [...ids].filter(([id]) =>
+                rows.some((row) => row.id === id && row.offers[0]?.available),
+              ),
+            ),
         );
       })
       .catch((error) => {
@@ -116,243 +95,84 @@ export function ShopScreen(props: {
     return () => controller.abort();
   }, [api, props.signedIn, attempt]);
 
-  const toggleProduct = (id: string) =>
-    setBasket((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
-  const visible = items.filter((item) => basket.includes(item.id));
-
-  const groups = showBasket ? pickupGroups(visible) : null;
-
-  if (checkout) {
-    return (
-      <CartPickup
-        api={api}
-        signedIn={props.signedIn}
-        items={checkout}
-        t={t}
-        locale={locale}
-        onReserved={(id) => setBasket((ids) => ids.filter((other) => other !== id))}
-        onSoldOut={markSoldOut}
-        onBookWith={
-          open && !showBasket
-            ? (salon, id) => {
-                setCheckout(null);
-                props.onBookWith(salon, id);
-              }
-            : undefined
-        }
-        onBack={() => {
-          setCheckout(null);
-          setOpenId(null);
-          setShowBasket(true);
-        }}
-      />
+  function add(offer: ShopOffer, courier = false) {
+    setBasket((current) =>
+      current.has(offer.productId) ? current : setQuantity(current, offer.productId, 1),
     );
+    setSheet(courier ? { courier: offer.salon.slug } : {});
   }
-  if (open && detail) {
-    const remember = (offer: ShopOffer) =>
-      setBasket((ids) => (ids.includes(offer.productId) ? ids : [...ids, offer.productId]));
-    const remove = (offer: ShopOffer) =>
-      setBasket((ids) => ids.filter((id) => id !== offer.productId));
-    return (
-      <ProductView
-        product={detail}
-        market={{
-          product: detail,
-          initialOfferId: open.id,
-          basket,
-          saved: saved.ids.includes(cardId(open)),
-          onSave: () => saved.toggle(cardId(open)),
-          onAdd: (offer) => {
-            remember(offer);
-            setOpenId(null);
-            setShowBasket(true);
-          },
-          onPickup: (offer) => {
-            remember(offer);
-            setCheckout(items.filter((item) => item.id === offer.productId));
-          },
-          onOpenSalon: props.onOpenSalon,
-          onReserved: remove,
-          onSoldOut: (offer) => markSoldOut(offer.productId, offer.productId),
-        }}
-        visitReads={visits}
-        api={api}
-        signedIn={props.signedIn}
-        t={t}
-        locale={locale}
-        onBack={() => setOpenId(null)}
-        onOrdered={(offer) => {
-          setOpenId(null);
-          remove(offer);
-          setAttempt((n) => n + 1);
-        }}
-        onSoldOut={markSoldOut}
-        onBookWith={props.onBookWith}
-      />
-    );
-  }
-  if (!showBasket)
-    return (
-      <MarketCatalog
-        t={t}
-        locale={locale}
-        items={items}
-        busy={busy}
-        failure={failure}
-        state={catalog}
-        onChange={setCatalog}
-        basket={basket}
-        saved={saved.ids}
-        onSave={saved.toggle}
-        onOpen={(product) => setOpenId(product.offers[0]?.productId ?? null)}
-        onToggle={toggleProduct}
-        onCart={() => setShowBasket(true)}
-        onBack={props.onBack}
-        onRetry={() => setAttempt((n) => n + 1)}
-      />
-    );
-  const empty = !busy && !failure && visible.length === 0;
+
   return (
-    <FlatList
-      data={visible}
-      numColumns={2}
-      columnWrapperStyle={styles.columns}
-      renderItem={({ item }) => (
-        <View style={{ width: '48%' }}>
-          <ProductCard
-            product={item}
+    <>
+      <View
+        style={{ flex: 1 }}
+        aria-hidden={!!sheet}
+        importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}
+      >
+        {open && detail ? (
+          <MarketProduct
+            api={api}
             t={t}
             locale={locale}
+            product={detail}
+            initialOfferId={open.id}
             basket={basket}
-            onToggle={toggleProduct}
-            onOpen={() => setOpenId(item.id)}
-            saved={saved.ids.includes(cardId(item))}
-            onSave={() => saved.toggle(cardId(item))}
+            saved={saved.ids.includes(cardId(open))}
+            onSave={() => saved.toggle(cardId(open))}
+            onAdd={add}
+            onDelivery={(offer) => add(offer, true)}
+            onOpenSalon={props.onOpenSalon}
+            onBack={() => setOpenId(null)}
           />
-          {item.offers[0]?.variantLabel && (
-            <Sizes
-              current={item.offers[0]}
-              soldOut={t.shop.soldOut}
-              offers={items
-                .filter(
-                  (row) =>
-                    cardId(row) === cardId(item) &&
-                    row.offers[0]?.salon.slug === item.offers[0]?.salon.slug &&
-                    (!basket.includes(row.id) || row.id === item.id),
-                )
-                .flatMap((row) => row.offers)}
-              choose={(id) => setBasket((ids) => ids.map((old) => (old === item.id ? id : old)))}
-            />
-          )}
-        </View>
+        ) : (
+          <MarketCatalog
+            t={t}
+            locale={locale}
+            items={items}
+            busy={busy}
+            failure={failure}
+            state={catalog}
+            onChange={setCatalog}
+            basket={basket}
+            saved={saved.ids}
+            onSave={saved.toggle}
+            onOpen={(product) => setOpenId(product.offers[0]?.productId ?? null)}
+            onToggle={(id) =>
+              setBasket((current) => setQuantity(current, id, current.has(id) ? 0 : 1))
+            }
+            onCart={() => setSheet({})}
+            // While the modal is open the catalogue must not enable the root tab swipe.
+            onBack={sheet ? () => setSheet(null) : props.onBack}
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        )}
+      </View>
+      {sheet && (
+        <CartPickup
+          api={api}
+          t={t}
+          locale={locale}
+          signedIn={props.signedIn}
+          items={items}
+          basket={basket}
+          initialCourier={sheet.courier}
+          onChange={setBasket}
+          onClose={() => setSheet(null)}
+          onSoldOut={(id) => {
+            setBasket((current) => setQuantity(current, id, 0));
+            setItems((rows) =>
+              rows.map((row) => (row.id === id ? markOfferSoldOut(row, id) : row)),
+            );
+          }}
+          onOpen={(id) => {
+            setOpenId(id);
+            setSheet(null);
+          }}
+        />
       )}
-      keyExtractor={productKey}
-      windowSize={5}
-      contentContainerStyle={styles.screen}
-      keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={
-        <View style={styles.group}>
-          {showBasket && (
-            <>
-              <View style={styles.top}>
-                <Button
-                  kind="link"
-                  label={t.shop.backToShop}
-                  onPress={() => setShowBasket(false)}
-                />
-              </View>
-              <View style={styles.header}>
-                <Heading>{labels.cart}</Heading>
-              </View>
-            </>
-          )}
-          {groups &&
-            Array.from(groups, ([slug, group]) => {
-              const salon = group[0]!.offers[0]!.salon;
-              const available = group.filter((item) => item.offers[0]!.available);
-              return (
-                <Card key={slug}>
-                  <Text style={styles.name}>{salon.name}</Text>
-                  {groups.size > 1 &&
-                    group.map((item) => (
-                      <Text key={item.id} style={styles.text}>
-                        {item.name} ·{' '}
-                        {item.offers[0]!.available
-                          ? marketPrice(
-                              item.offers[0]!.priceGrosze,
-                              item.offers[0]!.currency,
-                              locale,
-                            )
-                          : t.shop.soldOut}
-                      </Text>
-                    ))}
-                  <Text style={styles.text}>
-                    {cartText[locale].count}: {group.length}
-                  </Text>
-                  {!!available.length && (
-                    <>
-                      <Text style={styles.name}>
-                        {fill(t.visitProducts.total, {
-                          amount: Array.from(basketTotals(available), ([currency, sum]) =>
-                            marketPrice(sum, currency, locale),
-                          ).join(' + '),
-                        })}
-                      </Text>
-                      <PickupButton
-                        label={
-                          groups.size === 1
-                            ? cartText[locale].pickup
-                            : cartText[locale].pickup + ' · ' + salon.name
-                        }
-                        disabled={busy}
-                        onPress={() => setCheckout(available)}
-                      />
-                    </>
-                  )}
-                </Card>
-              );
-            })}
-          {failure && !busy ? (
-            <View>
-              <ErrorText>{errorText(failure, t)}</ErrorText>
-              <Button kind="secondary" label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
-            </View>
-          ) : null}
-          {empty ? (
-            <View style={styles.empty}>
-              <Text role="status" style={styles.text}>
-                {labels.empty}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      }
-      ListFooterComponent={
-        <View style={styles.group}>
-          {busy && items.length === 0 ? (
-            <View
-              accessible
-              role="progressbar"
-              accessibilityLabel={t.shop.title}
-              aria-busy
-              style={styles.row}
-            >
-              <View style={[styles.thumb, styles.noPhoto]} />
-              <View style={{ flex: 1, gap: 8 }}>
-                <View style={styles.skeletonLine} />
-                <View style={[styles.skeletonLine, { width: '65%' }]} />
-              </View>
-            </View>
-          ) : busy ? (
-            <ActivityIndicator accessibilityLabel={t.shop.title} color={colors.ink} />
-          ) : null}
-        </View>
-      }
-    />
+    </>
   );
 }
-
-const productKey = (product: ShopProduct) => product.id;
 
 /**
  * One product: its picture and description, and the salons where the client picks it up.
@@ -362,7 +182,6 @@ const productKey = (product: ShopProduct) => product.id;
  * aside right after the visit is booked.
  */
 export function ProductView(props: {
-  market?: MarketActions;
   onOrdered: (offer: ShopOffer) => void;
   onSoldOut: (productId: string, offerId: string) => void;
   visitReads: ReturnType<typeof recentReads<ClientAppointmentList>>;
@@ -420,7 +239,6 @@ export function ProductView(props: {
     );
   const visitStatus = (
     <>
-      {' '}
       {needsVisits && visits === null && !visitsError ? (
         <ActivityIndicator accessibilityLabel={t.visits.upcoming} color={colors.ink} />
       ) : null}
@@ -432,19 +250,6 @@ export function ProductView(props: {
       ) : null}
     </>
   );
-  if (props.market)
-    return (
-      <MarketProduct
-        {...props.market}
-        t={t}
-        locale={locale}
-        api={api}
-        visits={visits}
-        visitStatus={visitStatus}
-        onBack={props.onBack}
-        onDelivery={setDelivery}
-      />
-    );
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.top}>
@@ -631,14 +436,6 @@ const OfferRow = memo(function OfferRow({
 });
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  columns: { justifyContent: 'space-between' },
   group: { gap: 14 },
   screen: { padding: 20, paddingBottom: 128, gap: 14 },
   top: { flexDirection: 'row', marginLeft: -8 },
@@ -648,21 +445,7 @@ const styles = StyleSheet.create({
   price: { maxWidth: '100%', color: colors.ink, fontSize: 16, fontWeight: '600' },
   name: { fontSize: 17, fontWeight: '700', color: colors.ink },
   subheading: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
-  row: {
-    flexDirection: 'row',
-    gap: 14,
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 12,
-  },
-  thumb: { width: 72, height: 72, borderRadius: 10 },
-  noPhoto: { backgroundColor: colors.soft },
   photo: { width: '100%', aspectRatio: 1, borderRadius: 14, backgroundColor: colors.soft },
-  empty: { gap: 8 },
-  skeletonLine: { height: 12, borderRadius: 6, backgroundColor: colors.soft },
   offerSalon: { flexBasis: 140, flexGrow: 1, minWidth: 0 },
   offerTop: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   done: { color: colors.ink, fontSize: 15, lineHeight: 21, fontWeight: '600', marginTop: 8 },

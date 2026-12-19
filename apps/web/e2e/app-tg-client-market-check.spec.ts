@@ -1,3 +1,4 @@
+import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import {
@@ -7,7 +8,13 @@ import {
 } from '../../mobile-client/src/screens/marketWords';
 import { cartText, marketText } from '../../mobile-client/src/shop';
 import { enlargeText } from './app-audit-client-fixture';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import {
+  recentMarketSalons,
+  salonStock,
+  cartSlot,
+  chooseCartSlot,
+  mockCartSchedule,
+} from './market-fixture';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -178,8 +185,13 @@ for (const locale of ['ru', 'pl', 'uk', 'en'] as const) {
             await page.route('**/v1/client/appointments/visit/products/used', (r) =>
               r.fulfill({ json: { products: [oil] } }),
             );
-            await page.route('**/v1/client/appointments/visit/products/pickup', (r) => {
-              expect(r.request().postDataJSON()).toEqual({ productId: oil.id, quantity: 1 });
+            await mockCartSchedule(page, salon.slug);
+            await page.route('**/v1/client/locations/jasna/shop/pickups', (r) => {
+              expect(r.request().postDataJSON()).toEqual({
+                locale: 'ru',
+                pickupAt: cartSlot.pickupAt,
+                items: [{ productId: oil.id, quantity: 1 }],
+              });
               return r.fulfill({ status: 409, json: { error: { code: 'OUT_OF_STOCK' } } });
             });
             await openMarket(page, width, t.navigation.market);
@@ -189,12 +201,13 @@ for (const locale of ['ru', 'pl', 'uk', 'en'] as const) {
             await press(t.retry).click();
             await press(labels.add + ': Oil, Studio Jasna').click();
             await press(labels.cart + ', 1').click();
-            await press(cartText.ru.pickup).click();
-            await press(cartText.ru.hold).click();
-            await expect(page.getByText(t.shop.soldOut, { exact: true })).toBeVisible();
-            await press(labels.cart).click();
+            await chooseCartSlot(page, cartText.ru.when);
+            await press(pickupWords.ru.submit).click();
+            await expect(
+              page.getByRole('dialog').getByText(t.shop.soldOut, { exact: true }),
+            ).toBeVisible();
             await expect(page.getByRole('status')).toHaveText(labels.empty);
-            await press(t.shop.backToShop).click();
+            await press(cartText.ru.close).click();
             await expect(press(labels.cart)).toBeVisible();
             await expect(press(labels.cart + ', 1')).toHaveCount(0);
             await expect(page.getByRole('button', { name: /^Oil,/ })).toContainText(t.shop.soldOut);

@@ -54,3 +54,21 @@ export async function mockMarketSalon(page: Page, salon: { name: string; slug: s
     }),
   );
 }
+
+export const cartSlot = { time: '10:15', pickupAt: '2027-01-12T09:15:00.000Z' };
+export async function mockCartSchedule(page: Page, slug: string) {
+  await page.route('**/v1/public/locations/' + slug + '/shop/pickups', (r) =>
+    r.fulfill({
+      json: {
+        timezone: 'Europe/Warsaw',
+        days: [{ date: '2027-01-12', slots: [cartSlot] }],
+      },
+    }),
+  );
+}
+export async function chooseCartSlot(page: Page, when: string) {
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: when, exact: true }).click();
+  await sheet.getByRole('button', { name: /12/ }).click();
+  await sheet.getByRole('button', { name: cartSlot.time, exact: true }).click();
+}

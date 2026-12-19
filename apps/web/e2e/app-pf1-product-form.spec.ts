@@ -190,10 +190,19 @@ for (const width of [320, 390]) {
         await page.getByRole('button', { name: '100 ml', exact: true }).click();
         await expect(page.getByText(/^140 /)).toHaveCSS('text-decoration-line', 'line-through');
         await page.getByRole('button', { name: /Do koszyka · 120/ }).click();
-        await expect(page.getByText('Clay PF1 · 100 ml', { exact: true })).toBeVisible();
+        await expect(
+          page.getByRole('dialog').getByText('Clay PF1 · 100 ml', { exact: true }),
+        ).toBeVisible();
         await page.getByRole('button', { name: '50 ml', exact: true }).click();
-        await expect(page.getByText('Clay PF1 · 50 ml', { exact: true })).toBeVisible();
-        await expect(page.getByText(/Razem.*90/)).toBeVisible();
+        await expect(
+          page.getByRole('dialog').getByText('Clay PF1 · 50 ml', { exact: true }),
+        ).toBeVisible();
+        await expect(
+          page
+            .getByText('Razem', { exact: true })
+            .locator('..')
+            .getByText('90 zł', { exact: true }),
+        ).toBeVisible();
         await page.goto(app.url + '/pl/b/' + salon.slug);
         await page.getByRole('button', { name: 'Sklep', exact: true }).click();
         const card = page.getByRole('button', { name: /^Clay PF1/ });
