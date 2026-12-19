@@ -5,6 +5,7 @@ import type { Dictionary } from './pl';
 export const sq: Dictionary = {
   discovery: {
     recommended: 'Të rekomanduara',
+    noRecommendations: 'Ende nuk ka sallone të rekomanduara.',
     emptyVisits: 'Këtu do të shihni vizitat tuaja',
     emailCode: 'Hyni me kodin nga emaili',
     settings: 'Të dhënat dhe pëlqimet',

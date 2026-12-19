@@ -3,6 +3,7 @@ import { dayCount } from './dayCount';
 export const pl = {
   discovery: {
     recommended: 'Polecane',
+    noRecommendations: 'Na razie nie ma polecanych salonów.',
     emptyVisits: 'Tu zobaczysz swoje wizyty',
     emailCode: 'Zaloguj się kodem z e-maila',
     settings: 'Dane i zgody',

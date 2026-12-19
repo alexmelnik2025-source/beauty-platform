@@ -6,6 +6,9 @@ export function useBatchedRows<T>(items: T[]) {
   const batchSize = 20;
   const [limit, setLimit] = useState(batchSize);
   useEffect(() => {
+    // A shorter result must not leave the next list with a huge initial batch.
+    const lastBatch = Math.max(1, Math.ceil(items.length / batchSize)) * batchSize;
+    if (limit > lastBatch) setLimit(lastBatch);
     if (limit >= items.length) return;
     const frame = requestAnimationFrame(() => setLimit(limit + batchSize));
     return () => cancelAnimationFrame(frame);
