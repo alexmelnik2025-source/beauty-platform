@@ -1,7 +1,7 @@
 import { cartText } from '../../mobile-client/src/shop';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { mockBookingAccount } from './booking-account';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import { recentMarketSalons, openSalonProductFromMarket, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, fill, type Dictionary } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
@@ -106,8 +106,15 @@ async function bookFromSearch(page: Page, locale: keyof typeof DICTIONARIES) {
   await productSearch.fill(search);
   await page.getByRole('button', { name: /^Botanical serum,/ }).click();
   await page.getByRole('button', { name: cartText[locale].pickup, exact: true }).click();
-  await expect(page.getByRole('heading', { name: salon.name, exact: true })).toBeVisible();
-  await page.getByRole('button', { name: t.shop.bookAndPickUp, exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: cartText[locale].seller + ' · ' + salon.name, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: t.shop.bookAndPickUp })).toHaveCount(0);
+  await page.getByRole('button', { name: cartText[locale].close }).click();
+  await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Botanical serum,/);
+  await page
+    .getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name, exact: true })
+    .click();
   await expect(page.getByRole('heading', { name: t.book.pickService, exact: true })).toBeVisible();
 }
 
@@ -151,6 +158,8 @@ test('back from the first pickup booking step restores the product and the shop 
   const t = DICTIONARIES.pl;
   await bookFromSearch(page, 'pl');
   await page.getByRole('button', { name: t.book.back, exact: true }).click();
+  await expect(page.getByRole('heading', { name: salon.name })).toBeVisible();
+  await page.getByRole('button', { name: t.salon.back, exact: true }).first().click();
   await expect(page.getByRole('heading', { name: product.name, exact: true })).toBeVisible();
   await page.getByRole('button', { name: t.shop.backToShop, exact: true }).click();
   await expect(page.getByLabel(t.shop.search, { exact: true })).toHaveValue(search);

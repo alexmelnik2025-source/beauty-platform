@@ -325,7 +325,7 @@ export const pl = {
   /** Task Q3 (screen 2): the "Sklep" tab — products from salons, picked up at the salon. */
   shipping: {
     method: 'Sposób odbioru',
-    pickup: 'Odbiór w salonie',
+    pickup: 'Odbiór w punkcie',
     courier: 'Dostawa kurierem — {price}, płatność przy odbiorze',
     free: 'Darmowa dostawa od {price}',
     street: 'Ulica i numer domu lub mieszkania',
@@ -372,7 +372,7 @@ export const pl = {
     more: 'Pokaż więcej',
     backToShop: '‹ Sklep',
     where: 'Gdzie odebrać',
-    pickup: 'Odbiór w salonie, płatność na miejscu.',
+    pickup: 'Odbiór w punkcie, płatność na miejscu.',
     book: 'Umów wizytę',
     bookAndPickUp: 'Zapisz się i odbierz',
     reserve: 'Odbiorę przy wizycie · {when}',

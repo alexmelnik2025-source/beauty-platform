@@ -355,47 +355,192 @@ export function basketTotals(items: ShopProduct[]) {
   return totals;
 }
 
+export type Basket = ReadonlyMap<string, number>;
+
+export function setQuantity(basket: Basket, id: string, quantity: number, replacement = id) {
+  const next = new Map(basket);
+  next.delete(id);
+  if (quantity > 0) next.set(replacement, Math.min(999, quantity));
+  return next;
+}
+
+export function basketCount(basket: Basket) {
+  return Array.from(basket.values()).reduce((sum, n) => sum + n, 0);
+}
+
+/** Raw Market rows have one offer each. Checkout groups them by seller before pricing. */
+export function sellerOrder(products: ShopProduct[], basket: Basket) {
+  const offer = products[0]!.offers[0]!;
+  let subtotal = 0;
+  const items = products.map((product) => {
+    const row = product.offers[0]!;
+    const quantity = basket.get(product.id)!;
+    subtotal += row.priceGrosze * quantity;
+    return { productId: row.productId, quantity };
+  });
+  const courier = products.every((row) => row.offers[0]?.fulfillment?.includes('shipping'));
+  const fee = courier ? deliveryFee({ ...offer, priceGrosze: subtotal }) : 0;
+  return { offer, items, subtotal, courier, fee };
+}
+
+export type SellerOrder = ReturnType<typeof sellerOrder>;
+
 export const cartText = {
   pl: {
     count: 'Liczba produktów',
-    pickup: 'Odbiorę w salonie',
-    visit: 'Dodaj do wizyty',
-    hold: 'Odłóż do odbioru',
-    booking: 'Ten produkt wymaga rezerwacji wizyty.',
+    pickup: 'Odbiór w punkcie',
+    seller: 'Sprzedawca',
+    address: 'Adres dostawy',
+    addAddress: 'Dodaj adres',
+    forCourier: 'Dla kuriera',
+    method: 'Jak odebrać',
+    point: 'Punkt odbioru',
+    when: 'Kiedy odbiorę',
+    payment: 'Płatność na miejscu',
+    products: 'Produkty',
+    collection: 'Odbiór',
+    free: 'bezpłatnie',
+    delivery: 'Dostawa',
+    total: 'Razem',
+    ship: 'Zamów z dostawą',
+    noVisit: 'Wizyta nie jest potrzebna',
+    close: 'Zamknij koszyk',
+    increase: 'Zwiększ ilość',
+    decrease: 'Zmniejsz ilość',
   },
   en: {
     count: 'Items',
-    pickup: 'Pick up at the salon',
-    visit: 'Add to visit',
-    hold: 'Set aside for pickup',
-    booking: 'This product requires a booked visit.',
+    pickup: 'Pickup at a collection point',
+    seller: 'Seller',
+    address: 'Delivery address',
+    addAddress: 'Add address',
+    forCourier: 'For the courier',
+    method: 'How to receive your order',
+    point: 'Pickup point',
+    when: 'When to pick up',
+    payment: 'Pay on pickup',
+    products: 'Products',
+    collection: 'Pickup',
+    free: 'free',
+    delivery: 'Delivery',
+    total: 'Total',
+    ship: 'Order with delivery',
+    noVisit: 'No appointment needed',
+    close: 'Close basket',
+    increase: 'Increase quantity',
+    decrease: 'Decrease quantity',
   },
   uk: {
     count: 'Кількість товарів',
-    pickup: 'Заберу в салоні',
-    visit: 'Додати до візиту',
-    hold: 'Відкласти для самовивозу',
-    booking: 'Для цього товару потрібен запис на візит.',
+    pickup: 'Забрати в пункті',
+    seller: 'Продавець',
+    address: 'Адреса доставки',
+    addAddress: 'Додати адресу',
+    forCourier: 'Для кур’єра',
+    method: 'Як отримати',
+    point: 'Пункт видачі',
+    when: 'Коли заберу',
+    payment: 'Оплата на місці',
+    products: 'Товари',
+    collection: 'Самовивіз',
+    free: 'безкоштовно',
+    delivery: 'Доставка',
+    total: 'Разом',
+    ship: 'Замовити з доставкою',
+    noVisit: 'Запис на візит не потрібен',
+    close: 'Закрити кошик',
+    increase: 'Збільшити кількість',
+    decrease: 'Зменшити кількість',
   },
   ru: {
     count: 'Количество товаров',
-    pickup: 'Заберу в салоне',
-    visit: 'Добавить к визиту',
-    hold: 'Отложить для самовывоза',
-    booking: 'Для этого товара нужна запись на визит.',
+    pickup: 'Забрать в пункте',
+    seller: 'Продавец',
+    address: 'Адрес доставки',
+    addAddress: 'Добавить адрес',
+    forCourier: 'Для курьера',
+    method: 'Как получить',
+    point: 'Пункт выдачи',
+    when: 'Когда заберу',
+    payment: 'Оплата на месте',
+    products: 'Товары',
+    collection: 'Получение',
+    free: 'бесплатно',
+    delivery: 'Доставка',
+    total: 'Итого',
+    ship: 'Заказать с доставкой',
+    noVisit: 'Запись на визит не нужна',
+    close: 'Закрыть корзину',
+    increase: 'Увеличить количество',
+    decrease: 'Уменьшить количество',
   },
   tr: {
     count: 'Ürün sayısı',
-    pickup: 'Salondan teslim alacağım',
-    visit: 'Randevuya ekle',
-    hold: 'Teslim almak için ayır',
-    booking: 'Bu ürün için randevu almanız gerekiyor.',
+    pickup: 'Teslim noktasından al',
+    seller: 'Satıcı',
+    address: 'Teslimat adresi',
+    addAddress: 'Adres ekle',
+    forCourier: 'Kurye için',
+    method: 'Teslim şekli',
+    point: 'Teslim noktası',
+    when: 'Ne zaman alacağım',
+    payment: 'Yerinde ödeme',
+    products: 'Ürünler',
+    collection: 'Teslim alma',
+    free: 'ücretsiz',
+    delivery: 'Teslimat',
+    total: 'Toplam',
+    ship: 'Teslimatla sipariş ver',
+    noVisit: 'Randevu gerekmez',
+    close: 'Sepeti kapat',
+    increase: 'Adedi artır',
+    decrease: 'Adedi azalt',
   },
   sq: {
     count: 'Numri i produkteve',
-    pickup: 'Do ta marr në sallon',
-    visit: 'Shto te vizita',
-    hold: 'Rezervo për tërheqje',
-    booking: 'Për këtë produkt duhet të rezervoni një vizitë.',
+    pickup: 'Tërheqje në pikë',
+    seller: 'Shitësi',
+    address: 'Adresa e dërgesës',
+    addAddress: 'Shto adresë',
+    forCourier: 'Për korrierin',
+    method: 'Si ta marr',
+    point: 'Pika e tërheqjes',
+    when: 'Kur do ta marr',
+    payment: 'Pagesë në vend',
+    products: 'Produktet',
+    collection: 'Tërheqja',
+    free: 'falas',
+    delivery: 'Dërgesa',
+    total: 'Gjithsej',
+    ship: 'Porosit me dërgesë',
+    noVisit: 'Nuk nevojitet takim',
+    close: 'Mbyll shportën',
+    increase: 'Rrit sasinë',
+    decrease: 'Ul sasinë',
   },
-} satisfies Record<Locale, Record<'count' | 'pickup' | 'visit' | 'hold' | 'booking', string>>;
+} satisfies Record<
+  Locale,
+  Record<
+    | 'count'
+    | 'pickup'
+    | 'seller'
+    | 'method'
+    | 'point'
+    | 'address'
+    | 'addAddress'
+    | 'forCourier'
+    | 'when'
+    | 'payment'
+    | 'products'
+    | 'collection'
+    | 'free'
+    | 'delivery'
+    | 'total'
+    | 'ship'
+    | 'noVisit'
+    | 'close'
+    | 'increase'
+    | 'decrease',
+    string
+  >
+>;

@@ -1,5 +1,10 @@
 import { openClientTab } from './client-tabs';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import {
+  recentMarketSalons,
+  openSalonProductFromMarket,
+  mockMarketSalon,
+  salonStock,
+} from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -127,7 +132,9 @@ test('a lost shop confirmation is reconciled without reserving a second piece', 
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
   await page.getByRole('button', { name: /^Serum,/ }).click();
-  const reserve = page.getByRole('button', { name: /^Odłóż na wizytę/ });
+  await mockMarketSalon(page, salon);
+  await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Serum,/);
+  const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
   await doubleTap(reserve, () => writes);
   response.release();
   const retry = page.getByRole('button', { name: retryName });

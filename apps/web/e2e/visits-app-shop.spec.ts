@@ -13,7 +13,7 @@ import { serveApp } from './mobile-app';
 /**
  * Task Q3 (screen 2): "Sklep" in the client app (web preview of apps/mobile-client). A quiet link
  * under "Znajdź salon" opens the products salons sell online; the search finds one, its page
- * shows the salon, the price and "Odbiór w salonie, płatność na miejscu" (no shipping, no online
+ * shows the salon, the price and "Odbiór w punkcie, płatność na miejscu" (no shipping, no online
  * payment at the launch), and "Umów wizytę" opens that salon. Screenshots Q3-app-shop,
  * Q3-app-shop-product. (The file name keeps it after booking.spec.ts, which counts the salons.)
  */
@@ -132,7 +132,7 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     await item.click();
 
     await expect(app.getByRole('heading', { name: PRODUCT })).toBeVisible();
-    await expect(app.getByText('Odbiór w salonie, płatność na miejscu.')).toBeVisible();
+    await expect(app.getByText('Odbiór w punkcie, płatność na miejscu.')).toBeVisible();
     await expect(app.getByText(/wysyłk|dostaw/i)).toHaveCount(0);
     const market = app.getByRole('tabpanel', { name: 'Market', exact: true });
     await expect(market.getByText('ul. Józefa Bema 91, Warszawa', { exact: true })).toBeVisible();
@@ -144,12 +144,13 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     expect(slug).toBeTruthy();
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await expect(app.getByRole('heading', { name: PRODUCT })).toBeVisible();
-    // Without a visit at that salon: "Zapisz się i odbierz" (the product is put aside after booking).
-    await app.getByRole('button', { name: 'Odbiorę w salonie', exact: true }).click();
-    await expect(app.getByRole('heading', { name: NAME, exact: true })).toBeVisible();
-    await expect(
-      app.getByRole('button', { name: 'Zapisz się i odbierz', exact: true }),
-    ).toBeVisible();
+    // Market pickup is independent of booking, even when the customer has no visit.
+    await app.getByRole('button', { name: 'Odbiór w punkcie', exact: true }).click();
+    const sheet = app.getByRole('dialog');
+    await expect(sheet.getByRole('heading', { name: 'Sprzedawca · ' + NAME })).toBeVisible();
+    await expect(sheet.getByText('ul. Józefa Bema 91, Warszawa', { exact: true })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Kiedy odbiorę' })).toBeEnabled();
+    await expect(sheet.getByRole('button', { name: /Zapisz się i odbierz/ })).toHaveCount(0);
   } finally {
     await phone.close();
     clientApp.server.close();

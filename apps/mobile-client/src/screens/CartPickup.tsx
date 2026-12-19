@@ -1,256 +1,414 @@
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  ApiError,
-  type ClientApi,
-  type ClientAppointment,
-  type Locale,
-  type ShopOffer,
-  type ShippingOrder,
-  type ShopProduct,
-} from '../api';
-import { errorText } from '../errors';
-import { formatMoment } from '../format';
-import { fill, type Dictionary } from '../i18n';
-import { marketPrice, cartText, invalidateProductLists, marketText, nextVisitAt } from '../shop';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
-import { withNetworkTimeout } from '../withNetworkTimeout';
+  KeyboardAvoidingView,
+  Modal,
+  PanResponder,
+  Platform,
+  ScrollView,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import type { ClientApi, Locale, ShippingOrder, ShopProduct } from '../api';
+import type { Dictionary } from '../i18n';
+import {
+  basketCount,
+  cartText,
+  marketPrice,
+  marketText,
+  sellerOrder,
+  setQuantity,
+  sizeName,
+  type Basket,
+} from '../shop';
+import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { pickupGroups } from './pickupOrder';
 import { PickupTime } from './PickupTime';
 import { pickupMessage } from './pickupWords';
-import { reserveOne, useProductLock } from './VisitProductsCard';
+import { ShippingCheckout } from './ShippingCheckout';
+import { useProductLock } from './VisitProductsCard';
+import { BagIcon } from './market/MarketCatalog';
+import { cardId, type StockItem } from './market/catalog';
+import { ProductPhoto } from './market/ProductCard';
+import { Sizes } from './market/Variants';
+import { marketWords } from './marketWords';
 
-export function PickupButton({
-  label,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        backgroundColor: colors.ink,
-        borderRadius: 32,
-        paddingVertical: 14,
-        paddingHorizontal: 18,
-        justifyContent: 'center',
-        opacity: disabled || pressed ? 0.6 : 1,
-      })}
-    >
-      <Text style={{ textAlign: 'center', color: colors.card, fontSize: 16, fontWeight: '600' }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
+const Sheet = Platform.OS === 'ios' ? SafeAreaView : View;
 
-async function pickupChoices(api: ClientApi, items: ShopProduct[], signedIn: boolean) {
-  const visits = new Map<string, ClientAppointment>();
-  const pickup = new Map<string, string>();
-  if (signedIn) {
-    const [upcoming, past] = await Promise.all([
-      api.appointments('upcoming'),
-      api.appointments('past'),
-    ]);
-    const salons = new Set(items.flatMap((item) => item.offers.map((o) => o.salon.slug)));
-    for (const slug of salons) {
-      const next = nextVisitAt(upcoming.items, slug);
-      if (next) visits.set(slug, next);
-    }
-    const wanted = new Set(items.flatMap((item) => item.offers.map((o) => o.productId)));
-    for (const visit of past.items) {
-      if (visit.status !== 'completed' || !salons.has(visit.salon.slug)) continue;
-      const used = await api.usedProducts(visit.id);
-      for (const product of used.products) {
-        if (wanted.has(product.id) && product.available && !product.pickupStatus) {
-          pickup.set(product.id, visit.id);
-          wanted.delete(product.id);
-        }
-      }
-      if (!wanted.size) break;
-    }
-  }
-  return { visits, pickup };
-}
-
-export function CartPickup(props: {
+type CartProps = {
   api: ClientApi;
-  items: ShopProduct[];
+  items: StockItem[];
+  basket: Basket;
   signedIn: boolean;
   locale: Locale;
   t: Dictionary;
-  onReserved: (id: string) => void;
-  onSoldOut: (id: string, offerId: string) => void;
-  onBack: () => void;
-  onBookWith?: (salon: ShopOffer['salon'], id: string) => void;
-}) {
-  const { api, items, signedIn, locale, t } = props;
+  initialCourier?: string;
+  onChange: (basket: Basket) => void;
+  onSoldOut: (id: string) => void;
+  onClose: () => void;
+  onOpen: (id: string) => void;
+};
+
+export function CartPickup(props: CartProps) {
+  const { locale, basket, items, onClose, t } = props;
   const labels = cartText[locale];
-  const [choices, setChoices] = useState<Awaited<ReturnType<typeof pickupChoices>>>();
-  const [error, setError] = useState('');
-  const [order, setOrder] = useState<ShippingOrder>();
-  const [done, setDone] = useState(new Map<string, string>());
-  const [unavailable, setUnavailable] = useState(new Set<string>());
+  const market = marketText[locale];
   const lock = useProductLock();
-  const pending = useRef(new Map<string, ReturnType<typeof reserveOne>>());
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [receipt, setReceipt] = useState<ShippingOrder>();
+  const [soldOut, setSoldOut] = useState(false);
+  const groups = pickupGroups(items.filter((item) => basket.has(item.id)));
+  const count = basketCount(basket);
+  const close = () => {
+    if (!lock.busy) onClose();
+  };
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && g.dy > Math.abs(g.dx),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 44) close();
+    },
+  });
+
+  // Android Back is handled by Modal. Give the web preview one matching history entry.
+  const current = useRef({ busy: lock.busy, onClose });
   useEffect(() => {
-    let live = true;
-    setError('');
-    withNetworkTimeout(pickupChoices(api, items, signedIn)).then(
-      (result) => {
-        if (live) setChoices(result);
-      },
-      // A failure to read optional visit actions must not block pickup.
-      () => {},
-    );
-    return () => {
-      live = false;
+    current.current = { busy: lock.busy, onClose };
+  });
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const push = () => window.history.pushState({ marketBasket: true }, '');
+    const back = () => {
+      if (current.current.busy) push();
+      else current.current.onClose();
     };
-  }, [api, items, signedIn]);
+    push();
+    window.addEventListener('popstate', back);
+    return () => {
+      window.removeEventListener('popstate', back);
+      if (window.history.state?.marketBasket) window.history.back();
+    };
+  }, []);
 
-  async function submit(rows: ShopProduct[], visit?: ClientAppointment) {
-    if (!choices || !lock.acquire()) return;
-    setError('');
-    try {
-      for (const item of rows) {
-        const offer = item.offers[0]!;
-        try {
-          if (visit) {
-            const previous = pending.current.get(item.id);
-            const reserve = previous ?? reserveOne(api, visit.id, offer.productId);
-            pending.current.set(item.id, reserve);
-            const result = await reserve(Boolean(previous));
-            if (result.available.some((p) => p.id === offer.productId && !p.available))
-              props.onSoldOut(item.id, offer.productId);
-          } else {
-            await api.orderPickup(choices.pickup.get(offer.productId)!, offer.productId);
-          }
-        } catch (cause) {
-          if (cause instanceof ApiError && cause.code === 'OUT_OF_STOCK') {
-            props.onSoldOut(item.id, offer.productId);
-            setUnavailable((old) => new Set(old).add(item.id));
-          }
-          throw cause;
-        }
-        props.onReserved(item.id);
-        const message = visit
-          ? fill(t.shop.reserved, { when: formatMoment(visit.start, visit.timezone, locale) })
-          : t.visitProducts.pickupOrdered;
-        setDone((old) => new Map(old).set(item.id, message));
-      }
-    } catch (cause) {
-      setError(errorText(cause, t));
-    } finally {
-      invalidateProductLists(api);
-      lock.release();
-    }
+  function showResult(order?: ShippingOrder) {
+    setReceipt(order);
+    setSoldOut(!order);
+    scroll.current?.scrollTo({ y: 0, animated: false });
   }
-
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}>
-      <Button
-        kind="link"
-        label={marketText[locale].cart}
-        disabled={lock.busy}
-        onPress={props.onBack}
-      />
-      <Heading>{labels.pickup}</Heading>
-      {error ? <ErrorText>{error}</ErrorText> : null}
-      {Array.from(pickupGroups(items), ([slug, group]) => {
-        const salon = group[0]!.offers[0]!.salon;
-        const visit = choices?.visits.get(slug);
-        const remaining = group.filter(
-          (item) => !done.has(item.id) && item.offers[0]?.available && !unavailable.has(item.id),
-        );
-        const eligible = remaining.filter(
-          (item) => choices?.pickup.has(item.offers[0]!.productId) && !pending.current.has(item.id),
-        );
-        return (
-          <Card key={slug}>
-            <Heading>{salon.name}</Heading>
-            {group.map((item) => (
-              <View key={item.id}>
-                <Text>{item.name}</Text>
-                {item.offers[0]?.variantLabel && (
-                  <Text>
-                    {marketPrice(item.offers[0].priceGrosze, item.offers[0].currency, locale)}
+    <Modal transparent animationType="slide" onRequestClose={close}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <Sheet accessibilityViewIsModal onAccessibilityEscape={close} style={styles.sheet}>
+          <View {...swipe.panHandlers} style={styles.header}>
+            <View style={styles.handle} />
+            <View style={styles.row}>
+              <BagIcon />
+              <Text role="heading" aria-level={1} style={styles.title}>
+                {market.cart}
+              </Text>
+              <Text accessibilityLabel={labels.count + ': ' + count} style={styles.badge}>
+                {count}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={labels.close}
+                disabled={lock.busy}
+                style={styles.close}
+                onPress={close}
+              >
+                <Text allowFontScaling={false} style={{ fontSize: 24 }}>
+                  ×
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+          <ScrollView
+            ref={scroll}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            contentContainerStyle={{
+              paddingHorizontal: 14,
+              gap: 22,
+              paddingBottom: 40,
+            }}
+          >
+            {receipt && (
+              <Card>
+                <Text role="status" style={styles.bold}>
+                  {receipt.pickupAt ? pickupMessage(receipt, locale) : t.shipping.done}
+                </Text>
+                <Text>
+                  #{receipt.id.slice(0, 8).toUpperCase()} ·{' '}
+                  {marketPrice(receipt.totalGrosze, receipt.currency, locale)}
+                </Text>
+                {receipt.items.map((item) => (
+                  <Text key={item.productId}>
+                    {item.name} × {item.quantity}
                   </Text>
-                )}
-                {done.has(item.id) ? (
-                  <Text role="status">{done.get(item.id)}</Text>
-                ) : !remaining.includes(item) ? (
-                  <Text>{t.shop.soldOut}</Text>
-                ) : null}
-              </View>
-            ))}
-            {order ? (
-              <>
-                <Text role="status">{pickupMessage(order, locale)}</Text>
-                <Text>#{order.id.slice(0, 8).toUpperCase()}</Text>
-              </>
-            ) : (
-              remaining.length > 0 &&
-              !remaining.some((item) => pending.current.has(item.id)) && (
-                <PickupTime
-                  api={api}
-                  signedIn={signedIn}
-                  items={remaining}
-                  slug={slug}
-                  t={t}
-                  locale={locale}
-                  lock={lock}
-                  hasAlternative={!!visit || !!eligible.length}
-                  onDone={(result) => {
-                    setOrder(result);
-                    setError('');
-                    for (const item of remaining) props.onReserved(item.id);
-                  }}
-                />
-              )
-            )}
-            {!order &&
-              props.onBookWith &&
-              choices &&
-              !visit &&
-              !eligible.length &&
-              remaining.length === 1 && (
+                ))}
+                {!props.signedIn && !receipt.pickupAt && <Text>{t.shipping.emailStatus}</Text>}
                 <Button
                   kind="secondary"
-                  disabled={lock.busy}
-                  label={t.shop.bookAndPickUp}
-                  onPress={() => props.onBookWith?.(salon, remaining[0]!.offers[0]!.productId)}
+                  label={market.cart}
+                  onPress={() => setReceipt(undefined)}
                 />
-              )}
-            {!order && visit && remaining.length > 0 && (
-              <PickupButton
-                disabled={lock.busy}
-                label={labels.visit + ' · ' + formatMoment(visit.start, visit.timezone, locale)}
-                onPress={() => void submit(remaining, visit)}
-              />
+              </Card>
             )}
-            {!order && eligible.length > 0 && (
-              <PickupButton
-                disabled={lock.busy}
-                label={
-                  labels.hold +
-                  (eligible.length < remaining.length
-                    ? ' · ' + eligible.map((item) => item.name).join(', ')
-                    : '')
-                }
-                onPress={() => void submit(eligible)}
+            {soldOut && <ErrorText>{t.shop.soldOut}</ErrorText>}
+            {!receipt && groups.size === 0 && <Text role="status">{market.empty}</Text>}
+            {Array.from(groups, ([slug, group]) => (
+              <Seller
+                key={slug}
+                {...props}
+                group={group}
+                lock={lock}
+                onDone={(order) => {
+                  const remaining = new Map(basket);
+                  for (const row of group) remaining.delete(row.id);
+                  props.onChange(remaining);
+                  showResult(order);
+                }}
+                onSoldOut={(id) => {
+                  props.onSoldOut(id);
+                  showResult();
+                }}
               />
-            )}
-          </Card>
-        );
-      })}
-    </ScrollView>
+            ))}
+          </ScrollView>
+        </Sheet>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
+
+function Seller(
+  props: CartProps & {
+    group: ShopProduct[];
+    lock: ReturnType<typeof useProductLock>;
+    onDone: (order: ShippingOrder) => void;
+  },
+) {
+  const { api, t, locale, group, basket, lock, signedIn, onDone } = props;
+  const labels = cartText[locale];
+  const market = marketText[locale];
+  const order = sellerOrder(group, basket);
+  const { salon } = order.offer;
+  const [delivery, setDelivery] = useState(props.initialCourier === salon.slug);
+  const [openedCourier, setOpenedCourier] = useState(delivery);
+  const shipping = delivery && order.courier;
+  const checkout = {
+    order,
+    lock,
+    onDone,
+    // The API doesn't identify the missing row in a multi-item or multi-piece order.
+    onSoldOut:
+      group.length === 1 && basket.get(group[0]!.id) === 1
+        ? () => props.onSoldOut(group[0]!.id)
+        : undefined,
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      <Card>
+        <Text role="heading" aria-level={2} style={styles.seller}>
+          {labels.seller} · {salon.name}
+        </Text>
+        {group.map((item) => {
+          const offer = item.offers[0]!;
+          const quantity = basket.get(item.id)!;
+          const name = sizeName(item.name, offer);
+          const description = name + ', ' + salon.name;
+          const price = marketPrice(offer.priceGrosze * quantity, offer.currency, locale);
+          return (
+            <View key={item.id} style={styles.item}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={description + ', ' + price}
+                disabled={lock.busy}
+                onPress={() => props.onOpen(item.id)}
+                style={styles.row}
+              >
+                <View style={styles.photo}>
+                  <ProductPhoto id={offer.variantPhotoId ?? item.photoId} name={name} />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={{ fontSize: 15 }}>{name}</Text>
+                  {!!item.brand && <Text style={styles.muted}>{item.brand}</Text>}
+                </View>
+              </Pressable>
+              {!!offer.variantLabel && (
+                <Sizes
+                  current={offer}
+                  soldOut={t.shop.soldOut}
+                  disabled={lock.busy}
+                  offers={props.items
+                    .filter(
+                      (row) =>
+                        cardId(row) === cardId(item) &&
+                        row.offers[0]?.salon.slug === salon.slug &&
+                        (!basket.has(row.id) || row.id === item.id),
+                    )
+                    .flatMap((row) => row.offers)}
+                  choose={(id) => props.onChange(setQuantity(basket, item.id, quantity, id))}
+                />
+              )}
+              <View style={styles.controls}>
+                <View style={styles.row}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      (quantity === 1 ? market.remove : labels.decrease) + ': ' + description
+                    }
+                    disabled={lock.busy}
+                    style={styles.step}
+                    onPress={() => props.onChange(setQuantity(basket, item.id, quantity - 1))}
+                  >
+                    <Text allowFontScaling={false} style={styles.symbol}>
+                      −
+                    </Text>
+                  </Pressable>
+                  <Text>{quantity}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={labels.increase + ': ' + description}
+                    disabled={lock.busy || quantity >= 999}
+                    style={styles.step}
+                    onPress={() => props.onChange(setQuantity(basket, item.id, quantity + 1))}
+                  >
+                    <Text allowFontScaling={false} style={styles.symbol}>
+                      +
+                    </Text>
+                  </Pressable>
+                </View>
+                <Text style={styles.bold}>{price}</Text>
+              </View>
+            </View>
+          );
+        })}
+      </Card>
+      <Text style={styles.bold}>{labels.method}</Text>
+      {order.courier ? (
+        <View style={styles.tabs}>
+          {[false, true].map((value) => (
+            <Pressable
+              key={String(value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: delivery === value }}
+              aria-pressed={delivery === value}
+              disabled={lock.busy}
+              style={[styles.tab, delivery === value && styles.active]}
+              onPress={() => {
+                setDelivery(value);
+                if (value) setOpenedCourier(true);
+              }}
+            >
+              <Text style={styles.tabLabel}>
+                {value ? marketWords[locale].courier : labels.pickup}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <Text>{labels.pickup}</Text>
+      )}
+      {order.courier && openedCourier && (
+        <View style={!shipping && styles.hidden}>
+          <ShippingCheckout
+            api={api}
+            signedIn={signedIn}
+            t={t}
+            locale={locale}
+            offer={order.offer}
+            cart={checkout}
+          />
+        </View>
+      )}
+      <View style={shipping && styles.hidden}>
+        <PickupTime api={api} signedIn={signedIn} t={t} locale={locale} {...checkout} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hidden: { display: 'none' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
+  sheet: {
+    height: '92%',
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: colors.background,
+  },
+  header: { padding: 16, paddingTop: 10, gap: 8 },
+  handle: {
+    height: 5,
+    width: 42,
+    borderRadius: 4,
+    alignSelf: 'center',
+    backgroundColor: colors.silverBorder,
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { fontSize: 23, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+  badge: {
+    fontWeight: '700',
+    fontSize: 13,
+    color: colors.card,
+    backgroundColor: colors.ink,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+  close: {
+    marginLeft: 'auto',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: colors.card,
+  },
+  seller: { fontSize: 13, textTransform: 'uppercase', color: colors.muted, fontWeight: '600' },
+  item: { gap: 2, marginTop: 8 },
+  photo: {
+    width: 58,
+    height: 58,
+    backgroundColor: colors.card,
+    borderColor: colors.soft,
+    borderWidth: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  controls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+    marginLeft: 48,
+  },
+  step: { alignItems: 'center', justifyContent: 'center' },
+  symbol: {
+    minWidth: 30,
+    lineHeight: 28,
+    textAlign: 'center',
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: colors.line,
+    fontSize: 18,
+  },
+  muted: { fontSize: 13, color: colors.muted },
+  bold: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  tabs: {
+    flexDirection: 'row',
+    borderRadius: 16,
+    backgroundColor: colors.categorySurface,
+    padding: 4,
+  },
+  tab: { flex: 1, justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 6 },
+  active: { backgroundColor: colors.card, borderRadius: 12 },
+  tabLabel: { fontWeight: '600', textAlign: 'center', fontSize: 14, color: colors.ink },
+});

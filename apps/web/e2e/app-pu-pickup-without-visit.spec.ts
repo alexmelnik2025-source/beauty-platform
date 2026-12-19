@@ -102,19 +102,23 @@ for (const width of [320, 390]) {
         await button('Dodaj do koszyka: Maska PU, Studio DR').click();
         if (twoSalons) await button('Dodaj do koszyka: Olej PU, Salon B').click();
         await button(twoSalons ? 'Koszyk, 2' : 'Koszyk, 1').click();
-        if (twoSalons) await expect(button('Odbiorę w salonie · Salon B')).toBeVisible();
-        await button(twoSalons ? 'Odbiorę w salonie · Studio DR' : 'Odbiorę w salonie').click();
+        if (twoSalons)
+          await expect(page.getByRole('heading', { name: 'Sprzedawca · Salon B' })).toBeVisible();
+        const seller = page
+          .getByRole('heading', { name: 'Sprzedawca · Studio DR' })
+          .locator('../..');
+        await seller.getByRole('button', { name: 'Kiedy odbiorę' }).click();
         await expect(
           page.getByText(/Zapisz się i odbierz|wymaga rezerwacji wizyty|potrzebna jest wizyta/),
         ).toHaveCount(0);
         await page.getByRole('button', { name: /12 sty/ }).click();
         await expect(button('10:00')).toBeVisible();
         await button('10:15').click();
-        const submit = button('Zamawiam, płacę w salonie');
+        const submit = seller.getByRole('button', { name: 'Zamów · odbiorę w punkcie' });
         await expectAuditTextFits(submit);
         await submit.click();
         await expectAuditTextFits(
-          page.getByText('Odbiór 12 stycznia ok. 10:15 (±15 min) · płatność w salonie', {
+          page.getByText('Odbiór 12 stycznia ok. 10:15 (±15 min) · płatność na miejscu', {
             exact: true,
           }),
         );
@@ -124,6 +128,7 @@ for (const width of [320, 390]) {
           await expect(button('Usuń z koszyka: Olej PU, Salon B')).toBeVisible();
           await expect(button('Usuń z koszyka: Maska PU, Studio DR')).toHaveCount(0);
         } else await expect(page.getByText('Koszyk jest pusty')).toBeVisible();
+        await button('Zamknij koszyk').click();
         await openClientTab(page, 'visits');
         await page.getByRole('tab', { name: 'Zamówienia', exact: true }).click();
         await expectAuditTextFits(page.getByText('Maska PU × 1'));

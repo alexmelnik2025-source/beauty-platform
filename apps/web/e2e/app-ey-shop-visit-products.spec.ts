@@ -1,5 +1,10 @@
 import { openClientTab } from './client-tabs';
-import { recentMarketSalons, salonStock } from './market-fixture';
+import {
+  recentMarketSalons,
+  openSalonProductFromMarket,
+  mockMarketSalon,
+  salonStock,
+} from './market-fixture';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { fill } from '../../mobile-client/src/i18n';
@@ -117,10 +122,12 @@ test('a late visit list cannot replace pickup at the existing visit after retry'
   });
   await page.clock.install();
   await page.getByRole('button', { name: /^Olejek,/ }).click();
+  await mockMarketSalon(page, salon);
+  await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Olejek,/);
   await expect.poll(() => reads.length).toBe(1);
   await page.clock.fastForward(30_001);
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-  await expect(page.getByRole('button', { name: pl.shop.bookAndPickUp, exact: true })).toHaveCount(
+  await expect(page.getByRole('button', { name: pl.shop.bookAndPickUp, exact: false })).toHaveCount(
     0,
   );
   await doublePress(page.getByRole('button', { name: pl.retry, exact: true }));
@@ -138,7 +145,7 @@ test('a late visit list cannot replace pickup at the existing visit after retry'
       ],
     },
   });
-  const reserve = page.getByRole('button', { name: /^Odłóż na wizytę/ });
+  const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
   await expect(reserve).toBeEnabled();
   await reads[0]!.fulfill({ json: { items: [] } });
   await expect(reserve).toBeEnabled();

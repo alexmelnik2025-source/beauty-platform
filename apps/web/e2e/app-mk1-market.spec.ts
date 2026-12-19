@@ -138,8 +138,9 @@ for (const width of [320, 390]) {
       await selected.click();
       await expect(page.getByRole('heading', { name: 'Koszyk' })).toBeVisible();
       await expect(button('Usuń z koszyka: Pasta matowa, Studio Jasna')).toBeVisible();
-      await expect(card).toContainText('79 zł');
-      await expect(page.getByText('Liczba produktów: 2')).toBeVisible();
+      await expect(card).toHaveAccessibleName('Pasta matowa, Studio Jasna, 79 zł');
+      await expect(card.locator('..').getByText('79 zł', { exact: true })).toBeVisible();
+      await expect(page.getByLabel('Liczba produktów: 2')).toHaveText('2');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     },
   );

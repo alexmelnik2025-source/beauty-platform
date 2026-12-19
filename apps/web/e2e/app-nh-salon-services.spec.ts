@@ -66,16 +66,16 @@ for (const width of [320, 390]) {
       await expect(categories).toHaveText(['Włosy', 'Inne']);
       const service = page.getByRole('button', { name: cut.name, exact: true });
       await expect(service).toContainText(/od 50\s*zł/);
-      const toggle = page.getByRole('button', { name: 'Ceny specjalistów, Strzyżenie' });
-      const high = page.getByText(/65\s*zł ·/);
-      await expect(high).toHaveCount(0);
-      await toggle.click();
-      await expect(high).toBeVisible();
-      await toggle.click();
-      await expect(high).toHaveCount(0);
+      await expect(page.getByText('Ceny specjalistów')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Ceny specjalistów/ })).toHaveCount(0);
+      await expect(page.getByText(/65\s*zł/)).toHaveCount(0);
       for (const name of [cut.name, solo.name]) {
         await page.getByRole('button', { name, exact: true }).click();
         await expect(page.getByRole('heading', { name: pl.book.chooseMaster })).toBeVisible();
+        if (name === cut.name) {
+          await expect(page.getByRole('button', { name: /^Ola, .*50\s*zł/ })).toBeVisible();
+          await expect(page.getByRole('button', { name: /^Jan, .*65\s*zł/ })).toBeVisible();
+        }
         await expect(
           page.getByTestId('booking-step-footer').getByText(name, { exact: true }),
         ).toBeVisible();

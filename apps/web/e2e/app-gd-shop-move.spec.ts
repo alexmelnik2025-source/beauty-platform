@@ -1,4 +1,4 @@
-import { salonStock } from './market-fixture';
+import { openSalonProductFromMarket, mockMarketSalon, salonStock } from './market-fixture';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
@@ -65,7 +65,9 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
   await expectFits(row.getByText(name, { exact: true }));
   await expectFits(row.getByText(/999/));
   await row.click();
-  const reserve = page.getByRole('button', { name: /^Odłóż na wizytę/ });
+  await mockMarketSalon(page, salon);
+  await openSalonProductFromMarket(page, salon.name, 'Sklep', new RegExp('^' + name));
+  const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
   await expectFits(reserve);
   await reserve.evaluate((el: HTMLElement) => {
     el.click();
@@ -74,7 +76,7 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
   await expect(page.getByRole('status')).toHaveText(pl.shop.soldOut);
   await expect(reserve).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Spróbuj ponownie/ })).toHaveCount(0);
-  await page.getByRole('button', { name: pl.shop.backToShop }).click();
+  await page.getByRole('button', { name: pl.salon.back, exact: true }).click();
   await expect(row.getByText(pl.shop.soldOut)).toBeVisible();
   await row.click();
   await expect(page.getByRole('status')).toHaveText(pl.shop.soldOut);

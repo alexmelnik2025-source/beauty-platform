@@ -1,45 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
-import {
-  ApiError,
-  newRequestKey,
-  parseEmail,
-  type ClientApi,
-  type Locale,
-  type ShippingOrder,
-  type ShopProduct,
-} from '../api';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ApiError, newRequestKey, parseEmail, type ClientApi, type Locale } from '../api';
 import { errorText, isCodeError } from '../errors';
 import { LOCALE_TAGS } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { invalidateProductLists, marketPrice } from '../shop';
-import { Button, Chip, colors, ErrorText, FieldInput } from '../ui';
+import { invalidateProductLists, cartText } from '../shop';
+import { Button, Card, Chip, Pressable, colors, ErrorText, FieldInput } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { orderPickup, pickupSchedule, type Schedule } from './pickupOrder';
 import { pickupWords } from './pickupWords';
-import type { useProductLock } from './VisitProductsCard';
+import { OrderSummary, type CartCheckout } from './market/OrderSummary';
+import { Address } from './market/MarketProduct';
 
 export function PickupTime({
   api,
-  slug,
-  items,
+  order,
   signedIn,
   locale,
   t,
   lock,
   onDone,
-  hasAlternative,
-}: {
+  onSoldOut,
+}: CartCheckout & {
   api: ClientApi;
-  slug: string;
-  items: ShopProduct[];
   signedIn: boolean;
   locale: Locale;
   t: Dictionary;
-  lock: ReturnType<typeof useProductLock>;
-  onDone: (order: ShippingOrder) => void;
-  hasAlternative: boolean;
 }) {
+  const slug = order.offer.salon.slug;
+  const labels = cartText[locale];
+  const [expanded, setExpanded] = useState(false);
   const words = pickupWords[locale];
   const [schedule, setSchedule] = useState<Schedule>();
   const [attempt, setAttempt] = useState(0);
@@ -87,20 +77,23 @@ export function PickupTime({
       const body = {
         pickupAt,
         locale,
-        items: items.map((item) => ({ productId: item.offers[0]!.productId, quantity: 1 })),
+        items: order.items,
       };
       const guest = signedIn ? undefined : { email: sent, code };
       const payload = JSON.stringify([body, guest]);
       if (retry.current?.payload !== payload) retry.current = { payload, key: newRequestKey() };
-      const order = await withNetworkTimeout(orderPickup(slug, body, retry.current.key, guest));
+      const result = await withNetworkTimeout(orderPickup(slug, body, retry.current.key, guest));
       invalidateProductLists(api);
-      onDone(order);
+      onDone(result);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'INVALID_PICKUP_TIME') {
         setFailure(words.expired);
         setPickupAt('');
+        setExpanded(true);
         setAttempt((n) => n + 1);
-      } else if (isCodeError(cause)) setFieldError(t.signIn.badCode);
+      } else if (cause instanceof ApiError && cause.code === 'OUT_OF_STOCK' && onSoldOut)
+        onSoldOut();
+      else if (isCodeError(cause)) setFieldError(t.signIn.badCode);
       else
         setFailure(
           cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
@@ -112,34 +105,13 @@ export function PickupTime({
     }
   }
 
-  if (readError || schedule?.days.length === 0)
-    return (
-      <View>
-        {readError && !hasAlternative ? (
-          <ErrorText>{readError}</ErrorText>
-        ) : (
-          <Text>{readError || words.empty}</Text>
-        )}
-        <Button
-          kind="link"
-          label={t.retry}
-          disabled={lock.busy}
-          onPress={() => setAttempt((n) => n + 1)}
-        />
-      </View>
-    );
-  if (!schedule) return <ActivityIndicator accessibilityLabel={words.day} />;
   const dateLabel = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
   });
-  const total = marketPrice(
-    items.reduce((sum, item) => sum + item.offers[0]!.priceGrosze, 0),
-    items[0]!.offers[0]!.currency,
-    locale,
-  );
+  const chosen = selected?.slots.find((slot) => slot.pickupAt === pickupAt);
   const field = {
     borderWidth: 1,
     borderRadius: 12,
@@ -149,41 +121,98 @@ export function PickupTime({
   };
   return (
     <View style={{ gap: 10 }}>
-      <Text style={{ fontWeight: '600' }}>{words.day}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {schedule.days.map((d) => (
-          <Chip
-            key={d.date}
-            pressed={d.date === day}
-            disabled={lock.busy}
-            label={dateLabel.format(new Date(d.date))}
-            onPress={() => {
-              setDay(d.date);
-              setPickupAt('');
-              setFailure('');
-            }}
-          />
-        ))}
-      </View>
-      {selected && (
-        <>
-          <Text style={{ fontWeight: '600' }}>{words.time} (±15 min)</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {selected.slots.map((slot) => (
-              <Chip
-                key={slot.pickupAt}
-                pressed={pickupAt === slot.pickupAt}
-                disabled={lock.busy}
-                label={slot.time}
-                onPress={() => {
-                  setPickupAt(slot.pickupAt);
-                  setFailure('');
-                }}
-              />
-            ))}
+      <Card>
+        <Text style={{ fontWeight: '600' }}>{labels.point}</Text>
+        <Address api={api} locale={locale} offer={order.offer} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          aria-expanded={expanded}
+          accessibilityLabel={labels.when}
+          disabled={lock.busy}
+          onPress={() => setExpanded(!expanded)}
+          style={{
+            borderTopWidth: 1,
+            borderColor: colors.line,
+            paddingVertical: 10,
+            marginTop: 6,
+            justifyContent: 'center',
+            gap: 3,
+          }}
+        >
+          <Text style={{ fontWeight: '600' }}>
+            {labels.when} {expanded ? '⌃' : '›'}
+          </Text>
+          <Text style={{ color: colors.muted }}>
+            {selected && chosen
+              ? dateLabel.format(new Date(selected.date)) + ' · ' + chosen.time
+              : words.day + ' · ' + words.time}{' '}
+            (±15 min)
+          </Text>
+        </Pressable>
+        {readError || schedule?.days.length === 0 ? (
+          <View>
+            {readError ? <ErrorText>{readError}</ErrorText> : <Text>{words.empty}</Text>}
+            <Button
+              kind="link"
+              label={t.retry}
+              disabled={lock.busy}
+              onPress={() => setAttempt((n) => n + 1)}
+            />
           </View>
-        </>
-      )}
+        ) : (
+          expanded &&
+          (!schedule ? (
+            <ActivityIndicator accessibilityLabel={words.day} />
+          ) : (
+            <>
+              <Text style={{ fontWeight: '600' }}>{words.day}</Text>
+              <ScrollView
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ gap: 6 }}
+              >
+                {schedule.days.map((d) => (
+                  <Chip
+                    key={d.date}
+                    pressed={d.date === day}
+                    disabled={lock.busy}
+                    label={dateLabel.format(new Date(d.date))}
+                    onPress={() => {
+                      setDay(d.date);
+                      setPickupAt('');
+                      setFailure('');
+                    }}
+                  />
+                ))}
+              </ScrollView>
+              {selected && (
+                <>
+                  <Text style={{ fontWeight: '600' }}>{words.time} (±15 min)</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {selected.slots.map((slot) => (
+                      <Chip
+                        key={slot.pickupAt}
+                        pressed={pickupAt === slot.pickupAt}
+                        disabled={lock.busy}
+                        label={slot.time}
+                        onPress={() => {
+                          setPickupAt(slot.pickupAt);
+                          setExpanded(false);
+                          setFailure('');
+                        }}
+                      />
+                    ))}
+                  </View>
+                </>
+              )}
+            </>
+          ))
+        )}
+        <Text style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 10, marginTop: 6 }}>
+          {labels.payment}
+        </Text>
+      </Card>
       {!!pickupAt &&
         !signedIn &&
         (sent ? (
@@ -235,17 +264,14 @@ export function PickupTime({
             }}
           />
         ))}
-      {!!pickupAt && (
-        <Text style={{ fontWeight: '600' }}>{fill(t.visitProducts.total, { amount: total })}</Text>
-      )}
       {!!failure && <ErrorText>{failure}</ErrorText>}
-      {!!pickupAt && (
-        <Button
-          label={signedIn || sent ? words.submit : t.signIn.sendCode}
-          disabled={lock.busy}
-          onPress={() => void submit()}
-        />
-      )}
+      <OrderSummary
+        order={order}
+        locale={locale}
+        label={signedIn || sent || !pickupAt ? words.submit : t.signIn.sendCode}
+        disabled={lock.busy || !pickupAt}
+        submit={() => void submit()}
+      />
     </View>
   );
 }

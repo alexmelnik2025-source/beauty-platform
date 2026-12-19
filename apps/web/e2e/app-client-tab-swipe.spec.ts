@@ -81,7 +81,7 @@ test('a finger slides between roots, leaves the lens selected until release and 
   await page.getByRole('button', { name: /^Koszyk$/ }).click();
   await swipe(touch, 190);
   await selected(page, pl.navigation.market);
-  await back.click();
+  await page.getByRole('button', { name: 'Zamknij koszyk' }).click();
   await swipe(touch, -190);
   await selected(page, pl.appTitle);
   await swipe(touch, -190);

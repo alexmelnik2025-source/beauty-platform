@@ -1,6 +1,13 @@
+import { pickupWords } from '../../mobile-client/src/screens/pickupWords';
 import { expect, test } from '@playwright/test';
 import { enlargeText } from './app-audit-client-fixture';
-import { salonStock, recentMarketSalons } from './market-fixture';
+import {
+  cartSlot,
+  chooseCartSlot,
+  mockCartSchedule,
+  salonStock,
+  recentMarketSalons,
+} from './market-fixture';
 import { serveApp } from './mobile-app';
 import { pl } from '../../mobile-client/src/locales/pl';
 
@@ -63,16 +70,28 @@ for (const width of [320, 390]) {
         r.fulfill({ json: { products: [product] } }),
       );
       let writes = 0;
-      const path = '**/v1/client/appointments/visit/products';
-      await page.route(upcoming ? path : path + '/pickup', (r) => {
-        if (r.request().method() === 'POST') {
-          expect(r.request().postDataJSON()).toEqual({ productId: product.id, quantity: 1 });
-          writes++;
-        }
+      await mockCartSchedule(page, salon.slug);
+      const visits: string[] = [];
+      page.on('request', (req) => {
+        if (req.method() === 'POST' && req.url().includes('/appointments/')) visits.push(req.url());
+      });
+      await page.route('**/v1/client/locations/salon-om/shop/pickups', (r) => {
+        expect(r.request().method()).toBe('POST');
+        expect(r.request().postDataJSON()).toEqual({
+          locale: 'pl',
+          pickupAt: cartSlot.pickupAt,
+          items: [{ productId: product.id, quantity: 1 }],
+        });
+        writes++;
         return r.fulfill({
-          json: upcoming
-            ? { available: [product], reservations: [] }
-            : { products: [{ ...product, pickupStatus: 'reserved' }] },
+          json: {
+            id: 'om-order',
+            pickupAt: cartSlot.pickupAt,
+            pickupTimezone: 'Europe/Warsaw',
+            items: [{ ...product, quantity: 1 }],
+            currency: 'PLN',
+            totalGrosze: 10000,
+          },
         });
       });
       await page.goto(app.url);
@@ -86,15 +105,17 @@ for (const width of [320, 390]) {
       ).toHaveCount(0);
       await page.getByRole('button', { name: 'Dodaj do koszyka: Maska OM, Salon OM' }).click();
       await page.getByRole('button', { name: 'Koszyk, 1' }).click();
-      await expect(page.getByText('Liczba produktów: 1')).toBeVisible();
-      await expect(page.getByText('Razem za produkty: 100 zł (płatność w salonie)')).toBeVisible();
-      await page.getByRole('button', { name: 'Odbiorę w salonie', exact: true }).click();
-      await page
-        .getByRole('button', { name: upcoming ? /^Dodaj do wizyty/ : /^Odłóż do odbioru$/ })
-        .click();
-      await expect(page.getByRole('status')).toContainText(
-        upcoming ? 'Odłożone na wizytę' : pl.visitProducts.pickupOrdered,
-      );
+      const sheet = page.getByRole('dialog');
+      await expect(sheet.getByLabel('Liczba produktów: 1')).toHaveText('1');
+      await expect(sheet.getByText('Razem', { exact: true }).locator('..')).toContainText('100 zł');
+      await expect(sheet.getByText('Płatność na miejscu')).toBeVisible();
+      await expect(
+        sheet.getByRole('button', { name: /Dodaj do wizyty|Odłóż do odbioru|Zapisz się/ }),
+      ).toHaveCount(0);
+      await chooseCartSlot(page, 'Kiedy odbiorę');
+      await sheet.getByRole('button', { name: pickupWords.pl.submit }).click();
+      await expect(sheet.getByRole('status')).toContainText('10:15 (±15 min)');
+      expect(visits).toEqual([]);
       expect(writes).toBe(1);
       await page.getByRole('button', { name: 'Koszyk', exact: true }).click();
       await expect(page.getByText('Koszyk jest pusty')).toBeVisible();

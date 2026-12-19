@@ -17,6 +17,12 @@ export function needsLanguageSave(chosen: Locale, displayed: Locale, saved: Loca
 /** Each language named in itself; the chosen one is underlined. */
 export const LanguageRow = memo(function LanguageRow(props: {
   label: string;
+  renderTrigger?: (trigger: {
+    open: boolean;
+    busy: boolean;
+    toggle: () => void;
+    value: string;
+  }) => React.ReactNode;
   locale: Locale;
   onLocale: (locale: Locale) => void | Promise<void>;
 }) {
@@ -56,16 +62,32 @@ export const LanguageRow = memo(function LanguageRow(props: {
   }
 
   return (
-    <View style={{ alignSelf: 'flex-start', maxWidth: '100%', marginTop: 12 }}>
+    <View
+      style={
+        props.renderTrigger
+          ? undefined
+          : { alignSelf: 'flex-start', maxWidth: '100%', marginTop: 12 }
+      }
+    >
       <FieldGroup error={invalid ? DICTIONARIES[props.locale].badLanguage : undefined}>
-        <Button
-          kind="link"
-          label={`${languageCode(props.locale)} ${open ? '▴' : '▾'}`}
-          a11yLabel={props.label}
-          expanded={open}
-          disabled={busy}
-          onPress={() => setOpen(!open)}
-        />
+        {props.renderTrigger ? (
+          props.renderTrigger({
+            open,
+            busy,
+            toggle: () => setOpen(!open),
+            value:
+              props.locale === 'uk' ? 'UA · ' + LANGUAGE_NAMES.uk : LANGUAGE_NAMES[props.locale],
+          })
+        ) : (
+          <Button
+            kind="link"
+            label={`${languageCode(props.locale)} ${open ? '▴' : '▾'}`}
+            a11yLabel={props.label}
+            expanded={open}
+            disabled={busy}
+            onPress={() => setOpen(!open)}
+          />
+        )}
         {open ? (
           <View role="group" style={styles.languages} accessibilityLabel={props.label}>
             {LOCALES.map((l) => {

@@ -256,15 +256,19 @@ test('the client app shows the price lines and books the specialists of a line',
       .getByRole('article', { name: salonName('app') })
       .getByRole('button', { name: 'Zobacz salon' })
       .click();
-    // The salon page: who does it for how much.
+    await expect(app.getByRole('button', { name: 'Strzyżenie męskie', exact: true })).toBeVisible();
+    await expect(app.getByText('Ceny specjalistów')).toHaveCount(0);
     await expect(app.getByText('Marek, Tomek', { exact: true })).toHaveCount(0);
-    await app.getByRole('button', { name: /Ceny specjalistów, Strzyżenie męskie/ }).click();
-    await expect(app.getByText('Marek, Tomek', { exact: true })).toBeVisible();
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
     await signInForBooking(app, 'nk-price-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Umów: Kasia, 75\s*zł/ })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Umów: Wszyscy specjaliści/ })).toHaveCount(0);
+    await expect(
+      app
+        .getByRole('button', { name: /^Umów: Marek, Tomek, 90\s*zł/ })
+        .getByText('Marek, Tomek', { exact: true }),
+    ).toBeVisible();
     await shot(app, '83d-client-app-price-rows');
     // "Marek, Tomek": both over the times, "Dowolny" first; the visit goes to one of them.
     await app.getByRole('button', { name: /^Umów: Marek, Tomek,/ }).click();
