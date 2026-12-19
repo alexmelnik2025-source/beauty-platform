@@ -25,7 +25,9 @@ import {
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { pickupGroups } from './pickupOrder';
 import { PickupTime } from './PickupTime';
-import { pickupMessage } from './pickupWords';
+import { OrderTicket, type useMarketOrders } from './MarketOrders';
+import { visitCopy } from '../locales/visitCopy';
+import type { Ticket } from './pickupOrder';
 import { ShippingCheckout } from './ShippingCheckout';
 import { useProductLock } from './VisitProductsCard';
 import { BagIcon } from './market/MarketCatalog';
@@ -37,6 +39,9 @@ import { marketWords } from './marketWords';
 const Sheet = Platform.OS === 'ios' ? SafeAreaView : View;
 
 type CartProps = {
+  orderData?: ReturnType<typeof useMarketOrders>;
+  onOrder?: (o: Ticket) => void;
+  onOrders?: () => void;
   api: ClientApi;
   items: StockItem[];
   basket: Basket;
@@ -56,7 +61,7 @@ export function CartPickup(props: CartProps) {
   const market = marketText[locale];
   const lock = useProductLock();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [receipt, setReceipt] = useState<ShippingOrder>();
+  const [receipt, setReceipt] = useState<Ticket>();
   const [soldOut, setSoldOut] = useState(false);
   const groups = pickupGroups(items.filter((item) => basket.has(item.id)));
   const count = basketCount(basket);
@@ -90,8 +95,9 @@ export function CartPickup(props: CartProps) {
     };
   }, []);
 
-  function showResult(order?: ShippingOrder) {
+  function showResult(order?: Ticket) {
     setReceipt(order);
+    if (order) props.onOrder?.(order);
     setSoldOut(!order);
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
@@ -105,13 +111,15 @@ export function CartPickup(props: CartProps) {
           <View {...swipe.panHandlers} style={styles.header}>
             <View style={styles.handle} />
             <View style={styles.row}>
-              <BagIcon />
+              {!receipt && <BagIcon />}
               <Text role="heading" aria-level={1} style={styles.title}>
-                {market.cart}
+                {receipt ? visitCopy[locale].ordersTab : market.cart}
               </Text>
-              <Text accessibilityLabel={labels.count + ': ' + count} style={styles.badge}>
-                {count}
-              </Text>
+              {!receipt && (
+                <Text accessibilityLabel={labels.count + ': ' + count} style={styles.badge}>
+                  {count}
+                </Text>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={labels.close}
@@ -132,51 +140,58 @@ export function CartPickup(props: CartProps) {
             contentContainerStyle={{
               paddingHorizontal: 14,
               gap: 22,
-              paddingBottom: 40,
+              paddingBottom: receipt ? 84 : 40,
             }}
           >
-            {receipt && (
-              <Card>
-                <Text role="status" style={styles.bold}>
-                  {receipt.pickupAt ? pickupMessage(receipt, locale) : t.shipping.done}
-                </Text>
-                <Text>
-                  #{receipt.id.slice(0, 8).toUpperCase()} ·{' '}
-                  {marketPrice(receipt.totalGrosze, receipt.currency, locale)}
-                </Text>
-                {receipt.items.map((item) => (
-                  <Text key={item.productId}>
-                    {item.name} × {item.quantity}
-                  </Text>
-                ))}
-                {!props.signedIn && !receipt.pickupAt && <Text>{t.shipping.emailStatus}</Text>}
+            {receipt ? (
+              <>
+                <OrderTicket
+                  t={t}
+                  locale={locale}
+                  order={props.orderData?.rows.find((o) => o.id === receipt.id) ?? receipt}
+                  onRefresh={props.orderData?.refresh}
+                  signedIn={props.signedIn}
+                  receipt
+                  onChange={showResult}
+                />
+                {!!props.orderData?.failure && <ErrorText>{props.orderData.failure}</ErrorText>}
+                {props.onOrders && (
+                  <Button label={visitCopy[locale].ordersTab} onPress={props.onOrders} />
+                )}
                 <Button
                   kind="secondary"
                   label={market.cart}
                   onPress={() => setReceipt(undefined)}
                 />
-              </Card>
+              </>
+            ) : (
+              <>
+                {soldOut && <ErrorText>{t.shop.soldOut}</ErrorText>}
+                {groups.size === 0 && <Text role="status">{market.empty}</Text>}
+                {Array.from(groups, ([slug, group]) => (
+                  <Seller
+                    key={slug}
+                    {...props}
+                    group={group}
+                    lock={lock}
+                    onDone={(order) => {
+                      const remaining = new Map(basket);
+                      for (const row of group) remaining.delete(row.id);
+                      props.onChange(remaining);
+                      showResult({
+                        salonName: group[0]?.offers[0]?.salon.name,
+                        salonSlug: slug,
+                        ...order,
+                      });
+                    }}
+                    onSoldOut={(id) => {
+                      props.onSoldOut(id);
+                      showResult();
+                    }}
+                  />
+                ))}
+              </>
             )}
-            {soldOut && <ErrorText>{t.shop.soldOut}</ErrorText>}
-            {!receipt && groups.size === 0 && <Text role="status">{market.empty}</Text>}
-            {Array.from(groups, ([slug, group]) => (
-              <Seller
-                key={slug}
-                {...props}
-                group={group}
-                lock={lock}
-                onDone={(order) => {
-                  const remaining = new Map(basket);
-                  for (const row of group) remaining.delete(row.id);
-                  props.onChange(remaining);
-                  showResult(order);
-                }}
-                onSoldOut={(id) => {
-                  props.onSoldOut(id);
-                  showResult();
-                }}
-              />
-            ))}
           </ScrollView>
         </Sheet>
       </KeyboardAvoidingView>

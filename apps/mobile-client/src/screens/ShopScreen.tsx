@@ -31,6 +31,8 @@ import {
 import { ProductActionButton, reserveOne, useProductLock } from './VisitProductsCard';
 import { Button, Card, Chip, colors, ErrorText, Heading } from '../ui';
 
+import { MarketTabs, MarketOrders, OrderTicket, useMarketOrders } from './MarketOrders';
+import { visitCopy } from '../locales/visitCopy';
 import { CartPickup } from './CartPickup';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
 import { MarketProduct } from './market/MarketProduct';
@@ -50,6 +52,20 @@ export function ShopScreen(props: {
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
   const { api, t, locale } = props;
+  const orders = useMarketOrders(props.signedIn, t);
+  const [showOrders, setShowOrders] = useState(false);
+  const [ticketId, setTicketId] = useState('');
+  const ticket = orders.rows.find((o) => o.id === ticketId);
+  const tabs = {
+    t,
+    locale,
+    count: orders.count,
+    onCart: () => setSheet({}),
+    onOrders: () => {
+      setShowOrders(true);
+      void orders.refresh?.();
+    },
+  };
   const [catalog, setCatalog] = useState(initialCatalog);
   const saved = useSavedProducts();
   const [items, setItems] = useState<StockItem[]>([]);
@@ -109,7 +125,34 @@ export function ShopScreen(props: {
         aria-hidden={!!sheet}
         importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}
       >
-        {open && detail ? (
+        {ticket ? (
+          <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}>
+            <Button
+              kind="link"
+              label={'‹ ' + visitCopy[locale].ordersTab}
+              onPress={() => setTicketId('')}
+            />
+            {orders.failure && <ErrorText>{orders.failure}</ErrorText>}
+            <OrderTicket
+              order={ticket}
+              signedIn={props.signedIn}
+              t={t}
+              locale={locale}
+              onChange={orders.update}
+              onRefresh={orders.refresh}
+            />
+          </ScrollView>
+        ) : showOrders ? (
+          <MarketOrders
+            {...tabs}
+            back={() => {
+              setShowOrders(false);
+              setTicketId('');
+            }}
+            data={orders}
+            open={(o) => setTicketId(o.id)}
+          />
+        ) : open && detail ? (
           <MarketProduct
             api={api}
             t={t}
@@ -126,6 +169,7 @@ export function ShopScreen(props: {
           />
         ) : (
           <MarketCatalog
+            tabs={<MarketTabs {...tabs} />}
             t={t}
             locale={locale}
             items={items}
@@ -149,6 +193,15 @@ export function ShopScreen(props: {
       </View>
       {sheet && (
         <CartPickup
+          orderData={orders}
+          onOrder={orders.update}
+          onOrders={() => {
+            setSheet(null);
+            setOpenId(null);
+            setTicketId('');
+            setShowOrders(true);
+            void orders.refresh?.();
+          }}
           api={api}
           t={t}
           locale={locale}
@@ -165,6 +218,8 @@ export function ShopScreen(props: {
             );
           }}
           onOpen={(id) => {
+            setShowOrders(false);
+            setTicketId('');
             setOpenId(id);
             setSheet(null);
           }}

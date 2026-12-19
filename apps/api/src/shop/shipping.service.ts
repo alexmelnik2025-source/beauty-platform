@@ -12,11 +12,36 @@ import { PrismaService } from '../prisma/prisma.service';
 import { heldQuantities } from './put-aside';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { pickupTimes } from './pickup-times';
-import type { PickupInput, CodeInput, ShippingInput, ShippingAction } from './shipping.schemas';
+import type {
+  PickupEdit,
+  PickupInput,
+  CodeInput,
+  ShippingInput,
+  ShippingAction,
+} from './shipping.schemas';
 
 const include = {
-  location: { select: { name: true, timezone: true } },
-  items: { orderBy: { productId: 'asc' } },
+  location: {
+    select: {
+      name: true,
+      timezone: true,
+      slug: true,
+      addressLine: true,
+      postalCode: true,
+      city: true,
+    },
+  },
+  items: {
+    orderBy: { productId: 'asc' },
+    include: {
+      product: {
+        select: {
+          variantPhotoId: true,
+          catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
+        },
+      },
+    },
+  },
 } satisfies Prisma.ShopOrderInclude;
 type Order = Prisma.ShopOrderGetPayload<{ include: typeof include }>;
 const unavailable = () => new AppException(409, 'OUT_OF_STOCK', 'Not enough available pieces');
@@ -52,6 +77,29 @@ const view = (o: Order, contacts = true) => ({
     quantity,
   })),
 });
+
+const owned = (personId: string, email: string): Prisma.ShopOrderWhereInput => ({
+  OR: [{ personId }, { personId: null, pickupAt: { not: null }, email }],
+});
+
+function ticket(order: Order) {
+  const { name, slug, addressLine, postalCode, city } = order.location;
+  const receipt = view(order);
+  return {
+    ...receipt,
+    salonName: name,
+    salonSlug: slug,
+    salonAddress: [addressLine, postalCode, city].filter(Boolean).join(', '),
+    items: receipt.items.map((row, index) => {
+      const p = order.items[index]?.product;
+      return {
+        ...row,
+        brand: p?.catalogProduct?.brand ?? null,
+        photoId: p?.variantPhotoId ?? p?.catalogProduct?.photo?.id ?? null,
+      };
+    }),
+  };
+}
 
 @Injectable()
 export class ShippingService {
@@ -118,6 +166,7 @@ export class ShippingService {
     input: ShippingInput | PickupInput,
     identity: { email: string; code: string } | { email: string; personId: string },
     ip: string,
+    mobile = false,
   ) {
     this.limiter.hit('shipping-order:ip:' + ip, 5, 600000);
     if ('code' in identity) this.limiter.hit('shipping-verify:' + identity.email, 5, 600000);
@@ -209,6 +258,16 @@ export class ShippingService {
       await queueOrderMail(tx, created, location, this.url(id));
       return created;
     });
+    if (mobile)
+      return {
+        ...ticket(order),
+        ...('code' in identity
+          ? {
+              editToken: this.digest('guest-pickup:' + order.id),
+              statusToken: this.token(order.id),
+            }
+          : {}),
+      };
     return view(order);
   }
   async status(token: string) {
@@ -219,17 +278,49 @@ export class ShippingService {
     if (!order) throw notFound('Order');
     return view(order, false);
   }
-  async mine(personId: string, email: string) {
+  async mine(personId: string, email: string, mobile = false) {
     return {
       orders: (
         await this.db.shopOrder.findMany({
-          where: { OR: [{ personId }, { personId: null, pickupAt: { not: null }, email }] },
+          where: owned(personId, email),
           include,
           orderBy: { createdAt: 'desc' },
         })
-      ).map((o) => view(o)),
+      ).map((o) => (mobile ? ticket(o) : view(o))),
     };
   }
+  async editPickup(
+    id: string,
+    edit: PickupEdit,
+    actor: { personId: string; email: string } | { editToken: string },
+  ) {
+    const guest = 'editToken' in actor;
+    if (guest && actor.editToken !== this.digest('guest-pickup:' + id)) throw notFound('Order');
+    const scope = guest ? { personId: null } : owned(actor.personId, actor.email);
+    return this.db.$transaction(async (tx) => {
+      const where = { id, ...scope, pickupAt: { not: null } };
+      const found = await tx.shopOrder.findFirst({ where, select: { id: true } });
+      if (!found) throw notFound('Order');
+      await tx.$queryRaw`SELECT id FROM shop_order WHERE id=${id}::uuid FOR UPDATE`;
+      const order = await tx.shopOrder.findFirst({ where, include: { location: true } });
+      if (!order || !order.pickupAt) throw notFound('Order');
+      const location = order.location;
+      if (
+        !['new', 'accepted'].includes(order.status) ||
+        order.pickupAt.getTime() + location.shopReservationDays * 86400000 <= Date.now()
+      )
+        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
+      if ('pickupAt' in edit) {
+        if (!location.onlineBookingEnabled || !location.shopFulfillment.includes('pickup_at_salon'))
+          throw notFound('Shop');
+        await pickupTimes(tx, location, new Date(edit.pickupAt));
+      }
+      const updated = await tx.shopOrder.update({ where: { id }, data: edit, include });
+      if ('status' in edit) await queueOrderMail(tx, updated, location, this.url(id));
+      return ticket(updated);
+    });
+  }
+
   async list(m: MembershipContext, locationId: string) {
     await this.access.readable(m, locationId);
     return {
@@ -256,10 +347,10 @@ export class ShippingService {
       if (!order) throw notFound('Order');
       const previous = order.pickupAt
         ? {
-            accepted: [],
+            accepted: ['new'],
             shipped: [],
-            delivered: ['new'],
-            cancelled: ['new'],
+            delivered: ['new', 'accepted'],
+            cancelled: ['new', 'accepted'],
           }
         : {
             accepted: ['new'],

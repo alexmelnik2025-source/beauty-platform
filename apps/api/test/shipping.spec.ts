@@ -421,7 +421,20 @@ describe('pickup without an appointment', () => {
       blocks: [],
     });
     expect(await ctx.prisma.productSale.count()).toBe(0);
+    expect((await change(order.id, { status: 'accepted' }).expect(200)).body.status).toBe(
+      'accepted',
+    );
+    expect((await calendar()).body.pickupTimes).toEqual([instant(615)]);
+    expect((await create().expect(409)).body.error.code).toBe('OUT_OF_STOCK');
     await change(order.id, { status: 'accepted' }).expect(409);
+    expect(
+      await ctx.prisma.shopOrderMail.count({
+        where: { orderId: order.id, recipient: email, subject: 'Gotowe do odbioru' },
+      }),
+    ).toBe(1);
+    expect(
+      (await ctx.http().get('/v1/client/shop/orders').set(buyer).expect(200)).body.orders[0].status,
+    ).toBe('accepted');
     await change(order.id, { status: 'shipped', carrier: 'dpd', trackingNumber: '123' }).expect(
       409,
     );
@@ -431,6 +444,12 @@ describe('pickup without an appointment', () => {
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(await ctx.prisma.productSale.count()).toBe(1);
+    await ctx
+      .http()
+      .patch('/v1/client/shop/pickups/' + order.id)
+      .set(buyer)
+      .send({ status: 'cancelled' })
+      .expect(409);
     expect((await calendar()).body.pickupTimes).toBeUndefined();
     expect(
       (await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).stockQuantity,
@@ -445,6 +464,98 @@ describe('pickup without an appointment', () => {
     ).body;
     expect(till.otherPayments[0]).toMatchObject({ productsGrosze: 6000, totalGrosze: 6000 });
     expect(till.otherPayments[0].cashOnDeliveryGrosze).toBeUndefined();
+  });
+
+  it('limits ticket access and changes to the buyer and salon, including after readiness', async () => {
+    const order = (await create().expect(201)).body;
+    const url = '/v1/client/shop/pickups/' + order.id;
+    const other = await createOrgWithLocation(ctx, owner, 'Second');
+    const foreign =
+      '/v1/organizations/' + other.orgId + '/locations/' + other.locationId + '/shop/orders';
+    expect((await ctx.http().get(foreign).set(owner.auth).expect(200)).body.orders).toEqual([]);
+    await ctx
+      .http()
+      .post(foreign + '/' + order.id + '/status')
+      .set(owner.auth)
+      .send({ status: 'accepted' })
+      .expect(404);
+    const outsider = 'other@example.org';
+    await ctx.http().post('/v1/client/auth/code').send({ email: outsider }).expect(202);
+    const code = ctx.mail.lastTo(outsider)!.text.match(/\b\d{6}\b/)![0];
+    const session = await ctx
+      .http()
+      .post('/v1/client/auth/verify')
+      .send({ email: outsider, code, clientType: 'mobile' })
+      .expect(200);
+    const auth = { Authorization: 'Bearer ' + session.body.token };
+    const tickets = (user: typeof buyer) =>
+      ctx
+        .http()
+        .get('/v1/client/shop/orders')
+        .set(user)
+        .set('accept', 'application/vnd.beauty.ticket+json')
+        .expect(200);
+    expect((await tickets(auth)).body.orders).toEqual([]);
+    expect((await tickets(buyer)).body.orders[0]).toMatchObject({
+      salonSlug: slug,
+      salonAddress: expect.any(String),
+    });
+    await ctx.http().patch(url).send({ status: 'cancelled' }).expect(401);
+    await ctx.http().patch(url).set(auth).send({ status: 'cancelled' }).expect(404);
+    await ctx
+      .http()
+      .patch(url)
+      .set(auth)
+      .send({ pickupAt: instant(615) })
+      .expect(404);
+    await change(order.id, { status: 'accepted' }).expect(200);
+    const edit = (body: object) => ctx.http().patch(url).set(buyer).send(body);
+    await edit({ status: 'delivered' }).expect(400);
+    await edit({ pickupAt: instant(601) }).expect(409);
+    expect((await edit({ pickupAt: instant(630) }).expect(200)).body).toMatchObject({
+      status: 'accepted',
+      pickupAt: instant(630),
+    });
+    expect((await calendar()).body.pickupTimes).toEqual([instant(630)]);
+    await edit({ status: 'cancelled' }).expect(200);
+    await edit({ pickupAt: instant(615) }).expect(409);
+    await change(order.id, { status: 'delivered' }).expect(409);
+    await create(instant(600), 2).expect(201);
+  });
+
+  it('keeps guest editing credentials separate from the visible order code', async () => {
+    const { code, items } = await guest();
+    const order = (
+      await ctx
+        .http()
+        .post(checkout.replace('/orders', '/pickups'))
+        .set('accept', 'application/vnd.beauty.ticket+json')
+        .send({ email, code, items, pickupAt: instant(600) })
+        .expect(201)
+    ).body;
+    const edit = (token: string) =>
+      ctx
+        .http()
+        .patch('/v1/public/shop/pickups/' + order.id)
+        .set('x-pickup-token', token)
+        .send({ pickupAt: instant(615) });
+    await edit(order.id.slice(0, 8)).expect(404);
+    await edit(order.statusToken).expect(404);
+    await edit(order.editToken).expect(200);
+    const status = await ctx
+      .http()
+      .get('/v1/public/shop/orders/' + order.statusToken)
+      .expect(200);
+    expect(status.body).toMatchObject({ pickupAt: instant(615), email: null });
+    expect(status.body).not.toHaveProperty('editToken');
+    expect(
+      (
+        await ctx
+          .http()
+          .get(base + '/shop/orders')
+          .set(owner.auth)
+      ).body.orders[0],
+    ).not.toHaveProperty('editToken');
   });
 
   it('requires a verified email for guests, releases cancelled and overdue pickups and allows simultaneous arrivals', async () => {
@@ -463,7 +574,8 @@ describe('pickup without an appointment', () => {
     );
     await create().expect(201);
     await change(order.id, { status: 'cancelled' }).expect(200);
-    await create().expect(201);
+    const ready = await create().expect(201);
+    await change(ready.body.id, { status: 'accepted' }).expect(200);
     const later = new Date(Date.parse(instant(600)) + 15 * 86400000);
     expect(await ctx.app.get(ReservationsService).expireOverdue(later)).toBe(2);
     await create(instant(600), 2).expect(201);

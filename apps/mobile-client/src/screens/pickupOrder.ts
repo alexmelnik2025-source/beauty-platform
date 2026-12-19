@@ -19,11 +19,18 @@ export function pickupGroups(items: ShopProduct[]) {
   return groups;
 }
 
-async function request<T>(slug: string, scope: 'public' | 'client', init: RequestInit) {
-  const response = await fetch(
-    API_URL + '/v1/' + scope + '/locations/' + encodeURIComponent(slug) + '/shop/pickups',
-    init,
-  );
+const media = 'application/vnd.beauty.ticket+json';
+export type Ticket = Omit<ShippingOrder, 'items'> & {
+  salonSlug?: string;
+  salonAddress?: string;
+  editToken?: string;
+  statusToken?: string;
+  items: (ShippingOrder['items'][number] & { photoId?: string | null; brand?: string | null })[];
+};
+const pickupPath = (slug: string, scope: string) =>
+  scope + '/locations/' + encodeURIComponent(slug) + '/shop/pickups';
+async function request<T>(path: string, init: RequestInit) {
+  const response = await fetch(API_URL + '/v1/' + path, init);
   if (!response.ok) {
     const result = await response.json().catch(() => null);
     throw new ApiError(response.status, response.statusText, result?.error?.code);
@@ -32,7 +39,7 @@ async function request<T>(slug: string, scope: 'public' | 'client', init: Reques
 }
 
 export function pickupSchedule(slug: string, signal: AbortSignal) {
-  return request<Schedule>(slug, 'public', { signal });
+  return request<Schedule>(pickupPath(slug, 'public'), { signal });
 }
 
 export async function orderPickup(
@@ -43,13 +50,53 @@ export async function orderPickup(
 ) {
   const token = guest ? null : await tokenStore.get();
   if (!guest && !token) throw new ApiError(401, 'Sign in again');
-  return request<ShippingOrder>(slug, guest ? 'public' : 'client', {
+  return request<Ticket>(pickupPath(slug, guest ? 'public' : 'client'), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
+      accept: media,
       'idempotency-key': key,
       ...(token ? { authorization: 'Bearer ' + token } : {}),
     },
     body: JSON.stringify({ ...body, ...guest }),
   });
+}
+
+async function clientHeaders() {
+  const token = await tokenStore.get();
+  if (!token) throw new ApiError(401, 'Sign in again');
+  return { authorization: 'Bearer ' + token, accept: media };
+}
+
+export async function marketOrders(signal: AbortSignal) {
+  return request<{ orders: Ticket[] }>('client/shop/orders', {
+    signal,
+    headers: await clientHeaders(),
+  });
+}
+
+export async function editPickup(
+  order: Ticket,
+  edit: { pickupAt: string } | { status: 'cancelled' },
+) {
+  const headers: Record<string, string> = order.editToken
+    ? { 'x-pickup-token': order.editToken }
+    : await clientHeaders();
+  const scope = order.editToken ? 'public' : 'client';
+  const updated = await request<Ticket>(scope + '/shop/pickups/' + encodeURIComponent(order.id), {
+    method: 'PATCH',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify(edit),
+  });
+  return { ...order, ...updated };
+}
+
+// Keep verified guest credentials in memory only. The public status view hides contact fields.
+export async function refreshGuest(order: Ticket, signal: AbortSignal) {
+  if (!order.statusToken) return order;
+  const latest = await request<ShippingOrder>(
+    'public/shop/orders/' + encodeURIComponent(order.statusToken),
+    { signal },
+  );
+  return { ...order, status: latest.status, pickupAt: latest.pickupAt };
 }
