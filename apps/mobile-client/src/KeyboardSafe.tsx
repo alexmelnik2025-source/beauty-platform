@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Dimensions,
   Keyboard,
   Platform,
+  TextInput,
   View,
   type ViewInstance,
   type ScrollViewInstance,
@@ -27,6 +28,60 @@ export function revealGroup(group: ViewInstance, scroll: ScrollViewInstance, key
   if (delta) scroll.scrollTo({ y: Math.max(0, scroll.scrollTop + delta), animated: false });
 }
 
+// A fixed footer sits outside the form's ScrollView. Keep the action visible
+// and reveal the focused input after the available scroll height changes.
+export function useKeyboardFooter() {
+  const footer = useRef<ViewInstance>(null);
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const viewport = window.visualViewport;
+      const resize = () => {
+        const node = footer.current as unknown as HTMLElement | null;
+        if (!node) return;
+        const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+        setInset(Math.max(0, node.getBoundingClientRect().bottom - bottom));
+        requestAnimationFrame(() => {
+          const field = document.activeElement;
+          if (
+            footer.current &&
+            field?.matches('input,textarea') &&
+            node.parentElement?.contains(field)
+          ) {
+            field.scrollIntoView({ block: 'nearest' });
+          }
+        });
+      };
+      window.addEventListener('resize', resize);
+      viewport?.addEventListener('resize', resize);
+      return () => {
+        window.removeEventListener('resize', resize);
+        viewport?.removeEventListener('resize', resize);
+      };
+    }
+    const show = Keyboard.addListener('keyboardDidShow', (event) => {
+      const field = TextInput.State.currentlyFocusedInput();
+      const scroll = field && parentScroll(field);
+      if (field && scroll) revealGroup(field, scroll, event.endCoordinates.screenY);
+    });
+    // Android resizes the window. iOS reports the keyboard in screen coordinates.
+    if (Platform.OS !== 'ios') return () => show.remove();
+    const change = Keyboard.addListener('keyboardWillChangeFrame', (event) => {
+      const box = footer.current?.getBoundingClientRect();
+      if (!box) return;
+      Keyboard.scheduleLayoutAnimation(event);
+      setInset(Math.max(0, box.bottom - event.endCoordinates.screenY));
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => setInset(0));
+    return () => {
+      show.remove();
+      change.remove();
+      hide.remove();
+    };
+  }, []);
+  return { footer, inset };
+}
+
 export function KeyboardSafe({
   children,
   style,
@@ -44,7 +99,14 @@ export function KeyboardSafe({
       const group = ref.current;
       if (!group || !focused.current) return;
       if (Platform.OS === 'web') {
-        (group as unknown as HTMLElement).scrollIntoView({ block: 'center' });
+        const container = group as unknown as HTMLElement;
+        const field = container.ownerDocument.activeElement;
+        const height = window.visualViewport?.height ?? window.innerHeight;
+        const target =
+          field && container.contains(field) && container.getBoundingClientRect().height > height
+            ? field
+            : container;
+        target.scrollIntoView({ block: 'center' });
         return;
       }
       const scroll = parentScroll(group);
@@ -59,9 +121,12 @@ export function KeyboardSafe({
       automaticallyAdjustKeyboardInsets: true,
       keyboardDismissMode: 'interactive',
     });
+    const viewport = Platform.OS === 'web' ? window.visualViewport : undefined;
+    viewport?.addEventListener('resize', reveal);
     const resize = Dimensions.addEventListener('change', reveal);
     const show = Keyboard.addListener('keyboardDidShow', reveal);
     return () => {
+      viewport?.removeEventListener('resize', reveal);
       resize.remove();
       show.remove();
       scroll?.setNativeProps({

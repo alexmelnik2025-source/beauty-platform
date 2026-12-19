@@ -4,8 +4,25 @@ import type { Locale, Slot } from '../../api';
 import { dayParts } from '../../booking';
 import { formatPrice } from '../../format';
 import type { Dictionary } from '../../i18n';
-import { Chip, colors } from '../../ui';
-import { DiscountedTime } from '../DiscountedTime';
+import { colors, Pressable } from '../../ui';
+
+// The same salon clock time can occur twice when daylight saving ends.
+// Only disambiguate those times, without converting to the phone's zone.
+export function slotLabels(slots: Slot[]) {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { time } of slots) {
+    if (seen.has(time)) repeated.add(time);
+    seen.add(time);
+  }
+  return slots.map(({ time, start }) => {
+    if (!repeated.has(time)) return time;
+    const instant = Date.parse(start);
+    return Number.isFinite(instant)
+      ? time + ' · ' + new Date(instant).toISOString().slice(11, 16) + ' UTC'
+      : time;
+  });
+}
 
 export const SlotList = memo(function SlotList({
   slots,
@@ -26,39 +43,56 @@ export const SlotList = memo(function SlotList({
   holdingSlot: Slot | null;
   pickTime: (slot: Slot) => void;
 }) {
-  const parts = useMemo(() => dayParts(slots ?? []), [slots]);
+  const parts = useMemo(
+    () => dayParts(slots ?? []).map((group) => ({ ...group, labels: slotLabels(group.slots) })),
+    [slots],
+  );
   return (
     <>
       {parts.map((p) => (
         <View key={p.part} style={{ gap: 6 }}>
           <Text style={styles.muted}>{t.book[p.part]}</Text>
           <View role="group" accessibilityLabel={t.book[p.part]} style={styles.times}>
-            {p.slots.map((slot) => {
-              const select = () => void pickTime(slot);
-              if (!slot.discountPercent) {
-                return (
-                  <View key={slot.start} style={styles.slotCell}>
-                    <Chip
-                      label={slot.time}
-                      pressed={holdingSlot?.start === slot.start}
-                      disabled={busy}
-                      onPress={select}
-                    />
-                  </View>
-                );
-              }
-              const prices = new Set(slot.staffIds.map((id) => slotPrices.get(id)));
-              const listPrice = prices.size === 1 ? prices.values().next().value : undefined;
+            {p.slots.map((slot, index) => {
+              const time = p.labels[index]!;
+              const selected = holdingSlot?.start === slot.start;
+              const discount = slot.discountPercent;
+              const price = discount ? slotPrices.get(slot.staffIds[0]!) : undefined;
+              const listPrice =
+                price && slot.staffIds.every((id) => slotPrices.get(id) === price)
+                  ? formatPrice(price, currency, locale)
+                  : undefined;
+              const label = [
+                time,
+                listPrice && `${t.visit.price} ${listPrice}`,
+                discount && `${t.visit.discount} −${discount}%`,
+              ]
+                .filter(Boolean)
+                .join(' · ');
               return (
                 <View key={slot.start} style={styles.slotCell}>
-                  <DiscountedTime
-                    time={slot.time}
-                    percent={slot.discountPercent}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    accessibilityState={{ selected, disabled: busy }}
+                    aria-pressed={selected}
                     disabled={busy}
-                    labels={t.visit}
-                    listPrice={listPrice ? formatPrice(listPrice, currency, locale) : undefined}
-                    onPress={select}
-                  />
+                    onPress={() => pickTime(slot)}
+                    style={[
+                      styles.slot,
+                      !!discount && styles.deal,
+                      selected && styles.selected,
+                      busy && !selected && styles.disabled,
+                    ]}
+                  >
+                    <Text style={[styles.label, selected && styles.active]}>
+                      {time}
+                      {discount ? ` · −${discount}%` : ''}
+                    </Text>
+                    {listPrice && (
+                      <Text style={[styles.price, selected && styles.active]}>{listPrice}</Text>
+                    )}
+                  </Pressable>
                 </View>
               );
             })}
@@ -72,5 +106,32 @@ export const SlotList = memo(function SlotList({
 const styles = StyleSheet.create({
   times: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
   slotCell: { width: '33.33%', minWidth: 92, paddingHorizontal: 2 },
+  slot: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+    padding: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deal: { borderRadius: 12 },
+  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
+  disabled: { opacity: 0.6 },
+  label: {
+    maxWidth: '100%',
+    textAlign: 'center',
+    color: colors.ink,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  price: {
+    maxWidth: '100%',
+    textAlign: 'center',
+    color: colors.muted,
+    fontSize: 12,
+    textDecorationLine: 'line-through',
+  },
+  active: { color: colors.card },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
 });

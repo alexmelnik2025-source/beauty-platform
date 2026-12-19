@@ -23,7 +23,7 @@ export function PagerSurface(props: PagerProps) {
     }),
   );
   const visited = useRef(new Set([index]));
-  const dragging = useRef(false);
+  const preview = useRef<number | null>(null);
   function show(i: number) {
     const page = pages[i];
     if (!page || !track.current) return;
@@ -40,13 +40,14 @@ export function PagerSurface(props: PagerProps) {
   function translate(dx: number, animate: boolean) {
     const element = track.current;
     if (!element) return;
-    if (dx) {
-      dragging.current = true;
-      show(index - Math.sign(dx));
+    const next = dx ? index - Math.sign(dx) : null;
+    if (next !== preview.current) {
+      preview.current = next;
+      if (next !== null) show(next);
+      else if (!animate) hideOthers();
     }
     element.style.transition = animate ? 'transform 180ms ease-out' : 'none';
     element.style.transform = `translate3d(calc(${-index * 100}% + ${dx}px), 0, 0)`;
-    if (!dx) dragging.current = false;
   }
   const drag = usePagerDrag(props, translate);
   useLayoutEffect(() => {
@@ -55,7 +56,8 @@ export function PagerSurface(props: PagerProps) {
     pages.forEach((page, i) => {
       page.inert = i !== index;
     });
-    const animate = dragging.current && !reduced;
+    // A tab press can interrupt a swipe and skip unmounted pages.
+    const animate = preview.current === index && !reduced;
     translate(0, animate);
     if (!animate) hideOthers();
   }, [index, reduced, props.enabled]);
@@ -74,7 +76,7 @@ export function PagerSurface(props: PagerProps) {
         ref={track}
         style={{ width: '100%', height: '100%', position: 'relative', willChange: 'transform' }}
         onTransitionEnd={(e) => {
-          if (e.target === track.current && !dragging.current) hideOthers();
+          if (e.target === track.current && preview.current === null) hideOthers();
         }}
       >
         {children.map((page, i) => createPortal(page, pages[i]!, String(page.key)))}

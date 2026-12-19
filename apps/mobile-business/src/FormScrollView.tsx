@@ -97,15 +97,18 @@ export function FormGroup(props: ViewProps) {
       {...props}
       ref={group}
       collapsable={false}
-      onFocus={() => {
+      onFocus={(event) => {
+        props.onFocus?.(event);
         focused.current = true;
         focus?.(group);
       }}
-      onBlur={() => {
+      onBlur={(event) => {
+        props.onBlur?.(event);
         focused.current = false;
         focus?.(null);
       }}
-      onLayout={() => {
+      onLayout={(event) => {
+        props.onLayout?.(event);
         if (focused.current) focus?.(group);
       }}
     />

@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { useKeyboardFooter } from '../../KeyboardSafe';
 import { Button, colors } from '../../ui';
 
 export function StepHeader(props: {
@@ -58,30 +59,39 @@ export function StepFooter(props: {
   busy?: boolean;
   onNext: () => void;
 }) {
+  const { footer, inset } = useKeyboardFooter();
   return (
-    <View style={styles.footer} testID="booking-step-footer">
-      {props.service && (
-        <>
-          <View style={styles.total}>
-            <Text style={styles.price}>{props.price}</Text>
-            <Text style={styles.service}>{props.service}</Text>
-          </View>
-          <Text style={styles.details}>{props.details}</Text>
-        </>
-      )}
-      <Button
-        label={props.label}
-        disabled={props.disabled}
-        busy={props.busy}
-        onPress={props.onNext}
-      />
+    <View ref={footer} style={{ paddingBottom: inset }}>
+      <View style={styles.footer} testID="booking-step-footer">
+        {props.service && (
+          <>
+            <View style={styles.total}>
+              <Text style={styles.price}>{props.price}</Text>
+              <Text style={styles.service}>{props.service}</Text>
+            </View>
+            <Text style={styles.details}>{props.details}</Text>
+          </>
+        )}
+        <Button
+          label={props.label}
+          disabled={props.disabled}
+          busy={props.busy}
+          onPress={props.onNext}
+        />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   steps: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  step: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 14, color: colors.muted },
+  step: {
+    maxWidth: '100%',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    color: colors.muted,
+  },
   active: { backgroundColor: colors.ink, color: colors.card, fontWeight: '700' },
   header: { gap: 8 },
   nav: {

@@ -24,6 +24,9 @@ export function HomeSalonCard(props: {
 }) {
   const { salon, details, variant, locale, t } = props;
   const nameId = useId();
+  const scoreId = useId();
+  const locationId = useId();
+  const infoId = useId();
   const { width } = useWindowDimensions();
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const compact = variant === 'recent';
@@ -52,19 +55,24 @@ export function HomeSalonCard(props: {
   ]
     .filter(Boolean)
     .join(' · ');
+  const description = [
+    rating && `${t.review.rating}: ${rating}`,
+    variant === 'ranked' && count,
+    location,
+    info,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
     <View style={{ width: cardWidth }}>
       <Pressable
         role="button"
         accessibilityLabel={salon.name}
-        accessibilityHint={[
-          rating && `${t.review.rating}: ${rating}`,
-          variant === 'ranked' && count,
-          location,
-          info,
-        ]
-          .filter(Boolean)
-          .join(', ')}
+        accessibilityHint={description}
+        aria-describedby={
+          [score && scoreId, location && locationId, info && infoId].filter(Boolean).join(' ') ||
+          undefined
+        }
         onPress={() => props.onOpen(salon)}
         style={styles.card}
       >
@@ -79,11 +87,18 @@ export function HomeSalonCard(props: {
               onError={() => setFailedPhoto(photo)}
             />
           ) : (
-            <Text style={styles.placeholder}>{salon.name}</Text>
+            <Text
+              numberOfLines={badge ? 2 : undefined}
+              style={[styles.placeholder, !!badge && styles.underBadge]}
+            >
+              {salon.name}
+            </Text>
           )}
           {!!badge && (
             <View aria-hidden style={styles.badge}>
-              <Text style={styles.badgeText}>{badge}</Text>
+              <Text nativeID={variant === 'ranked' ? scoreId : undefined} style={styles.badgeText}>
+                {badge}
+              </Text>
             </View>
           )}
         </View>
@@ -92,13 +107,21 @@ export function HomeSalonCard(props: {
             {salon.name}
           </Text>
           {!!score && variant !== 'ranked' && (
-            <Text aria-hidden style={styles.score}>
+            <Text nativeID={scoreId} aria-hidden style={styles.score}>
               {score}
             </Text>
           )}
         </View>
-        {!!location && <Text style={styles.detail}>{location}</Text>}
-        {!!info && <Text style={styles.detail}>{info}</Text>}
+        {!!location && (
+          <Text nativeID={locationId} style={styles.detail}>
+            {location}
+          </Text>
+        )}
+        {!!info && (
+          <Text nativeID={infoId} style={styles.detail}>
+            {info}
+          </Text>
+        )}
       </Pressable>
       {props.saved !== undefined && (
         <Pressable
@@ -147,6 +170,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
+  underBadge: { marginTop: 50 },
   badge: {
     position: 'absolute',
     left: 10,

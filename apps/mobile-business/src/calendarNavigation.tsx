@@ -56,18 +56,22 @@ export function useCalendarJump(calendar: Calendar, date: string, staffId: strin
   useLayoutEffect(() => {
     const target = jump.current;
     if (!target || target.date !== date) return;
+    let active = true;
     const frame = requestAnimationFrame(() => {
       const view = target.viewport.current;
       const content = view?.getInnerViewRef();
       if (!view || !content) return;
       // Measure in content coordinates even if the user has already started scrolling.
       strip.current?.measureLayout(content, (_, y, _width, height) => {
-        if (jump.current !== target || view !== target.viewport.current) return;
+        if (!active || jump.current !== target || view !== target.viewport.current) return;
         jump.current = null;
         const offset = hourOffset(calendar, date, staffId, target.hour, fontScale);
         view.scrollTo({ y: y + height + offset, animated: false });
       });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      active = false;
+      cancelAnimationFrame(frame);
+    };
   }, [calendar, date, staffId, fontScale, jump, strip]);
 }
