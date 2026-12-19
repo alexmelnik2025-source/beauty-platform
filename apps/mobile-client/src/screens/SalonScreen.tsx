@@ -44,8 +44,8 @@ import type { ClientAppointmentList } from '../api';
 import { API_URL, WEB_URL } from '../config';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
-import { priceRows, speakersFirst } from '../booking';
-import { formatPrice, ratingText, servicePriceText } from '../format';
+import { speakersFirst } from '../booking';
+import { ratingText, servicePriceText } from '../format';
 import {
   addressText,
   directionsUrl,
@@ -109,7 +109,6 @@ export function SalonScreen(props: {
   const [shopError, setShopError] = useState('');
   const [shopAttempt, setShopAttempt] = useState(0);
   const visitReads = useMemo(() => recentReads<ClientAppointmentList>(), [api, signedIn]);
-  const [expandedService, setExpandedService] = useState<string | null>(null);
   const serviceListId = useId();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const voucherFocused = useRef(false);
@@ -162,7 +161,6 @@ export function SalonScreen(props: {
   const [shareFromHeader, setShareFromHeader] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   useEffect(() => {
-    setExpandedService(null);
     setCategory(undefined);
     setAllServices(false);
     selectedSection.current = null;
@@ -510,8 +508,6 @@ export function SalonScreen(props: {
                 {g.services
                   .filter((s) => shown.has(s.id))
                   .map((s) => {
-                    // Task 70c: who does it for how much, when the specialists' prices or lengths differ.
-                    const rows = priceRows(salon, s.id);
                     const duration = durationText(s.durationMinutes, t.units);
                     const price = servicePriceText(s, salon.currency, locale, t.book.priceFrom);
                     const detailId = `${serviceListId}-${s.id}`;
@@ -538,33 +534,6 @@ export function SalonScreen(props: {
                             <Text style={styles.actionText}>{t.salon.bookService}</Text>
                           </View>
                         </Pressable>
-                        {rows.length > 1 ? (
-                          <Button
-                            kind="link"
-                            label={t.salon.specialistPrices}
-                            a11yLabel={t.salon.specialistPrices + ', ' + s.name}
-                            expanded={expandedService === s.id}
-                            onPress={() =>
-                              setExpandedService((current) => (current === s.id ? null : s.id))
-                            }
-                          />
-                        ) : null}
-                        {rows.length > 1 && expandedService === s.id
-                          ? rows.map((r) => (
-                              <View
-                                key={`${r.priceGrosze}|${r.durationMinutes}`}
-                                style={styles.row}
-                              >
-                                <Text style={[styles.small, { flex: 1 }]}>
-                                  {r.staff.map((x) => x.displayName).join(', ')}
-                                </Text>
-                                <Text style={styles.small}>
-                                  {formatPrice(r.priceGrosze, salon.currency, locale)} ·{' '}
-                                  {durationText(r.durationMinutes, t.units)}
-                                </Text>
-                              </View>
-                            ))
-                          : null}
                       </View>
                     );
                   })}

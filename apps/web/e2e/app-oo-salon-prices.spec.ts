@@ -60,9 +60,10 @@ for (const width of [320, 390]) {
       expect(action!.x).toBeGreaterThanOrEqual(subtitle!.x + subtitle!.width);
       expect(action!.x + action!.width).toBeLessThanOrEqual(width);
     }
-    await expect(
-      page.getByRole('button', { name: 'Ceny specjalistów, Strzyżenie' }),
-    ).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: 'Ceny specjalistów, Strzyżenie' })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText('Ceny specjalistów')).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(/PLN|,00/);
     const tabs = page.getByRole('tablist');
     for (const name of ['Usługi', 'Zespół', 'Opinie', 'Usługi']) {
