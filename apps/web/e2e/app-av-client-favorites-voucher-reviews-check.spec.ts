@@ -1,3 +1,4 @@
+import { profileWords } from '../../mobile-client/src/screens/profile/words';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { auditLocales, enlargeText } from './app-audit-client-fixture';
@@ -127,17 +128,17 @@ for (const locale of auditLocales) {
         await page.goto(app.url);
         await tab(t.visits.profile).click();
         const settings = button(t.discovery.settings);
-        await enlargeText(settings.getByText(t.discovery.settings), width);
+        await enlargeText(settings.getByText(profileWords[locale].consents), width);
         await fits(settings);
         await settings.click();
-        const toggle = page.getByRole('switch', { name: t.visits.receiveVisitSummary });
+        const toggle = page.getByRole('switch', { name: profileWords[locale].summary });
         await fits(toggle);
         await toggle.click();
         await expect(page.getByRole('group').filter({ has: toggle })).toHaveAccessibleDescription(
           t.error.network,
         );
         await expect(toggle).toBeChecked();
-        const retry = button(t.retry + ': ' + t.visits.receiveVisitSummary);
+        const retry = button(t.retry + ': ' + profileWords[locale].summary);
         await fits(retry);
         await retry.click();
         await expect(toggle).not.toBeChecked();

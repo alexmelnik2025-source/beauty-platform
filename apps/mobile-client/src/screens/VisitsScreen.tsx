@@ -43,6 +43,8 @@ import { errorText } from '../errors';
 import { formatDay, formatPrice, salonAddress, salonsOf, visitSummaryLines } from '../format';
 import { favoriteSpecialists, type FavoriteSpecialist } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
+import { ProfileIcon } from './profile/ProfileIcon';
+import { profileWords } from './profile/words';
 import { ProfileSettings } from './ProfileSettings';
 import { trackingLink, visitProductLists } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -518,7 +520,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   );
   const heading = (
     <>
-      <View style={styles.header}>
+      <View style={profile ? styles.profileHeader : styles.header}>
         <Heading>
           {profileOverview
             ? t.visits.profile
@@ -536,7 +538,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           </Text>
         )}
       </View>
-      <View style={styles.tabs} accessibilityRole="tablist">
+      <View style={profile ? styles.tiles : styles.tabs} accessibilityRole="tablist">
         {tabs.map((s) => {
           const selected = !profileOverview && s === tab;
           const label = {
@@ -546,6 +548,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             bonuses: t.bonuses.tab,
             favorites: t.favorites.tab,
           }[s];
+          const tile = s === 'bonuses' || s === 'favorites';
           return (
             <Pressable
               key={s}
@@ -555,9 +558,21 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
               accessibilityState={{ selected }}
               aria-selected={selected}
               onPress={() => selectTab(s)}
-              style={[styles.tab, selected && styles.tabActive]}
+              style={
+                tile
+                  ? [styles.tile, selected && styles.selectedTile]
+                  : [styles.tab, selected && styles.tabActive]
+              }
             >
-              <Text style={[styles.tabText, selected && styles.tabTextActive]}>{label}</Text>
+              {tile ? (
+                <>
+                  <ProfileIcon name={s} />
+                  <Text style={styles.tileTitle}>{label}</Text>
+                  <Text style={styles.subtitle}>{profileWords[locale][s]}</Text>
+                </>
+              ) : (
+                <Text style={[styles.tabText, selected && styles.tabTextActive]}>{label}</Text>
+              )}
             </Pressable>
           );
         })}
@@ -948,11 +963,17 @@ function ProfileCard({
     .join('')
     .toLocaleUpperCase();
   return (
-    <Card>
-      <Text style={styles.time}>{initials}</Text>
-      {name && <Text style={styles.service}>{name}</Text>}
-      <Text style={styles.muted}>{email}</Text>
-    </Card>
+    <View style={styles.identity}>
+      <View style={styles.avatar}>
+        <Text adjustsFontSizeToFit numberOfLines={1} style={styles.initials}>
+          {initials}
+        </Text>
+      </View>
+      <View style={{ flex: 1, gap: 3 }}>
+        {name ? <Text style={styles.profileName}>{name}</Text> : null}
+        <Text style={styles.subtitle}>{email}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -1075,6 +1096,42 @@ export const VisitCard = memo(function VisitCard({
 });
 
 const styles = StyleSheet.create({
+  profileHeader: { gap: 16 },
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderWidth: 1,
+  },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.ink,
+  },
+  initials: { color: colors.card, fontSize: 19, fontWeight: '800' },
+  profileName: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'flex-start',
+    padding: 13,
+    gap: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+  },
+  selectedTile: { borderColor: colors.ink },
+  tileTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 4, maxWidth: '100%' },
+  subtitle: { fontSize: 13, color: colors.muted, maxWidth: '100%' },
   screen: { padding: 20, gap: 16 },
   stack: { gap: 16 },
   header: { gap: 4 },

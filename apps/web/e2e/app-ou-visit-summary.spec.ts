@@ -12,7 +12,7 @@ for (const width of [320, 390]) {
   test.describe(`Polski · ${width}px`, () => {
     test.use({ viewport: { width, height: 844 }, locale: 'pl-PL' });
     test('the visit product list preference survives a restart', async ({ page }) => {
-      const label = 'Otrzymuj listę produktów użytych podczas wizyty';
+      const label = 'Podsumowanie wizyty e-mailem';
       const person = {
         id: 'ou-client',
         email: 'ou@example.com',

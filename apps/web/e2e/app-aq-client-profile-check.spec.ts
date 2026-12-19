@@ -1,3 +1,4 @@
+import { profileWords } from '../../mobile-client/src/screens/profile/words';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, LOCALES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
@@ -103,7 +104,7 @@ for (const locale of LOCALES) {
         await openClientTab(page, 'profile');
         await fits(button(t.discovery.settings), 44);
         await button(t.discovery.settings).click();
-        await fits(panel.getByRole('switch', { name: t.visits.receiveVisitSummary }), 44);
+        await fits(panel.getByRole('switch', { name: profileWords[locale].summary }), 44);
         await fits(button(t.visits.downloadData), 44);
         for (const section of [t.favorites, t.bonuses]) {
           const tab = panel.getByRole('tab', { name: section.tab, exact: true });

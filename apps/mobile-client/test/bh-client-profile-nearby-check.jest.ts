@@ -5,6 +5,7 @@ import { Switch } from 'react-native';
 import { ClientApi } from '../src/api';
 import { pl } from '../src/locales/pl';
 import { ProfileSettings } from '../src/screens/ProfileSettings';
+import { profileWords } from '../src/screens/profile/words';
 import { Button } from '../src/ui';
 
 jest.mock('react-native', () => ({
@@ -15,11 +16,12 @@ jest.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
 }));
 jest.mock('../src/ui', () => ({
-  Disclosure: ({ children }: { children: ReactNode }) => children,
+  Pressable: ({ children }: { children: ReactNode }) => children,
   Button: jest.fn(() => null),
   ErrorText: () => null,
   colors: {},
 }));
+jest.mock('../src/screens/profile/ProfileIcon', () => ({ ProfileIcon: () => null }));
 jest.mock('../src/LanguageRow', () => ({ LanguageRow: () => null }));
 jest.mock('../src/myData', () => ({ saveMyData: jest.fn() }));
 
@@ -70,6 +72,8 @@ it('ignores a second tap, rolls back a stalled summary save and ignores its late
       ),
     );
     const toggle = () => jest.mocked(Switch).mock.lastCall![0];
+    expect(toggle().accessibilityRole).toBe('switch');
+    expect(toggle().accessibilityLabel).toBe('Podsumowanie wizyty e-mailem');
     await act(async () => {
       toggle().onValueChange!(false);
       toggle().onValueChange!(false);
@@ -83,9 +87,7 @@ it('ignores a second tap, rolls back a stalled summary save and ignores its late
     expect(toggle().accessibilityHint).toBe(pl.error.network);
     const retry = jest
       .mocked(Button)
-      .mock.calls.find(
-        ([props]) => props.a11yLabel === pl.retry + ': ' + pl.visits.receiveVisitSummary,
-      );
+      .mock.calls.find(([props]) => props.a11yLabel === pl.retry + ': ' + profileWords.pl.summary);
     await act(async () => {
       retry![0].onPress();
     });
