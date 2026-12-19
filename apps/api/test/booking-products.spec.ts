@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { suspendMarket } from './country-fixture';
 import { OutboxService } from '../src/booking/outbox.service';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { pushMessage } from '../src/push/push-texts';
@@ -153,6 +154,22 @@ async function salonEmail(): Promise<string> {
 }
 
 describe('"Dodaj produkt do wizyty": products chosen while booking', () => {
+  it('still confirms the visit when purchases are suspended, including with a product chosen', async () => {
+    const productId = await product(salon, { name: 'Wosk', priceGrosze: 3500, inSalonShop: true });
+    await suspendMarket(ctx);
+    const item = { productId, quantity: 1 };
+    const res = await book(10, { products: [item] });
+    shape('BookingConfirmed', res.body);
+    expect(res.body.appointment.status).toBe('confirmed');
+    expect(res.body.products).toEqual([{ ...item, status: 'not_available' }]);
+    const url = `/v1/public/appointments/${res.body.manageToken}/products`;
+    const denied = await ctx.http().post(url).send(item).expect(409);
+    expectError(denied.body, 'MARKET_UNAVAILABLE');
+    expect((await ctx.http().get(url).expect(200)).body.reservations).toEqual([]);
+    expect(await reservations(res.body.appointment.id)).toEqual([]);
+    expect((await book(11, {})).body.appointment.status).toBe('confirmed');
+  });
+
   it('puts the chosen products aside, tells the salon and shows them in the calendar', async () => {
     const pomade = await product(salon, {
       name: 'Pomada X',

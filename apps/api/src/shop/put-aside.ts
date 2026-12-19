@@ -1,4 +1,5 @@
 import type { Prisma, ProductReservation } from '../generated/prisma/client';
+import { purchaseMarket } from './country-settings';
 
 /** A visit that still counts: its reservations hold pieces for the client. */
 export const LIVE_VISIT: Prisma.AppointmentWhereInput = {
@@ -129,6 +130,7 @@ export async function moveChosenToVisit(
     select: { productId: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
+  if (!chosen.length || !(await purchaseMarket(tx, visit.locationId))) return 0;
   let moved = 0;
   for (const productId of new Set(chosen.map((c) => c.productId))) {
     const waiting = await tx.productReservation.count({
@@ -175,6 +177,13 @@ export async function putAsideChosen(
   visit: Visit,
   items: readonly { productId: string; quantity: number }[],
 ): Promise<ChosenProductResult[]> {
+  if (!(await purchaseMarket(tx, visit.locationId))) {
+    return items.map(({ productId, quantity }) => ({
+      productId,
+      quantity,
+      status: 'not_available',
+    }));
+  }
   const results = new Map<string, ChosenProductResult>();
   const ordered = [...items].sort((a, b) => a.productId.localeCompare(b.productId));
   for (const { productId, quantity } of ordered) {

@@ -306,6 +306,36 @@ model EmailToken {
   @@map("email_token")
 }
 
+/// EU country directory. No current settings means purchases are disabled.
+model Country {
+  iso2     String            @id @db.Char(2)
+  name     String
+  settings CountrySettings[]
+
+  @@map("country")
+}
+
+/// Published versions. PostgreSQL excludes overlapping [validFrom, validTo) intervals.
+model CountrySettings {
+  countryCode       String    @map("country_code") @db.Char(2)
+  version           Int
+  validFrom         DateTime  @map("valid_from") @db.Timestamptz(3)
+  validTo           DateTime? @map("valid_to") @db.Timestamptz(3)
+  marketEnabled     Boolean   @default(false) @map("market_enabled")
+  currency          String    @db.Char(3)
+  currencyPrecision Int       @map("currency_precision")
+  languages         String[]
+  defaultLanguage   String    @map("default_language")
+  timezone          String
+  phonePrefix       String    @map("phone_prefix")
+  postalCodePattern String    @map("postal_code_pattern")
+
+  country Country @relation(fields: [countryCode], references: [iso2], onDelete: Restrict)
+
+  @@id([countryCode, version])
+  @@map("country_settings")
+}
+
 model Organization {
   id        String   @id @default(uuid(7)) @db.Uuid
   name      String

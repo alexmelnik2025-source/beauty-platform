@@ -9,6 +9,7 @@ import { Prisma } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { requirePurchaseMarket } from './country-settings';
 import { heldQuantities } from './put-aside';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { pickupTimes } from './pickup-times';
@@ -56,7 +57,7 @@ const view = (o: Order, contacts = true) => ({
   street: contacts ? o.street : null,
   postalCode: contacts ? o.postalCode : null,
   city: contacts ? o.city : null,
-  country: 'PL' as const,
+  country: o.country,
   currency: o.currency,
   ...(o.pickupAt
     ? {
@@ -186,6 +187,13 @@ export class ShippingService {
         if (!used.count)
           throw new AppException(400, 'INVALID_CODE', 'Invalid or expired order code');
       }
+      const market = await requirePurchaseMarket(tx, location.id);
+      if ('street' in input) {
+        if (input.country !== market.countryCode)
+          throw new AppException(400, 'VALIDATION_ERROR', 'Delivery outside the market');
+        if (!new RegExp(market.postalCodePattern).test(input.postalCode))
+          throw new AppException(400, 'VALIDATION_ERROR', 'Invalid postal code');
+      }
       const productIds = input.items.map((item) => item.productId);
       // Lock the entire basket in database order before reading either kind of hold.
       await tx.$queryRaw`SELECT id FROM product
@@ -243,12 +251,12 @@ export class ShippingService {
                 phone: input.phone,
                 street: input.street,
                 city: input.city,
-                country: input.country,
                 postalCode: input.postalCode,
               }
             : {}),
           locale: input.locale,
-          currency: location.currency,
+          country: market.countryCode,
+          currency: market.currency,
           shippingGrosze,
           totalGrosze,
           items: { create: items },

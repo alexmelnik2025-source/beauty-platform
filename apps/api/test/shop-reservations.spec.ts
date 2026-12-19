@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { suspendMarket } from './country-fixture';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import { ReservationsService } from '../src/shop/reservations.service';
@@ -771,6 +772,35 @@ describe('"Odłóż na następną wizytę" without a next visit yet (audit EJ fi
       .send({ used: true })
       .expect(200);
   };
+
+  it('keeps a saved choice without making a new reservation when the market is suspended', async () => {
+    const item = await product({
+      name: 'Wosk',
+      priceGrosze: 4500,
+      stockQuantity: 3,
+      inSalonShop: true,
+    });
+    const visit = await book(10);
+    await came(visit.id);
+    await sell(visit.id, item.id);
+    const url = `/v1/public/appointments/${visit.token}/products`;
+    await ctx
+      .http()
+      .post(url + '/next')
+      .send({ productId: item.id })
+      .expect(200);
+    await suspendMarket(ctx);
+    const pickup = await ctx
+      .http()
+      .post(url + '/pickup')
+      .send({ productId: item.id })
+      .expect(409);
+    expectError(pickup.body, 'MARKET_UNAVAILABLE');
+    const next = await book(12);
+    const card = await ctx.http().get(`/v1/public/appointments/${next.token}/products`).expect(200);
+    expect(card.body.reservations).toEqual([]);
+    expect(await ctx.prisma.nextVisitProduct.count()).toBe(1);
+  });
 
   it('keeps the choice on the server and puts it aside on the visit booked next', async () => {
     const pomade = await product({
