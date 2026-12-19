@@ -150,7 +150,7 @@ export class ShippingService {
       const held = await heldQuantities(tx, productIds);
       const items = input.items.map((row) => {
         const product = byId.get(row.productId);
-        if (!product) throw notFound('Product');
+        if (!product || (!pickupAt && product.courier === false)) throw notFound('Product');
         if (
           product.stockQuantity !== null &&
           product.stockQuantity - (held.get(product.id) ?? 0) < row.quantity

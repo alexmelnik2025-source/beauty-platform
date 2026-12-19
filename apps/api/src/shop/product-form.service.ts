@@ -1,0 +1,202 @@
+import { Injectable } from '@nestjs/common';
+import type { Request } from 'express';
+import { Prisma } from '../generated/prisma/client';
+import { AppException, forbidden, notFound } from '../common/app-exception';
+import type { MembershipContext } from '../common/request-context';
+import { LocationAccessService } from '../organizations/location-access.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { readImageBody } from '../scheduling/photos.service';
+import { squarePhoto } from './catalog-media';
+import { productFormSchema, type ProductFormInput } from './product-form.schemas';
+import { ShopService } from './shop.service';
+
+@Injectable()
+export class ProductFormService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly access: LocationAccessService,
+    private readonly shop: ShopService,
+  ) {}
+
+  async settings(m: MembershipContext, locationId: string) {
+    const location = await this.access.writable(m, locationId, 'manageShop');
+    const rows =
+      m.role === 'staff'
+        ? []
+        : await this.db.product.findMany({
+            where: { locationId, status: 'draft' },
+            select: { id: true, draftData: true },
+            orderBy: { updatedAt: 'desc' },
+          });
+    return {
+      marketVerified: location.marketVerified,
+      shipping: location.shopFulfillment.includes('shipping'),
+      drafts: rows.map((row) => ({ ...productFormSchema.parse(row.draftData), draftId: row.id })),
+    };
+  }
+
+  async upload(m: MembershipContext, locationId: string, req: Request) {
+    await this.access.writable(m, locationId, 'manageShop');
+    const source = await readImageBody(req);
+    const photo = await squarePhoto(source.bytes).catch(() => {
+      throw new AppException(415, 'UNSUPPORTED_PHOTO', 'Cannot process the image');
+    });
+    return this.db.photo.create({
+      data: {
+        locationId,
+        staged: true,
+        data: new Uint8Array(photo.bytes),
+        contentType: photo.type,
+        sizeBytes: photo.bytes.length,
+      },
+      select: { id: true, contentType: true, createdAt: true, sizeBytes: true },
+    });
+  }
+
+  async preview(m: MembershipContext, locationId: string, id: string) {
+    await this.access.writable(m, locationId, 'manageShop');
+    const photo = await this.db.photo.findFirst({
+      where: { id, locationId, staged: true },
+      select: { data: true },
+    });
+    if (!photo) throw notFound('Photo');
+    return { id, uri: 'data:image/jpeg;base64,' + Buffer.from(photo.data).toString('base64') };
+  }
+
+  async save(m: MembershipContext, userId: string, locationId: string, form: ProductFormInput) {
+    const location = await this.access.writable(m, locationId, 'manageShop');
+    if (form.inMarketplace && (!location.marketVerified || !form.inSalonShop)) throw forbidden();
+    if (form.courier && !location.shopFulfillment.includes('shipping')) throw forbidden();
+    if (
+      m.role === 'staff' &&
+      (form.status === 'draft' ||
+        form.draftId ||
+        form.purchasePriceGrosze != null ||
+        form.variants.some((v) => v.purchasePriceGrosze != null))
+    )
+      throw forbidden();
+    const { status, draftId, photoIds } = form;
+    try {
+      return await this.db.$transaction(async (tx) => {
+        if (draftId) {
+          await tx.$queryRaw`SELECT id FROM product WHERE id=${draftId}::uuid FOR UPDATE`;
+          if (
+            !(await tx.product.findFirst({ where: { id: draftId, locationId, status: 'draft' } }))
+          )
+            throw notFound('Draft');
+        }
+        const existing = form.catalogProductId
+          ? await this.shop.get(m, locationId, form.catalogProductId, tx)
+          : null;
+        const allowed = existing
+          ? (existing.photoIds ?? (existing.photoId ? [existing.photoId] : []))
+          : photoIds;
+        if (existing && (photoIds.length || existing.offeredHere))
+          throw new AppException(409, 'CARD_SHARED', 'Use the existing offer or card photos');
+        if (form.variants.some((v) => v.photoId && !allowed.includes(v.photoId)))
+          throw notFound('Photo');
+        const staged = { locationId, staged: true, id: { in: photoIds } };
+        if (photoIds.length && (await tx.photo.count({ where: staged })) !== photoIds.length)
+          throw notFound('Photo');
+
+        // Drafts have no public card, barcode reservation or inventory movements.
+        if (status === 'draft') {
+          const data = {
+            locationId,
+            status,
+            active: false,
+            name: form.name,
+            priceGrosze: form.priceGrosze ?? 0,
+            draftData: form,
+          };
+          const draft = draftId
+            ? await tx.product.update({ where: { id: draftId }, data })
+            : await tx.product.create({ data });
+          return { status, ids: [draft.id] };
+        }
+        const card =
+          existing ??
+          (await this.shop.create(
+            m,
+            locationId,
+            {
+              name: form.name,
+              brand: form.brand,
+              description: form.description,
+              productType: form.productType,
+              category: form.category,
+              ean: form.ean,
+            },
+            tx,
+          ));
+        if (!existing) {
+          for (const [position, id] of photoIds.entries()) {
+            const linked = await tx.photo.updateMany({
+              where: { ...staged, id },
+              data: {
+                staged: false,
+                position,
+                ...(position === 0 ? { catalogProductId: card.id } : { galleryCardId: card.id }),
+              },
+            });
+            if (!linked.count) throw notFound('Photo');
+          }
+          const codes = form.variants.flatMap((v) => (v.ean ? [v.ean] : []));
+          if (codes.length)
+            await tx.catalogProduct.update({
+              where: { id: card.id },
+              data: { variantCodes: codes },
+            });
+        }
+
+        // Keep the ID of the first row when publishing. All order and hold paths
+        // continue locking a single stock row per chosen size.
+        const ids: string[] = [];
+        for (const v of form.variants.length ? form.variants : [null]) {
+          const data = {
+            locationId,
+            status,
+            active: true,
+            draftData: Prisma.DbNull,
+            catalogProductId: card.id,
+            name: v ? card.name + ' · ' + v.label : card.name,
+            variantLabel: v?.label,
+            sku: v?.sku,
+            variantPhotoId: v?.photoId,
+            barcode: v ? v.ean : (form.barcode ?? form.ean),
+            priceGrosze: v?.priceGrosze ?? form.priceGrosze!,
+            purchasePriceGrosze: v ? v.purchasePriceGrosze : form.purchasePriceGrosze,
+            stockQuantity: v ? v.stockQuantity : form.stockQuantity,
+            lowStockAt: form.lowStockAt,
+            supplier: form.supplier,
+            compareAtPriceGrosze: form.compareAtPriceGrosze,
+            inSalonShop: form.inSalonShop,
+            inMarketplace: form.inMarketplace,
+            courier: form.courier,
+            weightGrams: form.courier ? form.weightGrams : null,
+          };
+          const row =
+            draftId && !ids.length
+              ? await tx.product.update({ where: { id: draftId }, data })
+              : await tx.product.create({ data });
+          ids.push(row.id);
+          if (row.stockQuantity)
+            await tx.stockMovement.create({
+              data: {
+                productId: row.id,
+                kind: 'correction',
+                change: row.stockQuantity,
+                quantityAfter: row.stockQuantity,
+                createdByUserId: userId,
+              },
+            });
+        }
+        return { status, ids };
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
+        throw new AppException(409, 'BARCODE_TAKEN', 'Barcode already in use');
+      throw e;
+    }
+  }
+}

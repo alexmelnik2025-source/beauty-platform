@@ -57,6 +57,7 @@ async function findOffer(tx: Tx, locationId: string, item: Item) {
       locationId,
       name: { equals: item.name, mode: 'insensitive' },
       externalRef: null,
+      status: 'active',
       ...(item.barcode ? { barcode: null } : {}),
     },
     take: 2,
@@ -121,6 +122,16 @@ export async function importCatalog(
   };
   const { userId } = owner;
   const summary = { created: 0, updated: 0, skipped: [] as string[], warnings: [] as string[] };
+  // Group by source handle, never by similar product names. Keep each original
+  // externalRef and stock row when reimporting a previously split catalogue.
+  const groups = new Map<string, Item[]>();
+  for (const raw of items) {
+    const row = itemSchema.safeParse(raw);
+    if (!row.success) continue;
+    const handle = row.data.sourceHandle;
+    groups.set(handle, [...(groups.get(handle) ?? []), row.data]);
+  }
+  const importedCards = new Map<string, string>();
   const seen = new Set<string>();
   for (const [index, raw] of items.entries()) {
     const parsed = itemSchema.safeParse(raw);
@@ -131,6 +142,16 @@ export async function importCatalog(
       continue;
     }
     const item = parsed.data;
+    const siblings = groups.get(item.sourceHandle)!;
+    const grouped = siblings.length > 1;
+    const importedId = importedCards.get(item.sourceHandle);
+    const parts = item.name.match(/^(.+?)(?: · (.+)| (\d+(?:[.,]\d+)?\s*(?:ml|l|g|kg)))$/i);
+    const label = grouped ? (parts?.[2] ?? parts?.[3] ?? item.name) : undefined;
+    // A previous row may have rolled back. Only shorten a lone name when its peer succeeded.
+    const cardName =
+      grouped && (importedId || siblings[0]!.key === item.key)
+        ? (parts?.[1] ?? item.name)
+        : item.name;
     try {
       if (seen.has(item.key)) throw new Error('Повтор key в файле');
       seen.add(item.key);
@@ -146,30 +167,41 @@ export async function importCatalog(
       const result = await prisma.$transaction(
         async (tx) => {
           const existing = item.offer ? await findOffer(tx, locationId, item) : undefined;
-          const match = await findCard(tx, item, existing?.catalogProductId);
+          const linked = importedId ?? (existing?.variantLabel ? existing.catalogProductId : null);
+          const match =
+            grouped && linked
+              ? { id: linked }
+              : await findCard(tx, item, existing?.catalogProductId);
           if (existing?.catalogProductId && existing.catalogProductId !== match?.id) {
-            throw new Error('Товар уже связан с другой карточкой');
+            if (!grouped || existing.externalRef !== 'catalog:' + item.key)
+              throw new Error('Товар уже связан с другой карточкой');
           }
           const current = match ? await shop.get(membership, locationId, match.id, tx) : null;
           if (current && !current.editable && !item.offer)
             throw new Error('Общую карточку нельзя изменить');
           const status = (item.offer ? existing : current) ? 'updated' : 'created';
-          if (options.dryRun) return status;
+          if (options.dryRun) return { status, cardId: undefined } as const;
 
           const fields = {
-            name: item.name,
+            name: importedId && current ? current.name : cardName,
             brand: item.brand,
             category: item.category,
-            ean: item.ean ?? undefined,
+            ean: (grouped && current ? current.ean : item.ean) ?? undefined,
             description: description ?? undefined,
           };
           const card = current ?? (await shop.create(membership, locationId, fields, tx));
           if (current?.editable) await shop.update(membership, locationId, current.id, fields, tx);
 
+          if (grouped && card.editable)
+            await tx.catalogProduct.update({
+              where: { id: card.id },
+              data: { variantCodes: siblings.flatMap((row) => (row.ean ? [row.ean] : [])) },
+            });
           let productId: string | undefined;
           if (item.offer) {
             const offer = {
               name: item.name,
+              ...(label ? { variantLabel: label, sku: item.key } : {}),
               priceGrosze: item.priceGrosze,
               barcode: item.barcode ?? undefined,
               externalRef: existing?.externalRef ?? 'catalog:' + item.key,
@@ -189,7 +221,11 @@ export async function importCatalog(
               'stocktake',
             );
           }
-          if (photo && (card.editable || !card.photoId)) {
+          if (
+            photo &&
+            (!grouped || item.key === siblings[0]!.key || !card.photoId) &&
+            (card.editable || !card.photoId)
+          ) {
             await shop.replacePhoto(membership, locationId, card.id, async () => photo, tx);
           }
           await audit.record(
@@ -203,11 +239,12 @@ export async function importCatalog(
             },
             tx,
           );
-          return status;
+          return { status, cardId: card.id } as const;
         },
         { isolationLevel: 'Serializable' },
       );
-      summary[result]++;
+      if (grouped && result.cardId) importedCards.set(item.sourceHandle, result.cardId);
+      summary[result.status]++;
     } catch (error) {
       summary.skipped.push(
         `${item.key} — ${error instanceof Error ? error.message : String(error)}`,

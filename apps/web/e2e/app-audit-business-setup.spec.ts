@@ -1,3 +1,4 @@
+import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import {
@@ -111,6 +112,11 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             [auditBase + '/service-categories']: [],
             [auditBase + '/staff-prices']: { prices: [], durations: [] },
             [auditBase + '/happy-hours']: { rules: [] },
+            [auditBase + '/shop/catalog/form']: {
+              drafts: [],
+              marketVerified: false,
+              shipping: false,
+            },
             [auditBase + '/products']: { products: [], sold30Days: [] },
             [auditBase + '/shop/integrations/base']: { connected: false },
             [auditBase + '/staff/staff/working-hours']: {
@@ -287,15 +293,19 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             expect(text(fill(t.shop.summary, { shown: '0', all: '0' }))).toBeVisible(),
           ]);
           await button(t.products.add).click();
-          await input(t.products.newName).fill('Pomade');
-          await input(fill(t.products.priceIn, { currency: 'PLN' })).fill('45');
+          const w = formWords[locale];
+          await input(w.name).fill('Pomade');
+          await button(w.next).click();
+          await input(w.price).fill('45');
           await checkOfflineSave(
             page,
-            button(t.products.save),
-            auditBase + '/products',
+            button(w.save),
+            auditBase + '/shop/catalog/form',
             t.offline.title,
           );
-          await expect(input(t.products.newName)).toHaveValue('Pomade');
+          await expect(input(w.price)).toHaveValue('45');
+          await button('‹ ' + w.back).click();
+          await expect(input(w.name)).toHaveValue('Pomade');
           await button(t.products.cancel).click();
           await tab(t.navigation.shopSettingsTab).click();
           empty[auditBase + '/products'] = {

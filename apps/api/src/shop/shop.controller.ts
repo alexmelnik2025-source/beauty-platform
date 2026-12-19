@@ -1,3 +1,14 @@
+import { photoUrl } from '../scheduling/photos.service';
+import { CurrentAuth } from '../auth/decorators';
+import type { AuthContext } from '../common/request-context';
+import { ProductFormService } from './product-form.service';
+import {
+  productFormSchema,
+  productFormSettingsSchema,
+  stagedPhotoSchema,
+  savedFormSchema,
+  type ProductFormInput,
+} from './product-form.schemas';
 import {
   applyDecorators,
   Body,
@@ -68,7 +79,61 @@ const ImageBody = () =>
 @Controller('organizations/:orgId/locations/:locationId/shop/catalog')
 @UseGuards(MembershipGuard)
 export class ShopCatalogController {
-  constructor(private readonly shop: ShopService) {}
+  constructor(
+    private readonly shop: ShopService,
+    private readonly forms: ProductFormService,
+  ) {}
+
+  @Get('form')
+  @RequireSection('manageShop')
+  @ApiOperation({ summary: 'New product options and private drafts' })
+  @ApiZodResponse(productFormSettingsSchema)
+  settings(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+  ) {
+    return this.forms.settings(m, locationId);
+  }
+
+  @Post('form')
+  @RequireSection('manageShop')
+  @ApiOperation({ summary: 'Save a draft or publish all variants together' })
+  @ApiZodBody(productFormSchema)
+  @ApiZodResponse(savedFormSchema, HttpStatus.CREATED)
+  saveForm(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Body(new ZodValidationPipe(productFormSchema)) input: ProductFormInput,
+  ) {
+    return this.forms.save(m, auth.userId, locationId, input);
+  }
+
+  @Post('form/photos')
+  @RequireSection('manageShop')
+  @ApiOperation({ summary: 'Stage a private square product image' })
+  @ImageBody()
+  @ApiZodResponse(photoSchema, HttpStatus.CREATED)
+  async stage(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Req() req: AppRequest,
+  ) {
+    const row = await this.forms.upload(m, locationId, req);
+    return { ...row, createdAt: row.createdAt.toISOString(), url: photoUrl(row.id) };
+  }
+
+  @Get('form/photos/:photoId')
+  @RequireSection('manageShop')
+  @ApiOperation({ summary: 'Preview a private product photo' })
+  @ApiZodResponse(stagedPhotoSchema)
+  preview(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('photoId', uuid('Photo')) id: string,
+  ) {
+    return this.forms.preview(m, locationId, id);
+  }
 
   @Get()
   @ApiOperation({

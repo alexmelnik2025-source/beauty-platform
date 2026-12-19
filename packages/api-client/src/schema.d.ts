@@ -3663,6 +3663,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** New product options and private drafts */
+        get: operations["ShopCatalogController_settings"];
+        put?: never;
+        /** Save a draft or publish all variants together */
+        post: operations["ShopCatalogController_saveForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage a private square product image */
+        post: operations["ShopCatalogController_stage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form/photos/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview a private product photo */
+        get: operations["ShopCatalogController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog": {
         parameters: {
             query?: never;
@@ -5698,6 +5750,8 @@ export interface components {
             version: number;
         };
         CatalogProduct: {
+            productType?: string;
+            photoIds?: string[];
             id: string;
             name: string;
             brand: string | null;
@@ -5708,6 +5762,7 @@ export interface components {
             category: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
             /** @description The picture: /v1/public/photos/<id>; null = none yet */
             photoId: string | null;
+            matchedEan?: string;
             /** @description Salons offering this card (sold ones only) */
             sellers: number;
             /** @description This salon made the card and is the only one offering it, so it may change it */
@@ -5718,6 +5773,8 @@ export interface components {
         CatalogSearch: {
             /** @description Best match first, then by name */
             products: {
+                productType?: string;
+                photoIds?: string[];
                 id: string;
                 name: string;
                 brand: string | null;
@@ -5728,6 +5785,7 @@ export interface components {
                 category: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
                 /** @description The picture: /v1/public/photos/<id>; null = none yet */
                 photoId: string | null;
+                matchedEan?: string;
                 /** @description Salons offering this card (sold ones only) */
                 sellers: number;
                 /** @description This salon made the card and is the only one offering it, so it may change it */
@@ -6960,6 +7018,7 @@ export interface components {
             winbackDays?: number;
             winbackText?: string | null;
             onlineBookingEnabled: boolean;
+            marketVerified?: boolean;
             /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
             shippingPriceGrosze?: number;
@@ -7031,6 +7090,7 @@ export interface components {
             winbackDays?: number;
             winbackText?: string | null;
             onlineBookingEnabled: boolean;
+            marketVerified?: boolean;
             /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
             shippingPriceGrosze?: number;
@@ -7830,6 +7890,14 @@ export interface components {
             serviceName: string;
         }[];
         Product: {
+            /** @enum {string} */
+            status?: "draft" | "active";
+            canPublishToMarket?: boolean;
+            variantLabel?: string | null;
+            sku?: string | null;
+            weightGrams?: number | null;
+            compareAtPriceGrosze?: number | null;
+            courier?: boolean | null;
             id: string;
             name: string;
             /** @description Price of one, in hundredths of the salon currency */
@@ -7855,9 +7923,66 @@ export interface components {
             /** @description Task Q3: "Sprzedawaj też online w Sklepie" — every client of the platform sees it in the "Sklep" tab */
             inMarketplace: boolean;
         };
+        ProductFormSettings: {
+            marketVerified: boolean;
+            shipping: boolean;
+            drafts: {
+                productType?: string | null;
+                name: string;
+                brand?: string | null;
+                ean?: string | null;
+                description?: string | null;
+                /**
+                 * @default other
+                 * @enum {string}
+                 */
+                category: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
+                /** Format: uuid */
+                draftId?: string;
+                /** @enum {string} */
+                status: "draft" | "active";
+                /** Format: uuid */
+                catalogProductId?: string | null;
+                /** @default [] */
+                photoIds: string[];
+                priceGrosze?: number | null;
+                compareAtPriceGrosze?: number | null;
+                purchasePriceGrosze?: number | null;
+                stockQuantity?: number | null;
+                barcode?: string | null;
+                lowStockAt?: number | null;
+                supplier?: string | null;
+                /** @default false */
+                inSalonShop: boolean;
+                /** @default false */
+                inMarketplace: boolean;
+                /** @default false */
+                courier: boolean;
+                weightGrams?: number | null;
+                /** @default [] */
+                variants: {
+                    label: string;
+                    priceGrosze: number;
+                    purchasePriceGrosze?: number | null;
+                    stockQuantity?: number | null;
+                    sku?: string | null;
+                    ean?: string | null;
+                    /** Format: uuid */
+                    photoId?: string | null;
+                }[];
+            }[];
+        };
         ProductList: {
             /** @description The salon’s products, sold ones first, then by name */
             products: {
+                /** @enum {string} */
+                status?: "draft" | "active";
+                canPublishToMarket?: boolean;
+                variantLabel?: string | null;
+                sku?: string | null;
+                weightGrams?: number | null;
+                compareAtPriceGrosze?: number | null;
+                courier?: boolean | null;
                 id: string;
                 name: string;
                 /** @description Price of one, in hundredths of the salon currency */
@@ -8187,6 +8312,13 @@ export interface components {
             fulfillment: ("pickup_at_salon" | "shipping")[];
             /** @description Available ones first, then by name */
             products: {
+                inMarketplace?: boolean;
+                productType?: string;
+                photoIds?: string[];
+                variantLabel?: string;
+                /** @description Original price, in hundredths of the salon currency */
+                compareAtPriceGrosze?: number;
+                courier?: boolean;
                 /** @description The salon’s product */
                 id: string;
                 name: string;
@@ -8206,6 +8338,8 @@ export interface components {
         };
         PublicShopList: {
             products: {
+                productType?: string;
+                photoIds?: string[];
                 id: string;
                 name: string;
                 brand: string | null;
@@ -8220,6 +8354,11 @@ export interface components {
                 fromPriceGrosze: number;
                 /** @description Cheapest first; available ones first */
                 offers: {
+                    variantLabel?: string;
+                    /** @description Original price, in hundredths of the salon currency */
+                    compareAtPriceGrosze?: number;
+                    courier?: boolean;
+                    variantPhotoId?: string;
                     /** @description The salon’s product: what the client asks to put aside */
                     productId: string;
                     /** @description Price of one at this salon, in hundredths of the salon currency */
@@ -8247,6 +8386,8 @@ export interface components {
             pageSize: number;
         };
         PublicShopProduct: {
+            productType?: string;
+            photoIds?: string[];
             id: string;
             name: string;
             brand: string | null;
@@ -8261,6 +8402,11 @@ export interface components {
             fromPriceGrosze: number;
             /** @description Cheapest first; available ones first */
             offers: {
+                variantLabel?: string;
+                /** @description Original price, in hundredths of the salon currency */
+                compareAtPriceGrosze?: number;
+                courier?: boolean;
+                variantPhotoId?: string;
                 /** @description The salon’s product: what the client asks to put aside */
                 productId: string;
                 /** @description Price of one at this salon, in hundredths of the salon currency */
@@ -9087,6 +9233,11 @@ export interface components {
             /** @description status offered: until when the time is held for the client */
             offerExpiresAt: string | null;
         };
+        SavedProductForm: {
+            /** @enum {string} */
+            status: "draft" | "active";
+            ids: string[];
+        };
         Service: {
             id: string;
             locationId: string;
@@ -9467,6 +9618,11 @@ export interface components {
             tipsGrosze: number;
             payoutGrosze: number;
         };
+        StagedProductPhoto: {
+            /** Format: uuid */
+            id: string;
+            uri: string;
+        };
         StockDelivery: {
             /** @description Products that got pieces */
             products: number;
@@ -9474,6 +9630,14 @@ export interface components {
             pieces: number;
             /** @description The salon’s products after the delivery, as in the list */
             list: {
+                /** @enum {string} */
+                status?: "draft" | "active";
+                canPublishToMarket?: boolean;
+                variantLabel?: string | null;
+                sku?: string | null;
+                weightGrams?: number | null;
+                compareAtPriceGrosze?: number | null;
+                courier?: boolean | null;
                 id: string;
                 name: string;
                 /** @description Price of one, in hundredths of the salon currency */
@@ -9534,6 +9698,14 @@ export interface components {
             extraPieces: number;
             /** @description The salon’s products after the count, as in the list */
             products: {
+                /** @enum {string} */
+                status?: "draft" | "active";
+                canPublishToMarket?: boolean;
+                variantLabel?: string | null;
+                sku?: string | null;
+                weightGrams?: number | null;
+                compareAtPriceGrosze?: number | null;
+                courier?: boolean | null;
                 id: string;
                 name: string;
                 /** @description Price of one, in hundredths of the salon currency */
@@ -16642,6 +16814,143 @@ export interface operations {
             };
         };
     };
+    ShopCatalogController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormSettings"];
+                };
+            };
+        };
+    };
+    ShopCatalogController_saveForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    productType?: string | null;
+                    name: string;
+                    brand?: string | null;
+                    ean?: string | null;
+                    description?: string | null;
+                    /**
+                     * @default other
+                     * @enum {string}
+                     */
+                    category?: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
+                    /** Format: uuid */
+                    draftId?: string;
+                    /** @enum {string} */
+                    status: "draft" | "active";
+                    catalogProductId?: string | null;
+                    /** @default [] */
+                    photoIds?: string[];
+                    priceGrosze?: number | null;
+                    compareAtPriceGrosze?: number | null;
+                    purchasePriceGrosze?: number | null;
+                    stockQuantity?: number | null;
+                    barcode?: string | null;
+                    lowStockAt?: number | null;
+                    supplier?: string | null;
+                    /** @default false */
+                    inSalonShop?: boolean;
+                    /** @default false */
+                    inMarketplace?: boolean;
+                    /** @default false */
+                    courier?: boolean;
+                    weightGrams?: number | null;
+                    variants?: {
+                        label: string;
+                        priceGrosze: number;
+                        purchasePriceGrosze?: number | null;
+                        stockQuantity?: number | null;
+                        sku?: string | null;
+                        ean?: string | null;
+                        photoId?: string | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedProductForm"];
+                };
+            };
+        };
+    };
+    ShopCatalogController_stage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture itself (not a form), at most 3 MB */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Photo"];
+                };
+            };
+        };
+    };
+    ShopCatalogController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagedProductPhoto"];
+                };
+            };
+        };
+    };
     ShopCatalogController_search: {
         parameters: {
             query?: {
@@ -16678,6 +16987,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    productType?: string | null;
                     name: string;
                     brand?: string | null;
                     ean?: string | null;
@@ -16736,6 +17046,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    productType?: string | null;
                     name?: string;
                     brand?: string | null;
                     ean?: string | null;

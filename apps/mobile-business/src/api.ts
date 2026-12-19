@@ -43,6 +43,8 @@ import { paymentBody, type PaymentMethod } from './payment';
  * so the same code is tested with Vitest (test/api.test.ts).
  */
 
+export type ProductFormSettings = components['schemas']['ProductFormSettings'];
+export type ProductFormBody = ProductFormSettings['drafts'][number];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAction =
   paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/status']['post']['requestBody']['content']['application/json'];
@@ -884,6 +886,22 @@ export class BusinessApi {
         inSalonShop,
       },
     );
+  }
+
+  productForm(org: string, loc: string) {
+    const path = `/v1/organizations/${enc(org)}/locations/${enc(loc)}/shop/catalog/form`;
+    return {
+      settings: () => this.authed<ProductFormSettings>('GET', path),
+      save: (body: ProductFormBody) =>
+        this.authed<components['schemas']['SavedProductForm']>('POST', path, body),
+      upload: (file: Blob, type: string) =>
+        this.authedUpload<SalonPhoto>('POST', path + '/photos', file, type),
+      preview: (id: string) =>
+        this.authed<components['schemas']['StagedProductPhoto']>(
+          'GET',
+          path + '/photos/' + enc(id),
+        ),
+    };
   }
 
   /** Task Q3: "Wybierz z katalogu" — cards of the platform catalogue by words or EAN. */

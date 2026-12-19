@@ -143,6 +143,13 @@ export type AddProductSaleInput = z.infer<typeof addProductSaleSchema>;
 // ── Responses ────────────────────────────────────────────
 
 const product = z.strictObject({
+  status: z.enum(['draft', 'active']).optional(),
+  canPublishToMarket: z.boolean().optional(),
+  variantLabel: z.string().nullable().optional(),
+  sku: z.string().nullable().optional(),
+  weightGrams: z.number().int().nullable().optional(),
+  compareAtPriceGrosze: z.number().int().nullable().optional(),
+  courier: z.boolean().nullable().optional(),
   id: z.string(),
   name: z.string(),
   priceGrosze: money('Price of one'),

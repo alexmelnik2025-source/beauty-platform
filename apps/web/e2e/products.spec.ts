@@ -758,20 +758,20 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
     const appList = app.getByTestId('products');
     await appList.getByRole('button', { name: '+ Dodaj produkt', exact: true }).click();
-    await appList.getByLabel('Nowy produkt').fill('Wosk');
-    await appList.getByLabel('Cena produktu (PLN)').last().fill('25');
+    await appList.getByLabel('Nazwa', { exact: true }).fill('Wosk');
+    await appList.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await appList.getByLabel('Cena', { exact: true }).fill('25');
     // Task 431: five pieces in stock.
-    await appList.getByLabel('W magazynie (szt., puste — nie liczymy)').fill('5');
-    await appList.getByRole('button', { name: 'Więcej ▸', exact: true }).click();
+    await appList.getByLabel('Sztuk', { exact: true }).fill('5');
     // Task 435: five waxes are already few for this salon.
-    await appList.getByLabel('Kończy się przy (szt., puste — bez ostrzeżenia)').fill('5');
+    await appList.getByLabel('Kończy się przy').fill('5');
     // Task 448: "Cena zakupu" from the phone.
-    await appList.getByLabel('Cena zakupu (puste — nie wpisujemy) (PLN)').last().fill('10');
+    await appList.getByLabel('Cena zakupu').last().fill('10');
     // Task 464: "Dostawca" from the phone.
-    await appList.getByLabel('Dostawca (puste — nie wpisujemy)').last().fill('Barber Hurt');
+    await appList.getByLabel('Dostawca').last().fill('Barber Hurt');
     // Task 522: "Kod kreskowy" from the phone — spaces dropped, capital letters.
-    await appList.getByLabel('Kod kreskowy (puste — nie wpisujemy)').last().fill('gst wosk 1');
-    await appList.getByRole('button', { name: 'Zapisz', exact: true }).click();
+    await appList.getByLabel('Kod kreskowy').last().fill('gst wosk 1');
+    await appList.getByRole('button', { name: 'Zapisz produkt', exact: true }).click();
     await expect(appList.getByText('Wosk', { exact: true })).toBeVisible();
     await expandBusinessRow(app, 'Wosk');
     await expect(appList.getByText('zostało 5 szt. · Kończy się')).toBeVisible();

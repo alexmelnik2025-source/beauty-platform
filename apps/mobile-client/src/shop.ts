@@ -168,12 +168,46 @@ export function salonShopProduct(
       {
         ...terms,
         salon,
+        ...(product.courier === false
+          ? { fulfillment: terms.fulfillment.filter((method) => method !== 'shipping') }
+          : {}),
+        ...(product.variantLabel
+          ? { variantLabel: product.variantLabel, variantPhotoId: product.photoId ?? undefined }
+          : {}),
+        ...(product.compareAtPriceGrosze
+          ? { compareAtPriceGrosze: product.compareAtPriceGrosze }
+          : {}),
         productId: product.id,
         available: product.available,
         priceGrosze: product.priceGrosze,
       },
     ],
   };
+}
+
+export function baseName(name: string, label?: string) {
+  const suffix = ' · ' + label;
+  return label && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+}
+export function sizeName(name: string, offer: ShopOffer) {
+  return offer.variantLabel
+    ? baseName(name, offer.variantLabel) + ' · ' + offer.variantLabel
+    : name;
+}
+type SalonRow = Awaited<ReturnType<ClientApi['salonProducts']>>['products'][number];
+export function salonCards(rows: SalonRow[]) {
+  const cards = new Map<string, SalonRow>();
+  for (const row of rows) {
+    const key = row.variantLabel && row.catalogProductId ? row.catalogProductId : row.id;
+    const before = cards.get(key);
+    if (
+      !before ||
+      Number(row.available) > Number(before.available) ||
+      (row.available === before.available && row.priceGrosze < before.priceGrosze)
+    )
+      cards.set(key, row);
+  }
+  return [...cards.values()];
 }
 
 /** The market uses the same salon offers as the shop on a salon's page. */
@@ -207,6 +241,7 @@ export async function clientMarket(
     try {
       const shop = await api.salonProducts(salon.slug, signal);
       for (const item of shop.products) {
+        if (item.inMarketplace === false) continue;
         products.push({
           ...salonShopProduct(salon, shop, item),
           category: item.category ?? 'other',

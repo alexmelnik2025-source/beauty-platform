@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { AppException, notFound } from '../common/app-exception';
+import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import type { Prisma, Product, StockMovementKind } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
@@ -53,6 +53,16 @@ const seesPurchasePrice = (m: MembershipContext) => m.role !== 'staff' || m.perm
 
 const toProduct = (p: Product, purchasePrice = true): ProductResponse => ({
   id: p.id,
+  ...(p.courier !== null || p.variantLabel
+    ? {
+        status: p.status,
+        variantLabel: p.variantLabel,
+        sku: p.sku,
+        weightGrams: p.weightGrams,
+        compareAtPriceGrosze: p.compareAtPriceGrosze,
+        courier: p.courier,
+      }
+    : {}),
   name: p.name,
   priceGrosze: p.priceGrosze,
   active: p.active,
@@ -158,9 +168,9 @@ export class ProductsService {
   ) {}
 
   async list(m: MembershipContext, locationId: string): Promise<ProductListResponse> {
-    await this.access.readable(m, locationId);
+    const location = await this.access.readable(m, locationId);
     const products = await this.prisma.product.findMany({
-      where: { locationId },
+      where: { locationId, status: 'active' },
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });
     const [sold, held] = await Promise.all([
@@ -171,7 +181,10 @@ export class ProductsService {
       ),
     ]);
     return {
-      products: products.map((p) => toProduct(p, seesPurchasePrice(m))),
+      products: products.map((p) => ({
+        ...toProduct(p, seesPurchasePrice(m)),
+        ...(p.courier !== null ? { canPublishToMarket: location.marketVerified } : {}),
+      })),
       sold30Days: [...sold]
         .map(([productId, quantity]) => ({ productId, quantity }))
         .sort((a, b) => a.productId.localeCompare(b.productId)),
@@ -225,6 +238,7 @@ export class ProductsService {
     const products = await this.prisma.product.findMany({
       where: {
         locationId,
+        status: 'active',
         ...(supplier ? { supplier: { equals: supplier, mode: 'insensitive' as const } } : {}),
       },
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
@@ -280,19 +294,23 @@ export class ProductsService {
     input: UpdateProductInput,
     transaction?: Prisma.TransactionClient,
   ): Promise<ProductResponse> {
-    await this.access.writable(m, locationId, 'manageShop');
+    const location = await this.access.writable(m, locationId, 'manageShop');
     return toProduct(
       await this.writeProduct(transaction, async (tx) => {
         // Task 622: locked, so a sale at the same moment does not make the correction wrong.
         await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
-        const before = await tx.product.findFirst({ where: { id: productId, locationId } });
+        const before = await tx.product.findFirst({
+          where: { id: productId, locationId, status: 'active' },
+        });
         if (!before) throw notFound('Product');
+        if (before.courier !== null && input.inMarketplace && !location.marketVerified)
+          throw forbidden();
         checkOffer({ ...before, ...input });
         if (input.catalogProductId && input.catalogProductId !== before.catalogProductId) {
           await this.cardExists(tx, input.catalogProductId);
         }
         const result = await tx.product.updateMany({
-          where: { id: productId, locationId },
+          where: { id: productId, locationId, status: 'active' },
           data: input,
         });
         if (result.count !== 1) throw notFound('Product');
@@ -353,11 +371,13 @@ export class ProductsService {
       });
       if (added.count !== 1) {
         const started = await tx.product.updateMany({
-          where: { id: productId, locationId, stockQuantity: null },
+          where: { id: productId, locationId, status: 'active', stockQuantity: null },
           data: { stockQuantity: input.quantity },
         });
         if (started.count !== 1) {
-          const found = await tx.product.findFirst({ where: { id: productId, locationId } });
+          const found = await tx.product.findFirst({
+            where: { id: productId, locationId, status: 'active' },
+          });
           if (!found) throw notFound('Product');
           throw new AppException(
             HttpStatus.CONFLICT,
@@ -398,7 +418,9 @@ export class ProductsService {
   ) {
     const ids = input.counts.map((c) => c.productId);
     await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) AND location_id = ${locationId}::uuid ORDER BY id FOR UPDATE`;
-    const found = await tx.product.findMany({ where: { id: { in: ids }, locationId } });
+    const found = await tx.product.findMany({
+      where: { id: { in: ids }, locationId, status: 'active' },
+    });
     if (found.length !== ids.length) throw notFound('Product');
     const before = new Map(found.map((p) => [p.id, p.stockQuantity]));
     let changed = 0;
@@ -442,7 +464,9 @@ export class ProductsService {
     let pieces = 0;
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) AND location_id = ${locationId}::uuid ORDER BY id FOR UPDATE`;
-      const found = await tx.product.findMany({ where: { id: { in: ids }, locationId } });
+      const found = await tx.product.findMany({
+        where: { id: { in: ids }, locationId, status: 'active' },
+      });
       if (found.length !== ids.length) throw notFound('Product');
       const before = new Map(found.map((p) => [p.id, p.stockQuantity]));
       for (const { productId, quantity } of input.items) {
@@ -474,11 +498,18 @@ export class ProductsService {
     await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.$transaction(async (tx) => {
       const taken = await tx.product.updateMany({
-        where: { id: productId, locationId, stockQuantity: { gte: input.quantity } },
+        where: {
+          id: productId,
+          locationId,
+          status: 'active',
+          stockQuantity: { gte: input.quantity },
+        },
         data: { stockQuantity: { decrement: input.quantity } },
       });
       if (taken.count !== 1) {
-        const found = await tx.product.findFirst({ where: { id: productId, locationId } });
+        const found = await tx.product.findFirst({
+          where: { id: productId, locationId, status: 'active' },
+        });
         if (!found) throw notFound('Product');
         if (found.stockQuantity === null) {
           throw new AppException(
@@ -515,7 +546,9 @@ export class ProductsService {
     productId: string,
   ): Promise<StockHistoryResponse> {
     const location = await this.access.writable(m, locationId, 'manageShop');
-    const product = await this.prisma.product.findFirst({ where: { id: productId, locationId } });
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, locationId, status: 'active' },
+    });
     if (!product) throw notFound('Product');
     const rows = await this.prisma.stockMovement.findMany({
       where: { productId },
@@ -551,7 +584,9 @@ export class ProductsService {
   /** Removes a product from the list; its past sales keep their name and price. */
   async remove(m: MembershipContext, locationId: string, productId: string): Promise<void> {
     await this.access.writable(m, locationId, 'manageShop');
-    const result = await this.prisma.product.deleteMany({ where: { id: productId, locationId } });
+    const result = await this.prisma.product.deleteMany({
+      where: { id: productId, locationId, status: 'active' },
+    });
     if (result.count !== 1) throw notFound('Product');
   }
 

@@ -22,6 +22,8 @@ export const photoUrl = (id: string): string => `/v1/public/photos/${id}`;
 export const salonGallery = {
   staffId: null,
   catalogProductId: null,
+  galleryCardId: null,
+  staged: false,
   drinkId: null,
   serviceId: null,
   artistId: null,
@@ -407,7 +409,7 @@ export class PhotosService {
   /** The picture itself, for the public link. */
   async file(photoId: string): Promise<{ contentType: string; data: Uint8Array }> {
     const photo = await this.prisma.photo.findUnique({
-      where: { id: photoId },
+      where: { id: photoId, staged: false },
       select: { contentType: true, data: true },
     });
     if (!photo) throw notFound('Photo');

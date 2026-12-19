@@ -326,6 +326,31 @@ describe('pickup without an appointment', () => {
     buyer = { Authorization: 'Bearer ' + session.body.token };
   });
 
+  it('locks only the chosen size for pickup and snapshots its volume and price', async () => {
+    const saved = await ctx
+      .http()
+      .post(base + '/shop/catalog/form')
+      .set(owner.auth)
+      .send({
+        name: 'Clay',
+        status: 'active',
+        inSalonShop: true,
+        variants: [
+          { label: '50 ml', priceGrosze: 9000, stockQuantity: 5 },
+          { label: '100 ml', priceGrosze: 12000, stockQuantity: 1 },
+        ],
+      })
+      .expect(201);
+    productId = saved.body.ids[1];
+    const pickup = await create().expect(201);
+    expect(pickup.body.items).toMatchObject([
+      { productId, name: 'Clay · 100 ml', unitPriceGrosze: 12000 },
+    ]);
+    await create().expect(409);
+    productId = saved.body.ids[0];
+    expect((await create().expect(201)).body.totalGrosze).toBe(9000);
+  });
+
   it('uses salon-local quarters, rechecks closures, time off, opening hours and lead time on submission', async () => {
     const day = (await schedule()).body.days.find((d: { date: string }) => d.date === date);
     expect(day.slots).toEqual(
