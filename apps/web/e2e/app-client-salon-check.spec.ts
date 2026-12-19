@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
+import { mockBookingAccount } from './booking-account';
 import { serveApp } from './mobile-app';
 
 const services = [
@@ -124,19 +125,9 @@ for (const locale of ['pl', 'ru'] as const) {
           const first = services[0]!;
           await control(button(first.name));
           await expect(button(first.name)).toContainText(locale === 'pl' ? 'od 80 zł' : 'от 80 zł');
-          const prices = button(t.salon.specialistPrices + ', ' + first.name);
-          await control(prices);
-          await expect(prices).toHaveAttribute('aria-expanded', 'false');
-          await prices.click();
-          await expect(prices).toHaveAttribute('aria-expanded', 'true');
-          for (const [i, person] of staff.entries()) {
-            const row = prices
-              .locator('..')
-              .getByText(person.displayName, { exact: true })
-              .locator('..');
-            await expect(row).toContainText(i === 0 ? '80 zł' : '120 zł');
-            await readable(row);
-          }
+          await expect(page.getByText(t.salon.specialistPrices)).toHaveCount(0);
+          await expect(button(t.salon.specialistPrices + ', ' + first.name)).toHaveCount(0);
+          await expect(page.getByText(/120\s*zł/)).toHaveCount(0);
           const last = button(services.at(-1)!.name);
           await last.scrollIntoViewIfNeeded();
           await control(last);
@@ -153,6 +144,23 @@ for (const locale of ['pl', 'ru'] as const) {
           await select(t.salon.about);
           await readable(page.getByText(salon.addressLine, { exact: false }));
           await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
+
+          await select(t.salon.servicesTab);
+          if (!signedIn) {
+            await mockBookingAccount(page, locale);
+            await page.reload();
+            await enlargeText(heading, width);
+          }
+          await button(first.name).click();
+          await expect(page.getByRole('heading', { name: t.book.chooseMaster })).toBeVisible();
+          for (const [i, person] of staff.entries()) {
+            const row = page.getByRole('button', {
+              name: new RegExp('^' + person.displayName + ','),
+            });
+            await expect(row).toContainText(i === 0 ? '80 zł' : '120 zł');
+            await row.scrollIntoViewIfNeeded();
+            await control(row);
+          }
         });
       }
     });
