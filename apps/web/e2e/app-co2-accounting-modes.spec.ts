@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { enlargeText } from './app-audit-client-fixture';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { stepCalendarDay } from './calendar-day-navigation';
 import { openBusinessMenu } from './mobile-app';
 
 const preview = useAuditPreview();
@@ -94,10 +95,70 @@ for (const width of [320, 390]) {
       await expect(page.getByText('Zapisano.', { exact: true })).toBeVisible();
       await expect.poll(() => writes).toEqual([{ version: 1, controlledAccounting: true }]);
     });
+    test('simple mode needs no count today and keeps voluntary reconciliation for past days', async ({
+      page,
+    }) => {
+      await installAuditSession(page, 'manager');
+      await page.route('**' + auditBase + '/reports?*', (r) => {
+        const from = new URL(r.request().url()).searchParams.get('from');
+        return r.fulfill({
+          json: {
+            from,
+            to: from,
+            location: { currency: 'PLN' },
+            scope: 'location',
+            totals: { completed: 1, paid: 0, revenueGrosze: 0 },
+            payments: [],
+            tips: { totalGrosze: 0 },
+          },
+        });
+      });
+      await page.route(reports + 'settlement?*', (r) =>
+        r.fulfill({
+          json: {
+            date: new URL(r.request().url()).searchParams.get('date'),
+            scope: 'location',
+            controlled: false,
+            staff: [person],
+          },
+        }),
+      );
+      await page.route(reports + 'till-close?*', (r) =>
+        r.fulfill({
+          json: {
+            date: new URL(r.request().url()).searchParams.get('date'),
+            controlled: false,
+            currency: 'PLN',
+            visitsCashGrosze: 0,
+            vouchersCashGrosze: 0,
+            expectedCashGrosze: 0,
+            movements: [],
+            otherPayments: [],
+            close: null,
+            unclosedDay: '2026-12-16',
+          },
+        }),
+      );
+      await page.goto(preview());
+      const count = page.getByRole('button', { name: 'Zamknij kasę', exact: true });
+      await expect(page.getByText(/1 klient · 120\s*zł/)).toBeVisible();
+      await expect(page.getByTestId('till-reminder')).toHaveCount(0);
+      await expect(count).toHaveCount(0);
+      await stepCalendarDay(page, -1);
+      await fits(count, width);
+      await expect(page.getByTestId('till-close-form')).toHaveCount(0);
+      await count.click();
+      await expect(page.getByTestId('till-close-form')).toBeVisible();
+    });
     for (const role of ['staff', 'manager'] as const) {
       test(role + ' settles a shift and only management can count the till', async ({ page }) => {
         await installAuditSession(page, role);
         const own = role === 'staff';
+        if (own) {
+          await page.route('**' + auditBase, (r) =>
+            r.fulfill({ json: { id: 'loc', controlledAccounting: true } }),
+          );
+        }
         let paid = false,
           settled = false;
         const writes: unknown[] = [];
@@ -164,7 +225,13 @@ for (const width of [320, 390]) {
         await page.goto(preview());
         const button = (name: string | RegExp) =>
           page.getByRole('button', { name, exact: typeof name === 'string' });
-        await button((own ? 'Mój dzień' : 'Kasa') + ' · 17.12').click();
+        const entry = button((own ? 'Mój dzień' : 'Kasa') + ' · 17.12');
+        await expect(entry).toBeVisible();
+        if (own)
+          expect(
+            (await page.requests()).filter((r) => r.url().includes('/reports/settlement')),
+          ).toHaveLength(0);
+        await entry.click();
         await enlargeText(
           page.getByRole('heading', { name: own ? 'Mój dzień · 17.12' : 'Kasa · 17.12' }),
           width,

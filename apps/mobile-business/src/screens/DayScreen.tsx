@@ -268,10 +268,12 @@ export function DayScreen(props: {
       alive = false;
     };
   }, [api, salon, date, today, canReport, dayResponse]);
-  // In simple mode the booking summary is enough unless there are actual receipts or a prior count.
+  // In simple mode today needs no count without receipts. Keep manual reconciliation
+  // accessible when management revisits a past day, even before recording cash.
   const till =
     dayReport &&
-    (dayReport.close?.controlled !== false ||
+    (date < today ||
+      dayReport.close?.controlled !== false ||
       dayReport.close.close ||
       dayReport.report.totals.paid ||
       dayReport.close.movements.length ||
@@ -1157,6 +1159,7 @@ export function DayScreen(props: {
           locale={props.locale}
           date={date}
           reload={reloads}
+          canReport={canReport}
           open={() => setSettlementOpen(true)}
         />
       )}

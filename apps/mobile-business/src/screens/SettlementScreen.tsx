@@ -21,24 +21,31 @@ const title = (p: Props) =>
   ' · ' +
   shortDate(p.date);
 
-export function SettlementEntry(props: Props & { reload: number; open: () => void }) {
-  const { api, salon, date, t, locale, reload } = props;
-  const [day, setDay] = useState<DaySettlement>();
+export function SettlementEntry(
+  props: Props & { reload: number; canReport: boolean; open: () => void },
+) {
+  const { api, salon, date, t, locale, reload, canReport } = props;
+  const [day, setDay] = useState<Pick<DaySettlement, 'controlled' | 'staff'>>();
   useEffect(() => {
     let active = true;
-    api
-      .settlement(salon.orgId, salon.locationId, date)
-      .then((data) => {
-        if (active && data.date === date && (salon.role !== 'staff' || data.scope === 'own'))
-          setDay(data);
-      })
-      .catch(() => {
-        if (active) setDay(undefined);
-      });
+    async function load() {
+      // Staff without earnings access can read the mode, but cannot open a simple-mode report.
+      if (!canReport) {
+        const location = await api.location(salon.orgId, salon.locationId);
+        if (active) setDay({ controlled: !!location.controlledAccounting, staff: [] });
+        return;
+      }
+      const data = await api.settlement(salon.orgId, salon.locationId, date);
+      if (active && data.date === date && (salon.role !== 'staff' || data.scope === 'own'))
+        setDay(data);
+    }
+    void load().catch(() => {
+      if (active) setDay(undefined);
+    });
     return () => {
       active = false;
     };
-  }, [api, salon, date, reload]);
+  }, [api, salon, date, reload, canReport]);
   if (!day) return null;
   if (day.controlled) return <Button label={title(props)} onPress={props.open} />;
   if (!day.staff.length) return null;

@@ -131,6 +131,12 @@ describe('CO2', () => {
       staff: [{ id: anna, clients: 1, totalGrosze: 12000, visits: [] }],
     });
     expect(await ctx.prisma.appointment.count({ where: { paidAt: { not: null } } })).toBe(0);
+    await ctx
+      .http()
+      .get(base + '/reports/settlement')
+      .query({ date })
+      .set(staff.auth)
+      .expect(403);
     await mode(true, staff, 403);
     await mode(true, manager);
     const controlled = await read();
