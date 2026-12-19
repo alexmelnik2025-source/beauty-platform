@@ -17,7 +17,9 @@ export function useColumnHeaders(viewport: CalendarViewport) {
     }
     const content = viewport.current?.getInnerViewRef();
     if (!content) return;
-    group.current?.measureLayout(content, (_, y) => {
+    const header = group.current;
+    header?.measureLayout(content, (_, y) => {
+      if (header !== group.current || content !== viewport.current?.getInnerViewRef()) return;
       top.current = y;
       offset.setValue(Math.max(0, scroll.current - y));
     });
@@ -45,7 +47,7 @@ export function CalendarColumnHeader({
     >
       <Pressable
         {...props}
-        accessibilityLabel={offDuty ? accessibilityLabel + ' · ' + offDuty : accessibilityLabel}
+        accessibilityLabel={[accessibilityLabel, offDuty].filter(Boolean).join(' · ') || undefined}
       />
     </Animated.View>
   );
