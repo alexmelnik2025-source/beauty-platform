@@ -1,4 +1,5 @@
 import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
+import { changeReminder, ownerDay, shiftReminder, type ReminderAction } from './shift-reminders';
 import { visitTender } from './visit-tender';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
@@ -157,13 +158,29 @@ export class TillCloseService {
     const location = await this.access.readable(m, locationId);
     if (m.role === 'staff' && !location.controlledAccounting && !m.permissions.viewOwnEarnings)
       throw forbidden();
+    const now = Date.now();
+    const yesterday = addDays(localToday(now, location.timezone), -1);
+    if (location.controlledAccounting && m.role === 'owner' && date === yesterday)
+      return ownerDay(this.prisma, location, date, now);
+    if (date !== yesterday && (await shiftReminder(this.prisma, location, m, userId)))
+      throw forbidden();
     return readDay(this.prisma, location, date, m.role === 'staff' ? userId : undefined);
+  }
+
+  async reminder(m: MembershipContext, userId: string, locationId: string, input: ReminderAction) {
+    await this.access.readable(m, locationId);
+    return this.settle(async (tx) => {
+      const location = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
+      await changeReminder(tx, location, m, userId, input);
+    });
   }
 
   async finish(m: MembershipContext, userId: string, locationId: string, input: Finish) {
     await this.access.readable(m, locationId);
     return this.settle(async (tx) => {
       const current = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
+      const block = await shiftReminder(tx, current, m, userId);
+      if (block && input.date !== block.date) throw forbidden();
       return finishShift(tx, current, m, userId, input);
     });
   }

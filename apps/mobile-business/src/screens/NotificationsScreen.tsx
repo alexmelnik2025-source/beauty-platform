@@ -4,6 +4,7 @@ import { BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-n
 import type { BusinessApi, Locale } from '../api';
 import { businessMenuAccess } from '../businessMenu';
 import { isScheduleDate, todayIn } from '../day';
+import { SettlementScreen } from './SettlementScreen';
 import { NoticeDayScreen } from './NoticeDayScreen';
 import { MyShopScreen } from './MyShopScreen';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
@@ -244,6 +245,8 @@ export function NotificationsScreen(props: {
     );
   }
 
+  if (destination?.screen === 'settlement' && isScheduleDate(destination.date))
+    return <SettlementScreen {...props} date={destination.date} onBack={closeDestination} />;
   if (destination?.screen === 'day') {
     const date = isScheduleDate(destination.date) ? destination.date : todayIn(props.timeZone);
     return <NoticeDayScreen {...props} date={date} onBack={closeDestination} onVisit={setOpenId} />;

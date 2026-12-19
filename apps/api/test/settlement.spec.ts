@@ -7,7 +7,12 @@ import {
   type SignedInUser,
   type TestContext,
 } from './helpers';
-import { localToday, zonedToInstant } from '../src/scheduling/time';
+import { shiftReminder, changeReminder } from '../src/reports/shift-reminders';
+import { effectivePermissions } from '../src/organizations/permissions';
+import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
+import { deliverPush } from './audit-notif-helpers';
+import { pushMessage } from '../src/push/push-texts';
+import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import { settlementSchema, type DaySettlement } from '../src/reports/settlement';
 
 let ctx: TestContext, owner: SignedInUser, staff: SignedInUser, manager: SignedInUser;
@@ -67,8 +72,9 @@ async function visit(
   staffId: string,
   hour: number,
   status: 'completed' | 'confirmed' | 'no_show' = 'completed',
+  day = date,
 ) {
-  const startAt = new Date(zonedToInstant(date, hour * 60, tz));
+  const startAt = new Date(zonedToInstant(day, hour * 60, tz));
   const endAt = new Date(+startAt + 30 * 60_000);
   return ctx.prisma.appointment.create({
     data: {
@@ -291,5 +297,243 @@ describe('CO2', () => {
     });
     expect((await read()).staff[1]!.settled).toBe(false);
     await close().expect(409);
+  });
+});
+
+describe('CO3', () => {
+  const yesterday = addDays(date, -1);
+  const at = (minute: number, day = date) => new Date(zonedToInstant(day, minute, tz));
+  const calendar = (user = staff) =>
+    ctx
+      .http()
+      .get(base + '/calendar')
+      .query({ from: date, to: date })
+      .set(user.auth)
+      .expect(200);
+  const unlock = (user: SignedInUser) =>
+    ctx
+      .http()
+      .put(base + '/reports/settlement/reminder')
+      .set(user.auth)
+      .send({ action: 'unlock', staffId: anna, date: yesterday });
+
+  it('uses the last attended end, persists a single snooze and never postpones a different shift', async () => {
+    await mode(true);
+    await visit(anna, 10);
+    await visit(anna, 18, 'confirmed');
+    await visit(anna, 20, 'no_show');
+    await visit(ola, 21);
+    const location = await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } });
+    const m = {
+      membershipId: 'm',
+      organizationId: location.organizationId,
+      role: 'staff' as const,
+      locationIds: [locationId],
+      access: 'specialist' as const,
+      permissions: effectivePermissions('staff', 'specialist', null, {}),
+    };
+    const show = (minute: number) =>
+      shiftReminder(ctx.prisma, location, m, staff.userId, true, +at(minute));
+    const later = (minute: number, staffId = anna) =>
+      changeReminder(
+        ctx.prisma,
+        location,
+        m,
+        staff.userId,
+        { date, staffId, action: 'snooze' },
+        +at(minute),
+      );
+    const start = 19 * 60;
+    expect(await show(start - 1)).toBeUndefined();
+    await expect(later(start - 1)).rejects.toMatchObject({ status: 409 });
+    expect(await show(start)).toEqual({
+      date,
+      staffId: anna,
+      end: '18:30',
+      visits: 2,
+      missing: 2,
+      locked: false,
+      canSnooze: true,
+    });
+    await expect(later(start, ola)).rejects.toMatchObject({ status: 404 });
+    const results = await Promise.allSettled([later(start), later(start)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await show(start + 29)).toBeUndefined();
+    expect(await show(start + 30)).toMatchObject({ canSnooze: false });
+    await expect(later(start + 30)).rejects.toMatchObject({ status: 409 });
+    await visit(anna, 20.5, 'confirmed');
+    expect(await show(start + 30)).toBeUndefined();
+  });
+
+  it('sends each slot once in local time, including management and the next morning, only in controlled mode', async () => {
+    await visit(anna, 18);
+    const jobs = ctx.app.get(StaffAlertsJobs);
+    const feed = () =>
+      ctx.prisma.notification.findMany({
+        where: { type: 'settlement.reminder' },
+        orderBy: { id: 'asc' },
+      });
+    await jobs.run(at(18 * 60 + 30));
+    expect(await feed()).toEqual([]);
+    await mode(true);
+    for (const minute of [1109, 1110, 1111, 1140, 1170, 1200, 1230, 1260, 1261, 1290, 1320, 1350])
+      await jobs.run(at(minute));
+    for (const minute of [479, 480, 481, 510]) await jobs.run(at(minute, addDays(date, 1)));
+    const rows = await feed();
+    const mine = rows.filter((r) => r.userId === staff.userId);
+    expect(mine.map((r) => (r.data as { time: string }).time)).toEqual([
+      '18:30',
+      '19:00',
+      '19:30',
+      '20:00',
+      '20:30',
+      '21:00',
+      '21:30',
+      '22:00',
+      '08:00',
+    ]);
+    expect(mine.at(-1)?.data).toMatchObject({ date, shift: { kind: 'morning', missing: 1 } });
+    for (const user of [owner, manager]) {
+      const theirs = rows.filter((r) => r.userId === user.userId);
+      expect(theirs).toHaveLength(1);
+      expect(theirs[0]?.data).toMatchObject({
+        time: '21:00',
+        staffName: 'Anna',
+        shift: { kind: 'manager' },
+      });
+      expect(pushMessage('pl', theirs[0]!).title).toBe('Anna nie rozliczył dnia');
+    }
+    for (const locale of ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const) {
+      for (const row of rows) {
+        const message = pushMessage(locale, row);
+        expect(message.title + ' ' + message.body).not.toMatch(/\{|GESTALT|undefined/);
+        expect(message.url).toBe(`/${locale}/app/calendar?date=${date}`);
+      }
+    }
+  });
+
+  it('delivers in the account language and drops queued pushes after switching to simple mode', async () => {
+    await mode(true);
+    await visit(anna, 18);
+    await ctx.prisma.user.update({ where: { id: staff.userId }, data: { locale: 'uk' } });
+    await ctx
+      .http()
+      .post('/v1/me/push-subscriptions')
+      .set(staff.auth)
+      .send({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/staff',
+        keys: { p256dh: 'BPublicKeyForTests123', auth: 'AuthSecret123' },
+      })
+      .expect(204);
+    const jobs = ctx.app.get(StaffAlertsJobs);
+    await jobs.run(at(18 * 60 + 30));
+    await deliverPush(ctx);
+    expect(ctx.push.sent).toMatchObject([
+      { title: 'Зміна закінчилася', url: `/uk/app/calendar?date=${date}` },
+    ]);
+    await jobs.run(at(19 * 60));
+    await mode(false);
+    await deliverPush(ctx);
+    expect(ctx.push.sent).toHaveLength(1);
+  });
+
+  it('redacts the calendar, refuses direct booking, and only the owner can unlock without settling', async () => {
+    await visit(anna, 14, 'completed', yesterday);
+    const v = await visit(anna, 10, 'confirmed');
+    const customer = await ctx.prisma.customer.create({
+      data: {
+        organizationId: (await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } }))
+          .organizationId,
+        name: 'Tomasz',
+        phone: '+48123456789',
+      },
+    });
+    await ctx.prisma.appointment.update({ where: { id: v.id }, data: { customerId: customer.id } });
+    await visit(ola, 11, 'confirmed');
+    expect((await calendar()).body.reminder).toBeUndefined();
+    await unlock(owner).expect(403);
+    await mode(true);
+    const locked = await calendar();
+    expect(locked.body.appointments).toEqual([]);
+    expect(locked.body.reminder).toEqual({
+      staffId: anna,
+      date: yesterday,
+      today: date,
+      locked: true,
+      canSnooze: false,
+      end: '14:30',
+      visits: 1,
+      missing: 1,
+      schedule: [{ time: '10:00', customer: 'Tomasz' }],
+    });
+    expect(JSON.stringify(locked.body)).not.toMatch(/Combo|12000|48123456789/);
+    expect((await calendar(manager)).body.appointments).toHaveLength(2);
+    await ctx
+      .http()
+      .get(base + '/appointments/' + v.id)
+      .set(staff.auth)
+      .expect(403);
+    await ctx
+      .http()
+      .get(base + '/appointments')
+      .query({ from: date, to: date })
+      .set(staff.auth)
+      .expect(403);
+    await ctx
+      .http()
+      .post(base + '/appointments')
+      .set(staff.auth)
+      .send({ staffId: anna, serviceId, customerId: customer.id, start: at(720).toISOString() })
+      .expect(403);
+    await ctx
+      .http()
+      .get(base + '/reports/settlement')
+      .query({ date })
+      .set(staff.auth)
+      .expect(403);
+    const day = async () =>
+      settlementSchema.parse(
+        (
+          await ctx
+            .http()
+            .get(base + '/reports/settlement')
+            .query({ date: yesterday })
+            .set(owner.auth)
+            .expect(200)
+        ).body,
+      );
+    expect((await day()).staff[0]?.canUnlock).toBe(true);
+    await unlock(staff).expect(403);
+    await unlock(manager).expect(403);
+    await unlock(owner).expect(204);
+    const open = await calendar();
+    expect(open.headers.etag).not.toBe(locked.headers.etag);
+    expect(open.body.reminder?.locked).not.toBe(true);
+    expect(open.body.appointments).toHaveLength(1);
+    const after = (await day()).staff[0]!;
+    expect(after.canUnlock).toBeUndefined();
+    expect(after.settled).toBe(false);
+    expect(await ctx.prisma.shiftSettlement.count()).toBe(0);
+  });
+
+  it('keeps yesterday locked even with no missing payments until CO2 confirms, then stops the reminders', async () => {
+    await mode(true);
+    const v = await visit(anna, 13, 'completed', yesterday);
+    await ctx.prisma.appointment.update({
+      where: { id: v.id },
+      data: { paidAt: new Date(), paymentMethod: 'cash' },
+    });
+    expect((await calendar()).body.reminder).toMatchObject({ locked: true, missing: 0 });
+    const path = base + '/reports/settlement';
+    const day = await ctx.http().get(path).query({ date: yesterday }).set(staff.auth).expect(200);
+    await ctx
+      .http()
+      .put(path)
+      .set(staff.auth)
+      .send({ date: yesterday, staffId: anna, snapshot: day.body.staff[0].snapshot })
+      .expect(200);
+    expect((await calendar()).body.reminder).toBeUndefined();
+    await ctx.app.get(StaffAlertsJobs).run(at(480));
+    expect(await ctx.prisma.notification.count({ where: { type: 'settlement.reminder' } })).toBe(0);
   });
 });

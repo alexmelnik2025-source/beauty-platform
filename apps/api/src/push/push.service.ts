@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Locale } from '../generated/prisma/client';
+import { reminderStillPending } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { isPushServiceEndpoint } from './push-hosts';
 import { pushMessage } from './push-texts';
@@ -178,6 +179,11 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
 
   /** Sends one notification to every device of its user. True = done (no retry needed). */
   private async pushOne(row: ClaimedNotification): Promise<boolean> {
+    if (
+      row.type === 'settlement.reminder' &&
+      !(await reminderStillPending(this.prisma, row.user_id, row.data))
+    )
+      return true;
     const user = await this.prisma.user.findUnique({
       where: { id: row.user_id },
       select: { locale: true, pushSubscriptions: true },

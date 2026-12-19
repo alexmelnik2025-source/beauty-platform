@@ -468,6 +468,19 @@ export const calendarSchema = responseSchema(
     }),
     from: z.string(),
     to: z.string(),
+    reminder: z
+      .strictObject({
+        date: z.string(),
+        staffId: z.string(),
+        locked: z.boolean(),
+        canSnooze: z.boolean(),
+        end: z.string(),
+        visits: z.number().int(),
+        missing: z.number().int(),
+        today: z.string().optional(),
+        schedule: z.array(z.strictObject({ time: z.string(), customer: z.string() })).optional(),
+      })
+      .optional(),
     pickupTimes: z.array(z.string()).optional(),
     staff: z.array(calendarStaffSchema),
     timeOff: z.array(

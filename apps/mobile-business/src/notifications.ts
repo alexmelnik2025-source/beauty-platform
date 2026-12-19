@@ -94,12 +94,15 @@ export function opensVisit(n: Notice): boolean {
 
 export type InboxDestination =
   | { screen: 'visit'; id: string }
+  | { screen: 'settlement'; date: string }
   | { screen: 'day'; date: string }
   | { screen: 'stock' | 'shopSettings' };
 
 export function noticeDestination(n: Notice, canOpenShop: boolean): InboxDestination | null {
   if (opensVisit(n) && n.appointmentId) return { screen: 'visit', id: n.appointmentId };
   switch (n.type) {
+    case 'settlement.reminder':
+      return { screen: 'settlement', date: n.data.date };
     case 'visits.unclosed': {
       const visits = n.data.visits;
       if (visits?.length === 1 && visits[0]?.appointmentId)

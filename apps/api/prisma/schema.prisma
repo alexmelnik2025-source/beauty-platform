@@ -481,6 +481,7 @@ model LocationDrink {
 model Location {
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
   shiftSettlements            ShiftSettlement[]
+  shiftReminders              ShiftReminder[]
   shopOrders                  ShopOrder[]
   orderCodes                  ShopOrderCode[]
   shippingPriceGrosze         Int               @default(0) @map("shipping_price_grosze")
@@ -654,6 +655,7 @@ model ServiceCategory {
 /// A person who performs services at a location. May or may not have a user account.
 model StaffMember {
   shiftSettlements          ShiftSettlement[]
+  shiftReminders            ShiftReminder[]
   id                        String      @id @default(uuid(7)) @db.Uuid
   locationId                String      @map("location_id") @db.Uuid
   userId                    String?     @map("user_id") @db.Uuid
@@ -2315,6 +2317,21 @@ model TillCardCount {
 
   @@id([locationId, date])
   @@map("till_card_count")
+}
+
+model ShiftReminder {
+  locationId       String    @map("location_id") @db.Uuid
+  staffId          String    @map("staff_id") @db.Uuid
+  date             DateTime  @db.Date
+  snoozedUntil     DateTime? @map("snoozed_until") @db.Timestamptz(3)
+  unlockedAt       DateTime? @map("unlocked_at") @db.Timestamptz(3)
+  unlockedByUserId String?   @map("unlocked_by_user_id") @db.Uuid
+
+  location Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  staff    StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, date, staffId])
+  @@map("shift_reminder")
 }
 
 model ShiftSettlement {

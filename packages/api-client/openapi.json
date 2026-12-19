@@ -17609,6 +17609,68 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/settlement/reminder": {
+      "put": {
+        "operationId": "ReportsController_reminder",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string"
+                  },
+                  "staffId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "snooze",
+                      "unlock"
+                    ]
+                  }
+                },
+                "required": [
+                  "date",
+                  "staffId",
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Snooze your shift once or unlock yesterday for a specialist (owner only)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/day-summary": {
       "get": {
         "operationId": "ReportsController_daySummary",
@@ -22178,6 +22240,68 @@
           "to": {
             "type": "string"
           },
+          "reminder": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "staffId": {
+                "type": "string"
+              },
+              "locked": {
+                "type": "boolean"
+              },
+              "canSnooze": {
+                "type": "boolean"
+              },
+              "end": {
+                "type": "string"
+              },
+              "visits": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "missing": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "today": {
+                "type": "string"
+              },
+              "schedule": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "time": {
+                      "type": "string"
+                    },
+                    "customer": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "time",
+                    "customer"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "date",
+              "staffId",
+              "locked",
+              "canSnooze",
+              "end",
+              "visits",
+              "missing"
+            ],
+            "additionalProperties": false
+          },
           "pickupTimes": {
             "type": "array",
             "items": {
@@ -26421,6 +26545,9 @@
                 "settled": {
                   "type": "boolean"
                 },
+                "canUnlock": {
+                  "type": "boolean"
+                },
                 "snapshot": {
                   "type": "string"
                 },
@@ -30161,13 +30288,14 @@
               "appointment.product_added",
               "summary.morning",
               "visits.unclosed",
+              "settlement.reminder",
               "shop.sync_failed",
               "shop.low_stock",
               "appointment.awaiting_approval",
               "summary.monthly",
               "statement.monthly"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
           },
           "appointmentId": {
             "nullable": true,
@@ -30218,6 +30346,34 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "shift": {
+                "type": "object",
+                "properties": {
+                  "staffId": {
+                    "type": "string"
+                  },
+                  "missing": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "end",
+                      "repeat",
+                      "morning",
+                      "manager"
+                    ]
+                  }
+                },
+                "required": [
+                  "staffId",
+                  "missing",
+                  "kind"
+                ],
+                "additionalProperties": false
               },
               "summary": {
                 "description": "summary.morning (AU-C1): the day of the whole salon or of one specialist",
@@ -30582,13 +30738,14 @@
                 "appointment.product_added",
                 "summary.morning",
                 "visits.unclosed",
+                "settlement.reminder",
                 "shop.sync_failed",
                 "shop.low_stock",
                 "appointment.awaiting_approval",
                 "summary.monthly",
                 "statement.monthly"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
             },
             "appointmentId": {
               "nullable": true,
@@ -30639,6 +30796,34 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "shift": {
+                  "type": "object",
+                  "properties": {
+                    "staffId": {
+                      "type": "string"
+                    },
+                    "missing": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "end",
+                        "repeat",
+                        "morning",
+                        "manager"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "staffId",
+                    "missing",
+                    "kind"
+                  ],
+                  "additionalProperties": false
                 },
                 "summary": {
                   "description": "summary.morning (AU-C1): the day of the whole salon or of one specialist",

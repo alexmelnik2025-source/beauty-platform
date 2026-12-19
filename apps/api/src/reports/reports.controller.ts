@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
@@ -55,6 +56,7 @@ import {
 import { CSV_LOCALES } from './visits-csv';
 import { ReportsService } from './reports.service';
 import { settlementSchema, finishSchema, type Finish } from './settlement';
+import { reminderActionSchema, type ReminderAction } from './shift-reminders';
 import { TillCloseService } from './till-close.service';
 
 const locationIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Location') });
@@ -117,6 +119,22 @@ export class ReportsController {
     @Body(new ZodValidationPipe(finishSchema)) input: Finish,
   ) {
     return this.till.finish(m, auth.userId, id, input);
+  }
+
+  @Put('settlement/reminder')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse()
+  @ApiOperation({
+    summary: 'Snooze your shift once or unlock yesterday for a specialist (owner only)',
+  })
+  @ApiZodBody(reminderActionSchema)
+  reminder(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) id: string,
+    @Body(new ZodValidationPipe(reminderActionSchema)) input: ReminderAction,
+  ) {
+    return this.till.reminder(m, auth.userId, id, input);
   }
 
   @Get('day-summary')

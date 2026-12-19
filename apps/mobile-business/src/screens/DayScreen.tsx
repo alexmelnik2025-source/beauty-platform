@@ -2,6 +2,7 @@ import { FormScrollView } from '../FormScrollView';
 import type { ComponentRef, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   BackHandler,
   Platform,
   RefreshControl,
@@ -39,6 +40,7 @@ import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
 import { errorText } from '../errors';
+import { ShiftReminderScreen } from './ShiftReminderScreen';
 import { SettlementEntry, SettlementScreen } from './SettlementScreen';
 import { DayOverview } from './DayOverview';
 import { fill, type Dictionary } from '../i18n';
@@ -164,7 +166,7 @@ export function DayScreen(props: {
   const [canReport, setCanReport] = useState(salon.role !== 'staff');
   const [reportsOpen, setReportsOpen] = useState(false);
   const [weekOpen, setWeekOpen] = useState(false);
-  const [settlementOpen, setSettlementOpen] = useState(false);
+  const [settlementDate, setSettlementDate] = useState<string>();
   const [salonOpen, setSalonOpen] = useState(false);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [salonName, setSalonName] = useState(salon.locationName);
@@ -241,7 +243,13 @@ export function DayScreen(props: {
     setCalendar(null);
     void load();
     const timer = setInterval(() => void load(), REFRESH_MS);
-    return () => clearInterval(timer);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void load();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
   }, [load]);
 
   // Task 228: "Kasa dnia" for today and past days, once for each loaded calendar.
@@ -513,6 +521,51 @@ export function DayScreen(props: {
       />
     );
   }
+  const reminder = salon.role === 'staff' ? dayResponse?.reminder : undefined;
+  if (settlementDate && (!reminder?.locked || settlementDate === reminder.date))
+    return (
+      <SettlementScreen
+        key={settlementDate}
+        api={api}
+        salon={salon}
+        t={t}
+        locale={props.locale}
+        date={settlementDate}
+        onBack={() => {
+          setSettlementDate(undefined);
+          void load();
+        }}
+      />
+    );
+
+  if (reminder)
+    return (
+      <ShiftReminderScreen
+        key={reminder.date + reminder.staffId}
+        t={t}
+        locale={props.locale}
+        reminder={reminder}
+        open={() => setSettlementDate(reminder.date)}
+        refresh={load}
+        refreshing={loading}
+        error={error}
+        changeSalon={props.canChangeSalon ? props.onChangeSalon : undefined}
+        snooze={async () => {
+          try {
+            await api.changeReminder(
+              salon.orgId,
+              salon.locationId,
+              reminder.date,
+              reminder.staffId,
+              'snooze',
+            );
+          } finally {
+            await load();
+          }
+        }}
+      />
+    );
+
   if (weekOpen) {
     return (
       <WeekScreen
@@ -671,21 +724,6 @@ export function DayScreen(props: {
       />
     );
   }
-
-  if (settlementOpen)
-    return (
-      <SettlementScreen
-        api={api}
-        salon={salon}
-        t={t}
-        locale={props.locale}
-        date={date}
-        onBack={() => {
-          setSettlementOpen(false);
-          void load();
-        }}
-      />
-    );
 
   if (salonOpen) {
     return (
@@ -1160,7 +1198,7 @@ export function DayScreen(props: {
           date={date}
           reload={reloads}
           canReport={canReport}
-          open={() => setSettlementOpen(true)}
+          open={() => setSettlementDate(date)}
         />
       )}
       {calendar?.from === date && (

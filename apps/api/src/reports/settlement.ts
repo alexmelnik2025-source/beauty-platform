@@ -27,6 +27,7 @@ const shiftSchema = z.strictObject({
   tipsOutGrosze: amount,
   missing: amount,
   settled: z.boolean(),
+  canUnlock: z.boolean().optional(),
   snapshot: z.string(),
   visits: z.array(
     z.strictObject({
@@ -74,6 +75,17 @@ export async function readDay(
   date: string,
   ownUserId?: string,
 ): Promise<DaySettlement> {
+  return (await readShifts(db, location, date, ownUserId)).day;
+}
+
+// Keep scheduling metadata outside the financial snapshot: old confirmations remain valid.
+export async function readShifts(
+  db: Prisma.TransactionClient,
+  location: Pick<Location, 'id' | 'timezone' | 'controlledAccounting'>,
+  date: string,
+  ownUserId?: string,
+) {
+  const ends = new Map<string, { end: number; userId: string | null }>();
   const { id: locationId, timezone, controlledAccounting: controlled } = location;
   const day = {
     locationId,
@@ -101,7 +113,8 @@ export async function readDay(
       select: {
         id: true,
         version: true,
-        staff: { select: { id: true, displayName: true } },
+        endAt: true,
+        staff: { select: { id: true, displayName: true, userId: true } },
         customerId: true,
         customer: { select: { name: true } },
         status: true,
@@ -181,6 +194,10 @@ export async function readDay(
       servicesGrosze += tender.received - tender.productTender;
       productsGrosze += tender.productTender;
     }
+    ends.set(row.id, {
+      end: Math.max(ends.get(row.id)?.end ?? -Infinity, +v.endAt),
+      userId: v.staff.userId,
+    });
     row.visits.push({
       id: v.id,
       version: v.version,
@@ -215,7 +232,7 @@ export async function readDay(
     row.snapshot = createHash('sha256').update(JSON.stringify(row)).digest('hex');
     row.settled = !row.missing && confirmed.get(row.id) === row.snapshot;
   }
-  return {
+  const result: DaySettlement = {
     date,
     scope: ownUserId ? 'own' : 'location',
     controlled,
@@ -223,6 +240,7 @@ export async function readDay(
     productsGrosze,
     staff: [...staff.values()],
   };
+  return { day: result, ends };
 }
 
 export async function finishShift(
