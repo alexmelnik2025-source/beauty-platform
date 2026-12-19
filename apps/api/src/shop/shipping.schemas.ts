@@ -98,3 +98,11 @@ export type ShippingInput = z.infer<typeof shippingInput>;
 export type GuestShippingInput = z.infer<typeof guestShippingInput>;
 export type ShippingAction = z.infer<typeof shippingAction>;
 export type CodeInput = z.infer<typeof orderCodeInput>;
+
+// Mobile ticket representation, negotiated separately from the shared ShippingOrder DTO.
+export const ticketMedia = 'application/vnd.beauty.ticket+json';
+export const pickupEdit = z.union([
+  pickupInput.pick({ pickupAt: true }).strict(),
+  z.strictObject({ status: z.literal('cancelled') }),
+]);
+export type PickupEdit = z.infer<typeof pickupEdit>;

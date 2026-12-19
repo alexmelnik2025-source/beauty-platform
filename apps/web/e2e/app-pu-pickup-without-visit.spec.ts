@@ -86,7 +86,17 @@ for (const width of [320, 390]) {
             pickupAt: request.postDataJSON().pickupAt,
             pickupTimezone: timezone,
             salonName: salon.name,
-            items: [{ productId: product.id, name: product.name, quantity: 1 }],
+            salonSlug: salon.slug,
+            salonAddress: 'Polna 2, Warszawa',
+            items: [
+              {
+                productId: product.id,
+                name: product.name,
+                quantity: 1,
+                unitPriceGrosze: 3500,
+                brand: 'Pu Brand',
+              },
+            ],
             currency: 'PLN',
             totalGrosze: 3500,
             paymentMethod: 'at_salon',
@@ -95,6 +105,25 @@ for (const width of [320, 390]) {
           return r.fulfill({ status: 201, json: order });
         });
         await page.route('**/v1/client/shop/orders', (r) => r.fulfill({ json: { orders } }));
+        await page.route('**/v1/client/shop/pickups/*', (r) => {
+          expect(r.request().method()).toBe('PATCH');
+          expect(r.request().headers().authorization).toBe('Bearer pu');
+          const body = r.request().postDataJSON();
+          const order = orders.find((o) =>
+            r
+              .request()
+              .url()
+              .endsWith('/' + o.id),
+          )!;
+          if (order.id === 'abc12345') {
+            expect(body).toEqual({ pickupAt: date + 'T09:00:00.000Z' });
+            order.pickupAt = body.pickupAt;
+          } else {
+            expect(body).toEqual({ status: 'cancelled' });
+            order.status = 'cancelled';
+          }
+          return r.fulfill({ json: order });
+        });
         await page.goto(client.url);
         await openClientTab(page, 'market');
         const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -123,6 +152,8 @@ for (const width of [320, 390]) {
           }),
         );
         expect(orders).toHaveLength(1);
+        await expectAuditTextFits(page.getByText('ABC1 2345', { exact: true }));
+        await expect(page.getByRole('img', { name: 'Pokaż kod w salonie ABC12345' })).toBeVisible();
         await button('Koszyk').click();
         if (twoSalons) {
           await expect(button('Usuń z koszyka: Olej PU, Salon B')).toBeVisible();
@@ -161,8 +192,9 @@ for (const width of [320, 390]) {
           r.fulfill({ json: { orders: [], currency: 'PLN' } }),
         );
         await desk.route('**' + auditBase + '/shop/orders/abc12345/status', (r) => {
-          expect(r.request().postDataJSON()).toEqual({ status: 'delivered' });
-          orders[0]!.status = 'delivered';
+          const next = orders[0]!.status === 'new' ? 'accepted' : 'delivered';
+          expect(r.request().postDataJSON()).toEqual({ status: next });
+          orders[0]!.status = next;
           return r.fulfill({ json: orders[0] });
         });
         await desk.goto(business.url);
@@ -173,11 +205,62 @@ for (const width of [320, 390]) {
         await expect(desk.getByRole('button', { name: 'Do wydania' })).toBeVisible();
         await expectAuditTextFits(desk.getByText('Maska PU × 1'));
         await expectAuditTextFits(desk.getByText(/Odbiór .*~10:15/));
+        await desk.getByRole('button', { name: 'Gotowe do odbioru' }).click();
+        await expect(
+          desk.getByRole('status').filter({ hasText: 'Gotowe do odbioru' }),
+        ).toBeVisible();
+        expect(orders[0]!.status).toBe('accepted');
+        await openClientTab(page, 'market');
+        const tab = (n: number) =>
+          page.getByRole('tab', { name: 'Zamówienia (' + n + ')', exact: true });
+        await expectAuditTextFits(tab(1));
+        await tab(1).click();
+        await expectAuditTextFits(page.getByText('Aktywne', { exact: true }));
+        const ready = page.getByRole('button', { name: /Studio DR.*Gotowe do odbioru/ });
+        await expectAuditTextFits(ready);
+        await ready.click();
+        await expectAuditTextFits(page.getByText('Polna 2, Warszawa'));
+        await expect(button('Trasa')).toBeVisible();
+        const products = page.getByRole('button', { name: /1 produkt .*35/ });
+        await expect(page.getByText('Pu Brand')).toHaveCount(0);
+        await products.click();
+        await expect(page.getByText('Pu Brand')).toBeVisible();
+        await expectAuditTextFits(page.getByText(/Do zapłaty w salonie .*35/));
+        await button('Zmień godzinę').click();
+        await page.getByRole('button', { name: /12 sty/ }).click();
+        await button('10:00').click();
+        await button('Zapisz').click();
+        await expect(page.getByText(/12.*10:00/)).toBeVisible();
+        expect(orders[0]!.pickupAt).toBe(date + 'T09:00:00.000Z');
+        const field = desk.getByRole('textbox', { name: 'Kod zamówienia' });
+        await field.fill('FFFFFFFF');
+        await expect(desk.getByText(/Nie znaleziono zamówienia/)).toBeVisible();
+        await expect(desk.getByText('Maska PU × 1')).toHaveCount(0);
+        await field.fill('ABC1 2345');
+        await expect(desk.getByText('Maska PU × 1')).toBeVisible();
         const hand = desk.getByRole('button', { name: 'Wydaj i przyjmij płatność' });
         await expectAuditTextFits(hand);
         await hand.click();
         await expect(hand).toHaveCount(0);
         expect(orders[0]!.status).toBe('delivered');
+        await button('Odśwież').click();
+        await expect(button('Zmień godzinę')).toHaveCount(0);
+        await expect(button('Anuluj')).toHaveCount(0);
+        await button('‹ Zamówienia').click();
+        await expect(tab(0)).toBeVisible();
+        await expect(page.getByText('Zakończone', { exact: true })).toBeVisible();
+        await expect(page.getByText('Odebrane', { exact: true })).toBeVisible();
+        orders.push({ ...orders[0]!, id: 'd50a9402', status: 'new' });
+        await button('Odśwież').click();
+        await expect(tab(1)).toBeVisible();
+        await page.getByRole('button', { name: /Studio DR.*Przygotowujemy/ }).click();
+        await button('Anuluj').click();
+        expect(orders[1]!.status).toBe('new');
+        await button('Tak, anuluj').click();
+        await expect(page.getByText('Anulowane', { exact: true })).toBeVisible();
+        await expect(page.getByText('D50A 9402')).toHaveCount(0);
+        await expect(page.getByText('Gotowe do odbioru')).toHaveCount(0);
+        expect(orders[1]!.status).toBe('cancelled');
       } finally {
         client.server.close();
         business.server.close();

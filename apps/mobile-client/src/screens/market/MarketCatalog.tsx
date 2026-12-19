@@ -36,6 +36,7 @@ export const initialCatalog = {
 type CatalogState = typeof initialCatalog;
 
 type CatalogProps = {
+  tabs?: React.ReactNode;
   items: StockItem[];
   busy: boolean;
   failure: unknown;
@@ -243,6 +244,7 @@ export function MarketCatalog(props: CatalogProps) {
               </Text>
             </View>
           </View>
+          {home && props.tabs}
           <View style={styles.search}>
             <View style={styles.lens}>
               <View style={styles.handle} />

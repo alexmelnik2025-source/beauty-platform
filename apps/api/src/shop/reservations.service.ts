@@ -649,7 +649,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       )
       .map((r) => r.id);
     const pickups = await this.prisma.shopOrder.findMany({
-      where: { status: 'new', pickupAt: { lt: now } },
+      where: { status: { in: ['new', 'accepted'] }, pickupAt: { lt: now } },
       select: { id: true, pickupAt: true, location: { select: { shopReservationDays: true } } },
     });
     const expired = pickups.filter(
@@ -658,7 +658,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     const cancelled = expired.length
       ? (
           await this.prisma.shopOrder.updateMany({
-            where: { id: { in: expired.map((o) => o.id) }, status: 'new' },
+            where: {
+              OR: expired.map(({ id, pickupAt }) => ({ id, pickupAt })),
+              status: { in: ['new', 'accepted'] },
+            },
             data: { status: 'cancelled' },
           })
         ).count

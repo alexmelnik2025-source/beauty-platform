@@ -1,4 +1,5 @@
 import {
+  Patch,
   Body,
   Controller,
   Get,
@@ -9,7 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiExcludeEndpoint, ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth, Public } from '../auth/decorators';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
@@ -29,6 +30,9 @@ import {
   guestShippingInput,
   shippingAction,
   shippingOrder,
+  ticketMedia,
+  pickupEdit,
+  type PickupEdit,
   shippingOrders,
   orderCodeSent,
   type CodeInput,
@@ -62,6 +66,17 @@ export class PublicShippingController {
     this.limiter.hit('pickup-times:' + req.ip, 60, 60_000);
     return this.shipping.times(slug);
   }
+  // Private mobile ticket operation. The shared SDK currently only describes checkout.
+  @ApiExcludeEndpoint()
+  @Patch('shop/pickups/:orderId')
+  editPickup(
+    @Param('orderId', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(pickupEdit)) body: PickupEdit,
+    @Req() req: AppRequest,
+  ) {
+    this.limiter.hit('pickup-edit:' + req.ip, 30, 60000);
+    return this.shipping.editPickup(id, body, { editToken: req.header('x-pickup-token') ?? '' });
+  }
   @Post('locations/:slug/shop/pickups')
   @Idempotent()
   @ApiZodBody(guestPickupInput)
@@ -76,6 +91,7 @@ export class PublicShippingController {
       body,
       { code: body.code, email: body.email },
       req.ip ?? 'unknown',
+      req.header('accept') === ticketMedia,
     );
   }
   @Post('locations/:slug/shop/orders')

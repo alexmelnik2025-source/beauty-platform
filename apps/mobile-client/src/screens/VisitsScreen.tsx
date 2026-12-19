@@ -1,6 +1,7 @@
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
 import { VisitProductsCard } from './VisitProductsCard';
+import { statusText } from './orderWords';
 import { TrackingAction } from './ShippingOrders';
 import {
   lazy,
@@ -916,7 +917,7 @@ const OrderCard = memo(function OrderCard({
         {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
       </Text>
       <Text>
-        {t.shipping[order.status]} · {formatPrice(order.totalGrosze, order.currency, locale)}
+        {statusText(order, locale, t)} · {formatPrice(order.totalGrosze, order.currency, locale)}
       </Text>
       {order.status === 'shipped' && (
         <>

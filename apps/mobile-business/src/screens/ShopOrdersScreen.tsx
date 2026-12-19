@@ -12,7 +12,9 @@ import { shippingDone } from '../shipping';
 import { OrderRowMenu, ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
 import { calendarDate, formatPrice, todayIn, timeIn } from '../day';
-import { pickupWords } from '../pickupWords';
+import { PickupSearch } from './PickupSearch';
+import { matchPickup, normalizeCode } from '../pickupCode';
+import { pickupDesk, pickupWords } from '../pickupWords';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
@@ -124,10 +126,16 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       current = false;
     };
   }, [api, salon, t, shippingRevision, canShip]);
-  const visibleShipping =
-    shipping?.filter((order) => shippingDone(order) === (status === 'done')) ?? [];
+  const [code, setCode] = useState('');
+  const searching = canShip && status === 'open' && !!code.trim();
+  const match = matchPickup(shipping ?? [], code);
+  const visibleShipping = searching
+    ? match
+      ? [match]
+      : []
+    : (shipping?.filter((order) => shippingDone(order) === (status === 'done')) ?? []);
 
-  async function collect(order: ShippingOrder, status: 'delivered' | 'cancelled') {
+  async function collect(order: ShippingOrder, status: 'accepted' | 'delivered' | 'cancelled') {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
@@ -136,6 +144,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       const updated = await api.updateShippingOrder(salon.orgId, salon.locationId, order.id, {
         status,
       });
+      if (status !== 'accepted') setCode('');
       setShipping((rows) => rows?.map((row) => (row.id === order.id ? updated : row)) ?? null);
     } catch (cause) {
       setActionError({
@@ -212,11 +221,27 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             onPress={() => {
               setActionError(null);
               setConfirmId(null);
+              setCode('');
               setStatus(mode);
             }}
           />
         ))}
       </View>
+      {canShip && status === 'open' && (
+        <PickupSearch
+          locale={locale}
+          value={code}
+          orders={shipping}
+          disabled={busy}
+          close={t.shipping.back}
+          change={(value) => {
+            setConfirmId(null);
+            setActionError(null);
+            if (/^[A-F0-9]{8}$/.test(normalizeCode(value))) refreshShipping((n) => n + 1);
+            setCode(value);
+          }}
+        />
+      )}
       {actionError &&
         data &&
         !data.orders.some((order) => order.id === actionError.id) &&
@@ -272,6 +297,16 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
                 </>
               ) : (
                 <>
+                  {order.status === 'new' ? (
+                    <Button
+                      kind="secondary"
+                      disabled={busy}
+                      label={pickupDesk[locale].ready}
+                      onPress={() => void collect(order, 'accepted')}
+                    />
+                  ) : (
+                    <Text role="status">{pickupDesk[locale].ready}</Text>
+                  )}
                   <Button
                     disabled={busy}
                     label={words.hand}
@@ -308,7 +343,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             }}
           />
         ))}
-      {error ? (
+      {searching ? null : error ? (
         <>
           <ErrorText>{error}</ErrorText>
           <Button label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
