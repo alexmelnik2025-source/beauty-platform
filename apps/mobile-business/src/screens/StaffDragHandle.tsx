@@ -28,14 +28,20 @@ export function StaffDragHandle({
     <View
       style={{
         width: 48,
+        minHeight: 44,
         alignSelf: 'stretch',
         alignItems: 'center',
         justifyContent: 'center',
         ...(Platform.OS === 'web' ? { touchAction: 'none' } : {}),
       }}
+      // The named staff row exposes the localized move actions to screen readers.
       accessible={false}
+      aria-hidden
       importantForAccessibility="no-hide-descendants"
-      onStartShouldSetResponder={() => true}
+      onStartShouldSetResponder={(event) => event.nativeEvent.touches.length === 1}
+      onResponderStart={(event) => {
+        if (event.nativeEvent.touches?.length > 1) finish(true);
+      }}
       onResponderGrant={(event) => {
         start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
         timer.current = setTimeout(() => {
@@ -45,6 +51,7 @@ export function StaffDragHandle({
         }, 450);
       }}
       onResponderMove={(event) => {
+        if (event.nativeEvent.touches?.length > 1) return finish(true);
         const dy = event.nativeEvent.pageY - start.current.y;
         if (dragging.current) onDrag(dy);
         else if (Math.abs(dy) > 8 || Math.abs(event.nativeEvent.pageX - start.current.x) > 8)

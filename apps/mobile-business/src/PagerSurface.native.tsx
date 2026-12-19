@@ -15,6 +15,7 @@ export function PagerSurface(props: PagerProps) {
 
   useLayoutEffect(() => {
     userDrag.current = false;
+    if (blocked.current) pager.current?.setScrollEnabled(scrollEnabled);
     blocked.current = false;
     if (position.current === index) return;
     position.current = index;
@@ -51,10 +52,11 @@ export function PagerSurface(props: PagerProps) {
         offscreenPageLimit={1}
         overScrollMode="never"
         onPageScrollStateChanged={({ nativeEvent }) => {
-          if (nativeEvent.pageScrollState === 'dragging') userDrag.current = !blocked.current;
+          if (nativeEvent.pageScrollState === 'dragging')
+            userDrag.current = scrollEnabled && !blocked.current;
         }}
         onPageSelected={({ nativeEvent: { position: page } }) => {
-          if (!userDrag.current || blocked.current || !scrollEnabled) return;
+          if (!userDrag.current || blocked.current || !scrollEnabled || !children[page]) return;
           userDrag.current = false;
           position.current = page;
           if (page !== index) onSelect(page);
