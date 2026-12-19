@@ -3,13 +3,13 @@ import { expect, it, vi } from 'vitest';
 import { ClientApi } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import { VisitsScreen } from '../src/screens/VisitsScreen';
-import { Button } from '../src/ui';
+import { Pressable } from '../src/ui';
 
 vi.mock('react-native', () => vi.importActual('react-native-web'));
 vi.mock('../src/screens/VisitScreen', () => ({ VisitScreen: () => null }));
 vi.mock('../src/ui', async (importOriginal) => {
   const ui = await importOriginal<typeof import('../src/ui')>();
-  return { ...ui, Button: vi.fn(ui.Button) };
+  return { ...ui, Pressable: vi.fn(ui.Pressable) };
 });
 
 const { renderToStaticMarkup } = await vi.importActual<{
@@ -40,9 +40,14 @@ it('starts only one sign-out even when two presses reach the button before a re-
       favoritesVersion: 0,
     }),
   );
-  const signOut = vi.mocked(Button).mock.calls.find(([props]) => props.label === t.visits.signOut);
+  const signOut = vi
+    .mocked(Pressable)
+    .mock.calls.find(
+      ([props]) =>
+        props.accessibilityRole === 'button' && props.accessibilityLabel === t.visits.signOut,
+    );
   expect(signOut).toBeDefined();
-  const { onPress } = signOut![0];
+  const onPress = signOut![0].onPress as () => Promise<void>;
 
   const first = onPress();
   onPress();

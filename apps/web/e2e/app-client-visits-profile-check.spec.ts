@@ -1,3 +1,4 @@
+import { profileWords } from '../../mobile-client/src/screens/profile/words';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
@@ -124,7 +125,7 @@ for (const locale of ['pl', 'ru'] as const) {
         const settings = panel.getByRole('button', { name: t.discovery.settings, exact: true });
         await settings.click();
         await expect(
-          panel.getByRole('switch', { name: t.visits.receiveVisitSummary }),
+          panel.getByRole('switch', { name: profileWords[locale].summary }),
         ).toBeVisible();
         await expect(unnamed).toHaveCount(0);
         for (const button of await panel.getByRole('button').all()) await expectReadable(button);

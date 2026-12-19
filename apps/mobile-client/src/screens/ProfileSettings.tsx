@@ -1,12 +1,15 @@
 import { useId, useState, useCallback, useEffect, useRef } from 'react';
-import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { myDataFileName, type ClientApi, type Locale } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { LanguageRow } from '../LanguageRow';
 import type { Dictionary } from '../i18n';
 import { saveMyData } from '../myData';
 import { errorText } from '../errors';
-import { Button, Disclosure, ErrorText, colors, switchTouchTarget } from '../ui';
+import { Button, Pressable, ErrorText, colors, switchTouchTarget } from '../ui';
+
+import { ProfileIcon } from './profile/ProfileIcon';
+import { profileWords } from './profile/words';
 
 export function ProfileSettings(props: {
   api: ClientApi;
@@ -86,71 +89,171 @@ export function ProfileSettings(props: {
     }
   }
 
+  const words = profileWords[locale];
+  const [expanded, setExpanded] = useState(false);
+  const exporting = busy.has('export');
+  const leaving = busy.has('signOut');
   return (
     <>
-      <Disclosure label={t.discovery.settings}>
-        <View
-          role={summaryMessage ? 'group' : undefined}
-          aria-describedby={summaryMessage ? summaryErrorId : undefined}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
-        >
-          <Text style={{ flex: 1, color: colors.ink }}>{t.visits.receiveVisitSummary}</Text>
-          <Switch
-            style={switchTouchTarget}
-            accessibilityHint={summaryMessage}
-            accessibilityLabel={t.visits.receiveVisitSummary}
-            accessibilityState={{
-              checked: summary ?? true,
-              disabled: pending || summary === undefined,
-              busy: pending,
-            }}
-            value={summary ?? true}
-            disabled={pending || summary === undefined}
-            onValueChange={toggleSummary}
+      <View style={{ gap: 6 }}>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {words.settings}
+        </Text>
+        <View style={styles.card}>
+          <LanguageRow
+            label={t.language}
+            locale={locale}
+            onLocale={(next) => withNetworkTimeout(Promise.resolve(props.onLocale(next)))}
+            renderTrigger={({ open, busy, toggle, value }) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.language}
+                accessibilityValue={{ text: value }}
+                accessibilityState={{ expanded: open, busy, disabled: busy }}
+                aria-expanded={open}
+                disabled={busy}
+                onPress={toggle}
+                style={styles.row}
+              >
+                <ProfileIcon name="language" />
+                <Text style={styles.label}>{t.language}</Text>
+                <Text style={styles.value}>{value}</Text>
+                <Chevron open={open} />
+              </Pressable>
+            )}
           />
+          <View style={styles.divider}>
+            <View
+              role={summaryMessage ? 'group' : undefined}
+              aria-describedby={summaryMessage ? summaryErrorId : undefined}
+              style={styles.row}
+            >
+              <ProfileIcon name="summary" />
+              <Text style={styles.label}>{words.summary}</Text>
+              <Switch
+                {...(Platform.OS === 'web' ? { activeThumbColor: colors.card } : {})}
+                trackColor={{ true: colors.ink, false: colors.placeholder }}
+                thumbColor={colors.card}
+                accessibilityRole={Platform.OS === 'web' ? undefined : 'switch'}
+                style={Platform.OS === 'web' ? styles.webSwitch : switchTouchTarget}
+                accessibilityHint={summaryMessage}
+                accessibilityLabel={words.summary}
+                accessibilityState={{
+                  checked: summary ?? true,
+                  disabled: pending || summary === undefined,
+                  busy: pending,
+                }}
+                value={summary ?? true}
+                disabled={pending || summary === undefined}
+                onValueChange={toggleSummary}
+              />
+            </View>
+            {summaryMessage && <ErrorText nativeID={summaryErrorId}>{summaryMessage}</ErrorText>}
+            {summaryError && (
+              <Button
+                kind="link"
+                label={t.retry}
+                a11yLabel={`${t.retry}: ${words.summary}`}
+                onPress={() => {
+                  if (summaryError.next !== undefined) return void toggleSummary(summaryError.next);
+                  setSummaryError(undefined);
+                  setAttempt((n) => n + 1);
+                }}
+              />
+            )}
+          </View>
+          <View style={styles.divider}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                downloadError
+                  ? Platform.OS === 'web'
+                    ? t.retry
+                    : `${t.retry}: ${t.visits.downloadData}`
+                  : t.visits.downloadData
+              }
+              accessibilityState={{ busy: exporting, disabled: exporting }}
+              aria-busy={exporting}
+              disabled={exporting}
+              onPress={() => runAction('export', downloadData)}
+              style={styles.row}
+            >
+              <ProfileIcon name="download" />
+              <Text style={styles.label}>{downloadError ? t.retry : t.visits.downloadData}</Text>
+              {exporting ? <ActivityIndicator color={colors.ink} /> : <Chevron />}
+            </Pressable>
+            {downloadError ? <ErrorText>{errorText(downloadError.cause, t)}</ErrorText> : null}
+          </View>
+          <View style={styles.divider}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.discovery.settings}
+              accessibilityState={{ expanded }}
+              aria-expanded={expanded}
+              onPress={() => setExpanded(!expanded)}
+              style={styles.row}
+            >
+              <ProfileIcon name="consents" />
+              <Text style={styles.label}>{words.consents}</Text>
+              <Chevron open={expanded} />
+            </Pressable>
+            {expanded && <Text style={styles.hint}>{t.visits.downloadDataHint}</Text>}
+          </View>
         </View>
-        {summaryMessage && <ErrorText nativeID={summaryErrorId}>{summaryMessage}</ErrorText>}
-        {summaryError && (
-          <Button
-            kind="link"
-            label={t.retry}
-            a11yLabel={`${t.retry}: ${t.visits.receiveVisitSummary}`}
-            onPress={() => {
-              if (summaryError.next !== undefined) return void toggleSummary(summaryError.next);
-              setSummaryError(undefined);
-              setAttempt((n) => n + 1);
-            }}
-          />
-        )}
-        <Text style={styles.muted}>{t.visits.downloadDataHint}</Text>
-        {downloadError ? <ErrorText>{errorText(downloadError.cause, t)}</ErrorText> : null}
-        <Button
-          kind="link"
-          label={downloadError ? t.retry : t.visits.downloadData}
-          a11yLabel={
-            downloadError && Platform.OS !== 'web'
-              ? `${t.retry}: ${t.visits.downloadData}`
-              : undefined
-          }
-          busy={busy.has('export')}
-          onPress={() => runAction('export', downloadData)}
-        />
-      </Disclosure>
-      {signOutError ? <ErrorText>{errorText(signOutError.cause, t)}</ErrorText> : null}
-      <Button
-        kind="link"
-        label={signOutError ? t.retry : t.visits.signOut}
-        a11yLabel={signOutError ? `${t.retry}: ${t.visits.signOut}` : t.visits.signOut}
-        busy={busy.has('signOut')}
-        onPress={() => runAction('signOut', signOut)}
-      />
-      <LanguageRow
-        label={t.language}
-        locale={locale}
-        onLocale={(next) => withNetworkTimeout(Promise.resolve(props.onLocale(next)))}
-      />
+      </View>
+      <View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={signOutError ? `${t.retry}: ${t.visits.signOut}` : t.visits.signOut}
+          disabled={leaving}
+          accessibilityState={{ busy: leaving, disabled: leaving }}
+          aria-busy={leaving}
+          style={[styles.card, styles.logout]}
+          onPress={() => runAction('signOut', signOut)}
+        >
+          {leaving ? (
+            <ActivityIndicator color={colors.danger} />
+          ) : (
+            <Text style={styles.danger}>{signOutError ? t.retry : t.visits.signOut}</Text>
+          )}
+        </Pressable>
+        {signOutError ? <ErrorText>{errorText(signOutError.cause, t)}</ErrorText> : null}
+      </View>
     </>
   );
 }
 
-const styles = StyleSheet.create({ muted: { color: colors.muted, fontSize: 14, lineHeight: 20 } });
+function Chevron({ open = false }: { open?: boolean }) {
+  return (
+    <Text aria-hidden style={styles.chevron}>
+      {open ? '⌄' : '›'}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  // RN Web sizes the thumb from height. Keep the input's touch area larger.
+  webSwitch: { height: 24, minHeight: 44, justifyContent: 'center' },
+  heading: {
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    color: colors.muted,
+    marginLeft: 4,
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+  },
+  divider: { borderTopColor: colors.line, borderTopWidth: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 9 },
+  label: { flex: 1, fontSize: 15, color: colors.ink },
+  value: { maxWidth: '44%', fontSize: 14, color: colors.muted },
+  chevron: { fontSize: 21, color: colors.muted },
+  hint: { fontSize: 14, lineHeight: 20, color: colors.muted, paddingBottom: 14 },
+  logout: { minHeight: 50, justifyContent: 'center', alignItems: 'center', paddingVertical: 10 },
+  danger: { fontSize: 15, fontWeight: '700', color: colors.danger },
+});
