@@ -1,3 +1,4 @@
+import { VisitBonus } from './booking/VisitBonus';
 import { ShippingCheckout } from './ShippingCheckout';
 import { bookingProductsWords } from './bookingProductsWords';
 import { visitCopy } from '../locales/visitCopy';
@@ -722,11 +723,19 @@ export function VisitScreen(props: {
             value={`−${formatPrice(c.discountGrosze, visit.currency, locale)}`}
           />
         ))}
-        {visit.discountGrosze > 0 ? (
+        {visit.discountGrosze > 0 ||
+        (visit.reservedBonusGrosze ?? 0) > 0 ||
+        (visit.paidBonusGrosze ?? 0) > 0 ? (
           <Row
             label={v.toPay}
             value={formatPrice(
-              visit.service.priceGrosze - visit.discountGrosze,
+              Math.max(
+                0,
+                visit.service.priceGrosze -
+                  visit.discountGrosze -
+                  (visit.reservedBonusGrosze ?? 0) -
+                  (visit.paidBonusGrosze ?? 0),
+              ),
               visit.currency,
               locale,
             )}
@@ -737,6 +746,19 @@ export function VisitScreen(props: {
         )}
       </Card>
 
+      {details && (details.status === 'confirmed' || details.status === 'completed') && (
+        <VisitBonus
+          key={details.id + '-' + details.discountGrosze}
+          api={api}
+          locale={locale}
+          t={t}
+          quoted={details.availableBonusGrosze ?? 0}
+          selected={details.reservedBonusGrosze ?? 0}
+          paid={details.paidBonusGrosze}
+          disabled={details.status !== 'confirmed' || Date.parse(details.start) <= Date.now()}
+          onSelect={async (amount) => visitChanged(await api.reserveBonus(details.id, amount))}
+        />
+      )}
       {/* Task Q3: products put aside for the visit, picked up and paid at the salon. */}
       {details && details.status !== 'cancelled' ? (
         <VisitProductsCard

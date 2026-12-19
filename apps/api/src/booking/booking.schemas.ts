@@ -114,6 +114,7 @@ export const confirmSchema = z.object({
  * proved the email, which comes from the session (not from the body).
  */
 export const signedInConfirmSchema = z.object({
+  bonusGrosze: z.number().int().positive().max(10_000_000).optional(),
   holdToken: token,
   name,
   phone,

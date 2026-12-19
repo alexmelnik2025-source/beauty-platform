@@ -2924,6 +2924,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/holds/{holdId}/bonus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientController_holdBonus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/appointments/{id}/bonus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ClientController_reserveBonus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/appointments/{id}/coupons": {
         parameters: {
             query?: never;
@@ -5167,11 +5199,30 @@ export interface components {
             }[];
             version: number;
             createdAt: string;
+            autoCompletedAt?: string;
+            paidBonusGrosze?: number;
+            tipMethod?: ("cash" | "card" | "blik" | "transfer" | "other") | "voucher";
+            tipPaidOut?: boolean;
+            checkoutMethod?: string;
+            splitCashGrosze?: number;
+            checkoutServices?: {
+                id: string;
+                name: string;
+                priceGrosze: number;
+            }[];
+            serviceOptions?: {
+                id: string;
+                name: string;
+                priceGrosze: number;
+            }[];
+            productsGrosze?: number;
+            voucherGrosze?: number;
             /** @description Amount this visit can pay now from the client’s balance in this salon, in PLN grosze */
             availableBonusGrosze?: number;
             history: {
                 type: string;
                 actor: string;
+                actorName?: string;
                 at: string;
                 data: unknown;
             }[];
@@ -5874,6 +5925,9 @@ export interface components {
                 name: string;
                 discountGrosze: number;
             }[];
+            availableBonusGrosze?: number;
+            reservedBonusGrosze?: number;
+            paidBonusGrosze?: number;
             /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
             canRate: boolean;
         };
@@ -5958,6 +6012,9 @@ export interface components {
                     name: string;
                     discountGrosze: number;
                 }[];
+                availableBonusGrosze?: number;
+                reservedBonusGrosze?: number;
+                paidBonusGrosze?: number;
                 /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
                 canRate: boolean;
             }[];
@@ -9816,6 +9873,8 @@ export interface components {
             /** @description Task 236: cash put in or taken out that day, oldest first */
             movements: {
                 id: string;
+                tipAppointmentId?: string;
+                tipStaffName?: string;
                 /** @enum {string} */
                 kind: "in" | "out";
                 /** @description The amount put in or taken out, in hundredths of the salon currency */
@@ -9985,6 +10044,9 @@ export interface components {
             /** @enum {string} */
             locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
             emailVerified: boolean;
+        };
+        VisitBonus: {
+            availableGrosze: number;
         };
         VisitCoupons: {
             /** @description The client's tier discount in this salon (task 10e); null when the client has no tier with a discount */
@@ -13159,6 +13221,20 @@ export interface operations {
                 "application/json": {
                     version: number;
                     paid: boolean;
+                    checkout?: {
+                        /** @enum {string} */
+                        method: "cash" | "card" | "blik" | "voucher" | "mixed";
+                        /** @default 0 */
+                        cashGrosze?: number;
+                        voucherCode?: string;
+                        /** @default [] */
+                        serviceIds?: string[];
+                        /** @default 0 */
+                        discountGrosze?: number;
+                        tipGrosze: number;
+                        payTipNow?: boolean;
+                        totalGrosze: number;
+                    };
                     bonusGrosze?: number;
                     method?: ("cash" | "card" | "blik" | "transfer" | "other") | null;
                 };
@@ -15335,6 +15411,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    bonusGrosze?: number;
                     holdToken: string;
                     name: string;
                     phone: string;
@@ -15578,6 +15655,60 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ClientController_holdBonus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holdToken: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitBonus"];
+                };
+            };
+        };
+    };
+    ClientController_reserveBonus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amountGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAppointment"];
+                };
             };
         };
     };

@@ -1,3 +1,5 @@
+import { checkout, checkoutLines, extraServices, undoCheckout } from './checkout';
+import { COMPLETION_DELAY } from './auto-complete.service';
 import { toWishes } from './visit-wishes';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
@@ -92,6 +94,15 @@ const outsideHours = (): AppException =>
 /** Owner decision 08.12.2026: 12 hours after a visit's start only the owner may still cancel it. */
 export const STAFF_CANCEL_LIMIT_MS = 12 * 60 * 60_000;
 
+function assertCorrection(m: MembershipContext, a: Appointment) {
+  if (
+    m.role === 'staff' &&
+    (a.autoCompletedAt ||
+      (a.status === 'confirmed' && Date.now() >= a.endAt.getTime() + COMPLETION_DELAY))
+  )
+    throw forbidden();
+}
+
 function assertMayCancelLate(m: MembershipContext, startAt: Date): void {
   if (m.role === 'owner' || Date.now() < startAt.getTime() + STAFF_CANCEL_LIMIT_MS) return;
   throw new AppException(
@@ -160,18 +171,67 @@ export class AppointmentsService {
       where: { appointmentId },
       orderBy: { createdAt: 'asc' },
     });
+    const authors = new Map<string, string>();
+    if (appointment.autoCompletedAt && m.role !== 'staff') {
+      const ids = events.flatMap((e) => (e.actorUserId ? [e.actorUserId] : []));
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true },
+      });
+      for (const user of users) authors.set(user.id, user.name);
+    }
     const firsts = await this.firstCompleted([appointment]);
     const coupons = await this.visitCoupons.usedOn(this.prisma, [appointment]);
     const mayChange = await this.mayChangeRule(m, userId, locationId);
     return {
       ...this.toResponse(appointment, m, firsts, coupons, mayChange),
+      ...(appointment.autoCompletedAt
+        ? { autoCompletedAt: appointment.autoCompletedAt.toISOString() }
+        : {}),
+      ...(appointment.status === 'completed' && showsPrices(m, appointment, mayChange)
+        ? {
+            paidBonusGrosze: appointment.bonusServiceGrosze + appointment.bonusProductGrosze,
+            ...(appointment.tipMethod
+              ? {
+                  tipMethod:
+                    appointment.checkoutMethod === 'voucher'
+                      ? ('voucher' as const)
+                      : appointment.tipMethod,
+                  tipPaidOut: appointment.tipPaidOut,
+                }
+              : {}),
+            ...(appointment.checkoutMethod
+              ? {
+                  checkoutMethod: appointment.checkoutMethod,
+                  splitCashGrosze: appointment.splitCashGrosze,
+                  checkoutServices: appointment.checkoutServices as {
+                    id: string;
+                    name: string;
+                    priceGrosze: number;
+                  }[],
+                }
+              : {}),
+            ...(!appointment.paidAt
+              ? {
+                  serviceOptions: await extraServices(this.prisma, appointment),
+                  ...(await checkoutLines(this.prisma, appointmentId)),
+                }
+              : {}),
+          }
+        : {}),
       availableBonusGrosze:
         appointment.status === 'completed' &&
         !appointment.paidAt &&
+        !appointment.bonusServiceGrosze &&
         showsPrices(m, appointment, mayChange)
           ? await this.ledger.availableForVisit(this.prisma, appointment)
           : 0,
-      history: events.map(toHistory),
+      history: events.map((e) => ({
+        ...toHistory(e),
+        ...(e.actorUserId && authors.has(e.actorUserId)
+          ? { actorName: authors.get(e.actorUserId) }
+          : {}),
+      })),
     };
   }
 
@@ -346,6 +406,7 @@ export class AppointmentsService {
     const staffId = input.staffId ?? appointment.staffId;
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
     await this.assertMayActFor(m, userId, locationId, staffId, 'changeOwnAppointments');
+    assertCorrection(m, appointment);
     this.assertMayBookOutsideHours(m, input.allowOutsideHours);
     if (appointment.status !== 'confirmed') throw versionConflict();
     if (staffId !== appointment.staffId) {
@@ -411,12 +472,16 @@ export class AppointmentsService {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
     assertMayCancelLate(m, appointment.startAt);
+    assertCorrection(m, appointment);
+    if (appointment.version !== input.version) throw versionConflict();
+    const correct =
+      !!appointment.autoCompletedAt && appointment.status === 'completed' && !appointment.paidAt;
     await this.prisma.$transaction(async (tx) => {
       const result = await tx.appointment.updateMany({
         where: {
           id: appointment.id,
           version: input.version,
-          status: { in: ['confirmed', 'held'] },
+          status: correct ? 'completed' : { in: ['confirmed', 'held'] },
         },
         data: {
           status: 'cancelled',
@@ -427,10 +492,20 @@ export class AppointmentsService {
         },
       });
       if (result.count !== 1) throw versionConflict();
+      await this.ledger.settleReservation(tx, appointment, false);
+      if (correct) {
+        if (await tx.productSale.count({ where: { appointmentId } })) throw versionConflict();
+        await this.ledger.refundBonuses(tx, appointmentId, userId);
+        await tx.appointment.update({
+          where: { id: appointmentId },
+          data: { bonusServiceGrosze: 0 },
+        });
+      }
       // The coupons were not used after all: the client gets them back.
       const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
       await this.writer.event(tx, appointment.id, 'cancelled', 'staff', userId, {
         reason: input.reason,
+        ...(correct ? { from: appointment.status, to: 'cancelled' } : {}),
         ...(couponsReturned > 0 ? { couponsReturned } : {}),
       });
       if (appointment.status === 'confirmed' && appointment.customer?.email) {
@@ -458,6 +533,7 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    assertCorrection(m, appointment);
     if (appointment.status !== 'confirmed' || appointment.approvalRequestedAt === null) {
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -496,6 +572,8 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    assertCorrection(m, appointment);
+    if (appointment.version !== input.version) throw versionConflict();
     if (appointment.startAt.getTime() > Date.now()) {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
@@ -542,6 +620,15 @@ export class AppointmentsService {
           );
         }
       }
+      await this.ledger.settleReservation(tx, appointment, input.status === 'completed');
+      if (unpay) await undoCheckout(tx, appointment, userId);
+      if (input.status === 'no_show' && !unpay && appointment.bonusServiceGrosze) {
+        await this.ledger.refundBonuses(tx, appointment.id, userId);
+        await tx.appointment.update({
+          where: { id: appointmentId },
+          data: { bonusServiceGrosze: 0 },
+        });
+      }
       // A no-show releases the stock immediately. The client and the shop must see the
       // same outcome, even if attendance is corrected after someone else reserves the stock.
       if (input.status === 'no_show') {
@@ -558,6 +645,7 @@ export class AppointmentsService {
           ? await this.visitCoupons.releaseForVisit(tx, appointment.id)
           : 0;
       const data = {
+        ...(appointment.autoCompletedAt ? { from: appointment.status, to: input.status } : {}),
         ...(taken > 0 ? { loyaltyTakenBack: taken } : {}),
         ...(couponsReturned > 0 ? { couponsReturned } : {}),
       };
@@ -590,6 +678,16 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    if (appointment.paidAt) {
+      assertCorrection(m, appointment);
+      if (
+        input.checkout ||
+        (appointment.checkoutMethod && input.paid && input.method !== undefined)
+      )
+        throw versionConflict();
+    }
+    if (appointment.bonusServiceGrosze && input.bonusGrosze && !appointment.paidAt)
+      throw versionConflict();
     if (input.paid && appointment.status !== 'completed') {
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -597,8 +695,8 @@ export class AppointmentsService {
         'Only a visit marked as "came" can be paid',
       );
     }
+    if (appointment.version !== input.version) throw versionConflict();
     if (input.paid === (appointment.paidAt !== null)) {
-      if (appointment.version !== input.version) throw versionConflict();
       if (
         input.bonusGrosze &&
         input.bonusGrosze !== appointment.bonusServiceGrosze + appointment.bonusProductGrosze
@@ -630,7 +728,7 @@ export class AppointmentsService {
         },
         data: {
           paidAt: input.paid ? new Date() : null,
-          bonusServiceGrosze: 0,
+          bonusServiceGrosze: input.paid ? appointment.bonusServiceGrosze : 0,
           bonusProductGrosze: 0,
           paidByUserId: input.paid ? userId : null,
           paymentMethod: input.paid ? (input.method ?? null) : null,
@@ -639,9 +737,12 @@ export class AppointmentsService {
       });
       if (result.count !== 1) throw versionConflict();
       if (input.paid) {
+        const settled = input.checkout
+          ? await checkout(tx, appointment, input.checkout, userId)
+          : null;
         const bonus = input.bonusGrosze
           ? await this.ledger.payWithBonuses(tx, appointment, input.bonusGrosze, userId)
-          : { bonusServiceGrosze: 0, bonusProductGrosze: 0 };
+          : { bonusServiceGrosze: appointment.bonusServiceGrosze, bonusProductGrosze: 0 };
         const sales = appointment.bookedInApp
           ? await tx.productSale.findMany({
               where: { appointmentId },
@@ -661,21 +762,36 @@ export class AppointmentsService {
             customerId: appointment.customerId,
             // Earned on what the client actually paid, after coupons.
             priceGrosze:
-              appointment.priceGrosze - appointment.discountGrosze - bonus.bonusServiceGrosze,
+              (settled ?? appointment).priceGrosze -
+              (settled ?? appointment).discountGrosze -
+              bonus.bonusServiceGrosze,
             productGrosze: productTotal - bonus.bonusProductGrosze,
           },
           userId,
         );
         await this.writer.event(tx, appointment.id, 'paid', 'staff', userId, {
           loyaltyEarned: earned,
+          ...(appointment.autoCompletedAt ? { from: null, to: input.method ?? 'paid' } : {}),
+          ...(settled
+            ? {
+                from: {
+                  priceGrosze: appointment.priceGrosze,
+                  discountGrosze: appointment.discountGrosze,
+                  tipGrosze: appointment.tipGrosze,
+                },
+                to: settled,
+              }
+            : {}),
           ...(input.method ? { method: input.method } : {}),
           ...(input.bonusGrosze ? { bonusGrosze: input.bonusGrosze } : {}),
         });
       } else {
+        await undoCheckout(tx, appointment, userId);
         const taken = await this.ledger.reverseForVisit(tx, appointment.id, userId);
         await this.ledger.refundBonuses(tx, appointment.id, userId);
         await this.writer.event(tx, appointment.id, 'unpaid', 'staff', userId, {
           loyaltyTakenBack: taken,
+          ...(appointment.autoCompletedAt ? { from: appointment.paymentMethod, to: null } : {}),
         });
       }
     });
@@ -695,6 +811,8 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    assertCorrection(m, appointment);
+    if (appointment.checkoutMethod) throw versionConflict();
     if (appointment.status !== 'completed') {
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -752,6 +870,7 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    assertCorrection(m, appointment);
     assertCouponsChangeable(appointment, input.version);
     const visit = toCouponVisit(appointment, input.version);
     await this.prisma.$transaction(async (tx) => {
@@ -762,6 +881,9 @@ export class AppointmentsService {
         couponId: coupon.id,
         code: coupon.code,
         name: coupon.name,
+        ...(appointment.autoCompletedAt
+          ? { from: appointment.discountGrosze, to: appointment.discountGrosze + discountGrosze }
+          : {}),
         discountGrosze,
       });
     });
@@ -779,6 +901,7 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    assertCorrection(m, appointment);
     assertCouponsChangeable(appointment, input.version);
     const visit = toCouponVisit(appointment, input.version);
     await this.prisma.$transaction(async (tx) => {
@@ -787,6 +910,12 @@ export class AppointmentsService {
         couponId: coupon.id,
         code: coupon.code,
         name: coupon.name,
+        ...(appointment.autoCompletedAt
+          ? {
+              from: appointment.discountGrosze,
+              to: appointment.discountGrosze - (coupon.discountGrosze ?? 0),
+            }
+          : {}),
       });
     });
     return this.get(m, userId, locationId, appointmentId);
@@ -807,6 +936,7 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    assertCorrection(m, appointment);
     assertCouponsChangeable(appointment, input.version);
     const visit = toCouponVisit(appointment, input.version);
     await this.prisma.$transaction(async (tx) => {
@@ -814,6 +944,7 @@ export class AppointmentsService {
       await this.writer.event(tx, appointment.id, 'tier_discount_applied', 'staff', userId, {
         name: tier.name,
         discountPercent: tier.discountPercent,
+        ...(appointment.autoCompletedAt ? { from: 0, to: tier.discountGrosze } : {}),
         discountGrosze: tier.discountGrosze,
       });
     });
@@ -830,12 +961,14 @@ export class AppointmentsService {
   ): Promise<AppointmentDetailResponse> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    assertCorrection(m, appointment);
     assertCouponsChangeable(appointment, input.version);
     const visit = toCouponVisit(appointment, input.version);
     await this.prisma.$transaction(async (tx) => {
       const removed = await this.visitCoupons.removeTier(tx, visit);
       await this.writer.event(tx, appointment.id, 'tier_discount_removed', 'staff', userId, {
         name: removed.name,
+        ...(appointment.autoCompletedAt ? { from: removed.discountGrosze, to: 0 } : {}),
       });
     });
     return this.get(m, userId, locationId, appointmentId);
@@ -920,6 +1053,7 @@ export class AppointmentsService {
   ): Promise<Appointment> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
+    if (appointment.paidAt && appointment.autoCompletedAt) assertCorrection(m, appointment);
     return appointment;
   }
 

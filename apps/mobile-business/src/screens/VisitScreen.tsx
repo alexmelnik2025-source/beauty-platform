@@ -1,3 +1,4 @@
+import { VisitCheckout } from './VisitCheckout';
 import { CANCEL_WINDOW_MS, cancelRequiresOwner } from '../visitCancelRule';
 import { visitPrimaryAction, visitBadge } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
@@ -110,6 +111,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const savingDraft = isDraftSave(pendingAction);
   // Task Q3 (screen D): a product handed over is a new sale — "Produkty" reloads.
   const [salesKey, setSalesKey] = useState(0);
+  const [soldTotal, setSoldTotal] = useState<number>();
+  const [checkout, setCheckout] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
   /** Task 227: how the client paid, chosen before "Opłacono". */
   const [method, setMethod] = useState<PaymentMethod | null>(null);
@@ -161,6 +164,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         if (signal.aborted) return;
         const detail = await api.appointment(orgId, locationId, id);
         if (!signal.aborted) {
+          setSoldTotal(undefined);
           setVisit(detail);
           setLoadFailure(null);
           if (afterConflict) setNotice(t.visit.conflict);
@@ -234,13 +238,13 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
 
   // Android "back" closes the card instead of the app (the client card handles it itself).
   useEffect(() => {
-    if (clientOpen) return;
+    if (clientOpen || checkout) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isDraftSave(locked.current)) onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, clientOpen]);
+  }, [onBack, clientOpen, checkout]);
 
   async function run(
     name: VisitAction,
@@ -264,6 +268,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     } catch (e) {
       if (signal.aborted) return false;
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        setCheckout(false);
         await loadDetail(signal, true);
       } else if (
         name === 'cancel' &&
@@ -363,6 +368,34 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const primary = visitPrimaryAction(visit, props.canChange);
   const wishes = wishLines(visit.wishes, v);
   const actions = visitActions(visit, props.canChange);
+  const auto = !!visit.autoCompletedAt;
+  const mayCorrect = !auto || salon.role !== 'staff';
+  if (checkout && actions.pay)
+    return (
+      <VisitCheckout
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        visit={soldTotal === undefined ? visit : { ...visit, productsGrosze: soldTotal }}
+        busy={busy}
+        error={actionError?.action === 'settle' ? actionError.message : undefined}
+        onClose={() => {
+          setCheckout(false);
+          setActionError(null);
+        }}
+        onPay={(input) =>
+          void run(
+            'settle',
+            (a) => api.checkout(orgId, locationId, a.id, a.version, input),
+            () => {
+              setCheckout(false);
+              clearTip();
+            },
+          )
+        }
+      />
+    );
   const badPrice =
     visit.priceGrosze !== null &&
     (!Number.isSafeInteger(visit.priceGrosze) ||
@@ -403,11 +436,28 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             onPress={() => void setStatus('completed')}
           />
         ) : primary === 'payment' ? (
-          <Button
-            label={v.markPaid}
-            busy={busy}
-            onPress={() => void setPaid(true, method ?? undefined)}
-          />
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {!auto && !visit.paidBonusGrosze ? (
+              <View style={{ flex: 1 }}>
+                <Button
+                  kind="secondary"
+                  label={v.markPaid}
+                  busy={busy}
+                  onPress={() => void setPaid(true, method ?? undefined)}
+                />
+              </View>
+            ) : null}
+            <View style={{ flex: 1 }}>
+              <Button
+                label={t.checkout.settle}
+                disabled={busy}
+                onPress={() => {
+                  setActionError(null);
+                  setCheckout(true);
+                }}
+              />
+            </View>
+          </View>
         ) : null
       }
     >
@@ -416,11 +466,69 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         inProgress={inProgress}
         visit={visit}
         v={v}
+        checkout={t.checkout}
         timeZone={props.timeZone}
         locale={props.locale}
       />
 
       {detailError}
+      {visit.autoCompletedAt ? (
+        <View style={{ gap: 4 }}>
+          <Text style={styles.muted}>
+            {t.checkout.auto} · {timeIn(visit.autoCompletedAt, props.timeZone)}
+          </Text>
+          {mayCorrect &&
+            visit.history?.map(({ actorName, at, data }, index) => {
+              if (
+                !actorName ||
+                !data ||
+                typeof data !== 'object' ||
+                !('from' in data) ||
+                !('to' in data)
+              )
+                return null;
+              const { from, to } = data;
+              if (
+                (from !== 'completed' && from !== 'no_show') ||
+                (to !== 'completed' && to !== 'no_show' && to !== 'cancelled')
+              )
+                return null;
+              return (
+                <Text key={index} style={styles.muted}>
+                  {actorName} · {timeIn(at, props.timeZone)} · {v.status[from]} → {v.status[to]}
+                </Text>
+              );
+            })}
+        </View>
+      ) : null}
+      {auto &&
+      mayCorrect &&
+      props.canChange &&
+      (visit.status === 'completed' || visit.status === 'no_show') ? (
+        <Button
+          kind="link"
+          label={visit.status === 'completed' ? v.markNoShow : v.markCame}
+          busy={busy}
+          onPress={() => void setStatus(visit.status === 'completed' ? 'no_show' : 'completed')}
+        />
+      ) : null}
+      {(visit.paidBonusGrosze ?? 0) > 0 ? (
+        <Text style={styles.section}>
+          {v.paymentMethods.bonusy}{' '}
+          {formatPrice(visit.paidBonusGrosze!, salon.currency, props.locale)}
+        </Text>
+      ) : null}
+      {visit.checkoutServices?.map((item) => (
+        <Text key={item.id} style={styles.muted}>
+          {item.name} · {formatPrice(item.priceGrosze, salon.currency, props.locale)}
+        </Text>
+      ))}
+      {visit.tipPaidOut ? (
+        <Text style={styles.muted}>
+          {t.checkout.paidTips} · {visit.staff.displayName}{' '}
+          {formatPrice(visit.tipGrosze, salon.currency, props.locale)}
+        </Text>
+      ) : null}
 
       <Card>
         <Text style={styles.section}>{v.client}</Text>
@@ -585,7 +693,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {visit.status === 'no_show' && (
         <RebookOfferSection api={api} orgId={orgId} locationId={locationId} id={id} t={t} />
       )}
-      {mayUseCoupons(visit, props.canChange) ? (
+      {mayCorrect && !visit.paidBonusGrosze && mayUseCoupons(visit, props.canChange) ? (
         <VisitCouponsSection
           api={api}
           t={t}
@@ -598,7 +706,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           }}
         />
       ) : null}
-      {actions.pay || actions.unpay ? (
+      {(actions.pay && !auto && !visit.paidBonusGrosze) || (actions.unpay && mayCorrect) ? (
         <Card>
           {actions.pay ? (
             <View style={styles.sectionBody}>
@@ -619,7 +727,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
               )}
             </View>
           ) : null}
-          {actions.unpay ? (
+          {actions.unpay && !visit.checkoutMethod ? (
             // Task 227: on a paid visit a tap changes only how it was paid.
             <PaymentMethodPicker
               t={t}
@@ -639,7 +747,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         </Card>
       ) : null}
       {inlineError('payment')}
-      {props.canChange && visit.status === 'completed' ? (
+      {!auto && !visit.checkoutMethod && props.canChange && visit.status === 'completed' ? (
         // Task 229: the tip — only a note for the report and "Kasa dnia".
         <View style={{ gap: 6 }} testID="tip-field">
           <Text style={styles.label}>{fill(v.tip, { currency: salon.currency })}</Text>
@@ -697,7 +805,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           locale={props.locale}
           salon={salon}
           appointmentId={visit.id}
-          canChange={props.canChange}
+          canChange={props.canChange && !visit.checkoutMethod && (!visit.paidAt || mayCorrect)}
           completed={visit.status === 'completed'}
           onHanded={() => setSalesKey((k) => k + 1)}
         />
@@ -712,10 +820,14 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           locale={props.locale}
           salon={salon}
           appointmentId={visit.id}
-          canChange={props.canChange}
+          onTotal={setSoldTotal}
+          canChange={props.canChange && !visit.checkoutMethod && (!visit.paidAt || mayCorrect)}
         />
       ) : null}
-      {props.canChange && visit.status === 'completed' ? (
+      {!visit.checkoutMethod &&
+      !visit.paidBonusGrosze &&
+      props.canChange &&
+      visit.status === 'completed' ? (
         // Task 542: the client pays the visit (or a part) with a gift voucher.
         <VisitVoucherSection
           api={api}
@@ -989,12 +1101,14 @@ const VisitHeader = memo(function VisitHeader({
   inProgress,
   visit,
   v,
+  checkout,
   timeZone,
   locale,
 }: {
   inProgress: boolean;
   visit: AppointmentDetail;
   v: Dictionary['visit'];
+  checkout: Dictionary['checkout'];
   timeZone: string;
   locale: Locale;
 }) {
@@ -1017,7 +1131,13 @@ const VisitHeader = memo(function VisitHeader({
         {visit.paidAt ? (
           <Text style={styles.chip}>
             ✓ {v.paid}
-            {visit.paymentMethod ? ` · ${v.paymentMethods[visit.paymentMethod]}` : ''}
+            {visit.checkoutMethod === 'mixed'
+              ? ' · ' + checkout.mixed
+              : visit.checkoutMethod === 'voucher'
+                ? ' · ' + checkout.voucher
+                : visit.paymentMethod
+                  ? ` · ${v.paymentMethods[visit.paymentMethod]}`
+                  : ''}
           </Text>
         ) : null}
         <Text style={styles.chip}>{visit.source === 'online' ? v.online : v.manual}</Text>

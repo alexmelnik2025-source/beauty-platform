@@ -67,6 +67,10 @@ export type CustomerSegments = components['schemas']['CustomerSegments'];
 export type LoyaltyAccount = components['schemas']['LoyaltyAccount'];
 export type VisitCoupons = components['schemas']['VisitCoupons'];
 /** Task 492: "Bony podarunkowe". */
+export type Checkout = NonNullable<
+  paths['/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/payment']['post']['requestBody']['content']['application/json']['checkout']
+>;
+
 export type GiftVoucher = components['schemas']['GiftVoucher'];
 export type GiftVoucherList = components['schemas']['GiftVoucherList'];
 export type GiftVoucherDetails = components['schemas']['GiftVoucherDetails'];
@@ -1364,6 +1368,14 @@ export class BusinessApi {
       `${appointmentPath(orgId, locationId, id)}/tier-discount${on ? '' : '/remove'}`,
       { version },
     );
+  }
+
+  checkout(org: string, loc: string, id: string, version: number, checkout: Checkout) {
+    return this.authed<AppointmentDetail>('POST', appointmentPath(org, loc, id) + '/payment', {
+      version,
+      paid: true,
+      checkout,
+    });
   }
 
   /** Paid (earns loyalty stamps or points) or not paid (a refund takes them back). */

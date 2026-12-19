@@ -1,3 +1,4 @@
+import { checkoutSchema } from '../booking/checkout';
 import { z } from 'zod';
 import type { LoyaltyMode, LoyaltyRewardKind, LoyaltyTierBasis } from '../generated/prisma/client';
 import { paymentMethodSchema } from '../common/enums.schemas';
@@ -132,12 +133,17 @@ export const setPaidSchema = z
   .object({
     version: z.number().int().min(1),
     paid: z.boolean(),
+    checkout: checkoutSchema.optional(),
     bonusGrosze: z.number().int().positive().max(2147483647).optional(),
     /**
      * Task 227: how the client paid (optional). On a visit that is already paid, sending
      * paid=true with another method only changes the method; null clears it.
      */
     method: paymentMethodSchema.nullable().optional(),
+  })
+  .refine((v) => !v.checkout || (v.paid && v.method === undefined && !v.bonusGrosze), {
+    path: ['checkout'],
+    message: 'Use only checkout for a new payment',
   })
   .refine((v) => v.paid || v.bonusGrosze === undefined, {
     path: ['bonusGrosze'],

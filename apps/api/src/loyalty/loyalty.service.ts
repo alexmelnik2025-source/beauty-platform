@@ -237,7 +237,7 @@ export class LoyaltyService {
     return {
       customer,
       mode: program?.mode ?? DEFAULTS.mode,
-      balance: (account?.balance ?? 0) / 100,
+      balance: account ? (account.balance - account.reservedGrosze) / 100 : 0,
       lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
       transactions: (account?.transactions ?? []).map(toTransactionResponse),
       coupons: (account?.coupons ?? []).map(toCouponResponse),

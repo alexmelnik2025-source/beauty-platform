@@ -5,6 +5,7 @@ import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { SchedulingModule } from '../scheduling/scheduling.module';
+import { AutoCompleteService } from './auto-complete.service';
 import { AppointmentWriter } from './appointment-writer';
 import { AppointmentsController, CustomersController } from './appointments.controller';
 import { AppointmentsService } from './appointments.service';
@@ -50,6 +51,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     ProductsController,
   ],
   providers: [
+    AutoCompleteService,
     AppointmentWriter,
     AppointmentsService,
     CalendarService,

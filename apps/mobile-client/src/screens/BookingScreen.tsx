@@ -1,3 +1,4 @@
+import { VisitBonus } from './booking/VisitBonus';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { choiceLabel, filterLabel } from './clientAccessibility';
 import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
@@ -260,6 +261,7 @@ export function BookingScreen(props: {
   const presetStep = props.preset && start.step !== 'service' ? start.step : null;
   const [selectedDay, setDay] = useState('');
   const selection = JSON.stringify([salon.slug, serviceId, staffId, rowStaff]);
+  const [bonus, setBonus] = useState<{ id: string; amount: number }>();
   const [hold, setHold] = useState<(Hold & { selection: string }) | null>(null);
   const [holdingSlot, setHoldingSlot] = useState<Slot | null>(null);
   const [payNotice, setPayNotice] = useState<{
@@ -681,6 +683,7 @@ export function BookingScreen(props: {
         locale,
         asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
         payNoticeAccepted,
+        bonus?.id === hold.holdId ? bonus.amount : undefined,
       );
       if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
       await bookingRulesStore.remember(person.id, salon.slug);
@@ -1225,6 +1228,18 @@ export function BookingScreen(props: {
           </Card>
         ) : null}
 
+        {ready && salon.loyaltyEnabled && step === 'summary' && hold && (
+          <VisitBonus
+            key={hold.holdId}
+            api={api}
+            locale={locale}
+            t={t}
+            hold={hold}
+            selected={bonus?.id === hold.holdId ? bonus.amount : 0}
+            disabled={busy}
+            onSelect={(amount) => setBonus({ id: hold.holdId, amount })}
+          />
+        )}
         {ready && currentNotice && step === 'summary' ? (
           <Card>
             <Text style={styles.section} accessibilityRole="alert">

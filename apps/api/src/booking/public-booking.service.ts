@@ -7,6 +7,7 @@ import { generateToken, hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { Appointment, Locale, Location, Prisma, Service } from '../generated/prisma/client';
 import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
+import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
 import { HappyHoursService } from '../scheduling/happy-hours';
 import { MailService } from '../mail/mail.service';
@@ -88,6 +89,7 @@ export class PublicBookingService {
     private readonly sms: SmsService,
     private readonly limiter: RateLimiterService,
     private readonly visitCoupons: VisitCoupons,
+    private readonly ledger: LoyaltyLedger,
     private readonly happyHours: HappyHoursService,
     private readonly guard: CancellationGuardService,
   ) {}
@@ -539,6 +541,10 @@ export class PublicBookingService {
         bookedInApp,
         products: input.products,
       });
+      if (input.bonusGrosze) {
+        if (confirmed.startAt.getTime() <= Date.now()) throw tooLate();
+        await this.ledger.reserve(tx, confirmed, input.bonusGrosze);
+      }
       // A code asked for earlier (before signing in) is not needed any more.
       await tx.verificationCode.deleteMany({ where: { appointmentId: hold.id } });
       return confirmed;
@@ -663,6 +669,7 @@ export class PublicBookingService {
       });
       if (result.count !== 1) throw tooLate();
       const version = appointment.version + 1;
+      await this.ledger.settleReservation(tx, appointment, false);
       // The coupons were not used after all: the client gets them back.
       const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
       await this.writer.event(tx, appointment.id, 'cancelled', 'customer', null, {
@@ -1012,6 +1019,18 @@ export class PublicBookingService {
       );
     }
     throw payFirst(mark, hold, emailConfirmed);
+  }
+
+  async holdBonus(id: string, token: string, email: string) {
+    const hold = await this.activeHold(id, token);
+    const customer = await this.prisma.customer.findUnique({
+      where: { organizationId_email: { organizationId: hold.location.organizationId, email } },
+    });
+    return {
+      availableGrosze: customer
+        ? await this.ledger.availableForVisit(this.prisma, { ...hold, customerId: customer.id })
+        : 0,
+    };
   }
 
   private async activeHold(holdId: string, holdToken: string) {
