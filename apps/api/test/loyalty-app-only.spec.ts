@@ -435,6 +435,16 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
     await reserve(0).expect(200);
     expect((await read()).reservedGrosze).toBe(0);
   });
+  it('does not race the writer of a backdated visit or lose that visit on the next pass', async () => {
+    const { id, worker, read } = await setup();
+    const a = await past(id);
+    const createdAt = new Date(a.endAt.getTime() + COMPLETION_DELAY + 1);
+    await ctx.prisma.appointment.update({ where: { id }, data: { createdAt } });
+    expect(await worker.run(createdAt)).toBe(0);
+    expect(await read()).toMatchObject({ balance: 3000, reservedGrosze: 2400 });
+    expect(await worker.run(new Date(createdAt.getTime() + 60_000))).toBe(1);
+    expect(await read()).toMatchObject({ balance: 600, reservedGrosze: 0 });
+  });
   it('leaves a no-show alone and releases the hold before the deadline', async () => {
     const { id, read, worker } = await setup();
     const a = await past(id);

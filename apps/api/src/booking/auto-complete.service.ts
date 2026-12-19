@@ -44,6 +44,9 @@ export class AutoCompleteService implements OnModuleInit, OnModuleDestroy {
     const where = {
       status: 'confirmed' as const,
       endAt: { lte: new Date(now.getTime() - COMPLETION_DELAY) },
+      // Only a backdated record can be newly created and already overdue. Give its
+      // writer a minute to finish recording attendance before settling client funds.
+      createdAt: { lte: new Date(now.getTime() - 60_000) },
     };
     const visits = await this.prisma.appointment.findMany({
       where,
