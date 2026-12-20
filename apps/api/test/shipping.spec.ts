@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { suspendMarket } from './country-fixture';
 import { ShippingMail } from '../src/shop/shipping-mail';
 import { ReservationsService } from '../src/shop/reservations.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -84,6 +85,42 @@ const change = (id: string, data: object) =>
     .send(data);
 
 describe('courier delivery', () => {
+  it('blocks new deliveries but preserves an existing order and its cancellation', async () => {
+    const initial = await guest();
+    const order = (await ctx.http().post(checkout).send(initial).expect(201)).body;
+    const body = await guest();
+    await suspendMarket(ctx);
+    const denied = await ctx.http().post(checkout).send(body).expect(409);
+    expect(denied.body.error.code).toBe('MARKET_UNAVAILABLE');
+    expect(await ctx.prisma.shopOrder.count()).toBe(1);
+    expect(await ctx.prisma.shopOrderCode.count()).toBe(1);
+    const history = await ctx
+      .http()
+      .get(base + '/shop/orders')
+      .set(owner.auth)
+      .expect(200);
+    expect(history.body.orders).toEqual([order]);
+    expect((await change(order.id, { status: 'cancelled' }).expect(200)).body).toMatchObject({
+      status: 'cancelled',
+      country: 'PL',
+      currency: 'PLN',
+      totalGrosze: 4500,
+    });
+  });
+
+  it('fails closed for missing settings, an unknown seller country or an incompatible currency', async () => {
+    const body = await guest();
+    for (const country of ['LV', 'ZZ', 'PL']) {
+      await ctx.prisma.organization.update({ where: { id: orgId }, data: { country } });
+      if (country === 'PL') {
+        await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
+      }
+      const denied = await ctx.http().post(checkout).send(body).expect(409);
+      expect(denied.body.error.code).toBe('MARKET_UNAVAILABLE');
+    }
+    expect(await ctx.prisma.shopOrder.count()).toBe(0);
+  });
+
   it('validates Polish addresses and codes, releases cancelled items and charges below the threshold', async () => {
     const body = await guest();
     for (const invalid of [
@@ -324,6 +361,24 @@ describe('pickup without an appointment', () => {
       .send({ email, code, clientType: 'mobile' })
       .expect(200);
     buyer = { Authorization: 'Bearer ' + session.body.token };
+  });
+
+  it('rejects new pickups but allows retries, history and handover after suspension', async () => {
+    const key = crypto.randomUUID();
+    const order = (await create(instant(615), 1, key).expect(201)).body;
+    await suspendMarket(ctx);
+    expect((await create().expect(409)).body.error.code).toBe('MARKET_UNAVAILABLE');
+    expect((await create(instant(615), 1, key).expect(201)).body).toEqual(order);
+    expect(
+      (await ctx.http().get('/v1/client/shop/orders').set(buyer).expect(200)).body.orders,
+    ).toEqual([order]);
+    expect((await change(order.id, { status: 'delivered' }).expect(200)).body).toMatchObject({
+      status: 'delivered',
+      country: 'PL',
+      currency: 'PLN',
+      totalGrosze: 3000,
+    });
+    expect(await ctx.prisma.productSale.findMany()).toMatchObject([{ productId, quantity: 1 }]);
   });
 
   it('locks only the chosen size for pickup and snapshots its volume and price', async () => {

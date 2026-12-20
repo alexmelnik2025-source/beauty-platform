@@ -17,6 +17,7 @@ import { NotificationsService } from '../booking/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BaseOrdersService } from './integrations/base-orders.service';
 import { instantToLocal } from '../scheduling/time';
+import { requirePurchaseMarket } from './country-settings';
 import { heldQuantities, LIVE_VISIT, putAside } from './put-aside';
 import type {
   ReserveProductInput,
@@ -422,6 +423,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         });
         if (existing) return existing;
       }
+      await requirePurchaseMarket(tx, location.id);
       const result = await putAside(
         tx,
         { id: visit.id, locationId: location.id, customerId: visit.customerId },

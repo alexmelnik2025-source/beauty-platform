@@ -1,0 +1,66 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { countrySettingsAt } from '../src/shop/country-settings';
+import { suspendMarket } from './country-fixture';
+import { createTestApp, type TestContext } from './helpers';
+
+let ctx: TestContext;
+
+beforeAll(async () => {
+  ctx = await createTestApp();
+});
+
+afterAll(async () => {
+  await ctx.app.close();
+});
+
+describe('country settings', () => {
+  it('lists the EU members and publishes only the Polish market', async () => {
+    const countries = await ctx.prisma.country.findMany({ orderBy: { iso2: 'asc' } });
+    expect(countries.map((country) => country.iso2)).toEqual(
+      'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK'.split(' '),
+    );
+    expect(countries).toContainEqual({ iso2: 'PL', name: 'Polska' });
+    const now = new Date();
+    const settings = await countrySettingsAt(ctx.prisma, 'PL', now);
+    expect(settings).toMatchObject({
+      version: 1,
+      marketEnabled: true,
+      currency: 'PLN',
+      currencyPrecision: 2,
+      languages: expect.arrayContaining(['pl', 'en', 'uk', 'ru']),
+      defaultLanguage: 'pl',
+      timezone: 'Europe/Warsaw',
+      phonePrefix: '+48',
+    });
+    const postalCode = new RegExp(settings!.postalCodePattern);
+    expect('00-001').toMatch(postalCode);
+    expect('00001').not.toMatch(postalCode);
+    expect(await ctx.prisma.countrySettings.count({ where: { marketEnabled: true } })).toBe(1);
+    expect(await countrySettingsAt(ctx.prisma, 'LV', now)).toBeNull();
+    expect(await countrySettingsAt(ctx.prisma, 'ZZ', now)).toBeNull();
+  });
+
+  it('switches at the exact boundary and rejects overlapping versions in PostgreSQL', async () => {
+    const boundary = new Date(Date.now() + 86400000);
+    await suspendMarket(ctx, boundary);
+    const previous = await countrySettingsAt(ctx.prisma, 'PL', new Date(boundary.getTime() - 1));
+    expect(previous).toMatchObject({ version: 1, marketEnabled: true });
+    expect(await countrySettingsAt(ctx.prisma, 'PL', boundary)).toMatchObject({
+      version: 2,
+      marketEnabled: false,
+    });
+    expect(
+      await countrySettingsAt(ctx.prisma, 'PL', new Date(previous!.validFrom.getTime() - 1)),
+    ).toBeNull();
+    await expect(
+      ctx.prisma.countrySettings.create({
+        data: {
+          ...previous!,
+          version: 3,
+          validFrom: new Date(boundary.getTime() - 1),
+          validTo: null,
+        },
+      }),
+    ).rejects.toThrow(/country_settings_no_overlap/);
+  });
+});

@@ -4,6 +4,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { Prisma, Product, StockMovementKind } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { requirePurchaseMarket } from '../shop/country-settings';
 import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
@@ -668,6 +669,8 @@ export class ProductsService {
           'Products can be sold only at a visit marked as "came"',
         );
       }
+      // Handing over an earlier reservation is fulfilment, even if sales have since stopped.
+      if (!reservationId) await requirePurchaseMarket(tx, locationId);
       let reservedPrice: number | undefined;
       if (reservationId) {
         const claim = await tx.productReservation.updateMany({

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { suspendMarket } from './country-fixture';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -189,6 +190,38 @@ async function joinAsStaff(email: string, staffMemberId: string): Promise<Signed
 }
 
 describe('"Zamówienia": products put aside for visits, in one list (fix 3)', () => {
+  it('allows handover and return of an earlier reservation but no new sale while suspended', async () => {
+    const { id: productId } = await product('Wosk', 4500);
+    const visit = await book(10, kasiaId);
+    await putAside(visit.token, productId);
+    await suspendMarket(ctx);
+    await came(visit.id);
+    const path = `${base}/appointments/${visit.id}`;
+    const denied = await ctx
+      .http()
+      .post(path + '/products')
+      .set(owner.auth)
+      .send({ productId })
+      .expect(409);
+    expectError(denied.body, 'MARKET_UNAVAILABLE');
+    const [row] = (await orders('open')).body.orders;
+    await ctx.http().post(`${path}/reservations/${row.id}/hand-over`).set(owner.auth).expect(200);
+    const history = await ctx
+      .http()
+      .get(path + '/products')
+      .set(owner.auth)
+      .expect(200);
+    expect(history.body.sales).toMatchObject([{ productId, quantity: 1, unitPriceGrosze: 4500 }]);
+    await ctx
+      .http()
+      .delete(`${path}/products/${history.body.sales[0].id}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).toMatchObject({
+      stockQuantity: 5,
+    });
+  });
+
   it('lists what waits, hands over once the visit took place and moves it to "done"', async () => {
     const pomade = await product('Pomada', 5900);
     const wax = await product('Wosk', 4500);
