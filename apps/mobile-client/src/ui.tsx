@@ -272,6 +272,8 @@ export function Disclosure({ label, children }: { label: string; children: React
 export function LoadingCards({ label }: { label: string }) {
   return (
     <View
+      // Let the stable parent keep the gesture if data replaces these cards mid-swipe.
+      pointerEvents="none"
       accessibilityLabel={label}
       accessibilityRole="progressbar"
       accessibilityState={{ busy: true }}
