@@ -240,6 +240,8 @@ export const en: Dictionary = {
     summary: 'Summary',
     next: 'Next',
     signInToBook: 'Enter your email to sign in with a code and finish your booking.',
+    whoIsComing: 'Who’s coming',
+    salonPayment: 'pay at the salon',
     bookingFor: 'Booking for: {contact}',
     editContact: 'Change',
     reserve: 'Book',

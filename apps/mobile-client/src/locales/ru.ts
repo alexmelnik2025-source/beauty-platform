@@ -252,6 +252,8 @@ export const ru: Dictionary = {
     summary: 'Итог',
     next: 'Далее',
     signInToBook: 'Введите почту, чтобы войти по коду и завершить запись.',
+    whoIsComing: 'Кто придёт',
+    salonPayment: 'оплата в салоне',
     bookingFor: 'Записываем на: {contact}',
     editContact: 'Изменить',
     reserve: 'Записаться',

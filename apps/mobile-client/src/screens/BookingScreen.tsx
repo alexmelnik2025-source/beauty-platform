@@ -807,6 +807,10 @@ export function BookingScreen(props: {
     setChangeStaff(false);
     setStep('time');
   }
+  function editContact() {
+    setEditing(true);
+    setStep('details');
+  }
   function continueBooking() {
     if (step === 'staff') {
       pickMaster(footerStaff?.id);
@@ -1290,68 +1294,97 @@ export function BookingScreen(props: {
               contactTop.current = event.nativeEvent.layout.y;
             }}
           >
-            <Text style={styles.text}>
-              {fill(b.bookingFor, {
-                contact: [form.name, editing && step !== 'summary' ? null : form.phone, form.email]
-                  .filter(Boolean)
-                  .join(' · '),
-              })}
-            </Text>
-            {!editing || step === 'summary' ? (
-              <Button
-                kind="link"
-                label={b.editContact}
-                onPress={() => {
-                  setEditing(true);
-                  setStep('details');
-                }}
-                disabled={busy}
-              />
+            {step === 'summary' ? (
+              <Card>
+                <View style={styles.guestHeader}>
+                  <Text style={styles.guestTitle}>{b.whoIsComing}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={editContact}
+                    style={styles.guestEdit}
+                  >
+                    <Text style={[styles.strong, { textDecorationLine: 'underline' }]}>
+                      {b.editContact}
+                    </Text>
+                  </Pressable>
+                </View>
+                <View style={styles.guestRow}>
+                  <View aria-hidden style={styles.guestAvatar}>
+                    <Text adjustsFontSizeToFit numberOfLines={1} style={styles.guestInitials}>
+                      {form.name
+                        .trim()
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((part) => Array.from(part)[0])
+                        .join('')
+                        .toLocaleUpperCase(locale)}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Text style={styles.guestName}>{form.name}</Text>
+                    <Text style={styles.muted}>{form.phone}</Text>
+                    <Text style={styles.muted}>{form.email}</Text>
+                  </View>
+                </View>
+              </Card>
             ) : (
-              <>
-                <Field
-                  label={b.name}
-                  onInvalidLayout={
-                    invalidContact === 'name'
-                      ? (y) =>
-                          scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
-                      : undefined
-                  }
-                >
-                  <FieldInput
-                    accessibilityLabel={b.name}
-                    error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
-                    editable={!busy}
-                    value={form.name}
-                    onChangeText={(value) => updateContact('name', value)}
-                    autoComplete="name"
-                    textContentType="name"
-                    style={styles.input}
-                  />
-                </Field>
-                <Field
-                  label={b.phone}
-                  onInvalidLayout={
-                    invalidContact === 'phone'
-                      ? (y) =>
-                          scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
-                      : undefined
-                  }
-                >
-                  <FieldInput
-                    accessibilityLabel={b.phone}
-                    error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
-                    editable={!busy}
-                    value={form.phone}
-                    onChangeText={(value) => updateContact('phone', value)}
-                    autoComplete="tel"
-                    textContentType="telephoneNumber"
-                    inputMode="tel"
-                    style={styles.input}
-                  />
-                </Field>
-              </>
+              <Text style={styles.text}>
+                {fill(b.bookingFor, {
+                  contact: [form.name, editing ? null : form.phone, form.email]
+                    .filter(Boolean)
+                    .join(' · '),
+                })}
+              </Text>
             )}
+            {step === 'details' &&
+              (!editing ? (
+                <Button kind="link" label={b.editContact} onPress={editContact} disabled={busy} />
+              ) : (
+                <>
+                  <Field
+                    label={b.name}
+                    onInvalidLayout={
+                      invalidContact === 'name'
+                        ? (y) =>
+                            scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                        : undefined
+                    }
+                  >
+                    <FieldInput
+                      accessibilityLabel={b.name}
+                      error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
+                      editable={!busy}
+                      value={form.name}
+                      onChangeText={(value) => updateContact('name', value)}
+                      autoComplete="name"
+                      textContentType="name"
+                      style={styles.input}
+                    />
+                  </Field>
+                  <Field
+                    label={b.phone}
+                    onInvalidLayout={
+                      invalidContact === 'phone'
+                        ? (y) =>
+                            scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                        : undefined
+                    }
+                  >
+                    <FieldInput
+                      accessibilityLabel={b.phone}
+                      error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
+                      editable={!busy}
+                      value={form.phone}
+                      onChangeText={(value) => updateContact('phone', value)}
+                      autoComplete="tel"
+                      textContentType="telephoneNumber"
+                      inputMode="tel"
+                      style={styles.input}
+                    />
+                  </Field>
+                </>
+              ))}
             {step === 'summary' && (
               <Text style={styles.muted}>
                 {b.agreementLead}{' '}
@@ -1575,7 +1608,8 @@ export function BookingScreen(props: {
       </ScrollView>
       {currentStep && (
         <StepFooter
-          service={step === 'details' ? undefined : service?.name}
+          service={step === 'details' || step === 'summary' ? undefined : service?.name}
+          paymentHint={step === 'summary' ? b.salonPayment : undefined}
           price={
             step === 'time' && !heldOnDay && firstSlot?.discountPercent
               ? price + ' · −' + firstSlot.discountPercent + '%'
@@ -1717,6 +1751,32 @@ function Check(props: {
 }
 
 const styles = StyleSheet.create({
+  guestHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: -8,
+  },
+  guestTitle: {
+    flexShrink: 1,
+    fontSize: 13,
+    textTransform: 'uppercase',
+    color: colors.muted,
+    letterSpacing: 0.6,
+  },
+  guestEdit: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  guestRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  guestAvatar: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guestInitials: { fontWeight: '800', color: colors.card, fontSize: 17 },
+  guestName: { fontWeight: '700', color: colors.ink, fontSize: 18 },
   screen: { padding: 20, gap: 14 },
   brand: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 2 },
   section: { color: colors.ink, fontSize: 18, fontWeight: '700' },
