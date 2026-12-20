@@ -407,6 +407,7 @@ describe('client summary on the card (task 98)', () => {
     const id = await pastVisit(kasiaId, 10);
     const other = await ctx.prisma.location.create({
       data: {
+        country: 'CZ',
         organizationId: orgId,
         name: 'Barber Praha',
         slug: 'barber-praha',
@@ -944,6 +945,7 @@ describe('sorting the client list (task 279)', () => {
   it('counts only visits in the salons the manager works in', async () => {
     const other = await ctx.prisma.location.create({
       data: {
+        country: 'PL',
         organizationId: orgId,
         name: 'Drugi',
         slug: 'drugi-279',
@@ -1015,6 +1017,7 @@ describe('the nearest booked visit first (task 281)', () => {
   it('counts only bookings in the salons the manager works in', async () => {
     const other = await ctx.prisma.location.create({
       data: {
+        country: 'PL',
         organizationId: orgId,
         name: 'Drugi',
         slug: 'drugi-281',
@@ -1090,6 +1093,7 @@ describe('who paid the most first (task 283)', () => {
   it('counts only the salons the manager works in, and only the main currency', async () => {
     const other = await ctx.prisma.location.create({
       data: {
+        country: 'PL',
         organizationId: orgId,
         name: 'Drugi',
         slug: 'drugi-283',
@@ -1109,6 +1113,7 @@ describe('who paid the most first (task 283)', () => {
     // Celina: a big sum, but only in a Prague salon (CZK) — not comparable with złoty.
     const prague = await ctx.prisma.location.create({
       data: {
+        country: 'CZ',
         organizationId: orgId,
         name: 'Praha',
         slug: 'praha-283',

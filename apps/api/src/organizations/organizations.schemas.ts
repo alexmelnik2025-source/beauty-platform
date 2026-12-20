@@ -2,8 +2,9 @@ import { menuInput } from './location-drinks';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
-import { CURRENCIES, DEFAULT_CURRENCY } from '../common/currency';
+import { CURRENCIES } from '../common/currency';
 
+const country = z.string().regex(/^[A-Z]{2}$/);
 const TIMEZONES = new Set(Intl.supportedValuesOf('timeZone'));
 
 /** Languages spoken with clients (be = Belarusian). Separate from interface locales. */
@@ -16,6 +17,7 @@ export const languagesSchema = z
   .transform((list) => [...new Set(list)]);
 
 export const createOrganizationSchema = z.object({
+  country: country.optional(),
   name: z.string().trim().min(1).max(120),
   /** Polish tax id; spaces and dashes are removed. */
   nip: z
@@ -47,6 +49,7 @@ export const REMINDER_HOURS = [0, 2, 3, 6, 12, 24, 48] as const;
 export const WAITLIST_HOLD_MINUTES = [0, 10, 15, 30, 60] as const;
 
 const locationFields = {
+  country,
   name: z.string().trim().min(1).max(100),
   slug,
   timezone: z.string().refine((value) => TIMEZONES.has(value), 'unknown time zone'),
@@ -143,8 +146,9 @@ export const createLocationSchema = z.object({
   slug: locationFields.slug.optional(),
   latitude: locationFields.latitude.optional(),
   longitude: locationFields.longitude.optional(),
-  timezone: locationFields.timezone.default('Europe/Warsaw'),
-  currency: locationFields.currency.default(DEFAULT_CURRENCY),
+  country: country.optional(),
+  timezone: locationFields.timezone.optional(),
+  currency: locationFields.currency.optional(),
   phone: locationFields.phone.optional(),
   email: locationFields.email.optional(),
   defaultLocale: locationFields.defaultLocale.default('pl'),

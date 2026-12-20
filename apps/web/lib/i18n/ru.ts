@@ -1,6 +1,18 @@
 import type { Dict } from './pl';
 
 export const ru: Dict = {
+  salonCountry: {
+    location: 'Страна салона',
+    company: 'Страна регистрации компании',
+    choose: 'Выберите страну',
+    invalid: 'Проверьте страну и валюту.',
+    unavailable: 'Нет доступных стран.',
+    hint: 'Валюта зависит от страны салона.',
+    review: 'На проверку · валюты салонов',
+    expected: 'Валюта страны',
+    empty: 'Расхождений нет.',
+    zone: 'Часовой пояс',
+  },
   delivery: {
     method: 'Способ получения',
     pickup: 'Самовывоз из салона',

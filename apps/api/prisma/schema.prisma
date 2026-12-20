@@ -311,6 +311,7 @@ model Country {
   iso2     String            @id @db.Char(2)
   name     String
   settings CountrySettings[]
+  locations Location[]
 
   @@map("country")
 }
@@ -524,6 +525,8 @@ model Location {
   /// Public booking link: /b/<slug>
   slug                        String            @unique
   timezone                    String            @default("Europe/Warsaw")
+  country                     String            @db.Char(2)
+  salonCountry                Country           @relation(fields: [country], references: [iso2], onDelete: Restrict)
   /// ISO 4217 code of the currency the salon prices its services in; amounts are in hundredths of it.
   currency                    String            @default("PLN") @db.Char(3)
   addressLine                 String            @map("address_line")

@@ -1,8 +1,9 @@
+import { warsaw, prague } from './salonCountries';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BaseIntegration, Location, ServiceList, StaffList } from '../src/api';
 import { agoText, lastSyncLine } from '../src/baseStatus';
 import { DICTIONARIES } from '../src/i18n';
-import { emptyNewSalon, newSalonBodies, withTimeZone } from '../src/newSalon';
+import { emptyNewSalon, newSalonBodies, withCountry } from '../src/newSalon';
 import { EMPTY_REWARD_FULL, rewardToSave, toggledService } from '../src/rewardEdit';
 import { parseCoordinates, salonChanges, salonForm } from '../src/salon';
 import { photoType } from '../src/salonPhotos';
@@ -21,6 +22,7 @@ const salon: Location = {
   addressLine: 'ul. Krótka 1',
   city: 'Łódź',
   postalCode: '90-001',
+  country: 'PL',
   timezone: 'Europe/Warsaw',
   currency: 'PLN',
   phone: null,
@@ -122,21 +124,20 @@ describe('salon settings and setup', () => {
 
   it('validates the existing postal code again after changing the salon country', () => {
     const form = {
-      ...emptyNewSalon('Europe/London'),
+      ...emptyNewSalon({ ...prague, country: 'IE', currency: 'EUR', timezone: 'Europe/Dublin' }),
       orgName: '  Łucja i spółka 🪮  ',
       city: 'Łódź',
       addressLine: 'ul. Krótka 1',
       postalCode: ' SW1A 1AA ',
       currency: 'EUR',
-      currencyChosen: true,
     };
     expect(newSalonBodies(form, 'pl')).toMatchObject({
       location: { name: 'Łucja i spółka 🪮', postalCode: 'SW1A 1AA', currency: 'EUR' },
     });
-    const moved = withTimeZone(form, 'Europe/Warsaw');
+    const moved = withCountry(form, warsaw);
     expect(newSalonBodies(moved, 'pl')).toEqual({ problem: 'postalCode' });
     expect(newSalonBodies({ ...moved, postalCode: ' 00123 ' }, 'pl')).toMatchObject({
-      location: { postalCode: '00-123', currency: 'EUR', timezone: 'Europe/Warsaw' },
+      location: { postalCode: '00-123', country: 'PL', currency: 'PLN', timezone: 'Europe/Warsaw' },
     });
   });
 

@@ -1,3 +1,4 @@
+import { publishMarket } from './country-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
 import { formatMoney } from '../src/common/currency';
@@ -75,13 +76,19 @@ beforeEach(async () => {
     .expect(200);
 });
 
-async function setCurrency(currency: string, status: number) {
+async function setCurrency(currency: string, status: number, country?: string) {
   const loc = await ctx.http().get(base).set(owner.auth).expect(200);
   return ctx
     .http()
     .patch(base)
     .set(owner.auth)
-    .send({ version: loc.body.version, currency, onlineBookingEnabled: true, ...LEGAL_TEXTS })
+    .send({
+      version: loc.body.version,
+      country,
+      currency,
+      onlineBookingEnabled: true,
+      ...LEGAL_TEXTS,
+    })
     .expect(status);
 }
 
@@ -90,11 +97,18 @@ describe('currency of a location', () => {
     const loc = await ctx.http().get(base).set(owner.auth).expect(200);
     expect(loc.body.currency).toBe('PLN');
 
+    await publishMarket(ctx, 'AL', 'ALL', 'Europe/Tirane');
     const created = await ctx
       .http()
       .post(`/v1/organizations/${orgId}/locations`)
       .set(owner.auth)
-      .send({ ...LOCATION, name: 'Tirana', currency: 'ALL', timezone: 'Europe/Tirane' })
+      .send({
+        ...LOCATION,
+        name: 'Tirana',
+        country: 'AL',
+        currency: 'ALL',
+        timezone: 'Europe/Tirane',
+      })
       .expect(201);
     expect(created.body).toMatchObject({ currency: 'ALL', timezone: 'Europe/Tirane' });
   });
@@ -109,7 +123,8 @@ describe('currency of a location', () => {
   });
 
   it('is shown with the prices on the booking page, in the booking steps, calendar and emails', async () => {
-    const saved = await setCurrency('EUR', 200);
+    await publishMarket(ctx, 'DE', 'EUR', 'Europe/Berlin');
+    const saved = await setCurrency('EUR', 200, 'DE');
     expect(saved.body.currency).toBe('EUR');
 
     const page = await ctx.http().get(`/v1/public/locations/${slug}`).expect(200);

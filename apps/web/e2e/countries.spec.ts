@@ -1,11 +1,12 @@
+import { enableTestMarket, clearTestMarkets } from './location-countries';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { freshAddress } from './addresses';
 import { openSettingsCard } from './settings';
 import { waitForEmail } from './mailpit';
 
 /**
- * Launch task L5: a salon outside Poland. A new owner in Istanbul creates the salon: the country
- * and time zone come from the browser, the currency follows (lira), the postal code is not a
+ * Launch task L5: a salon outside Poland. A new owner in Istanbul creates the salon: the owner picks the country
+ * independently of the company, the currency follows (lira), the postal code is not a
  * Polish one; Settings show both and let the owner change them. Screenshots 69–69b.
  */
 
@@ -21,6 +22,8 @@ async function json<T>(res: APIResponse): Promise<T> {
   expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBeTruthy();
   return (res.status() === 204 ? undefined : await res.json()) as T;
 }
+
+test.afterEach(clearTestMarkets);
 
 test('an owner in Istanbul creates a salon in the Turkish time zone with prices in lira', async ({
   page,
@@ -38,13 +41,16 @@ test('an owner in Istanbul creates a salon in the Turkish time zone with prices 
     await request.post('/v1/auth/verify-email', { data: { token: decodeURIComponent(token!) } }),
   );
 
+  enableTestMarket('TR');
   await page.goto('/pl/login');
   await page.getByLabel('E-mail').fill(OWNER);
   await page.getByLabel('Hasło').fill(PASSWORD);
   await page.getByRole('button', { name: 'Zaloguj się' }).click();
   await page.waitForURL(/\/pl\/app\/onboarding/);
+  await page.getByLabel('Kraj rejestracji firmy').selectOption('PL');
+  await page.getByLabel('Kraj salonu').selectOption('TR');
 
-  const zone = page.getByLabel('Kraj i strefa czasowa');
+  const zone = page.getByLabel('Strefa czasowa');
   await expect(zone).toHaveValue('Europe/Istanbul');
   await expect(zone.locator('option:checked')).toHaveText('Turcja (Istanbul)');
   await expect(page.getByLabel('Waluta cen')).toHaveValue('TRY');
@@ -62,16 +68,17 @@ test('an owner in Istanbul creates a salon in the Turkish time zone with prices 
 
   await page.goto('/pl/app/settings');
   await openSettingsCard(page, 'Salon');
-  await expect(page.getByLabel('Kraj i strefa czasowa')).toHaveValue('Europe/Istanbul');
+  await expect(page.getByLabel('Kraj salonu')).toHaveValue('TR');
+  await expect(page.getByLabel('Strefa czasowa')).toHaveValue('Europe/Istanbul');
   await expect(page.getByLabel('Waluta cen')).toHaveValue('TRY');
   // Changing the zone does not change the currency (prices would need correcting by hand).
-  await page.getByLabel('Kraj i strefa czasowa').selectOption('Europe/Tirane');
+  await page.getByLabel('Strefa czasowa').selectOption('Europe/Tirane');
   await page.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
   await expect(page.getByText('Zapisano')).toBeVisible();
   await expect(page.getByLabel('Waluta cen')).toHaveValue('TRY');
-  await page.getByLabel('Kraj i strefa czasowa').scrollIntoViewIfNeeded();
+  await page.getByLabel('Strefa czasowa').scrollIntoViewIfNeeded();
   await shot(page, '69b-settings-time-zone');
   await page.waitForLoadState('networkidle');
   await page.reload();
-  await expect(page.getByLabel('Kraj i strefa czasowa')).toHaveValue('Europe/Tirane');
+  await expect(page.getByLabel('Strefa czasowa')).toHaveValue('Europe/Tirane');
 });

@@ -548,6 +548,7 @@ describe('BusinessApi — "Załóż salon" (task 350)', () => {
       postalCode: '01-233',
       timezone: 'Europe/Warsaw',
       currency: 'PLN',
+      country: 'PL',
       defaultLocale: 'pl',
     });
     expect(calls.slice(1).map((c) => [c.key, c.auth])).toEqual([
@@ -555,6 +556,10 @@ describe('BusinessApi — "Załóż salon" (task 350)', () => {
       ['POST /v1/organizations/o9/locations', 'Bearer a1'],
     ]);
     expect(calls[1]?.body).toEqual({ name: 'GESTALT' });
-    expect(calls[2]?.body).toMatchObject({ postalCode: '01-233', defaultLocale: 'pl' });
+    expect(calls[2]?.body).toMatchObject({
+      country: 'PL',
+      postalCode: '01-233',
+      defaultLocale: 'pl',
+    });
   });
 });

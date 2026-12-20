@@ -11,14 +11,8 @@ import {
   View,
 } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Organization } from '../api';
-import {
-  CURRENCIES,
-  currencyName,
-  matching,
-  regionForTimeZone,
-  salonTimeZones,
-  salonZoneOf,
-} from '../country';
+import { currencyName, matching, salonTimeZones } from '../country';
+import { useSalonCountries } from '../useSalonCountries';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -26,6 +20,7 @@ import {
   emptyNewSalon,
   newSalonBodies,
   withTimeZone,
+  withCountry,
   type NewSalonForm,
   type NewSalonProblem,
 } from '../newSalon';
@@ -148,7 +143,8 @@ export function hasUnsavedSalonFields(
   organization: PendingOrganization | null,
 ) {
   return (Object.keys(initial) as (keyof NewSalonForm)[]).some(
-    (key) => !(key === 'orgName' && organization) && form[key] !== initial[key],
+    (key) =>
+      !((key === 'orgName' || key === 'company') && organization) && form[key] !== initial[key],
   );
 }
 
@@ -167,17 +163,29 @@ function HelpButton(props: { label: string; expanded: boolean; toggle: () => voi
   );
 }
 
-type ChoiceKey = 'timezone' | 'currency';
+type ChoiceKey = 'timezone' | 'country' | 'company';
 
 function NewSalonFormScreen(props: NewSalonProps) {
   const { t, locale, onBack } = props;
   const n = t.newSalon;
   const [initial] = useState(() => ({
-    ...emptyNewSalon(salonZoneOf(Intl.DateTimeFormat().resolvedOptions().timeZone)),
+    ...emptyNewSalon(),
     orgName: props.organization?.name ?? '',
   }));
   const [draft, setForm] = useFormDraft('newSalon.form', initial);
-  const form = props.organization ? { ...draft, orgName: props.organization.name } : draft;
+  const { countries, options, loading, reload } = useSalonCountries(props.api, locale);
+  const sole = countries.length === 1 ? countries[0] : undefined;
+  const market = draft.country ? countries.find((c) => c.country === draft.country) : sole;
+  const form = {
+    ...draft,
+    orgName: props.organization?.name ?? draft.orgName,
+    company: draft.company || sole?.country || '',
+    country: market?.country ?? '',
+    currency: market?.currency ?? '',
+    timezone: draft.timezone || market?.timezone || '',
+    postalCodePattern: market?.postalCodePattern ?? '',
+  };
+  const labels = t.salonCountry;
   const clearDraft = useClearFormDraft('newSalon.');
   const [confirmLeave, setConfirmLeave] = useState(false);
   const inputs = useRef<Partial<Record<TextKey, ComponentRef<typeof TextInput> | null>>>({});
@@ -185,8 +193,9 @@ function NewSalonFormScreen(props: NewSalonProps) {
   const [error, setError] = useState('');
   const creating = useRef(false);
   const [busy, setBusy] = useState(false);
-  const poland = regionForTimeZone(form.timezone) === 'PL';
-  const dirty = hasUnsavedSalonFields(form, initial, props.organization);
+  const postalPattern = market && new RegExp(market.postalCodePattern);
+  const dashed = !!postalPattern && postalPattern.test('00-000') && !postalPattern.test('ABCDE');
+  const dirty = hasUnsavedSalonFields(draft, initial, props.organization);
 
   // Discarding unsaved fields leaves the organization already created on the server intact.
   const goBack = useCallback(() => {
@@ -212,11 +221,8 @@ function NewSalonFormScreen(props: NewSalonProps) {
     () => salonTimeZones(locale).map((z) => ({ value: z.timeZone, label: z.label })),
     [locale],
   );
-  const currencies = useMemo(
-    () => CURRENCIES.map((value) => ({ value, label: currencyName(value, locale) })),
-    [locale],
-  );
-  const pickerLabel = picker === 'timezone' ? t.salon.timeZone : t.salon.currency;
+  const pickerLabel =
+    picker === 'timezone' ? labels.zone : picker === 'company' ? labels.company : labels.location;
   const helpButton = (key: TextKey | ChoiceKey, label: string) => (
     <HelpButton
       label={key === 'orgName' || key === 'locationName' ? copy[key] : `${copy.help}: ${label}`}
@@ -227,12 +233,13 @@ function NewSalonFormScreen(props: NewSalonProps) {
 
   const problems: Record<NewSalonProblem | ChoiceKey, string> = {
     timezone: copy.badZone,
-    currency: copy.badCurrency,
+    country: labels.invalid,
+    company: labels.choose,
     orgName: n.badOrgName,
     locationName: n.badLocationName,
     address: t.salon.badAddress,
     city: t.salon.badCity,
-    postalCode: poland ? n.badPostalCodePl : t.salon.badPostalCode,
+    postalCode: dashed ? n.badPostalCodePl : t.salon.badPostalCode,
   };
 
   function showProblem(next: NewSalonProblem) {
@@ -246,6 +253,14 @@ function NewSalonFormScreen(props: NewSalonProps) {
     const bodies = newSalonBodies(form, locale);
     if ('problem' in bodies) {
       showProblem(bodies.problem);
+      return;
+    }
+    if (!props.organization && !countries.some((c) => c.country === form.company)) {
+      setProblem('company');
+      return;
+    }
+    if (!market) {
+      setProblem('country');
       return;
     }
     creating.current = true;
@@ -270,8 +285,11 @@ function NewSalonFormScreen(props: NewSalonProps) {
       if (path === 'name') showProblem(orgId ? 'locationName' : 'orgName');
       else if (path === 'addressLine') showProblem('address');
       else if (path === 'city' || path === 'postalCode') showProblem(path);
-      else if (path === 'timezone' || path === 'currency') setProblem(path);
-      else setError(errorText(e, t));
+      else if (path === 'timezone') setProblem(path);
+      else if (path === 'currency' || path === 'country') {
+        setProblem(orgId ? 'country' : 'company');
+        reload();
+      } else setError(errorText(e, t));
     }
   }
 
@@ -345,7 +363,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
     );
   };
 
-  function choice(key: ChoiceKey, label: string, shortLabel: string, value: string, hint: string) {
+  function choice(key: ChoiceKey, label: string, shortLabel: string, value: string, hint?: string) {
     const invalid = problem === key;
     return (
       <View style={styles.field}>
@@ -361,17 +379,23 @@ function NewSalonFormScreen(props: NewSalonProps) {
               setQuery('');
               setPicker(key);
             }}
-            style={[styles.choice, invalid && styles.invalid]}
+            style={[
+              styles.choice,
+              key !== 'timezone' && styles.countryChoice,
+              invalid && styles.invalid,
+            ]}
           >
             <Text style={styles.shortLabel}>{shortLabel}</Text>
             <Text accessibilityLabel={`${label}: ${value}`} style={styles.selected}>
-              {key === 'currency' ? form.currency : (value.match(/\(([^()]+)\)$/)?.[1] ?? value)}
+              {key === 'timezone' ? (value.match(/\(([^()]+)\)$/)?.[1] ?? value) : value}
             </Text>
-            <Text accessibilityElementsHidden aria-hidden>
-              ›
-            </Text>
+            {key === 'timezone' && (
+              <Text accessibilityElementsHidden aria-hidden>
+                ›
+              </Text>
+            )}
           </Pressable>
-          {helpButton(key, label)}
+          {hint && helpButton(key, label)}
         </View>
         {invalid && <ErrorText nativeID={`new-salon-${key}-error`}>! {problems[key]}</ErrorText>}
         {help === key && <Text style={styles.small}>{hint}</Text>}
@@ -408,26 +432,42 @@ function NewSalonFormScreen(props: NewSalonProps) {
         {field('city', t.salon.city, { maxLength: 100 })}
         {field('postalCode', t.salon.postalCode, {
           maxLength: 12,
-          numeric: poland,
-          placeholder: poland ? '00-000' : undefined,
+          numeric: dashed,
+          placeholder: dashed ? '00-000' : undefined,
         })}
       </Card>
       <Card>
         <Text style={styles.section}>{t.salon.country}</Text>
+        {!props.organization &&
+          choice(
+            'company',
+            labels.company,
+            labels.company,
+            options.find((c) => c.value === form.company)?.label ?? labels.choose,
+          )}
+        {choice(
+          'country',
+          labels.location,
+          labels.location,
+          options.find((c) => c.value === form.country)?.label ?? labels.choose,
+          labels.hint,
+        )}
+        {!loading && !countries.length && (
+          <>
+            <ErrorText>{labels.unavailable}</ErrorText>
+            <Button label={t.day.refresh} onPress={reload} />
+          </>
+        )}
         {choice(
           'timezone',
-          t.salon.timeZone,
+          labels.zone,
           copy.zone,
           zones.find((z) => z.value === form.timezone)?.label ?? form.timezone,
           t.salon.timeZoneHint,
         )}
-        {choice(
-          'currency',
-          t.salon.currency,
-          t.salon.currency,
-          currencies.find((c) => c.value === form.currency)?.label ?? form.currency,
-          n.currencyHint,
-        )}
+        <Text accessibilityLabel={t.salon.currency + ': ' + form.currency}>
+          {t.salon.currency} · {form.currency ? currencyName(form.currency, locale) : '—'}
+        </Text>
       </Card>
       {picker && (
         <Modal
@@ -452,7 +492,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
               style={styles.input}
             />
             <FlatList
-              data={matching(picker === 'timezone' ? zones : currencies, query)}
+              data={matching(picker === 'timezone' ? zones : options, query)}
               keyExtractor={(item) => item.value}
               accessibilityRole="radiogroup"
               accessibilityLabel={pickerLabel}
@@ -468,10 +508,15 @@ function NewSalonFormScreen(props: NewSalonProps) {
                     setForm((current) =>
                       picker === 'timezone'
                         ? withTimeZone(current, item.value)
-                        : { ...current, currency: item.value, currencyChosen: true },
+                        : picker === 'company'
+                          ? { ...current, company: item.value }
+                          : withCountry(
+                              current,
+                              countries.find((c) => c.country === item.value)!,
+                            ),
                     );
                     setProblem((current) =>
-                      current === picker || (picker === 'timezone' && current === 'postalCode')
+                      current === picker || (picker === 'country' && current === 'postalCode')
                         ? null
                         : current,
                     );
@@ -517,7 +562,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  selected: { flex: 1, color: colors.ink, fontWeight: '600' },
+  countryChoice: { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 8 },
+  selected: { flexShrink: 1, color: colors.ink, fontWeight: '600' },
   hidden: { display: 'none' },
   shortLabel: { color: colors.muted, flexShrink: 1 },
   picker: { flex: 1, backgroundColor: colors.card },

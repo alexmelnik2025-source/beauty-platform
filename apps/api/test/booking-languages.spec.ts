@@ -1,3 +1,4 @@
+import { publishMarket } from './country-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   formatPrice,
@@ -96,6 +97,7 @@ beforeEach(async () => {
     .set(owner.auth)
     .send({ name: 'Berber Kadıköy' })
     .expect(201);
+  await publishMarket(ctx, 'TR', 'TRY', TZ);
   const location = await ctx
     .http()
     .post(`/v1/organizations/${org.body.id}/locations`)
@@ -106,6 +108,7 @@ beforeEach(async () => {
       city: 'İstanbul',
       postalCode: '34710',
       timezone: TZ,
+      country: 'TR',
       currency: 'TRY',
       defaultLocale: 'tr',
       onlineBookingEnabled: true,

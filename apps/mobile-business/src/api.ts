@@ -53,6 +53,7 @@ export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
 export type ShopOrders = components['schemas']['ShopOrders'];
 export type Locale = 'pl' | 'uk' | 'ru' | 'en';
 export type LocationList = components['schemas']['LocationList'];
+export type LocationCountry = components['schemas']['LocationCountries'][number];
 export type Organization = components['schemas']['Organization'];
 export type StaffList = components['schemas']['StaffList'];
 export type CustomerExport = components['schemas']['CustomerExport'];
@@ -406,8 +407,12 @@ export class BusinessApi {
     return this.authed<Me>('GET', '/v1/me');
   }
 
+  locationCountries(): Promise<LocationCountry[]> {
+    return this.authed<LocationCountry[]>('GET', '/v1/organizations/location-countries');
+  }
+
   /** Task 350, "Załóż salon": a new company; the person becomes its owner. */
-  createOrganization(body: { name: string }): Promise<Organization> {
+  createOrganization(body: { name: string; country?: string }): Promise<Organization> {
     return this.authed<Organization>('POST', '/v1/organizations', body);
   }
 

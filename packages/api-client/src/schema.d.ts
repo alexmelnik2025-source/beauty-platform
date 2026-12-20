@@ -255,6 +255,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/location-countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current enabled countries for salon registration and settings */
+        get: operations["OrganizationsController_countries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}": {
         parameters: {
             query?: never;
@@ -4680,6 +4697,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/locations/currency-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Locations with missing or incompatible country currency settings */
+        get: operations["LocationReviewController_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/audit-log": {
         parameters: {
             query?: never;
@@ -7130,6 +7164,7 @@ export interface components {
             /** @description Public booking link: /b/<slug> */
             slug: string;
             timezone: string;
+            country: string;
             /** @description ISO 4217; prices are in hundredths of it */
             currency: string;
             addressLine: string;
@@ -7195,6 +7230,21 @@ export interface components {
             createdAt: string;
             updatedAt: string;
         };
+        LocationCountries: {
+            country: string;
+            name: string;
+            timezone: string;
+            currency: string;
+            postalCodePattern: string;
+        }[];
+        LocationCurrencyReview: {
+            id: string;
+            slug: string;
+            name: string;
+            country: string;
+            currency: string;
+            expectedCurrency: string | null;
+        }[];
         LocationList: {
             controlledAccounting?: boolean;
             id: string;
@@ -7203,6 +7253,7 @@ export interface components {
             /** @description Public booking link: /b/<slug> */
             slug: string;
             timezone: string;
+            country: string;
             /** @description ISO 4217; prices are in hundredths of it */
             currency: string;
             addressLine: string;
@@ -10780,6 +10831,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    country?: string;
                     name: string;
                     nip?: string;
                 };
@@ -10792,6 +10844,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Organization"];
+                };
+            };
+        };
+    };
+    OrganizationsController_countries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationCountries"];
                 };
             };
         };
@@ -10825,6 +10896,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    country?: string;
                     name?: string;
                     nip?: string;
                 };
@@ -10870,14 +10942,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    country?: string;
                     name: string;
                     slug?: string;
-                    /** @default Europe/Warsaw */
                     timezone?: string;
-                    /**
-                     * @default PLN
-                     * @enum {string}
-                     */
+                    /** @enum {string} */
                     currency?: "PLN" | "EUR" | "CZK" | "HUF" | "RON" | "SEK" | "DKK" | "NOK" | "CHF" | "GBP" | "ALL" | "TRY" | "MKD" | "RSD" | "BAM" | "MDL" | "UAH" | "GEL" | "AMD" | "AZN" | "KZT" | "KGS" | "UZS" | "TJS" | "TMT" | "BYN" | "RUB" | "USD";
                     addressLine: string;
                     city: string;
@@ -10980,6 +11049,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    country?: string;
                     name?: string;
                     slug?: string;
                     timezone?: string;
@@ -18595,6 +18665,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmailsRequeued"];
+                };
+            };
+        };
+    };
+    LocationReviewController_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationCurrencyReview"];
                 };
             };
         };

@@ -1,3 +1,4 @@
+import { enableTestMarket, clearTestMarkets } from './location-countries';
 import { expect, test, type APIResponse } from '@playwright/test';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
@@ -19,6 +20,8 @@ async function json<T>(res: APIResponse): Promise<T> {
   return (res.status() === 204 ? undefined : await res.json()) as T;
 }
 
+test.afterEach(clearTestMarkets);
+
 test('the new-salon form says errors at the field and never creates the company twice', async ({
   page,
   request,
@@ -36,11 +39,14 @@ test('the new-salon form says errors at the field and never creates the company 
   );
 
   await page.setExtraHTTPHeaders(freshAddress());
+  enableTestMarket('TR');
   await page.goto('/pl/login');
   await page.getByLabel('E-mail').fill(OWNER);
   await page.getByLabel('Hasło').fill(PASSWORD);
   await page.getByRole('button', { name: 'Zaloguj się' }).click();
   await page.waitForURL(/\/pl\/app\/onboarding/);
+  await page.getByLabel('Kraj rejestracji firmy').selectOption('PL');
+  await page.getByLabel('Kraj salonu').selectOption('TR');
 
   const address = page.getByLabel('Ulica i numer');
   const postal = page.getByLabel('Kod pocztowy');

@@ -1,3 +1,4 @@
+import { warsaw, prague } from './salonCountries';
 import { expect, it, vi } from 'vitest';
 import {
   currencyForTimeZone,
@@ -7,7 +8,7 @@ import {
   salonZoneOf,
 } from '../src/country';
 import { readDraft, writeDraft } from '../src/formDrafts';
-import { emptyNewSalon, newSalonBodies, postalCodeFor, withTimeZone } from '../src/newSalon';
+import { emptyNewSalon, newSalonBodies, normalizePostalCode, withTimeZone } from '../src/newSalon';
 
 // formDrafts reads Platform from React Native; these tests only need the pure helpers.
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
@@ -40,9 +41,10 @@ it.each([
   ['Europe/London', '123456789012', '123456789012'],
   ['Europe/London', '1234567890123', null],
 ] as const)('validates %s postal code %j', (zone, typed, expected) => {
-  expect(postalCodeFor(zone, typed)).toBe(expected);
+  const market = zone === warsaw.timezone ? warsaw : { ...prague, timezone: zone };
+  expect(normalizePostalCode(typed, market.postalCodePattern)).toBe(expected);
   const form = {
-    ...emptyNewSalon(zone),
+    ...emptyNewSalon(market),
     orgName: 'Salon',
     addressLine: 'Main Street',
     city: 'City',
@@ -54,7 +56,7 @@ it.each([
 });
 
 it('restores every field when reopening the form in the same session', () => {
-  const initial = emptyNewSalon('Europe/Warsaw');
+  const initial = emptyNewSalon(warsaw);
   const edited = {
     ...initial,
     orgName: 'Firma',
@@ -63,12 +65,12 @@ it('restores every field when reopening the form in the same session', () => {
     city: 'Praga',
     postalCode: '110 00',
     currency: 'EUR',
-    currencyChosen: true,
+    country: 'DE',
   };
   const key = 'newSalon.form';
   const first = writeDraft(new Map(), key, initial, edited);
   const next = writeDraft(first, key, initial, (current) => withTimeZone(current, 'Europe/Prague'));
-  expect(readDraft(next.get(key), emptyNewSalon('Europe/Berlin'))).toEqual({
+  expect(readDraft(next.get(key), emptyNewSalon(prague))).toEqual({
     ...edited,
     timezone: 'Europe/Prague',
   });

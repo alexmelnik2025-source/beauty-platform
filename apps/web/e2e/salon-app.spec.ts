@@ -1,3 +1,4 @@
+import { enableTestMarket, clearTestMarkets } from './location-countries';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -11,7 +12,7 @@ import { openBusinessMenu, serveApp } from './mobile-app';
  * Task 320: "Pytania przy rezerwacji" — mood off, a drink with what the salon has (screenshot 320).
  * Task 321: "Miejsce na mapie katalogu" — coordinates pasted from Google Maps (screenshot 321).
  * Task 322: "Języki w salonie" — Polish and Ukrainian at the salon (screenshot 322).
- * Task 323: "Kraj i strefa czasowa" and "Waluta cen" — Czechia and koruna (screenshot 323).
+ * Task 323: "Strefa czasowa" and "Waluta cen" — Czechia and koruna (screenshot 323).
  * Task 324: "Regulamin i prywatność" — the template over the written terms, own privacy words
  * (screenshot 324). Task 325: "Zdjęcia salonu" — two photos, one removed (screenshot 325).
  * Task 337: a new photo from the phone's gallery (the browser's file chooser here; screenshot
@@ -58,6 +59,8 @@ async function json<T>(res: APIResponse): Promise<T> {
   expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBeTruthy();
   return (res.status() === 204 ? undefined : await res.json()) as T;
 }
+
+test.afterEach(clearTestMarkets);
 
 test('the owner changes the salon from the business app (task 131)', async ({
   browser,
@@ -357,19 +360,22 @@ test('the owner changes the salon from the business app (task 131)', async ({
     expect(spoken.languages).toContain('uk');
 
     // ── Task 323: country (time zone) and currency ──────────────────────────
+    enableTestMarket('CZ');
     await openSettingsSection('Kraj i waluta');
-    await expect(app.getByLabel('Kraj i strefa czasowa: Polska (Warsaw)')).toBeVisible();
-    await app.getByRole('button', { name: 'Zmień: Kraj i strefa czasowa' }).click();
-    await app.getByLabel('Szukaj: Kraj i strefa czasowa').fill('czech');
+    await expect(app.getByLabel('Strefa czasowa: Polska (Warsaw)')).toBeVisible();
+    await app.getByRole('button', { name: 'Zmień: Strefa czasowa' }).click();
+    await app.getByLabel('Szukaj: Strefa czasowa').fill('czech');
     await expect(app.getByRole('radio')).toHaveCount(1);
     await app.getByRole('radio', { name: 'Czechy (Prague)' }).click();
-    await expect(app.getByLabel('Kraj i strefa czasowa: Czechy (Prague)')).toBeVisible();
-    await app.getByRole('button', { name: 'Zmień: Waluta cen' }).click();
-    await app.getByLabel('Szukaj: Waluta cen').fill('CZK');
-    await expect(app.getByRole('radio', { name: /^CZK/ })).toBeVisible();
+    await expect(app.getByLabel('Strefa czasowa: Czechy (Prague)')).toBeVisible();
+    await expect(app.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
+    await app.getByRole('button', { name: 'Zmień: Kraj salonu' }).click();
+    await app.getByLabel('Szukaj: Kraj salonu').fill('czech');
+    await expect(app.getByRole('radio')).toHaveCount(1);
+    await expect(app.getByRole('radio', { name: 'Czechy' })).toBeVisible();
     await app.getByRole('heading', { name: 'Kraj i waluta', exact: true }).scrollIntoViewIfNeeded();
     await shot(app, '323-business-app-salon-country');
-    await app.getByRole('radio', { name: /^CZK/ }).click();
+    await app.getByRole('radio', { name: 'Czechy' }).click();
     await expect(app.getByLabel(/^Waluta cen: CZK/)).toBeVisible();
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Zapisano.')).toBeVisible();
@@ -377,7 +383,8 @@ test('the owner changes the salon from the business app (task 131)', async ({
       .poll(async () =>
         json<{ timezone: string; currency: string }>(await request.get(path, { headers: owner })),
       )
-      .toMatchObject({ timezone: 'Europe/Prague', currency: 'CZK' });
+      .toMatchObject({ country: 'CZ', timezone: 'Europe/Prague', currency: 'CZK' });
+    clearTestMarkets();
 
     // ── Task 324: terms and privacy ─────────────────────────────────────────
     await openSettingsSection('Regulamin i prywatność');

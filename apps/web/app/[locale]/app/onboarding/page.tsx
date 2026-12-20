@@ -1,24 +1,17 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { AuthPage } from '@/components/AuthPage';
 import { FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import {
-  browserSalonTimeZone,
-  currencyForTimeZone,
-  regionForTimeZone,
-  salonTimeZones,
-} from '@/lib/country';
+import { CountryField, useSalonCountries } from '@/components/SalonCountry';
+import { salonTimeZones } from '@/lib/country';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { CURRENCIES, currencyName } from '@/lib/time';
 
 type Field = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'postalCode';
 const REQUIRED: Field[] = ['orgName', 'addressLine', 'city', 'postalCode'];
 /** The order the fields stand in on screen: the cursor goes to the first one with an error. */
 const ORDER: Field[] = ['orgName', 'locationName', 'addressLine', 'city', 'postalCode'];
-/** A Polish postal code: "00-000". */
-const PL_POSTAL = /^\d{2}-\d{3}$/;
 /** The server's names of the fields of a new location → the fields of this form. */
 const LOCATION_FIELDS: Record<string, Field> = {
   name: 'locationName',
@@ -45,19 +38,18 @@ export default function OnboardingPage() {
     city: '',
     postalCode: '',
   });
-  // Launch task L5: the country (time zone) suggests the currency until the owner picks one.
-  const [timeZone, setTimeZone] = useState('Europe/Warsaw');
-  const [currency, setCurrency] = useState<string>('PLN');
+  const options = useSalonCountries();
+  const [country, setCountry] = useState('');
+  const [company, setCompany] = useState('');
+  const [zone, setZone] = useState('');
+  const [countryError, setCountryError] = useState<'company' | 'location' | null>(null);
+  const choices = options.countries ?? [];
+  const sole = choices.length === 1 ? choices[0] : undefined;
+  const market = country ? choices.find((c) => c.country === country) : sole;
+  const registration = company || sole?.country || '';
+  const timeZone = zone || market?.timezone || '';
   const [template, setTemplate] = useState('');
-  const [currencyChosen, setCurrencyChosen] = useState(false);
-  // The browser's own zone, once in the browser (the server renders the page in its own zone).
-  useEffect(() => {
-    const own = browserSalonTimeZone();
-    setTimeZone(own);
-    setCurrency(currencyForTimeZone(own));
-  }, []);
   const tag = LOCALE_TAGS[locale];
-  const poland = regionForTimeZone(timeZone) === 'PL';
   const [error, setError] = useState('');
   /**
    * Task 657: errors at their own field (owner's rule); typing in a field takes its error away.
@@ -69,7 +61,9 @@ export default function OnboardingPage() {
    * the server did not take, no network) — trying again adds the salon to it instead of
    * creating a second company with the same name.
    */
-  const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; name: string; country: string } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const set = (key: Field) => (e: { target: { value: string } }) => {
     setForm({ ...form, [key]: e.target.value });
@@ -101,14 +95,18 @@ export default function OnboardingPage() {
       if (form[key].trim() === '') found[key] = t.onboarding.fieldRequired;
     }
     const postal = form.postalCode.trim();
-    // In Poland "00-000" (what the browser's pattern checked); other countries — the server says.
-    if (postal && poland && !PL_POSTAL.test(postal)) {
+    if (postal && market && !new RegExp(market.postalCodePattern).test(postal)) {
       found.postalCode = t.settings.postalCodeInvalid;
     }
     if (Object.keys(found).length > 0) {
       show(found, formEl);
       return;
     }
+    if (!market || !choices.some((c) => c.country === registration)) {
+      setCountryError(!registration ? 'company' : 'location');
+      return;
+    }
+    setCountryError(null);
     setProblems({});
     setBusy(true);
     let org = created;
@@ -116,13 +114,16 @@ export default function OnboardingPage() {
       if (!org) {
         const res = await api<{ id: string }>('/v1/organizations', {
           method: 'POST',
-          body: { name: form.orgName },
+          body: { name: form.orgName, country: registration },
         });
-        org = { id: res.id, name: form.orgName };
+        org = { id: res.id, name: form.orgName, country: registration };
         setCreated(org);
-      } else if (org.name !== form.orgName) {
-        await api(`/v1/organizations/${org.id}`, { method: 'PATCH', body: { name: form.orgName } });
-        org = { ...org, name: form.orgName };
+      } else if (org.name !== form.orgName || org.country !== registration) {
+        await api(`/v1/organizations/${org.id}`, {
+          method: 'PATCH',
+          body: { name: form.orgName, country: registration },
+        });
+        org = { ...org, name: form.orgName, country: registration };
         setCreated(org);
       }
       await api(`/v1/organizations/${org.id}/locations`, {
@@ -133,7 +134,8 @@ export default function OnboardingPage() {
           city: form.city,
           postalCode: form.postalCode,
           timezone: timeZone,
-          currency,
+          country: market.country,
+          currency: market.currency,
           defaultLocale: locale,
         },
       });
@@ -141,6 +143,12 @@ export default function OnboardingPage() {
         template ? `/${locale}/app/services?template=${template}` : `/${locale}/app/calendar`,
       );
     } catch (err) {
+      if (fieldsOf(err, { country: 'orgName', currency: 'orgName' }).length) {
+        setCountryError(org ? 'location' : 'company');
+        options.reload();
+        setBusy(false);
+        return;
+      }
       const fields = org ? fieldsOf(err, LOCATION_FIELDS) : fieldsOf(err, { name: 'orgName' });
       if (fields.length > 0) {
         // A postal code the server does not take is filled in — "Sprawdź kod pocztowy.", not "Uzupełnij".
@@ -170,6 +178,29 @@ export default function OnboardingPage() {
           <input required value={form.orgName} {...invalid('orgName')} onChange={set('orgName')} />
           {fieldError('orgName')}
         </label>
+        <CountryField
+          {...options}
+          disabled={busy}
+          company
+          value={registration}
+          onChange={(c) => {
+            setCompany(c.country);
+            setCountryError(null);
+          }}
+          error={countryError === 'company' ? t.salonCountry.choose : undefined}
+        />
+        <CountryField
+          {...options}
+          disabled={busy}
+          value={market?.country ?? ''}
+          onChange={(c) => {
+            setCountry(c.country);
+            setZone(c.timezone);
+            setCountryError(null);
+            setProblems({ ...problems, postalCode: undefined });
+          }}
+          error={countryError === 'location' ? t.salonCountry.invalid : undefined}
+        />
         <label className="field">
           <span>{t.onboarding.locationName}</span>
           <input
@@ -199,7 +230,6 @@ export default function OnboardingPage() {
             <span>{t.onboarding.postalCode}</span>
             <input
               required
-              placeholder={poland ? '00-000' : undefined}
               value={form.postalCode}
               {...invalid('postalCode')}
               onChange={set('postalCode')}
@@ -208,14 +238,11 @@ export default function OnboardingPage() {
           </label>
         </div>
         <label className="field">
-          <span>{t.onboarding.timeZone}</span>
-          <select
-            value={timeZone}
-            onChange={(e) => {
-              setTimeZone(e.target.value);
-              if (!currencyChosen) setCurrency(currencyForTimeZone(e.target.value));
-            }}
-          >
+          <span>{t.salonCountry.zone}</span>
+          <select value={timeZone} onChange={(e) => setZone(e.target.value)}>
+            {!salonTimeZones(tag).some((z) => z.timeZone === timeZone) && (
+              <option value={timeZone}>{timeZone}</option>
+            )}
             {salonTimeZones(tag).map((z) => (
               <option key={z.timeZone} value={z.timeZone}>
                 {z.label}
@@ -225,19 +252,7 @@ export default function OnboardingPage() {
         </label>
         <label className="field">
           <span>{t.settings.currency}</span>
-          <select
-            value={currency}
-            onChange={(e) => {
-              setCurrency(e.target.value);
-              setCurrencyChosen(true);
-            }}
-          >
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {currencyName(c, tag)}
-              </option>
-            ))}
-          </select>
+          <input readOnly value={market?.currency ?? ''} />
         </label>
         <label className="field">
           <span>{t.services.templateLabel}</span>
