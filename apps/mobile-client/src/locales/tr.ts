@@ -247,6 +247,8 @@ export const tr: Dictionary = {
     next: 'İleri',
     signInToBook:
       'Kodla giriş yapmak ve rezervasyonunuzu tamamlamak için e-posta adresinizi girin.',
+    whoIsComing: 'Kim gelecek',
+    salonPayment: 'salonda ödeme',
     bookingFor: 'Rezervasyon sahibi: {contact}',
     editContact: 'Değiştir',
     reserve: 'Rezervasyon yap',

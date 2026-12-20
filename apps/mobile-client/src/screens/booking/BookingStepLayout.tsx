@@ -52,6 +52,7 @@ export function StepHeader(props: {
 
 export function StepFooter(props: {
   service?: string;
+  paymentHint?: string;
   price: string;
   details: string;
   label: string;
@@ -60,6 +61,14 @@ export function StepFooter(props: {
   onNext: () => void;
 }) {
   const { footer, inset } = useKeyboardFooter();
+  const action = (
+    <Button
+      label={props.label}
+      disabled={props.disabled}
+      busy={props.busy}
+      onPress={props.onNext}
+    />
+  );
   return (
     <View ref={footer} style={{ paddingBottom: inset }}>
       <View style={styles.footer} testID="booking-step-footer">
@@ -72,12 +81,17 @@ export function StepFooter(props: {
             <Text style={styles.details}>{props.details}</Text>
           </>
         )}
-        <Button
-          label={props.label}
-          disabled={props.disabled}
-          busy={props.busy}
-          onPress={props.onNext}
-        />
+        {props.paymentHint ? (
+          <View style={styles.summaryRow}>
+            <View style={styles.payment}>
+              <Text style={styles.summaryPrice}>{props.price}</Text>
+              <Text style={styles.paymentHint}>{props.paymentHint}</Text>
+            </View>
+            <View style={{ flex: 1 }}>{action}</View>
+          </View>
+        ) : (
+          action
+        )}
       </View>
     </View>
   );
@@ -110,6 +124,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 8,
   },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  payment: { maxWidth: '39%', gap: 2 },
+  summaryPrice: { fontSize: 22, fontWeight: '800', color: colors.ink },
+  paymentHint: { fontSize: 13, color: colors.muted },
   total: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   price: { fontSize: 18, fontWeight: '700', color: colors.ink },
   service: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: colors.ink },

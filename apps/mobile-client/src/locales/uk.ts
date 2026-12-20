@@ -248,6 +248,8 @@ export const uk: Dictionary = {
     summary: 'Підсумок',
     next: 'Далі',
     signInToBook: 'Введіть електронну адресу, щоб увійти за кодом і завершити запис.',
+    whoIsComing: 'Хто прийде',
+    salonPayment: 'оплата в салоні',
     bookingFor: 'Записуємо на: {contact}',
     editContact: 'Змінити',
     reserve: 'Записатися',
