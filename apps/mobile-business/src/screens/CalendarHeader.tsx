@@ -2,12 +2,21 @@ import { useReducedMotion } from '../useReducedMotion';
 import { useCalendarNavigation } from '../calendarNavigation';
 import { weekStripId } from '../usePagerDrag';
 import { useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Platform, PanResponder, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Platform,
+  PanResponder,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { Locale } from '../api';
 import { addDays, dayTitle } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { ClientFiltersSheet } from './ClientFiltersSheet';
+import { calendarHeaderWords } from './calendarHeaderWords';
 import { badge } from '../notifications';
 import { monthStart, weekStart } from '../week';
 
@@ -21,25 +30,25 @@ export function CalendarHeader(props: {
   hours: string;
   t: Dictionary;
   onDate: (date: string) => void;
-  staffLabel: string;
   canFilter: boolean;
-  filtering: boolean;
-  filtered: boolean;
-  onFilter: () => void;
-  list: boolean;
-  onToggle: () => void;
+  staff: { id: string; displayName: string }[];
+  staffId: string | null;
+  onStaff: (id: string | null) => void;
+  summary: string;
+  summaryOpen: boolean;
+  onSummary: (open: boolean) => void;
 }) {
   const { date, today, locale, t, onDate } = props;
+  const words = calendarHeaderWords[locale];
   const navigation = useCalendarNavigation();
   const openOverview = (mode: 'week' | 'month') => {
     navigation.jump.current = null;
     navigation.open(mode);
-    if (props.filtering) props.onFilter();
     props.onWeek();
   };
   useLayoutEffect(() => {
-    if (navigation.jump.current?.date === date && props.list) props.onToggle();
-  }, [date, navigation, props.list, props.onToggle]);
+    if (navigation.jump.current?.date === date && props.summaryOpen) props.onSummary(false);
+  }, [date, navigation, props.summaryOpen, props.onSummary]);
   const [month, setMonth] = useState<string | null>(null);
   const reduced = useReducedMotion();
   const monthHeading = useRef<ComponentRef<typeof View>>(null);
@@ -84,39 +93,6 @@ export function CalendarHeader(props: {
               <Text style={s.title}>{title} ⌄</Text>
             </Pressable>
           </View>
-          {props.canFilter && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.navigation.specialist + ': ' + props.staffLabel}
-              aria-expanded={props.filtering}
-              style={[s.circle, props.filtered && s.active]}
-              onPress={props.onFilter}
-            >
-              <View style={s.filter}>
-                {[18, 12, 6].map((w) => (
-                  <View
-                    key={w}
-                    style={{
-                      width: w,
-                      height: 2,
-                      backgroundColor: props.filtered ? colors.card : colors.ink,
-                    }}
-                  />
-                ))}
-              </View>
-            </Pressable>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.day.list + ' / ' + t.day.grid}
-            aria-pressed={props.list}
-            style={[s.circle, props.list && s.active]}
-            onPress={props.onToggle}
-          >
-            <Text style={{ fontSize: 21, color: props.list ? colors.card : colors.ink }}>
-              {props.list ? '☰' : '▦'}
-            </Text>
-          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
@@ -168,7 +144,56 @@ export function CalendarHeader(props: {
             />
           </View>
         </View>
+        <View style={[s.row, s.summary]} testID="calendar-summary">
+          <View style={{ flex: 1 }}>
+            <Text style={s.summaryTitle}>{words.title}</Text>
+            {!!props.summary && <Text style={s.summaryText}>{props.summary}</Text>}
+          </View>
+          <Pressable
+            testID="calendar-summary-action"
+            accessibilityRole="button"
+            accessibilityLabel={props.summaryOpen ? words.back : words.open + ' · ' + words.title}
+            aria-expanded={props.summaryOpen}
+            onPress={() => props.onSummary(!props.summaryOpen)}
+            style={s.action}
+          >
+            <Text style={s.actionText}>
+              {props.summaryOpen ? '‹ ' + words.back : words.open + ' ›'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
+      {props.canFilter && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          testID="calendar-filter"
+          contentContainerStyle={s.chips}
+        >
+          {[{ id: null, displayName: words.all }, ...props.staff].map((person) => {
+            const selected = person.id === props.staffId;
+            return (
+              <Pressable
+                key={person.id ?? 'all'}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  t.navigation.specialist +
+                  ': ' +
+                  (person.id ? person.displayName : t.navigation.allStaff)
+                }
+                accessibilityState={{ selected }}
+                aria-pressed={selected}
+                style={{ justifyContent: 'center' }}
+                onPress={() => props.onStaff(person.id)}
+              >
+                <View style={[s.chip, selected && s.active]}>
+                  <Text style={[s.actionText, selected && s.light]}>{person.displayName}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
       {month && (
         <ClientFiltersSheet
           testID="calendar-sheet"
@@ -329,17 +354,34 @@ const s = StyleSheet.create({
   dateColumn: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, maxWidth: '100%' },
   title: { fontSize: 23, fontWeight: '800', color: colors.ink },
   subtitle: { fontSize: 12, color: colors.muted },
-  circle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
+  summary: {
+    backgroundColor: colors.visitInk,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    gap: 8,
+  },
+  summaryTitle: { fontSize: 15, fontWeight: '700', color: colors.card },
+  summaryText: { fontSize: 13, color: colors.card },
+  action: {
+    backgroundColor: colors.card,
+    borderRadius: 12,
     justifyContent: 'center',
+    paddingHorizontal: 10,
+    maxWidth: '46%',
+  },
+  actionText: { color: colors.ink, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  chips: { gap: 6, alignItems: 'center' },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  active: { backgroundColor: colors.ink },
-  filter: { gap: 3, alignItems: 'center' },
-
+  active: { backgroundColor: colors.visitInk, borderColor: colors.visitInk },
+  light: { color: colors.card },
   monthName: { fontSize: 16, textAlign: 'center', fontWeight: '600' },
   week: { flexDirection: 'row' },
   day: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },

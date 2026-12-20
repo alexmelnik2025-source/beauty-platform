@@ -1,5 +1,6 @@
 import { expect, it } from '@jest/globals';
 import { calendarVisit } from '../src/calendarVisit';
+import { visitCount } from '../src/screens/calendarHeaderWords';
 import { pl } from '../src/locales/pl';
 
 const visit = {
@@ -23,4 +24,16 @@ it('uses the visit interval, approval and payment to paint the block', () => {
     '#ecebe7',
   );
   expect(calendarVisit(visit, pl, now).hint).toBe(pl.visit.drink.tea);
+});
+
+it('formats the calendar count in the six header languages, including teens and compound counts', () => {
+  expect(visitCount(1, 'en')).toBe('1 visit');
+  expect(visitCount(2, 'sq')).toBe('2 vizita');
+  expect(visitCount(3, 'tr')).toBe('3 randevu');
+  expect(visitCount(3, 'ru')).toBe('3 визита');
+  expect(visitCount(11, 'ru')).toBe('11 визитов');
+  expect(visitCount(21, 'uk')).toBe('21 візит');
+  expect(visitCount(21, 'pl')).toBe('21 wizyt');
+  expect(visitCount(22, 'pl')).toBe('22 wizyty');
+  expect(visitCount(112, 'pl')).toBe('112 wizyt');
 });

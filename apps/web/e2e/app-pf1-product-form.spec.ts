@@ -104,6 +104,10 @@ for (const width of [320, 390]) {
         await expect(field('Nazwa')).toHaveValue(card.name);
         await expect(field('Typ')).toHaveValue(card.productType);
         await expect(field('Opis')).toHaveValue(card.description);
+        const description = (await field('Opis').locator('..').boundingBox())!;
+        const category = (await page.getByText('Kategoria', { exact: true }).boundingBox())!;
+        expect(category.y - description.y - description.height).toBeGreaterThanOrEqual(10);
+        expect(category.x + category.width).toBeLessThanOrEqual(width);
         await button('Szkic').click();
         await button('+ Dodaj produkt').click();
         await button('Szkic · ' + card.name).click();

@@ -2191,7 +2191,7 @@ export class BusinessApi {
     );
   }
 
-  /** Moves a confirmed visit to another free time of the same specialist; the client gets an email. */
+  /** Moves a confirmed visit to another free time or specialist; the client gets an email. */
   reschedule(
     orgId: string,
     locationId: string,
@@ -2199,11 +2199,12 @@ export class BusinessApi {
     version: number,
     start: string,
     durationMinutes?: number,
+    staffId?: string,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/reschedule`,
-      { version, start, durationMinutes },
+      { version, start, durationMinutes, staffId },
     );
   }
 

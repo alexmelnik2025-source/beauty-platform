@@ -157,8 +157,8 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
 
     const calendarHeader = page.getByTestId('calendar-header');
     await expect(calendarHeader.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
-    const listMode = calendarHeader.getByRole('button', { name: 'Lista / Siatka' });
-    await expect(listMode).toHaveAttribute('aria-pressed', 'false');
+    const listMode = calendarHeader.getByTestId('calendar-summary-action');
+    await expect(listMode).toHaveAttribute('aria-expanded', 'false');
     await button('Widok tygodnia').click();
     await expect(page.getByText('Wizyty w tygodniu: 0')).toBeVisible();
     await page.addStyleTag({ content: 'html { -webkit-text-size-adjust: 130% !important; }' });
@@ -216,7 +216,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await bookedDay.click();
     await expect(page.getByTestId('week-' + date)).toBeVisible();
     await listMode.click();
-    await expect(listMode).toHaveAttribute('aria-pressed', 'true');
+    await expect(listMode).toHaveAttribute('aria-expanded', 'true');
     await button(/^\d\d:\d\d Ewa Lis · Strzyżenie$/).click();
     await button('Odwołaj wizytę').click();
     const reason = page.getByLabel('Powód (klient go zobaczy)');
@@ -262,7 +262,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expectFitsPhone(page);
     await button('Zablokuj').click();
     await listMode.click();
-    await expect(listMode).toHaveAttribute('aria-pressed', 'false');
+    await expect(listMode).toHaveAttribute('aria-expanded', 'false');
     const blockedTime = page.getByRole('button', {
       name: /Zablokowany czas .*Przerwa obiadowa.*12:00–13:00$/,
     });
