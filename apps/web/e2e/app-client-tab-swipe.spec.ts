@@ -1,5 +1,5 @@
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Page, type Route } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { enlargeText } from './app-audit-client-fixture';
@@ -25,6 +25,9 @@ const selected = (page: Page, name: string) =>
 
 async function drag(session: CDPSession, x: number, y: number, dx: number, dy = 0) {
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await move(session, x, y, dx, dy);
+}
+async function move(session: CDPSession, x: number, y: number, dx: number, dy = 0) {
   for (let i = 1; i <= 6; i++) {
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
@@ -172,9 +175,23 @@ for (const width of [320, 390]) {
       await swipe(touch, -190);
       await selected(page, pl.visits.profile);
       await selected(page, pl.bonuses.tab);
+      // At 320 px the swipe starts on a loading card. Replace it before the first move.
+      let hold!: (route: Route) => void;
+      const favorites = new Promise<Route>((resolve) => {
+        hold = resolve;
+      });
+      await page.route('**/v1/client/favorites', hold, { times: 1 });
       await page.getByRole('tab', { name: pl.favorites.tab, exact: true }).click();
       await selected(page, pl.favorites.tab);
-      await swipe(touch, 190);
+      await expect(page.getByRole('progressbar', { name: pl.loading })).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: 50, y: 520 }],
+      });
+      await (await favorites).fulfill({ json: { items: [] } });
+      await expect(page.getByText(pl.favorites.empty, { exact: true })).toBeVisible();
+      await move(touch, 50, 520, 190);
+      await release(touch);
       await selected(page, pl.appTitle);
       await selected(page, visitCopy.pl.ordersTab);
       await swipe(touch, 190);
