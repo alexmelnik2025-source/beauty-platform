@@ -69,6 +69,20 @@ test('a refused resend is said under the pressed button (task 841)', async ({ pa
     const response = await route.fetch();
     route.fulfill({ response, json: { ...(await response.json()), isPlatformAdmin: true } });
   });
+  await page.route('**/v1/admin/locations/currency-review', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'review',
+          slug: 'studio-review',
+          name: 'Studio Review',
+          country: 'PL',
+          currency: 'EUR',
+          expectedCurrency: 'PLN',
+        },
+      ],
+    }),
+  );
   await page.route('**/v1/admin/outbox', (route) =>
     route.fulfill({
       json: {
@@ -108,6 +122,10 @@ test('a refused resend is said under the pressed button (task 841)', async ({ pa
   await page.waitForURL(/\/pl\/app(?!\/onboarding)/);
   await page.goto('/pl/app/admin/outbox');
   await expect(page.getByText('booking_confirmation')).toBeVisible();
+  const review = page.locator('section').filter({ hasText: 'studio-review' });
+  await expect(review).toContainText('Do sprawdzenia');
+  await expect(review).toContainText('Waluta cen EUR');
+  await expect(review).toContainText('Waluta kraju PLN');
 
   // "Wyślij wszystkie ponownie" refused: said under it, the list stays, nothing at the top.
   const all = page.getByRole('button', { name: 'Wyślij wszystkie ponownie' });

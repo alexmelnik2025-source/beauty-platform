@@ -40,6 +40,7 @@ import {
 } from './organizations.schemas';
 import {
   legalTemplatesSchema,
+  locationCountriesSchema,
   locationListSchema,
   locationSchema,
   organizationListSchema,
@@ -76,6 +77,13 @@ export class OrganizationsController {
   @ApiZodResponse(organizationListSchema)
   list(@CurrentAuth() auth: AuthContext): Promise<OrganizationResponse[]> {
     return this.organizations.listOrganizations(auth.userId);
+  }
+
+  @Get('location-countries')
+  @ApiOperation({ summary: 'Current enabled countries for salon registration and settings' })
+  @ApiZodResponse(locationCountriesSchema)
+  countries() {
+    return this.organizations.countries();
   }
 
   @Get(':orgId')

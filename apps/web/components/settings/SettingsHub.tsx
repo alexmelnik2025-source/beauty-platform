@@ -13,7 +13,7 @@ import { api, ApiError } from '@/lib/api';
 import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { CURRENCIES, currencyName } from '@/lib/time';
+import { CountryField, useSalonCountries } from '@/components/SalonCountry';
 import { salonTimeZones } from '@/lib/country';
 import type { LegalTemplates, Location } from '@/lib/types';
 
@@ -108,6 +108,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const first: SectionKey = hubSections[0] ?? 'booking';
   const hubTitle = kind === 'booking' ? t.nav.onlineBooking : t.nav.salonData;
   const session = useSession();
+  const options = useSalonCountries();
+  const [countryError, setCountryError] = useState(false);
   const url = `/v1/organizations/${session.orgId}/locations/${session.location.id}`;
   const [menu, setMenu] = useState<DraftDrink[]>([]);
   const [loc, setLoc] = useState<LocationSettings | null>(null);
@@ -293,7 +295,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           latitude: point?.latitude ?? null,
           longitude: point?.longitude ?? null,
           phone: form.phone ? normalizePhone(form.phone, dialForTimeZone(form.timezone)) : null,
-          currency: form.currency,
+          ...(form.country !== loc.country || form.currency !== loc.currency
+            ? { country: form.country, currency: form.currency }
+            : {}),
           timezone: form.timezone,
           onlineBookingEnabled: form.onlineBookingEnabled,
           askMood: form.askMood,
@@ -360,6 +364,16 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
       else setMessage(t.actions.saved);
       void session.reload();
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        Array.isArray(err.details) &&
+        err.details.some((d) => d.path === 'country' || d.path === 'currency')
+      ) {
+        setCountryError(true);
+        options.reload();
+        openSection('salon');
+        return;
+      }
       const field = settingsFieldOf(err);
       if (field) showProblem(field);
       else setError(errorText(t, err));
@@ -454,6 +468,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   }
   function discard() {
     if (!loc) return;
+    setCountryError(false);
     setMenu((loc.drinkMenu ?? []).map((d) => ({ ...d, key: d.id })));
     setForm(loc);
     setCoordinates(formatCoordinates(loc.latitude, loc.longitude));
@@ -691,8 +706,22 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   />
                   {fieldError('phone')}
                 </label>
+                <CountryField
+                  {...options}
+                  disabled={busy}
+                  value={form.country}
+                  onChange={(c) => {
+                    setForm({
+                      ...form,
+                      country: c.country,
+                      currency: c.country === loc.country ? loc.currency : c.currency,
+                    });
+                    setCountryError(false);
+                  }}
+                  error={countryError ? t.salonCountry.invalid : undefined}
+                />
                 <label className="field">
-                  <span>{t.settings.timeZone}</span>
+                  <span>{t.salonCountry.zone}</span>
                   <select value={form.timezone} onChange={text('timezone')}>
                     {salonTimeZones(LOCALE_TAGS[locale]).map((z) => (
                       <option key={z.timeZone} value={z.timeZone}>
@@ -710,13 +739,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 </label>
                 <label className="field">
                   <span>{t.settings.currency}</span>
-                  <select value={form.currency} onChange={text('currency')}>
-                    {CURRENCIES.map((c) => (
-                      <option key={c} value={c}>
-                        {currencyName(c, LOCALE_TAGS[locale])}
-                      </option>
-                    ))}
-                  </select>
+                  <input readOnly value={form.currency} />
                   <span className="small muted">{t.settings.currencyHint}</span>
                 </label>
                 <label className="field">

@@ -1,3 +1,4 @@
+import { warsaw } from './salonCountries';
 import { expect, it } from 'vitest';
 import type { Location } from '../src/api';
 import { salonChanges, salonForm } from '../src/salon';
@@ -10,6 +11,7 @@ const location: Location = {
   addressLine: 'Rynek 2',
   city: 'Warszawa',
   postalCode: 'old code',
+  country: 'PL',
   timezone: 'Europe/Warsaw',
   currency: 'PLN',
   phone: null,
@@ -53,5 +55,11 @@ it.each([
   ['America/Toronto', 'M5V 2T6', { changes: { postalCode: 'M5V 2T6' } }],
 ] as const)('validates an edited postal code for %s', (timezone, postalCode, result) => {
   const saved = { ...location, timezone };
-  expect(salonChanges(saved, { ...salonForm(saved), postalCode })).toEqual(result);
+  expect(
+    salonChanges(
+      saved,
+      { ...salonForm(saved), postalCode },
+      timezone === warsaw.timezone ? warsaw.postalCodePattern : undefined,
+    ),
+  ).toEqual(result);
 });

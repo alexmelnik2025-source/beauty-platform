@@ -1,9 +1,16 @@
+import { warsaw, prague } from './salonCountries';
 import { describe, expect, it } from 'vitest';
 import { currencyForTimeZone, regionForTimeZone, salonZoneOf } from '../src/country';
-import { emptyNewSalon, newSalonBodies, postalCodeFor, withTimeZone } from '../src/newSalon';
+import {
+  emptyNewSalon,
+  newSalonBodies,
+  normalizePostalCode,
+  withTimeZone,
+  withCountry,
+} from '../src/newSalon';
 
 const filled = {
-  ...emptyNewSalon('Europe/Warsaw'),
+  ...emptyNewSalon(warsaw),
   orgName: ' GESTALT ',
   addressLine: 'ul. Józefa Bema 91',
   city: 'Warszawa',
@@ -11,7 +18,7 @@ const filled = {
 };
 
 describe('"Załóż salon" (task 350)', () => {
-  it('suggests the phone’s country and its currency', () => {
+  it('keeps legacy timezone labels separate from the registration defaults', () => {
     expect(salonZoneOf('Europe/Prague')).toBe('Europe/Prague');
     expect(salonZoneOf('Europe/Kyiv')).toBe('Europe/Kiev');
     expect(salonZoneOf('America/New_York')).toBe('Europe/Warsaw');
@@ -19,39 +26,39 @@ describe('"Załóż salon" (task 350)', () => {
     expect(regionForTimeZone('Europe/Kyiv')).toBe('UA');
     expect(currencyForTimeZone('Europe/Kiev')).toBe('UAH');
     expect(currencyForTimeZone('Europe/Berlin')).toBe('EUR');
-    expect(emptyNewSalon('Europe/Prague')).toMatchObject({
-      currency: 'CZK',
-      currencyChosen: false,
-    });
+    expect(emptyNewSalon()).toMatchObject({ country: '', currency: '', company: '' });
+    expect(emptyNewSalon(prague)).toMatchObject({ country: 'CZ', currency: 'CZK' });
   });
 
-  it('changes the currency with the country until the person picks one', () => {
-    const czech = withTimeZone(emptyNewSalon('Europe/Warsaw'), 'Europe/Prague');
-    expect(czech.currency).toBe('CZK');
-    const chosen = { ...czech, currency: 'EUR', currencyChosen: true };
-    expect(withTimeZone(chosen, 'Europe/Budapest')).toMatchObject({
-      timezone: 'Europe/Budapest',
-      currency: 'EUR',
+  it('changes the market with the salon country independently of company and time zone', () => {
+    const czech = withCountry(filled, prague);
+    expect(czech).toMatchObject({ country: 'CZ', currency: 'CZK', company: 'PL' });
+    const changed = withTimeZone(czech, 'Europe/Budapest');
+    expect(changed).toMatchObject({ timezone: 'Europe/Budapest', currency: 'CZK', country: 'CZ' });
+    expect(newSalonBodies(changed, 'pl')).toMatchObject({
+      organization: { country: 'PL' },
+      location: { country: 'CZ', currency: 'CZK' },
     });
   });
 
   it('checks Polish postal codes and adds the dash', () => {
-    expect(postalCodeFor('Europe/Warsaw', '01233')).toBe('01-233');
-    expect(postalCodeFor('Europe/Warsaw', ' 01-233 ')).toBe('01-233');
-    expect(postalCodeFor('Europe/Warsaw', '1-233')).toBeNull();
-    expect(postalCodeFor('Europe/Prague', '110 00')).toBe('110 00');
-    expect(postalCodeFor('Europe/Prague', '11')).toBeNull();
+    expect(normalizePostalCode('01233', warsaw.postalCodePattern)).toBe('01-233');
+    expect(normalizePostalCode(' 01-233 ', warsaw.postalCodePattern)).toBe('01-233');
+    expect(normalizePostalCode('1-233', warsaw.postalCodePattern)).toBeNull();
+    expect(normalizePostalCode('110 00', prague.postalCodePattern)).toBe('110 00');
+    expect(normalizePostalCode('11', prague.postalCodePattern)).toBeNull();
   });
 
   it('builds the company and the salon; an empty salon name is the company’s', () => {
     expect(newSalonBodies(filled, 'uk')).toEqual({
-      organization: { name: 'GESTALT' },
+      organization: { name: 'GESTALT', country: 'PL' },
       location: {
         name: 'GESTALT',
         addressLine: 'ul. Józefa Bema 91',
         city: 'Warszawa',
         postalCode: '01-233',
         timezone: 'Europe/Warsaw',
+        country: 'PL',
         currency: 'PLN',
         defaultLocale: 'uk',
       },

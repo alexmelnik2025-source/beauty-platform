@@ -55,8 +55,18 @@ for (const locale of LOCALES) {
         await page.goto(preview());
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await button(page, t.salons.create).click();
-        await expectAuditTextFits(button(page, t.salon.choiceChange + ': ' + t.salon.timeZone));
-        await expectAuditTextFits(button(page, t.salon.choiceChange + ': ' + t.salon.currency));
+        await expectAuditTextFits(button(page, t.salon.choiceChange + ': ' + t.salonCountry.zone));
+        await expectAuditTextFits(
+          button(page, t.salon.choiceChange + ': ' + t.salonCountry.location),
+        );
+        await expectAuditTextFits(
+          button(page, t.salon.choiceChange + ': ' + t.salonCountry.company),
+        );
+        await button(page, t.salon.choiceChange + ': ' + t.salonCountry.location).click();
+        await expect(page.getByRole('radio', { checked: true })).toHaveCount(1);
+        await expectAuditTextFits(page.getByRole('radio'));
+        await page.getByRole('radio').click();
+        await expect(page.getByLabel(t.salon.currency + ': PLN')).toBeVisible();
         await layout(page);
       });
       test('staff profile without assigned services', async ({ page }) => {

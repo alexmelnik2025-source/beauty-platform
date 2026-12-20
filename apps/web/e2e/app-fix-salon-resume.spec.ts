@@ -1,3 +1,4 @@
+import { mockSalonCountries } from './location-countries';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -8,6 +9,7 @@ const locationBody = {
   addressLine: 'Rynek 1',
   city: 'Warszawa',
   postalCode: '00-001',
+  country: 'PL',
   timezone: 'Europe/Warsaw',
   currency: 'PLN',
   defaultLocale: 'pl',
@@ -63,6 +65,7 @@ async function leavePartialSalon(page: Page) {
     return route.fulfill({ status: 201, json: location });
   });
 
+  await mockSalonCountries(page);
   await page.goto(app.url);
   await button(page, pl.salons.create).click();
   const heading = page.getByRole('heading', { name: pl.newSalon.title });
@@ -93,7 +96,7 @@ test('discarding the first location keeps the created organization for the next 
   await fillLocation(page);
   await button(page, pl.newSalon.create).click();
   await expect(page.getByRole('tab', { name: pl.navigation.calendar })).toBeVisible();
-  expect(organizationPosts).toEqual([{ name: organization.name }]);
+  expect(organizationPosts).toEqual([{ name: organization.name, country: 'PL' }]);
   expect(locationPosts).toEqual([locationBody, locationBody]);
 });
 

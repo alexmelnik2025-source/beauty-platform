@@ -189,6 +189,7 @@ test('after restart only the owner resumes the saved company and a double press 
       addressLine: address,
       city,
       postalCode,
+      country: 'PL',
       timezone: 'Europe/Warsaw',
       currency: 'PLN',
       defaultLocale: 'pl',

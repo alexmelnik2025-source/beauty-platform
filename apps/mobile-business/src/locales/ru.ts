@@ -1,6 +1,15 @@
 import type { Dictionary } from './pl';
 
 export const ru: Dictionary = {
+  salonCountry: {
+    location: 'Страна салона',
+    company: 'Страна регистрации компании',
+    choose: 'Выберите страну',
+    invalid: 'Проверьте страну и валюту.',
+    unavailable: 'Нет доступных стран.',
+    hint: 'Валюта зависит от страны салона.',
+    zone: 'Часовой пояс',
+  },
   reminder: {
     title: 'Рассчитай свой день',
     ended: 'Смена закончилась в {time}.',

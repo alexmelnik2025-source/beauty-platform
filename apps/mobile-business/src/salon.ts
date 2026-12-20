@@ -49,6 +49,7 @@ export interface SalonForm {
   /** Task 322, "Języki w salonie": shown on the booking page. */
   languages: SpokenLanguage[];
   /** Task 323: "Kraj i strefa czasowa" and "Waluta cen", chosen from the lists in country.ts. */
+  country: string;
   timezone: string;
   currency: string;
   /** Task 324: "Regulamin i prywatność" — Markdown, as on the salon's pages. */
@@ -94,6 +95,7 @@ export function salonForm(location: Location): SalonForm {
     askNote: location.askNote,
     coordinates: formatCoordinates(location.latitude, location.longitude),
     languages: Array.isArray(location.languages) ? [...location.languages] : [],
+    country: location.country,
     timezone: location.timezone,
     currency: location.currency,
     bookingTerms: location.bookingTerms ?? '',
@@ -134,6 +136,7 @@ export interface SalonChanges {
   latitude?: number | null;
   longitude?: number | null;
   languages?: SpokenLanguage[];
+  country?: string;
   timezone?: string;
   currency?: string;
   bookingTerms?: string;
@@ -181,15 +184,16 @@ function whole(typed: string, min: number, max: number): number | null {
 export function salonChanges(
   location: Location,
   form: SalonForm,
+  postalCodePattern?: string,
 ): { changes: SalonChanges } | { problem: SalonProblem } {
   const name = form.name.trim();
   const addressLine = form.addressLine.trim();
   const city = form.city.trim();
   const typedCode = form.postalCode.trim();
   const postalCode =
-    typedCode === location.postalCode && form.timezone === location.timezone
+    typedCode === location.postalCode
       ? typedCode
-      : normalizePostalCode(typedCode, form.timezone === 'Europe/Warsaw');
+      : normalizePostalCode(typedCode, postalCodePattern);
   if (!name || name.length > 100) return { problem: 'name' };
   if (!addressLine || addressLine.length > 200) return { problem: 'address' };
   if (!city || city.length > 100) return { problem: 'city' };
@@ -254,6 +258,7 @@ export function salonChanges(
   const savedLanguages = Array.isArray(location.languages) ? location.languages : [];
   if (!sameSelection(form.languages, savedLanguages))
     changes.languages = [...new Set(form.languages)];
+  if (form.country !== location.country) changes.country = form.country;
   if (form.timezone !== location.timezone) changes.timezone = form.timezone;
   if (form.currency !== location.currency) changes.currency = form.currency;
   // Only when changed: a salon that took bookings before the texts existed still saves the rest.

@@ -606,6 +606,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -670,6 +674,33 @@
         ]
       }
     },
+    "/v1/organizations/location-countries": {
+      "get": {
+        "operationId": "OrganizationsController_countries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationCountries"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Current enabled countries for salon registration and settings",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}": {
       "get": {
         "operationId": "OrganizationsController_get",
@@ -706,6 +737,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -753,6 +788,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -763,11 +802,9 @@
                     "pattern": "^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])$"
                   },
                   "timezone": {
-                    "default": "Europe/Warsaw",
                     "type": "string"
                   },
                   "currency": {
-                    "default": "PLN",
                     "type": "string",
                     "enum": [
                       "PLN",
@@ -1254,6 +1291,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -18567,6 +18608,33 @@
         ]
       }
     },
+    "/v1/admin/locations/currency-review": {
+      "get": {
+        "operationId": "LocationReviewController_review",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationCurrencyReview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Locations with missing or incompatible country currency settings",
+        "tags": [
+          "platform admin"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/audit-log": {
       "get": {
         "description": "Field names only, never their values. Visits have their own history.",
@@ -28029,6 +28097,9 @@
           "timezone": {
             "type": "string"
           },
+          "country": {
+            "type": "string"
+          },
           "currency": {
             "type": "string",
             "description": "ISO 4217; prices are in hundredths of it"
@@ -28277,6 +28348,7 @@
           "name",
           "slug",
           "timezone",
+          "country",
           "currency",
           "addressLine",
           "city",
@@ -28311,6 +28383,73 @@
         ],
         "additionalProperties": false
       },
+      "LocationCountries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "country": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "currency": {
+              "type": "string"
+            },
+            "postalCodePattern": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "country",
+            "name",
+            "timezone",
+            "currency",
+            "postalCodePattern"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "LocationCurrencyReview": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "country": {
+              "type": "string"
+            },
+            "currency": {
+              "type": "string"
+            },
+            "expectedCurrency": {
+              "nullable": true,
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "slug",
+            "name",
+            "country",
+            "currency",
+            "expectedCurrency"
+          ],
+          "additionalProperties": false
+        }
+      },
       "LocationList": {
         "type": "array",
         "items": {
@@ -28333,6 +28472,9 @@
               "description": "Public booking link: /b/<slug>"
             },
             "timezone": {
+              "type": "string"
+            },
+            "country": {
               "type": "string"
             },
             "currency": {
@@ -28583,6 +28725,7 @@
             "name",
             "slug",
             "timezone",
+            "country",
             "currency",
             "addressLine",
             "city",

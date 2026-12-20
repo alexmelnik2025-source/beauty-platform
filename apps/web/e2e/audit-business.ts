@@ -1,3 +1,4 @@
+import { polishMarket, salonCountriesPath } from './location-countries';
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type {
@@ -25,6 +26,7 @@ const salon: Location = {
   organizationId: 'org',
   name: 'Studio DR',
   slug: 'studio-dr',
+  country: 'PL',
   timezone: 'Europe/Warsaw',
   currency: 'PLN',
   addressLine: 'Rynek 1',
@@ -148,6 +150,7 @@ export async function installAuditSession(
   };
   const reads: Record<string, unknown> = {
     ...readsByRole[role],
+    [salonCountriesPath]: [polishMarket],
     [`${organization}/permissions`]: { permissions: catalog, me: { role, permissions } },
   };
   if (role !== 'staff' || permissions.manageShop) {

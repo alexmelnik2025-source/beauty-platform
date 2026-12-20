@@ -110,8 +110,11 @@ describe('courier delivery', () => {
 
   it('fails closed for missing settings, an unknown seller country or an incompatible currency', async () => {
     const body = await guest();
-    for (const country of ['LV', 'ZZ', 'PL']) {
-      await ctx.prisma.organization.update({ where: { id: orgId }, data: { country } });
+    await expect(
+      ctx.prisma.location.update({ where: { id: locationId }, data: { country: 'ZZ' } }),
+    ).rejects.toMatchObject({ code: 'P2003' });
+    for (const country of ['LV', 'PL']) {
+      await ctx.prisma.location.update({ where: { id: locationId }, data: { country } });
       if (country === 'PL') {
         await ctx.prisma.location.update({ where: { id: locationId }, data: { currency: 'EUR' } });
       }

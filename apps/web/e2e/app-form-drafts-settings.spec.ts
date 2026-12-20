@@ -1,3 +1,4 @@
+import { mockSalonCountries } from './location-countries';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -267,6 +268,7 @@ test('new salon protects entered details and retries only the unfinished locatio
     return route.fulfill({ status: 201, json: salon });
   });
 
+  await mockSalonCountries(page);
   await page.goto(app.url);
   const create = button(page, pl.newSalon.create);
   const back = button(page, pl.salon.back);
@@ -299,6 +301,7 @@ test('new salon protects entered details and retries only the unfinished locatio
     addressLine: salon.addressLine,
     city: salon.city,
     postalCode: salon.postalCode,
+    country: 'PL',
     timezone: salon.timezone,
     currency: salon.currency,
     defaultLocale: 'pl',

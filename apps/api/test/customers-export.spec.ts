@@ -362,6 +362,7 @@ describe('clients CSV export', () => {
     const home = await ctx.prisma.location.findFirstOrThrow({ where: { organizationId: orgId } });
     const praha = await ctx.prisma.location.create({
       data: {
+        country: 'CZ',
         organizationId: orgId,
         name: 'Barber Praha',
         slug: 'barber-praha',

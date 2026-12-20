@@ -1,3 +1,4 @@
+import { polishMarket, salonCountriesPath } from './location-countries';
 import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -31,6 +32,7 @@ test('typing a contact, code and salon name sends only the submitted requests', 
   await page.route('**/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     calls.push(path);
+    if (path === salonCountriesPath) return route.fulfill({ json: [polishMarket] });
     if (path === '/v1/auth/code') return route.fulfill({ json: { channel: 'email' } });
     if (path === '/v1/auth/code/verify') return route.fulfill({ json: tokens });
     if (path === '/v1/me')
@@ -47,7 +49,7 @@ test('typing a contact, code and salon name sends only the submitted requests', 
   await page.getByRole('button', { name: t.salons.create }).click();
   await page.getByLabel(t.newSalon.orgName, { exact: true }).pressSequentially('Studio');
   await expect(page.getByLabel(t.newSalon.orgName, { exact: true })).toHaveValue('Studio');
-  expect(calls).toEqual(['/v1/auth/code', '/v1/auth/code/verify', '/v1/me']);
+  expect(calls).toEqual(['/v1/auth/code', '/v1/auth/code/verify', '/v1/me', salonCountriesPath]);
 });
 
 test('returning to salons and profile reuses the list and the saved languages', async ({

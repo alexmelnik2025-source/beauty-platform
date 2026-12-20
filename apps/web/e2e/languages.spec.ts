@@ -1,3 +1,4 @@
+import { enableTestMarket, clearTestMarkets } from './location-countries';
 import {
   expect,
   test,
@@ -50,6 +51,7 @@ async function istanbulSalon(api: APIRequestContext): Promise<string> {
   const org = await json<{ id: string }>(
     await api.post('/v1/organizations', { headers: owner, data: { name: 'Berber Moda' } }),
   );
+  enableTestMarket('TR');
   const location = await json<{ id: string; slug: string }>(
     await api.post(`/v1/organizations/${org.id}/locations`, {
       headers: owner,
@@ -59,6 +61,7 @@ async function istanbulSalon(api: APIRequestContext): Promise<string> {
         city: 'İstanbul',
         postalCode: '34710',
         timezone: 'Europe/Istanbul',
+        country: 'TR',
         currency: 'TRY',
         defaultLocale: 'tr',
         minLeadMinutes: 180,
@@ -94,6 +97,8 @@ async function istanbulSalon(api: APIRequestContext): Promise<string> {
   );
   return location.slug;
 }
+
+test.afterEach(clearTestMarkets);
 
 test('a client books in Turkish and reads the visit in Albanian', async ({ browser, request }) => {
   const slug = await istanbulSalon(request);

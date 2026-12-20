@@ -18,3 +18,27 @@ export async function suspendMarket({ prisma }: TestContext, at = new Date()) {
     ]);
   });
 }
+
+/** Temporary non-launch markets for the real registration and booking scenarios. */
+export async function publishMarket(
+  { prisma }: TestContext,
+  countryCode: string,
+  currency: string,
+  timezone: string,
+) {
+  const extra = !(await prisma.country.findUnique({ where: { iso2: countryCode } }));
+  if (extra) await prisma.country.create({ data: { iso2: countryCode, name: countryCode } });
+  const seed = await prisma.countrySettings.findFirstOrThrow({ where: { countryCode: 'PL' } });
+  await prisma.countrySettings.create({
+    data: { ...seed, countryCode, currency, timezone, postalCodePattern: '^.{3,12}$' },
+  });
+  onTestFinished(async () => {
+    await prisma.countrySettings.delete({
+      where: { countryCode_version: { countryCode, version: seed.version } },
+    });
+    if (extra) {
+      await prisma.location.deleteMany({ where: { country: countryCode } });
+      await prisma.country.delete({ where: { iso2: countryCode } });
+    }
+  });
+}

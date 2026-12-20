@@ -32,6 +32,7 @@ async function createSalon(tx, organizationId, slug, email, today) {
   });
   const location = await tx.location.create({
     data: {
+      country: 'PL',
       organizationId,
       slug,
       name,
