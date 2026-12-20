@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { formatDay } from '../../mobile-client/src/format';
+import { LOCALE_TAGS } from '../../mobile-client/src/format';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
 import { expectAuditTextFits } from './audit-business';
@@ -94,7 +94,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 
-for (const locale of ['pl', 'ru'] as const) {
+for (const locale of ['pl', 'ru', 'uk', 'en', 'tr', 'sq'] as const) {
   for (const width of [320, 390]) {
     test.describe(`${locale} at ${width}px`, () => {
       test.use({ locale, viewport: { width, height: 750 }, isMobile: true });
@@ -117,10 +117,11 @@ for (const locale of ['pl', 'ru'] as const) {
           await control(
             footer.getByRole('button', { name: n === 4 ? b.reserve : b.next, exact: true }),
           );
-          const summary = n === 3 ? page.getByText(service.name + ' · ' + master) : footer;
+          const summary = n >= 3 ? page.getByText(service.name + ' · ' + master) : footer;
           await expect(summary).toContainText(/80\s*zł/);
           if (n !== 1) await expect(summary).toContainText(master);
-          if (n !== 3) await wrapped(footer.getByText(service.name, { exact: true }));
+          if (n < 3) await wrapped(footer.getByText(service.name, { exact: true }));
+          if (n === 4) await wrapped(summary);
           await expectAuditTextFits(summary);
           await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
         }
@@ -149,9 +150,22 @@ for (const locale of ['pl', 'ru'] as const) {
         await button(w.open).click();
         const panel = page.getByRole('region', { name: w.title });
         const hours = windowControls(panel, locale);
-        const day = button(w.wait + ': ' + formatDay(fullDay, locale));
+        // Chromium and Node can ship different date patterns for Albanian.
+        const [fullLabel, availableLabel] = await page.evaluate(
+          ({ tag, dates }) => {
+            const formatter = new Intl.DateTimeFormat(tag, {
+              timeZone: 'UTC',
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+            });
+            return dates.map((value) => formatter.format(new Date(value)));
+          },
+          { tag: LOCALE_TAGS[locale], dates: [fullDay, date] },
+        );
+        const day = button(w.wait + ': ' + fullLabel);
         await expect(day).toBeVisible();
-        await expect(button(w.wait + ': ' + formatDay(date, locale))).toHaveCount(0);
+        await expect(button(w.wait + ': ' + availableLabel)).toHaveCount(0);
         await hours.toggle.check();
         await control(hours.from);
         await control(hours.to);
@@ -174,8 +188,27 @@ for (const locale of ['pl', 'ru'] as const) {
         await aboveFooter(page.getByText(b.marketing, { exact: true }));
         await button(b.next).click();
         await step(4, b.summary);
-        await expect(footer).toContainText('11:00');
+        await expect(page.getByText(/^11:00 ·/)).toBeVisible();
+        const price = footer.getByText(/80\s*zł/);
+        const payment = footer.getByText(b.salonPayment, { exact: true });
+        await expectAuditTextFits(footer);
+        await expect(footer).not.toContainText(/11:00|Koloryzacja|Aleksandra|45 min/);
+        const reserveBox = (await button(b.reserve).boundingBox())!;
+        const priceBox = (await price.boundingBox())!;
+        const hintBox = (await payment.boundingBox())!;
+        expect(priceBox.x + priceBox.width).toBeLessThanOrEqual(reserveBox.x);
+        expect(priceBox.y + priceBox.height).toBeLessThanOrEqual(hintBox.y);
+        expect(reserveBox.y).toBeLessThan(hintBox.y + hintBox.height);
+        expect(reserveBox.y + reserveBox.height).toBeGreaterThan(priceBox.y);
+        for (const text of [b.whoIsComing, 'AN', 'Anna Nowak', '600100200', 'anna@example.com']) {
+          await expectAuditTextFits(page.getByText(text, { exact: true }));
+        }
+        await control(button(b.editContact));
         await aboveFooter(page.getByText(b.agreementLead, { exact: false }));
+        await button(b.editContact).click();
+        await step(3, b.yourVisit);
+        await expect(page.getByLabel(b.name, { exact: true })).toHaveValue('Anna Nowak');
+        await expect(page.getByLabel(b.phone, { exact: true })).toHaveValue('600100200');
       });
     });
   }

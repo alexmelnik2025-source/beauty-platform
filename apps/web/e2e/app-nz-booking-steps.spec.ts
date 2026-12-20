@@ -30,7 +30,7 @@ for (const width of [320, 390]) {
     async function checkStep(n: number, title: string) {
       await expect(page.getByText('Krok ' + n + ' z 4', { exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
-      const summary = n === 3 ? page.getByText(/^Strzyżenie · Ola ·/) : footer;
+      const summary = n >= 3 ? page.getByText(/^Strzyżenie · Ola ·/) : footer;
       await expect(summary).toContainText('Strzyżenie');
       await expect(summary).toContainText(/80\s*zł/);
       await expect(
@@ -56,8 +56,11 @@ for (const width of [320, 390]) {
     await page.getByLabel('Telefon', { exact: true }).fill('600100200');
     await button('Dalej').click();
     await checkStep(4, 'Podsumowanie');
-    await expect(footer).toContainText('Ola');
-    await expect(footer).toContainText('11:00');
+    await expect(page.getByText(/^Strzyżenie · Ola ·/)).toBeVisible();
+    await expect(page.getByText(/^11:00 ·/)).toBeVisible();
+    await expect(footer).toContainText(/80\s*zł/);
+    await expect(footer).toContainText('płatność w salonie');
+    await expect(footer).not.toContainText(/Strzyżenie|Ola|11:00/);
     await button('‹ Wróć').click();
     await checkStep(3, 'Twoja wizyta');
     await expect(page.getByLabel('Telefon', { exact: true })).toHaveValue('600100200');

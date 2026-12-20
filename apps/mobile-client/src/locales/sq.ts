@@ -246,6 +246,8 @@ export const sq: Dictionary = {
     summary: 'Përmbledhje',
     next: 'Vazhdo',
     signInToBook: 'Shkruani emailin për të hyrë me kod dhe për të përfunduar rezervimin.',
+    whoIsComing: 'Kush do të vijë',
+    salonPayment: 'pagesa në sallon',
     bookingFor: 'Rezervimi për: {contact}',
     editContact: 'Ndrysho',
     reserve: 'Rezervo',

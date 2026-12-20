@@ -240,6 +240,8 @@ export const pl = {
     summary: 'Podsumowanie',
     next: 'Dalej',
     signInToBook: 'Podaj e-mail, aby zalogować się kodem i dokończyć rezerwację.',
+    whoIsComing: 'Kto przyjdzie',
+    salonPayment: 'płatność w salonie',
     bookingFor: 'Rezerwujemy na: {contact}',
     editContact: 'Zmień',
     reserve: 'Zarezerwuj',
