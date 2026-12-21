@@ -1,4 +1,4 @@
-import { ApiError } from './api';
+import { ApiError, type PortfolioPhotos } from './api';
 import type { Dictionary } from './i18n';
 
 /**
@@ -38,4 +38,20 @@ export function uploadErrorText(error: unknown, t: Dictionary): string | null {
   if (error.code === 'PHOTO_TOO_LARGE' || error.status === 413) return s.photoTooLarge;
   if (error.code === 'UNSUPPORTED_PHOTO' || error.status === 415) return s.photoBadType;
   return null;
+}
+
+/** Portfolio reads expose the service name only. Never replay an ambiguous upload. */
+export function workOutcome(
+  before: PortfolioPhotos,
+  after: PortfolioPhotos,
+  caption: string,
+  serviceName: string,
+  uniqueName: boolean,
+) {
+  const added = after.filter((row) => !before.some((old) => old.id === row.id));
+  const matches = added.filter((row) => row.caption === caption && row.serviceName === serviceName);
+  if (matches.length === 1 && uniqueName) return 'saved';
+  if (matches.length || added.some((row) => row.caption === caption && !row.serviceName))
+    return 'unknown';
+  return 'missing';
 }
