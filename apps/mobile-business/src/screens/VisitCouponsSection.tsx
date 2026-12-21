@@ -304,9 +304,7 @@ function VisitCouponsCard(props: Props) {
               />
             </View>
           )}
-          {note?.couponId === coupon.id ? (
-            <CouponWriteError message={note.text} t={t} checking={checking} />
-          ) : null}
+          {note?.couponId === coupon.id ? <ErrorText>! {note.text}</ErrorText> : null}
         </View>
       ))}
 
