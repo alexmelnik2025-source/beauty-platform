@@ -294,13 +294,13 @@ function NewSalonFormScreen(props: NewSalonProps) {
     setProblem(null);
     let organization = props.organization;
     let orgId = organization?.id;
-    let checkLocations = !!orgId;
     try {
+      // Only an owner can list every location and create the first one. Refresh
+      // memberships on retry just as on startup. The server enforces the role on POST.
+      const { organizations } = await props.api.me();
       if (!orgId) {
-        const { organizations } = await props.api.me();
         const recovered = attempt.current && recoveredOrganization(attempt.current, organizations);
         if (recovered === 'ambiguous') throw new ApiError(409, 'Ambiguous organization');
-        checkLocations = !!recovered;
         let org = recovered;
         if (!org) {
           attempt.current = {
@@ -321,9 +321,11 @@ function NewSalonFormScreen(props: NewSalonProps) {
         await rememberPending(orgId, true);
       }
       // Compare against the submitted address even if the form changed after a lost reply.
-      const locations = checkLocations ? await props.api.locations(orgId) : [];
+      const owned = organizations.some((org) => org.id === orgId && org.role === 'owner');
+      const locations = owned ? await props.api.locations(orgId) : [];
       const submitted = organization?.submitted ?? bodies.location;
       if (
+        locations.length &&
         !locations.some(
           (item) =>
             item.name === submitted.name &&
@@ -333,6 +335,9 @@ function NewSalonFormScreen(props: NewSalonProps) {
             item.country === submitted.country,
         )
       ) {
+        throw new ApiError(409, 'Unexpected first location');
+      }
+      if (!locations.length) {
         props.onOrganizationCreated({
           id: orgId,
           name: organization?.name ?? bodies.organization.name,
