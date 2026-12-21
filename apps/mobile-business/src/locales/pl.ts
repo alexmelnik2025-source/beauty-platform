@@ -2249,6 +2249,10 @@ export const pl = {
     },
   },
   vouchers: {
+    checkSale:
+      'Brak potwierdzenia sprzedaży. Sprawdź kwotę i odbiorcę na liście bonów przed ponowną sprzedażą.',
+    checkedList: 'Lista sprawdzona',
+    checkPayment: 'Nie potwierdzono płatności. Sprawdź historię płatności przed ponowną próbą.',
     open: 'Bony podarunkowe',
     back: '‹ Wróć',
     title: 'Bony podarunkowe',

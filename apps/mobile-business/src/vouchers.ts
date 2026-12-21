@@ -1,4 +1,10 @@
-import { ApiError, type GiftVoucher, type VisitVoucherPayments } from './api';
+import {
+  ApiError,
+  type GiftVoucher,
+  type GiftVoucherDetails,
+  type GiftVoucherList,
+  type VisitVoucherPayments,
+} from './api';
 import { addDays, dayTitle, formatPrice, type DayLocale } from './day';
 import { errorText } from './errors';
 import { fill, type Dictionary } from './i18n';
@@ -185,4 +191,51 @@ export function visitVoucherLeft(toPayGrosze: number | null, paidGrosze: number)
 export function visitVoucherAmount(toPayGrosze: number | null, paidGrosze: number): string {
   const left = voucherRemainder(toPayGrosze, paidGrosze);
   return left === null ? '' : tipInput(left);
+}
+
+/** A missing receipt (including malformed 2xx JSON) does not rule out a committed write. */
+export function uncertainVoucherWrite(error: unknown): boolean {
+  return (
+    !(error instanceof ApiError) ||
+    error.status < 400 ||
+    error.status === 408 ||
+    error.status >= 500
+  );
+}
+
+export interface CounterPayment {
+  amountGrosze: number;
+  priorIds: string[];
+}
+
+export function hasCounterPayment(uses: GiftVoucherDetails['uses'], attempt: CounterPayment) {
+  const prior = new Set(attempt.priorIds);
+  return uses.some(
+    (use) =>
+      !prior.has(use.id) &&
+      !use.undoneDate &&
+      !use.appointmentId &&
+      use.amountGrosze === attempt.amountGrosze,
+  );
+}
+
+export function markCancelled(
+  list: GiftVoucherList | null,
+  cancelled: GiftVoucher,
+): GiftVoucherList | null {
+  const old = list?.vouchers.find((x) => x.id === cancelled.id);
+  if (!list || !old || old.status !== 'active') return list;
+  const soon = list.expiringSoon;
+  return {
+    ...list,
+    vouchers: list.vouchers.map((x) => (x.id === cancelled.id ? cancelled : x)),
+    activeBalanceGrosze: Math.max(0, list.activeBalanceGrosze - old.balanceGrosze),
+    expiringSoon: endsSoon(old, soon.until)
+      ? {
+          ...soon,
+          count: Math.max(0, soon.count - 1),
+          balanceGrosze: Math.max(0, soon.balanceGrosze - old.balanceGrosze),
+        }
+      : soon,
+  };
 }

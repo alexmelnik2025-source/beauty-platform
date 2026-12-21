@@ -2254,6 +2254,10 @@ export const en: Dictionary = {
     },
   },
   vouchers: {
+    checkSale:
+      'Sale unconfirmed. Check the amount and recipient in the voucher list before selling again.',
+    checkedList: 'I checked the list',
+    checkPayment: 'Payment unconfirmed. Check the payment history before trying again.',
     open: 'Gift vouchers',
     back: '‹ Back',
     title: 'Gift vouchers',
