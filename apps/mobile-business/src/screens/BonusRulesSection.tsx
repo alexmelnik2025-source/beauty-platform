@@ -4,9 +4,10 @@ import { AddButton, Setting, styles as layout, Choice } from './LoyaltyControls'
 import { chipStyles } from './chipStyles';
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useEffect, useRef, useState } from 'react';
+import { useLoyaltyLoad } from './useLoyaltyLoad';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, LoyaltyBonusRules } from '../api';
+import { ApiError, type BusinessApi, type Locale } from '../api';
 import {
   bonusGives,
   bonusRows,
@@ -25,7 +26,7 @@ import type { SalonChoice } from './SalonsScreen';
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 
 /** A null entry removes a row. Other entries hold only fields the user changed. */
-export type RuleRowChanges<Row> = Record<string, Partial<Row> | null>;
+export type RuleRowChanges<Row> = Record<string, { original?: Row; fields?: Partial<Row> } | null>;
 
 export function editableRuleRows<Row extends object>(
   saved: { id: string }[],
@@ -36,16 +37,26 @@ export function editableRuleRows<Row extends object>(
 ) {
   const all = values.map((value, index) => ({ key: `saved:${saved[index]!.id}`, value }));
   for (const key of Object.keys(changes)) {
-    if (key.startsWith('new:')) all.push({ key, value: empty });
+    // A replacement may recreate row IDs. Keep edited rows for review even if
+    // the original disappeared. Untouched rows always come from the latest read.
+    if (!all.some((row) => row.key === key) && changes[key]) {
+      all.push({ key, value: changes[key]?.original ?? empty });
+    }
   }
   const rows = all
     .filter(({ key }) => changes[key] !== null)
-    .map(({ key, value }) => ({ key, value: { ...value, ...changes[key] } }));
+    .map(({ key, value }) => ({ key, value: { ...value, ...changes[key]?.fields } }));
 
   return {
     rows,
     change: (key: string, fields: Partial<Row>) =>
-      onChange({ ...changes, [key]: { ...changes[key], ...fields } }),
+      onChange({
+        ...changes,
+        [key]: {
+          original: all.find((row) => row.key === key)?.value,
+          fields: { ...changes[key]?.fields, ...fields },
+        },
+      }),
     remove: (key: string) => onChange({ ...changes, [key]: null }),
     add: () => onChange({ ...changes, [`new:${Object.keys(changes).length}`]: {} }),
   };
@@ -65,60 +76,28 @@ export function BonusRulesSection(props: {
   const w = loyaltyWords[locale];
   const [chooseStaff, setChooseStaff] = useState(false);
   const money = (value: number) => loyaltyMoney(value, salon.currency, locale);
-  const [data, setData] = useState<LoyaltyBonusRules | null>(null);
-  const [staff, setStaff] = useState<{ id: string; name: string; local: boolean }[]>([]);
+  const { orgId, locationId } = salon;
+  const { data, setData, notice, refresh, blocked } = useLoyaltyLoad(
+    useCallback(() => api.loyaltyBonusRules(orgId), [api, orgId]),
+    t,
+    w.promos,
+  );
+  const team = useLoyaltyLoad(
+    useCallback(() => api.staff(orgId, locationId), [api, orgId, locationId]),
+    t,
+    w.specialist,
+  );
   const [draft, setDraft] = useFormDraft<{
     session: symbol;
     custom?: boolean;
     rows: RuleRowChanges<BonusRow>;
-  } | null>('loyaltyBonus.rows', null);
+  } | null>(`loyaltyBonus.rows.${salon.orgId}.${salon.locationId}`, null);
   const [showProblems, setShowProblems] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    Promise.all([
-      api.loyaltyBonusRules(salon.orgId),
-      api.staff(salon.orgId, salon.locationId),
-    ]).then(
-      ([rules, team]) => {
-        if (!alive) return;
-        setData(rules);
-        // This salon's specialists, plus any of another salon already named in a rule.
-        const known = new Map(team.filter((s) => s.active).map((s) => [s.id, s.displayName]));
-        const localIds = new Set(known.keys());
-        for (const rule of rules.rules) {
-          for (const s of rule.staff) if (!known.has(s.id)) known.set(s.id, s.displayName);
-        }
-        setStaff([...known].map(([id, name]) => ({ id, name, local: localIds.has(id) })));
-      },
-      (e: unknown) => alive && setNote({ text: errorText(e, t) || t.offline.title, bad: true }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [api, salon, t, loadAttempt]);
-
-  if (!data) {
-    return note ? (
-      <Card>
-        <ErrorText>{note.text}</ErrorText>
-        <Button
-          kind="secondary"
-          label={t.day.refresh}
-          onPress={() => {
-            setNote(null);
-            setLoadAttempt((attempt) => attempt + 1);
-          }}
-        />
-      </Card>
-    ) : null;
-  }
-
-  if (!props.open)
+  if (data && !props.open)
     return (
       <Setting
         label={w.promos}
@@ -126,6 +105,20 @@ export function BonusRulesSection(props: {
         onPress={props.onOpen}
       />
     );
+  if (!data || !team.data)
+    return (
+      <Card>
+        <Text style={layout.bold}>{w.promos}</Text>
+        {notice}
+        {team.notice}
+      </Card>
+    );
+  const known = new Map(team.data.filter((s) => s.active).map((s) => [s.id, s.displayName]));
+  const localIds = new Set(known.keys());
+  for (const rule of data.rules) {
+    for (const s of rule.staff) if (!known.has(s.id)) known.set(s.id, s.displayName);
+  }
+  const staff = [...known].map(([id, name]) => ({ id, name, local: localIds.has(id) }));
   const message = note ? (
     note.bad ? (
       <ErrorText>{note.text}</ErrorText>
@@ -137,7 +130,7 @@ export function BonusRulesSection(props: {
   ) : null;
 
   async function persist(rows: BonusRow[]) {
-    if (pending.current) return;
+    if (pending.current || blocked) return;
     const checked = bonusToSave(rows);
     setShowProblems(!checked.ok);
     if (!checked.ok) return setNote(null);
@@ -149,8 +142,10 @@ export function BonusRulesSection(props: {
       setChooseStaff(false);
       setNote({ text: l.bonusSaved, bad: false });
     } catch (e) {
-      const text = errorText(e, t);
-      setNote(text ? { text, bad: true } : null);
+      if (e instanceof ApiError && e.status === 409) {
+        setNote({ text: l.conflict, bad: true });
+        refresh();
+      } else setNote({ text: errorText(e, t) || t.offline.title, bad: true });
     } finally {
       pending.current = false;
       setBusy(false);
@@ -241,6 +236,7 @@ export function BonusRulesSection(props: {
           </Card>
         ))}
         {message}
+        {notice}
         <Button kind="link" label={l.bonusChange} disabled={busy} onPress={() => edit(false)} />
         {saved.length < MAX_BONUS_RULES && (
           <>
@@ -277,6 +273,7 @@ export function BonusRulesSection(props: {
                       label={w.add}
                       a11yLabel={w.add + ' · ' + idea.name}
                       busy={busy}
+                      disabled={blocked}
                       onPress={() => (idea.staff ? setChooseStaff(!chooseStaff) : add([]))}
                     />
                   </View>
@@ -288,6 +285,7 @@ export function BonusRulesSection(props: {
                         kind="secondary"
                         label={person.name}
                         busy={busy}
+                        disabled={blocked}
                         onPress={() => add([person.id])}
                       />
                     ))}
@@ -399,8 +397,9 @@ export function BonusRulesSection(props: {
       ) : null}
       <FieldError message={errorAt('tooMany')} />
       {message}
+      {notice}
       <View style={styles.row}>
-        <Button label={l.bonusSave} busy={busy} onPress={save} />
+        <Button label={l.bonusSave} busy={busy} disabled={blocked} onPress={save} />
         <Button
           kind="secondary"
           label={l.cancel}

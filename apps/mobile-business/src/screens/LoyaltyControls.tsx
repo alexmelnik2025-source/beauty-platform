@@ -206,7 +206,7 @@ export const styles = StyleSheet.create({
     gap: 9,
   },
   dragArea: { gap: 8, ...(Platform.OS === 'web' && { touchAction: 'none' }) },
-  close: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  close: { minWidth: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
   handle: {
     width: 40,
     height: 5,
