@@ -153,14 +153,16 @@ export function TeamScreen(props: {
     }
     writing.current = true;
     setBusy(true);
-    setError('');
     let before: string[] | undefined;
     try {
       const body = checked.body;
       const list = pending
         ? await invitations.reload()
         : (invitations.data ?? (await invitations.reload()));
-      if (!list) return;
+      if (!list) {
+        setError('');
+        return;
+      }
       const existing = list.find(
         (i) =>
           (i.status === 'pending' ||
@@ -180,7 +182,10 @@ export function TeamScreen(props: {
           return;
         }
       } else {
-        if (checkOnly) return;
+        if (checkOnly) {
+          setError('');
+          return;
+        }
         before = list.map((i) => i.id);
         await api.invite(salon.orgId, body);
       }
@@ -387,7 +392,12 @@ export function TeamScreen(props: {
           {info}
         </Text>
       ) : null}
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {/* The offline banner already announces the outage. Keep the guidance readable here. */}
+      {error === t.error.network ? (
+        <Text style={{ color: colors.danger, fontSize: 15 }}>{error}</Text>
+      ) : error ? (
+        <ErrorText>{error}</ErrorText>
+      ) : null}
       {error === t.error.network && !loadError ? (
         <Button
           kind="secondary"

@@ -111,6 +111,7 @@ export function StaffProfileSection(props: {
   const [bioInvalid, setBioInvalid] = useState(false);
   const nameError = form && form.displayName.trim().length > 80 ? `${p.name} (≤ 80)` : p.noName;
   const submitting = useRef(false);
+  const verifyProfile = useRef(false);
   const verifyServices = useRef(false);
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -161,25 +162,42 @@ export function StaffProfileSection(props: {
     let saved = staff;
     try {
       if (checked.change) {
-        try {
-          saved = await api.updateStaff(
-            salon.orgId,
-            salon.locationId,
-            staffId,
-            staff.version,
-            checked.change,
-          );
-        } catch (e) {
-          const conflict = e instanceof ApiError && e.code === 'VERSION_CONFLICT';
-          if (!conflict && !uncertainWrite(e)) throw e;
+        // A successful GET dismisses the offline banner, so verify a lost PATCH
+        // on the next save. A changed version needs review unless our fields match.
+        if (verifyProfile.current) {
           const fresh = await profile.reload();
           if (!fresh) return;
-          if (!appliedProfileChange(fresh, checked.change)) {
+          verifyProfile.current = false;
+          if (appliedProfileChange(fresh, checked.change)) saved = fresh;
+          else if (fresh.version !== staff.version) {
             if (fresh.displayName !== staff.displayName) onRenamed(fresh.displayName);
-            setError(conflict ? p.changedMeanwhile : errorText(e, t) || t.error.network);
+            setError(p.changedMeanwhile);
             return;
           }
-          saved = fresh;
+        }
+        if (saved === staff) {
+          try {
+            saved = await api.updateStaff(
+              salon.orgId,
+              salon.locationId,
+              staffId,
+              staff.version,
+              checked.change,
+            );
+          } catch (e) {
+            if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) {
+              verifyProfile.current = uncertainWrite(e);
+              throw e;
+            }
+            const fresh = await profile.reload();
+            if (!fresh) return;
+            if (!appliedProfileChange(fresh, checked.change)) {
+              if (fresh.displayName !== staff.displayName) onRenamed(fresh.displayName);
+              setError(p.changedMeanwhile);
+              return;
+            }
+            saved = fresh;
+          }
         }
       }
       if (checked.serviceIds) {

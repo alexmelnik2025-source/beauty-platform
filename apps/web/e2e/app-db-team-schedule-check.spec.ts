@@ -244,6 +244,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect(page.getByText(p.changedMeanwhile)).toBeVisible();
         await expect(field(page, p.name)).toHaveValue('Anna K');
         await button(page, p.save).click();
+        await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
+        await expect(field(page, p.name)).toHaveValue('Anna K');
+        await button(page, p.save).click();
         await expect(page.getByText(p.saved, { exact: true })).toBeVisible();
         expect(patches).toBe(2);
         expect(serviceWrites).toBe(0);
