@@ -153,7 +153,7 @@ test('staff sees own earnings and rejects a location-wide response', async ({ pa
     route.fulfill({ json: ++reads === 1 ? receipt('card', 99999) : own }),
   );
   await page.goto(app.url);
-  const toggle = page.getByRole('button', { name: pl.day.summary });
+  const toggle = page.getByRole('button', { name: pl.day.summary, exact: true });
   await toggle.click();
   const panel = toggle.locator('..');
   await expect(panel.getByRole('alert')).toHaveText(pl.error.generic);
@@ -175,7 +175,7 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       await expect(
         page.getByTestId('clients-now').getByRole('heading', { name: t.clientsNow.label }),
       ).toHaveAccessibleDescription(t.salon.onlineOff);
-      const toggle = page.getByRole('button', { name: t.day.summary });
+      const toggle = page.getByRole('button', { name: t.day.summary, exact: true });
       await toggle.click();
       await expect(toggle.locator('..')).toContainText(t.day.summaryTotal);
     });

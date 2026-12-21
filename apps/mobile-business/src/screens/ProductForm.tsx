@@ -45,7 +45,7 @@ import type { SalonChoice } from './SalonsScreen';
 function Field({ label, error, ...props }: TextInputProps & { label: string; error?: string }) {
   const errorId = useId();
   return (
-    <View style={s.grow}>
+    <View style={props.multiline ? s.description : s.grow}>
       <View style={[s.box, error ? { borderColor: colors.danger } : null]}>
         <Text style={s.caption}>{label}</Text>
         <TextInput
@@ -818,6 +818,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   grow: { flex: 1, minWidth: 0 },
+  description: { flexShrink: 0, marginBottom: 4 },
   box: { gap: 4, borderWidth: 1, borderRadius: 12, borderColor: colors.line, padding: 10 },
   caption: { color: colors.muted, fontSize: 13 },
   text: { color: colors.ink, fontSize: 16 },
