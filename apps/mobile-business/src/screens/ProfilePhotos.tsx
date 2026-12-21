@@ -1,12 +1,13 @@
+import { ActionError } from './BookingLinkScreen';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Text, View } from 'react-native';
-import { type BusinessApi, type PortfolioPhotos, type ServiceList, Upload } from '../api';
+import { ApiError, type BusinessApi, type PortfolioPhotos, type ServiceList, Upload } from '../api';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
-import { photoType, uploadErrorText } from '../salonPhotos';
-import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { photoType, uploadErrorText, workOutcome } from '../salonPhotos';
+import { Button, Card, colors, Pressable } from '../ui';
 import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -67,6 +68,7 @@ function PickPhoto({
   disabled,
   save,
   onSaved,
+  onCancel,
   onBusyChange,
 }: {
   salon: SalonChoice;
@@ -76,7 +78,8 @@ function PickPhoto({
   confirm?: boolean;
   disabled?: boolean;
   save: (file: Upload) => Promise<unknown>;
-  onSaved: () => void;
+  onSaved?: () => void;
+  onCancel?: () => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [pending, setPending] = useState<ImagePicker.ImagePickerAsset | null>(null);
@@ -120,12 +123,12 @@ function PickPhoto({
       await save(new Upload(blob, type));
       if (signal.aborted) return;
       setPending(null);
-      onSaved();
+      onSaved?.();
     } catch (e) {
       if (!signal.aborted) {
         const problem = uploadErrorText(e, t);
         if (problem) setPending(null);
-        setError(problem ?? errorText(e, t));
+        setError(problem ?? (errorText(e, t) || t.error.network));
       }
     } finally {
       submitting.current = false;
@@ -150,12 +153,13 @@ function PickPhoto({
           kind="link"
           label={t.staffProfile.cancel}
           onPress={() => {
+            onCancel?.();
             setPending(null);
             setError(null);
           }}
         />
       )}
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ActionError message={error} t={t} />}
     </View>
   );
 }
@@ -168,20 +172,57 @@ export function ServiceImage({
   onChange,
 }: Props & { service: ServiceList[number]; onChange: (photoUrl: string | null) => void }) {
   const [error, setError] = useState('');
-  const [reading, setReading] = useState(false);
-  const [writing, setWriting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const lifetime = useScreenLifetime(salon, service.id);
   const args = [salon.orgId, salon.locationId, service.id] as const;
+  const [uncertain, setUncertain] = useState<'upload' | 'delete' | null>(null);
+
   async function refresh() {
+    const { signal } = lifetime.current!;
     setError('');
-    setReading(true);
+    setBusy(true);
     try {
-      onChange((await api.service(...args)).photoUrl ?? null);
+      const current = await api.service(...args);
+      if (!signal.aborted) {
+        setUncertain(null);
+        onChange(current.photoUrl ?? null);
+      }
     } catch (e) {
-      setError(errorText(e, t));
+      if (!signal.aborted) setError(errorText(e, t) || t.error.network);
     } finally {
-      setReading(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
+
+  async function write(file: Upload | null) {
+    const { signal } = lifetime.current!;
+    setError('');
+    const verify = async () => {
+      const url = (await api.service(...args)).photoUrl ?? null;
+      if (signal.aborted) return true;
+      if (file ? !url || url === service.photoUrl : url !== null) return false;
+      onChange(url);
+      setUncertain(null);
+      return true;
+    };
+    const action = file ? 'upload' : 'delete';
+    if (uncertain === action && (await verify())) return;
+    if (signal.aborted) return;
+    setUncertain(null);
+    try {
+      await api.saveServiceImage(...args, file);
+    } catch (e) {
+      if (signal.aborted || (e instanceof ApiError && e.status < 500)) throw e;
+      setUncertain(action);
+      if (await verify()) return;
+      throw e;
+    }
+    if (signal.aborted) return;
+    setUncertain(null);
+    if (file) await refresh();
+    else onChange(null);
+  }
+
   return (
     <View style={{ gap: 6 }}>
       {service.photoUrl && (
@@ -192,40 +233,35 @@ export function ServiceImage({
         t={t}
         square
         label={service.photoUrl ? t.staffProfile.photoChange : t.staffProfile.photoAdd}
-        disabled={reading || writing}
-        save={async (file) => {
-          setWriting(true);
-          try {
-            await api.saveServiceImage(...args, file);
-          } finally {
-            setWriting(false);
-          }
+        disabled={busy || !!error}
+        onBusyChange={setBusy}
+        save={write}
+        onCancel={() => {
+          setUncertain(null);
         }}
-        onSaved={() => void refresh()}
       />
       {service.photoUrl && (
         <Button
           kind="link"
           label={t.staffProfile.photoRemove}
-          disabled={reading || writing}
+          disabled={busy || uncertain === 'upload'}
           onPress={async () => {
-            setError('');
-            setWriting(true);
+            const { signal } = lifetime.current!;
+            setBusy(true);
             try {
-              await api.saveServiceImage(...args, null);
-              onChange(null);
+              await write(null);
             } catch (e) {
-              setError(errorText(e, t));
+              if (!signal.aborted) setError(errorText(e, t) || t.error.network);
             } finally {
-              setWriting(false);
+              if (!signal.aborted) setBusy(false);
             }
           }}
         />
       )}
       {error && (
         <>
-          <ErrorText>{error}</ErrorText>
-          <Button label={t.day.refresh} onPress={refresh} />
+          <ActionError message={error} t={t} />
+          <Button label={t.day.refresh} disabled={busy} onPress={refresh} />
         </>
       )}
     </View>
@@ -242,7 +278,12 @@ export function Portfolio(props: Props & { staffId: string; editable: boolean })
         label={props.t.salonProfile.portfolio}
         onPress={() => setOpen(!open)}
       />
-      {open && <PortfolioGallery {...props} />}
+      {open && (
+        <PortfolioGallery
+          key={JSON.stringify([props.salon.orgId, props.salon.locationId, props.staffId])}
+          {...props}
+        />
+      )}
     </Card>
   );
 }
@@ -255,50 +296,122 @@ function PortfolioGallery({
   editable,
 }: Props & { staffId: string; editable: boolean }) {
   const [rows, setRows] = useState<PortfolioPhotos | null>(null);
-  const [services, setServices] = useState<ServiceList>([]);
+  const [services, setServices] = useState<ServiceList | null>(null);
   const [service, setService] = useState('');
   const [uploading, setUploading] = useState(false);
   const [caption, setCaption] = useState('');
   const [selected, setSelected] = useState<PortfolioPhotos[number] | null>(null);
   const [removing, setRemoving] = useState('');
   const [error, setError] = useState('');
+  const [serviceError, setServiceError] = useState('');
   const [attempt, retry] = useState(0);
+  const [serviceAttempt, retryServices] = useState(0);
+  const [info, setInfo] = useState('');
+  const [reading, setReading] = useState(true);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const pendingDelete = useRef<string | null>(null);
+  const [before, setBefore] = useState<PortfolioPhotos | null>(null);
+  const lifetime = useScreenLifetime(salon, staffId);
   const p = t.salonProfile;
   useEffect(() => {
     let active = true;
     setError('');
-    setRows(null);
-    Promise.all([
-      api.portfolio(salon.orgId, salon.locationId, staffId),
-      editable ? api.services(salon.orgId, salon.locationId) : Promise.resolve([]),
-    ])
-      .then(([works, list]) => {
+    setReading(true);
+    api
+      .portfolio(salon.orgId, salon.locationId, staffId)
+      .then((works) => {
         if (!active) return;
         setRows(works);
-        setServices(list.filter((s) => s.staffIds.includes(staffId)));
+        if (pendingDelete.current && !works.some((work) => work.id === pendingDelete.current)) {
+          setInfo(t.salon.photoRemoved);
+          setRemoving('');
+        }
+        pendingDelete.current = null;
       })
       .catch((e) => {
-        if (active) setError(errorText(e, t));
+        if (active) setError(errorText(e, t) || t.error.network);
+      })
+      .finally(() => {
+        if (active) setReading(false);
       });
     return () => {
       active = false;
     };
-  }, [api, salon, staffId, editable, attempt, t]);
-  const serviceId = services.some((s) => s.id === service) ? service : services[0]?.id || '';
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  async function remove(id: string) {
-    setDeleteBusy(true);
+  }, [api, salon, staffId, attempt, t]);
+  useEffect(() => {
+    if (!editable) return;
+    let active = true;
+    setServiceError('');
+    api
+      .services(salon.orgId, salon.locationId)
+      .then((list) => {
+        if (active) setServices(list.filter((s) => s.staffIds.includes(staffId)));
+      })
+      .catch((e) => {
+        if (active) setServiceError(errorText(e, t) || t.error.network);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, salon, staffId, editable, serviceAttempt, t]);
+  const chosen = services?.find((s) => s.id === service) ?? services?.[0];
+  const args = [salon.orgId, salon.locationId, staffId] as const;
+  async function add(file: Upload) {
+    if (!rows || !chosen) throw new Error();
+    const { signal } = lifetime.current!;
+    setInfo('');
+    if (before) {
+      const current = await api.portfolio(...args);
+      if (signal.aborted) return;
+      const outcome = workOutcome(
+        before,
+        current,
+        caption.trim(),
+        chosen.name,
+        services?.filter((s) => s.name === chosen.name).length === 1,
+      );
+      if (outcome === 'unknown') throw new ApiError(409, 'Ambiguous work');
+      if (outcome === 'saved') {
+        setRows(current);
+        return;
+      }
+    }
     try {
-      setError('');
-      await api.removeWork(salon.orgId, salon.locationId, staffId, id);
+      await api.addWork(...args, caption.trim(), chosen.id, file);
+    } catch (e) {
+      if (!signal.aborted) setBefore(e instanceof ApiError && e.status < 500 ? null : rows);
+      throw e;
+    }
+    if (!signal.aborted) retry((n) => n + 1);
+  }
+  async function remove(id: string) {
+    const { signal } = lifetime.current!;
+    setDeleteBusy(true);
+    setInfo('');
+    setError('');
+    try {
+      try {
+        await api.removeWork(...args, id);
+      } catch (e) {
+        if (signal.aborted) return;
+        pendingDelete.current = id;
+        const current = await api.portfolio(...args);
+        if (signal.aborted) return;
+        pendingDelete.current = null;
+        if (current.some((row) => row.id === id)) throw e;
+      }
+      if (signal.aborted) return;
+      pendingDelete.current = null;
       setRows((list) => list?.filter((x) => x.id !== id) ?? null);
       setRemoving('');
+      setInfo(t.salon.photoRemoved);
     } catch (e) {
-      setError(errorText(e, t));
+      if (!signal.aborted) setError(errorText(e, t) || t.error.network);
     } finally {
-      setDeleteBusy(false);
+      if (!signal.aborted) setDeleteBusy(false);
     }
   }
+  const locked = uploading || reading || deleteBusy || !!before || !!error;
   return (
     <View style={{ gap: 8 }}>
       {rows && rows.length > 0 && <Text>{rows.length} / 20</Text>}
@@ -320,12 +433,13 @@ function PortfolioGallery({
                 <Text>{t.salon.photoRemoveAsk}</Text>
                 <Button
                   busy={deleteBusy}
+                  disabled={locked}
                   label={t.salon.photoRemoveYes}
                   onPress={() => remove(work.id)}
                 />
                 <Button
                   kind="link"
-                  disabled={deleteBusy}
+                  disabled={locked}
                   label={t.salon.replaceNo}
                   onPress={() => setRemoving('')}
                 />
@@ -333,7 +447,7 @@ function PortfolioGallery({
             ) : (
               <Button
                 kind="link"
-                disabled={deleteBusy}
+                disabled={locked}
                 label={t.staffProfile.photoRemove}
                 a11yLabel={t.staffProfile.photoRemove + ' · ' + work.caption}
                 onPress={() => setRemoving(work.id)}
@@ -344,13 +458,13 @@ function PortfolioGallery({
       {rows && editable && rows.length < 20 && (
         <>
           <Text>{p.service}</Text>
-          {services.length === 0 && <Text>{t.staffProfile.noServices}</Text>}
-          {services.map((s) => (
+          {services?.length === 0 && <Text>{t.staffProfile.noServices}</Text>}
+          {services?.map((s) => (
             <Button
               key={s.id}
               kind="secondary"
-              disabled={uploading}
-              selected={s.id === serviceId}
+              disabled={locked}
+              selected={s.id === chosen?.id}
               label={s.name}
               onPress={() => setService(s.id)}
             />
@@ -358,7 +472,7 @@ function PortfolioGallery({
           <Text>{p.caption}</Text>
           <FormField
             accessibilityLabel={p.caption}
-            editable={!uploading}
+            editable={!locked}
             value={caption}
             maxLength={200}
             onChangeText={setCaption}
@@ -370,21 +484,33 @@ function PortfolioGallery({
             t={t}
             salon={salon}
             label={p.addWork}
-            disabled={!serviceId || !caption.trim()}
-            save={(file) =>
-              api.addWork(salon.orgId, salon.locationId, staffId, caption.trim(), serviceId, file)
-            }
+            disabled={!chosen || !caption.trim() || reading || deleteBusy || !!error}
+            save={add}
+            onCancel={() => setBefore(null)}
             onSaved={() => {
               setCaption('');
-              retry((n) => n + 1);
+              setBefore(null);
+              setInfo(t.salon.photoAdded);
             }}
           />
         </>
       )}
-      {error && (
+      {info && (
+        <Text role="status" style={{ color: colors.success }}>
+          {info}
+        </Text>
+      )}
+      {(error || serviceError) && (
         <>
-          <ErrorText>{error}</ErrorText>
-          {!rows && <Button label={t.retry} onPress={() => retry((n) => n + 1)} />}
+          <ActionError message={error || serviceError} t={t} />
+          <Button
+            label={t.retry}
+            disabled={uploading || deleteBusy}
+            onPress={() => {
+              if (error) retry((n) => n + 1);
+              if (serviceError) retryServices((n) => n + 1);
+            }}
+          />
         </>
       )}
       {selected && (

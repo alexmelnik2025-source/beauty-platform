@@ -1,4 +1,4 @@
-import type { StaffList } from './api';
+import { ApiError, type BusinessApi, type StaffList } from './api';
 
 /**
  * Task 96: "Mój profil" in the business app — the specialist chooses the languages they speak
@@ -60,4 +60,23 @@ export function flags(list: SpokenLanguage[]): string {
   return SPOKEN.filter((l) => list.includes(l.code))
     .map((l) => l.flag)
     .join(' ');
+}
+
+/** Keep the check inside the pending cache entry so a reopened profile waits for it too. */
+export async function saveLanguages(
+  api: Pick<BusinessApi, 'staff' | 'setStaffLanguages'>,
+  org: string,
+  location: string,
+  staffId: string,
+  chosen: SpokenLanguage[],
+) {
+  try {
+    return await api.setStaffLanguages(org, location, staffId, chosen);
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) throw error;
+    const staff = await api.staff(org, location);
+    const mine = staff.find((row) => row.id === staffId);
+    if (!mine || languagesChanged(mine.languages, chosen)) throw error;
+    return mine;
+  }
 }
