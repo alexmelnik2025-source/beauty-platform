@@ -1,5 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { productMarket } from '../country-settings';
 
 /**
  * Task Q4: what an imported product writes into the salon — the same for Base and for feeds.
@@ -12,6 +13,7 @@ export interface SellerProductInput {
   ean: string | null;
   description: string | null;
   priceGrosze: number;
+  currency: string;
   stockQuantity: number | null;
   /** "też online w Sklepie"; it is always on the salon's own page. */
   online: boolean;
@@ -75,6 +77,7 @@ export async function upsertSellerProduct(
               where: { locationId, barcode: p.ean, externalRef: null },
             })
           : null);
+      const market = await productMarket(tx, locationId, existing, p.currency);
       // Another imported product of this salon already carries the code: this one goes without it.
       const barcodeFree =
         p.ean &&
@@ -135,7 +138,7 @@ export async function upsertSellerProduct(
         }
         return { product: 'updated' as const, card, catalogProductId };
       }
-      const created = await tx.product.create({ data: { ...data, locationId } });
+      const created = await tx.product.create({ data: { ...data, locationId, ...market } });
       if (p.stockQuantity !== null && p.stockQuantity > 0) {
         await stockMoved(tx, created.id, null, p.stockQuantity, userId, p.source);
       }

@@ -106,6 +106,18 @@ it('keeps drafts private and publishes a single card with independent stock and 
     weightGrams: 120,
   }).expect(201);
   expect(result.body.ids[0]).toBe(draftId);
+  expect(
+    await ctx.prisma.product.findMany({ where: { locationId }, orderBy: { priceGrosze: 'asc' } }),
+  ).toMatchObject([
+    {
+      country: 'PL',
+      currency: 'PLN',
+      priceGrosze: 9000,
+      compareAtPriceGrosze: 12000,
+      purchasePriceGrosze: 5000,
+    },
+    { country: 'PL', currency: 'PLN', priceGrosze: 12000 },
+  ]);
   await save({ ...data, draftId }).expect(404);
   const list = (await shop()).body;
   expect(list.products).toMatchObject([

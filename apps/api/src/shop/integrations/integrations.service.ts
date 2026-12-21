@@ -9,6 +9,7 @@ import type {
 } from '../../generated/prisma/client';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { productMarket } from '../country-settings';
 import {
   BASE_DATA_BATCH,
   BASE_PAGE_SIZE,
@@ -297,6 +298,14 @@ export class ShopIntegrationsService {
     return this.toStatus(locationId, updated);
   }
 
+  // The group can change after configuration. Check once per import or sync, before writing prices.
+  private async priceCurrency(token: string, integration: Configured) {
+    const groups = await this.base.priceGroups(token);
+    const group = groups.find((g) => g.id === integration.priceGroupId);
+    if (!group?.currency) throw invalidChoice('priceGroupId', 'Unknown price group currency');
+    return group.currency;
+  }
+
   /** Step 3a: one page of the seller's catalogue, with what the platform already has of it. */
   async products(
     m: MembershipContext,
@@ -376,6 +385,7 @@ export class ShopIntegrationsService {
     input: ImportBaseInput,
   ): Promise<BaseImportResultResponse> {
     const token = this.token(integration);
+    const currency = await this.priceCurrency(token, integration);
     const ids = input.items.map((i) => i.externalId);
     const data: BaseProductData[] = [];
     for (let i = 0; i < ids.length; i += BASE_DATA_BATCH) {
@@ -426,6 +436,7 @@ export class ShopIntegrationsService {
       const externalRef = baseRef(integration.inventoryId, product.id);
       const outcome = await upsertSellerProduct(this.prisma, userId, locationId, {
         externalRef,
+        currency,
         name,
         brand: product.manufacturerId
           ? cut(makers.get(product.manufacturerId) ?? '', 60) || null
@@ -542,9 +553,17 @@ export class ShopIntegrationsService {
     let missing = 0;
     try {
       const token = this.token(integration);
+      const currency = await this.priceCurrency(token, integration);
       const products = await this.prisma.product.findMany({
         where: { locationId: integration.locationId, externalRef: { startsWith: prefix } },
-        select: { id: true, externalRef: true, priceGrosze: true, stockQuantity: true },
+        select: {
+          id: true,
+          country: true,
+          currency: true,
+          externalRef: true,
+          priceGrosze: true,
+          stockQuantity: true,
+        },
       });
       const inOrders = await inOpenBaseOrders(this.prisma, integration.locationId, prefix);
       const inBase = new Map<string, BaseListedProduct>();
@@ -571,6 +590,8 @@ export class ShopIntegrationsService {
         if (stock !== product.stockQuantity) data.stockQuantity = stock;
         if (Object.keys(data).length === 0) continue;
         await this.prisma.$transaction(async (tx) => {
+          if (data.priceGrosze !== undefined)
+            await productMarket(tx, integration.locationId, product, currency);
           await tx.product.update({ where: { id: product.id }, data });
           if (data.stockQuantity !== undefined) {
             await stockMoved(tx, product.id, product.stockQuantity, stock, userId, 'Base');

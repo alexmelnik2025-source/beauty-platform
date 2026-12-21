@@ -156,6 +156,8 @@ describe('N-RES products put aside after the booking (finding NB-2: the salon is
   it('N-RES-01: a product added to an existing visit by the manage link gives the salon a feed row, and the client no e-mail', async () => {
     await ctx.prisma.product.create({
       data: {
+        country: 'PL',
+        currency: 'PLN',
         locationId: salon.locationId,
         name: 'Pomada',
         priceGrosze: 4500,

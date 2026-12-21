@@ -6,6 +6,7 @@ import type { CatalogProduct, Prisma, Product } from '../generated/prisma/client
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { photoUrl, readImageBody, type PhotoResponse } from '../scheduling/photos.service';
+import { locationCountries } from './country-settings';
 import { ReservationsService } from './reservations.service';
 import type {
   CatalogProductResponse,
@@ -43,13 +44,26 @@ const isUniqueViolation = (error: unknown): boolean =>
 const salonShopWhere: Prisma.ProductWhereInput = { active: true, inSalonShop: true };
 
 /** A salon's product that every client sees in the "Sklep" tab: the salon must be bookable too. */
-const marketplaceWhere: Prisma.ProductWhereInput = {
-  ...salonShopWhere,
-  inMarketplace: true,
-  // Legacy offers inherit salon delivery and keep their original publication rules.
-  AND: [{ OR: [{ courier: null }, { location: { marketVerified: true } }] }],
-  location: { onlineBookingEnabled: true },
-};
+async function marketplaceWhere(db: Prisma.TransactionClient): Promise<Prisma.ProductWhereInput> {
+  const markets = await locationCountries(db);
+  return {
+    ...salonShopWhere,
+    inMarketplace: true,
+    // Legacy offers inherit salon delivery and keep their original publication rules.
+    AND: [
+      { OR: [{ courier: null }, { location: { marketVerified: true } }] },
+      // Never label a price with the new currency of a salon that moved.
+      {
+        OR: markets.map(({ country, currency }) => ({
+          country,
+          currency,
+          location: { country, currency },
+        })),
+      },
+    ],
+    location: { onlineBookingEnabled: true },
+  };
+}
 
 /** The salon counts its pieces and has none left (after what clients already put aside). */
 const available = (stockQuantity: number | null, held = 0): boolean =>
@@ -94,7 +108,6 @@ type OfferRow = Prisma.ProductGetPayload<{
         name: true;
         city: true;
         addressLine: true;
-        currency: true;
         shopFulfillment: true;
         shippingPriceGrosze: true;
         freeShippingFromGrosze: true;
@@ -112,7 +125,7 @@ const toOffer = (
   ...(p.variantPhotoId ? { variantPhotoId: p.variantPhotoId } : {}),
   productId: p.id,
   priceGrosze: p.priceGrosze,
-  currency: p.location.currency,
+  currency: p.currency!,
   available: available(p.stockQuantity, held.get(p.id)),
   fulfillment: p.location.shopFulfillment.filter(
     (method) => method !== 'shipping' || p.courier !== false,
@@ -128,12 +141,13 @@ const toOffer = (
   },
 });
 
-/** Available first, then the cheapest, then the salon's name: the same order everywhere. */
+/** Available first, then compare prices only within a market: the same order everywhere. */
 const byOffer =
   (held: Map<string, number>) =>
   (a: OfferRow, b: OfferRow): number =>
     Number(available(b.stockQuantity, held.get(b.id))) -
       Number(available(a.stockQuantity, held.get(a.id))) ||
+    a.country!.localeCompare(b.country!) ||
     a.priceGrosze - b.priceGrosze ||
     a.location.name.localeCompare(b.location.name) ||
     a.id.localeCompare(b.id);
@@ -404,6 +418,7 @@ export class ShopService {
         id: true,
         onlineBookingEnabled: true,
         marketVerified: true,
+        country: true,
         currency: true,
         shopFulfillment: true,
         shippingPriceGrosze: true,
@@ -413,7 +428,12 @@ export class ShopService {
     });
     if (!location || !location.onlineBookingEnabled) throw notFound('Salon');
     const products = await this.prisma.product.findMany({
-      where: { locationId: location.id, ...salonShopWhere },
+      where: {
+        locationId: location.id,
+        country: location.country,
+        currency: location.currency,
+        ...salonShopWhere,
+      },
       include: { catalogProduct: { include: { gallery, photo: { select: { id: true } } } } },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
@@ -454,15 +474,16 @@ export class ShopService {
 
   /** The "Sklep" tab: every card at least one salon sells online, with all its offers. */
   async list(query: PublicShopQuery): Promise<PublicShopListResponse> {
+    const market = await marketplaceWhere(this.prisma);
     const offerWhere: Prisma.ProductWhereInput = query.city
       ? {
-          ...marketplaceWhere,
+          ...market,
           location: {
             onlineBookingEnabled: true,
             city: { equals: query.city, mode: 'insensitive' },
           },
         }
-      : marketplaceWhere;
+      : market;
     // A card is listed while someone has it: the salon counts no pieces, or has some left.
     const inStock: Prisma.ProductWhereInput = {
       ...offerWhere,
@@ -509,9 +530,10 @@ export class ShopService {
 
   /** One card of the "Sklep" tab; 404 unless some salon sells it online. */
   async product(cardId: string): Promise<PublicShopProductResponse> {
+    const market = await marketplaceWhere(this.prisma);
     const card = await this.prisma.catalogProduct.findFirst({
-      where: { id: cardId, offers: { some: marketplaceWhere } },
-      include: this.publicInclude(marketplaceWhere),
+      where: { id: cardId, offers: { some: market } },
+      include: this.publicInclude(market),
     });
     if (!card) throw notFound('Product');
     const held = await this.reservations.heldByProduct(card.offers.map((o) => o.id));
@@ -531,7 +553,6 @@ export class ShopService {
               name: true,
               city: true,
               addressLine: true,
-              currency: true,
               shopFulfillment: true,
               shippingPriceGrosze: true,
               freeShippingFromGrosze: true,
@@ -548,11 +569,9 @@ export class ShopService {
     held: Map<string, number>,
   ): PublicShopProductResponse {
     const offers = [...card.offers].sort(byOffer(held));
-    const priced = offers.filter((o) => available(o.stockQuantity, held.get(o.id)));
-    const prices = (priced.length > 0 ? priced : offers).map((o) => o.priceGrosze);
     return {
       ...toCard(card),
-      fromPriceGrosze: prices.length > 0 ? Math.min(...prices) : 0,
+      fromPriceGrosze: offers[0]?.priceGrosze ?? 0,
       offers: offers.map((o) => toOffer(o, held)),
     };
   }

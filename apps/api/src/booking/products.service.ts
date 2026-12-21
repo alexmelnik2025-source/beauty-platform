@@ -4,7 +4,11 @@ import type { MembershipContext } from '../common/request-context';
 import type { Prisma, Product, StockMovementKind } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { requirePurchaseMarket } from '../shop/country-settings';
+import {
+  productMarket,
+  requireMatchingMarket,
+  requirePurchaseMarket,
+} from '../shop/country-settings';
 import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
@@ -271,7 +275,8 @@ export class ProductsService {
     return toProduct(
       await this.writeProduct(transaction, async (tx) => {
         if (input.catalogProductId) await this.cardExists(tx, input.catalogProductId);
-        const product = await tx.product.create({ data: { ...input, locationId } });
+        const market = await productMarket(tx, locationId);
+        const product = await tx.product.create({ data: { ...input, locationId, ...market } });
         if (product.stockQuantity !== null && product.stockQuantity > 0) {
           await movement(
             tx,
@@ -306,6 +311,8 @@ export class ProductsService {
         if (!before) throw notFound('Product');
         if (before.courier !== null && input.inMarketplace && !location.marketVerified)
           throw forbidden();
+        if (input.priceGrosze !== undefined || input.purchasePriceGrosze !== undefined)
+          await productMarket(tx, locationId, before);
         checkOffer({ ...before, ...input });
         if (input.catalogProductId && input.catalogProductId !== before.catalogProductId) {
           await this.cardExists(tx, input.catalogProductId);
@@ -653,10 +660,6 @@ export class ProductsService {
         'Products can be sold only at a visit marked as "came"',
       );
     }
-    const product = await this.prisma.product.findFirst({
-      where: { id: input.productId, locationId, active: true },
-    });
-    if (!product) throw notFound('Product');
     await this.prisma.$transaction(async (tx) => {
       // Task 622: the visit and the product are read again under row locks, so a parallel
       // "did not come" or a stocktake that starts counting the product cannot slip in between.
@@ -669,8 +672,16 @@ export class ProductsService {
           'Products can be sold only at a visit marked as "came"',
         );
       }
-      // Handing over an earlier reservation is fulfilment, even if sales have since stopped.
-      if (!reservationId) await requirePurchaseMarket(tx, locationId);
+      await tx.$queryRaw`SELECT id FROM product WHERE id = ${input.productId}::uuid AND location_id = ${locationId}::uuid FOR UPDATE`;
+      const product = await tx.product.findFirst({
+        where: { id: input.productId, locationId, active: true },
+      });
+      if (!product) throw notFound('Product');
+      // A reservation already agreed the price in the product's original market.
+      if (!reservationId)
+        requireMatchingMarket(product, await requirePurchaseMarket(tx, locationId));
+      if (!product.country || !product.currency)
+        throw new AppException(409, 'MARKET_UNAVAILABLE', 'Unknown product market');
       let reservedPrice: number | undefined;
       if (reservationId) {
         const claim = await tx.productReservation.updateMany({
@@ -695,12 +706,10 @@ export class ProductsService {
         });
         reservedPrice = reservation.unitPriceGrosze;
       }
-      const [counted] = await tx.$queryRaw<{ stock_quantity: number | null }[]>`
-        SELECT stock_quantity FROM product WHERE id = ${product.id}::uuid FOR UPDATE`;
-      const stockTaken = counted !== undefined && counted.stock_quantity !== null;
-      if (stockTaken) {
+      const stockTaken = product.stockQuantity !== null;
+      if (product.stockQuantity !== null) {
         const held = await heldQuantities(tx, [product.id]);
-        if (counted.stock_quantity! - (held.get(product.id) ?? 0) < input.quantity)
+        if (product.stockQuantity - (held.get(product.id) ?? 0) < input.quantity)
           throw new AppException(
             HttpStatus.CONFLICT,
             'OUT_OF_STOCK',
@@ -715,7 +724,7 @@ export class ProductsService {
           throw new AppException(
             HttpStatus.CONFLICT,
             'OUT_OF_STOCK',
-            `Only ${counted.stock_quantity ?? 0} in stock`,
+            `Only ${product.stockQuantity} in stock`,
           );
         }
         const left = await tx.product.findUniqueOrThrow({ where: { id: product.id } });
@@ -728,6 +737,9 @@ export class ProductsService {
           productId: product.id,
           name: product.name,
           quantity: input.quantity,
+          country: product.country,
+          currency: product.currency,
+          marketSource: 'product',
           unitPriceGrosze: reservedPrice ?? product.priceGrosze,
           unitCostGrosze: product.purchasePriceGrosze,
           stockTaken,

@@ -12,12 +12,8 @@ export function countrySettingsAt(db: Prisma.TransactionClient, countryCode: str
 }
 
 // Existing prices are in hundredths. Never reinterpret them in another unit.
-function supported(settings: CountrySettings) {
-  return (
-    settings.marketEnabled &&
-    settings.currencyPrecision === 2 &&
-    CURRENCIES.some((code) => code === settings.currency)
-  );
+function supportedCurrency(settings: CountrySettings) {
+  return settings.currencyPrecision === 2 && CURRENCIES.some((code) => code === settings.currency);
 }
 
 export async function locationCountries(db: Prisma.TransactionClient) {
@@ -27,7 +23,7 @@ export async function locationCountries(db: Prisma.TransactionClient) {
     orderBy: { countryCode: 'asc' },
   });
   return versions
-    .filter(supported)
+    .filter(supportedCurrency)
     .map(({ countryCode, country, currency, timezone, postalCodePattern }) => ({
       country: countryCode,
       name: country.name,
@@ -64,15 +60,46 @@ export async function registrationCountry(db: Prisma.TransactionClient, country?
   return country;
 }
 
-/** Only for new purchases. Existing orders and reservations keep their original terms. */
-export async function purchaseMarket(db: Prisma.TransactionClient, locationId: string) {
+async function pricingSettings(db: Prisma.TransactionClient, locationId: string) {
   const location = await db.location.findUniqueOrThrow({
     where: { id: locationId },
     select: { currency: true, country: true },
   });
   const settings = await countrySettingsAt(db, location.country, new Date());
-  if (!settings || !supported(settings) || settings.currency !== location.currency) return null;
+  if (!settings || !supportedCurrency(settings) || settings.currency !== location.currency)
+    return null;
   return settings;
+}
+
+/** Suspension stops new purchases, not maintaining the salon's price list. */
+export async function purchaseMarket(db: Prisma.TransactionClient, locationId: string) {
+  const settings = await pricingSettings(db, locationId);
+  return settings?.marketEnabled ? settings : null;
+}
+
+type ProductMarket = { country: string | null; currency: string | null };
+
+export function matchesMarket(product: ProductMarket, market: CountrySettings) {
+  return product.country === market.countryCode && product.currency === market.currency;
+}
+
+export function requireMatchingMarket(product: ProductMarket, market: CountrySettings) {
+  if (!matchesMarket(product, market))
+    throw new AppException(409, 'MARKET_UNAVAILABLE', 'Product market does not match the salon');
+}
+
+/** Price, compare-at price and purchase cost always share the same unit. Never relabel an old price. */
+export async function productMarket(
+  db: Prisma.TransactionClient,
+  locationId: string,
+  existing?: ProductMarket | null,
+  sourceCurrency?: string,
+) {
+  const settings = await pricingSettings(db, locationId);
+  if (!settings || (sourceCurrency !== undefined && sourceCurrency !== settings.currency))
+    throw new AppException(409, 'MARKET_UNAVAILABLE', 'Product pricing is unavailable');
+  if (existing) requireMatchingMarket(existing, settings);
+  return { country: settings.countryCode, currency: settings.currency };
 }
 
 export async function requirePurchaseMarket(db: Prisma.TransactionClient, locationId: string) {

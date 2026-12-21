@@ -108,6 +108,20 @@ describe('courier delivery', () => {
     });
   });
 
+  it('rejects unknown and incompatible product prices before accepting an order', async () => {
+    const body = await guest();
+    for (const data of [
+      { country: null, currency: null },
+      { country: 'PL', currency: 'EUR' },
+    ]) {
+      await ctx.prisma.product.update({ where: { id: productId }, data });
+      const denied = await ctx.http().post(checkout).send(body).expect(409);
+      expect(denied.body.error.code).toBe('MARKET_UNAVAILABLE');
+    }
+    expect(await ctx.prisma.shopOrder.count()).toBe(0);
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+  });
+
   it('fails closed for missing settings, an unknown seller country or an incompatible currency', async () => {
     const body = await guest();
     await expect(
@@ -381,7 +395,36 @@ describe('pickup without an appointment', () => {
       currency: 'PLN',
       totalGrosze: 3000,
     });
-    expect(await ctx.prisma.productSale.findMany()).toMatchObject([{ productId, quantity: 1 }]);
+    expect(await ctx.prisma.productSale.findMany()).toMatchObject([
+      {
+        productId,
+        quantity: 1,
+        country: 'PL',
+        currency: 'PLN',
+        marketSource: 'order',
+      },
+    ]);
+  });
+
+  it('uses the accepted pickup price and currency when the salon changes markets', async () => {
+    const order = (await create().expect(201)).body;
+    const moved = { country: 'LV', currency: 'EUR' };
+    await ctx.prisma.location.update({ where: { id: locationId }, data: moved });
+    await ctx.prisma.product.update({
+      where: { id: productId },
+      data: { ...moved, priceGrosze: 700, purchasePriceGrosze: 400 },
+    });
+    await change(order.id, { status: 'delivered' }).expect(200);
+    expect(await ctx.prisma.productSale.findMany()).toMatchObject([
+      {
+        productId,
+        country: 'PL',
+        currency: 'PLN',
+        marketSource: 'order',
+        unitPriceGrosze: 3000,
+        unitCostGrosze: null,
+      },
+    ]);
   });
 
   it('locks only the chosen size for pickup and snapshots its volume and price', async () => {

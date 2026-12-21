@@ -9,7 +9,7 @@ import { Prisma } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { requirePurchaseMarket } from './country-settings';
+import { requireMatchingMarket, requirePurchaseMarket } from './country-settings';
 import { heldQuantities } from './put-aside';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { pickupTimes } from './pickup-times';
@@ -208,6 +208,7 @@ export class ShippingService {
       const items = input.items.map((row) => {
         const product = byId.get(row.productId);
         if (!product || (!pickupAt && product.courier === false)) throw notFound('Product');
+        requireMatchingMarket(product, market);
         if (
           product.stockQuantity !== null &&
           product.stockQuantity - (held.get(product.id) ?? 0) < row.quantity
@@ -395,7 +396,12 @@ export class ShippingService {
               name: item.name,
               quantity: item.quantity,
               unitPriceGrosze: item.unitPriceGrosze,
-              unitCostGrosze: product.purchasePriceGrosze,
+              country: order.country,
+              currency: order.currency,
+              marketSource: 'order',
+              // Do not mix a new cost currency into a previously agreed order.
+              unitCostGrosze:
+                product.currency === order.currency ? product.purchasePriceGrosze : null,
               stockTaken,
               createdByUserId: userId,
               orderItem: { connect: { id: item.id } },
