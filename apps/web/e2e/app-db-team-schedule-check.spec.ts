@@ -275,3 +275,32 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     });
   }
 }
+
+test('a summary without profile lists leaves the schedule visible until profile retry', async ({
+  page,
+}) => {
+  const t = DICTIONARIES.pl;
+  await installAuditSession(page, 'owner');
+  await page.route(org + '/members', (route) => route.fulfill({ json: [] }));
+  await page.route(org + '/invitations', (route) => route.fulfill({ json: [] }));
+  await page.route(roster, (route) => route.fulfill({ json: [anna] }));
+  await page.route(roster + '/a/working-hours', (route) => route.fulfill({ json: hours }));
+  await page.route(roster + '/a/time-off', (route) => route.fulfill({ json: [] }));
+  await page.goto(url());
+  await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
+  await button(page, t.businessMenu.teamAndHours).click();
+  await button(page, t.schedule.teamOpen).click();
+  await expect(button(page, 'Anna')).toBeVisible();
+  await page.route(
+    roster,
+    (route) => route.fulfill({ json: [{ id: 'a', displayName: 'Anna', active: true }] }),
+    { times: 1 },
+  );
+  await button(page, 'Anna').click();
+  const retry = button(page, t.retry + ': ' + t.staffProfile.title);
+  await expect(retry).toBeVisible();
+  await expect(button(page, t.schedule.editWeek)).toBeVisible();
+  await expect(button(page, t.staffProfile.edit)).toHaveCount(0);
+  await retry.click();
+  await expect(button(page, t.staffProfile.edit)).toBeVisible();
+});

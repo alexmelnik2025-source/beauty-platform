@@ -80,7 +80,12 @@ export function StaffProfileSection(props: {
         api.staff(salon.orgId, salon.locationId),
         lifetime.current?.signal,
       );
-      return list.find((person) => person.id === staffId) ?? null;
+      const person = list.find((entry) => entry.id === staffId);
+      // A roster summary is not an editable profile. Do not invent empty selections.
+      if (person && (!Array.isArray(person.specialties) || !Array.isArray(person.serviceIds))) {
+        throw new ApiError(502, 'Incomplete staff profile');
+      }
+      return person ?? null;
     }, [api, salon, staffId, lifetime]),
     t,
   );
