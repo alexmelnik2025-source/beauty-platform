@@ -88,6 +88,8 @@ test('business app: the day’s waiting list — remove one client, book the oth
       data: {
         version: location.version,
         onlineBookingEnabled: true,
+        // Manual booking: the minute sweep may notify Anna, but must not hold Jan's slot.
+        waitlistHoldMinutes: 0,
         bookingTerms: '# Regulamin rezerwacji\n\nRezerwacja jest bezpłatna.',
         privacyPolicy: '# Polityka prywatności\n\nAdministratorem danych jest GESTALT.',
       },
@@ -267,8 +269,17 @@ test('business app: the day’s waiting list — remove one client, book the oth
     const ten = phone.getByRole('button', { name: '10:00', exact: true });
     await expect(ten).toBeVisible();
     await ten.click();
+    await expect(ten).toHaveAttribute('aria-pressed', 'true');
     await shot(phone, '88b-business-app-waitlist-new-visit');
-    await phone.getByRole('button', { name: 'Zapisz wizytę' }).click();
+    const [saved] = await Promise.all([
+      phone.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === base + '/appointments',
+      ),
+      phone.getByRole('button', { name: 'Zapisz wizytę' }).click(),
+    ]);
+    expect(saved.ok(), await saved.text()).toBe(true);
     await expect(phone.getByText(annaName).first()).toBeVisible();
     await expect(phone.getByRole('heading', { name: 'Nowa wizyta' })).toHaveCount(0);
     await shot(phone, '88c-business-app-waitlist-booked');

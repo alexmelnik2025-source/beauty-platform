@@ -57,7 +57,14 @@ import {
 import { outsideHours } from '../outsideHours';
 import { dialForTimeZone } from '../phone';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
-import { rememberWaitlistBooking, presetChoice, type NewVisitPreset } from '../waitlist';
+import {
+  canBookEntry,
+  displayedEntry,
+  waitlistChanged,
+  rememberWaitlistBooking,
+  presetChoice,
+  type NewVisitPreset,
+} from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import type { PaymentMethod } from '../payment';
@@ -422,6 +429,17 @@ export function NewVisitScreen(props: {
           return;
         }
       }
+      // Reconcile an uncertain save first: the client may now be booked by that request.
+      if (preset?.waitlistId) {
+        const list = await api.waitlist(salon.orgId, salon.locationId, preset.date);
+        const entry = list.items.find(
+          (item) => item.id === preset.waitlistId && item.date === preset.date,
+        );
+        if (!entry || !canBookEntry(displayedEntry(api, entry))) {
+          setError(waitlistChanged[props.locale]);
+          return;
+        }
+      }
       sending = true;
       const created = await api.createAppointment(salon.orgId, salon.locationId, body);
       finish(created);
@@ -438,7 +456,7 @@ export function NewVisitScreen(props: {
       }
       const kind = createProblem(e);
       if (kind === 'other' || kind === 'forbidden') {
-        setError(kind === 'other' ? errorText(e, t) : n.problem.forbidden);
+        setError(kind === 'other' ? errorText(e, t) || t.error.network : n.problem.forbidden);
       } else {
         setTimeError(n.problem[kind]);
       }
