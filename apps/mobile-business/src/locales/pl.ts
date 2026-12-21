@@ -84,6 +84,7 @@ export const pl = {
     paidTips: 'Napiwki wypłacone z kasy',
     code: 'Kod bonu',
     invalid: 'Sprawdź kwotę',
+    invalidVoucher: 'Sprawdź kod, ważność i saldo bonu.',
     noRevenue: 'Napiwek (poza przychodem)',
     tipReturned: 'Zwrot napiwku',
   },

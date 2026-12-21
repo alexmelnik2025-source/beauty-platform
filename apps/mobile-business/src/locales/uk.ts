@@ -85,6 +85,7 @@ export const uk: Dictionary = {
     paidTips: 'Чайові видано з каси',
     code: 'Код сертифіката',
     invalid: 'Перевірте суму',
+    invalidVoucher: 'Перевірте код, строк дії та залишок ваучера.',
     noRevenue: 'Чайові (не виручка)',
     tipReturned: 'Повернення чайових',
   },

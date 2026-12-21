@@ -85,6 +85,7 @@ export const en: Dictionary = {
     paidTips: 'Tips paid from the till',
     code: 'Voucher code',
     invalid: 'Check the amount',
+    invalidVoucher: 'Check the voucher code, expiry and balance.',
     noRevenue: 'Tip (not revenue)',
     tipReturned: 'Tip returned',
   },
