@@ -32,6 +32,12 @@ async function setup(page: Page) {
   await reply(path + 'tiers', tiers);
   await reply(path + 'bonus-rules', { rules: [] });
 }
+async function expectOfflineSave(page: Page, title: string) {
+  await expect(page.getByText(title, { exact: true })).toHaveCount(2);
+  await expect(page.getByRole('alert').filter({ hasText: title })).toHaveCount(1);
+  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(title);
+}
+
 async function twice(control: Locator) {
   await control.evaluate((node: HTMLElement) => {
     node.click();
@@ -93,7 +99,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await page.getByRole('switch', { name: l.on }).click();
         const save = button(l.rulesSave);
         await twice(save);
-        await expect(page.getByRole('alert').filter({ hasText: t.offline.title })).toHaveCount(2);
+        await expectOfflineSave(page, t.offline.title);
         expect(writes).toHaveLength(1);
         await twice(save);
         await expectAuditTextFits(page.getByText(l.conflict, { exact: true }));
@@ -167,9 +173,7 @@ test.describe('CS list conflicts', () => {
       const save = button(levels ? l.tiersSave : l.bonusSave);
       if (levels) {
         await twice(save);
-        await expect(
-          page.getByRole('alert').filter({ hasText: DICTIONARIES.pl.offline.title }),
-        ).toHaveCount(2);
+        await expectOfflineSave(page, DICTIONARIES.pl.offline.title);
         expect(writes).toHaveLength(1);
       }
       await twice(save);

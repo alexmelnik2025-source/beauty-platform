@@ -6,11 +6,17 @@ import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyTiers } from '../api';
 import { loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
-import { AddButton, Segments, Setting, styles as layout } from './LoyaltyControls';
+import {
+  LoyaltySaveError,
+  AddButton,
+  Segments,
+  Setting,
+  styles as layout,
+} from './LoyaltyControls';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { MAX_TIERS, tierRows, tiersToSave, type TierRow } from '../tiers';
-import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { Button, Card, colors, Pressable } from '../ui';
 import { editableRuleRows, type RuleRowChanges } from './BonusRulesSection';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -62,7 +68,7 @@ export function TiersSection(props: {
 
   const message = note ? (
     note.bad ? (
-      <ErrorText>{note.text}</ErrorText>
+      <LoyaltySaveError message={note.text} offline={t.offline.title} />
     ) : (
       <Text role="status" style={styles.info}>
         {note.text}

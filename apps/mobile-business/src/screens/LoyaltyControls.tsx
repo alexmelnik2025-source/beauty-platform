@@ -1,9 +1,19 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { FormScrollView } from '../FormScrollView';
-import { Button, colors, Pressable } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
 
 export const LoyaltyCloseLabel = createContext<string | undefined>(undefined);
+
+// The global offline banner already announces a failed write. Keep the same
+// message readable next to Save without firing a second live announcement.
+export function LoyaltySaveError({ message, offline }: { message: string; offline: string }) {
+  return message === offline ? (
+    <Text style={{ color: colors.danger, fontSize: 15 }}>{message}</Text>
+  ) : (
+    <ErrorText>{message}</ErrorText>
+  );
+}
 
 export function LoyaltySheet({
   title,

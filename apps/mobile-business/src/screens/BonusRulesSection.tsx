@@ -1,6 +1,6 @@
 import { loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
-import { AddButton, Setting, styles as layout, Choice } from './LoyaltyControls';
+import { LoyaltySaveError, AddButton, Setting, styles as layout, Choice } from './LoyaltyControls';
 import { chipStyles } from './chipStyles';
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
@@ -20,7 +20,7 @@ import {
 import { errorText } from '../errors';
 import { daysText, shortWeekday } from '../happyHours';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { Button, Card, colors, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -121,7 +121,7 @@ export function BonusRulesSection(props: {
   const staff = [...known].map(([id, name]) => ({ id, name, local: localIds.has(id) }));
   const message = note ? (
     note.bad ? (
-      <ErrorText>{note.text}</ErrorText>
+      <LoyaltySaveError message={note.text} offline={t.offline.title} />
     ) : (
       <Text role="status" style={styles.info}>
         {note.text}

@@ -1,6 +1,6 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
-import { LoyaltyCloseLabel, Setting, styles } from './LoyaltyControls';
+import { LoyaltySaveError, LoyaltyCloseLabel, Setting, styles } from './LoyaltyControls';
 import { LoyaltySpendSheet } from './LoyaltySpendSheet';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
@@ -21,7 +21,7 @@ import {
 import { BonusRulesSection } from './BonusRulesSection';
 import { EarnRulesSection } from './EarnRulesSection';
 import { TiersSection } from './TiersSection';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { Button, Card, colors, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
 type LoyaltyProps = {
@@ -178,7 +178,8 @@ function LoyaltyContent(props: LoyaltyProps) {
       setSpend(next);
     }
   }
-  const saveError = !spend && error ? <ErrorText>{error}</ErrorText> : null;
+  const saveError =
+    !spend && error ? <LoyaltySaveError message={error} offline={t.offline.title} /> : null;
   // Prioritize the main rules on slow connections. Load the extra sections on demand
   // or prefetch them once the initial catalog requests have settled.
   const loadingCatalog = services.initial || products.initial;
