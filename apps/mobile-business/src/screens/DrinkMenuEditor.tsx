@@ -62,10 +62,12 @@ export function DrinkMenuEditor({
           row.photo === undefined ? row.photoUrl && api.absoluteUrl(row.photoUrl) : row.photo?.uri;
         const name = row.name.trim() || String(i + 1);
         const errorId = `drink-error-${row.key}`;
+        const photoOffline = errors[row.key] === t.error.network;
+        const photoLabel = (photo ? s.changeDrinkPhoto : s.photoAdd) + ' · ' + name;
         const issue =
           validate && !row.name.trim()
             ? s.drinkNameError
-            : errors[row.key] || (pickerError === row.key && s.photoNoAccess);
+            : (!photoOffline && errors[row.key]) || (pickerError === row.key && s.photoNoAccess);
         return (
           <View key={row.key} style={{ gap: 4 }}>
             {photo ? (
@@ -82,7 +84,7 @@ export function DrinkMenuEditor({
                 editable={!busy}
                 maxLength={30}
                 aria-invalid={Boolean(issue)}
-                aria-describedby={issue && inlineError(issue) ? errorId : undefined}
+                aria-describedby={issue ? errorId : undefined}
                 accessibilityHint={issue || undefined}
                 value={row.name}
                 onChangeText={(name) => update(row.key, { name })}
@@ -94,16 +96,15 @@ export function DrinkMenuEditor({
                   borderColor: issue ? colors.danger : colors.line,
                 }}
               />
-              {issue && inlineError(issue) ? (
-                <ErrorText nativeID={errorId}>! {issue}</ErrorText>
-              ) : null}
+              {issue ? <ErrorText nativeID={errorId}>! {issue}</ErrorText> : null}
             </FormGroup>
+            {photoOffline ? <ErrorText>{inlineError(t.error.network)}</ErrorText> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               <Button
                 kind="secondary"
                 disabled={busy}
                 label={photo ? s.changeDrinkPhoto : s.photoAdd}
-                a11yLabel={(photo ? s.changeDrinkPhoto : s.photoAdd) + ' · ' + name}
+                a11yLabel={photoOffline ? photoLabel + '. ' + t.error.network : photoLabel}
                 onPress={() => pick(row.key)}
               />
               {photo ? (
