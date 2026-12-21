@@ -153,3 +153,21 @@ export function serviceReviewChip(
     locale,
   );
 }
+
+// An answered review disappears from "unanswered", so verify against unfiltered pages.
+export async function confirmedReply(
+  read: (before?: string) => Promise<SalonReviews>,
+  id: string,
+  value: string | null,
+) {
+  let before: string | undefined;
+  const seen = new Set<string>();
+  for (;;) {
+    const page = await read(before);
+    const review = page.items.find((item) => item.id === id);
+    if (review) return review.reply === value ? review : undefined;
+    if (!page.nextBefore || seen.has(page.nextBefore)) return;
+    before = page.nextBefore;
+    seen.add(before);
+  }
+}

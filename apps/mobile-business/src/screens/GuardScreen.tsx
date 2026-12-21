@@ -12,6 +12,9 @@ import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import {
   actionLine,
+  alreadyReleased,
+  unconfirmedWrite,
+  writeErrorText,
   clientReasons,
   GUARD_ACTIONS,
   guardForm,
@@ -75,38 +78,61 @@ export function GuardScreen(props: {
 
   const lifetime = useScreenLifetime(salon);
   const latestRead = useRef(0);
-  const load = useCallback(async () => {
-    const revision = ++latestRead.current;
-    const signal = lifetime.current!.signal;
-    if (signal.aborted) return;
-    try {
-      const [s, list] = await Promise.all([
-        settingsCache.read(
-          salon,
-          () => api.guardSettings(salon.orgId, salon.locationId, signal),
-          '',
-          signal,
-        ),
-        clientsCache.read(
-          salon,
-          () => api.guardedClients(salon.orgId, salon.locationId, signal),
-          '',
-          signal,
-        ),
-      ]);
-      if (signal.aborted || revision !== latestRead.current) return;
+  const uncertain = useRef(new Map<string, string | null>());
+  type Part = 'settings' | 'clients';
+  const [failed, setFailed] = useState<Part[]>([]);
+  const load = useCallback(
+    async (parts: Part[] = ['settings', 'clients']) => {
+      const revision = ++latestRead.current;
+      const signal = lifetime.current!.signal;
+      const active = () => !signal.aborted && revision === latestRead.current;
+      if (!active()) return;
+      setFailed([]);
       setAccessDenied(false);
-      setSettings(s);
-      setMarked(list);
-    } catch (e) {
-      if (!signal.aborted && revision === latestRead.current) {
-        setAccessDenied(e instanceof ApiError && e.status === 403);
-        setSettings(null);
-        setMarked(null);
-        setError(errorText(e, t));
-      }
-    }
-  }, [api, salon, t, lifetime]);
+      const failures: Part[] = [];
+      await Promise.all(
+        parts.map(async (part) => {
+          try {
+            if (part === 'settings') {
+              const value = await settingsCache.read(
+                salon,
+                () => api.guardSettings(salon.orgId, salon.locationId, signal),
+                '',
+                signal,
+              );
+              if (active()) setSettings(value);
+            } else {
+              const value = await clientsCache.read(
+                salon,
+                () => api.guardedClients(salon.orgId, salon.locationId, signal),
+                '',
+                signal,
+              );
+              if (active()) setMarked(value);
+            }
+          } catch (e) {
+            if (!active()) return;
+            if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+              latestRead.current++;
+              settingsCache.clear(salon);
+              clientsCache.clear(salon);
+              setSettings(null);
+              setMarked(null);
+              setInfo('');
+              setAccessDenied(e.status === 403);
+              setError(errorText(e, t));
+              setFailed(['settings', 'clients']);
+              return;
+            }
+            failures.push(part);
+            if (pending.current !== 'refreshing') setError(errorText(e, t));
+          }
+        }),
+      );
+      if (active()) setFailed(failures);
+    },
+    [api, salon, t, lifetime],
+  );
 
   useEffect(() => {
     // A specialist’s settings grant may have changed since the previous visit.
@@ -154,8 +180,9 @@ export function GuardScreen(props: {
       await action(signal);
       clientsCache.clear(salon);
       if (signal.aborted) return;
+      setError('');
+      setInfo(done);
       await refresh();
-      if (!signal.aborted) setInfo(done);
     } catch (e) {
       if (signal.aborted) return;
       setInfo('');
@@ -166,6 +193,7 @@ export function GuardScreen(props: {
         setAccessDenied(e instanceof ApiError && e.status === 403);
         setSettings(null);
         setMarked(null);
+        setFailed(['settings', 'clients']);
         setError(errorText(e, t));
       } else if (e instanceof ApiError && e.status === 409) {
         settingsCache.clear(salon);
@@ -177,14 +205,14 @@ export function GuardScreen(props: {
           source === 'rules' && e instanceof ApiError ? guardFieldProblems(e.details) : [];
         if (fields.length) setServerProblems(fields);
         else if (source === 'release') {
-          const message = errorText(e, t);
+          const message = writeErrorText(e, t);
           if (message)
             setReleaseError({
               message,
               note: e instanceof ApiError && e.details.some((issue) => issue.path === 'note'),
             });
-        } else if (source === 'rules') setRulesError(errorText(e, t));
-        else setError(errorText(e, t));
+        } else if (source === 'rules') setRulesError(writeErrorText(e, t));
+        else setError(writeErrorText(e, t));
       }
     } finally {
       if (!signal.aborted) setPending(null);
@@ -244,9 +272,35 @@ export function GuardScreen(props: {
   function release(customerId: string, note: string, clearNote: () => void) {
     void run(
       async (signal) => {
-        await withNetworkTimeout(
-          api.releaseGuard(salon.orgId, salon.locationId, customerId, note),
-          signal,
+        let released = false;
+        if (uncertain.current.has(customerId)) {
+          const list = await withNetworkTimeout(
+            api.guardedClients(salon.orgId, salon.locationId, signal),
+            signal,
+          );
+          released = alreadyReleased(list, customerId, uncertain.current.get(customerId) ?? null);
+        }
+        if (!released) {
+          const previous =
+            marked?.items.find((item) => item.customerId === customerId)?.releasedAt ?? null;
+          uncertain.current.set(customerId, previous);
+          try {
+            await withNetworkTimeout(
+              api.releaseGuard(salon.orgId, salon.locationId, customerId, note),
+              signal,
+            );
+          } catch (e) {
+            if (!unconfirmedWrite(e)) uncertain.current.delete(customerId);
+            throw e;
+          }
+        }
+        uncertain.current.delete(customerId);
+        setMarked(
+          (current) =>
+            current && {
+              ...current,
+              items: current.items.filter((item) => item.customerId !== customerId),
+            },
         );
         clearNote();
         setReleaseId(null);
@@ -292,20 +346,22 @@ export function GuardScreen(props: {
           ) : null}
           {error ? <ErrorText>{error}</ErrorText> : null}
 
+          {failed.length ? (
+            <Button
+              label={t.day.refresh}
+              disabled={busy}
+              onPress={() => {
+                setError('');
+                void load(failed);
+              }}
+            />
+          ) : null}
           {settings === null ? (
-            !error ? (
+            !failed.length && !error ? (
               <Text role="status" style={styles.muted}>
                 {t.loading}
               </Text>
-            ) : (
-              <Button
-                label={t.day.refresh}
-                onPress={() => {
-                  setError('');
-                  void load();
-                }}
-              />
-            )
+            ) : null
           ) : (
             <>
               <Card>
@@ -449,7 +505,14 @@ export function GuardScreen(props: {
                       </Pressable>
                     ))}
                   </View>
-                  {rulesError ? <ErrorText>{rulesError}</ErrorText> : null}
+                  {rulesError ? (
+                    <Text
+                      style={{ color: colors.danger, fontSize: 15 }}
+                      role={t.error.network.endsWith(rulesError) ? undefined : 'alert'}
+                    >
+                      {rulesError}
+                    </Text>
+                  ) : null}
                   {dirty ? (
                     <Text role="status" style={styles.label}>
                       {t.navigation.unsaved}

@@ -136,3 +136,14 @@ export function memberUnchanged(
 export function changedMeanwhile(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'VERSION_CONFLICT';
 }
+
+export function categoryMatches(
+  category: Category,
+  name: string,
+  permissions: PermissionMap,
+  catalog: PermissionCatalog['permissions'],
+) {
+  return (
+    category.name === name && sameMap(categoryForm(category, catalog).permissions, permissions)
+  );
+}
