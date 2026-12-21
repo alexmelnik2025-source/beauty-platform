@@ -82,6 +82,13 @@ for (const locale of LOCALES)
           { exact: true },
         );
         await expectAuditTextFits(range);
+        const title = page.getByRole('heading', { name: t.week.title, exact: true });
+        await expectAuditTextFits(title);
+        const [heading, dates] = await Promise.all([title.boundingBox(), range.boundingBox()]);
+        expect(dates!.x).toBeGreaterThanOrEqual(heading!.x + heading!.width);
+        expect(
+          Math.abs(heading!.y + heading!.height / 2 - (dates!.y + dates!.height / 2)),
+        ).toBeLessThanOrEqual(1);
         await expectAuditTextFits(page.getByText('2026–2027', { exact: true }));
         await expect(range).toHaveAccessibleDescription('2026–2027');
         await day.click();
