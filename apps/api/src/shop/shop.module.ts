@@ -16,6 +16,8 @@ import { ShopSyncScheduler } from './integrations/sync-scheduler';
 import { PublicShopController } from './public-shop.controller';
 import { ShopOrdersController, VisitReservationsController } from './reservations.controller';
 import { ReservationsService } from './reservations.service';
+import { SellersController } from './sellers.controller';
+import { SellersService } from './sellers.service';
 import { ShopCatalogController } from './shop.controller';
 import { ShopService } from './shop.service';
 
@@ -25,6 +27,7 @@ import { ShopService } from './shop.service';
   controllers: [
     PublicShippingController,
     SalonShippingController,
+    SellersController,
     ShopCatalogController,
     PublicShopController,
     ShopIntegrationsController,
@@ -36,6 +39,7 @@ import { ShopService } from './shop.service';
     ProductFormService,
     ShippingService,
     ShippingMail,
+    SellersService,
     ShopService,
     ShopIntegrationsService,
     BaseApi,
