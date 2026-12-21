@@ -80,6 +80,7 @@ it('loads server values, saves the changed fields and rereads on a version confl
     .mockResolvedValueOnce(Response.json(latest));
   const api = new BusinessApi('https://api.test', store, request);
   await api.verifyCode({ email: 'a@example.com' }, '123456', 'pl');
+  const lock = jest.spyOn(React, 'useRef').mockReturnValue({ current: false });
   const state: unknown[] = [];
   let cursor = 0;
   const hook = jest.spyOn(React, 'useState').mockImplementation(<S>(initial?: S | (() => S)) => {
@@ -110,7 +111,8 @@ it('loads server values, saves the changed fields and rereads on a version confl
     expect(render().button('5 zł').selected).toBe(true);
     render().toggle(words.noShowRebookOffer).onPress!({} as never);
     await render().button('10 zł').onPress();
-    await render().button(words.save).onPress();
+    const submit = render().button(words.save).onPress;
+    await Promise.all([submit(), submit()]);
     expect(JSON.parse(String(request.mock.calls[2]![1]!.body))).toEqual({
       version: 3,
       noShowRebookOffer: true,
@@ -123,6 +125,7 @@ it('loads server values, saves the changed fields and rereads on a version confl
       morningSummary: true,
     });
     expect(render().errors).toContain(words.conflict);
+    expect(render().toggle(words.morningSummary).accessibilityState?.checked).toBe(true);
     expect(render().toggle(words.lowStock).accessibilityState?.checked).toBe(false);
     expect(render().button('5 zł').selected).toBe(true);
     expect(request.mock.calls.slice(1).map(([url, init]) => [url, init?.method])).toEqual(
@@ -132,6 +135,7 @@ it('loads server values, saves the changed fields and rereads on a version confl
       ]),
     );
   } finally {
+    lock.mockRestore();
     hook.mockRestore();
   }
 });
