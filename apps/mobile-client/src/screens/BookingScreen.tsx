@@ -280,6 +280,8 @@ export function BookingScreen(props: {
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState(false);
   const [acceptedBefore, setAcceptedBefore] = useState(false);
+  const [termsRejected, setTermsRejected] = useState(false);
+  const needsTerms = termsRejected || (!!currentNotice && !acceptedBefore);
   const [profileError, setProfileError] = useState<unknown>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -305,6 +307,8 @@ export function BookingScreen(props: {
         });
         setEditing(!contact.name || !contact.phone);
         setAcceptedBefore(accepted);
+        setTermsRejected(false);
+        setInvalidContact(null);
         setReady(true);
       })
       .catch((error) => {
@@ -628,7 +632,10 @@ export function BookingScreen(props: {
   function contactError(e: unknown, retry: () => void, confirming = false) {
     const field = validationField(e, ['name', 'phone', 'email', 'acceptTerms']);
     if (field) {
-      if (field !== 'acceptTerms') setEditing(true);
+      if (field === 'acceptTerms') {
+        setTermsRejected(true);
+        setForm((current) => ({ ...current, acceptTerms: false }));
+      } else setEditing(true);
       setInvalidContact(field === 'acceptTerms' ? 'terms' : field);
       setStep(field === 'acceptTerms' ? 'summary' : 'details');
     } else {
@@ -663,7 +670,7 @@ export function BookingScreen(props: {
     setError('');
     setInvalidContact(null);
     const checked = checkContact(
-      { ...form, acceptTerms: !currentNotice || acceptedBefore || form.acceptTerms },
+      { ...form, acceptTerms: !needsTerms || form.acceptTerms },
       dialForTimeZone(salon.timezone),
     );
     if (!checked.ok) {
@@ -694,7 +701,7 @@ export function BookingScreen(props: {
         onSessionEnded();
         return;
       }
-      if (showPayNotice(e, hold.holdId)) return;
+      if (!validationField(e, ['acceptTerms']) && showPayNotice(e, hold.holdId)) return;
       if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
       else if (!showWishError(e))
         contactError(e, () => void confirmSignedIn(payNoticeAccepted), true);
@@ -807,6 +814,25 @@ export function BookingScreen(props: {
     setChangeStaff(false);
     setStep('time');
   }
+  // The confirmation endpoint always uses the verified session email.
+  async function signOutForBooking() {
+    if (submitting.current) return;
+    setSubmitting(true);
+    try {
+      await api.signOut();
+      // Photos, wishes and bonuses must not follow the client into another account.
+      if (hold) void api.releaseHold(hold);
+      setWishes(NO_WISHES);
+      setBonus(undefined);
+      backToTimes('');
+      onSessionEnded();
+    } catch (error) {
+      fail(error, signOutForBooking);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function editContact() {
     setEditing(true);
     setStep('details');
@@ -1260,20 +1286,22 @@ export function BookingScreen(props: {
                 })}
               </Text>
             ) : null}
-            {!acceptedBefore ? (
-              <Check
-                label={b.acceptTerms}
-                checked={form.acceptTerms}
-                error={invalidContact === 'terms' ? b.termsNeeded : undefined}
-                disabled={busy}
-                onChange={(acceptTerms) => {
-                  if (busy) return;
-                  setFailure(null);
-                  if (invalidContact === 'terms') setInvalidContact(null);
-                  setForm({ ...form, acceptTerms });
-                }}
-              />
-            ) : null}
+          </Card>
+        ) : null}
+        {ready && needsTerms && step === 'summary' && hold ? (
+          <Card>
+            <Check
+              label={b.acceptTerms}
+              checked={form.acceptTerms}
+              error={invalidContact === 'terms' ? b.termsNeeded : undefined}
+              disabled={busy}
+              onChange={(acceptTerms) => {
+                if (busy) return;
+                setFailure(null);
+                if (invalidContact === 'terms') setInvalidContact(null);
+                setForm({ ...form, acceptTerms });
+              }}
+            />
           </Card>
         ) : null}
 
@@ -1301,6 +1329,7 @@ export function BookingScreen(props: {
                   <Pressable
                     accessibilityRole="button"
                     disabled={busy}
+                    accessibilityLabel={b.editContact}
                     onPress={editContact}
                     style={styles.guestEdit}
                   >
@@ -1383,6 +1412,28 @@ export function BookingScreen(props: {
                       style={styles.input}
                     />
                   </Field>
+                  {invalidContact === 'email' && (
+                    <Field
+                      label={b.email}
+                      onInvalidLayout={(y) =>
+                        scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                      }
+                    >
+                      <FieldInput
+                        accessibilityLabel={b.email}
+                        error={PROBLEM_TEXT.email(t)}
+                        editable={false}
+                        value={form.email}
+                        style={styles.input}
+                      />
+                      <Button
+                        kind="link"
+                        label={t.visits.signOut}
+                        disabled={busy}
+                        onPress={() => void signOutForBooking()}
+                      />
+                    </Field>
+                  )}
                 </>
               ))}
             {step === 'summary' && (
@@ -1828,6 +1879,8 @@ const styles = StyleSheet.create({
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
   onText: { color: colors.card },
   input: {
+    // Leave room for fractional scroll offsets when the keyboard shrinks the viewport.
+    ...(Platform.OS === 'web' && { scrollMarginBlock: 8 }),
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,
@@ -1838,7 +1891,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   legalLink: { textDecorationLine: 'underline' },
-  check: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  check: { minHeight: 44, flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   box: {
     width: 24,
     height: 24,
