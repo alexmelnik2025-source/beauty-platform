@@ -133,3 +133,31 @@ export function rulesToSave(
     }));
   return change.add ? [...kept, change.add] : kept;
 }
+
+function promotionKey(rule: HappyHourRule) {
+  return JSON.stringify([
+    rule.kind ?? 'hours',
+    rule.lastMinuteHours ?? null,
+    [...(rule.weekdays ?? WEEKDAYS)].sort(),
+    rule.start ?? '00:00',
+    rule.end ?? '24:00',
+    rule.discountPercent,
+    [...rule.staffIds].sort(),
+    [...rule.serviceIds].sort(),
+  ]);
+}
+
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
+
+/** The server recreates every id on PUT. Match the original contents after a concurrent edit. */
+export function mergePromotion(current: Rule[], change: { add: HappyHourRule } | { remove: Rule }) {
+  if ('add' in change) {
+    const key = promotionKey(change.add);
+    if (current.some((rule) => promotionKey(rule) === key)) return null;
+    return rulesToSave(current, change);
+  }
+  const key = promotionKey(change.remove);
+  const matches = current.filter((rule) => promotionKey(rule) === key);
+  const target = matches.find((rule) => rule.id === change.remove.id) ?? matches[0];
+  return target ? rulesToSave(current, { remove: target.id }) : null;
+}

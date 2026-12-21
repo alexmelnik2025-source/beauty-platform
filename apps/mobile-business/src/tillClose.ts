@@ -94,3 +94,22 @@ export function otherPaymentsLine(
   });
   return `${t.day.tillOther} ${rows.join(' · ')}`;
 }
+
+export type PendingMovement = {
+  ids: string[];
+  kind: 'in' | 'out';
+  amountGrosze: number;
+  note: string;
+};
+
+/** A matching row already present before submission is not evidence of this write. */
+export function movementAppeared(rows: TillClose['movements'], pending: PendingMovement) {
+  return rows.some(
+    (row) =>
+      !row.tipAppointmentId &&
+      !pending.ids.includes(row.id) &&
+      row.kind === pending.kind &&
+      row.amountGrosze === pending.amountGrosze &&
+      row.note.trim() === pending.note,
+  );
+}
