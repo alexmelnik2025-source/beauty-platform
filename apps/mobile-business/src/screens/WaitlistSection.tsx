@@ -8,6 +8,7 @@ import { fill, type Dictionary } from '../i18n';
 import { waitlistWords } from '../waitlistWords';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import {
+  canBookEntry,
   removeWaitingEntry,
   displayedEntry,
   waitlistOfDay,
@@ -180,8 +181,7 @@ function DayWaitlist(props: DayWaitlistProps) {
         setEntries(next);
         setReadFailure(null);
         const current = next.find((item) => item.id === entry.id);
-        if (current && current.status !== 'offered' && current.status !== 'booked')
-          props.onBook(current);
+        if (current && canBookEntry(current)) props.onBook(current);
         else setNotice('changed');
         return;
       }
@@ -265,7 +265,9 @@ function DayWaitlist(props: DayWaitlistProps) {
             words={words}
             held={t.clients.status.held}
           />
-          {error?.id === e.id ? <ErrorText>{errorText(error.cause, t)}</ErrorText> : null}
+          {error?.id === e.id ? (
+            <ErrorText>{errorText(error.cause, t) || t.error.network}</ErrorText>
+          ) : null}
           {e.status === 'booked' ? null : confirm === e.id ? (
             <>
               <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
@@ -295,7 +297,7 @@ function DayWaitlist(props: DayWaitlistProps) {
                 kind="secondary"
                 label={props.renderSummary ? t.day.book : w.book}
                 busy={busy === e.id}
-                disabled={busy !== null || e.status === 'offered'}
+                disabled={busy !== null || !canBookEntry(e)}
                 a11yLabel={fill(w.bookFor, { name: e.name })}
                 onPress={() => actOnEntry(e, 'book')}
               />

@@ -1,6 +1,7 @@
 import {
   ApiError,
   type BusinessApi,
+  type Locale,
   type SalonWaitlist,
   type ServiceList,
   type StaffList,
@@ -96,6 +97,17 @@ export function waitlistEntryStatus(
   });
 }
 
+export const waitlistChanged = {
+  pl: 'Lista oczekujących się zmieniła. Wróć do listy i sprawdź status klienta.',
+  en: 'The waitlist has changed. Go back to the list and check the client’s status.',
+  uk: 'Список очікування змінився. Поверніться до списку й перевірте статус клієнта.',
+  ru: 'Лист ожидания изменился. Вернитесь к списку и проверьте статус клиента.',
+} satisfies Record<Locale, string>;
+
+export function canBookEntry(entry: WaitlistEntry) {
+  return entry.status === 'waiting' || entry.status === 'notified';
+}
+
 /** The waiting client's details for the "New visit" form. */
 export function presetFromEntry(entry: WaitlistEntry): NewVisitPreset {
   return {
@@ -132,8 +144,7 @@ export function rememberWaitlistBooking(api: BusinessApi, id: string) {
   manualBookings.set(api, ids);
 }
 export function displayedEntry(api: BusinessApi, entry: WaitlistEntry): WaitlistEntry {
-  return manualBookings.get(api)?.has(entry.id) &&
-    (entry.status === 'waiting' || entry.status === 'notified')
+  return manualBookings.get(api)?.has(entry.id) && canBookEntry(entry)
     ? { ...entry, status: 'booked' }
     : entry;
 }
