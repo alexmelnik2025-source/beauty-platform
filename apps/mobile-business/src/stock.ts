@@ -1,4 +1,4 @@
-import type { Product, ProductList } from './api';
+import { ApiError, type BusinessApi, type Product, type ProductList } from './api';
 import { fill, type Dictionary } from './i18n';
 
 export function needsReorder(
@@ -156,4 +156,52 @@ export function orderText<
     blocks.push([`${labels.title} — ${labels.noSupplier}:`, ...lines(without)].join('\n'));
   }
   return blocks.join('\n\n');
+}
+
+export type DeliveryLine = {
+  productId: string;
+  quantity: number;
+  before: number | null;
+};
+
+export async function checkDelivery(
+  api: BusinessApi,
+  orgId: string,
+  locationId: string,
+  lines: DeliveryLine[],
+) {
+  const { products } = await api.products(orgId, locationId);
+  const stock = new Map(products.map((x) => [x.id, x.stockQuantity]));
+  const states = await Promise.all(
+    lines.map(async ({ productId, quantity, before }) => {
+      const current = stock.get(productId);
+      let history;
+      try {
+        history = await api.stockHistory(orgId, locationId, productId);
+      } catch (error) {
+        // Older servers without movement history can only confirm an unchanged count.
+        if (error instanceof ApiError && error.status === 501 && current === before)
+          return 'unreceived';
+        throw error;
+      }
+      const after = (before ?? 0) + quantity;
+      const matches = history.movements.filter(
+        (m) => m.kind === 'delivery' && m.change === quantity,
+      );
+      const latest = history.movements[0];
+      if (current === after && latest?.quantityAfter === after && latest === matches[0])
+        return 'received';
+      // An intervening stocktake can explain a different count without a receipt.
+      const counted = latest?.kind === 'stocktake' && latest.quantityAfter === current;
+      if (!matches.length && history.movements.length < 100 && (current === before || counted))
+        return 'unreceived';
+      return 'unknown';
+    }),
+  );
+  const status = states.every((s) => s === 'received')
+    ? 'received'
+    : states.every((s) => s === 'unreceived')
+      ? 'unreceived'
+      : 'unknown';
+  return { products, status };
 }

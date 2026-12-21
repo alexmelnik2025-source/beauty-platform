@@ -1,12 +1,18 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import type { BusinessApi, Product, StockDelivery } from '../api';
+import { ApiError, type BusinessApi, type Product, type StockDelivery } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { FieldError } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
-import { needsReorder, orderQuantity, parseDelivery } from '../stock';
+import {
+  checkDelivery,
+  type DeliveryLine,
+  needsReorder,
+  orderQuantity,
+  parseDelivery,
+} from '../stock';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 import { DeliverySupplierPicker } from './DeliverySupplierPicker';
 import { invalidateSaleStock } from './ProductSalesSection';
@@ -39,6 +45,7 @@ export function DeliveryCard(props: {
   t: Dictionary;
   salon: SalonChoice;
   products: Product[];
+  onRefresh?: (products: Product[]) => void;
   sold30: ReadonlyMap<string, number>;
   onSaved: (result: StockDelivery) => void;
 }) {
@@ -49,9 +56,14 @@ export function DeliveryCard(props: {
     `delivery.${salon.orgId}.${salon.locationId}`,
     EMPTY_DELIVERY,
   );
+  const [unconfirmed, setUnconfirmed] = useFormDraft<DeliveryLine[] | null>(
+    `delivery.${salon.orgId}.${salon.locationId}.unconfirmed`,
+    null,
+  );
   const [pending, setPending] = useState(() => pendingDeliveries.get(salon));
   const busy = Boolean(pending);
   const [error, setError] = useState('');
+  const [needsRefresh, setNeedsRefresh] = useState(false);
 
   useEffect(() => {
     if (!pending) return;
@@ -104,29 +116,83 @@ export function DeliveryCard(props: {
   const items = parsed.flatMap(({ product, n }) =>
     typeof n === 'number' ? [{ productId: product.id, quantity: n }] : [],
   );
-  const failedItem = error && items.length === 1 ? items[0]?.productId : undefined;
+  const failedItem = error && !unconfirmed && items.length === 1 ? items[0]?.productId : undefined;
   const total = items.reduce((sum, i) => sum + i.quantity, 0);
 
-  const save = () => {
-    if (pendingDeliveries.has(salon) || wrong || !items.length) return;
+  const save = (refreshOnly = false) => {
+    if (pendingDeliveries.has(salon) || (!refreshOnly && (wrong || !items.length))) return;
     setError('');
+    const lines = parsed.flatMap(({ product, n }) =>
+      typeof n === 'number'
+        ? [{ productId: product.id, quantity: n, before: product.stockQuantity }]
+        : [],
+    );
+    function complete(result: StockDelivery, received: Set<string>) {
+      setUnconfirmed(null);
+      setDraft((current) => {
+        const pieces = Object.fromEntries(
+          Object.entries(current.pieces).filter(([id]) => !received.has(id)),
+        );
+        return Object.keys(pieces).length ? { supplier: '', pieces } : EMPTY_DELIVERY;
+      });
+      invalidateSaleStock(salon, false);
+      delivery.onSaved(result);
+      return '';
+    }
+    async function submit() {
+      if (unconfirmed) {
+        const { products, status } = await checkDelivery(
+          api,
+          salon.orgId,
+          salon.locationId,
+          unconfirmed,
+        );
+        if (status === 'received') {
+          return complete(
+            {
+              list: products,
+              pieces: unconfirmed.reduce((sum, x) => sum + x.quantity, 0),
+              products: unconfirmed.length,
+            },
+            new Set(unconfirmed.map((x) => x.productId)),
+          );
+        }
+        props.onRefresh?.(products);
+        if (status === 'unknown') {
+          setNeedsRefresh(true);
+          return t.clients.bonus.changed;
+        }
+        setNeedsRefresh(false);
+        setUnconfirmed(null);
+        const submitted = new Map(unconfirmed.map((x) => [x.productId, x.quantity]));
+        const current = new Map(products.map((x) => [x.id, x.stockQuantity]));
+        if (
+          refreshOnly ||
+          lines.length !== submitted.size ||
+          lines.some(
+            (x) =>
+              submitted.get(x.productId) !== x.quantity || current.get(x.productId) !== x.before,
+          )
+        )
+          return '';
+      }
+      setUnconfirmed(lines);
+      try {
+        const result = await api.delivery(salon.orgId, salon.locationId, items);
+        return complete(result, new Set(shown.map((x) => x.id)));
+      } catch (e) {
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408)
+          setUnconfirmed(null);
+        throw e;
+      }
+    }
     const delivery: PendingDelivery = {
       onSaved,
-      done: api
-        .delivery(salon.orgId, salon.locationId, items)
-        .then((result) => {
-          const received = new Set(shown.map((product) => product.id));
-          setDraft((current) => {
-            const pieces = Object.fromEntries(
-              Object.entries(current.pieces).filter(([id]) => !received.has(id)),
-            );
-            return Object.keys(pieces).length ? { supplier: '', pieces } : EMPTY_DELIVERY;
-          });
-          invalidateSaleStock(salon, false);
-          delivery.onSaved(result);
-          return '';
+      done: submit()
+        .catch((e: unknown) => {
+          if (unconfirmed) setNeedsRefresh(true);
+          return errorText(e, t) || t.offline.title;
         })
-        .catch((e: unknown) => errorText(e, t))
         .finally(() => pendingDeliveries.delete(salon)),
     };
     pendingDeliveries.set(salon, delivery);
@@ -181,7 +247,7 @@ export function DeliveryCard(props: {
             busy={busy}
             value={value}
             fieldError={n === undefined ? p.deliveryInvalid : failedItem === x.id ? error : ''}
-            hasSaveError={Boolean(error) && n !== null}
+            hasSaveError={!unconfirmed && Boolean(error) && n !== null}
             onChange={changeQuantity}
           />
         ))}
@@ -191,11 +257,14 @@ export function DeliveryCard(props: {
           </View>
         ) : null}
         <View style={{ marginTop: 8 }}>
+          {unconfirmed && !busy ? (
+            <Button kind="secondary" label={t.day.refresh} onPress={() => save(true)} />
+          ) : null}
           <FormButton
             label={fill(p.deliverySave, { n: String(total) })}
             busy={busy}
-            disabled={wrong || items.length === 0}
-            onPress={save}
+            disabled={wrong || items.length === 0 || (Boolean(unconfirmed) && needsRefresh)}
+            onPress={() => save()}
           />
           {draft !== EMPTY_DELIVERY ? (
             <Button
@@ -204,6 +273,8 @@ export function DeliveryCard(props: {
               disabled={busy}
               onPress={() => {
                 setDraft(EMPTY_DELIVERY);
+                setUnconfirmed(null);
+                setNeedsRefresh(false);
                 setError('');
               }}
             />
@@ -268,6 +339,8 @@ const DeliveryRow = memo(function DeliveryRow({
 const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   filter: {
+    minHeight: 44,
+    minWidth: 44,
     maxWidth: '100%',
     justifyContent: 'center',
     paddingHorizontal: 18,

@@ -85,3 +85,27 @@ export function bonusErrorText(error: unknown, t: Dictionary): string | null {
   if (error.code === 'COUPON_NOT_ACTIVE' || error.code === 'VERSION_CONFLICT') return b.changed;
   return null;
 }
+
+export type AdjustmentCheck = {
+  ids: string[];
+  balance: number;
+  points: number;
+  reason: string;
+};
+
+export function checkAdjustment(before: AdjustmentCheck, account: LoyaltyAccount) {
+  const known = new Set(before.ids);
+  const added = account.transactions.filter((entry) => !known.has(entry.id));
+  const matches = added.filter(
+    (entry) =>
+      entry.type === 'adjust' && entry.points === before.points && entry.note === before.reason,
+  );
+  if (matches.length === 1) return 'applied';
+  if (
+    !added.length &&
+    before.balance === account.balance &&
+    before.ids.length === account.transactions.length
+  )
+    return 'unchanged';
+  return 'unknown';
+}

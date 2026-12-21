@@ -1,5 +1,5 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Product, type Stocktake } from '../api';
 import { errorText } from '../errors';
@@ -94,6 +94,7 @@ export function StocktakeCard(props: {
   t: Dictionary;
   salon: SalonChoice;
   products: Product[];
+  onRefresh: (products: Product[]) => void;
   onSaved: (result: Stocktake) => void;
 }) {
   const { api, t, salon, products } = props;
@@ -104,8 +105,31 @@ export function StocktakeCard(props: {
   );
   const lifetime = useScreenLifetime(salon);
   const saving = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [restored] = useState(() => Object.keys(drafts).length > 0);
+  const [busy, setBusy] = useState(restored);
   const [error, setError] = useState<{ message: string; productId?: string } | null>(null);
+
+  const refresh = useRef(props.onRefresh);
+  useEffect(() => {
+    refresh.current = props.onRefresh;
+  }, [props.onRefresh]);
+  useEffect(() => {
+    if (!restored) return;
+    const signal = lifetime.current!.signal;
+    void api
+      .products(salon.orgId, salon.locationId)
+      .then(
+        (result) => {
+          if (!signal.aborted) refresh.current(result.products);
+        },
+        (cause) => {
+          if (!signal.aborted) setError({ message: errorText(cause, t) || t.offline.title });
+        },
+      )
+      .finally(() => {
+        if (!signal.aborted) setBusy(false);
+      });
+  }, [restored, api, salon, lifetime, t]);
 
   const changeCount = useCallback(
     (id: string, value: string) => {
@@ -146,6 +170,17 @@ export function StocktakeCard(props: {
     setBusy(true);
     setError(null);
     try {
+      const fresh = await api.products(salon.orgId, salon.locationId);
+      if (signal.aborted) return;
+      const previous = new Map(products.map((x) => [x.id, x.stockQuantity]));
+      if (
+        fresh.products.length !== products.length ||
+        fresh.products.some((x) => previous.get(x.id) !== x.stockQuantity)
+      ) {
+        props.onRefresh(fresh.products);
+        setError({ message: t.clients.bonus.changed });
+        return;
+      }
       const result = await api.stocktake(salon.orgId, salon.locationId, changes);
       invalidateSaleStock(salon, false);
       // A reopened card may already contain edits made while this request was in flight.

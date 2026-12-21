@@ -720,6 +720,7 @@ export function ClientScreen(props: {
         <Disclosure label={t.navigation.more}>
           {account ? (
             <ClientBonusSection
+              key={salon.orgId + '.' + id}
               api={api}
               t={t}
               locale={props.locale}

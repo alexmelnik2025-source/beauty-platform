@@ -3,7 +3,14 @@ import { FormField } from '../formFields';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyAccount } from '../api';
-import { bonusErrorText, cancellableCoupons, parseAdjustment, showBonusCard } from '../clientBonus';
+import {
+  checkAdjustment,
+  type AdjustmentCheck,
+  bonusErrorText,
+  cancellableCoupons,
+  parseAdjustment,
+  showBonusCard,
+} from '../clientBonus';
 import { formatPrice } from '../day';
 import { dateIn } from '../clients';
 import { errorText } from '../errors';
@@ -11,6 +18,20 @@ import { fill, type Dictionary } from '../i18n';
 import { operationLine } from '../loyalty';
 import { Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+
+async function readAccount(request: Promise<LoyaltyAccount>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Account refresh timed out')), 10000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** The salon balance, existing coupons, manual adjustments and operation history. */
 export function ClientBonusSection(props: {
@@ -30,14 +51,26 @@ export function ClientBonusSection(props: {
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState<{ text: string; attempt: number } | null>(null);
   const [ask, setAsk] = useState<string | null>(null);
-  const [adjust, setAdjust] = useFormDraft<{ points: string; reason: string } | null>(
-    `clientBonus.${customerId}.adjust`,
-    null,
-  );
+  const [adjust, setAdjust] = useFormDraft<{
+    points: string;
+    reason: string;
+    check?: AdjustmentCheck;
+  } | null>(`clientBonus.${salon.orgId}.${customerId}.adjust`, null);
   const [adjustProblem, setAdjustProblem] = useState<'points' | 'reason' | 'balance' | null>(null);
   const [busy, setBusy] = useState(false);
   const actionPending = useRef(false);
-  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const [problem, setProblem] = useState<{ target: string; text: string } | null>(null);
+  const [reloadError, setReloadError] = useState('');
+  const [cancelled, setCancelled] = useState<string | null>(null);
+  const [note, setNote] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -55,44 +88,120 @@ export function ClientBonusSection(props: {
     };
   }, [api, salon.orgId, attempt, t]);
 
-  async function reload() {
-    props.onAccount(await api.loyaltyAccount(salon.orgId, customerId));
-  }
-
-  async function run(operation: 'adjust' | 'cancel', action: () => Promise<string>) {
+  async function run(action: () => Promise<void>) {
     if (actionPending.current) return;
-    setNote(null);
     actionPending.current = true;
     setBusy(true);
-    setAsk(null);
     try {
-      const done = await action();
-      setNote({ text: done, bad: false });
-    } catch (e) {
-      if (operation === 'adjust' && e instanceof ApiError && e.code === 'LOYALTY_NOT_ENOUGH') {
-        setAdjustProblem('balance');
-      } else {
-        setNote({ text: bonusErrorText(e, t) ?? (errorText(e, t) || t.offline.title), bad: true });
-      }
-      await reload().catch(() => undefined);
+      await action();
     } finally {
       actionPending.current = false;
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   }
 
+  function message(cause: unknown) {
+    return bonusErrorText(cause, t) ?? (errorText(cause, t) || t.offline.title);
+  }
+
+  async function reload(draft?: NonNullable<typeof adjust>) {
+    try {
+      // Offline reads may wait for the global retry banner indefinitely.
+      // Let the account offer its own read-only refresh as well.
+      const fresh = await readAccount(api.loyaltyAccount(salon.orgId, customerId));
+      if (!alive.current) return;
+      props.onAccount(fresh);
+      setReloadError('');
+      if (!draft?.check) return;
+      const status = checkAdjustment(draft.check, fresh);
+      if (status === 'unknown') {
+        setProblem({ target: 'adjust', text: b.changed });
+        return;
+      }
+      setAdjust((current) =>
+        current !== draft
+          ? current
+          : status === 'applied'
+            ? null
+            : { points: draft.points, reason: draft.reason },
+      );
+      if (status === 'applied') {
+        setProblem(null);
+        setNote(b.adjusted);
+      }
+    } catch (cause) {
+      if (!alive.current) return;
+      if (draft) setProblem({ target: 'adjust', text: message(cause) });
+      else setReloadError(message(cause));
+    }
+  }
+
+  function cancelCoupon(coupon: LoyaltyAccount['coupons'][number]) {
+    void run(async () => {
+      setProblem(null);
+      try {
+        await api.cancelLoyaltyCoupon(salon.orgId, coupon.id, coupon.version);
+      } catch (cause) {
+        if (!alive.current) return;
+        setProblem({ target: coupon.id, text: message(cause) });
+        setAsk(null);
+        await reload();
+        return;
+      }
+      if (!alive.current) return;
+      setAsk(null);
+      setCancelled(coupon.id);
+      setNote(b.cancelled);
+      await reload();
+    });
+  }
+
   function saveAdjust() {
-    if (!adjust) return;
+    if (!adjust || adjust.check || actionPending.current) return;
     const checked = parseAdjustment(adjust.points, adjust.reason);
-    setNote(null);
+    setNote('');
+    setProblem(null);
     setAdjustProblem(null);
     if (!checked.ok) return setAdjustProblem(checked.problem);
-    void run('adjust', async () => {
-      props.onAccount(
-        await api.adjustLoyaltyBalance(salon.orgId, customerId, checked.points, checked.reason),
-      );
-      setAdjust((current) => (current === adjust ? null : current));
-      return b.adjusted;
+    void run(async () => {
+      const submitted = {
+        ...adjust,
+        check: {
+          ids: account.transactions.map((entry) => entry.id),
+          balance: account.balance,
+          points: checked.points,
+          reason: checked.reason,
+        },
+      };
+      setAdjust(submitted);
+      try {
+        const updated = await api.adjustLoyaltyBalance(
+          salon.orgId,
+          customerId,
+          checked.points,
+          checked.reason,
+        );
+        setAdjust((current) => (current === submitted ? null : current));
+        if (!alive.current) return;
+        props.onAccount(updated);
+        setNote(b.adjusted);
+      } catch (cause) {
+        if (!alive.current) return;
+        if (
+          cause instanceof ApiError &&
+          cause.status >= 400 &&
+          cause.status < 500 &&
+          cause.status !== 408
+        ) {
+          setAdjust(adjust);
+          if (cause.code === 'LOYALTY_NOT_ENOUGH') setAdjustProblem('balance');
+          else setProblem({ target: 'adjust', text: message(cause) });
+          await reload();
+          return;
+        }
+        setProblem({ target: 'adjust', text: message(cause) });
+        await reload(submitted);
+      }
     });
   }
 
@@ -103,7 +212,7 @@ export function ClientBonusSection(props: {
   const tier = account.tier?.current
     ? `${account.tier.current.name}${account.tier.current.discountPercent > 0 ? ` · −${account.tier.current.discountPercent}%` : ''}`
     : null;
-  const coupons = cancellableCoupons(account);
+  const coupons = cancellableCoupons(account).filter((coupon) => coupon.id !== cancelled);
 
   return (
     <Card>
@@ -126,20 +235,27 @@ export function ClientBonusSection(props: {
       ) : null}
       {enabled === false ? <Text style={styles.muted}>{b.programOff}</Text> : null}
       {note ? (
-        note.bad ? (
-          <ErrorText>{note.text}</ErrorText>
-        ) : (
-          <Text role="status" style={styles.info}>
-            {note.text}
-          </Text>
-        )
+        <Text role="status" style={styles.info}>
+          {note}
+        </Text>
+      ) : null}
+      {reloadError ? (
+        <View>
+          <ErrorText>{reloadError}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            busy={busy}
+            onPress={() => void run(() => reload())}
+          />
+        </View>
       ) : null}
 
       {coupons.length > 0 ? (
         <>
           <Text style={styles.label}>{c.coupons}</Text>
           {coupons.map((coupon) => (
-            <View key={coupon.id} style={styles.item}>
+            <View key={coupon.id} testID="bonus-coupon" style={styles.item}>
               <Text style={styles.value}>
                 {coupon.name} · {coupon.code}
                 {coupon.expiresAt ? (
@@ -152,21 +268,12 @@ export function ClientBonusSection(props: {
                   </Text>
                 ) : null}
               </Text>
+              {problem?.target === coupon.id ? <ErrorText>{problem.text}</ErrorText> : null}
               {ask === coupon.id ? (
                 <View style={{ gap: 8 }}>
                   <Text style={styles.value}>{fill(b.cancelAsk, { code: coupon.code })}</Text>
                   <View style={styles.row}>
-                    <Button
-                      label={b.cancelYes}
-                      busy={busy}
-                      onPress={() =>
-                        void run('cancel', async () => {
-                          await api.cancelLoyaltyCoupon(salon.orgId, coupon.id, coupon.version);
-                          await reload();
-                          return b.cancelled;
-                        })
-                      }
-                    />
+                    <Button label={b.cancelYes} busy={busy} onPress={() => cancelCoupon(coupon)} />
                     <Button kind="secondary" label={b.no} onPress={() => setAsk(null)} />
                   </View>
                 </View>
@@ -178,7 +285,8 @@ export function ClientBonusSection(props: {
                     a11yLabel={fill(b.cancelOne, { code: coupon.code })}
                     disabled={busy}
                     onPress={() => {
-                      setNote(null);
+                      setNote('');
+                      setProblem(null);
                       setAsk(coupon.id);
                     }}
                   />
@@ -190,7 +298,7 @@ export function ClientBonusSection(props: {
       ) : null}
 
       {adjust ? (
-        <View style={{ gap: 8 }}>
+        <View testID="bonus-adjust" style={{ gap: 8 }}>
           <Text style={styles.label}>{b.adjustTitle}</Text>
           <Text style={styles.label}>{b.adjustPoints}</Text>
           <FormField
@@ -203,9 +311,10 @@ export function ClientBonusSection(props: {
             }
             accessibilityLabel={b.adjustPoints}
             value={adjust.points}
-            editable={!busy}
+            editable={!busy && !adjust.check}
             onChangeText={(points) => {
-              setNote(null);
+              setNote('');
+              setProblem(null);
               setAdjust({ ...adjust, points });
               if (adjustProblem !== 'reason') setAdjustProblem(null);
             }}
@@ -217,17 +326,31 @@ export function ClientBonusSection(props: {
             error={adjustProblem === 'reason' ? b.problem.reason : undefined}
             accessibilityLabel={b.adjustReason}
             value={adjust.reason}
-            editable={!busy}
+            editable={!busy && !adjust.check}
             onChangeText={(reason) => {
-              setNote(null);
+              setNote('');
+              setProblem(null);
               setAdjust({ ...adjust, reason });
               if (adjustProblem === 'reason') setAdjustProblem(null);
             }}
             maxLength={500}
             style={styles.input}
           />
+          {problem?.target === 'adjust' ? <ErrorText>{problem.text}</ErrorText> : null}
           <View style={styles.row}>
-            <Button label={b.adjust} busy={busy} onPress={saveAdjust} />
+            {adjust.check && !busy ? (
+              <Button
+                kind="secondary"
+                label={t.day.refresh}
+                onPress={() => void run(() => reload(adjust))}
+              />
+            ) : null}
+            <Button
+              label={b.adjust}
+              disabled={Boolean(adjust.check)}
+              busy={busy}
+              onPress={saveAdjust}
+            />
             <Button
               kind="secondary"
               label={b.cancel}
@@ -243,7 +366,8 @@ export function ClientBonusSection(props: {
             disabled={busy}
             label={b.adjustOpen}
             onPress={() => {
-              setNote(null);
+              setNote('');
+              setProblem(null);
               setAdjustProblem(null);
               setAdjust({ points: '', reason: '' });
             }}
@@ -277,6 +401,7 @@ const styles = StyleSheet.create({
   info: { color: colors.success, fontSize: 15 },
   item: { gap: 4, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.line },
   input: {
+    minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,
