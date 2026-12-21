@@ -3,7 +3,7 @@ import { promotionStaffCopy } from './promotionStaffCopy';
 import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useContext, useSyncExternalStore, useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { errorText } from '../errors';
@@ -14,14 +14,15 @@ import {
   newLastMinuteRule,
   newRule,
   parseClock,
-  rulesToSave,
+  mergePromotion,
   shortWeekday,
   type Rule,
 } from '../happyHours';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
+const noSubscription = () => () => {};
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 const EMPTY_FORM = {
   weekdays: [] as number[],
@@ -67,31 +68,55 @@ export function HappyHoursScreen(props: {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoadError('');
-    try {
-      const [hours, staff, services] = await Promise.all([
-        api.happyHours(salon.orgId, salon.locationId),
-        api.staff(salon.orgId, salon.locationId),
-        api.services(salon.orgId, salon.locationId),
-      ]);
-      setRules(hours.rules);
-      setStaffNames(new Map(staff.map((s) => [s.id, s.displayName])));
-      setServiceNames(new Map(services.map((s) => [s.id, s.name])));
-      setStaffOrder(
-        staff
-          .filter((s) => s.active)
-          .sort((a, b) => a.sortOrder - b.sortOrder)
-          .map((s) => ({ id: s.id, name: s.displayName })),
-      );
-    } catch (e) {
-      setLoadError(errorText(e, t));
-    }
-  }, [api, salon, t]);
+  const network = useContext(BusinessNetworkContext);
+  const notice = useSyncExternalStore(network?.subscribe ?? noSubscription, () =>
+    network?.snapshot(),
+  );
+  const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const retry = loading ? notice?.retry : undefined;
+  const revision = useRef(0);
+  const unconfirmed = useRef<Rule | null>(null);
+  const active = useRef(true);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    active.current = true;
+    let current = true;
+    const version = revision.current;
+    setLoading(true);
+    setLoadError('');
+    const failed = (e: unknown) => {
+      if (current) setLoadError(errorText(e, t) || t.error.network);
+    };
+    const { orgId, locationId } = salon;
+    void Promise.all([
+      api.happyHours(orgId, locationId).then((hours) => {
+        if (current && version === revision.current) {
+          unconfirmed.current = null;
+          setRules(hours.rules);
+        }
+      }, failed),
+      api.staff(orgId, locationId).then((staff) => {
+        if (!current) return;
+        setStaffNames(new Map(staff.map((s) => [s.id, s.displayName])));
+        setStaffOrder(
+          staff
+            .filter((s) => s.active)
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map((s) => ({ id: s.id, name: s.displayName })),
+        );
+      }, failed),
+      api.services(orgId, locationId).then((services) => {
+        if (current) setServiceNames(new Map(services.map((s) => [s.id, s.name])));
+      }, failed),
+    ]).then(() => {
+      if (current) setLoading(false);
+    });
+    return () => {
+      current = false;
+      active.current = false;
+    };
+  }, [api, salon, t, attempt]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -101,18 +126,46 @@ export function HappyHoursScreen(props: {
     return () => sub.remove();
   }, [onBack]);
 
-  async function save(next: ReturnType<typeof rulesToSave>, done: string, onSuccess?: () => void) {
+  async function save(
+    change: Parameters<typeof mergePromotion>[1],
+    done: string,
+    onSuccess?: () => void,
+  ) {
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
     try {
-      const saved = await api.saveHappyHours(salon.orgId, salon.locationId, next);
+      setInfo('');
+      setError('');
+      const fresh = await api.happyHours(salon.orgId, salon.locationId);
+      if (!active.current) return;
+      revision.current++;
+      const current =
+        'add' in change && !fresh.rules.length && unconfirmed.current
+          ? [unconfirmed.current]
+          : fresh.rules;
+      const next = mergePromotion(current, change);
+      if (next && next.length > 20) {
+        setRules(fresh.rules);
+        setError(t.error.generic);
+        return;
+      }
+      const saved = next ? await api.saveHappyHours(salon.orgId, salon.locationId, next) : fresh;
+      if (!active.current) return;
+      revision.current++;
+      // Some responses echo Last Minute without expanding its default weekdays.
+      // Keep just our new rule until a read confirms it, never the previous list.
+      const added = next && 'add' in change ? saved.rules.at(-1) : null;
+      unconfirmed.current =
+        added?.kind === 'lastMinute' && !added.weekdays.length
+          ? { ...added, weekdays: WEEK }
+          : null;
       setRules(saved.rules);
       setInfo(done);
       setError('');
       onSuccess?.();
     } catch (e) {
-      setError(errorText(e, t));
+      setError(errorText(e, t) || t.error.network);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -120,7 +173,7 @@ export function HappyHoursScreen(props: {
   }
 
   function add() {
-    if (!form || !rules || !canAddPromotion(rules) || busy) return;
+    if (!form || !rules || busy) return;
     setError('');
     setProblem(null);
     const checked = form.kind === 'lastMinute' ? newLastMinuteRule(form) : newRule(form);
@@ -129,7 +182,7 @@ export function HappyHoursScreen(props: {
       return;
     }
     void save(
-      rulesToSave(rules, { add: checked.rule }),
+      { add: checked.rule },
       form.kind === 'lastMinute' ? h.promotionSaved : h.saved,
       resetForm,
     );
@@ -160,10 +213,14 @@ export function HappyHoursScreen(props: {
         </Text>
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
-      {loadError ? (
+      {loadError || retry ? (
         <>
-          <ErrorText>{loadError}</ErrorText>
-          {rules === null ? <Button kind="secondary" label={t.day.refresh} onPress={load} /> : null}
+          <ErrorText>{loadError || t.error.network}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            onPress={retry ?? (() => setAttempt((n) => n + 1))}
+          />
         </>
       ) : null}
 
@@ -312,7 +369,7 @@ export function HappyHoursScreen(props: {
           ) : null}
           <Text style={styles.muted}>{h.onlyNew}</Text>
           <View style={styles.row}>
-            <Button label={h.save} busy={busy} disabled={!canAddPromotion(rules)} onPress={add} />
+            <Button label={h.save} busy={busy} disabled={!rules} onPress={add} />
             <Button
               kind="secondary"
               label={h.cancel}
@@ -357,10 +414,10 @@ export function HappyHoursScreen(props: {
             <Text style={styles.discount}>{`−${rule.discountPercent}%`}</Text>
             <Text style={styles.name}>{summary(rule)}</Text>
             <Text style={styles.muted}>
-              {`${h.staff}: ${namesText(rule.staffIds, staffNames, h.allStaff)}`}
+              {`${h.staff}: ${namesText(rule.staffIds, staffNames, rule.staffIds.length ? '…' : h.allStaff)}`}
             </Text>
             <Text style={styles.muted}>
-              {`${h.services}: ${namesText(rule.serviceIds, serviceNames, h.allServices)}`}
+              {`${h.services}: ${namesText(rule.serviceIds, serviceNames, rule.serviceIds.length ? '…' : h.allServices)}`}
             </Text>
             {removeId === rule.id ? (
               <View style={{ gap: 8 }}>
@@ -369,11 +426,7 @@ export function HappyHoursScreen(props: {
                   <Button
                     label={h.removeYes}
                     busy={busy}
-                    onPress={() =>
-                      save(rulesToSave(rules, { remove: rule.id }), h.removed, () =>
-                        setRemoveId(null),
-                      )
-                    }
+                    onPress={() => save({ remove: rule }, h.removed, () => setRemoveId(null))}
                   />
                   <Button
                     kind="secondary"

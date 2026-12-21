@@ -1,7 +1,14 @@
 import { FormView, FormButton } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useSyncExternalStore,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type TillCheck, type TillClose } from '../api';
 import { dayTitle, formatPrice } from '../day';
@@ -12,15 +19,19 @@ import {
   changedSinceClose,
   expectedParts,
   movementReady,
+  movementAppeared,
+  type PendingMovement,
   otherPaymentsLine,
   parseCash,
   tillDifference,
 } from '../tillClose';
-import { Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
 import { TillCheckSection } from './TillCheckSection';
 import { parseTerminalAmount } from '../tillCheck';
 import { TillCountPlacement, useTillSummaryFooter } from './TillSummaryFooter';
 import type { SalonChoice } from './SalonsScreen';
+
+const noSubscription = () => () => {};
 
 type WriteReport = (request: () => Promise<TillClose>, onSaved?: () => void) => Promise<void>;
 
@@ -39,6 +50,19 @@ function TillReport(props: {
   const [view, setView] = useState<TillClose | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const network = useContext(BusinessNetworkContext);
+  const notice = useSyncExternalStore(network?.subscribe ?? noSubscription, () =>
+    network?.snapshot(),
+  );
+  const [loading, setLoading] = useState(true);
+  const retry = loading ? notice?.retry : undefined;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const latest = useRef(0);
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -46,16 +70,21 @@ function TillReport(props: {
   useEffect(() => {
     const request = ++latest.current;
     setError('');
+    setLoading(true);
     api.tillClose(salon.orgId, salon.locationId, date).then(
       (next) => {
-        if (request === latest.current) setView(next);
+        if (request === latest.current) {
+          setLoading(false);
+          setView(next);
+        }
       },
       (e: unknown) => {
         if (request !== latest.current) return;
+        setLoading(false);
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
           setView(null);
         } else {
-          setError(errorText(e, t));
+          setError(errorText(e, t) || t.error.network);
         }
       },
     );
@@ -70,6 +99,8 @@ function TillReport(props: {
     setBusy(true);
     try {
       const next = await request();
+      if (!mounted.current || next.date !== date) return;
+      setLoading(false);
       // A slower refresh must not undo a saved count or movement.
       latest.current++;
       setError('');
@@ -84,14 +115,14 @@ function TillReport(props: {
 
   return (
     <>
-      {error && props.showError ? (
+      {(error || retry) && props.showError ? (
         <View style={styles.box}>
-          <ErrorText>{error}</ErrorText>
+          <ErrorText>{error || t.error.network}</ErrorText>
           <Button
             kind="link"
             label={t.day.refresh}
             a11yLabel={`${t.day.refresh}: ${t.day.tillClose}`}
-            onPress={() => setAttempt((n) => n + 1)}
+            onPress={retry ?? (() => setAttempt((n) => n + 1))}
           />
         </View>
       ) : null}
@@ -259,16 +290,62 @@ function TillMovements(props: PartProps) {
   const parsed = parseCash(amount);
   const ready = movementReady(parsed, note);
 
-  const run = async (call: () => Promise<TillClose>, after?: () => void) => {
-    setError('');
+  const [pending, setPending] = useFormDraft<PendingMovement | null>(
+    `tillMovement.${date}.pending`,
+    null,
+  );
+  const [removeError, setRemoveError] = useState<{ id: string; text: string } | null>(null);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+
+  const remove = async (id: string) => {
+    setRemoveError(null);
     try {
-      await write(call, after);
+      await write(() => api.removeTillMovement(salon.orgId, salon.locationId, id));
     } catch (e) {
-      setError(errorText(e, t));
+      setRemoveError({ id, text: errorText(e, t) || t.error.network });
+    }
+  };
+
+  const save = async () => {
+    setAttempted(true);
+    if (!ready || parsed === null) return;
+    setError('');
+    const movement = { kind, amountGrosze: parsed, note: note.trim() };
+    let posting = false;
+    try {
+      await write(
+        async () => {
+          let before = view;
+          if (pending) {
+            before = await api.tillClose(salon.orgId, salon.locationId, date);
+            if (!active.current || before.date !== date) throw new Error('Stale till');
+            if (movementAppeared(before.movements, pending)) return before;
+          }
+          // Persist before sending so leaving the day cannot lose an uncertain write.
+          setPending({ ...movement, ids: before.movements.map((row) => row.id) });
+          posting = true;
+          return api.addTillMovement(salon.orgId, salon.locationId, { date, ...movement });
+        },
+        () => {
+          setPending(null);
+          setOpen(false);
+        },
+      );
+    } catch (e) {
+      if (posting && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408)
+        setPending(null);
+      setError(errorText(e, t) || t.error.network);
     }
   };
 
   const start = () => {
+    setPending(null);
     setKind('out');
     setAmount('');
     setNote('');
@@ -309,11 +386,10 @@ function TillMovements(props: PartProps) {
                   label={d.tillMoveRemove}
                   a11yLabel={fill(d.tillMoveRemoveLabel, { what: rowText(m) })}
                   disabled={busy}
-                  onPress={() =>
-                    void run(() => api.removeTillMovement(salon.orgId, salon.locationId, m.id))
-                  }
+                  onPress={() => void remove(m.id)}
                 />
               )}
+              {removeError?.id === m.id ? <ErrorText>{removeError.text}</ErrorText> : null}
             </View>
           ))}
         </View>
@@ -328,8 +404,8 @@ function TillMovements(props: PartProps) {
                 accessibilityLabel={k === 'in' ? d.tillMoveIn : d.tillMoveOut}
                 key={k}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: kind === k, disabled: busy }}
-                disabled={busy}
+                accessibilityState={{ checked: kind === k, disabled: busy || !!pending }}
+                disabled={busy || !!pending}
                 aria-checked={kind === k}
                 onPress={() => setKind(k)}
                 style={[styles.chip, kind === k && styles.chipOn]}
@@ -350,7 +426,7 @@ function TillMovements(props: PartProps) {
             accessibilityLabel={fill(d.tillMoveAmount, { currency: view.currency })}
             placeholder="0"
             keyboardType="decimal-pad"
-            editable={!busy}
+            editable={!busy && !pending}
             value={amount}
             onChangeText={setAmount}
             style={styles.input}
@@ -361,42 +437,27 @@ function TillMovements(props: PartProps) {
             accessibilityLabel={d.tillMoveNote}
             placeholder={d.tillMoveHint}
             maxLength={200}
-            editable={!busy}
+            editable={!busy && !pending}
             value={note}
             onChangeText={setNote}
             style={styles.input}
           />
-          {error ? <ErrorText>{error}</ErrorText> : null}
+          {error || (pending && !busy) ? <ErrorText>{error || t.error.network}</ErrorText> : null}
           <View style={styles.row}>
-            <FormButton
-              label={d.tillSave}
-              busy={busy}
-              onPress={() => {
-                setAttempted(true);
-                if (!ready) return;
-                void run(
-                  () =>
-                    api.addTillMovement(salon.orgId, salon.locationId, {
-                      date,
-                      kind,
-                      amountGrosze: parsed ?? 0,
-                      note: note.trim(),
-                    }),
-                  () => setOpen(false),
-                );
-              }}
-            />
+            <FormButton label={d.tillSave} busy={busy} onPress={save} />
             <Button
               kind="link"
               label={d.tillCancel}
               disabled={busy}
-              onPress={() => setOpen(false)}
+              onPress={() => {
+                setError('');
+                setOpen(false);
+              }}
             />
           </View>
         </FormView>
       ) : (
         <>
-          {error ? <ErrorText>{error}</ErrorText> : null}
           <View style={styles.row}>
             <Button kind="secondary" label={d.tillMove} disabled={busy} onPress={start} />
           </View>
@@ -464,6 +525,7 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
     setCardError('');
     if (parsed === null || (showCard && cardAmount === undefined)) return;
     let reportError = setError;
+    let terminalSaved = false;
     setError('');
     try {
       await write(
@@ -476,6 +538,7 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
           ) {
             reportError = setCardError;
             setCheck(await api.setTillCheckCard(salon.orgId, salon.locationId, date, cardAmount));
+            terminalSaved = true;
             reportError = setError;
           }
           return api.closeTill(
@@ -490,7 +553,12 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
         () => setOpen(false),
       );
     } catch (e) {
-      reportError(errorText(e, t));
+      const message = errorText(e, t) || t.error.network;
+      reportError(
+        terminalSaved
+          ? `${t.tillCheck.card} — ${t.touch.saved}\n${d.tillClose}: ${message}`
+          : message,
+      );
     }
   };
 
@@ -628,7 +696,7 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
 
 const styles = StyleSheet.create({
   box: { gap: 6, paddingTop: 8 },
-  check: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  check: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   checkBox: {
     width: 24,
     height: 24,
@@ -659,6 +727,9 @@ const styles = StyleSheet.create({
   changed: { fontSize: 14, fontWeight: '600', color: colors.ink },
   muted: { fontSize: 14, color: colors.muted, maxWidth: '100%' },
   chip: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
