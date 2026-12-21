@@ -5,6 +5,7 @@ import { baseName, filterMarketProducts, type MarketSelection } from '../../shop
 export type StockItem = ShopProduct & { catalogProductId?: string | null };
 export type Filters = MarketSelection & {
   available?: boolean;
+  currency?: string;
   min?: number;
   max?: number;
 };
@@ -52,6 +53,18 @@ export function priceRange(rows: StockItem[]) {
     }
   }
   if (currency && min < max) return { min, max, currency };
+}
+
+// A hidden slider must never keep filtering stock in another currency.
+export function priceSelection(filters: Filters, range: ReturnType<typeof priceRange>): Filters {
+  if (filters.min == null && filters.max == null) return filters;
+  if (!range || filters.currency !== range.currency)
+    return { ...filters, min: undefined, max: undefined, currency: undefined };
+  const clamp = (value: number | undefined) =>
+    value == null ? undefined : Math.max(range.min, Math.min(range.max, value));
+  const min = clamp(filters.min),
+    max = clamp(filters.max);
+  return min === filters.min && max === filters.max ? filters : { ...filters, min, max };
 }
 
 // Filter before grouping so a price, availability and salon always refer to the same offer.

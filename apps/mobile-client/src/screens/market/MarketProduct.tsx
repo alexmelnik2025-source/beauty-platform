@@ -1,6 +1,6 @@
 import { Sizes, Gallery } from './Variants';
 import { OldPrice } from './OldPrice';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { type ClientApi, type Locale, type ShopOffer, type ShopProduct } from '../../api';
 import { clientLocation } from '../../clientLocation';
@@ -69,7 +69,10 @@ export function MarketProduct(
   const [distanceError, setDistanceError] = useState(false);
   const radios = useRef(new Map<string, ComponentRef<typeof View>>());
   const chosen = p.offers.find((o) => o.productId === choice) ?? p.offers[0];
-  const offers = p.offers.filter((o) => o.variantLabel === chosen?.variantLabel);
+  const offers = useMemo(
+    () => p.offers.filter((o) => o.variantLabel === chosen?.variantLabel),
+    [p.offers, chosen?.variantLabel],
+  );
   const multi = offers.length > 1;
   const cheapest = offers.find((o) => o.available);
   const selected = chosen?.available ? chosen : cheapest;
@@ -88,33 +91,38 @@ export function MarketProduct(
   const comparable = offers.every((o) => o.currency === current?.currency);
   const type = productType(t, locale, p);
   const [beforeSalon, afterSalon] = words.at.split('{salon}');
-  async function nearest() {
-    if (distances.size) return setOrder('nearest');
-    setLocating(true);
-    setDistanceError(false);
-    try {
+  useEffect(() => {
+    if (order !== 'nearest' || !multi) return;
+    let live = true;
+    async function locateOffers() {
+      setLocating(true);
+      setDistanceError(false);
       const near = await clientLocation(true);
-      if (!near) {
-        setDistanceError(true);
-        return;
-      }
+      if (!live) return;
       const found = new Map<string, number>();
-      await Promise.allSettled(
-        offers.map(async ({ salon }) => {
-          const list = await withNetworkTimeout(api.directory({ q: salon.name, near }));
-          const km = list.items.find((s) => s.slug === salon.slug)?.distanceKm;
-          if (km != null) found.set(salon.slug, km);
-        }),
-      );
-      if (!found.size) setDistanceError(true);
-      else {
-        setDistances(found);
-        setOrder('nearest');
+      if (near) {
+        const salons = new Map(offers.map(({ salon }) => [salon.slug, salon]));
+        await Promise.allSettled(
+          Array.from(salons.values(), async (salon) => {
+            const list = await withNetworkTimeout(api.directory({ q: salon.name, near }));
+            const km = list.items.find((s) => s.slug === salon.slug)?.distanceKm;
+            if (km != null) found.set(salon.slug, km);
+          }),
+        );
       }
-    } finally {
+      if (!live) return;
       setLocating(false);
+      setDistances(found);
+      if (!found.size) {
+        setDistanceError(true);
+        setOrder('cheapest');
+      }
     }
-  }
+    void locateOffers();
+    return () => {
+      live = false;
+    };
+  }, [api, offers, order, multi]);
 
   return (
     <View style={styles.page}>
@@ -152,16 +160,16 @@ export function MarketProduct(
                     label={locating ? t.catalog.locating : words.nearest}
                     disabled={locating}
                     pressed={order === 'nearest'}
-                    onPress={() => void nearest()}
+                    onPress={() => setOrder('nearest')}
                   />
                   {comparable && (
                     <Chip
                       compact
                       label={words.cheapest}
-                      disabled={locating}
                       pressed={order === 'cheapest'}
                       onPress={() => {
                         setOrder('cheapest');
+                        setLocating(false);
                         setDistanceError(false);
                       }}
                     />

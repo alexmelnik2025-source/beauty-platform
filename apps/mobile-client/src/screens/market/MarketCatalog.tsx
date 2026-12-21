@@ -22,7 +22,14 @@ import {
 import { Button, Chip, colors, ErrorText, Pressable } from '../../ui';
 import { MarketFilters } from '../MarketFilters';
 import { marketSummary, marketWords, productCount } from '../marketWords';
-import { catalogResults, cardId, type Filters, type StockItem } from './catalog';
+import {
+  catalogResults,
+  priceRange,
+  priceSelection,
+  cardId,
+  type Filters,
+  type StockItem,
+} from './catalog';
 import { FilterScreen } from './FilterScreen';
 import { Heart, ProductCard, ProductPhoto } from './ProductCard';
 
@@ -94,7 +101,9 @@ export function BagIcon() {
 
 export function MarketCatalog(props: CatalogProps) {
   const { t, locale, items, state, basket, saved, busy, failure } = props;
-  const { category, query, filters, savedOnly } = state;
+  const { category, query, savedOnly } = state;
+  const range = useMemo(() => priceRange(items), [items]);
+  const filters = useMemo(() => priceSelection(state.filters, range), [state.filters, range]);
   const words = marketWords[locale],
     labels = marketText[locale];
   const count = basketCount(basket);
@@ -134,7 +143,7 @@ export function MarketCatalog(props: CatalogProps) {
     filters.max != null
   );
   const home = !filtered && !savedOnly && !state.all && !filters.price;
-  const update = (patch: Partial<CatalogState>) => props.onChange({ ...state, ...patch });
+  const update = (patch: Partial<CatalogState>) => props.onChange({ ...state, filters, ...patch });
   const reset = () => props.onChange(initialCatalog);
   const controls = {
     locale,
@@ -160,7 +169,7 @@ export function MarketCatalog(props: CatalogProps) {
       <FilterScreen
         {...controls}
         t={t}
-        items={items}
+        range={range}
         count={(draft) => catalogResults(source, draft, category, query, locale).length}
         onBack={() => setEditing(false)}
         onChange={(draft) => {

@@ -1,25 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import { emptyMarketSelection } from '../../shop';
 import { fill, type Dictionary } from '../../i18n';
 import { Button, colors, Heading, switchTouchTarget } from '../../ui';
 import { MarketFilters, type FilterProps } from '../MarketFilters';
 import { marketWords, productCount } from '../marketWords';
-import { priceRange, type Filters, type StockItem } from './catalog';
+import { priceSelection, type priceRange, type Filters } from './catalog';
 import { PriceRange } from './PriceRange';
 
 export function FilterScreen(
   props: FilterProps & {
     t: Dictionary;
-    items: StockItem[];
+    range: ReturnType<typeof priceRange>;
     count: (filters: Filters) => number;
     onBack: () => void;
   },
 ) {
-  const { t, locale, items } = props;
+  const { t, locale, range } = props;
   const words = marketWords[locale];
-  const [draft, setDraft] = useState(props.selection);
-  const range = useMemo(() => priceRange(items), [items]);
+  const [selection, setDraft] = useState(props.selection);
+  const draft = priceSelection(selection, range);
   const count = props.count(draft);
   return (
     <View style={{ flex: 1, backgroundColor: colors.card, padding: 16 }}>
