@@ -862,7 +862,6 @@ export function SalonScreen(props: {
                   {field('postalCode', s.postalCode, {
                     maxLength: 12,
                   })}
-                  {countryNotice}
                   {field('phone', s.phone, {
                     maxLength: 20,
                     keyboardType: 'phone-pad',
