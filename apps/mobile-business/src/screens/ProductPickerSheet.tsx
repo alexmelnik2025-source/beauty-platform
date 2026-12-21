@@ -66,7 +66,7 @@ export function ProductPickerSheet({
         const loaded: Record<string, CatalogProduct> = {};
         for (const result of batch) {
           if (result.status === 'fulfilled') loaded[result.value.id] = result.value;
-          else setCardFailure(errorText(result.reason, t));
+          else setCardFailure(errorText(result.reason, t) || t.error.network);
         }
         setCards((current) => ({ ...current, ...loaded }));
       }
@@ -196,6 +196,7 @@ export function ProductPickerSheet({
           {error ? <ErrorText>{error}</ErrorText> : null}
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={fill(t.products.addSelected, { n: String(pending.length) })}
             accessibilityState={{ busy, disabled: busy || !pending.length }}
             aria-disabled={busy || !pending.length}
             disabled={busy || !pending.length}

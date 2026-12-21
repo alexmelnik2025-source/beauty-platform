@@ -13,8 +13,17 @@ import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './History
 import { ProductPickerSheet } from './ProductPickerSheet';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
+function quantity(sales: VisitProductSales, productId: string) {
+  return sales.sales.reduce(
+    (sum, row) => sum + (row.productId === productId ? row.quantity : 0),
+    0,
+  );
+}
+
 const catalogueCache = new SalonReadCache<VisitSaleProduct[]>();
 const salesCache = new SalonReadCache<VisitProductSales>();
+type PendingSale = { id: string; before: number; confirmed?: () => void };
+const pendingSales = new WeakMap<SalonChoice, Map<string, PendingSale>>();
 const salesWrites = new PendingVisitWrites();
 
 export function invalidateSaleStock(salon: SalonChoice, salesChanged: boolean) {
@@ -57,10 +66,18 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
   }, [sales, onTotal]);
   const [readAttempt, setReadAttempt] = useState(0);
   const [readFailure, setReadFailure] = useState<{ cause: unknown; attempt: number } | null>(null);
+  const [catalogueAttempt, setCatalogueAttempt] = useState(0);
+  const [catalogueFailure, setCatalogueFailure] = useState<{
+    cause: unknown;
+    attempt: number;
+  } | null>(null);
+  const [checking, setChecking] = useState(false);
   const submitting = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const busy = writing || checking;
   const [error, setError] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const checkUsed = useRef(false);
   const [usedError, setUsedError] = useState('');
   // The sale buttons and picker display the same prices throughout a visit.
   const money = useMemo(() => {
@@ -93,16 +110,19 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
     async function load() {
       await salesWrites.waitFor(salon, appointmentId);
       if (!active) return;
-      const [list, sold] = await Promise.all([
-        canChange ? readCatalogue(api, salon) : [],
-        salesCache.read(
-          salon,
-          () => withNetworkTimeout(api.productSales(salon.orgId, salon.locationId, appointmentId)),
-          appointmentId,
-        ),
-      ]);
+      const sold = await salesCache.read(
+        salon,
+        () => withNetworkTimeout(api.productSales(salon.orgId, salon.locationId, appointmentId)),
+        appointmentId,
+      );
       if (!active) return;
-      setProducts(list);
+      const pending = pendingSales.get(salon)?.get(appointmentId);
+      if (pending && quantity(sold, pending.id) > pending.before) {
+        pending.confirmed?.();
+        setError('');
+      }
+      pendingSales.get(salon)?.delete(appointmentId);
+      setChecking(false);
       setSales(sold);
       setReadFailure(null);
     }
@@ -114,15 +134,35 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
     };
   }, [api, salon, appointmentId, canChange, readAttempt]);
 
+  useEffect(() => {
+    if (!canChange) return;
+    let active = true;
+    void salesWrites.waitFor(salon, appointmentId).then(async () => {
+      if (!active) return;
+      try {
+        const list = await readCatalogue(api, salon);
+        if (!active) return;
+        setProducts(list);
+        setCatalogueFailure(null);
+      } catch (cause) {
+        if (active) setCatalogueFailure({ cause, attempt: catalogueAttempt });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [api, salon, appointmentId, canChange, catalogueAttempt]);
+
   const run = async (
     action: () => Promise<VisitProductSales>,
     onSold?: () => void,
     onFailure: (message: string) => void = setError,
+    saleId?: string,
   ) => {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || submitting.current) return;
+    if (!signal || signal.aborted || checking || submitting.current) return;
     submitting.current = true;
-    setBusy(true);
+    setWriting(true);
     setCodeError('');
     setError('');
     const updateSales = async () => {
@@ -136,7 +176,24 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
         const message =
           e instanceof ApiError && e.code === 'OUT_OF_STOCK' ? p.outOfStock : errorText(e, t);
         invalidateSaleStock(salon, true);
-        if (!signal.aborted) onFailure(message);
+        const uncertain =
+          !(e instanceof ApiError) || e.status < 400 || e.status === 408 || e.status >= 500;
+        if (uncertain && saleId && sales) {
+          // A reopened card also has to reconcile the barcode draft before enabling sales.
+          const pending = pendingSales.get(salon) ?? new Map<string, PendingSale>();
+          pending.set(appointmentId, {
+            id: saleId,
+            before: quantity(sales, saleId),
+            confirmed: onSold,
+          });
+          pendingSales.set(salon, pending);
+          if (!signal.aborted) {
+            setError(t.error.network);
+            setChecking(true);
+            setReadAttempt((n) => n + 1);
+            setCatalogueAttempt((n) => n + 1);
+          }
+        } else if (!signal.aborted) onFailure(message || t.error.network);
         return null;
       }
     };
@@ -145,14 +202,12 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       if (!sold || signal.aborted) return;
       setSales(sold);
       if (canChange) {
-        const list = await readCatalogue(api, salon);
-        if (!signal.aborted) setProducts(list);
+        setProducts([]);
+        setCatalogueAttempt((n) => n + 1);
       }
-    } catch (cause) {
-      if (!signal.aborted) setReadFailure({ cause, attempt: readAttempt });
     } finally {
       submitting.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) setWriting(false);
     }
   };
 
@@ -163,7 +218,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
       <View style={{ gap: 6 }} testID="visit-products">
         <VisitReadError
           title={p.sold}
-          message={errorText(readFailure.cause, t)}
+          message={errorText(readFailure.cause, t) || t.error.network}
           refresh={t.retry}
           retrying={readFailure.attempt !== readAttempt}
           onRetry={() => setReadAttempt(readAttempt + 1)}
@@ -172,11 +227,28 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
     );
   }
   if (!sales) return null;
-  if (sales.sales.length === 0 && (!canChange || products.length === 0)) return null;
+  if (
+    !catalogueFailure &&
+    !error &&
+    sales.sales.length === 0 &&
+    (!canChange || products.length === 0)
+  )
+    return null;
 
   return (
     <>
-      {canChange && (
+      {canChange && catalogueFailure && (
+        <View style={{ gap: 6 }}>
+          <VisitReadError
+            title={p.sold}
+            message={errorText(catalogueFailure.cause, t) || t.error.network}
+            refresh={t.retry}
+            retrying={catalogueFailure.attempt !== catalogueAttempt}
+            onRetry={() => setCatalogueAttempt((n) => n + 1)}
+          />
+        </View>
+      )}
+      {canChange && products.length > 0 && (
         <View style={{ gap: 6 }} testID="visit-used-products">
           <Text role="heading" style={styles.label}>
             {p.usedDuringService}
@@ -237,7 +309,19 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                 void run(
                   async () => {
                     let latest = sales;
+                    // A failed PUT may already have saved the last checked item.
+                    if (checkUsed.current) {
+                      latest = await withNetworkTimeout(
+                        api.productSales(salon.orgId, salon.locationId, appointmentId),
+                      );
+                      if (signal?.aborted) return latest;
+                      setSales(latest);
+                      checkUsed.current = false;
+                    }
                     for (const id of ids) {
+                      if (signal?.aborted) break;
+                      if (latest.usedProductIds?.includes(id)) continue;
+                      checkUsed.current = true;
                       latest = await api.setUsedProduct(
                         salon.orgId,
                         salon.locationId,
@@ -245,6 +329,7 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                         id,
                         true,
                       );
+                      checkUsed.current = false;
                       if (!signal?.aborted) setSales(latest);
                     }
                     return latest;
@@ -298,10 +383,12 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                   () => api.addProductSale(salon.orgId, salon.locationId, appointmentId, id),
                   onSold,
                   setCodeError,
+                  id,
                 )
               }
             />
           ) : null}
+          {error ? <ErrorText>{error}</ErrorText> : null}
           {canChange && products.length > 0 ? (
             <View style={styles.chips}>
               {products.map((x) => {
@@ -317,8 +404,12 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
                     }
                     disabled={busy || !hasSaleStock(x.stockQuantity, x.reserved)}
                     onPress={() =>
-                      void run(() =>
-                        api.addProductSale(salon.orgId, salon.locationId, appointmentId, x.id),
+                      void run(
+                        () =>
+                          api.addProductSale(salon.orgId, salon.locationId, appointmentId, x.id),
+                        undefined,
+                        setError,
+                        x.id,
                       )
                     }
                   />
@@ -327,7 +418,6 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
             </View>
           ) : null}
           <Text style={styles.muted}>{p.soldHint}</Text>
-          {error ? <ErrorText>{error}</ErrorText> : null}
         </View>
       )}
     </>

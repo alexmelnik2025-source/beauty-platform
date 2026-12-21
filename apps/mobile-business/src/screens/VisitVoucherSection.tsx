@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VisitVoucherPayments } from '../api';
+import { screenRead } from '../network';
 import { formatPrice } from '../day';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -146,7 +147,17 @@ function VoucherPayments(props: Props) {
     submitting.current = true;
     setBusy(true);
     try {
-      const found = await api.giftVoucherByCode(salon.orgId, salon.locationId, wanted);
+      // A lookup retry must never resume a payment after the user edits its amount.
+      const lookup = screenRead(() => codeInput.current?.focus());
+      const abort = () => lookup.abort();
+      signal.addEventListener('abort', abort);
+      const found = await withNetworkTimeout(
+        api.giftVoucherByCode(salon.orgId, salon.locationId, wanted, lookup.signal),
+        lookup.signal,
+      ).finally(() => {
+        signal.removeEventListener('abort', abort);
+        lookup.abort();
+      });
       if (signal.aborted) return;
       if (found.voucher.status === 'used') {
         setError({ field: 'code', text: v.statusUsed });
@@ -214,7 +225,7 @@ function VoucherPayments(props: Props) {
       await load(signal);
     } catch (e) {
       if (signal.aborted) return;
-      const text = voucherErrorText(e, t);
+      const text = voucherErrorText(e, t) || (field === 'code' ? t.error.network : '');
       if (e instanceof ApiError && e.status === 404) setError({ field: 'code', text: v.notFound });
       else if (e instanceof ApiError && e.code === 'VOUCHER_BALANCE')
         setError({ field: 'amount', text });
