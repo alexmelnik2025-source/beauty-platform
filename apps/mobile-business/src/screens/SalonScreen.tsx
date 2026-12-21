@@ -1,3 +1,4 @@
+import { OfflineError } from '../network';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
@@ -48,7 +49,16 @@ import {
   type LegalKey,
   type SalonProblem,
 } from '../salon';
-import { Button, Card, colors, ErrorText, Heading, Pressable, switchTouchTarget } from '../ui';
+import {
+  BusinessNetworkContext,
+  Button,
+  Card,
+  colors,
+  ErrorText,
+  Heading,
+  Pressable,
+  switchTouchTarget,
+} from '../ui';
 import { SPOKEN, toggleLanguage } from '../profile';
 import { DrinkMenuEditor } from './DrinkMenuEditor';
 import { DRINK_ICON, MOOD_ICON } from '../wishes';
@@ -57,6 +67,9 @@ import {
   SalonDraft,
   SalonDraftInput,
   settingsForm,
+  useInlineError,
+  matchesSettings,
+  drinkPhotos,
   useSalonValue,
   type SalonEdits,
 } from './SalonDraft';
@@ -144,10 +157,16 @@ export function SalonScreen(props: {
   const [section, setSection] = useState<SettingsSection | null>(null);
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
   const invalidInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [validateMenu, setValidateMenu] = useState(false);
   const [drinkErrors, setDrinkErrors] = useState<Record<string, string>>({});
+  const uncertain = useRef<{ changes: object; submitted: SalonDraft['values'] } | null>(null);
+  const uncertainDrinks = useRef(
+    new Map<string, SalonDraft['values']['drinkMenu'][number]['photo']>(),
+  );
+  const beforeUpload = useRef<Set<string> | null>(null);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   /** Task 324: the text whose template waits for "replace?"; a template was put in (not saved). */
@@ -238,7 +257,8 @@ export function SalonScreen(props: {
         rememberEdits(null);
       }
     } catch (e) {
-      if (!signal.aborted) setError(errorText(e, dictionary.current));
+      if (!signal.aborted)
+        setError(errorText(e, dictionary.current) || dictionary.current.error.network);
     }
   }, [api, salon, lifetime, rememberEdits]);
 
@@ -257,11 +277,22 @@ export function SalonScreen(props: {
         if (!controller.signal.aborted) setPhotos(list);
       },
       (e) => {
-        if (!controller.signal.aborted) setError(errorText(e, dictionary.current));
+        if (!controller.signal.aborted)
+          setError(errorText(e, dictionary.current) || dictionary.current.error.network);
       },
     );
     return () => controller.abort();
   }, [api, salon, section, photoAttempt]);
+
+  async function refreshPhotos(signal: AbortSignal) {
+    photoCache.clear(salon);
+    const fresh = await withNetworkTimeout(api.salonPhotos(salon.orgId, salon.locationId), signal);
+    if (!signal.aborted) {
+      photoCache.set(salon, fresh);
+      setPhotos(fresh);
+    }
+    return fresh;
+  }
 
   async function removePhoto(id: string) {
     const signal = lifetime.current!.signal;
@@ -279,7 +310,12 @@ export function SalonScreen(props: {
       setInfo(s.photoRemoved);
     } catch (e) {
       if (signal.aborted) return;
-      setError(errorText(e, t));
+      if (e instanceof OfflineError || e instanceof TypeError) {
+        const fresh = await refreshPhotos(signal).catch(() => null);
+        if (signal.aborted) return;
+        if (fresh && !fresh.some((photo) => photo.id === id)) return setInfo(s.photoRemoved);
+      }
+      setError(errorText(e, t) || t.error.network);
     } finally {
       photoWrite.current = false;
       if (!signal.aborted) setDeletingPhoto(false);
@@ -305,7 +341,17 @@ export function SalonScreen(props: {
       if (!signal.aborted) setPhotos(ordered);
     } catch (e) {
       if (signal.aborted) return;
-      setError(errorText(e, t));
+      if (e instanceof OfflineError || e instanceof TypeError) {
+        const fresh = await refreshPhotos(signal).catch(() => null);
+        if (signal.aborted) return;
+        if (
+          fresh &&
+          fresh.length === ordered.length &&
+          fresh.every((photo, i) => photo.id === ordered[i]?.id)
+        )
+          return;
+      }
+      setError(errorText(e, t) || t.error.network);
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         photoCache.clear(salon);
         setPhotoAttempt((n) => n + 1);
@@ -322,11 +368,25 @@ export function SalonScreen(props: {
     const left = photosLeft(photos?.length ?? 0);
     setError('');
     setInfo('');
-    if (left === 0) return setError(s.photosFull);
+    if (!retry && left === 0) return setError(s.photosFull);
     if (photoWrite.current) return;
     photoWrite.current = true;
     setUploading(true);
     try {
+      let list = photos ?? [];
+      if (retry && beforeUpload.current) {
+        const previous = beforeUpload.current;
+        const fresh = await refreshPhotos(signal);
+        if (signal.aborted) return;
+        beforeUpload.current = null;
+        // The API has no upload token. Never replay a file if a new id could be ours.
+        if (fresh.some((photo) => !previous.has(photo.id))) {
+          pendingPhotos.current.shift();
+          return setError(t.error.generic);
+        }
+        // Preserve confirmed local additions if a read replica is behind.
+        list = [...fresh, ...list.filter((photo) => !fresh.some((item) => item.id === photo.id))];
+      }
       if (!retry) {
         const picked = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ['images'],
@@ -338,9 +398,11 @@ export function SalonScreen(props: {
         if (signal.aborted) return;
         if (!picked) return setError(s.photoNoAccess);
         if (picked.canceled || picked.assets.length === 0) return;
+        beforeUpload.current = null;
         pendingPhotos.current = picked.assets.slice(0, left);
       }
       while (pendingPhotos.current.length) {
+        if (!photosLeft(list.length)) return setError(s.photosFull);
         const asset = pendingPhotos.current[0]!;
         const blob = await (await fetch(asset.uri, { signal })).blob();
         if (signal.aborted) return;
@@ -350,17 +412,21 @@ export function SalonScreen(props: {
           setError(type ? s.photoTooLarge : s.photoBadType);
           return;
         }
+        beforeUpload.current = new Set(list.map((photo) => photo.id));
         const saved = await api.addSalonPhoto(salon.orgId, salon.locationId, blob, type);
         photoCache.clear(salon);
         if (signal.aborted) return;
         pendingPhotos.current.shift();
-        setPhotos((list) => [...(list ?? []), saved]);
+        beforeUpload.current = null;
+        list = [...list, saved];
+        setPhotos(list);
       }
       setInfo(s.photoAdded);
     } catch (e) {
       if (signal.aborted) return;
+      if (e instanceof ApiError && e.status < 500) beforeUpload.current = null;
       if (uploadErrorText(e, t)) pendingPhotos.current.shift();
-      setError(uploadErrorText(e, t) ?? errorText(e, t));
+      setError(uploadErrorText(e, t) ?? (errorText(e, t) || t.error.network));
     } finally {
       photoWrite.current = false;
       if (!signal.aborted) setUploading(false);
@@ -394,6 +460,9 @@ export function SalonScreen(props: {
   }, [fieldProblem, section]);
 
   function discard() {
+    uncertain.current = null;
+    uncertainDrinks.current.clear();
+    setDrinkErrors({});
     if (!location) return;
     setCountryError(false);
     setDraft(new SalonDraft(settingsForm(location)));
@@ -438,7 +507,7 @@ export function SalonScreen(props: {
       draft.change(key, templates[key]);
       setTemplated(true);
     } catch (e) {
-      if (current()) setError(errorText(e, t));
+      if (current()) setError(errorText(e, t) || t.error.network);
     }
   }
 
@@ -500,17 +569,98 @@ export function SalonScreen(props: {
     saving.current = true;
     setBusy(true);
     try {
-      let saved = Object.keys(changes).length
-        ? await api.updateLocation(salon.orgId, salon.locationId, location.version, changes)
-        : location;
+      let saved = location;
+      const previous = uncertain.current;
+      if (previous) {
+        // Check the version before replaying a lost PATCH. The list omits the
+        // drink menu, so fetch full details whenever the version has advanced.
+        const locations = await withNetworkTimeout(api.locations(salon.orgId), signal);
+        if (signal.aborted) return;
+        const version = locations.find((item) => item.id === salon.locationId)?.version;
+        if (version !== location.version) {
+          saved = await api.location(salon.orgId, salon.locationId, signal);
+          if (signal.aborted) return;
+          uncertain.current = null;
+          if (!matchesSettings(saved, changes)) {
+            setLocation(saved);
+            const confirmed = matchesSettings(saved, previous.changes);
+            setDraft(
+              confirmed
+                ? draft.afterSave(previous.submitted, saved)
+                : new SalonDraft(settingsForm(saved), draft.edits),
+            );
+            if (saved.name !== location.name) onRenamed(saved.name);
+            if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
+            if (!confirmed) setError(s.changedMeanwhile);
+            return;
+          }
+        }
+        uncertain.current = null;
+      }
+      if (saved === location && Object.keys(changes).length) {
+        try {
+          saved = await api.updateLocation(
+            salon.orgId,
+            salon.locationId,
+            location.version,
+            changes,
+          );
+        } catch (cause) {
+          if (signal.aborted) return;
+          if (cause instanceof OfflineError || cause instanceof TypeError)
+            uncertain.current = { changes, submitted: form };
+          if (!(cause instanceof ApiError && cause.status === 409)) throw cause;
+          locationCache.clear(salon);
+          saved = await api.location(salon.orgId, salon.locationId, signal);
+          if (signal.aborted) return;
+          if (!matchesSettings(saved, changes)) {
+            setLocation(saved);
+            setDraft(new SalonDraft(settingsForm(saved), draft.edits));
+            setError(s.changedMeanwhile);
+            return;
+          }
+        }
+      }
+      if (signal.aborted) return;
+      const pendingById = drinkPhotos(form.drinkMenu, saved.drinkMenu ?? []);
+      if (!pendingById) {
+        setLocation(saved);
+        setDraft(new SalonDraft(settingsForm(saved), draft.edits));
+        setError(s.changedMeanwhile);
+        return;
+      }
+      // Drink PUT replaces the photo and gives it a new URL. Check only
+      // interrupted files still selected for the same drink, before replay.
+      const interrupted = [...uncertainDrinks.current].filter(
+        ([id, photo]) => pendingById.get(id) === photo,
+      );
+      if (interrupted.length && saved.drinkMenu) {
+        const fresh = await api.location(salon.orgId, salon.locationId, signal);
+        if (signal.aborted) return;
+        const menu = saved.drinkMenu.map((row) => {
+          const pending = interrupted.find(([id]) => id === row.id);
+          const current = fresh.drinkMenu?.find((item) => item.id === row.id);
+          if (!pending || !current) return row;
+          const applied =
+            pending[1] === null
+              ? current.photoUrl === null
+              : current.photoUrl && current.photoUrl !== row.photoUrl;
+          if (!applied) return row;
+          pendingById.delete(row.id);
+          return { ...row, photoUrl: current.photoUrl };
+        });
+        saved = { ...saved, drinkMenu: menu };
+      }
+      uncertainDrinks.current.clear();
       const failed: Record<string, string> = {};
       if (hasPhotoEdits && saved.drinkMenu) {
         const updated = await Promise.all(
-          saved.drinkMenu.map(async (row, index) => {
-            const pending = form.drinkMenu[index]?.photo;
+          saved.drinkMenu.map(async (row) => {
+            const pending = pendingById.get(row.id);
             if (pending === undefined) return row;
             try {
-              const blob = pending ? await (await fetch(pending.uri)).blob() : null;
+              const blob = pending ? await (await fetch(pending.uri, { signal })).blob() : null;
+              if (signal.aborted) return row;
               const contentType = blob && checkedPhotoType(blob, pending?.mimeType);
               if (
                 blob &&
@@ -528,25 +678,27 @@ export function SalonScreen(props: {
               );
               return { ...row, photoUrl };
             } catch (e) {
+              if (e instanceof OfflineError || e instanceof TypeError)
+                uncertainDrinks.current.set(row.id, pending);
               failed[row.id] =
                 e instanceof ApiError && [413, 415].includes(e.status)
                   ? s.drinkPhotoFormat
-                  : errorText(e, t);
+                  : errorText(e, t) || t.error.network;
               return row;
             }
           }),
         );
         saved = { ...saved, drinkMenu: updated };
       }
-      locationCache.set(salon, saved);
       if (signal.aborted) return;
+      locationCache.set(salon, saved);
       setLocation(saved);
       const next = draft.afterSave(form, saved);
       if (Object.keys(failed).length) {
         next.change(
           'drinkMenu',
-          next.values.drinkMenu.map((row, i) =>
-            Object.hasOwn(failed, row.key) ? { ...row, photo: form.drinkMenu[i]?.photo } : row,
+          next.values.drinkMenu.map((row) =>
+            Object.hasOwn(failed, row.key) ? { ...row, photo: pendingById.get(row.key) } : row,
           ),
         );
         setDrinkErrors(failed);
@@ -573,7 +725,6 @@ export function SalonScreen(props: {
         setError(s.legalTexts);
       } else if (problem === 'changedMeanwhile') {
         setError(s.changedMeanwhile);
-        await load();
       } else {
         const field =
           e instanceof ApiError &&
@@ -589,14 +740,14 @@ export function SalonScreen(props: {
         if (field) {
           setSection(['lead', 'horizon', 'deadline'].includes(field) ? 'rules' : 'details');
           setFieldProblem(field);
-        } else if (changes.drinkMenu?.length) {
-          const index =
-            Number(e instanceof ApiError && e.details[0]?.path.match(/drinkMenu\.(\d+)/)?.[1]) || 0;
+        } else if (changes.drinkMenu?.length && e instanceof ApiError) {
+          const index = Number(e.details[0]?.path.match(/drinkMenu\.(\d+)/)?.[1]) || 0;
           setDrinkErrors({
-            [form.drinkMenu[index]?.key ?? form.drinkMenu[0]!.key]: errorText(e, t),
+            [form.drinkMenu[index]?.key ?? form.drinkMenu[0]!.key]:
+              errorText(e, t) || t.error.network,
           });
           setSection('questions');
-        } else setError(errorText(e, t));
+        } else setError(errorText(e, t) || t.error.network);
       }
     } finally {
       saving.current = false;
@@ -783,7 +934,9 @@ export function SalonScreen(props: {
             />
           </Card>
         )}
-        {error && section !== 'photos' && !showErrorBySave ? <ErrorText>{error}</ErrorText> : null}
+        {error && section !== 'photos' && !showErrorBySave ? (
+          <ErrorText>{inlineError(error)}</ErrorText>
+        ) : null}
         {info ? (
           <Text style={styles.info} role="status">
             {info}
@@ -1004,6 +1157,7 @@ export function SalonScreen(props: {
                   )}
                   {question('askDrink', `${DRINK_ICON.coffee} ${s.askDrink}`, s.askDrink)}
                   {form.askDrink ||
+                  Object.keys(drinkErrors).length > 0 ||
                   (validateMenu && form.drinkMenu.some((row) => !row.name.trim())) ? (
                     <DrinkMenuEditor
                       draft={draft}
@@ -1012,6 +1166,7 @@ export function SalonScreen(props: {
                       busy={busy}
                       validate={validateMenu}
                       errors={drinkErrors}
+                      inlineError={inlineError}
                     />
                   ) : null}
                   {question('askNote', `✍️ ${s.askNote}`, s.askNote)}
@@ -1167,7 +1322,7 @@ export function SalonScreen(props: {
                       );
                     })}
                   </View>
-                  {error ? <ErrorText>{error}</ErrorText> : null}
+                  {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
                   {photos ? (
                     <View style={[styles.row, { marginTop: 10 }]}>
                       {pendingPhotos.current.length > 0 && !uploading && (
@@ -1239,7 +1394,7 @@ export function SalonScreen(props: {
       </ScrollView>
       {dirty ? (
         <View style={styles.saveBar}>
-          {error && showErrorBySave ? <ErrorText>{error}</ErrorText> : null}
+          {error && showErrorBySave ? <ErrorText>{inlineError(error)}</ErrorText> : null}
           <View style={styles.saveActions}>
             <Text accessibilityLiveRegion="polite" style={styles.value}>
               {t.navigation.unsaved}

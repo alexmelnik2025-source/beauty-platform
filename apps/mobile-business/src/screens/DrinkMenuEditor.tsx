@@ -16,12 +16,14 @@ export function DrinkMenuEditor({
   busy,
   validate,
   errors,
+  inlineError = (message) => message,
 }: {
   draft: SalonDraft;
   t: Dictionary;
   api: BusinessApi;
   busy: boolean;
   validate: boolean;
+  inlineError?: (message: string) => string;
   errors: Record<string, string>;
 }) {
   const menu = draft.values.drinkMenu;
@@ -80,7 +82,7 @@ export function DrinkMenuEditor({
                 editable={!busy}
                 maxLength={30}
                 aria-invalid={Boolean(issue)}
-                aria-describedby={issue ? errorId : undefined}
+                aria-describedby={issue && inlineError(issue) ? errorId : undefined}
                 accessibilityHint={issue || undefined}
                 value={row.name}
                 onChangeText={(name) => update(row.key, { name })}
@@ -92,7 +94,9 @@ export function DrinkMenuEditor({
                   borderColor: issue ? colors.danger : colors.line,
                 }}
               />
-              {issue ? <ErrorText nativeID={errorId}>! {issue}</ErrorText> : null}
+              {issue && inlineError(issue) ? (
+                <ErrorText nativeID={errorId}>! {issue}</ErrorText>
+              ) : null}
             </FormGroup>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               <Button
