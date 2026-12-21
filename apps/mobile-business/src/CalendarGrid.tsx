@@ -35,7 +35,7 @@ import {
   gridItems,
   minutes,
   overlaps,
-  resizedVisitConflicts,
+  visitConflicts,
   resizeEnd,
   salonStep,
   selectRange,
@@ -80,6 +80,7 @@ type Props = {
   refresh: () => Promise<void>;
   lock: (value: boolean) => void;
 };
+type LiftedVisit = Span & { column: number; customer: string };
 const label = (s: Span) => clock(s.start) + '–' + clock(s.end);
 
 export function CalendarGrid(props: Props) {
@@ -87,11 +88,19 @@ export function CalendarGrid(props: Props) {
   const { t } = props;
   const dimensions = useWindowDimensions();
   const [width, setWidth] = useState(dimensions.width);
+  const [lifted, setLifted] = useState<LiftedVisit | null>(null);
   const [locked, setLocked] = useState(false);
+  const lift = (next: LiftedVisit | null) => {
+    // Movement inside the same time slot does not change the preview.
+    setLifted((prev) =>
+      prev?.column === next?.column && prev?.start === next?.start ? prev : next,
+    );
+  };
   const lock = props.lock;
   const lockScroll = useCallback(
     (value: boolean) => {
       setLocked(value);
+      if (!value) setLifted(null);
       lock(value);
     },
     [lock],
@@ -166,6 +175,7 @@ export function CalendarGrid(props: Props) {
         <Text>{t.day.nobodyWorks}</Text>
       </View>
     );
+  const columnWidth = Math.max(104 * fontScale, (width - axis) / Math.min(3, visible.length));
   return (
     <View>
       {pickups}
@@ -206,12 +216,12 @@ export function CalendarGrid(props: Props) {
           nestedScrollEnabled
         >
           {width > 0 &&
-            visible.map(({ person, items, shifts }) => (
+            visible.map(({ person, items, shifts }, index) => (
               <View
                 key={date + person.id}
                 testID={'calendar-column-' + person.id}
                 style={{
-                  width: Math.max(104 * fontScale, (width - axis) / Math.min(3, visible.length)),
+                  width: columnWidth,
                 }}
               >
                 <CalendarColumnHeader
@@ -248,6 +258,10 @@ export function CalendarGrid(props: Props) {
                   {...props}
                   lock={lockScroll}
                   person={person}
+                  column={index}
+                  columnWidth={columnWidth}
+                  destination={(index) => visible[index]?.person.id}
+                  lift={lift}
                   items={items}
                   shifts={shifts}
                   begin={begin}
@@ -257,6 +271,27 @@ export function CalendarGrid(props: Props) {
                 />
               </View>
             ))}
+          {lifted && (
+            <View
+              pointerEvents="none"
+              testID="calendar-lifted"
+              style={[
+                styles.item,
+                styles.lifted,
+                {
+                  left: lifted.column * columnWidth,
+                  width: columnWidth,
+                  top: headerHeight + (lifted.start - begin) * scale,
+                  minHeight: (lifted.end - lifted.start) * scale,
+                },
+              ]}
+            >
+              <Text style={styles.itemText}>{label(lifted)}</Text>
+              <Text style={styles.client} numberOfLines={1}>
+                {lifted.customer}
+              </Text>
+            </View>
+          )}
         </ScrollView>
       </View>
     </View>
@@ -266,6 +301,10 @@ export function CalendarGrid(props: Props) {
 function StaffGrid(
   props: Props & {
     person: Calendar['staff'][number];
+    column: number;
+    columnWidth: number;
+    destination: (index: number) => string | undefined;
+    lift: (visit: LiftedVisit | null) => void;
     shifts: Span[];
     items: GridItem[];
     begin: number;
@@ -365,21 +404,33 @@ function StaffGrid(
       menuAt: menu ? (endPoint - begin) * scale : undefined,
     });
   }
-  function drag(item: GridItem, resize: boolean, dy: number, released: boolean) {
+  function drag(item: GridItem, resize: boolean, dy: number, released: boolean, x = 0) {
     if (writing.current) return;
+    const moving = !resize && item.visit;
+    const column = moving ? props.column + Math.floor(x / props.columnWidth) : props.column;
+    const staffId = props.destination(column);
+    if (moving && (!staffId || released)) props.lift(null);
+    if (staffId === undefined) return;
     const next = resize
       ? { start: item.start, end: resizeEnd(item, dy / scale, step) }
-      : shiftStart(item, Math.round((item.start + dy / scale) / step) * step);
+      : shiftStart(
+          item,
+          Math.abs(dy) <= 4 ? item.start : Math.round((item.start + dy / scale) / step) * step,
+        );
     if (!released) {
       setFailure(null);
-      setPreview({ ...next, id: item.id });
+      if (moving) {
+        setPreview(null);
+        props.lift({ ...next, column, customer: moving.customer?.name || t.day.walkIn });
+      } else setPreview({ ...next, id: item.id });
       return;
     }
     setPreview(null);
-    if (dy === 0 || (next.start === item.start && next.end === item.end)) return;
-    void save(item, next, resize);
+    if (staffId === person.id && (dy === 0 || (next.start === item.start && next.end === item.end)))
+      return;
+    void save(item, next, resize, staffId);
   }
-  async function save(item: GridItem, next: Span, resize: boolean) {
+  async function save(item: GridItem, next: Span, resize: boolean, staffId: string) {
     const fail = (message: string) => setFailure({ at: item.start, message });
     const range = gridEditRange(
       date,
@@ -392,20 +443,19 @@ function StaffGrid(
       fail(t.blocks.badRange);
       return;
     }
-    const conflict =
-      item.visit && resize
-        ? resizedVisitConflicts(calendar, item.visit, range.end)
-        : items.some(
-            (other) =>
-              other.id !== item.id && other.id !== item.id + '-buffer' && overlaps(next, other),
-          );
+    const conflict = item.visit
+      ? visitConflicts(calendar, item.visit, range.end, range.start, staffId)
+      : items.some(
+          (other) =>
+            other.id !== item.id && other.id !== item.id + '-buffer' && overlaps(next, other),
+        );
     if (conflict) {
       fail(t.touch.overlap);
       return;
     }
     writing.current = true;
     setPending(true);
-    setPreview({ ...next, id: item.id });
+    if (staffId === person.id) setPreview({ ...next, id: item.id });
     let saved = false;
     try {
       if (item.block)
@@ -424,6 +474,7 @@ function StaffGrid(
           item.visit.version,
           resize ? item.visit.start : range.start,
           resize ? (Date.parse(range.end) - Date.parse(item.visit.start)) / 60_000 : undefined,
+          staffId === person.id ? undefined : staffId,
         );
       saved = true;
       await props.refresh();
@@ -529,6 +580,7 @@ function StaffGrid(
           ]}
         >
           <CalendarGesture
+            holdOnly
             label={t.touch.free + ' ' + label(gap)}
             testID={'free-' + clock(gap.start)}
             onLock={lock}
@@ -620,8 +672,8 @@ function StaffGrid(
                 onLock={lock}
                 onCancel={() => setPreview(null)}
                 onTap={tap}
-                onDrag={(_, dy, end) => {
-                  if (editable) drag(item, false, dy, end);
+                onDrag={(_, dy, end, x) => {
+                  if (editable) drag(item, false, dy, end, x);
                 }}
               >
                 {itemText}
@@ -770,6 +822,14 @@ const styles = StyleSheet.create({
   },
   light: { color: '#fff' },
   handle: { position: 'absolute', bottom: 0, left: 0, right: 0 },
+  lifted: {
+    position: 'absolute',
+    zIndex: 2,
+    backgroundColor: colors.card,
+    borderColor: colors.ink,
+    boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+    transform: [{ scale: 1.04 }],
+  },
   preview: {
     borderStyle: 'dashed',
     borderWidth: 2,

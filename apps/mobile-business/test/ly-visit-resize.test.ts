@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Calendar } from '../src/api';
-import { resizedVisitConflicts } from '../src/calendarTouch';
+import { visitConflicts } from '../src/calendarTouch';
 
 it('moves the cleanup buffer and allows adjacent intervals when resizing', () => {
   const date = '2027-01-02';
@@ -68,8 +68,10 @@ it('moves the cleanup buffer and allows adjacent intervals when resizing', () =>
       },
     ],
   };
-  expect(resizedVisitConflicts(calendar, visit, time('00:25'))).toBe(false);
-  expect(resizedVisitConflicts(calendar, visit, time('00:30'))).toBe(true);
+  expect(visitConflicts(calendar, visit, time('00:25'))).toBe(false);
+  expect(visitConflicts(calendar, visit, time('00:30'))).toBe(true);
+  expect(visitConflicts(calendar, visit, time('00:30'), time('00:25'), 'b')).toBe(false);
+  expect(visitConflicts(calendar, visit, time('00:30'), time('00:25'), 'a')).toBe(true);
   const later = {
     ...visit,
     id: 'later',
@@ -77,8 +79,6 @@ it('moves the cleanup buffer and allows adjacent intervals when resizing', () =>
     end: time('00:50'),
     blockedUntil: time('00:50'),
   };
-  expect(resizedVisitConflicts(calendar, later, time('00:55'))).toBe(true);
-  expect(resizedVisitConflicts(calendar, { ...later, start: time('00:45') }, time('00:55'))).toBe(
-    false,
-  );
+  expect(visitConflicts(calendar, later, time('00:55'))).toBe(true);
+  expect(visitConflicts(calendar, { ...later, start: time('00:45') }, time('00:55'))).toBe(false);
 });

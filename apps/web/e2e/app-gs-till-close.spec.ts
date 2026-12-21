@@ -76,6 +76,10 @@ for (const [locale, t] of [
         saves.push(route);
       });
       await page.goto(app.url);
+      const summary = page.getByTestId('calendar-summary');
+      await expect(summary).toContainText(formatPrice(123407, 'PLN', locale));
+      await expect(summary).toContainText(locale === 'pl' ? 'kasa otwarta' : 'till open');
+      await page.getByTestId('calendar-summary-action').click();
       const till = page.getByTestId('till');
       const d = t.day;
       const button = (name: string) => till.getByRole('button', { name, exact: true });
@@ -138,6 +142,7 @@ for (const [locale, t] of [
       }
       const closed = till.getByTestId('till-closed');
       await expect(closed.getByRole('status')).toContainText(d.tillClosed);
+      await expect(summary).toContainText(locale === 'pl' ? 'kasa zamknięta' : 'till closed');
       expect(saves).toHaveLength(2);
       await button(t.navigation.more).click();
       await button(d.tillMove).click();

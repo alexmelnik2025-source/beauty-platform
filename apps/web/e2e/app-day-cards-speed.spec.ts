@@ -114,8 +114,10 @@ test('changing a day filter reuses the day cards', async ({ page }) => {
   const paths = [base, publicPath, base + '/services', base + '/staff'];
   const initial = paths.map(reads);
   await page.coverage.startJSCoverage();
+  await page.getByTestId('calendar-filter').getByRole('button', { name: /Anna/ }).click();
+  await expect(picker).toHaveAttribute('aria-pressed', 'false');
   await picker.click();
-  await picker.click();
+  await expect(picker).toHaveAttribute('aria-pressed', 'true');
   // Include one update inside the card as a positive control for the profiler.
   await current.getByRole('button').click();
   await expect(current.getByRole('button')).toHaveAttribute('aria-expanded', 'true');

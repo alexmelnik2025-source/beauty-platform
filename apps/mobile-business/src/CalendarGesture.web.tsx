@@ -5,13 +5,21 @@ export function listenToCalendarGesture(
   node: HTMLDivElement,
   handlers: RefObject<CalendarGestureProps>,
 ) {
-  let gesture: { y: number; origin: number; x: number; armed: boolean; moved: boolean } | null =
-    null;
+  let gesture: {
+    y: number;
+    origin: number;
+    x: number;
+    left: number;
+    armed: boolean;
+    moved: boolean;
+  } | null = null;
   let pointerId: number | undefined;
   let timer: ReturnType<typeof setTimeout>;
   function start({ clientX, clientY }: MouseEvent | Touch, mouse: boolean) {
+    const bounds = node.getBoundingClientRect();
     gesture = {
-      y: clientY - node.getBoundingClientRect().top,
+      left: bounds.left,
+      y: clientY - bounds.top,
       origin: clientY,
       x: clientX,
       armed: mouse,
@@ -22,9 +30,9 @@ export function listenToCalendarGesture(
         if (gesture) {
           gesture.armed = true;
           handlers.current.onLock(true);
-          handlers.current.onDrag(gesture.y, 0, false);
+          handlers.current.onDrag(gesture.y, 0, false, gesture.x - gesture.left);
         }
-      }, 350);
+      }, 500);
   }
   function clear() {
     clearTimeout(timer);
@@ -35,13 +43,20 @@ export function listenToCalendarGesture(
   function move({ clientX, clientY }: MouseEvent | Touch, released: boolean) {
     if (!gesture) return;
     const delta = clientY - gesture.origin;
-    if (Math.abs(delta) > 4) gesture.moved = true;
-    if (!gesture.armed && (gesture.moved || Math.abs(clientX - gesture.x) > 4)) {
+    if (Math.abs(delta) > 4 || Math.abs(clientX - gesture.x) > 4) gesture.moved = true;
+    if (!gesture.armed && gesture.moved) {
       clear();
       return;
     }
-    if (gesture.moved) handlers.current.onDrag(gesture.y, delta, released);
-    else if (released) handlers.current.onTap(gesture.y);
+    const mouse = pointerId !== undefined;
+    if (gesture.armed && (gesture.moved || !mouse))
+      handlers.current.onDrag(
+        gesture.y,
+        gesture.moved ? delta : 0,
+        released,
+        clientX - gesture.left,
+      );
+    else if (released && (mouse || !handlers.current.holdOnly)) handlers.current.onTap(gesture.y);
     if (released) clear();
   }
   function cancel() {
@@ -71,6 +86,8 @@ export function listenToCalendarGesture(
     if (e.touches[0]) move(e.touches[0], false);
   };
   const lift = (e: TouchEvent) => {
+    // Suppress the compatibility click when a hold reveals the slot menu under the finger.
+    if (gesture?.armed && e.cancelable) e.preventDefault();
     if (e.changedTouches[0]) move(e.changedTouches[0], true);
   };
   node.addEventListener('pointerdown', down);
@@ -83,7 +100,7 @@ export function listenToCalendarGesture(
   }
   node.addEventListener('touchstart', touch, { passive: true });
   node.addEventListener('touchmove', slide, { passive: false });
-  node.addEventListener('touchend', lift);
+  node.addEventListener('touchend', lift, { passive: false });
   node.addEventListener('touchcancel', cancel);
   return () => {
     clearTimeout(timer);
@@ -125,6 +142,8 @@ export function CalendarGesture(props: CalendarGestureProps) {
       style={{
         height: '100%',
         userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
         cursor: 'pointer',
         display: 'flex',
         flexDirection: 'column',

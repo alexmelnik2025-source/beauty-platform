@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { installAuditSession, auditBase } from './audit-business';
+import { enlargeText } from './app-audit-client-fixture';
+import { installAuditSession, auditBase, expectAuditTextFits } from './audit-business';
 import { serveApp } from './mobile-app';
 
 for (const width of [320, 390]) {
@@ -53,22 +54,28 @@ for (const width of [320, 390]) {
       try {
         await page.goto(app.url);
         const header = page.getByTestId('calendar-header');
-        await page.addStyleTag({
-          content: '[data-testid="calendar-header"] [dir="auto"] {font-size:130% !important}',
-        });
         const dateButton = header.getByRole('button', { name: 'Dziś', exact: true });
-        const filter = header.getByRole('button', { name: /Specjalista/i });
-        const mode = header.getByRole('button', { name: 'Lista / Siatka' });
-        await expect(header.getByRole('button')).toHaveCount(6);
+        await enlargeText(dateButton.getByText('Dziś ⌄'), width);
+        const filter = page.getByTestId('calendar-filter');
+        const mode = header.getByTestId('calendar-summary-action');
+        await expect(header.getByRole('button')).toHaveCount(5);
+        await expect(
+          header.getByRole('button', { name: /Specjalista|Lista \/ Siatka/ }),
+        ).toHaveCount(0);
         await expect(dateButton).toContainText('Dziś ⌄');
+        const summary = header.getByTestId('calendar-summary');
+        await expect(summary).toContainText('Podsumowanie dnia');
+        await expect(summary).toContainText('4 wizyty');
+        await expect(mode).toHaveText('Otwórz ›');
+        await expectAuditTextFits(header);
+        await expectAuditTextFits(filter);
+        await expect(filter.getByRole('button', { pressed: true })).toHaveText('Wszyscy');
         const boxes = await Promise.all(
-          [dateButton, filter, mode].map(async (el) => (await el.boundingBox())!),
+          [dateButton, summary, filter].map(async (el) => (await el.boundingBox())!),
         );
-        expect(boxes[0]!.x + boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x);
+        expect(boxes[0]!.y + boxes[0]!.height).toBeLessThanOrEqual(boxes[1]!.y);
+        expect(boxes[1]!.y + boxes[1]!.height).toBeLessThanOrEqual(boxes[2]!.y);
         expect(boxes[2]!.x + boxes[2]!.width).toBeLessThanOrEqual(width);
-        expect(Math.max(...boxes.map((b) => b.y))).toBeLessThan(
-          Math.min(...boxes.map((b) => b.y + b.height)),
-        );
         const strip = (await page.getByTestId('week-' + date).boundingBox())!;
         const input = await page.context().newCDPSession(page);
         const point = { x: strip.x + strip.width - 30, y: strip.y + strip.height / 2 };
@@ -92,9 +99,8 @@ for (const width of [320, 390]) {
         await expect(header.getByText('13 grudnia ⌄')).toBeVisible();
         await page.getByTestId('day-2026-12-13').click();
         await page.getByTestId('pick-' + date).click();
-        await filter.click();
         await page.getByTestId('calendar-filter').getByRole('button', { name: 'Anna' }).click();
-        await expect(filter).toHaveAccessibleName(/Anna/);
+        await expect(filter.getByRole('button', { pressed: true })).toHaveAccessibleName(/Anna/);
         for (const [i, color] of [
           'rgb(236, 235, 231)',
           'rgb(25, 25, 25)',
@@ -108,7 +114,9 @@ for (const width of [320, 390]) {
         }
         await expect(page.getByTestId('calendar-visit-new')).toContainText('Nowa · potwierdź');
         await mode.click();
-        await expect(mode).toHaveAttribute('aria-pressed', 'true');
+        await expect(mode).toHaveAttribute('aria-expanded', 'true');
+        await expect(mode).toHaveText('‹ Kalendarz');
+        await expectAuditTextFits(header);
         await expect(page.getByTestId('calendar-visit-paid')).toHaveCount(0);
         const row = page.getByRole('button', { name: /Klient paid · Strzyżenie/ });
         await expect(row).toContainText('Matcha');

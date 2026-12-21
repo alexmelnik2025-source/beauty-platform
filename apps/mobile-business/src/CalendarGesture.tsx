@@ -5,13 +5,20 @@ export interface CalendarGestureProps {
   children: ReactNode;
   label: string;
   testID?: string;
+  holdOnly?: boolean;
   onTap: (y: number) => void;
-  onDrag: (y: number, delta: number, released: boolean) => void;
+  onDrag: (y: number, delta: number, released: boolean, x: number) => void;
   onCancel: () => void;
   onLock: (locked: boolean) => void;
 }
 export function CalendarGesture(props: CalendarGestureProps) {
-  const gesture = useRef<{ y: number; pageX: number; pageY: number; armed: boolean } | null>(null);
+  const gesture = useRef<{
+    x: number;
+    y: number;
+    pageX: number;
+    pageY: number;
+    armed: boolean;
+  } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { onLock } = props;
   useEffect(
@@ -31,12 +38,13 @@ export function CalendarGesture(props: CalendarGestureProps) {
     const g = gesture.current;
     if (!g) return;
     const dy = event.nativeEvent.pageY - g.pageY;
-    if (g.armed) props.onDrag(g.y, dy, released);
-    else if (Math.abs(dy) > 7 || Math.abs(event.nativeEvent.pageX - g.pageX) > 7) {
+    const dx = event.nativeEvent.pageX - g.pageX;
+    if (g.armed) props.onDrag(g.y, dy, released, g.x + dx);
+    else if (Math.abs(dy) > 7 || Math.abs(dx) > 7) {
       clear();
       props.onCancel();
       return;
-    } else if (released) props.onTap(g.y);
+    } else if (released && !props.holdOnly) props.onTap(g.y);
     if (released) clear();
   }
   return (
@@ -53,6 +61,7 @@ export function CalendarGesture(props: CalendarGestureProps) {
       onStartShouldSetResponder={() => true}
       onResponderGrant={(event) => {
         const g = {
+          x: event.nativeEvent.locationX,
           y: event.nativeEvent.locationY,
           pageX: event.nativeEvent.pageX,
           pageY: event.nativeEvent.pageY,
@@ -62,8 +71,8 @@ export function CalendarGesture(props: CalendarGestureProps) {
         timer.current = setTimeout(() => {
           g.armed = true;
           props.onLock(true);
-          props.onDrag(g.y, 0, false);
-        }, 350);
+          props.onDrag(g.y, 0, false, g.x);
+        }, 500);
       }}
       onResponderMove={(event) => finish(event, false)}
       onResponderRelease={(event) => finish(event, true)}

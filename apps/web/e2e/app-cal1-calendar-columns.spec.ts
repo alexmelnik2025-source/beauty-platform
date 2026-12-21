@@ -82,9 +82,7 @@ for (const width of [320, 390]) {
       await openCalendar(page, 'owner');
       const grid = page.getByTestId('calendar-columns');
       const columns = grid.getByTestId(/^calendar-column-/);
-      const filter = page
-        .getByTestId('calendar-header')
-        .getByRole('button', { name: /Specjalista/ });
+      const filter = page.getByTestId('calendar-filter').getByRole('button', { pressed: true });
       const names = ['Ilian', 'Alexandr', 'Ilya', 'Nazar'];
       await expect(filter).toHaveAccessibleName(/Wszyscy/);
       await enlargeText(grid.getByText('Ilian', { exact: true }), width);
@@ -113,7 +111,6 @@ for (const width of [320, 390]) {
       await expectAuditTextFits(last);
       await expect(columns.last().getByTestId('calendar-visit-v3')).toBeInViewport();
       await expect(columns.first()).not.toBeInViewport();
-      await filter.click();
       await page.getByTestId('calendar-filter').getByRole('button', { name: 'Alexandr' }).click();
       await expect(columns).toHaveCount(1);
       await expect(columns).toContainText('Klient 1');
@@ -121,11 +118,9 @@ for (const width of [320, 390]) {
       await stepCalendarDay(page, 1);
       await expect(columns).toHaveCount(1);
       await expect(filter).toHaveAccessibleName(/Alexandr/);
-      await filter.click();
       await page.getByTestId('calendar-filter').getByRole('button', { name: 'Wszyscy' }).click();
       await expect(columns).toHaveCount(4);
       await expect(columns.last()).toContainText('Klient 3');
-      await filter.click();
       await page.getByTestId('calendar-filter').getByRole('button', { name: 'Ilya' }).click();
       await expect(columns).toHaveCount(1);
       await page.reload();
@@ -143,7 +138,9 @@ test('staff sees only their own appointments in the grid and list', async ({ pag
   await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(1);
   await expect(page.getByTestId('calendar-column-Alexandr')).toContainText('Klient 1');
   await expect(page.getByText(/^Klient [0234]$/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Lista / Siatka' }).click();
+  await expect(page.getByTestId('calendar-filter')).toHaveCount(0);
+  await expect(page.getByTestId('calendar-summary')).toContainText('1 wizyta');
+  await page.getByTestId('calendar-summary-action').click();
   await expect(page.getByText('Klient 1', { exact: true })).toBeVisible();
   await expect(page.getByText(/^Klient [0234]$/)).toHaveCount(0);
 });
