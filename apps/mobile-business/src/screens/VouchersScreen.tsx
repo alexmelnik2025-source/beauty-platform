@@ -1,4 +1,5 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
+import { PendingVisitWrites } from './VisitCouponsSection';
 import { OfflineError, screenRead } from '../network';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
@@ -17,6 +18,10 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import {
   endsSoon,
+  type CounterPayment,
+  hasCounterPayment,
+  uncertainVoucherWrite,
+  markCancelled,
   parseValidUntil,
   voucherAmount,
   voucherLookupCode,
@@ -33,6 +38,9 @@ import type { PaymentMethod } from '../payment';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { invalidateVisitVoucherPayments } from './VisitVoucherSection';
 import type { SalonChoice } from './SalonsScreen';
+
+// Returning to the screen must not read the ledger before the previous write settles.
+const writes = new PendingVisitWrites();
 
 function VoucherHint({ label, text }: { label: string; text: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -129,7 +137,27 @@ function VoucherCard(props: {
   const [amount, setAmount, clearAmount] = useFormDraft(`voucher.${voucher.id}.amount`, '');
   const [note, setNote, clearNote] = useFormDraft(`voucher.${voucher.id}.note`, '');
   const [saving, setSaving] = useState(false);
-  const busy = saving || props.refreshing;
+  const writing = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function trackWrite(operation: Promise<void>) {
+    writes.track(salon, 'id:' + voucher.id, operation);
+    writes.track(salon, 'code:' + voucher.code, operation);
+  }
+  const [pending, setPending, clearPending] = useFormDraft<CounterPayment | null>(
+    `voucher.${voucher.id}.pending`,
+    null,
+  );
+  const beforePayment = useRef<GiftVoucherDetails | null>(null);
+  const busy = saving || props.refreshing || !!pending;
+  const [undoError, setUndoError] = useState('');
+  const [editError, setEditError] = useState('');
   const [error, setError] = useState('');
   const [paymentError, setPaymentError] = useState('');
   const [info, setInfo] = useState('');
@@ -165,9 +193,29 @@ function VoucherCard(props: {
     };
   }, [api, salon.orgId, salon.locationId, voucher.code]);
 
+  useEffect(() => {
+    if (!pending || beforePayment.current?.uses === details.uses) return;
+    if (hasCounterPayment(details.uses, pending)) {
+      clearAmount();
+      clearNote();
+      setPaymentError('');
+      setInfo(
+        fill(v.paid, {
+          amount: formatPrice(pending.amountGrosze, salon.currency, locale),
+          left: formatPrice(details.voucher.balanceGrosze, salon.currency, locale),
+        }),
+      );
+    } else {
+      setPaymentError(v.checkPayment);
+    }
+    clearPending();
+  }, [pending, details, clearAmount, clearNote, clearPending, v, salon.currency, locale]);
+
   async function undo(useId: string, amountGrosze: number) {
-    setError('');
+    if (writing.current || busy) return;
+    setUndoError('');
     setInfo('');
+    writing.current = true;
     setSaving(true);
     try {
       const next = await api.undoGiftVoucherUse(salon.orgId, salon.locationId, voucher.id, useId);
@@ -177,25 +225,28 @@ function VoucherCard(props: {
         fill(v.undone, { amount: money(amountGrosze), left: money(next.voucher.balanceGrosze) }),
       );
     } catch (e) {
-      setError(voucherErrorText(e, t));
+      setUndoError(voucherErrorText(e, t));
     } finally {
       invalidateVisitVoucherPayments(salon);
+      writing.current = false;
       setSaving(false);
     }
   }
 
   function startEdit() {
-    setError('');
+    setEditError('');
     setInfo('');
     setEditDraft({});
   }
 
   /** Task 500: "Zmień bon" — owners and managers; the amount stays (the server checks). */
   async function saveEdit() {
-    setError('');
+    if (writing.current || busy) return;
+    setEditError('');
     setInfo('');
     const until = parseValidUntil(editUntil);
-    if (until === undefined) return setError(v.wrongDate);
+    if (until === undefined) return setEditError(v.wrongDate);
+    writing.current = true;
     setSaving(true);
     try {
       const updated = await api.updateGiftVoucher(salon.orgId, salon.locationId, voucher.id, {
@@ -208,18 +259,20 @@ function VoucherCard(props: {
       props.onChange({ ...details, voucher: updated });
       setInfo(fill(v.edited, { code: updated.code }));
     } catch (e) {
-      setError(voucherErrorText(e, t));
+      setEditError(voucherErrorText(e, t));
     } finally {
+      writing.current = false;
       setSaving(false);
     }
   }
 
   async function pay() {
-    setError('');
+    if (writing.current || busy) return;
     setPaymentError('');
     setInfo('');
     const grosze = voucherAmount(amount, 'payment');
     if (grosze === null) return setPaymentError(v.wrongAmount);
+    writing.current = true;
     setSaving(true);
     try {
       const next = await api.redeemGiftVoucher(
@@ -234,6 +287,12 @@ function VoucherCard(props: {
       clearNote();
       setInfo(fill(v.paid, { amount: money(grosze), left: money(next.voucher.balanceGrosze) }));
     } catch (e) {
+      if (uncertainVoucherWrite(e)) {
+        beforePayment.current = details;
+        setPending({ amountGrosze: grosze, priorIds: uses.map((use) => use.id) });
+        if (mounted.current) props.onRefresh();
+        return;
+      }
       setPaymentError(voucherErrorText(e, t));
       if (
         e instanceof ApiError &&
@@ -241,14 +300,15 @@ function VoucherCard(props: {
           e.code === 'VOUCHER_EXPIRED' ||
           e.code === 'VOUCHER_CANCELLED')
       ) {
-        props.onRefresh();
+        if (mounted.current) props.onRefresh();
       }
     } finally {
+      writing.current = false;
       setSaving(false);
     }
   }
 
-  const dateError = error === v.wrongDate || error === v.errorDatePast;
+  const dateError = editError === v.wrongDate || editError === v.errorDatePast;
   return (
     <Card>
       <Text style={styles.code}>
@@ -279,7 +339,7 @@ function VoucherCard(props: {
             numeric
           />
           <Input editable={!busy} label={v.payNote} value={note} onChange={setNote} />
-          <Button label={v.pay} busy={busy} onPress={pay} />
+          <Button label={v.pay} busy={busy} onPress={() => trackWrite(pay())} />
           <Button
             kind="secondary"
             label={v.share}
@@ -312,12 +372,12 @@ function VoucherCard(props: {
             <VoucherHint label={`${t.navigation.more}: ${v.edit}`} text={v.editHint} />
             <Input
               editable={!busy}
-              error={dateError ? error : undefined}
+              error={dateError ? editError : undefined}
               label={v.validUntilField}
               value={editUntil}
               onChange={(until) => {
                 setEditDraft((draft) => draft && { ...draft, until });
-                if (dateError) setError('');
+                if (dateError) setEditError('');
               }}
             />
             <Input
@@ -339,15 +399,16 @@ function VoucherCard(props: {
               onChange={(payment) => setEditDraft((draft) => draft && { ...draft, payment })}
               disabled={busy}
             />
+            {editError && !dateError ? <ErrorText>{editError}</ErrorText> : null}
             <View style={styles.buttons}>
-              <Button label={v.editSave} busy={busy} onPress={saveEdit} />
+              <Button label={v.editSave} busy={busy} onPress={() => trackWrite(saveEdit())} />
               <Button
                 kind="link"
                 label={v.editCancel}
                 disabled={busy}
                 onPress={() => {
                   clearEdit();
-                  setError('');
+                  setEditError('');
                 }}
               />
             </View>
@@ -382,12 +443,13 @@ function VoucherCard(props: {
                   <Text style={styles.text}>
                     {fill(v.undoAsk, { amount: money(u.amountGrosze) })}
                   </Text>
+                  {undoError ? <ErrorText>{undoError}</ErrorText> : null}
                   <View style={styles.buttons}>
                     <Button
                       kind="secondary"
                       label={v.undoYes}
                       busy={busy}
-                      onPress={() => undo(u.id, u.amountGrosze)}
+                      onPress={() => trackWrite(undo(u.id, u.amountGrosze))}
                     />
                     <Button
                       kind="link"
@@ -404,6 +466,7 @@ function VoucherCard(props: {
                   a11yLabel={`${v.undoUse} ${money(u.amountGrosze)}`}
                   onPress={() => {
                     setInfo('');
+                    setUndoError('');
                     setUndoing(u.id);
                   }}
                 />
@@ -459,6 +522,9 @@ export function VouchersScreen(props: {
   const [sellError, setSellError] = useState('');
   const [sold, setSold] = useState<GiftVoucher | null>(null);
   const [saleOpen, setSaleOpen] = useState(false);
+  const [saleOffline, setSaleOffline] = useState(false);
+  const [reviewSale, setReviewSale, clearReview] = useFormDraft('vouchers.reviewSale', false);
+  const sellingRef = useRef(false);
   const [selling, setSelling] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
   const cancellingRef = useRef(false);
@@ -470,9 +536,12 @@ export function VouchersScreen(props: {
 
   const load = useCallback(async () => {
     if (!manager) return;
+    setSaleOffline(false);
     const request = ++listRequest.current;
     setLoadingList(true);
     try {
+      await writes.waitFor(salon, 'sale');
+      if (request !== listRequest.current) return;
       const next = await api.giftVouchers(salon.orgId, salon.locationId);
       if (request !== listRequest.current) return;
       setList(next);
@@ -490,6 +559,13 @@ export function VouchersScreen(props: {
       listRequest.current++;
     };
   }, [load]);
+
+  // Give the connection time to recover. A manual retry only reads the list too.
+  useEffect(() => {
+    if (!saleOffline) return;
+    const timer = setTimeout(() => void load(), 2000);
+    return () => clearTimeout(timer);
+  }, [saleOffline, load]);
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
@@ -526,10 +602,14 @@ export function VouchersScreen(props: {
     const controller = screenRead(() => setLookupRevision((n) => n + 1));
     let live = true;
     setChecking(true);
-    const request =
-      'code' in lookup
-        ? api.giftVoucherByCode(salon.orgId, salon.locationId, lookup.code, controller.signal)
-        : api.giftVoucher(salon.orgId, salon.locationId, lookup.id, controller.signal);
+    setCheckError('');
+    const request = writes
+      .waitFor(salon, 'code' in lookup ? 'code:' + lookup.code : 'id:' + lookup.id)
+      .then(() =>
+        'code' in lookup
+          ? api.giftVoucherByCode(salon.orgId, salon.locationId, lookup.code, controller.signal)
+          : api.giftVoucher(salon.orgId, salon.locationId, lookup.id, controller.signal),
+      );
     request.then(
       (details) => {
         if (!live) return;
@@ -538,19 +618,15 @@ export function VouchersScreen(props: {
       },
       (e) => {
         if (!live) return;
-        setFound(null);
-        const message = voucherErrorText(e, t);
-        if ('code' in lookup) setCheckError(message);
-        else setListError(message);
+        setCheckError(voucherErrorText(e, t));
         setChecking(false);
-        if (!(e instanceof OfflineError)) clearLookup();
       },
     );
     return () => {
       live = false;
       controller.abort();
     };
-  }, [api, salon.orgId, salon.locationId, lookup, lookupRevision, clearLookup, t]);
+  }, [api, salon.orgId, salon.locationId, lookup, lookupRevision, t]);
 
   function check() {
     const wanted = voucherLookupCode(code);
@@ -562,11 +638,12 @@ export function VouchersScreen(props: {
       return;
     }
     setCheckError('');
-    setFound(null);
+    if (found?.voucher.code !== wanted) setFound(null);
     setLookup({ code: wanted });
   }
 
   async function sell() {
+    if (sellingRef.current || reviewSale) return;
     setSellError('');
     setSold(null);
     const grosze = voucherAmount(amount, 'sale');
@@ -574,7 +651,9 @@ export function VouchersScreen(props: {
     setInvalidAmount(grosze === null);
     setDateError(until === undefined ? 'wrongDate' : null);
     if (grosze === null || until === undefined) return;
+    sellingRef.current = true;
     setSelling(true);
+    setReviewSale(true);
     try {
       const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, {
         amountGrosze: grosze,
@@ -583,14 +662,23 @@ export function VouchersScreen(props: {
         note: note.trim() || null,
         ...(payment ? { paymentMethod: payment } : {}),
       });
+      setReviewSale(false);
       setSold(voucher);
       setList((current) => (current?.vouchers.length ? current : null));
       clearSale();
-      await load();
+      void load();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'VOUCHER_DATE_PAST') setDateError('errorDatePast');
-      else setSellError(voucherErrorText(e, t));
+      if (e instanceof OfflineError) {
+        setSaleOffline(true);
+      } else if (uncertainVoucherWrite(e)) {
+        void load();
+      } else {
+        setReviewSale(false);
+        if (e instanceof ApiError && e.code === 'VOUCHER_DATE_PAST') setDateError('errorDatePast');
+        else setSellError(voucherErrorText(e, t));
+      }
     } finally {
+      sellingRef.current = false;
       setSelling(false);
     }
   }
@@ -617,7 +705,7 @@ export function VouchersScreen(props: {
       );
       setInfo(fill(v.cancelled, { code: voucher.code }));
       setConfirm(null);
-      setList(null);
+      setList((current) => markCancelled(current, cancelled));
       await load();
     } catch (e) {
       setListError(voucherErrorText(e, t));
@@ -654,6 +742,14 @@ export function VouchersScreen(props: {
       />
       <Button label={v.check} busy={checking} onPress={check} />
 
+      {checkError && lookup ? (
+        <Button
+          kind="secondary"
+          label={t.retry}
+          busy={checking}
+          onPress={() => setLookupRevision((n) => n + 1)}
+        />
+      ) : null}
       {found ? (
         <VoucherCard
           key={found.voucher.id}
@@ -729,7 +825,23 @@ export function VouchersScreen(props: {
               />
               <VoucherHint label={`${t.navigation.more}: ${v.paymentLabel}`} text={v.paymentHint} />
               {sellError ? <ErrorText>{sellError}</ErrorText> : null}
-              <Button label={v.sell} busy={selling} onPress={sell} />
+              {reviewSale && !selling ? (
+                <>
+                  <ErrorText>{v.checkSale}</ErrorText>
+                  <Button
+                    kind="secondary"
+                    label={saleOffline ? t.retry : v.checkedList}
+                    disabled={!saleOffline && (!list || loadingList || !!loadError)}
+                    onPress={saleOffline ? load : clearReview}
+                  />
+                </>
+              ) : null}
+              <Button
+                label={v.sell}
+                disabled={reviewSale && !saleOffline}
+                busy={selling}
+                onPress={saleOffline ? load : () => writes.track(salon, 'sale', sell())}
+              />
             </>
           ) : null}
           {sold ? (
@@ -845,6 +957,7 @@ const styles = StyleSheet.create({
   field: { gap: 4 },
   label: { color: colors.muted, fontSize: 14 },
   input: {
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 10,
