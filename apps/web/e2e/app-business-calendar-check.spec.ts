@@ -123,9 +123,9 @@ for (const locale of ['pl', 'ru'] as const) {
           await checkControl(button(t.day.send));
           await checkControl(button(t.newVisit.title));
           await plus.click();
-          const mode = button(t.day.list + ' / ' + t.day.grid);
+          const mode = page.getByTestId('calendar-summary-action');
           await mode.click();
-          await expect(mode).toHaveAttribute('aria-pressed', 'true');
+          await expect(mode).toHaveAttribute('aria-expanded', 'true');
           const last = page.getByRole('button', { name: customer + ' · Cut' });
           const row = await reveal(last);
           expect(row.y + row.height).toBeLessThanOrEqual((await plus.boundingBox())!.y);

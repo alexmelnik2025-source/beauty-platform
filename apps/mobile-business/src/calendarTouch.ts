@@ -26,16 +26,17 @@ export function salonStep(value: number | undefined) {
 export function overlaps(a: Span, b: Span) {
   return a.start < b.end && b.start < a.end;
 }
-/** Resize the occupied interval including the cleanup time following the visit. */
-export function resizedVisitConflicts(
+/** Check the destination interval including the cleanup time following the visit. */
+export function visitConflicts(
   calendar: Calendar,
   visit: Calendar['appointments'][number],
   newEnd: string,
+  newStart = visit.start,
+  staffId = visit.staff?.id,
 ) {
   const end = Date.parse(newEnd);
   const buffer = Math.max(0, Date.parse(visit.blockedUntil ?? visit.end) - Date.parse(visit.end));
-  const occupied = { start: Date.parse(visit.start), end: end + buffer };
-  const staffId = visit.staff?.id;
+  const occupied = { start: Date.parse(newStart), end: end + buffer };
   const conflicts = (start: string, until: string) =>
     overlaps(occupied, { start: Date.parse(start), end: Date.parse(until) });
   return (

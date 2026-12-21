@@ -31,6 +31,7 @@ function TillReport(props: {
   salon: SalonChoice;
   date: string;
   reloads: number;
+  onSaved?: (close: TillClose) => void;
   showError?: boolean;
   children: (view: TillClose, write: WriteReport, busy: boolean) => ReactNode;
 }) {
@@ -73,6 +74,7 @@ function TillReport(props: {
       latest.current++;
       setError('');
       setView(next);
+      props.onSaved?.(next);
       onSaved?.();
     } finally {
       writing.current = false;
@@ -111,6 +113,7 @@ function reportKey(salon: SalonChoice, date: string) {
  * should then hold the cash visits plus what was put in minus what was taken out.
  */
 export function TillCloseSection(props: {
+  onSaved?: (close: TillClose) => void;
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;

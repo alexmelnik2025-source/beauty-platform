@@ -73,7 +73,7 @@ for (const width of [320, 390]) {
       await expect(month).toHaveText('Mies.');
       expect((await week.boundingBox())!.y).toBe((await month.boundingBox())!.y);
       await expectAuditTextFits(header);
-      await button('Lista / Siatka').click();
+      await header.getByTestId('calendar-summary-action').click();
       await week.click();
       const cell = button('czwartek 15:00, zajęte 2 z 3');
       await expect(cell).toBeVisible();
@@ -95,7 +95,10 @@ for (const width of [320, 390]) {
       await button('Ten tydzień').click();
       await cell.click();
       await expect(page.getByTestId('week-' + thursday)).toBeAttached();
-      await expect(button('Lista / Siatka')).toHaveAttribute('aria-pressed', 'false');
+      await expect(header.getByTestId('calendar-summary-action')).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
       await expect(page.getByTestId('calendar-visit-Anna')).toBeInViewport();
       await expect
         .poll(() => page.getByTestId('day-scroll').evaluate((el) => el.scrollTop))

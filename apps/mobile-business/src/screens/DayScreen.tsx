@@ -36,6 +36,8 @@ import { dayTitle, formatPrice, myStaffId, todayIn } from '../day';
 import { CalendarHeader } from './CalendarHeader';
 import { calendarVisit } from '../calendarVisit';
 import { dayVisitLabel, useDayList } from './useDayList';
+import { calendarHeaderWords, visitCount } from './calendarHeaderWords';
+import { overview } from '../dayOverview';
 import { tillOf } from '../till';
 import { dayPlanText } from '../dayPlan';
 import { shareText, type TextShareTools } from '../share';
@@ -47,7 +49,6 @@ import { fill, type Dictionary } from '../i18n';
 import {
   BusinessTabBar,
   Button,
-  Card,
   colors,
   ErrorText,
   LoadingCards,
@@ -123,7 +124,7 @@ export function DayScreen(props: {
   const [servicesOpen, setServicesOpen] = useState(false);
   const [happyOpen, setHappyOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
-  const [listOpen, setListOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
   const headers = useColumnHeaders(calendarViewport);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
@@ -160,7 +161,6 @@ export function DayScreen(props: {
       ),
     [dayResponse, staffList, salon, mineId, myPerms],
   );
-  const [staffPicker, setStaffPicker] = useState(false);
   const [rights, setRights] = useState<MyRights | null>(null);
   const [adding, setAdding] = useState(false);
   const [canReport, setCanReport] = useState(salon.role !== 'staff');
@@ -295,9 +295,6 @@ export function DayScreen(props: {
   const filterStaff = calendar?.staff ?? staffList.filter((person) => person.active);
   const selectedStaff = filterStaff.find((staff) => staff.id === filterId);
   const staffId = canBrowseSalon ? (selectedStaff?.id ?? null) : null;
-  const staffLabel = canBrowseSalon
-    ? (selectedStaff?.displayName ?? t.navigation.allStaff)
-    : (staffList.find((staff) => staff.id === mineId)?.displayName ?? t.navigation.myCalendar);
   const { visits, working, dayBlocks } = useDayList(
     calendar,
     date,
@@ -307,6 +304,52 @@ export function DayScreen(props: {
     props.timeZone,
     staffId,
   );
+
+  const summary = useMemo(() => {
+    if (calendar?.from !== date) return '';
+    const locale = props.locale;
+    const words = calendarHeaderWords[locale];
+    const totals = overview(
+      calendar.appointments,
+      date,
+      canReport,
+      canBrowseSalon ? undefined : mineId,
+    );
+    const parts = [visitCount(totals.visits, locale)];
+    const report = dayReport?.report;
+    if (
+      canReport &&
+      report?.from === date &&
+      report.to === date &&
+      (canBrowseSalon || report.scope === 'own')
+    ) {
+      parts.push(
+        formatPrice(
+          till?.revenueGrosze ?? report.totals.revenueGrosze,
+          report.location.currency,
+          locale,
+        ),
+      );
+      if (canBrowseSalon && report.scope === 'location' && dayReport?.close?.date === date)
+        parts.push(dayReport.close.close ? words.tillClosed : words.tillOpen);
+    } else if (date > today && totals.expected != null) {
+      parts.push(
+        '~' + formatPrice(totals.expected, calendar.location.currency ?? salon.currency, locale),
+      );
+    }
+    return parts.join(' · ');
+  }, [
+    calendar,
+    date,
+    today,
+    props.locale,
+    canReport,
+    canBrowseSalon,
+    mineId,
+    dayReport,
+    till?.revenueGrosze,
+    salon.currency,
+  ]);
 
   const cards = useMemo(() => calendarCards(visits ?? []), [visits]);
   const appointments = useMemo(() => {
@@ -336,7 +379,6 @@ export function DayScreen(props: {
 
   function selectTab(id: MainTab) {
     setActionsOpen(false);
-    setStaffPicker(false);
     setDetail(null);
     setTab(id);
   }
@@ -975,7 +1017,7 @@ export function DayScreen(props: {
 
   // Keep unassigned visits and visits returned without a matching staff column reachable.
   const gridStaff = new Set(
-    (!listOpen && calendar?.from === date ? calendar.staff : [])
+    (!summaryOpen && calendar?.from === date ? calendar.staff : [])
       .filter((person) => canBrowseSalon || person.id === mineId)
       .map((person) => person.id),
   );
@@ -1146,42 +1188,19 @@ export function DayScreen(props: {
         t={t}
         hours={hours}
         onDate={setDate}
-        staffLabel={staffLabel}
         canFilter={canBrowseSalon}
-        filtered={!!staffId}
-        filtering={staffPicker}
-        onFilter={() => setStaffPicker(!staffPicker)}
-        list={listOpen}
-        onToggle={() => {
-          setListOpen(!listOpen);
-          setLocked(false);
+        staff={filterStaff}
+        staffId={staffId}
+        onStaff={(id) => {
+          if (id) calendarFilters.set(salon, id);
+          else calendarFilters.delete(salon);
+          setStaffId(id);
         }}
+        summary={summary}
+        summaryOpen={summaryOpen}
+        onSummary={setSummaryOpen}
       />
-      {staffPicker ? (
-        <View testID="calendar-filter">
-          <Card>
-            {[{ id: null, displayName: t.navigation.allStaff }, ...filterStaff].map((staff) => (
-              <Pressable
-                accessibilityLabel={staff.displayName}
-                key={staff.id ?? 'all'}
-                accessibilityRole="button"
-                accessibilityState={{ selected: staffId === staff.id }}
-                onPress={() => {
-                  if (staff.id) calendarFilters.set(salon, staff.id);
-                  else calendarFilters.delete(salon);
-                  setStaffId(staff.id);
-                  setStaffPicker(false);
-                }}
-                style={styles.menuItem}
-              >
-                <Text style={styles.menuText}>{staff.displayName}</Text>
-                {staffId === staff.id ? <Text aria-hidden>✓</Text> : null}
-              </Pressable>
-            ))}
-          </Card>
-        </View>
-      ) : null}
-      {!listOpen &&
+      {!summaryOpen &&
         calendar?.from === date &&
         (calendar.staff.length > 0 ||
           calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
@@ -1295,6 +1314,11 @@ export function DayScreen(props: {
                 date={date}
                 timeZone={props.timeZone}
                 reloads={reloads}
+                onSaved={(close) =>
+                  setDayReport((prev) =>
+                    prev?.report.from === close.date ? { ...prev, close } : prev,
+                  )
+                }
               />
             )}
           </View>
@@ -1320,15 +1344,12 @@ function textShareTools(): TextShareTools {
 
 const styles = StyleSheet.create({
   shell: { flex: 1 },
-  screen: { padding: 12, paddingBottom: 64, gap: 8, backgroundColor: colors.background },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
+  screen: {
+    ...(Platform.OS === 'web' && { userSelect: 'none' as const, WebkitTouchCallout: 'none' }),
+    padding: 12,
+    paddingBottom: 64,
     gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
+    backgroundColor: colors.background,
   },
   menuText: { color: colors.ink, fontSize: 14, flexShrink: 1 },
   actions: {

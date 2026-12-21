@@ -25,7 +25,9 @@ function render<T>(component: () => T) {
   );
   return result;
 }
-const point = (pageX: number, pageY = 50) => ({ nativeEvent: { pageX, pageY, locationY: 10 } });
+const point = (pageX: number, pageY = 50) => ({
+  nativeEvent: { pageX, pageY, locationX: 20, locationY: 10 },
+});
 function callbacks() {
   return {
     onTap: jest.fn(),
@@ -48,7 +50,7 @@ it('cancels a native horizontal swipe before hold and keeps screen reader activa
   const view = render(() => CalendarGesture(handlers)).props;
   view.onResponderGrant(point(100));
   view.onResponderMove(point(40));
-  jest.advanceTimersByTime(400);
+  jest.advanceTimersByTime(550);
   view.onResponderRelease(point(100));
   expect(handlers.onCancel).toHaveBeenCalledTimes(1);
   expect(handlers.onDrag).not.toHaveBeenCalled();
@@ -60,21 +62,60 @@ it('cancels a native horizontal swipe before hold and keeps screen reader activa
   expect(handlers.onTap.mock.calls).toEqual([[0]]);
 });
 
-it('does not open a slot or lock the web calendar after horizontal scrolling', () => {
-  const node = Object.assign(new EventTarget(), { getBoundingClientRect: () => ({ top: 40 }) });
+it('requires a stationary half-second for empty space and tracks a held visit across columns', () => {
   const handlers = callbacks();
-  const dispose = listenToCalendarGesture(node as unknown as HTMLDivElement, { current: handlers });
+  const slot = render(() => CalendarGesture({ ...handlers, holdOnly: true })).props;
+  slot.onResponderGrant(point(100));
+  jest.advanceTimersByTime(499);
+  slot.onResponderRelease(point(100));
+  slot.onResponderGrant(point(100));
+  slot.onResponderMove(point(100, 25));
+  jest.advanceTimersByTime(550);
+  slot.onResponderRelease(point(100, 25));
+  expect(handlers.onTap).not.toHaveBeenCalled();
+  expect(handlers.onDrag).not.toHaveBeenCalled();
+  slot.onResponderGrant(point(100));
+  jest.advanceTimersByTime(500);
+  slot.onResponderRelease(point(100));
+  expect(handlers.onDrag.mock.calls).toEqual([
+    [10, 0, false, 20],
+    [10, 0, true, 20],
+  ]);
+  const visit = render(() => CalendarGesture(handlers)).props;
+  visit.onResponderGrant(point(100));
+  visit.onResponderRelease(point(100));
+  visit.onResponderGrant(point(100));
+  jest.advanceTimersByTime(500);
+  visit.onResponderMove(point(210, 80));
+  expect(handlers.onDrag).toHaveBeenLastCalledWith(10, 30, false, 130);
+  visit.onResponderRelease(point(220, 90));
+  expect(handlers.onDrag).toHaveBeenLastCalledWith(10, 40, true, 140);
+  expect(handlers.onTap.mock.calls).toEqual([[10]]);
+  expect(handlers.onLock).toHaveBeenLastCalledWith(false);
+});
+
+it('does not open a slot or lock the web calendar after horizontal scrolling', () => {
+  const node = Object.assign(new EventTarget(), {
+    getBoundingClientRect: () => ({ top: 40, left: 80 }),
+  });
+  const handlers = callbacks();
+  const ref = { current: { ...handlers, holdOnly: true } };
+  const dispose = listenToCalendarGesture(node as unknown as HTMLDivElement, ref);
   function touch(type: string, clientX: number) {
     const touches = [{ clientX, clientY: 50 }];
     node.dispatchEvent(Object.assign(new Event(type), { touches, changedTouches: touches }));
   }
   touch('touchstart', 100);
   touch('touchmove', 40);
-  jest.advanceTimersByTime(400);
+  jest.advanceTimersByTime(550);
   touch('touchend', 40);
   expect(handlers.onLock).not.toHaveBeenCalledWith(true);
   expect(handlers.onDrag).not.toHaveBeenCalled();
   expect(handlers.onTap).not.toHaveBeenCalled();
+  touch('touchstart', 100);
+  touch('touchend', 102);
+  expect(handlers.onTap).not.toHaveBeenCalled();
+  ref.current.holdOnly = false;
   touch('touchstart', 100);
   touch('touchend', 102);
   expect(handlers.onTap.mock.calls).toEqual([[10]]);
