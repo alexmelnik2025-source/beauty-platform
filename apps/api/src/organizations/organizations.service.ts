@@ -1,3 +1,4 @@
+import { locationCountries, locationMarket, registrationCountry } from '../shop/country-settings';
 import { menuItem, menuQuery, saveDrinkMenu, type MenuRow } from './location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
@@ -119,13 +120,18 @@ export class OrganizationsService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
+  countries() {
+    return locationCountries(this.prisma);
+  }
+
   /** The creator becomes the owner. */
   async createOrganization(
     userId: string,
     input: CreateOrganizationInput,
   ): Promise<OrganizationResponse> {
     const organization = await this.prisma.$transaction(async (tx) => {
-      const org = await tx.organization.create({ data: { name: input.name, nip: input.nip } });
+      const country = await registrationCountry(tx, input.country);
+      const org = await tx.organization.create({ data: { ...input, country } });
       await tx.membership.create({
         data: { userId, organizationId: org.id, role: 'owner', status: 'active' },
       });
@@ -166,6 +172,7 @@ export class OrganizationsService {
     input: UpdateOrganizationInput,
   ): Promise<OrganizationResponse> {
     const org = await this.prisma.$transaction(async (tx) => {
+      if (input.country) await registrationCountry(tx, input.country);
       const updated = await tx.organization.update({
         where: { id: membership.organizationId },
         data: input,
@@ -208,8 +215,16 @@ export class OrganizationsService {
         const location = await this.prisma.$transaction(async (tx) => {
           // Task 625: a link another salon used before stays with it.
           if (await tx.locationSlugHistory.findUnique({ where: { slug } })) throw slugTaken();
+          const market = await locationMarket(tx, fields.country, fields.currency);
           const created = await tx.location.create({
-            data: { ...fields, slug, organizationId: membership.organizationId },
+            data: {
+              ...fields,
+              country: market.country,
+              currency: market.currency,
+              timezone: fields.timezone ?? market.timezone,
+              slug,
+              organizationId: membership.organizationId,
+            },
           });
           await saveDrinkMenu(tx, created.id, undefined, fields.drinks);
           assertLegalTexts(null, created, fields);
@@ -277,12 +292,23 @@ export class OrganizationsService {
         const before = await tx.location.findUnique({
           where: { id: locationId },
           select: {
+            country: true,
+            currency: true,
             onlineBookingEnabled: true,
             slug: true,
             reminderDaysBefore: true,
             reminderHoursBefore: true,
           },
         });
+        // Never rewrite a legacy currency when saving unrelated settings. Moving to a
+        // different currency requires an explicit matching pair from the owner.
+        if (before && (fields.country !== undefined || fields.currency !== undefined)) {
+          await locationMarket(
+            tx,
+            fields.country ?? before.country,
+            fields.currency ?? before.currency,
+          );
+        }
         // Task 625: the old link stays reserved for this salon; another salon's old link is taken.
         if (before && fields.slug !== undefined && fields.slug !== before.slug) {
           const old = await tx.locationSlugHistory.findUnique({ where: { slug: fields.slug } });

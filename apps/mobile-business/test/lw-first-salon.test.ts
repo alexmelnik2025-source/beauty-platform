@@ -1,3 +1,4 @@
+import { warsaw } from './salonCountries';
 import { expect, it, vi } from 'vitest';
 import { emptyNewSalon } from '../src/newSalon';
 import { hasUnsavedSalonFields } from '../src/screens/NewSalonScreen';
@@ -8,7 +9,7 @@ vi.mock('react-native', () => vi.importActual('react-native-web'));
 vi.mock('../src/screens/SalonScreen', () => ({ ChoiceList: () => null }));
 
 it('only prompts for fields that can still be discarded after creating the company', () => {
-  const initial = emptyNewSalon('Europe/Warsaw');
+  const initial = emptyNewSalon(warsaw);
   const company = { id: 'org', name: 'Firma' };
   const draft = { ...initial, orgName: company.name };
   expect(hasUnsavedSalonFields(draft, initial, null)).toBe(true);

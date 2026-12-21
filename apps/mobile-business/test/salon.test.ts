@@ -18,6 +18,7 @@ const salon = (over: Partial<Location> = {}) =>
     organizationId: 'org-1',
     name: 'Gestalt Barbershop',
     slug: 'gestalt',
+    country: 'PL',
     timezone: 'Europe/Warsaw',
     currency: 'PLN',
     addressLine: 'ul. Józefa Bema 91',
@@ -64,6 +65,7 @@ describe('salonForm', () => {
       askNote: false,
       coordinates: '',
       languages: ['pl'],
+      country: 'PL',
       timezone: 'Europe/Warsaw',
       currency: 'PLN',
       bookingTerms: '',
@@ -286,9 +288,14 @@ describe('salonChanges — languages at the salon (task 322)', () => {
 
 describe('salonChanges — country and currency (task 323)', () => {
   it('sends the time zone and the currency only when they changed', () => {
-    const form = { ...salonForm(salon()), timezone: 'Europe/Prague', currency: 'CZK' };
+    const form = {
+      ...salonForm(salon()),
+      country: 'CZ',
+      timezone: 'Europe/Prague',
+      currency: 'CZK',
+    };
     expect(salonChanges(salon(), form)).toEqual({
-      changes: { timezone: 'Europe/Prague', currency: 'CZK' },
+      changes: { country: 'CZ', timezone: 'Europe/Prague', currency: 'CZK' },
     });
     expect(salonChanges(salon(), salonForm(salon()))).toEqual({ changes: {} });
   });

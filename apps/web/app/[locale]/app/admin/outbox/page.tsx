@@ -1,5 +1,6 @@
 'use client';
 
+import type { components } from '@beauty/api-client';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -84,6 +85,7 @@ export default function OutboxPage() {
             </div>
           ))}
         </div>
+        <LocationReview />
         <section className="section">
           <div className="row" style={{ alignItems: 'center' }}>
             <h2 style={{ flex: '1 1 auto' }}>{t.admin.failedList}</h2>
@@ -137,5 +139,39 @@ export default function OutboxPage() {
         </section>
       </div>
     </>
+  );
+}
+
+function LocationReview() {
+  const { t, locale } = useI18n();
+  const [rows, setRows] = useState<components['schemas']['LocationCurrencyReview'] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api<components['schemas']['LocationCurrencyReview']>('/v1/admin/locations/currency-review')
+      .then(setRows)
+      .catch((err) => setError(errorText(t, err)));
+  }, [t]);
+  return (
+    <section className="section" style={{ overflowWrap: 'anywhere' }}>
+      <h2>{t.salonCountry.review}</h2>
+      {error ? (
+        <ErrorBox>{error}</ErrorBox>
+      ) : !rows ? (
+        <Spinner />
+      ) : !rows.length ? (
+        <p>{t.salonCountry.empty}</p>
+      ) : (
+        rows.map((row) => (
+          <div key={row.id}>
+            <b>{row.name}</b> · {row.slug} ·{' '}
+            {new Intl.DisplayNames([locale], { type: 'region' }).of(row.country)}
+            <p>
+              {t.settings.currency} {row.currency} · {t.salonCountry.expected}{' '}
+              {row.expectedCurrency ?? '—'}
+            </p>
+          </div>
+        ))
+      )}
+    </section>
   );
 }

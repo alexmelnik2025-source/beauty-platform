@@ -22,6 +22,19 @@ export const organizationListSchema = responseSchema(
   z.array(organizationSchema),
 );
 
+export const locationCountriesSchema = responseSchema(
+  'LocationCountries',
+  z.array(
+    z.strictObject({
+      country: z.string(),
+      name: z.string(),
+      timezone: z.string(),
+      currency: z.string(),
+      postalCodePattern: z.string(),
+    }),
+  ),
+);
+
 export const locationSchema = responseSchema(
   'Location',
   z.strictObject({
@@ -31,6 +44,7 @@ export const locationSchema = responseSchema(
     name: z.string(),
     slug: z.string().describe('Public booking link: /b/<slug>'),
     timezone: z.string(),
+    country: z.string(),
     currency: z.string().describe('ISO 4217; prices are in hundredths of it'),
     addressLine: z.string(),
     city: z.string(),

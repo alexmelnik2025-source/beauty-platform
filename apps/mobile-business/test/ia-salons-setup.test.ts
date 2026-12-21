@@ -1,3 +1,4 @@
+import { warsaw } from './salonCountries';
 import { expect, it, vi } from 'vitest';
 import type { Location } from '../src/api';
 import { salonChanges } from '../src/salon';
@@ -30,13 +31,15 @@ it('restores edited contact fields over fresh salon data and sends only the edit
   const reopened = new SalonDraft(settingsForm(fresh), draft.edits);
 
   expect(reopened.values.city).toBe('Zgierz');
-  expect(salonChanges(fresh, reopened.values)).toEqual({
+  expect(salonChanges(fresh, reopened.values, warsaw.postalCodePattern)).toEqual({
     changes: { addressLine: 'Rynek 2', postalCode: '91-002' },
   });
   reopened.change('phone', '123x');
-  expect(salonChanges(fresh, reopened.values)).toEqual({ problem: 'phone' });
+  expect(salonChanges(fresh, reopened.values, warsaw.postalCodePattern)).toEqual({
+    problem: 'phone',
+  });
   reopened.change('phone', '0048 500-600-700');
-  expect(salonChanges(fresh, reopened.values)).toMatchObject({
+  expect(salonChanges(fresh, reopened.values, warsaw.postalCodePattern)).toMatchObject({
     changes: { phone: '+48500600700' },
   });
 

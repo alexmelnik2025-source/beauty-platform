@@ -1,3 +1,4 @@
+import { SalonCurrencyContext } from './useSalonCountries';
 import { OfflineBanner } from './OfflineBanner';
 import { BusinessNetwork, OfflineError } from './network';
 import { restoreSalonDrafts, FormDrafts } from './formDrafts';
@@ -62,6 +63,22 @@ export default function App() {
     },
     [applyLocale],
   );
+  const updateCurrency = useCallback((locationId: string, currency: string) => {
+    setStage((current) => {
+      if (
+        current.kind !== 'day' ||
+        current.salon.locationId !== locationId ||
+        current.salon.currency === currency
+      )
+        return current;
+      const salon = { ...current.salon, currency };
+      return {
+        ...current,
+        salon,
+        choices: current.choices.map((item) => (item === current.salon ? salon : item)),
+      };
+    });
+  }, []);
   const start = useCallback(() => {
     if (starting.current) return starting.current;
 
@@ -205,17 +222,19 @@ export default function App() {
               ) : (
                 <FormDrafts store={stage.salon.drafts}>
                   <CalendarNavigation timeZone={stage.salon.timeZone}>
-                    <DayScreen
-                      api={api}
-                      t={t}
-                      locale={locale}
-                      salon={stage.salon}
-                      timeZone={stage.salon.timeZone}
-                      canChangeSalon={stage.choices.length > 1}
-                      onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
-                      onSignOut={signOut}
-                      onLocale={chooseLocale}
-                    />
+                    <SalonCurrencyContext.Provider value={updateCurrency}>
+                      <DayScreen
+                        api={api}
+                        t={t}
+                        locale={locale}
+                        salon={stage.salon}
+                        timeZone={stage.salon.timeZone}
+                        canChangeSalon={stage.choices.length > 1}
+                        onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
+                        onSignOut={signOut}
+                        onLocale={chooseLocale}
+                      />
+                    </SalonCurrencyContext.Provider>
                   </CalendarNavigation>
                 </FormDrafts>
               )}

@@ -2,7 +2,15 @@ import { staffLanguageCodes } from '../staffLanguageCodes';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
 import * as ImagePicker from 'expo-image-picker';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import {
   BackHandler,
   FlatList,
@@ -25,7 +33,8 @@ import {
 } from '../api';
 import { allProfileSteps } from '../locales/salonProfileSteps';
 import { photosLeft, uploadErrorText } from '../salonPhotos';
-import { CURRENCIES, currencyName, matching, salonTimeZones } from '../country';
+import { SalonCurrencyContext, useSalonCountries } from '../useSalonCountries';
+import { currencyName, matching, salonTimeZones } from '../country';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -130,6 +139,7 @@ export function SalonScreen(props: {
 }) {
   const { api, t, locale, salon, onBack, onRenamed } = props;
   const s = t.salon;
+  const updateCurrency = useContext(SalonCurrencyContext);
   const [section, setSection] = useState<SettingsSection | null>(null);
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
   const invalidInput = useRef<ComponentRef<typeof TextInput>>(null);
@@ -178,6 +188,12 @@ export function SalonScreen(props: {
   const [location, setLocation] = useState<Location | null>(null);
   const [draft, setDraft] = useState<SalonDraft | null>(null);
   const form = draft?.values;
+  const { countries, options, loading, reload } = useSalonCountries(
+    api,
+    locale,
+    section === 'country' || section === 'details',
+  );
+  const [countryError, setCountryError] = useState(false);
   const dirty = useSalonValue(draft, () => draft?.dirty ?? false);
   // Text inputs subscribe separately. The only other editable control in a
   // section with text fields is the booking time step.
@@ -365,6 +381,7 @@ export function SalonScreen(props: {
 
   function discard() {
     if (!location) return;
+    setCountryError(false);
     setDraft(new SalonDraft(settingsForm(location)));
     setError('');
     setInfo('');
@@ -423,7 +440,11 @@ export function SalonScreen(props: {
       setSection('questions');
       return;
     }
-    const checked = salonChanges(location, form);
+    const checked = salonChanges(
+      location,
+      form,
+      countries.find((c) => c.country === form.country)?.postalCodePattern,
+    );
     if ('problem' in checked) {
       if (checked.problem === 'legalTooLong') setSection('legal');
       else if (['lead', 'horizon', 'deadline'].includes(checked.problem)) setSection('rules');
@@ -509,12 +530,20 @@ export function SalonScreen(props: {
       setDraft(next);
       setTemplated(false);
       if (!Object.keys(failed).length) setInfo(s.saved);
+      if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
       if (saved.name !== location.name) onRenamed(saved.name);
     } catch (e) {
       locationCache.clear(salon);
       if (signal.aborted) return;
       const problem = saveProblem(e);
-      if (problem === 'legalTexts') {
+      if (
+        e instanceof ApiError &&
+        e.details.some((d) => d.path === 'country' || d.path === 'currency')
+      ) {
+        setSection('country');
+        setCountryError(true);
+        reload();
+      } else if (problem === 'legalTexts') {
         setSection('legal');
         setError(s.legalTexts);
       } else if (problem === 'changedMeanwhile') {
@@ -666,14 +695,6 @@ export function SalonScreen(props: {
         : [],
     [section, locale, location?.timezone],
   );
-  const currencies = useMemo(
-    () =>
-      section === 'country'
-        ? CURRENCIES.map((c) => ({ value: c, label: currencyName(c, locale) }))
-        : [],
-    [section, locale],
-  );
-
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -815,7 +836,6 @@ export function SalonScreen(props: {
                   {field('city', s.city, { maxLength: 100 })}
                   {field('postalCode', s.postalCode, {
                     maxLength: 12,
-                    placeholder: form.timezone === 'Europe/Warsaw' ? '00-000' : undefined,
                   })}
                   {field('phone', s.phone, {
                     maxLength: 20,
@@ -882,20 +902,41 @@ export function SalonScreen(props: {
                   <Text style={styles.section}>{s.country}</Text>
                   <ChoiceList
                     t={t}
-                    label={s.timeZone}
+                    label={t.salonCountry.location}
+                    hint={t.salonCountry.hint}
+                    value={form.country}
+                    disabled={busy || loading || !countries.length}
+                    options={options}
+                    onChange={(country) => {
+                      const choice = countries.find((c) => c.country === country);
+                      if (!choice) return;
+                      draft.change('country', country);
+                      draft.change(
+                        'currency',
+                        country === location?.country ? location.currency : choice.currency,
+                      );
+                      setCountryError(false);
+                    }}
+                  />
+                  {!loading && !countries.length && (
+                    <>
+                      <ErrorText>{t.salonCountry.unavailable}</ErrorText>
+                      <Button label={t.day.refresh} onPress={reload} />
+                    </>
+                  )}
+                  {countryError && <ErrorText>! {t.salonCountry.invalid}</ErrorText>}
+                  <ChoiceList
+                    t={t}
+                    label={t.salonCountry.zone}
                     hint={s.timeZoneHint}
                     value={form.timezone}
                     options={zones}
                     onChange={(timezone) => draft.change('timezone', timezone)}
                   />
-                  <ChoiceList
-                    t={t}
-                    label={s.currency}
-                    hint={s.currencyHint}
-                    value={form.currency}
-                    options={currencies}
-                    onChange={(currency) => draft.change('currency', currency)}
-                  />
+                  <Text accessibilityLabel={s.currency + ': ' + form.currency}>
+                    {s.currency} · {currencyName(form.currency, locale)}
+                  </Text>
+                  <Text style={styles.small}>{s.currencyHint}</Text>
                 </Card>
               ),
               rules: () => (

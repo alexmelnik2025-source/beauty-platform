@@ -1,3 +1,4 @@
+import { mockSalonCountries } from './location-countries';
 import { seedBusinessLocale } from './business-locale';
 import { expect, test, type Route } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
@@ -39,6 +40,7 @@ for (const [locale, t] of [
       });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+      await mockSalonCountries(page);
       await page.goto(app.url);
       await button(t.salons.create).click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
@@ -51,9 +53,9 @@ for (const [locale, t] of [
         (el as HTMLElement).click();
       });
       await expect.poll(() => requests.length).toBe(1);
-      const currency = button(t.salon.choiceChange + ': ' + t.salon.currency);
+      const currency = button(t.salon.choiceChange + ': ' + t.salonCountry.location);
       await expect(currency).toBeDisabled();
-      await expect(button(t.salon.choiceChange + ': ' + t.salon.timeZone)).toBeDisabled();
+      await expect(button(t.salon.choiceChange + ': ' + t.salonCountry.zone)).toBeDisabled();
       await requests[0]!.abort('connectionreset');
       await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
         t.offline.title,

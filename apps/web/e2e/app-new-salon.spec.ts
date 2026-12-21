@@ -1,3 +1,4 @@
+import { enableTestMarket, clearTestMarkets } from './location-countries';
 import {
   expect,
   test,
@@ -55,7 +56,10 @@ async function verifiedUser(api: APIRequestContext, email: string, name: string)
   return { Authorization: `Bearer ${login.accessToken}` };
 }
 
+test.afterEach(clearTestMarkets);
+
 test('business app: a person without a salon sets one up', async ({ browser, request }) => {
+  enableTestMarket('CZ');
   const owner = await verifiedUser(request, OWNER, 'Aleksander Owner');
 
   const businessApp = await serveApp('mobile-business');
@@ -79,18 +83,21 @@ test('business app: a person without a salon sets one up', async ({ browser, req
     await shot(phone, '350-business-app-no-salon');
     await phone.getByRole('button', { name: 'Załóż salon' }).click();
     await phone.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-    await expect(phone.getByLabel('Kraj i strefa czasowa: Polska (Warsaw)')).toBeVisible();
-    await expect(phone.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
-
-    // Another country brings its currency, until the person picks one.
-    await phone.getByRole('button', { name: 'Zmień: Kraj i strefa czasowa' }).click();
-    await phone.getByLabel('Szukaj: Kraj i strefa czasowa').fill('czech');
-    await phone.getByRole('radio', { name: 'Czechy (Prague)' }).click();
+    await phone.getByRole('button', { name: 'Zmień: Kraj rejestracji firmy' }).click();
+    await phone.getByRole('radio', { name: 'Czechy' }).click();
+    const choose = phone.getByRole('button', { name: 'Zmień: Kraj salonu' });
+    await choose.click();
+    await expect(phone.getByRole('radio')).toHaveCount(2);
+    await phone.getByLabel('Szukaj: Kraj salonu').fill('czech');
+    await phone.getByRole('radio', { name: 'Czechy' }).click();
+    await expect(phone.getByLabel('Strefa czasowa: Czechy (Prague)')).toBeVisible();
     await expect(phone.getByLabel(/^Waluta cen: CZK/)).toBeVisible();
-    await phone.getByRole('button', { name: 'Zmień: Kraj i strefa czasowa' }).click();
-    await phone.getByLabel('Szukaj: Kraj i strefa czasowa').fill('polska');
-    await phone.getByRole('radio', { name: 'Polska (Warsaw)' }).click();
+    await choose.click();
+    await phone.getByLabel('Szukaj: Kraj salonu').fill('polska');
+    await phone.getByRole('radio', { name: 'Polska' }).click();
+    await expect(phone.getByLabel('Strefa czasowa: Polska (Warsaw)')).toBeVisible();
     await expect(phone.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
+    await expect(phone.getByLabel('Kraj rejestracji firmy: Czechy')).toBeVisible();
 
     const create = phone.getByRole('button', { name: 'Załóż salon' });
     const fields = [
@@ -123,7 +130,7 @@ test('business app: a person without a salon sets one up', async ({ browser, req
     for (const [label, , value] of fields.slice(1)) {
       await expect(phone.getByLabel(label)).toHaveValue(value);
     }
-    await expect(phone.getByLabel('Kraj i strefa czasowa: Polska (Warsaw)')).toBeVisible();
+    await expect(phone.getByLabel('Strefa czasowa: Polska (Warsaw)')).toBeVisible();
     await expect(phone.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await create.click();
@@ -137,6 +144,11 @@ test('business app: a person without a salon sets one up', async ({ browser, req
     await request.get('/v1/me', { headers: owner }),
   );
   expect(me.organizations).toEqual([expect.objectContaining({ name: 'GESTALT', role: 'owner' })]);
+  expect(
+    await json(
+      await request.get('/v1/organizations/' + me.organizations[0]!.id, { headers: owner }),
+    ),
+  ).toMatchObject({ country: 'CZ' });
   const locations = await json<Record<string, unknown>[]>(
     await request.get(`/v1/organizations/${me.organizations[0]!.id}/locations`, {
       headers: owner,
@@ -149,6 +161,7 @@ test('business app: a person without a salon sets one up', async ({ browser, req
       city: 'Warszawa',
       postalCode: '01-233',
       timezone: 'Europe/Warsaw',
+      country: 'PL',
       currency: 'PLN',
       onlineBookingEnabled: false,
     }),

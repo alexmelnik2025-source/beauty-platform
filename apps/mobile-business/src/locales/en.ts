@@ -1,6 +1,15 @@
 import type { Dictionary } from './pl';
 
 export const en: Dictionary = {
+  salonCountry: {
+    location: 'Salon country',
+    company: 'Company registration country',
+    choose: 'Choose a country',
+    invalid: 'Check the country and currency.',
+    unavailable: 'No countries available.',
+    hint: 'The salon country determines the currency.',
+    zone: 'Time zone',
+  },
   reminder: {
     title: 'Settle your day',
     ended: 'Your shift ended at {time}.',

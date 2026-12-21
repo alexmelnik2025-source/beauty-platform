@@ -7,6 +7,18 @@ import type { Dict } from './pl';
  */
 export const tr: Dict = {
   ...en,
+  salonCountry: {
+    location: 'Salonun ülkesi',
+    company: 'Şirketin kayıtlı olduğu ülke',
+    choose: 'Ülke seçin',
+    invalid: 'Ülkeyi ve para birimini kontrol edin.',
+    unavailable: 'Kullanılabilir ülke yok.',
+    hint: 'Para birimi salonun ülkesine bağlıdır.',
+    review: 'İncelenecek salon para birimleri',
+    expected: 'Ülkenin para birimi',
+    empty: 'Uyuşmazlık yok.',
+    zone: 'Saat dilimi',
+  },
   wishes: { ...en.wishes, drinkPhotoLimit: 'JPEG veya WebP, en fazla 2 MB.' },
   delivery: {
     method: 'Teslimat yöntemi',

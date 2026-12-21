@@ -1,5 +1,17 @@
 /** Polish — the reference dictionary. Other languages must have exactly the same keys. */
 export const pl = {
+  salonCountry: {
+    location: 'Kraj salonu',
+    company: 'Kraj rejestracji firmy',
+    choose: 'Wybierz kraj',
+    invalid: 'Sprawdź kraj i walutę.',
+    unavailable: 'Brak dostępnych krajów.',
+    hint: 'Waluta zależy od kraju salonu.',
+    review: 'Do sprawdzenia · waluty salonów',
+    expected: 'Waluta kraju',
+    empty: 'Brak rozbieżności.',
+    zone: 'Strefa czasowa',
+  },
   delivery: {
     method: 'Sposób odbioru',
     pickup: 'Odbiór w salonie',

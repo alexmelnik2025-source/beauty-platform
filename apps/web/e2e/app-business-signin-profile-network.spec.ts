@@ -1,3 +1,4 @@
+import { mockSalonCountries } from './location-countries';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { openBusinessMenu, serveApp } from './mobile-app';
 
@@ -133,6 +134,7 @@ test('creating a salon retries only the failed step with the same form', async (
     created = true;
     await r.fulfill({ status: 201, json: salon });
   });
+  await mockSalonCountries(page);
   await page.goto(app.url);
   const create = page.getByRole('button', { name: 'Załóż salon', exact: true });
   await create.click();

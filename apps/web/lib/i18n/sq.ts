@@ -7,6 +7,18 @@ import type { Dict } from './pl';
  */
 export const sq: Dict = {
   ...en,
+  salonCountry: {
+    location: 'Shteti i sallonit',
+    company: 'Shteti i regjistrimit të kompanisë',
+    choose: 'Zgjidhni shtetin',
+    invalid: 'Kontrolloni shtetin dhe monedhën.',
+    unavailable: 'Nuk ka shtete të disponueshme.',
+    hint: 'Monedha varet nga shteti i sallonit.',
+    review: 'Për kontroll · monedhat e salloneve',
+    expected: 'Monedha e shtetit',
+    empty: 'Nuk ka mospërputhje.',
+    zone: 'Zona kohore',
+  },
   wishes: { ...en.wishes, drinkPhotoLimit: 'JPEG ose WebP, deri në 2 MB.' },
   delivery: {
     method: 'Mënyra e dorëzimit',

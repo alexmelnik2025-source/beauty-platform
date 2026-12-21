@@ -1,5 +1,14 @@
 /** Polish — the base dictionary; the other languages must have exactly the same keys. */
 export const pl = {
+  salonCountry: {
+    location: 'Kraj salonu',
+    company: 'Kraj rejestracji firmy',
+    choose: 'Wybierz kraj',
+    invalid: 'Sprawdź kraj i walutę.',
+    unavailable: 'Brak dostępnych krajów.',
+    hint: 'Waluta zależy od kraju salonu.',
+    zone: 'Strefa czasowa',
+  },
   reminder: {
     title: 'Rozlicz swój dzień',
     ended: 'Zmiana zakończyła się o {time}.',

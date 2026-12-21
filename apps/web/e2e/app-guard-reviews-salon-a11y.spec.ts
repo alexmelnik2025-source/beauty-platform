@@ -246,14 +246,16 @@ test('guard, reviews and salon controls stay accessible at 320 px and 130% text'
     await expectLayout(page);
     await button(`‹ ${pl.navigation.settings}`).click();
     await button(s.country).click();
-    const change = button(`${s.choiceChange}: ${s.currency}`);
+    const change = button(`${s.choiceChange}: ${pl.salonCountry.location}`);
     await expect(change).toHaveAttribute('aria-expanded', 'false');
     await change.click();
-    const dialog = page.getByRole('dialog', { name: s.currency });
-    const currencies = dialog.getByRole('radiogroup', { name: s.currency });
+    const dialog = page.getByRole('dialog', { name: pl.salonCountry.location });
+    const currencies = dialog.getByRole('radiogroup', { name: pl.salonCountry.location });
     await expect(currencies.getByRole('radio', { checked: true })).toHaveCount(1);
     await expectLayout(page);
-    await dialog.getByRole('button', { name: `${s.choiceClose}: ${s.currency}` }).click();
+    await dialog
+      .getByRole('button', { name: `${s.choiceClose}: ${pl.salonCountry.location}` })
+      .click();
     await expect(dialog).toHaveCount(0);
     await expect(change).toBeVisible();
   } finally {

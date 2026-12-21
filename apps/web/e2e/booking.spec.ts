@@ -1,3 +1,4 @@
+import { enableTestMarket, clearTestMarkets } from './location-countries';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { signInForBooking } from './booking-account';
@@ -113,6 +114,8 @@ const naturalSize = (img: Locator) =>
 
 const day = (offset: number) =>
   new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+test.afterEach(clearTestMarkets);
 
 test('a client books online; the visit is in the salon and staff calendars; emails go out', async ({
   browser,
@@ -1613,6 +1616,8 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   expect(salonPhotos).toHaveLength(1);
   expect(salonPhotos[0]!.contentType).toBe('image/jpeg');
   expect(salonPhotos[0]!.sizeBytes).toBeLessThan(3 * 1024 * 1024);
+  enableTestMarket('DE');
+  enableTestMarket('TR');
   // The photos stay after reloading the page.
   await ownerPage.reload();
   expect(await naturalSize(ownerPage.getByRole('img', { name: 'Zdjęcie salonu 1' }))).toEqual([
@@ -1623,8 +1628,11 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   // service list, the service form and the booking page then show prices in it.
   const currency = ownerPage.getByLabel('Waluta cen');
   await expect(currency).toHaveValue('PLN');
-  await expect(currency.locator('option[value="TRY"]')).toHaveText(/^TRY — lira turecka$/i);
-  await currency.selectOption('EUR');
+  const salonCountry = ownerPage.getByLabel('Kraj salonu');
+  await expect(currency).toHaveAttribute('readonly', '');
+  await expect(salonCountry.locator('option[value="TR"]')).toHaveText('Turcja · TRY');
+  await salonCountry.selectOption('DE');
+  await expect(currency).toHaveValue('EUR');
   await ownerPage.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
   await expect(ownerPage.getByText('Zapisano')).toBeVisible();
   await currency.scrollIntoViewIfNeeded();
@@ -1648,10 +1656,12 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   // Back to złoty for the rest of the scenario.
   await ownerPage.waitForLoadState('networkidle');
   await ownerPage.goto('/pl/app/settings?s=salon');
-  await ownerPage.getByLabel('Waluta cen').selectOption('PLN');
+  await salonCountry.selectOption('PL');
+  await expect(currency).toHaveValue('PLN');
   await ownerPage.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
   await expect(ownerPage.getByText('Zapisano')).toBeVisible();
 
+  clearTestMarkets();
   // The owner's calendar on a phone.
   const ownerPhone = await browser.newContext({ viewport: PHONE, locale: 'pl-PL', isMobile: true });
   const ownerMobile = await ownerPhone.newPage();
