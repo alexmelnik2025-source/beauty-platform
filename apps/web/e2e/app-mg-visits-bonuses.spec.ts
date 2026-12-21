@@ -1,3 +1,4 @@
+import { profileWords } from '../../mobile-client/src/screens/profile/words';
 import { openClientTab } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Page, type Locator, type Route } from '@playwright/test';
@@ -137,6 +138,8 @@ for (const width of [320, 1280]) {
     await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
     await tab(t.bonuses.tab).click();
     await expect.poll(() => reads.length).toBe(1);
+    // Profile settings also have a 30 s timeout. Only loyalty should still be pending.
+    await expect(page.getByRole('switch', { name: profileWords.pl.summary })).toBeEnabled();
     await page.clock.fastForward(31000);
     await expect(page.getByRole('alert')).toHaveText(t.error.network);
     const retry = button(page, t.visits.refresh);

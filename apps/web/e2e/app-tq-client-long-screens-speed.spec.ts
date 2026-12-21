@@ -31,12 +31,9 @@ const reply = (page: Page, path: string, json: unknown) =>
 test.beforeEach(async ({ page }) => {
   await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
 });
-async function reach(row: Locator) {
-  const page = row.page();
-  await page.mouse.move(160, 450);
+async function reach(row: Locator, scrollTarget = row) {
   await expect(async () => {
-    if (!(await row.count())) await page.mouse.wheel(0, 1600);
-    await row.scrollIntoViewIfNeeded({ timeout: 300 });
+    await scrollTarget.scrollIntoViewIfNeeded({ timeout: 300 });
     await expect(row).toBeInViewport({ timeout: 300 });
   }).toPass({ intervals: [80], timeout: 25000 });
 }
@@ -86,7 +83,9 @@ test('visit history and orders keep the last row reachable', async ({ page }) =>
   await expect(page.getByText('Produkt 1 × 1')).toBeVisible();
   const last = page.getByText('Produkt 100 × 1');
   await expect(last).toHaveCount(0);
-  await reach(last);
+  // FlatList mounts orders in batches. Advance to the last mounted order on each
+  // attempt, but only finish when the actual 100th order is in the viewport.
+  await reach(last, page.getByText(/^Produkt \d+ × 1$/).last());
 });
 
 async function session(page: Page) {
