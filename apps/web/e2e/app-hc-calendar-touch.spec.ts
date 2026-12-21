@@ -75,8 +75,8 @@ async function slide(
   const input = await page.context().newCDPSession(page);
   try {
     await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-    // Longer than the calendar's hold threshold. A short swipe scrolls the page.
-    await page.waitForTimeout(560);
+    // The calendar locks scrolling once the hold has been recognized.
+    await expect(page.getByTestId('day-scroll')).toHaveCSS('overflow-y', 'hidden');
     await input.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
       touchPoints: [{ x, y: y + distance }],
@@ -166,6 +166,11 @@ for (const locale of ['pl', 'en'] as const)
             writes.push(route.request().postDataJSON());
             return route.fulfill({ status: 409, json: { error: { code: 'SLOT_TAKEN' } } });
           });
+          // The handle is already visible before the day jumps to 11:00.
+          // Wait for that scroll before slide measures the touch coordinates.
+          await expect
+            .poll(() => page.getByTestId('day-scroll').evaluate((day) => day.scrollTop))
+            .toBeGreaterThan(0);
           await slide(page, button(t.touch.resize + ' · Cut'), 10, 20, width === 320);
           await expect(page.getByText(t.newVisit.problem.taken, { exact: true })).toBeVisible();
           expect(writes).toHaveLength(4);
