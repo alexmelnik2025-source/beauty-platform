@@ -108,11 +108,24 @@ for (const locale of ['pl', 'en'] as const) {
         page.getByText(t.clients.first.replace('{count}', '50'), { exact: true }),
       ).toBeVisible();
       await expect(more).toBeEnabled();
+      // FlatList mounts the footer before the last rows. Follow it as each batch renders.
+      const scrollToLast = async (id: number) => {
+        await expect
+          .poll(async () => {
+            await more.scrollIntoViewIfNeeded();
+            return button(page, t.clients.card + ': GN ' + id).isVisible();
+          })
+          .toBe(true);
+        await more.scrollIntoViewIfNeeded();
+        await expect(more).toBeInViewport();
+      };
+      await scrollToLast(49);
       await Promise.all([pageResponse(50), more.press('Enter')]);
       await expect(
         page.getByText(t.clients.first.replace('{count}', '99'), { exact: true }),
       ).toBeVisible();
       await expect(more).toBeEnabled();
+      await scrollToLast(98);
       await Promise.all([pageResponse(100), more.press('Enter')]);
       await expect(more).toHaveCount(0);
       await expect(button(page, t.clients.card + ': GN 99')).toBeVisible();
