@@ -33,6 +33,7 @@ import {
 } from '../api';
 import { allProfileSteps } from '../locales/salonProfileSteps';
 import { photosLeft, uploadErrorText } from '../salonPhotos';
+import { normalizePostalCode } from '../newSalon';
 import { SalonCurrencyContext, useSalonCountries } from '../useSalonCountries';
 import { currencyName, matching, salonTimeZones } from '../country';
 import { errorText } from '../errors';
@@ -188,12 +189,25 @@ export function SalonScreen(props: {
   const [location, setLocation] = useState<Location | null>(null);
   const [draft, setDraft] = useState<SalonDraft | null>(null);
   const form = draft?.values;
-  const { countries, options, loading, reload } = useSalonCountries(
+  const { countries, options, loading, failed, reload } = useSalonCountries(
     api,
     locale,
     section === 'country' || section === 'details',
   );
   const [countryError, setCountryError] = useState(false);
+  const invalidCountry =
+    countryError ||
+    (!!form &&
+      !!location &&
+      countries.length > 0 &&
+      (form.country !== location.country || form.currency !== location.currency) &&
+      !countries.some((c) => c.country === form.country && c.currency === form.currency));
+  const countryNotice = !loading && !countries.length && (
+    <>
+      <ErrorText>{failed ? t.error.network : t.salonCountry.unavailable}</ErrorText>
+      <Button label={failed ? t.retry : t.day.refresh} onPress={reload} />
+    </>
+  );
   const dirty = useSalonValue(draft, () => draft?.dirty ?? false);
   // Text inputs subscribe separately. The only other editable control in a
   // section with text fields is the booking time step.
@@ -440,11 +454,22 @@ export function SalonScreen(props: {
       setSection('questions');
       return;
     }
-    const checked = salonChanges(
-      location,
-      form,
-      countries.find((c) => c.country === form.country)?.postalCodePattern,
-    );
+    const market = countries.find((c) => c.country === form.country);
+    const changedCountry = form.country !== location.country || form.currency !== location.currency;
+    if (changedCountry && (!market || market.currency !== form.currency)) {
+      setSection('country');
+      return;
+    }
+    // A country change can invalidate even an untouched postal code.
+    const postalCode = changedCountry
+      ? normalizePostalCode(form.postalCode, market?.postalCodePattern)
+      : form.postalCode;
+    if (postalCode === null) {
+      setSection('details');
+      setFieldProblem('postalCode');
+      return;
+    }
+    const checked = salonChanges(location, { ...form, postalCode }, market?.postalCodePattern);
     if ('problem' in checked) {
       if (checked.problem === 'legalTooLong') setSection('legal');
       else if (['lead', 'horizon', 'deadline'].includes(checked.problem)) setSection('rules');
@@ -837,6 +862,7 @@ export function SalonScreen(props: {
                   {field('postalCode', s.postalCode, {
                     maxLength: 12,
                   })}
+                  {countryNotice}
                   {field('phone', s.phone, {
                     maxLength: 20,
                     keyboardType: 'phone-pad',
@@ -903,6 +929,7 @@ export function SalonScreen(props: {
                   <ChoiceList
                     t={t}
                     label={t.salonCountry.location}
+                    invalid={invalidCountry}
                     hint={t.salonCountry.hint}
                     value={form.country}
                     disabled={busy || loading || !countries.length}
@@ -918,13 +945,8 @@ export function SalonScreen(props: {
                       setCountryError(false);
                     }}
                   />
-                  {!loading && !countries.length && (
-                    <>
-                      <ErrorText>{t.salonCountry.unavailable}</ErrorText>
-                      <Button label={t.day.refresh} onPress={reload} />
-                    </>
-                  )}
-                  {countryError && <ErrorText>! {t.salonCountry.invalid}</ErrorText>}
+                  {countryNotice}
+                  {invalidCountry && <ErrorText>! {t.salonCountry.invalid}</ErrorText>}
                   <ChoiceList
                     t={t}
                     label={t.salonCountry.zone}
@@ -1261,6 +1283,7 @@ export function ChoiceList<T extends string>(props: {
   hint: string;
   value: T;
   disabled?: boolean;
+  invalid?: boolean;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
 }) {
@@ -1275,7 +1298,10 @@ export function ChoiceList<T extends string>(props: {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{props.label}</Text>
-      <View style={styles.switchRow}>
+      <View
+        aria-invalid={props.invalid}
+        style={[styles.switchRow, props.invalid && { borderWidth: 1, borderColor: colors.danger }]}
+      >
         <Text style={[styles.value, { flex: 1 }]} accessibilityLabel={`${props.label}: ${chosen}`}>
           {chosen}
         </Text>
