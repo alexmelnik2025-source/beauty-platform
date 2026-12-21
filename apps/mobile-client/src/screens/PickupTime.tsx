@@ -36,10 +36,12 @@ export function PickupTime({
   const [sent, setSent] = useState('');
   const [code, setCode] = useState('');
   const [failure, setFailure] = useState('');
+  const [rejectedCode, setRejectedCode] = useState<string | null>(null);
+  const blocked = !signedIn && !!sent && code === rejectedCode;
   const [fieldError, setFieldError] = useState('');
   const retry = useRef<{ payload: string; key: string } | null>(null);
   async function submit(resend = false) {
-    if (!pickupAt || !lock.acquire()) return;
+    if (!pickupAt || (blocked && !resend) || !lock.acquire()) return;
     setFailure('');
     setFieldError('');
     try {
@@ -49,6 +51,7 @@ export function PickupTime({
         if (!sent || resend) {
           await withNetworkTimeout(api.shippingCode(slug, address, locale));
           setSent(address);
+          setRejectedCode(null);
           setCode('');
           return;
         }
@@ -67,12 +70,11 @@ export function PickupTime({
       onDone(result);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'INVALID_PICKUP_TIME') {
-        setFailure(words.expired);
         setPickupAt('');
         reload((n) => n + 1);
       } else if (cause instanceof ApiError && cause.code === 'OUT_OF_STOCK' && onSoldOut)
         onSoldOut();
-      else if (isCodeError(cause)) setFieldError(t.signIn.badCode);
+      else if (!signedIn && sent && !resend && isCodeError(cause)) setRejectedCode(code);
       else
         setFailure(
           cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
@@ -98,6 +100,7 @@ export function PickupTime({
         <Address api={api} locale={locale} offer={order.offer} />
         <PickupPicker
           key={revision}
+          expired={revision > 0}
           initialOpen={revision > 0}
           slug={slug}
           locale={locale}
@@ -126,7 +129,7 @@ export function PickupTime({
               editable={!lock.busy}
               keyboardType="number-pad"
               maxLength={6}
-              error={fieldError}
+              error={blocked ? t.signIn.badCode : fieldError}
               onChangeText={(value) => {
                 setCode(value);
                 setFieldError('');
@@ -169,7 +172,7 @@ export function PickupTime({
         order={order}
         locale={locale}
         label={signedIn || sent || !pickupAt ? words.submit : t.signIn.sendCode}
-        disabled={lock.busy || !pickupAt}
+        disabled={lock.busy || !pickupAt || blocked}
         submit={() => void submit()}
       />
     </View>
@@ -183,6 +186,7 @@ export function PickupPicker({
   busy,
   pickupAt,
   onChange,
+  expired: rejected,
   initialOpen,
 }: {
   slug: string;
@@ -191,6 +195,7 @@ export function PickupPicker({
   busy: boolean;
   pickupAt: string;
   onChange: (value: string) => void;
+  expired: boolean;
   initialOpen: boolean;
 }) {
   const labels = cartText[locale];
@@ -200,6 +205,7 @@ export function PickupPicker({
   const [schedule, setSchedule] = useState<Schedule>();
   const [attempt, setAttempt] = useState(0);
   const [day, setDay] = useState('');
+  const expired = rejected && !day;
 
   const selected = schedule?.days.find((d) => d.date === day);
   useEffect(() => {
@@ -208,7 +214,8 @@ export function PickupPicker({
     setReadError('');
     withNetworkTimeout(pickupSchedule(slug, controller.signal)).then(
       (result) => {
-        if (!controller.signal.aborted) setSchedule(result);
+        if (!controller.signal.aborted)
+          setSchedule({ ...result, days: result.days.filter((d) => d.slots.length > 0) });
       },
       (cause) => {
         if (!controller.signal.aborted) setReadError(errorText(cause, t));
@@ -231,11 +238,17 @@ export function PickupPicker({
         accessibilityState={{ expanded }}
         aria-expanded={expanded}
         accessibilityLabel={labels.when}
+        accessibilityValue={
+          chosen && selected
+            ? { text: dateLabel.format(new Date(selected.date)) + ' · ' + chosen.time }
+            : undefined
+        }
+        aria-invalid={expired}
         disabled={busy}
         onPress={() => setExpanded(!expanded)}
         style={{
           borderTopWidth: 1,
-          borderColor: colors.line,
+          borderColor: expired ? colors.danger : colors.line,
           paddingVertical: 10,
           marginTop: 6,
           justifyContent: 'center',
@@ -252,6 +265,7 @@ export function PickupPicker({
           (±15 min)
         </Text>
       </Pressable>
+      {expired && <ErrorText>{words.expired}</ErrorText>}
       {readError || schedule?.days.length === 0 ? (
         <View>
           {readError ? <ErrorText>{readError}</ErrorText> : <Text>{words.empty}</Text>}

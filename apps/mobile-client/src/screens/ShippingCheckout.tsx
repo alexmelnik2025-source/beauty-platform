@@ -18,7 +18,7 @@ import {
   type ShopOffer,
   type ShippingOrder,
 } from '../api';
-import { errorText, isCodeError, formFailure, type FormFailure } from '../errors';
+import { errorText, isCodeError, isNetworkError } from '../errors';
 import { FormFeedback } from '../FormFeedback';
 import { formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -80,7 +80,7 @@ export function ShippingCheckout({
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const inputs = useRef<Partial<Record<Field, ComponentRef<typeof TextInput> | null>>>({});
   const pendingFocus = useRef<Field | undefined>(undefined);
-  const [failure, setFailure] = useState<FormFailure | null>(null);
+  const [failure, setFailure] = useState<{ message: string; resend?: boolean } | null>(null);
   const [loading, setLoading] = useState(signedIn);
   const [loadError, setLoadError] = useState<{ error: unknown } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -209,7 +209,7 @@ export function ShippingCheckout({
       else {
         const message =
           e instanceof ApiError && e.code === 'OUT_OF_STOCK' ? t.shop.soldOut : errorText(e, t);
-        setFailure(formFailure(e, t, () => submit(resend), message));
+        setFailure({ message, resend: isNetworkError(e) ? resend : undefined });
       }
     } finally {
       lock.release();
@@ -356,7 +356,16 @@ export function ShippingCheckout({
           {!!cart && offer.freeShippingFromGrosze != null && (
             <Text>{fill(t.shipping.free, { price: price(offer.freeShippingFromGrosze) })}</Text>
           )}
-          <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+          {/* Bind retry to the current basket, including any quantity edits after the error. */}
+          <FormFeedback
+            failure={
+              failure?.resend !== undefined
+                ? { message: failure.message, retry: () => submit(failure.resend) }
+                : failure
+            }
+            retryLabel={t.retry}
+            busy={busy}
+          />
           {sent && (
             <Button
               kind="link"
@@ -424,7 +433,7 @@ export function ShippingCheckout({
 }
 
 const styles = StyleSheet.create({
-  detail: { justifyContent: 'center', gap: 4 },
+  detail: { minHeight: 44, justifyContent: 'center', gap: 4 },
   rowTitle: { fontWeight: '600' },
   detailText: { color: colors.muted },
   separator: { borderTopWidth: 1, borderColor: colors.line, paddingTop: 10 },
