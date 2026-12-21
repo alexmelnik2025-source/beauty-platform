@@ -2,7 +2,16 @@ import { FormScrollView as ScrollView } from '../FormScrollView';
 import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useContext,
+  useSyncExternalStore,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { BackHandler, Linking, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -29,6 +38,7 @@ import {
 } from '../clients';
 import { formatPrice } from '../day';
 import { starsText } from '../reports';
+import { OfflineError } from '../network';
 import { errorText } from '../errors';
 import {
   contactFieldProblem,
@@ -41,6 +51,7 @@ import type { ClientProblem } from '../newVisit';
 import { dialForTimeZone } from '../phone';
 import { fill, type Dictionary } from '../i18n';
 import {
+  BusinessNetworkContext,
   Button,
   Card,
   colors,
@@ -55,6 +66,17 @@ import { ClientContactsFields } from './ClientContactsFields';
 import { csvTools } from './csvTools';
 import { eraseErrorText, shareExport } from '../clientPrivacy';
 import type { SalonChoice } from './SalonsScreen';
+
+const noSubscription = () => () => {};
+
+// GET requests wait for the banner's retry instead of rejecting immediately.
+export function useClientReadRetry() {
+  const network = useContext(BusinessNetworkContext);
+  return useSyncExternalStore(
+    network?.subscribe ?? noSubscription,
+    () => network?.snapshot()?.retry,
+  );
+}
 
 /**
  * One client: contacts (call / SMS), tags, note, marketing consent and the visits in this salon.
@@ -76,7 +98,12 @@ export function ClientScreen(props: {
   const c = t.clients;
   const [client, setClient] = useState<CustomerDetail | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const savingContacts = useRef(false);
+  const retryRead = useClientReadRetry();
+  const [downloading, setDownloading] = useState(false);
+  const saving = useRef(false);
+  const [noteError, setNoteError] = useState('');
+  const [birthdayError, setBirthdayError] = useState('');
+  const [releaseError, setReleaseError] = useState('');
   const latestRead = useRef(0);
   const [mayEdit, setMayEdit] = useState(salon.role !== 'staff');
   const [ownOnly, setOwnOnly] = useState(false);
@@ -116,9 +143,12 @@ export function ClientScreen(props: {
     const request = ++latestRead.current;
     try {
       const detail = await api.customer(salon.orgId, id);
-      if (request === latestRead.current) setClient(detail);
+      if (request === latestRead.current) {
+        setClient(detail);
+        setError('');
+      }
     } catch (e) {
-      if (request === latestRead.current) setError(errorText(e, t));
+      if (request === latestRead.current) setError(errorText(e, t) || t.error.network);
     }
   }, [api, salon.orgId, id, t]);
 
@@ -165,39 +195,69 @@ export function ClientScreen(props: {
   }, [onBack]);
 
   function startEditing(current: CustomerDetail) {
+    setNoteError('');
     setNote(current.note ?? '');
     setTags((current.tags ?? []).join(', '));
     setInfo('');
     setEditing(true);
   }
 
-  async function save() {
-    if (!client) return;
+  // Lock synchronously: two presses can arrive before React renders the disabled button.
+  function beginSave() {
+    if (saving.current) return false;
+    saving.current = true;
     setBusy(true);
-    setError('');
+    setInfo('');
+    return true;
+  }
+  function finishSave() {
+    saving.current = false;
+    setBusy(false);
+  }
+
+  async function update(
+    write: () => Promise<CustomerDetail>,
+    matches: (fresh: CustomerDetail) => boolean,
+    onConflict?: (fresh: CustomerDetail) => void,
+  ) {
     try {
-      const text = note.trim();
-      setClient(
-        await api.updateCustomerNotes(
-          salon.orgId,
-          client.id,
-          client.version,
-          text ? text : null,
-          parseTags(tags),
-        ),
+      setClient(await write());
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) throw e;
+      const fresh = await api.customer(salon.orgId, id);
+      setClient(fresh);
+      if (!matches(fresh)) {
+        onConflict?.(fresh);
+        throw e;
+      }
+    }
+  }
+
+  function saveError(e: unknown) {
+    return e instanceof ApiError && e.code === 'VERSION_CONFLICT'
+      ? c.conflict
+      : errorText(e, t) || t.error.network;
+  }
+
+  async function save() {
+    if (!client || !beginSave()) return;
+    setNoteError('');
+    try {
+      const text = note.trim() || null;
+      const labels = parseTags(tags);
+      await update(
+        () => api.updateCustomerNotes(salon.orgId, id, client.version, text, labels),
+        (fresh) =>
+          fresh.note === text &&
+          fresh.tags?.length === labels.length &&
+          labels.every((tag) => fresh.tags?.includes(tag)),
       );
       setEditing(false);
       setInfo(c.saved);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
-        setError(c.conflict);
-        setEditing(false);
-        await load();
-      } else {
-        setError(errorText(e, t));
-      }
+      setNoteError(saveError(e));
     } finally {
-      setBusy(false);
+      finishSave();
     }
   }
 
@@ -208,28 +268,25 @@ export function ClientScreen(props: {
       setBirthdayProblem(parseBirthday('1', birthdayEdit.month) === undefined ? 'month' : 'day');
       return;
     }
+    if (!beginSave()) return;
     setBirthdayProblem(null);
-    setBusy(true);
-    setError('');
+    setBirthdayError('');
     try {
-      setClient(await api.updateCustomerBirthday(salon.orgId, client.id, client.version, birthday));
+      await update(
+        () => api.updateCustomerBirthday(salon.orgId, id, client.version, birthday),
+        (fresh) => fresh.birthday === birthday,
+      );
       setBirthdayEdit(null);
       setInfo(c.birthdaySaved);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
-        setError(c.conflict);
-        setBirthdayEdit(null);
-        await load();
-      } else {
-        setError(errorText(e, t));
-      }
+      setBirthdayError(saveError(e));
     } finally {
-      setBusy(false);
+      finishSave();
     }
   }
 
   async function saveContacts() {
-    if (!client || !contacts || busy || savingContacts.current) return;
+    if (!client || !contacts || saving.current) return;
     setContactsError('');
     const checked = contactsChange(client, contacts, dialForTimeZone(props.timeZone));
     if (!checked.ok) return setContactsProblem(checked.problem);
@@ -240,13 +297,23 @@ export function ClientScreen(props: {
       setInfo(t.clientCard.nothing);
       return;
     }
-    savingContacts.current = true;
-    setBusy(true);
-    setError('');
-    setInfo('');
+    if (!beginSave()) return;
+    const change = checked.change;
     try {
-      setClient(
-        await api.updateCustomerContacts(salon.orgId, client.id, client.version, checked.change),
+      await update(
+        () => api.updateCustomerContacts(salon.orgId, id, client.version, change),
+        (fresh) =>
+          Object.entries(change).every(
+            ([key, value]) => fresh[key as keyof typeof change] === value,
+          ),
+        // Preserve the typed changes without reverting other fields updated by a colleague.
+        (fresh) => {
+          const draft = contactsForm(fresh);
+          for (const key of Object.keys(change) as (keyof typeof change)[]) {
+            Object.assign(draft, { [key]: contacts[key] });
+          }
+          setContacts(draft);
+        },
       );
       setContacts(null);
       setInfo(t.clientCard.saved);
@@ -257,23 +324,18 @@ export function ClientScreen(props: {
         setDuplicate(conflict);
       } else if (problem) {
         setContactsProblem(problem);
-      } else if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
-        setError(c.conflict);
-        setContacts(null);
-        await load();
       } else {
-        setContactsError(errorText(e, t));
+        setContactsError(saveError(e));
       }
     } finally {
-      savingContacts.current = false;
-      setBusy(false);
+      finishSave();
     }
   }
 
   async function downloadData() {
-    if (!client) return;
+    if (!client || !beginSave()) return;
+    setDownloading(true);
     const p = t.clientPrivacy;
-    setBusy(true);
     setPrivacyNote(null);
     try {
       const data = await api.exportCustomer(salon.orgId, client.id);
@@ -283,30 +345,59 @@ export function ClientScreen(props: {
         setPrivacyNote({ text: result === 'shared' ? p.shared : p.downloaded, bad: false });
       }
     } catch (e) {
-      setPrivacyNote({ text: eraseErrorText(e, t) ?? errorText(e, t), bad: true });
+      setPrivacyNote({ text: eraseErrorText(e, t) ?? saveError(e), bad: true });
     } finally {
-      setBusy(false);
+      setDownloading(false);
+      finishSave();
     }
   }
 
   async function eraseData() {
-    if (!client) return;
-    setBusy(true);
+    if (!client || !erasing || !beginSave()) return;
     setPrivacyNote(null);
     try {
-      const result = await api.anonymizeCustomer(salon.orgId, client.id, client.version);
-      setErasing(false);
+      const result = await api.anonymizeCustomer(salon.orgId, id, client.version);
       clearClientDrafts();
       setClient(null);
       setError('');
       setInfo(fill(t.clientPrivacy.erased, { n: String(result.visitsKept) }));
       setLoadAttempt((attempt) => attempt + 1);
     } catch (e) {
-      setErasing(false);
-      setPrivacyNote({ text: eraseErrorText(e, t) ?? errorText(e, t), bad: true });
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') await load();
+      setPrivacyNote({ text: eraseErrorText(e, t) ?? saveError(e), bad: true });
+      const stale =
+        e instanceof ApiError &&
+        (e.code === 'VERSION_CONFLICT' || e.code === 'CUSTOMER_ANONYMIZED');
+      if (!(e instanceof OfflineError) && !stale) return;
+      try {
+        const fresh = await api.customer(salon.orgId, id);
+        setClient(fresh);
+        if (!fresh.anonymizedAt) return;
+        // The card shows the verified erasure date. Only the POST knows the visit count.
+        clearClientDrafts();
+        setError('');
+        setPrivacyNote(null);
+      } catch (readError) {
+        setPrivacyNote({ text: saveError(readError), bad: true });
+      }
     } finally {
-      setBusy(false);
+      setErasing(false);
+      finishSave();
+    }
+  }
+
+  async function updateGuard(
+    write: () => Promise<GuardedClient>,
+    matches: (fresh: GuardedClient) => boolean,
+    reportOffline: () => void,
+  ) {
+    try {
+      setGuard(await write());
+    } catch (e) {
+      if (!(e instanceof OfflineError)) throw e;
+      reportOffline();
+      const fresh = await api.guardClient(salon.orgId, salon.locationId, id);
+      setGuard(fresh);
+      if (!matches(fresh)) throw e;
     }
   }
 
@@ -317,31 +408,40 @@ export function ClientScreen(props: {
       setRuleOpen(false);
       return;
     }
-    setBusy(true);
+    if (!beginSave()) return;
     setRuleFeedback(null);
     try {
-      setGuard(await api.updateClientRule(salon.orgId, salon.locationId, id, rule));
+      await updateGuard(
+        () => api.updateClientRule(salon.orgId, salon.locationId, id, rule),
+        (fresh) => fresh.rule === rule,
+        () => setRuleFeedback({ text: t.error.network, bad: true }),
+      );
       setRuleFeedback({ text: c.guard.ruleSaved, bad: false });
       setRuleOpen(false);
     } catch (e) {
-      setRuleFeedback({ text: errorText(e, t), bad: true });
+      setRuleFeedback({ text: saveError(e), bad: true });
     } finally {
-      setBusy(false);
+      finishSave();
     }
   }
 
   async function releaseGuard() {
-    setBusy(true);
-    setError('');
+    if (!guard?.flagged || !releasing || !beginSave()) return;
+    setReleaseError('');
     try {
-      setGuard(await api.releaseGuard(salon.orgId, salon.locationId, id, releaseNote));
+      await updateGuard(
+        () => api.releaseGuard(salon.orgId, salon.locationId, id, releaseNote),
+        (fresh) => fresh.flagged === false,
+        () => setReleaseError(t.error.network),
+      );
+      setReleaseError('');
       setReleasing(false);
       setReleaseNote('');
       setInfo(c.guard.released);
     } catch (e) {
-      setError(errorText(e, t));
+      setReleaseError(saveError(e));
     } finally {
-      setBusy(false);
+      finishSave();
     }
   }
 
@@ -557,6 +657,7 @@ export function ClientScreen(props: {
                   </View>
                 );
               })}
+              {birthdayError ? <ErrorText>{birthdayError}</ErrorText> : null}
               <View style={styles.row}>
                 <Button label={c.save} busy={busy} onPress={() => saveBirthday()} />
                 {client.birthday ? (
@@ -585,6 +686,7 @@ export function ClientScreen(props: {
                 label={`🎂 ${client.birthday ? c.birthdayChange : c.birthdayAdd}`}
                 onPress={() => {
                   setInfo('');
+                  setBirthdayError('');
                   setBirthdayEdit(
                     client.birthday
                       ? {
@@ -663,6 +765,7 @@ export function ClientScreen(props: {
           <View style={styles.form}>
             <TextInput
               accessibilityLabel={c.note}
+              editable={!busy}
               value={note}
               onChangeText={setNote}
               multiline
@@ -674,6 +777,7 @@ export function ClientScreen(props: {
               accessibilityLabel={c.tags}
               placeholder={c.tagsHint}
               placeholderTextColor={colors.placeholder}
+              editable={!busy}
               value={tags}
               onChangeText={setTags}
               autoCapitalize="none"
@@ -686,6 +790,7 @@ export function ClientScreen(props: {
                     key={tag}
                     accessibilityRole="button"
                     accessibilityLabel={`${c.addTag} ${tag}`}
+                    disabled={busy}
                     onPress={() => setTags(addTag(tags, tag))}
                     style={styles.tagChip}
                   >
@@ -694,6 +799,7 @@ export function ClientScreen(props: {
                 ))}
               </View>
             ) : null}
+            {noteError ? <ErrorText>{noteError}</ErrorText> : null}
             <View style={styles.row}>
               <Button label={c.save} busy={busy} onPress={() => save()} />
               <Button
@@ -806,11 +912,13 @@ export function ClientScreen(props: {
                       <TextInput
                         accessibilityLabel={c.guard.note}
                         placeholder={c.guard.note}
+                        editable={!busy}
                         value={releaseNote}
                         maxLength={300}
                         onChangeText={setReleaseNote}
                         style={styles.input}
                       />
+                      {releaseError ? <ErrorText>{releaseError}</ErrorText> : null}
                       <View style={styles.row}>
                         <Button
                           label={c.guard.releaseYes}
@@ -819,6 +927,7 @@ export function ClientScreen(props: {
                         />
                         <Button
                           kind="secondary"
+                          disabled={busy}
                           label={c.guard.no}
                           onPress={() => setReleasing(false)}
                         />
@@ -831,6 +940,7 @@ export function ClientScreen(props: {
                         label={c.guard.release}
                         onPress={() => {
                           setInfo('');
+                          setReleaseError('');
                           setReleasing(true);
                         }}
                       />
@@ -889,6 +999,7 @@ export function ClientScreen(props: {
                   />
                 </View>
               )}
+              {downloading && retryRead ? <ErrorText>{t.error.network}</ErrorText> : null}
               {privacyNote ? (
                 privacyNote.bad ? (
                   <ErrorText>{privacyNote.text}</ErrorText>

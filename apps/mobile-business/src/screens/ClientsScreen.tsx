@@ -19,16 +19,18 @@ import {
   existingClient,
   newCustomerBody,
   type ContactsForm,
+  type NewCustomer,
 } from '../clientContacts';
 import type { ClientProblem } from '../newVisit';
 import { dialForTimeZone } from '../phone';
+import { OfflineError } from '../network';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { shareCsv } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ClientFiltersSheet, FilterChip } from './ClientFiltersSheet';
 import { ClientContactsFields } from './ClientContactsFields';
-import { ClientScreen } from './ClientScreen';
+import { ClientScreen, useClientReadRetry } from './ClientScreen';
 import { csvTools } from './csvTools';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -94,6 +96,7 @@ export function ClientsScreen(props: {
   const submitted = useRef('');
   const pendingSearch = useRef<number | null>(null);
   const saving = useRef(false);
+  const uncertain = useRef<NewCustomer | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   /** Task 332: the new client being written, what to fix, and a client already there. */
   const [adding, setAdding] = useFormDraft<ContactsForm | null>('clients.adding', null);
@@ -129,6 +132,7 @@ export function ClientsScreen(props: {
   // Task 273: how many clients each quick filter would show (null until loaded or on an error).
   const [segments, setSegments] = useState<CustomerSegments | null>(null);
   // Task 269: the owner downloads all clients as the cabinet's CSV.
+  const retryRead = useClientReadRetry();
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState('');
 
@@ -181,7 +185,7 @@ export function ClientsScreen(props: {
       setHasMore(page.length === PAGE);
       setError('');
     } catch (e) {
-      if (request === generation.current) setError(errorText(e, t));
+      if (request === generation.current) setError(errorText(e, t) || t.error.network);
     } finally {
       if (request === generation.current) setMoreBusy(false);
     }
@@ -196,7 +200,7 @@ export function ClientsScreen(props: {
       const result = await shareCsv(file, csvTools());
       setCsvInfo(result === 'failed' ? c.csvFailed : '');
     } catch (e) {
-      setCsvInfo(errorText(e, t));
+      setCsvInfo(errorText(e, t) || t.error.network);
     } finally {
       setCsvBusy(false);
     }
@@ -235,7 +239,7 @@ export function ClientsScreen(props: {
         setList(appendClients([], page));
         setHasMore(page.length === PAGE);
       } catch (e) {
-        if (request === generation.current) setError(errorText(e, t));
+        if (request === generation.current) setError(errorText(e, t) || t.error.network);
       } finally {
         if (pendingSearch.current === request) pendingSearch.current = null;
       }
@@ -312,6 +316,23 @@ export function ClientsScreen(props: {
     return () => sub.remove();
   }, [active, onBack, openId]);
 
+  // For a shared phone, only accept the intended card, never the known duplicate.
+  async function findCreated(body: NewCustomer) {
+    for (const term of [body.phone, body.email]) {
+      if (!term) continue;
+      const rows = await api.customers(salon.orgId, term);
+      const match = rows.find(
+        (row) =>
+          row.id !== exists?.id &&
+          !row.anonymizedAt &&
+          row.name === body.name &&
+          row.phone === body.phone &&
+          (row.email?.toLowerCase() ?? '') === (body.email ?? ''),
+      );
+      if (match) return match;
+    }
+  }
+
   async function addClient(allowDuplicatePhone = false) {
     if (!adding || saving.current) return;
     setAddError('');
@@ -320,22 +341,29 @@ export function ClientsScreen(props: {
     setAddProblem(null);
     saving.current = true;
     setAddBusy(true);
+    const body: NewCustomer = {
+      ...checked.body,
+      ...(allowDuplicatePhone ? { allowDuplicatePhone: true } : {}),
+    };
     try {
-      const created = await api.createCustomer(salon.orgId, {
-        ...checked.body,
-        ...(allowDuplicatePhone ? { allowDuplicatePhone: true } : {}),
-      });
+      const recovered =
+        uncertain.current && JSON.stringify(uncertain.current) === JSON.stringify(body)
+          ? await findCreated(body)
+          : undefined;
+      const created = recovered ?? (await api.createCustomer(salon.orgId, body));
+      uncertain.current = null;
       setFormOpen(false);
       setAdding(null);
       setExists(null);
       setNotice(t.clientCard.created);
       setOpenId(created.id);
     } catch (e) {
+      if (e instanceof OfflineError) uncertain.current = body;
       const there = existingClient(e);
       const problem = contactFieldProblem(e);
       if (there) setExists(there);
       else if (problem) setAddProblem(problem);
-      else setAddError(errorText(e, t));
+      else setAddError(errorText(e, t) || t.error.network);
     } finally {
       saving.current = false;
       setAddBusy(false);
@@ -367,6 +395,7 @@ export function ClientsScreen(props: {
     },
     [],
   );
+  // A later row read can dismiss the failed-write banner. Defer those reads while adding.
   const renderClient = useCallback(
     ({ item }: { item: CustomerList[number] }) => (
       <ClientRow
@@ -375,11 +404,11 @@ export function ClientsScreen(props: {
         locale={locale}
         timeZone={timeZone}
         onOpen={setOpenId}
-        visible={visible.has(item.id)}
+        visible={!formOpen && visible.has(item.id)}
         loadLastVisit={loadLastVisit}
       />
     ),
-    [c, locale, timeZone, visible, loadLastVisit],
+    [c, locale, timeZone, visible, loadLastVisit, formOpen],
   );
 
   if (openId) {
@@ -508,7 +537,9 @@ export function ClientsScreen(props: {
             duplicate={exists ?? undefined}
             timeZone={props.timeZone}
           />
-          {addError ? <ErrorText>{addError}</ErrorText> : null}
+          {addError || (addBusy && retryRead) ? (
+            <ErrorText>{addError || t.error.network}</ErrorText>
+          ) : null}
           {exists ? (
             <View style={{ gap: 8 }}>
               <View style={styles.row}>
@@ -541,6 +572,7 @@ export function ClientsScreen(props: {
               disabled={addBusy}
               label={t.clientCard.cancel}
               onPress={() => {
+                uncertain.current = null;
                 setFormOpen(false);
                 setAdding(null);
                 setExists(null);
@@ -738,6 +770,12 @@ export function ClientsScreen(props: {
               <Text style={styles.small}>
                 {filtered ? c.csvListHint : Platform.OS === 'web' ? c.csvHint : c.csvHintPhone}
               </Text>
+              {csvBusy && retryRead ? (
+                <>
+                  <ErrorText>{t.error.network}</ErrorText>
+                  <Button label={t.offline.retry} onPress={retryRead} kind="secondary" />
+                </>
+              ) : null}
               {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
             </View>
           ) : null}
