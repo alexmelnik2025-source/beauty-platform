@@ -1,0 +1,220 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
+import { auditBase as base, installAuditSession, useAuditPreview } from './audit-business';
+import { enlargeText } from './app-audit-client-fixture';
+
+const url = useAuditPreview();
+const path = base + '/appointments/visit';
+const date = '2026-12-15';
+const coupon = { id: 'promo', code: 'TEST24', name: 'Promo', discountGrosze: 500, problem: null };
+const products = ['Krem', 'Maska', 'Olej'].map((name, i) => ({
+  name,
+  id: String(i),
+  priceGrosze: 2500,
+  active: true,
+  stockQuantity: 8,
+  barcode: i === 0 ? '5901234567893' : null,
+  catalogProductId: i === 0 ? 'card' : null,
+}));
+async function tap(control: Locator) {
+  await expect(control).toHaveAccessibleName(/\S/);
+  await expect(control).toBeEnabled();
+  const box = (await control.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await control.click();
+}
+
+for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
+  for (const width of [320, 390]) {
+    test.describe(locale + ' ' + width + 'px at 130%', () => {
+      test.use({ locale, isMobile: true, viewport: { width, height: 844 } });
+      for (const role of ['owner', 'staff'] as const) {
+        test(
+          role + ' reconciles visit sales, used products and coupons, preserving voucher input',
+          async ({ page }) => {
+            const t = DICTIONARIES[locale],
+              p = t.products,
+              c = t.visit.coupons,
+              v = t.vouchers;
+            await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'));
+            await installAuditSession(page, role);
+            const staff = {
+              id: 'staff',
+              displayName: 'Anna',
+              active: true,
+              serviceIds: ['cut'],
+              sortOrder: 0,
+            };
+            const visit = {
+              id: 'visit',
+              date,
+              time: '12:00',
+              start: date + 'T11:00:00Z',
+              end: date + 'T11:30:00Z',
+              version: 1,
+              status: 'completed',
+              durationMinutes: 30,
+              staff,
+              customer: { id: 'ewa', name: 'Ewa' },
+              service: { id: 'cut', name: 'Cut' },
+              priceGrosze: 8000,
+              discountGrosze: 0,
+              tipGrosze: 0,
+              paidAt: null,
+            };
+            const location = {
+              id: 'loc',
+              name: 'Studio',
+              timezone: 'Europe/Warsaw',
+              currency: 'PLN',
+            };
+            const reads: Record<string, unknown> = {
+              [base + '/calendar']: { from: date, location, staff: [], appointments: [visit] },
+              [base + '/waitlist']: { items: [] },
+              [base + '/staff']: [{ ...staff, userId: role === 'staff' ? 'user' : null }],
+              [path]: visit,
+              [path + '/photos']: { items: [] },
+              [path + '/reservations']: { reservations: [], toHandGrosze: 0 },
+              [path + '/gift-voucher-payments']: { payments: [], totalGrosze: 0 },
+            };
+            let quantity = 1,
+              posts = 0,
+              salesReads = 0,
+              catalogues = 0,
+              cardReads = 0;
+            const used: string[] = [],
+              puts: string[] = [],
+              versions: number[] = [];
+            const sales = () => ({
+              sales: [
+                { id: 'one', productId: '0', name: 'Krem', quantity, totalGrosze: quantity * 2500 },
+              ],
+              totalGrosze: quantity * 2500,
+              usedProductIds: used,
+            });
+            let release!: () => void;
+            const snapshot = new Promise<void>((resolve) => {
+              release = resolve;
+            });
+            await page.route('**' + base + '/**', async (route) => {
+              const req = route.request(),
+                key = new URL(req.url()).pathname;
+              if (key === base + '/products') {
+                if ([1, 4].includes(++catalogues)) return route.fulfill({ status: 503 });
+                return route.fulfill({ json: { products, sold30Days: [] } });
+              }
+              if (key === path + '/products') {
+                if (req.method() === 'POST') {
+                  quantity++;
+                  if (++posts === 1) return route.abort('connectionreset');
+                } else if (++salesReads === 2) await snapshot;
+                return route.fulfill({ json: sales() });
+              }
+              if (key === base + '/shop/catalog/card')
+                return ++cardReads === 1
+                  ? route.fulfill({ status: 503 })
+                  : route.fulfill({ json: { id: 'card', brand: 'CY' } });
+              if (key.startsWith(path + '/used-products/')) {
+                const id = key.split('/').pop()!;
+                puts.push(id);
+                used.push(id);
+                if (puts.length === 2) return route.abort('connectionreset');
+                return route.fulfill({ json: sales() });
+              }
+              if (key === path + '/coupons') {
+                if (req.method() === 'POST') {
+                  versions.push(req.postDataJSON().version);
+                  visit.version++;
+                  if (versions.length === 2) visit.discountGrosze = 500;
+                  return route.abort('connectionreset');
+                }
+                return route.fulfill({
+                  json: {
+                    tier: null,
+                    applied: visit.discountGrosze ? [coupon] : [],
+                    available: visit.discountGrosze ? [] : [coupon],
+                  },
+                });
+              }
+              if (key === base + '/gift-vouchers/code/ABCD1234')
+                return route.abort('connectionreset');
+              return key in reads ? route.fulfill({ json: reads[key] }) : route.fallback();
+            });
+            await page.goto(url());
+            await page.getByRole('button', { name: /Ewa.*Cut/ }).click();
+            await enlargeText(page.getByRole('heading', { name: '12:00–12:30' }), width);
+            const button = (name: string) => page.getByRole('button', { name, exact: true });
+            const section = page.getByTestId('visit-products');
+            const retry = button(t.retry + ': ' + p.sold);
+            await expect(section.getByText('Krem', { exact: true })).toBeVisible();
+            await tap(retry);
+            const code = section.getByLabel(p.saleByCode, { exact: true });
+            await code.fill('5901234567893');
+            const sell = button(fill(p.addSaleFor, { name: 'Krem' }));
+            await tap(button(p.addByCode));
+            await expect(section).toContainText(t.error.network);
+            await expect.poll(() => salesReads).toBe(2);
+            await expect(sell).toBeDisabled();
+            if (role === 'staff' && width === 390) {
+              await tap(button(t.visit.back));
+              await page.getByRole('button', { name: /Ewa.*Cut/ }).click();
+              await expect(page.getByRole('heading', { name: '12:00–12:30' })).toBeVisible();
+            }
+            release();
+            await expect(section.getByText('Krem × 2')).toBeVisible();
+            await expect(code).toHaveValue('');
+            expect(posts).toBe(1);
+            await tap(sell);
+            await expect(section.getByText('Krem × 3')).toBeVisible();
+            await tap(retry);
+            await expect(sell).toBeEnabled();
+            expect(salesReads).toBe(2);
+            expect(posts).toBe(2);
+
+            await tap(button(p.openUsedPicker));
+            await tap(button(t.day.refresh));
+            await expect(page.getByText(/CY ·/)).toBeVisible();
+            const check = (name: string) => page.getByRole('checkbox', { name, exact: true });
+            for (const product of products) await tap(check(product.name));
+            const submit = (n: number) => button(fill(p.addSelected, { n: String(n) }));
+            await tap(submit(3));
+            await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
+            await expect(check('Krem')).toBeDisabled();
+            await expect(check('Olej')).toBeChecked();
+            await tap(submit(2));
+            await expect(
+              page.getByTestId('visit-used-products').getByText('Olej', { exact: true }),
+            ).toBeVisible();
+            expect(puts).toEqual(['0', '1', '2']);
+
+            const coupons = page.getByRole('heading', { name: c.title, exact: true }).locator('..');
+            const field = coupons.getByRole('textbox', { name: c.code });
+            await field.fill(coupon.code);
+            await tap(button(c.useCode));
+            await expect(coupons).toContainText(t.error.network);
+            const apply = button(fill(c.useOne, { code: coupon.code }));
+            await expect(apply).toBeEnabled();
+            await expect(field).toHaveValue(coupon.code);
+            await tap(apply);
+            await expect(coupons).toContainText(t.error.network);
+            await expect(button(fill(c.removeOne, { code: coupon.code }))).toBeEnabled();
+            await expect(apply).toHaveCount(0);
+            await expect(field).toHaveValue('');
+            expect(versions).toEqual([1, 2]);
+
+            const vouchers = page.getByTestId('visit-vouchers');
+            await tap(button(v.visitOpen));
+            const voucher = vouchers.getByLabel(v.code, { exact: true }),
+              amount = vouchers.getByLabel(v.payAmount, { exact: true });
+            await voucher.fill('ABCD-1234');
+            await amount.fill('12,50');
+            await tap(button(v.pay));
+            await expect(vouchers).toContainText(t.error.network);
+            await expect(voucher).toHaveValue('ABCD-1234');
+            await expect(amount).toHaveValue('12,50');
+          },
+        );
+      }
+    });
+  }
+}

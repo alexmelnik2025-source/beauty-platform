@@ -1,6 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import type { AppointmentDetail, BusinessApi, Locale, VisitCoupons } from '../api';
+import {
+  ApiError,
+  type AppointmentDetail,
+  type BusinessApi,
+  type Locale,
+  type VisitCoupons,
+} from '../api';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
@@ -11,6 +17,7 @@ import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 
 const couponCache = new SalonReadCache<VisitCoupons>();
+const uncertainCoupons = new WeakMap<SalonChoice, Map<string, string | undefined>>();
 const completedWhileAway = new WeakMap<SalonChoice, Map<string, AppointmentDetail>>();
 
 interface Props {
@@ -43,7 +50,9 @@ function VisitCouponsCard(props: Props) {
   const [, setCode] = useFormDraft(draftKey, '');
   const [codeReset, setCodeReset] = useState(0);
   const submitting = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const busy = writing || checking;
   const [note, setNote] = useState<{ text: string; bad: boolean; couponId?: string } | null>(null);
 
   const { orgId, locationId } = salon;
@@ -70,6 +79,9 @@ function VisitCouponsCard(props: Props) {
     updates?.delete(visit.id);
     if (updated && updated.version > visit.version) props.onVisit(updated);
   });
+  const acceptVisit = useEffectEvent((next: AppointmentDetail) => {
+    if (next.version > visit.version) props.onVisit(next);
+  });
   useEffect(() => {
     let alive = true;
     let reusable = false;
@@ -78,14 +90,27 @@ function VisitCouponsCard(props: Props) {
       .then(async () => {
         if (!alive) return;
         syncVisit();
+        const pending = uncertainCoupons.get(salon);
+        if (pending?.has(visit.id)) {
+          const latest = await withNetworkTimeout(api.appointment(orgId, locationId, visit.id));
+          if (!alive) return;
+          acceptVisit(latest);
+        }
         const data = await couponCache.read(
           salon,
           () => withNetworkTimeout(api.visitCoupons(orgId, locationId, visit.id)),
           offersKey,
         );
         if (!alive) return;
+        const submitted = pending?.get(visit.id);
+        if (submitted && data.applied.some((item) => couponCode(item.code) === submitted)) {
+          setCode((current) => (couponCode(current) === submitted ? '' : current));
+          setNote({ text: c.applied, bad: false });
+        }
+        pending?.delete(visit.id);
         reusable = hasCoupons(data);
         setCoupons(data);
+        setChecking(false);
         setReadFailure(null);
       })
       .catch((cause: unknown) => {
@@ -96,7 +121,18 @@ function VisitCouponsCard(props: Props) {
       // A client can claim their first coupon elsewhere without changing this visit.
       if (!reusable) couponCache.clear(salon);
     };
-  }, [api, salon, orgId, locationId, visit.id, offersKey, codeReset, readAttempt]);
+  }, [
+    api,
+    salon,
+    orgId,
+    locationId,
+    visit.id,
+    offersKey,
+    codeReset,
+    readAttempt,
+    c.applied,
+    setCode,
+  ]);
 
   const money = (grosze: number) => formatPrice(grosze, salon.currency, props.locale);
 
@@ -106,9 +142,9 @@ function VisitCouponsCard(props: Props) {
     applied?: { code: string; couponId?: string; onError?: (text: string) => void },
   ) {
     const signal = scope.current?.signal;
-    if (!signal || signal.aborted || submitting.current) return;
+    if (!signal || signal.aborted || checking || submitting.current) return;
     submitting.current = true;
-    setBusy(true);
+    setWriting(true);
     setNote(null);
     try {
       const next = await pendingCouponWrites.track(
@@ -131,13 +167,24 @@ function VisitCouponsCard(props: Props) {
       setNote({ text: done, bad: false });
       setCodeReset((n) => n + 1);
     } catch (e) {
-      if (signal.aborted) return;
       const message = couponErrorText(e, t) ?? errorText(e, t);
-      if (applied?.onError) applied.onError(message);
+      if (!(e instanceof ApiError) || e.status < 400 || e.status === 408 || e.status >= 500) {
+        couponCache.clear(salon);
+        const pending = uncertainCoupons.get(salon) ?? new Map<string, string | undefined>();
+        pending.set(visit.id, applied?.code);
+        uncertainCoupons.set(salon, pending);
+        if (signal.aborted) return;
+        setChecking(true);
+        setNote({ text: t.error.network, bad: true, couponId: applied?.couponId });
+        // The server can still be finishing the interrupted write.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        if (!signal.aborted) setReadAttempt((n) => n + 1);
+      } else if (signal.aborted) return;
+      else if (applied?.onError) applied.onError(message);
       else setNote({ text: message, bad: true, couponId: applied?.couponId });
     } finally {
       submitting.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) setWriting(false);
     }
   }
 
@@ -147,7 +194,7 @@ function VisitCouponsCard(props: Props) {
         <View style={styles.form} testID="visit-coupons">
           <VisitReadError
             title={c.title}
-            message={errorText(readFailure.cause, t)}
+            message={errorText(readFailure.cause, t) || t.error.network}
             refresh={t.day.refresh}
             retrying={readFailure.attempt !== readAttempt}
             onRetry={() => setReadAttempt(readAttempt + 1)}
@@ -264,7 +311,7 @@ function VisitCouponsCard(props: Props) {
         }
       />
 
-      {note && !note.couponId ? (
+      {note && !coupons.available.some((item) => item.id === note.couponId) ? (
         note.bad ? (
           <ErrorText>{note.text}</ErrorText>
         ) : (
