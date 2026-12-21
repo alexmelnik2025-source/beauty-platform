@@ -198,22 +198,25 @@ export function WeekScreen({
         <Text accessibilityRole="header" style={[s.title, ink]}>
           {month ? w.month : w.title}
         </Text>
-        <View style={[s.dates, s.wrap]}>
+        <Text
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={range(visible, true)}
+          accessibilityHint={years || undefined}
+          aria-describedby={years ? rangeId : undefined}
+          style={{ color: theme.muted, maxWidth: '100%' }}
+        >
+          {range(visible, false)}
+        </Text>
+        {years ? (
           <Text
-            accessibilityLiveRegion="polite"
-            accessibilityLabel={range(visible, true)}
-            accessibilityHint={years || undefined}
-            aria-describedby={years ? rangeId : undefined}
-            style={{ color: theme.muted }}
+            nativeID={rangeId}
+            accessible={false}
+            aria-hidden
+            style={{ color: theme.muted, marginLeft: 'auto' }}
           >
-            {range(visible, false)}
+            {years}
           </Text>
-          {years ? (
-            <Text nativeID={rangeId} accessible={false} aria-hidden style={{ color: theme.muted }}>
-              {years}
-            </Text>
-          ) : null}
-        </View>
+        ) : null}
       </View>
       <View style={[s.row, s.controls]}>
         {control('‹', () => browse(-1), month ? t.day.previousMonth : w.previous)}
@@ -260,10 +263,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  dates: { flexDirection: 'row', gap: 6, maxWidth: '100%' },
   wrap: { flexWrap: 'wrap' },
   salon: { fontSize: 15, fontWeight: '600', flexShrink: 1, minWidth: 0, paddingRight: 8 },
-  title: { fontSize: 26, fontWeight: '800' },
+  title: { marginRight: 'auto', fontSize: 26, fontWeight: '800' },
   controls: { justifyContent: 'flex-start' },
   control: {
     justifyContent: 'center',

@@ -211,17 +211,17 @@ it('activates the native gesture by screen reader and finishes a held drag using
   );
   const responder = vi.mocked(View).mock.calls.find(([p]) => p.onResponderGrant)![0];
   const at = (pageY: number) =>
-    ({ nativeEvent: { pageY, locationY: 10 } }) as GestureResponderEvent;
+    ({ nativeEvent: { pageY, pageX: 50, locationX: 15, locationY: 10 } }) as GestureResponderEvent;
   responder.onAccessibilityAction!({ nativeEvent: { actionName: 'activate' } } as Parameters<
     NonNullable<typeof responder.onAccessibilityAction>
   >[0]);
   responder.onResponderGrant!(at(110));
-  vi.advanceTimersByTime(350);
+  vi.advanceTimersByTime(500);
   responder.onResponderRelease!(at(210));
   expect(onTap.mock.calls).toEqual([[0]]);
   expect(onDrag.mock.calls).toEqual([
-    [10, 0, false],
-    [10, 100, true],
+    [10, 0, false, 15],
+    [10, 100, true, 15],
   ]);
   expect(onLock.mock.calls).toEqual([[true], [false]]);
 });
