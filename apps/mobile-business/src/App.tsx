@@ -12,7 +12,12 @@ import { errorText } from './errors';
 import { DICTIONARIES } from './i18n';
 import { CalendarNavigation } from './calendarNavigation';
 import { DayScreen } from './screens/DayScreen';
-import { NewSalonScreen, type PendingOrganization } from './screens/NewSalonScreen';
+import type { OrganizationAttempt } from './newSalon';
+import {
+  clearCompletedSalons,
+  NewSalonScreen,
+  type PendingOrganization,
+} from './screens/NewSalonScreen';
 import { SalonsScreen, type SalonChoice } from './screens/SalonsScreen';
 import { SignInScreen } from './screens/SignInScreen';
 import { readLocale, saveLocale, tokenStore } from './storage';
@@ -26,7 +31,7 @@ type Salon = SalonChoice & {
 type Stage =
   | { kind: 'loading' }
   | { kind: 'failed'; error: unknown }
-  | { kind: 'signIn' }
+  | { kind: 'signIn'; failedLogout?: boolean }
   | { kind: 'salons'; choices: Salon[] }
   | { kind: 'newSalon'; choices: Salon[] }
   | { kind: 'day'; choices: Salon[]; salon: Salon };
@@ -44,6 +49,7 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>('pl');
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [pendingOrganization, setPendingOrganization] = useState<PendingOrganization | null>(null);
+  const organizationAttempt = useRef<OrganizationAttempt | null>(null);
   const salonDrafts = useRef(new Map<string, Salon['drafts']>());
   const starting = useRef<Promise<void> | null>(null);
   const t = DICTIONARIES[locale];
@@ -115,6 +121,9 @@ export default function App() {
             });
           }
         }
+        await clearCompletedSalons(
+          choices.filter((choice) => choice.role === 'owner').map((choice) => choice.orgId),
+        );
         const only = choices.length === 1 ? choices[0] : undefined;
         setStage(only ? { kind: 'day', choices, salon: only } : { kind: 'salons', choices });
       } catch (error) {
@@ -142,19 +151,23 @@ export default function App() {
   }, [applyLocale, start]);
 
   const signOut = useCallback(async () => {
-    await Promise.all([
+    const results = await Promise.allSettled([
       api.signOut(),
       ...Array.from(salonDrafts.current.values(), (drafts) => drafts.discard()),
     ]);
     salonDrafts.current.clear();
+    organizationAttempt.current = null;
     setPendingOrganization(null);
-    setStage({ kind: 'signIn' });
+    setStage({
+      kind: 'signIn',
+      failedLogout: results.some((result) => result.status === 'rejected'),
+    });
   }, [api]);
 
-  function openFreshSalonList() {
+  const openFreshSalonList = useCallback(() => {
     setPendingOrganization(null);
     return start();
-  }
+  }, [start]);
 
   return (
     <BusinessNetworkContext.Provider value={network}>
@@ -195,6 +208,8 @@ export default function App() {
                   api={api}
                   t={t}
                   locale={locale}
+                  offlineBanner={!!notice}
+                  failedLogout={stage.failedLogout}
                   onLocale={chooseLocale}
                   onSignedIn={openFreshSalonList}
                 />
@@ -214,6 +229,8 @@ export default function App() {
                   api={api}
                   t={t}
                   locale={locale}
+                  offlineBanner={!!notice}
+                  organizationAttempt={organizationAttempt}
                   organization={pendingOrganization}
                   onOrganizationCreated={setPendingOrganization}
                   onCreated={openFreshSalonList}

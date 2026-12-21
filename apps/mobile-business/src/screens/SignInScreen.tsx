@@ -20,7 +20,7 @@ import { LanguagePicker } from './LanguagePicker';
 import { Button, colors, Heading } from '../ui';
 
 type Challenge = { contact: Contact; channel: LoginCodeSent['channel'] };
-type SignInError = { field: 'badContact' | 'badCode' } | { request: unknown };
+type SignInError = { logout: true } | { field: 'badContact' | 'badCode' } | { request: unknown };
 
 function deliveryMessage({ contact, channel }: Challenge, t: Dictionary) {
   if ('email' in contact) return fill(t.signIn.sentEmail, { to: contact.email });
@@ -35,6 +35,8 @@ function deliveryMessage({ contact, channel }: Challenge, t: Dictionary) {
  */
 export function SignInScreen(props: {
   api: BusinessApi;
+  offlineBanner?: boolean;
+  failedLogout?: boolean;
   t: Dictionary;
   locale: Locale;
   onLocale: (locale: Locale) => void;
@@ -44,7 +46,9 @@ export function SignInScreen(props: {
   const [input, setInput] = useState('');
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [code, setCode] = useState('');
-  const [error, setError] = useState<SignInError | null>(null);
+  const [error, setError] = useState<SignInError | null>(
+    props.failedLogout ? { logout: true } : null,
+  );
   const [pending, setPending] = useState<'send' | 'confirm' | null>(null);
   const inFlight = useRef(false);
   const busy = pending !== null;
@@ -113,7 +117,13 @@ export function SignInScreen(props: {
   }
 
   const invalid = error !== null && 'field' in error;
-  const message = error && (invalid ? t.signIn[error.field] : errorText(error.request, t));
+  const message =
+    error &&
+    (invalid
+      ? t.signIn[error.field]
+      : 'logout' in error
+        ? t.error.generic
+        : errorText(error.request, t) || (props.offlineBanner ? '' : t.error.network));
   const feedback = message ? (
     <Text nativeID="signin-error" role="alert" style={styles.error}>
       ! {message}
