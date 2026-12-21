@@ -87,3 +87,21 @@ export function serialize(f: Fields, status: ProductFormBody['status']): Product
     weightGrams: f.courier && f.weight ? Number(f.weight) : null,
   };
 }
+
+// An empty result points to the product field. Without an index the server
+// only identifies a stock barcode conflict, so list all possible sizes.
+export function conflictingCodes(
+  body: ProductFormBody,
+  code: 'EAN_TAKEN' | 'BARCODE_TAKEN',
+  details: { path: string }[],
+) {
+  for (const { path } of details) {
+    const index = /^variants(?:\.|\[)(\d+)/.exec(path)?.[1];
+    if (index !== undefined) {
+      const ean = body.variants[Number(index)]?.ean;
+      if (ean) return [ean];
+    }
+  }
+  if (code === 'EAN_TAKEN' && body.ean) return [];
+  return body.variants.flatMap((row) => (row.ean ? [row.ean] : []));
+}

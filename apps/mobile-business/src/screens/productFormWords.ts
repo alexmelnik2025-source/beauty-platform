@@ -1,5 +1,8 @@
 export const formWords = {
   pl: {
+    closeAndCheck: 'Zamknij bez zapisu i sprawdź listę',
+    unknown: 'Nie udało się potwierdzić zapisu. Sprawdź produkty i szkice przed ponownym dodaniem.',
+    checkCode: 'Jeden z kodów jest zajęty. Sprawdź ten kod.',
     draft: 'Szkic',
     search: 'Wybierz z katalogu lub zeskanuj kod',
     scan: 'Skanuj',
@@ -53,6 +56,9 @@ export const formWords = {
     duplicate: 'Ten wariant już istnieje.',
   },
   en: {
+    closeAndCheck: 'Close without saving and check the list',
+    unknown: 'Save unconfirmed. Check products and drafts before adding again.',
+    checkCode: 'One of the codes is taken. Check this code.',
     draft: 'Draft',
     search: 'Choose from the catalogue or scan a code',
     scan: 'Scan',
@@ -97,6 +103,9 @@ export const formWords = {
     duplicate: 'This variant already exists.',
   },
   uk: {
+    closeAndCheck: 'Закрити без збереження й перевірити список',
+    unknown: 'Збереження не підтверджено. Перевірте товари й чернетки перед повторним додаванням.',
+    checkCode: 'Один із кодів зайнятий. Перевірте цей код.',
     draft: 'Чернетка',
     search: 'Виберіть із каталогу або скануйте код',
     scan: 'Сканувати',
@@ -150,6 +159,10 @@ export const formWords = {
     duplicate: 'Такий варіант уже є.',
   },
   ru: {
+    closeAndCheck: 'Закрыть без сохранения и проверить список',
+    unknown:
+      'Сохранение не подтверждено. Проверьте товары и черновики перед повторным добавлением.',
+    checkCode: 'Один из кодов занят. Проверьте этот код.',
     draft: 'Черновик',
     search: 'Выберите из каталога или отсканируйте код',
     scan: 'Сканировать',
