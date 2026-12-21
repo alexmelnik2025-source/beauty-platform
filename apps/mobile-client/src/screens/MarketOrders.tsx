@@ -12,7 +12,7 @@ import { QrView } from '../QrView';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { PickupPicker } from './PickupTime';
 import { marketOrders, refreshGuest, editPickup, type Ticket } from './pickupOrder';
-import { pickupMessage, pickupWords } from './pickupWords';
+import { pickupMessage } from './pickupWords';
 import { isActive, orderCode, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
@@ -259,8 +259,9 @@ export function OrderTicket({
     ? o.salonAddress
     : [o.street, o.postalCode, o.city].filter(Boolean).join(', ');
   const editable = isActive(o) && o.pickupAt && (signedIn || !!o.editToken);
-  function reset() {
-    choose(undefined);
+  function setAction(next?: 'time' | 'cancel') {
+    reload(0);
+    choose(next);
     fail('');
     pick('');
   }
@@ -272,10 +273,9 @@ export function OrderTicket({
         editPickup(o, action === 'time' ? { pickupAt: time } : { status: 'cancelled' }),
       );
       onChange(changed);
-      reset();
+      setAction();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'INVALID_PICKUP_TIME') {
-        fail(pickupWords[locale].expired);
         pick('');
         reload((n) => n + 1);
       } else {
@@ -407,6 +407,7 @@ export function OrderTicket({
           {action === 'time' && o.salonSlug ? (
             <PickupPicker
               key={revision}
+              expired={revision > 0}
               initialOpen
               slug={o.salonSlug}
               t={t}
@@ -421,12 +422,18 @@ export function OrderTicket({
           ) : (
             <Text role="alert">{w.question}</Text>
           )}
+          {!!failure && <ErrorText>{failure}</ErrorText>}
           <Button
             disabled={lock.busy || (action === 'time' && (!time || time === o.pickupAt))}
             label={action === 'time' ? w.save : w.confirm}
             onPress={submit}
           />
-          <Button disabled={lock.busy} kind="link" label={t.salon.back} onPress={reset} />
+          <Button
+            disabled={lock.busy}
+            kind="link"
+            label={t.salon.back}
+            onPress={() => setAction()}
+          />
         </Card>
       ) : (
         <View style={s.actions}>
@@ -444,14 +451,14 @@ export function OrderTicket({
             />
           )}
           {editable && o.salonSlug && (
-            <Button kind="secondary" label={w.change} onPress={() => choose('time')} />
+            <Button kind="secondary" label={w.change} onPress={() => setAction('time')} />
           )}
           {editable && (
-            <Button kind="secondary" label={w.cancel} onPress={() => choose('cancel')} />
+            <Button kind="secondary" label={w.cancel} onPress={() => setAction('cancel')} />
           )}
         </View>
       )}
-      {!!failure && <ErrorText>{failure}</ErrorText>}
+      {!!failure && !(action && editable) && <ErrorText>{failure}</ErrorText>}
       {onRefresh && (
         <Button kind="link" disabled={lock.busy} label={t.visits.refresh} onPress={onRefresh} />
       )}

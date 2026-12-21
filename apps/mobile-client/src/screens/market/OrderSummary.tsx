@@ -46,6 +46,7 @@ export function OrderSummary({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityState={{ disabled }}
         disabled={disabled}
         onPress={submit}
         style={({ pressed }) => [styles.submit, (pressed || disabled) && { opacity: 0.6 }]}
