@@ -1,3 +1,6 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Dictionary } from './i18n';
+import { errorText } from './errors';
 import {
   ApiError,
   type Invitation,
@@ -139,4 +142,47 @@ export function inviteError(error: unknown): InviteError {
   if (error.status === 403) return 'forbidden';
   const field = error.details.find(({ path }) => path === 'email' || path === 'phone')?.path;
   return field === 'email' || field === 'phone' ? field : 'other';
+}
+
+/** One independent resource per section. A disconnected GET can stay pending until
+ * the offline banner is pressed. Never wait for it before showing its siblings. */
+export function useTeamRead<T>(read: () => Promise<T>, t: Dictionary) {
+  const [data, update] = useState<T | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const sequence = useRef(0);
+  const reload = useCallback(async () => {
+    const request = ++sequence.current;
+    setLoading(true);
+    setError('');
+    try {
+      const result = await read();
+      if (request !== sequence.current) return null;
+      update(result);
+      return result;
+    } catch (e) {
+      if (request === sequence.current) setError(errorText(e, t) || t.error.network);
+      return null;
+    } finally {
+      if (request === sequence.current) setLoading(false);
+    }
+  }, [read, t]);
+  useEffect(() => {
+    update(null);
+    void reload();
+    return () => {
+      sequence.current++;
+    };
+  }, [reload]);
+  // A local write supersedes an older refresh of this resource alone.
+  const setData = useCallback((value: Parameters<typeof update>[0]) => {
+    sequence.current++;
+    setLoading(false);
+    update(value);
+  }, []);
+  return { data, setData, error, loading, reload };
+}
+
+export function uncertainWrite(error: unknown) {
+  return !(error instanceof ApiError) || error.status >= 500;
 }
