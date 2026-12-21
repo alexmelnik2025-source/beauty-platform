@@ -1,3 +1,4 @@
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { useCallback, useEffect, useId, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
@@ -184,16 +185,18 @@ export function CatalogScreen(props: {
       setError('');
       if (!append) setItems([]);
       try {
-        const res = await api.directory(
-          {
-            page: nextPage,
-            pageSize: MAP_PAGE,
-            language: languages,
-            specialty: specialty ?? undefined,
-            ...catalogSearch(search, openNow, near),
-            bestRated,
-          },
-          { locale, signal: controller.signal, refresh },
+        const res = await withNetworkTimeout(
+          api.directory(
+            {
+              page: nextPage,
+              pageSize: MAP_PAGE,
+              language: languages,
+              specialty: specialty ?? undefined,
+              ...catalogSearch(search, openNow, near),
+              bestRated,
+            },
+            { locale, signal: controller.signal, refresh },
+          ),
         );
         if (controller.signal.aborted) return;
         setLanguageCounts(res.languageCounts);
@@ -204,16 +207,13 @@ export function CatalogScreen(props: {
         setPageCount(res.pageCount);
         setTotal(res.total);
       } catch (e) {
-        if (!controller.signal.aborted) {
-          failedPage.current = nextPage;
-          setError(errorText(e, tRef.current));
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          pending.current = null;
-          setBusy(false);
-        }
+        if (controller.signal.aborted) return;
+        controller.abort();
+        failedPage.current = nextPage;
+        setError(errorText(e, tRef.current));
       }
+      pending.current = null;
+      setBusy(false);
     },
     [api, locale, languages, specialty, search, near, openNow, bestRated, typing],
   );

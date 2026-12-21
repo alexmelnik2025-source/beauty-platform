@@ -1,3 +1,4 @@
+import { changeFavorite, favoriteFailure as favoriteErrorText } from './FavoritesView';
 import { useEffect, useId, useRef, useState } from 'react';
 import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, Specialty } from '../api';
@@ -88,6 +89,7 @@ export function HomeScreen(props: {
   const [favorites, setFavorites] = useState<string[] | null>(null);
   const pending = useRef(new Set<string>());
   const [saving, setSaving] = useState<string[]>([]);
+  const [favoriteAttempt, setFavoriteAttempt] = useState(0);
   const [favoriteFailure, setFavoriteFailure] = useState('');
   const signedIn = api.signedIn;
   const [loadedLocale, setLoadedLocale] = useState<Locale>();
@@ -188,12 +190,12 @@ export function HomeScreen(props: {
           if (live) setFavorites(res.items.map((s) => s.slug));
         })
         .catch((err) => {
-          if (live) setFavoriteFailure(errorText(err, t));
+          if (live) setFavoriteFailure(favoriteErrorText(api, err, t));
         });
     return () => {
       live = false;
     };
-  }, [api, signedIn, visible, hasRecommended, t]);
+  }, [api, signedIn, visible, hasRecommended, t, favoriteAttempt]);
   async function toggleFavorite(slug: string) {
     if (!favorites || pending.current.has(slug)) return;
     pending.current.add(slug);
@@ -201,14 +203,13 @@ export function HomeScreen(props: {
     setFavoriteFailure('');
     const saved = favorites.includes(slug);
     try {
-      if (saved) await api.removeFavorite(slug);
-      else await api.addFavorite(slug);
+      await changeFavorite(api, slug, saved);
       setFavorites(
         (current) =>
           current && (saved ? current.filter((s) => s !== slug) : [...new Set([...current, slug])]),
       );
     } catch (err) {
-      setFavoriteFailure(errorText(err, t));
+      setFavoriteFailure(favoriteErrorText(api, err, t));
     } finally {
       pending.current.delete(slug);
       setSaving([...pending.current]);
@@ -299,6 +300,9 @@ export function HomeScreen(props: {
           cards(suggestions, 'recommended')
         )}
         {!!favoriteFailure && <ErrorText>{favoriteFailure}</ErrorText>}
+        {!!favoriteFailure && !favorites && (
+          <Button label={t.retry} onPress={() => setFavoriteAttempt((n) => n + 1)} />
+        )}
       </View>
       {recent.length > 0 && (
         <View role="group" aria-label={t.catalog.recent} style={styles.section}>
