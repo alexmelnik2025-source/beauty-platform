@@ -190,10 +190,6 @@ export const ProductSalesSection = memo(function ProductSalesSection(props: {
           if (!signal.aborted) {
             setError(t.error.network);
             setChecking(true);
-          }
-          // Allow an in-flight write to settle before taking a fresh snapshot.
-          await new Promise((resolve) => setTimeout(resolve, 500));
-          if (!signal.aborted) {
             setReadAttempt((n) => n + 1);
             setCatalogueAttempt((n) => n + 1);
           }

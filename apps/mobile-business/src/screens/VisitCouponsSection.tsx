@@ -1,4 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
+import {
+  useContext,
+  useSyncExternalStore,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -12,7 +20,8 @@ import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { couponCode, couponErrorText, hasCoupons } from '../visitCoupons';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { OfflineBanner } from '../OfflineBanner';
+import { BusinessNetworkContext, Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 
@@ -176,9 +185,7 @@ function VisitCouponsCard(props: Props) {
         if (signal.aborted) return;
         setChecking(true);
         setNote({ text: t.error.network, bad: true, couponId: applied?.couponId });
-        // The server can still be finishing the interrupted write.
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        if (!signal.aborted) setReadAttempt((n) => n + 1);
+        setReadAttempt((n) => n + 1);
       } else if (signal.aborted) return;
       else if (applied?.onError) applied.onError(message);
       else setNote({ text: message, bad: true, couponId: applied?.couponId });
@@ -297,7 +304,9 @@ function VisitCouponsCard(props: Props) {
               />
             </View>
           )}
-          {note?.couponId === coupon.id ? <ErrorText>! {note.text}</ErrorText> : null}
+          {note?.couponId === coupon.id ? (
+            <CouponWriteError message={note.text} t={t} checking={checking} />
+          ) : null}
         </View>
       ))}
 
@@ -313,7 +322,7 @@ function VisitCouponsCard(props: Props) {
 
       {note && !coupons.available.some((item) => item.id === note.couponId) ? (
         note.bad ? (
-          <ErrorText>{note.text}</ErrorText>
+          <CouponWriteError message={note.text} t={t} checking={checking} />
         ) : (
           <Text role="status" style={styles.info}>
             {note.text}
@@ -329,6 +338,30 @@ function VisitCouponsCard(props: Props) {
     </Card>
   );
 }
+
+// A successful reconciliation clears the app-wide notice even when the write
+// never reached the server. Keep that failure at the action until the next attempt.
+function CouponWriteError({
+  message,
+  t,
+  checking,
+}: {
+  message: string;
+  t: Dictionary;
+  checking: boolean;
+}) {
+  const network = useContext(BusinessNetworkContext);
+  const notice = useSyncExternalStore(
+    network?.subscribe ?? noSubscription,
+    network?.snapshot ?? noNotice,
+  );
+  if (message === t.error.network && !checking && !notice)
+    return <OfflineBanner t={t} notice={{}} />;
+  return <ErrorText>{message}</ErrorText>;
+}
+
+const noSubscription = () => () => {};
+const noNotice = () => null;
 
 export function VisitReadError(props: {
   title: string;

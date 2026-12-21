@@ -92,6 +92,14 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               totalGrosze: quantity * 2500,
               usedProductIds: used,
             });
+            let releaseCode!: () => void;
+            const codeSnapshot = new Promise<void>((resolve) => {
+              releaseCode = resolve;
+            });
+            let releaseCoupon!: () => void;
+            const couponSnapshot = new Promise<void>((resolve) => {
+              releaseCoupon = resolve;
+            });
             let release!: () => void;
             const snapshot = new Promise<void>((resolve) => {
               release = resolve;
@@ -121,6 +129,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
                 if (puts.length === 2) return route.abort('connectionreset');
                 return route.fulfill({ json: sales() });
               }
+              if (key === path && versions.length === 1) await codeSnapshot;
+              if (key === path && versions.length === 2) await couponSnapshot;
               if (key === path + '/coupons') {
                 if (req.method() === 'POST') {
                   versions.push(req.postDataJSON().version);
@@ -192,11 +202,16 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await field.fill(coupon.code);
             await tap(button(c.useCode));
             await expect(coupons).toContainText(t.error.network);
+            releaseCode();
             const apply = button(fill(c.useOne, { code: coupon.code }));
             await expect(apply).toBeEnabled();
             await expect(field).toHaveValue(coupon.code);
+            await expect(page.getByTestId('offline-banner')).toHaveCount(1);
+            await expect(coupons.getByRole('alert')).toHaveText(t.offline.title);
             await tap(apply);
             await expect(coupons).toContainText(t.error.network);
+            await expect(apply).toBeDisabled();
+            releaseCoupon();
             await expect(button(fill(c.removeOne, { code: coupon.code }))).toBeEnabled();
             await expect(apply).toHaveCount(0);
             await expect(field).toHaveValue('');
