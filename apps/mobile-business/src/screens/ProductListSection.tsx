@@ -558,10 +558,10 @@ export function ProductListSection(props: {
         locale={props.locale}
         salon={salon}
         onCancel={() => setAdding(false)}
-        onSaved={async () => {
+        onSaved={() => {
           setAdding(false);
           invalidateSaleStock(salon, false);
-          await onReload();
+          void onReload().catch((cause) => setError(errorText(cause, t)));
         }}
       />
     );

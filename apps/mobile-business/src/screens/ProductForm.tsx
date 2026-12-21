@@ -31,6 +31,7 @@ import { parseTip } from '../tip';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 import {
   categories,
+  conflictingCodes,
   eanPattern,
   margin,
   productFields,
@@ -108,7 +109,7 @@ type Props = {
   locale: Locale;
   salon: SalonChoice;
   onCancel: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: () => void;
 };
 export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props) {
   const w = formWords[locale],
@@ -126,6 +127,22 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   const [matches, show] = useState<CatalogProduct[]>([]);
   const revision = useRef(0);
   const [busy, working] = useState(false);
+  const locked = useRef(false);
+  const [uncertain, setUncertain, resetUncertain] = useFormDraft('products.uncertain', false);
+  const [settingsError, setSettingsError] = useState('');
+  const [attempt, retrySettings] = useState(0);
+  const [previewErrors, setPreviewErrors] = useState<Record<string, string>>({});
+  const [codeErrors, setCodeErrors] = useState<Record<string, string>>({});
+  function begin() {
+    if (locked.current) return false;
+    locked.current = true;
+    working(true);
+    return true;
+  }
+  function release() {
+    locked.current = false;
+    working(false);
+  }
   const [error, fail] = useState('');
   const [errors, mark] = useState<Record<string, string>>({});
   const [previews, preview] = useState<Record<string, string>>({});
@@ -143,10 +160,12 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   if (f.track && parseStock(f.low) === undefined) liveErrors.low = p.stockInvalid;
   if (f.track && !f.variants.length && parseStock(f.stock) === undefined)
     liveErrors.stock = p.stockInvalid;
-  if (!f.variants.length && parseBarcode(f.barcode) === undefined)
-    liveErrors.barcode = p.barcodeInvalid;
+  if (parseBarcode(f.barcode) === undefined) liveErrors.barcode = p.barcodeInvalid;
   const priceMissing = !f.variants.length && !f.price.trim();
-  const disabled = busy || (second && (priceMissing || Object.keys(liveErrors).length > 0));
+  const disabled =
+    busy ||
+    (second && uncertain) ||
+    (second && (priceMissing || Object.keys(liveErrors).length > 0));
   const fixed = !!f.catalogProductId;
   const photoIds = f.photoIds;
   const image = (id: string) =>
@@ -154,6 +173,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   const clear = () => {
     reset();
     resetStep();
+    resetUncertain();
   };
   const cancel = () => {
     clear();
@@ -161,39 +181,40 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   };
   useEffect(() => {
     let live = true;
+    setSettingsError('');
     form.settings().then(
       (value) => {
         if (live) setSettings(value);
       },
       (e) => {
-        if (live) fail(errorText(e, t));
+        if (live) setSettingsError(errorText(e, t));
       },
     );
     return () => {
       live = false;
     };
-  }, [form, t]);
+  }, [form, t, attempt]);
   useEffect(() => {
     if (fixed) return;
     let live = true;
-    const missing = photoIds.filter((id) => !previews[id]);
+    const missing = photoIds.filter((id) => !previews[id] && !previewErrors[id]);
     if (missing.length)
-      void Promise.all(missing.map((id) => form.preview(id))).then(
-        (photos) => {
-          if (live)
-            preview((old) => ({
-              ...old,
-              ...Object.fromEntries(photos.map((photo) => [photo.id, photo.uri])),
-            }));
-        },
-        (e) => {
-          if (live) fail(errorText(e, t));
-        },
-      );
+      void Promise.allSettled(missing.map((id) => form.preview(id))).then((results) => {
+        if (!live) return;
+        const loaded: Record<string, string> = {};
+        const failed: Record<string, string> = {};
+        results.forEach((result, index) => {
+          if (result.status === 'fulfilled') loaded[result.value.id] = result.value.uri;
+          else failed[missing[index]!] = errorText(result.reason, t);
+        });
+        preview((old) => ({ ...old, ...loaded }));
+        setPreviewErrors((old) => ({ ...old, ...failed }));
+      });
     return () => {
       live = false;
     };
-  }, [form, photoIds, fixed, previews, t]);
+  }, [form, photoIds, fixed, previews, previewErrors, t]);
+  const previewError = !fixed && photoIds.map((id) => previewErrors[id]).find(Boolean);
   function selectCard(card: CatalogProduct, code?: string) {
     revision.current++;
     show([]);
@@ -252,7 +273,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     }
   }
   async function addPhoto() {
-    working(true);
+    if (!begin()) return;
     fail('');
     try {
       const picker = await import('expo-image-picker');
@@ -269,11 +290,11 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     } catch (e) {
       fail(uploadErrorText(e, t) ?? errorText(e, t));
     } finally {
-      working(false);
+      release();
     }
   }
   async function resume(d: ProductFormBody) {
-    working(true);
+    if (!begin()) return;
     try {
       const fields = productFields(d);
       if (d.catalogProductId) {
@@ -283,15 +304,17 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       fields.market = !!settings?.marketVerified && fields.market;
       fields.courier = !!settings?.shipping && fields.courier;
       set(fields);
+      setCodeErrors({});
       mark({});
       fail('');
     } catch (e) {
       fail(errorText(e, t));
     } finally {
-      working(false);
+      release();
     }
   }
   async function submit(action: 'next' | 'draft' | 'active') {
+    if (locked.current || (uncertain && action !== 'next')) return;
     const invalid: Record<string, string> = {};
     if (!f.name.trim()) invalid.name = p.nameRequired;
     if (action !== 'next') {
@@ -314,27 +337,40 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       step(true);
       return;
     }
-    working(true);
+    if (!begin()) return;
+    const body = serialize(f, action);
+    setCodeErrors({});
+    // Keep a reopened form from resending a write whose response was lost.
+    setUncertain(true);
     try {
-      await form.save(serialize(f, action));
-      clear();
-      await onSaved();
+      await form.save(body);
     } catch (e) {
-      fail(
-        e instanceof ApiError && e.code === 'EAN_TAKEN'
-          ? t.shop.eanTaken
-          : e instanceof ApiError && e.code === 'BARCODE_TAKEN'
-            ? p.barcodeTaken
-            : errorText(e, t),
-      );
-    } finally {
-      working(false);
+      release();
+      if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) return;
+      setUncertain(false);
+      if (e.code !== 'EAN_TAKEN' && e.code !== 'BARCODE_TAKEN') {
+        fail(errorText(e, t));
+        return;
+      }
+      step(true);
+      const message = e.code === 'EAN_TAKEN' ? t.shop.eanTaken : p.barcodeTaken;
+      const codes = conflictingCodes(body, e.code, e.details);
+      if (!codes.length) mark({ barcode: message });
+      else
+        setCodeErrors(
+          Object.fromEntries(
+            codes.map((value) => [value, codes.length === 1 ? message : w.checkCode]),
+          ),
+        );
+      return;
     }
+    setUncertain(false);
+    clear();
+    onSaved();
   }
+  const duplicateCode = !!v.ean && f.variants.some((row, i) => i !== edit && row.ean === v.ean);
   const duplicate = f.variants.some(
-    (row, i) =>
-      i !== edit &&
-      (row.label.toLowerCase() === v.label.trim().toLowerCase() || (!!v.ean && row.ean === v.ean)),
+    (row, i) => i !== edit && row.label.toLowerCase() === v.label.trim().toLowerCase(),
   );
   const invalidCode = !!v.ean && !eanPattern.test(v.ean);
   function finish() {
@@ -346,6 +382,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       parseTip(v.price) == null ||
       parseTip(v.cost) == null ||
       parseStock(v.stock) === undefined ||
+      duplicateCode ||
       invalidCode ||
       edit === null
     )
@@ -382,7 +419,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
         label={label}
         value={String(f[key] ?? '')}
         error={liveErrors[key] || errors[key]}
-        editable={!readonly}
+        editable={!readonly && !busy}
         maxLength={maxLength}
         keyboardType={keyboardType}
         multiline={key === 'description'}
@@ -406,7 +443,15 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
         maxLength={key === 'label' ? 40 : key === 'sku' ? 64 : 14}
         keyboardType={keyboardType}
         error={
-          checked && invalid ? (key === 'label' && duplicate ? w.duplicate : w.invalid) : undefined
+          key === 'ean' && duplicateCode
+            ? w.duplicate
+            : key === 'ean' && codeErrors[v.ean]
+              ? codeErrors[v.ean]
+              : checked && invalid
+                ? key === 'label' && duplicate
+                  ? w.duplicate
+                  : w.invalid
+                : undefined
         }
         onChangeText={(value) => change({ ...v, [key]: value })}
       />
@@ -456,9 +501,9 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
           {!second && owner && (
             <Pressable
               accessibilityRole="button"
-              disabled={busy}
+              disabled={busy || uncertain}
               onPress={() => void submit('draft')}
-              style={{ justifyContent: 'center', alignItems: 'flex-end' }}
+              style={{ minHeight: 44, justifyContent: 'center', alignItems: 'flex-end' }}
             >
               <Text style={s.caption}>{w.draft}</Text>
             </Pressable>
@@ -467,12 +512,26 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       </View>
       <ScrollView
         key={String(second)}
+        pointerEvents={busy ? 'none' : 'auto'}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.body}
       >
+        {settingsError ? (
+          <View>
+            <ErrorText>{settingsError}</ErrorText>
+            <Button label={t.retry} onPress={() => retrySettings((n) => n + 1)} />
+          </View>
+        ) : null}
+        {previewError ? (
+          <View>
+            <ErrorText>{previewError}</ErrorText>
+            <Button label={t.retry} onPress={() => setPreviewErrors({})} />
+          </View>
+        ) : null}
         {!second ? (
           <>
-            {!f.draftId &&
+            {owner &&
+              !f.draftId &&
               settings?.drafts.map((d) => (
                 <Button
                   key={d.draftId}
@@ -531,7 +590,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                   <View key={id} style={{ width: 88 }}>
                     <Image source={{ uri: image(id) }} style={s.photo} />
                     {!fixed && (
-                      <View style={s.row}>
+                      <View style={{ flexDirection: 'row' }}>
                         {i > 0 && (
                           <Pressable
                             accessibilityRole="button"
@@ -592,6 +651,8 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                 {categories.map((category, i) => (
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel={w.categories[i]}
+                    aria-pressed={f.category === category}
                     accessibilityState={{ selected: f.category === category }}
                     key={category}
                     disabled={fixed}
@@ -630,10 +691,14 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                 <Pressable
                   key={index}
                   accessibilityRole="button"
+                  accessibilityHint={row.ean ? codeErrors[row.ean] : undefined}
                   onPress={() => editRow(index)}
                   style={s.variant}
                 >
                   <Text style={s.text}>{row.label} ›</Text>
+                  {row.ean && codeErrors[row.ean] ? (
+                    <FieldError message={codeErrors[row.ean]} />
+                  ) : null}
                   <Text style={s.caption}>
                     {[
                       money(row.priceGrosze),
@@ -655,9 +720,9 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
             </Section>
             <Section title={w.warehouse}>
               <Toggle label={w.track} value={f.track} onChange={(track) => patch({ track })} />
-              {!f.variants.length && (
+              {(!f.variants.length || !!f.barcode || !!errors.barcode) && (
                 <View style={{ gap: 10 }}>
-                  {f.track && field('stock', w.stock, 6, 'number-pad')}
+                  {!f.variants.length && f.track && field('stock', w.stock, 6, 'number-pad')}
                   {field('barcode', w.barcode, 32)}
                 </View>
               )}
@@ -693,6 +758,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
           </>
         )}
       </ScrollView>
+      {uncertain && !busy ? <ErrorText>{w.unknown}</ErrorText> : null}
       {error && edit === null ? <ErrorText>{error}</ErrorText> : null}
       <Pressable
         accessibilityRole="button"
@@ -760,6 +826,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                         key={id}
                         accessibilityRole="button"
                         accessibilityLabel={w.photo + ' ' + (i + 1)}
+                        aria-pressed={v.photoId === id}
                         accessibilityState={{ selected: v.photoId === id }}
                         onPress={() => change({ ...v, photoId: id })}
                       >
@@ -810,7 +877,7 @@ const s = StyleSheet.create({
     gap: 8,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 6 },
-  side: { flex: 1, minWidth: 56, justifyContent: 'center' },
+  side: { minHeight: 44, flex: 1, minWidth: 56, justifyContent: 'center' },
   title: { flexShrink: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
   body: { gap: 12, paddingBottom: 12 },
   card: { padding: 14, borderRadius: 18, backgroundColor: colors.card, gap: 10 },
@@ -831,8 +898,10 @@ const s = StyleSheet.create({
     borderColor: colors.line,
     resizeMode: 'contain',
   },
-  icon: { alignItems: 'center', justifyContent: 'center', minWidth: 40 },
+  icon: { alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44 },
   pill: {
+    minHeight: 44,
+    minWidth: 44,
     paddingHorizontal: 11,
     backgroundColor: colors.soft,
     borderRadius: 24,
