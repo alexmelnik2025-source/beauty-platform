@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import type { Locale, ShippingOrder } from '../api';
+import { DICTIONARIES } from '../i18n';
 import { pickupDesk } from '../pickupWords';
-import { normalizeCode, matchPickup } from '../pickupCode';
+import { normalizeCode, findPickup, isPickupCode, scannedPickupCode } from '../pickupCode';
 import { Button, ErrorText, colors } from '../ui';
 import { formWords } from './productFormWords';
 
@@ -26,8 +27,23 @@ export function PickupSearch({
   const [invalid, setInvalid] = useState(false);
   const [failed, fail] = useState(false);
   const scanned = useRef(false);
-  const missing = orders && normalizeCode(value).length >= 8 && !matchPickup(orders, value);
+  const [requesting, setRequesting] = useState(false);
+  const code = normalizeCode(value);
+  const order = orders && findPickup(orders, value);
+  const labels = DICTIONARIES[locale].businessMenu.orders;
+  const problem =
+    invalid || /[^A-F0-9]/.test(code) || code.length > 8
+      ? w.missing
+      : order?.status === 'delivered'
+        ? labels.handed
+        : order?.status === 'cancelled'
+          ? labels.cancelled
+          : orders && code.length === 8 && !order
+            ? w.missing
+            : '';
+
   async function scan() {
+    setRequesting(true);
     setInvalid(false);
     fail(false);
     try {
@@ -37,6 +53,8 @@ export function PickupSearch({
       setCamera(module);
     } catch {
       fail(true);
+    } finally {
+      setRequesting(false);
     }
   }
   return (
@@ -47,11 +65,11 @@ export function PickupSearch({
           autoCorrect={false}
           accessibilityLabel={w.code}
           placeholder={w.code}
-          editable={!disabled}
+          editable={!disabled && !requesting && !camera}
           value={value}
-          maxLength={12}
+          accessibilityHint={problem || undefined}
           onChangeText={(text) => {
-            change(text);
+            change(isPickupCode(text) ? normalizeCode(text) : text);
             setInvalid(false);
             fail(false);
           }}
@@ -62,19 +80,21 @@ export function PickupSearch({
             borderWidth: 1,
             borderRadius: 12,
             padding: 10,
-            borderColor: missing ? colors.danger : colors.line,
+            borderColor: problem ? colors.danger : colors.line,
             color: colors.ink,
           }}
         />
         <Button
-          disabled={disabled}
+          disabled={disabled || requesting}
           kind="secondary"
           label={value || camera ? close : formWords[locale].scan}
           onPress={() => {
             if (value || camera) {
+              scanned.current = true;
+              setInvalid(false);
               change('');
               setCamera(null);
-            } else void scan();
+            } else return scan();
           }}
         />
       </View>
@@ -84,19 +104,21 @@ export function PickupSearch({
           facing="back"
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
           onMountError={() => {
+            scanned.current = true;
             setCamera(null);
             fail(true);
           }}
           onBarcodeScanned={({ data }) => {
-            if (scanned.current) return;
+            if (disabled || scanned.current) return;
             scanned.current = true;
             setCamera(null);
-            if (/^[0-9a-f]{8}$/i.test(data)) change(data);
+            const ticket = scannedPickupCode(data);
+            if (ticket) change(ticket);
             else setInvalid(true);
           }}
         />
       )}
-      {(missing || invalid) && <ErrorText>{w.missing}</ErrorText>}
+      {!!problem && <ErrorText>! {problem}</ErrorText>}
       {failed && <ErrorText>{formWords[locale].camera}</ErrorText>}
     </View>
   );
