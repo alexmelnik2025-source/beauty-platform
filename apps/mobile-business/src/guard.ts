@@ -1,4 +1,5 @@
-import type { CancellationGuard, GuardedClients } from './api';
+import { errorText } from './errors';
+import { ApiError, type CancellationGuard, type GuardedClients } from './api';
 import { formatPrice, type DayLocale } from './day';
 import { fill, type Dictionary } from './i18n';
 
@@ -178,4 +179,24 @@ export function guardRulesToSave(
   };
   if (save.enabled && !hasRule(save)) return { ok: false, problem: 'needRule' };
   return { ok: true, save };
+}
+
+// A dropped response, an unreadable 2xx body or a server failure can follow a committed write.
+export function unconfirmedWrite(error: unknown) {
+  return (
+    !(error instanceof ApiError) ||
+    error.status < 400 ||
+    error.status === 408 ||
+    error.status >= 500
+  );
+}
+
+// OfflineBanner already announces the first sentence. Keep the retry instruction at the action.
+export function writeErrorText(error: unknown, t: Dictionary) {
+  return errorText(error, t) || t.error.network.replace(/^[^.]+\.\s+/, '');
+}
+
+export function alreadyReleased(list: GuardedClients, id: string, previous: string | null) {
+  const client = list.items.find((item) => item.customerId === id);
+  return !client || Boolean(client.releasedAt && client.releasedAt !== previous);
 }

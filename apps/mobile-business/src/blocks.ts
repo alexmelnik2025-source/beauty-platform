@@ -1,5 +1,5 @@
-import type { PermissionCatalog, StaffList, TimeBlockList } from './api';
-import { timeIn, todayIn } from './day';
+import type { BusinessApi, TimeBlock, PermissionCatalog, StaffList, TimeBlockList } from './api';
+import { addDays, timeIn, todayIn } from './day';
 import { fill, type Dictionary } from './i18n';
 
 /** Blocked time of the day calendar (a break, a meeting, the salon closed) — plain functions. */
@@ -165,4 +165,65 @@ export function seriesDoneText(
   }
   const dates = made.skippedDates.map((d) => `${d.slice(8, 10)}.${d.slice(5, 7)}`).join(', ');
   return fill(t.blocks.seriesSkipped, { count: String(made.items.length), dates });
+}
+
+type BlockInput = Pick<TimeBlock, 'staffId' | 'start' | 'end' | 'reason'>;
+
+export function sameBlock(block: TimeBlock, input: BlockInput) {
+  return (
+    !block.deleted &&
+    block.staffId === input.staffId &&
+    Date.parse(block.start) === Date.parse(input.start) &&
+    Date.parse(block.end) === Date.parse(input.end) &&
+    (block.reason ?? '').trim() === (input.reason ?? '').trim()
+  );
+}
+
+export function newBlockExists(
+  rows: TimeBlockList,
+  before: Set<string>,
+  input: BlockInput,
+  weeks: number,
+  zone: string,
+) {
+  const weekly = weeks > 1;
+  const shift = (iso: string, days: number) =>
+    localToIso(addDays(todayIn(zone, new Date(iso)), days), timeIn(iso, zone), zone);
+  for (let week = 0; week < weeks; week++) {
+    const expected = week
+      ? { ...input, start: shift(input.start, 7 * week), end: shift(input.end, 7 * week) }
+      : input;
+    if (
+      rows.some(
+        (row) =>
+          !before.has(row.id) && Boolean(row.seriesId) === weekly && sameBlock(row, expected),
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
+// The API accepts 42 days per read. A series can skip any week, including its first.
+export async function readBlockWeeks(
+  api: BusinessApi,
+  org: string,
+  location: string,
+  date: string,
+  weeks: number,
+) {
+  if (weeks === 1) return api.timeBlocks(org, location, date);
+  const pages: Promise<TimeBlockList>[] = [];
+  const path =
+    '/v1/organizations/' +
+    encodeURIComponent(org) +
+    '/locations/' +
+    encodeURIComponent(location) +
+    '/time-blocks';
+  for (let week = 0; week < weeks; week += 6) {
+    const from = addDays(date, week * 7);
+    const to = addDays(date, Math.min(week + 5, weeks - 1) * 7);
+    pages.push(api['authed']<TimeBlockList>('GET', path + '?from=' + from + '&to=' + to));
+  }
+  return (await Promise.all(pages)).flat();
 }
