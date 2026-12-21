@@ -28,6 +28,7 @@ interface Route {
 
 type Ids = Record<
   | 'orgId'
+  | 'sellerId'
   | 'locationId'
   | 'serviceId'
   | 'staffId'
@@ -105,6 +106,7 @@ function discoverRoutes(ctx: TestContext): Route[] {
  */
 function validBody(route: Route): object {
   const p = route.path;
+  if (p.endsWith('/sellers')) return { name: 'Shop', locationIds: [currentIds?.locationId] };
   if (p.endsWith('/shop/orders/:orderId/status')) return { status: 'accepted' };
   if (p.endsWith('/photos/order')) return { ids: [currentIds?.photoId] };
   if (
@@ -346,6 +348,13 @@ function send(route: Route, url: string, user: SignedInUser) {
     case 'delete':
       return agent.delete(url).set(user.auth);
     case 'post':
+      if (route.path.endsWith('/sellers')) {
+        return agent
+          .post(url)
+          .set(user.auth)
+          .set('Idempotency-Key', 'seller-isolation')
+          .send(validBody(route));
+      }
       return withType(agent.post(url).set(user.auth), validBody(route));
     case 'patch':
       return agent.patch(url).set(user.auth).send(validBody(route));
@@ -631,8 +640,16 @@ async function seedLocation(
       rows: [{ key: 'A', name: 'Pomada', price: 10, currency: null }],
     },
   });
+  const seller = await ctx.prisma.seller.create({
+    data: {
+      organizationId: org.orgId,
+      name: 'Shop',
+      locations: { create: { locationId: org.locationId } },
+    },
+  });
   return {
     orgId: org.orgId,
+    sellerId: seller.id,
     locationId: org.locationId,
     serviceId: service.body.id,
     staffId: staff.body.id,
@@ -669,6 +686,10 @@ async function seedLocation(
 async function snapshotOf(ids: Ids) {
   return {
     organization: await ctx.prisma.organization.findUnique({ where: { id: ids.orgId } }),
+    sellers: await ctx.prisma.seller.findMany({
+      where: { organizationId: ids.orgId },
+      include: { locations: true },
+    }),
     location: await ctx.prisma.location.findUnique({ where: { id: ids.locationId } }),
     services: await ctx.prisma.service.findMany({ where: { locationId: ids.locationId } }),
     staff: await ctx.prisma.staffMember.findMany({
@@ -763,6 +784,12 @@ describe('tenant isolation', () => {
       name: "B's organization",
       ids: () => bobIds,
       applies: () => true,
+    },
+    {
+      name: "B's seller or shop location under A's organization",
+      ids: () => ({ ...bobIds, orgId: aliceIds.orgId }),
+      applies: (r) =>
+        r.path.includes(':sellerId') || (r.method === 'post' && r.path.endsWith('/sellers')),
     },
     {
       name: "B's location under A's organization",
