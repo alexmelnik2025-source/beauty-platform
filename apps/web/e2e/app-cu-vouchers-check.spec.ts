@@ -58,7 +58,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await page.route(base, (route) => {
             if (route.request().method() === 'POST') {
               sales++;
-              return route.fulfill(failure);
+              return width === 390 ? route.abort('connectionreset') : route.fulfill(failure);
             }
             if (failList) {
               failList = false;

@@ -1,6 +1,6 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { PendingVisitWrites } from './VisitCouponsSection';
-import { screenRead } from '../network';
+import { OfflineError, screenRead } from '../network';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -521,7 +521,8 @@ export function VouchersScreen(props: {
   const [dateError, setDateError] = useState<'wrongDate' | 'errorDatePast' | null>(null);
   const [sellError, setSellError] = useState('');
   const [sold, setSold] = useState<GiftVoucher | null>(null);
-  const [saleOpen, setSaleOpen] = useFormDraft('vouchers.saleOpen', false);
+  const [saleOpen, setSaleOpen] = useState(false);
+  const [saleOffline, setSaleOffline] = useState(false);
   const [reviewSale, setReviewSale, clearReview] = useFormDraft('vouchers.reviewSale', false);
   const sellingRef = useRef(false);
   const [selling, setSelling] = useState(false);
@@ -535,6 +536,7 @@ export function VouchersScreen(props: {
 
   const load = useCallback(async () => {
     if (!manager) return;
+    setSaleOffline(false);
     const request = ++listRequest.current;
     setLoadingList(true);
     try {
@@ -557,6 +559,13 @@ export function VouchersScreen(props: {
       listRequest.current++;
     };
   }, [load]);
+
+  // Give the connection time to recover. A manual retry only reads the list too.
+  useEffect(() => {
+    if (!saleOffline) return;
+    const timer = setTimeout(() => void load(), 2000);
+    return () => clearTimeout(timer);
+  }, [saleOffline, load]);
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
@@ -659,7 +668,9 @@ export function VouchersScreen(props: {
       clearSale();
       void load();
     } catch (e) {
-      if (uncertainVoucherWrite(e)) {
+      if (e instanceof OfflineError) {
+        setSaleOffline(true);
+      } else if (uncertainVoucherWrite(e)) {
         void load();
       } else {
         setReviewSale(false);
@@ -819,17 +830,17 @@ export function VouchersScreen(props: {
                   <ErrorText>{v.checkSale}</ErrorText>
                   <Button
                     kind="secondary"
-                    label={v.checkedList}
-                    disabled={!list || loadingList || !!loadError}
-                    onPress={clearReview}
+                    label={saleOffline ? t.retry : v.checkedList}
+                    disabled={!saleOffline && (!list || loadingList || !!loadError)}
+                    onPress={saleOffline ? load : clearReview}
                   />
                 </>
               ) : null}
               <Button
                 label={v.sell}
-                disabled={reviewSale}
+                disabled={reviewSale && !saleOffline}
                 busy={selling}
-                onPress={() => writes.track(salon, 'sale', sell())}
+                onPress={saleOffline ? load : () => writes.track(salon, 'sale', sell())}
               />
             </>
           ) : null}
