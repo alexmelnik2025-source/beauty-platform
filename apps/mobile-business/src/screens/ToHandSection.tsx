@@ -62,6 +62,7 @@ export function ToHandSection(props: {
   const [readError, setReadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
+  const [unverified, setUnverified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ id: string; action: Action; message: string } | null>(null);
   const money = (n: number) => formatPrice(n, salon.currency, props.locale);
@@ -84,6 +85,7 @@ export function ToHandSection(props: {
     let active = true;
     let reusable = false;
     setData(null);
+    setUnverified(false);
     setError(null);
     setReadError(null);
     const controller = screenRead(() => setAttempt((n) => n + 1));
@@ -105,9 +107,26 @@ export function ToHandSection(props: {
     };
   }, [load, salon, t, attempt]);
 
+  // If both responses are lost, retry only the read and keep the original row in place.
+  async function verify(id: string, action: Action, signal: AbortSignal) {
+    const next = await load(signal).catch(() => null);
+    if (signal.aborted) return;
+    setUnverified(!next);
+    if (!next) return;
+    setData(next);
+    if (
+      action === 'hand-over' &&
+      next.reservations.some((row) => row.id === id && row.status === 'handed')
+    ) {
+      setError(null);
+      onHanded();
+    }
+  }
+
   const run = async (reservationId: string, action: Action) => {
     const signal = lifetime.current?.signal;
     if (
+      unverified ||
       !canChange ||
       (action === 'hand-over' && !completed) ||
       !signal ||
@@ -141,21 +160,7 @@ export function ToHandSection(props: {
           ? p.outOfStock
           : errorText(e, t) || t.error.network;
       setError({ id: reservationId, action, message });
-      // The mutation may have reached the server. Keep the row available if the refresh also fails.
-      await load().then(
-        (next) => {
-          if (signal.aborted) return;
-          setData(next);
-          if (
-            action === 'hand-over' &&
-            next.reservations.some((row) => row.id === reservationId && row.status === 'handed')
-          ) {
-            setError(null);
-            onHanded();
-          }
-        },
-        () => {},
-      );
+      await verify(reservationId, action, signal);
     } finally {
       submitting.current = false;
       if (!signal.aborted) setBusy(false);
@@ -207,11 +212,22 @@ export function ToHandSection(props: {
             kind={give ? 'primary' : 'link'}
             label={give ? p.toHandGive : p.toHandCancel}
             a11yLabel={label}
-            disabled={busy || (give && !validAmount(r.totalGrosze))}
+            disabled={busy || unverified || (give && !validAmount(r.totalGrosze))}
             onPress={() => void run(r.id, action)}
           />
         </View>
         {failed && <InlineError label={label} message={error.message} />}
+        {failed && unverified && (
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            a11yLabel={t.day.refresh + ' · ' + r.name}
+            onPress={() => {
+              const signal = lifetime.current?.signal;
+              if (signal && !signal.aborted) return verify(r.id, action, signal);
+            }}
+          />
+        )}
       </View>
     );
   }

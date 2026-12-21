@@ -13,7 +13,7 @@ import { OrderRowMenu, ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
 import { calendarDate, formatPrice, todayIn, timeIn } from '../day';
 import { PickupSearch } from './PickupSearch';
-import { matchPickup, normalizeCode } from '../pickupCode';
+import { matchPickup, isPickupCode, normalizeCode } from '../pickupCode';
 import { pickupDesk, pickupWords } from '../pickupWords';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
@@ -53,7 +53,13 @@ export function ShopOrdersScreen(props: Props) {
   }, [api, salon, attempt, t]);
 
   if (salon.role !== 'staff' || access?.orders)
-    return <Orders {...props} canShip={salon.role !== 'staff' || !!access?.shop} />;
+    return (
+      <Orders
+        key={salon.orgId + '/' + salon.locationId}
+        {...props}
+        canShip={salon.role !== 'staff' || !!access?.shop}
+      />
+    );
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
@@ -104,9 +110,15 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const [shippingRevision, refreshShipping] = useState(0);
   const [shipping, setShipping] = useState<ShippingOrder[] | null>(null);
   const [shippingError, setShippingError] = useState('');
+  const [reading, setReading] = useState(true);
+  const pending = useRef<{ id: string; status: ShippingOrder['status'] } | null>(null);
+  function reloadShipping() {
+    setReading(true);
+    refreshShipping((n) => n + 1);
+  }
   useEffect(() => {
     let current = true;
-    setShipping(null);
+    setReading(true);
     setShippingError('');
     async function load() {
       if (!canShip) return [];
@@ -114,11 +126,24 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     }
     load().then(
       (rows) => {
-        if (current) setShipping(rows);
+        if (!current) return;
+        setShipping(rows);
+        setReading(false);
+        // A dropped response can hide a successful handover. Verify the same order before retrying.
+        const action = pending.current;
+        pending.current = null;
+        if (action && rows.some((row) => row.id === action.id && row.status === action.status)) {
+          setActionError((prev) => (prev?.id === action.id ? null : prev));
+          if (action.status !== 'accepted')
+            setCode((prev) =>
+              normalizeCode(prev) === action.id.slice(0, 8).toUpperCase() ? '' : prev,
+            );
+        }
       },
       (cause) => {
         if (current) {
-          setShippingError(errorText(cause, t));
+          setReading(false);
+          setShippingError(errorText(cause, t) || t.error.network);
         }
       },
     );
@@ -128,6 +153,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   }, [api, salon, t, shippingRevision, canShip]);
   const [code, setCode] = useState('');
   const searching = canShip && status === 'open' && !!code.trim();
+  const stale = reading || !!shippingError;
   const match = matchPickup(shipping ?? [], code);
   const visibleShipping = searching
     ? match
@@ -136,7 +162,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     : (shipping?.filter((order) => shippingDone(order) === (status === 'done')) ?? []);
 
   async function collect(order: ShippingOrder, status: 'accepted' | 'delivered' | 'cancelled') {
-    if (submitting.current) return;
+    if (submitting.current || stale) return;
     submitting.current = true;
     setBusy(true);
     setActionError(null);
@@ -154,7 +180,8 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             ? t.products.outOfStock
             : errorText(cause, t) || t.error.network,
       });
-      refreshShipping((n) => n + 1);
+      pending.current = { id: order.id, status };
+      reloadShipping();
     } finally {
       invalidateSaleStock(salon, status === 'delivered');
       setConfirmId(null);
@@ -231,18 +258,21 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         <PickupSearch
           locale={locale}
           value={code}
-          orders={shipping}
+          orders={stale ? null : shipping}
           disabled={busy}
           close={t.shipping.back}
           change={(value) => {
             setConfirmId(null);
             setActionError(null);
-            if (/^[A-F0-9]{8}$/.test(normalizeCode(value))) refreshShipping((n) => n + 1);
+            if (isPickupCode(value) && normalizeCode(value) !== normalizeCode(code))
+              reloadShipping();
             setCode(value);
           }}
         />
       )}
+      {searching && reading && !match && <Text role="status">{t.loading}</Text>}
       {actionError &&
+        !reading &&
         data &&
         !data.orders.some((order) => order.id === actionError.id) &&
         !visibleShipping.some((order) => order.id === actionError.id) && (
@@ -251,7 +281,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       {shippingError && (
         <>
           <ErrorText>{t.shipping.title + ' · ' + shippingError}</ErrorText>
-          <Button kind="link" label={t.retry} onPress={() => refreshShipping((n) => n + 1)} />
+          <Button kind="link" label={t.retry} onPress={reloadShipping} />
         </>
       )}
       {visibleShipping
@@ -284,12 +314,12 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
                 <>
                   <Text role="alert">{t.shipping.confirm}</Text>
                   <Button
-                    disabled={busy}
+                    disabled={busy || stale}
                     label={o.cancel}
                     onPress={() => void collect(order, 'cancelled')}
                   />
                   <Button
-                    disabled={busy}
+                    disabled={busy || stale}
                     label={t.shipping.back}
                     kind="link"
                     onPress={() => setConfirmId(null)}
@@ -300,27 +330,31 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
                   {order.status === 'new' ? (
                     <Button
                       kind="secondary"
-                      disabled={busy}
+                      disabled={busy || stale}
                       label={pickupDesk[locale].ready}
+                      a11yLabel={pickupDesk[locale].ready + ' · ' + number}
                       onPress={() => void collect(order, 'accepted')}
                     />
                   ) : (
                     <Text role="status">{pickupDesk[locale].ready}</Text>
                   )}
                   <Button
-                    disabled={busy}
+                    disabled={busy || stale}
                     label={words.hand}
+                    a11yLabel={words.hand + ' · ' + number}
                     onPress={() => void collect(order, 'delivered')}
                   />
                   <OrderRowMenu
                     t={t}
                     label={o.cancel}
-                    disabled={busy}
+                    disabled={busy || stale}
                     onCancel={() => setConfirmId(order.id)}
                   />
                 </>
               )}
-              {actionError?.id === order.id && <ErrorText>{actionError.message}</ErrorText>}
+              {!reading && actionError?.id === order.id && (
+                <ErrorText>{actionError.message}</ErrorText>
+              )}
             </Card>
           );
         })}
@@ -352,7 +386,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         <Text role="status" accessibilityLiveRegion="polite">
           {t.loading}
         </Text>
-      ) : data.orders.length === 0 && shipping && !visibleShipping.length ? (
+      ) : data.orders.length === 0 && shipping && !stale && !visibleShipping.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ flex: 1 }} role="status" accessibilityLiveRegion="polite">
             {status === 'open' ? o.emptyOpen : o.emptyDone}
@@ -363,7 +397,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             a11yLabel={t.day.refresh}
             onPress={() => {
               refresh((n) => n + 1);
-              refreshShipping((n) => n + 1);
+              reloadShipping();
             }}
           />
         </View>
