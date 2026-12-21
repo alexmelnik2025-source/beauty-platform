@@ -118,11 +118,12 @@ for (const [locale, width] of [
       await save.click();
       await expect(page.getByText(r.categorySaved, { exact: true })).toBeVisible();
       expect(creates).toBe(1);
-      let updates = 0;
+      const updates: unknown[] = [];
       let deletes = 0;
       await page.route(org + '/staff-categories/senior', (route) => {
         if (route.request().method() === 'PATCH') {
-          if (++updates === 1) {
+          updates.push(route.request().postDataJSON());
+          if (updates.length === 1) {
             categories[0] = { ...categories[0], ...route.request().postDataJSON(), version: 2 };
             return route.abort();
           }
@@ -138,12 +139,15 @@ for (const [locale, width] of [
         exact: true,
       });
       await contacts.check();
-      await save.click();
-      await expect(page.getByText(t.error.network)).toBeVisible();
       await expect(contacts).toBeChecked();
       await save.click();
+      await expect(page.getByText(t.error.network)).toBeVisible();
+      await expect(contacts).not.toBeChecked();
+      await save.click();
       await expect(page.getByText(r.categorySaved, { exact: true })).toBeVisible();
-      expect(updates).toBe(2);
+      expect(updates).toHaveLength(2);
+      expect(updates[1]).toEqual(updates[0]);
+      expect(updates[1]).toMatchObject({ permissions: { viewClientContacts: true } });
       await button(page, r.remove + ': Senior').click();
       await button(page, r.yes).click();
       await expect(page.getByText(t.error.network)).toBeVisible();

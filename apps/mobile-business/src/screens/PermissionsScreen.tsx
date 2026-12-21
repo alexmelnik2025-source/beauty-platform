@@ -409,21 +409,25 @@ function SalonPermissions(props: Props) {
     [member, setMemberDraft],
   );
 
+  // A failed update shows the confirmed ticks. Keep the submitted choices for Retry,
+  // but start an explicit toggle from the value the owner currently sees.
+  const showConfirmed = categoryId !== 'new' && error === t.error.network;
   const toggleCategoryPermission = useCallback(
     (key: PermissionKey) => {
       if (!savedCategory) return;
       const saved = savedCategory.permissions[key];
+      if (showConfirmed) setError('');
       setCategoryDraft((current) => ({
         ...current,
         permissions: permissionChange(
           current?.permissions,
           key,
-          !(current?.permissions?.[key] ?? saved),
+          !(showConfirmed ? saved : (current?.permissions?.[key] ?? saved)),
           saved,
         ),
       }));
     },
-    [savedCategory, setCategoryDraft],
+    [savedCategory, setCategoryDraft, showConfirmed],
   );
 
   function memberCard(member: Member) {
@@ -528,7 +532,7 @@ function SalonPermissions(props: Props) {
             key={key}
             permission={key}
             label={permissionLabel(key, t)}
-            on={catForm.permissions[key]}
+            on={showConfirmed ? savedCategory.permissions[key] : catForm.permissions[key]}
             busy={busy}
             onChange={toggleCategoryPermission}
           />

@@ -75,9 +75,6 @@ export function StaffAlertSettingsSection({
     );
     setChanges((previous) => {
       const next = { ...previous, ...patch };
-      for (const key of Object.keys(patch) as (keyof StaffAlertSettings)[]) {
-        if (patch[key] === settings?.[key]) delete next[key];
-      }
       if (patch.awaitingApproval === false && invalid.includes('awaitingApprovalHours')) {
         delete next.awaitingApprovalHours;
       }
