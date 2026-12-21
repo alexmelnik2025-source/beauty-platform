@@ -485,7 +485,7 @@ function StaffGrid(
         e instanceof ApiError && e.code === 'APPOINTMENTS_IN_THE_WAY'
           ? t.blocks.inTheWay
           : problem === 'other'
-            ? errorText(e, t)
+            ? errorText(e, t) || t.error.network
             : t.newVisit.problem[problem],
       );
       if (!saved) await props.refresh().catch(() => undefined);

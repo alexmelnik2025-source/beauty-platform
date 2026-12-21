@@ -208,7 +208,10 @@ export function DayScreen(props: {
 
   // Only the newest answer is shown: tapping through days quickly must not leave an older day.
   const latest = useRef(0);
+  const activeDate = useRef(date);
   const load = useCallback(async () => {
+    // A move may finish after navigation. Its refresh must not supersede the new day.
+    if (activeDate.current !== date) return;
     const request = ++latest.current;
     setLoading(true);
     try {
@@ -240,6 +243,8 @@ export function DayScreen(props: {
   }, [api, salon, date, t]);
 
   useEffect(() => {
+    activeDate.current = date;
+    setError('');
     setCalendar(null);
     void load();
     const timer = setInterval(() => void load(), REFRESH_MS);
@@ -263,6 +268,10 @@ export function DayScreen(props: {
       .report(salon.orgId, salon.locationId, date, date)
       .then(async (report) => {
         if (!alive) return;
+        if (salon.role === 'staff' && report.scope !== 'own') {
+          setDayReport(null);
+          return;
+        }
         const close =
           report.scope === 'location'
             ? await api.tillClose(salon.orgId, salon.locationId, date).catch(() => null)

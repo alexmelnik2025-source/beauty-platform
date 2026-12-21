@@ -8,6 +8,7 @@ import {
   PanResponder,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   Text,
   View,
 } from 'react-native';
@@ -39,6 +40,7 @@ export function CalendarHeader(props: {
   onSummary: (open: boolean) => void;
 }) {
   const { date, today, locale, t, onDate } = props;
+  const { width } = useWindowDimensions();
   const words = calendarHeaderWords[locale];
   const navigation = useCalendarNavigation();
   const openOverview = (mode: 'week' | 'month') => {
@@ -183,7 +185,7 @@ export function CalendarHeader(props: {
                 }
                 accessibilityState={{ selected }}
                 aria-pressed={selected}
-                style={{ justifyContent: 'center' }}
+                style={{ justifyContent: 'center', maxWidth: width - 64 }}
                 onPress={() => props.onStaff(person.id)}
               >
                 <View style={[s.chip, selected && s.active]}>
@@ -371,7 +373,7 @@ const s = StyleSheet.create({
     maxWidth: '46%',
   },
   actionText: { color: colors.ink, fontSize: 13, fontWeight: '700', textAlign: 'center' },
-  chips: { gap: 6, alignItems: 'center' },
+  chips: { gap: 6, paddingRight: 2, alignItems: 'center' },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
