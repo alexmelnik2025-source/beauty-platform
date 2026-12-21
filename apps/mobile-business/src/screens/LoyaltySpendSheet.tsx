@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { toggled } from '../bonusRules';
@@ -13,10 +13,11 @@ export function LoyaltySpendSheet(props: {
   t: Dictionary;
   locale: Locale;
   form: CashbackForm;
-  services: EarnService[];
-  products: EarnService[];
+  services: EarnService[] | null;
+  products: EarnService[] | null;
   startProducts: boolean;
   close: () => void;
+  refreshNotice?: ReactNode;
   busy: boolean;
   error: string;
   save: (form: CashbackForm) => Promise<void>;
@@ -41,7 +42,9 @@ export function LoyaltySpendSheet(props: {
       footer={
         <>
           {props.error && <ErrorText>{props.error}</ErrorText>}
+          {props.refreshNotice}
           <Button
+            disabled={!!props.refreshNotice}
             label={props.error ? t.retry : w.save}
             busy={busy}
             onPress={() => props.save(current)}
@@ -49,19 +52,21 @@ export function LoyaltySpendSheet(props: {
         </>
       }
     >
-      <Segments
-        labels={[
-          t.services.title +
-            ' · ' +
-            count(current.spendServices, current.spendServiceIds, props.services.length),
-          t.products.title +
-            ' · ' +
-            count(current.spendProducts, current.spendProductIds, props.products.length),
-        ]}
-        second={products}
-        disabled={busy}
-        select={setProducts}
-      />
+      {props.services && props.products && (
+        <Segments
+          labels={[
+            t.services.title +
+              ' · ' +
+              count(current.spendServices, current.spendServiceIds, props.services.length),
+            t.products.title +
+              ' · ' +
+              count(current.spendProducts, current.spendProductIds, props.products.length),
+          ]}
+          second={products}
+          disabled={busy}
+          select={setProducts}
+        />
+      )}
       <View>
         <Choice
           role="switch"
@@ -78,7 +83,7 @@ export function LoyaltySpendSheet(props: {
               checked={!selected.length}
               select={() => setChanges({ ...changes, [ids]: [] })}
             />
-            {items.map((item) => (
+            {items?.map((item) => (
               <Choice
                 key={item.id}
                 label={item.name}

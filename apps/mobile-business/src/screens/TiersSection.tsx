@@ -1,15 +1,22 @@
 import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { useEffect, useRef, useState } from 'react';
+import { useLoyaltyLoad } from './useLoyaltyLoad';
+import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { BusinessApi, Locale, LoyaltyTiers } from '../api';
+import { ApiError, type BusinessApi, type Locale, type LoyaltyTiers } from '../api';
 import { loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
-import { AddButton, Segments, Setting, styles as layout } from './LoyaltyControls';
+import {
+  LoyaltySaveError,
+  AddButton,
+  Segments,
+  Setting,
+  styles as layout,
+} from './LoyaltyControls';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { MAX_TIERS, tierRows, tiersToSave, type TierRow } from '../tiers';
-import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { Button, Card, colors, Pressable } from '../ui';
 import { editableRuleRows, type RuleRowChanges } from './BonusRulesSection';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -25,45 +32,30 @@ export function TiersSection(props: {
   const l = t.loyalty;
   const w = loyaltyWords[props.locale];
   const [editing, setEditing] = useState<string[]>([]);
-  const [data, setData] = useState<LoyaltyTiers | null>(null);
+  const { orgId } = salon;
+  const { data, setData, notice, refresh, blocked } = useLoyaltyLoad(
+    useCallback(() => api.loyaltyTiers(orgId), [api, orgId]),
+    t,
+    l.tiers,
+  );
   const [draft, setDraft] = useFormDraft<{
     session: symbol;
     basis?: LoyaltyTiers['basis'];
     period?: string;
     rows: RuleRowChanges<TierRow>;
-  } | null>('loyaltyTiers.form', null);
+  } | null>(`loyaltyTiers.form.${salon.orgId}.${salon.locationId}`, null);
   const [showProblems, setShowProblems] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    api.loyaltyTiers(salon.orgId).then(
-      (d) => alive && setData(d),
-      (e: unknown) => alive && setNote({ text: errorText(e, t) || t.offline.title, bad: true }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [api, salon, t, loadAttempt]);
-
-  if (!data) {
-    return note ? (
+  if (!data)
+    return (
       <Card>
-        <ErrorText>{note.text}</ErrorText>
-        <Button
-          kind="secondary"
-          label={t.day.refresh}
-          onPress={() => {
-            setNote(null);
-            setLoadAttempt((attempt) => attempt + 1);
-          }}
-        />
+        <Text style={layout.bold}>{l.tiers}</Text>
+        {notice}
       </Card>
-    ) : null;
-  }
+    );
   if (!props.open)
     return (
       <Setting
@@ -76,7 +68,7 @@ export function TiersSection(props: {
 
   const message = note ? (
     note.bad ? (
-      <ErrorText>{note.text}</ErrorText>
+      <LoyaltySaveError message={note.text} offline={t.offline.title} />
     ) : (
       <Text role="status" style={styles.info}>
         {note.text}
@@ -112,7 +104,7 @@ export function TiersSection(props: {
   const { session } = current;
 
   async function save() {
-    if (pending.current) return;
+    if (pending.current || blocked) return;
     const checked = validate();
     setShowProblems(!checked.ok);
     if (!checked.ok) return setNote(null);
@@ -124,8 +116,10 @@ export function TiersSection(props: {
       setEditing([]);
       setNote({ text: l.tiersSaved, bad: false });
     } catch (e) {
-      const text = errorText(e, t);
-      setNote(text ? { text, bad: true } : null);
+      if (e instanceof ApiError && e.status === 409) {
+        setNote({ text: l.conflict, bad: true });
+        refresh();
+      } else setNote({ text: errorText(e, t) || t.offline.title, bad: true });
     } finally {
       pending.current = false;
       setBusy(false);
@@ -277,8 +271,9 @@ export function TiersSection(props: {
       ) : null}
       <FieldError message={errorAt('tooMany')} />
       {message}
+      {notice}
       <View style={{ gap: 8 }}>
-        <Button label={l.tiersSave} busy={busy} onPress={save} />
+        <Button label={l.tiersSave} busy={busy} disabled={blocked} onPress={save} />
         {(draft || editing.length > 0) && (
           <Button
             kind="secondary"

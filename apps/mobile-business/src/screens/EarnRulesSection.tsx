@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyProgram } from '../api';
 import { toggled } from '../bonusRules';
@@ -29,7 +29,9 @@ export function EarnRulesSection(props: {
   locale: Locale;
   salon: SalonChoice;
   program: LoyaltyProgram;
-  services: EarnService[];
+  services: EarnService[] | null;
+  onConflict: () => void;
+  refreshNotice: ReactNode;
   onSaved: (program: LoyaltyProgram) => void;
   general: string;
   field: ReactNode;
@@ -48,6 +50,16 @@ export function EarnRulesSection(props: {
   const [invalid, setInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const pending = useRef(false);
+  if (!props.services)
+    return (
+      <>
+        <Text role="heading" style={styles.section}>
+          {w.earn}
+        </Text>
+        {props.field}
+      </>
+    );
   const services = earnServices(program, salon.locationId, props.services);
   const overrides = earnRows(program, salon.locationId);
   const groups = earnGroups(services, overrides);
@@ -66,10 +78,11 @@ export function EarnRulesSection(props: {
     clear();
   }
   async function save() {
-    if (!draft || busy) return;
+    if (!draft || pending.current || props.refreshNotice || props.disabled) return;
     const rate = draft.rate.trim();
     if (!/^\d{1,6}$/.test(rate) || Number(rate) > MAX_EARN) return setInvalid(true);
 
+    pending.current = true;
     setBusy(true);
     setError('');
     try {
@@ -82,10 +95,12 @@ export function EarnRulesSection(props: {
       }
       close();
     } catch (e) {
-      setError(
-        e instanceof ApiError && e.status === 409 ? l.conflict : errorText(e, t) || t.offline.title,
-      );
+      if (e instanceof ApiError && e.status === 409) {
+        setError(l.conflict);
+        props.onConflict();
+      } else setError(errorText(e, t) || t.offline.title);
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
@@ -173,10 +188,13 @@ export function EarnRulesSection(props: {
           close={close}
           footer={
             <>
+              {props.refreshNotice}
               {error && <ErrorText>{error}</ErrorText>}
               <Button
                 label={w.save + ' · ' + loyaltyCount(locale, 'services', selected.size)}
-                disabled={!base && draft.previous === null && !draft.ids.length}
+                disabled={
+                  !!props.refreshNotice || (!base && draft.previous === null && !draft.ids.length)
+                }
                 busy={busy}
                 onPress={save}
               />
