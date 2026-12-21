@@ -357,6 +357,8 @@ export function ProductListSection(props: {
           ) : null}
           {deliveryOpen && products && products.length > 0 ? (
             <DeliveryCard
+              key={'delivery.' + salon.orgId + '.' + salon.locationId}
+              onRefresh={onProductsChanged}
               api={api}
               t={t}
               salon={salon}
@@ -377,6 +379,8 @@ export function ProductListSection(props: {
           ) : null}
           {stocktake && products && products.length > 0 ? (
             <StocktakeCard
+              key={'stocktake.' + salon.orgId + '.' + salon.locationId}
+              onRefresh={onProductsChanged}
               api={api}
               t={t}
               salon={salon}
