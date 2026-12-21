@@ -222,19 +222,22 @@ test.describe('calendar gesture boundaries', () => {
       const drag = async (dy: number) => {
         await source.scrollIntoViewIfNeeded();
         const from = (await source.boundingBox())!;
-        const to = (await target.boundingBox())!;
         const y = from.y + 9;
         await input.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
           touchPoints: [{ x: from.x + 30, y }],
         });
         await expect(lifted).toContainText('11:00–11:30');
+        // The grid replaces the initial window width with its measured width during the hold.
+        const to = (await target.boundingBox())!;
         await input.send('Input.dispatchTouchEvent', {
           type: 'touchMove',
           touchPoints: [{ x: to.x + 30, y: y + dy }],
         });
         await expect
-          .poll(async () => Math.abs((await lifted.boundingBox())!.x - to.x))
+          .poll(async () =>
+            Math.abs((await lifted.boundingBox())!.x - (await target.boundingBox())!.x),
+          )
           .toBeLessThan(5);
         await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await expect(lifted).toHaveCount(0);

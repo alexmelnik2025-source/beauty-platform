@@ -52,7 +52,14 @@ test('a saved session recovers from network loss before and after token rotation
   const error = page.getByRole('alert');
   await expect(error).toHaveText(pl.offline.title);
   expect(await page.evaluate((key) => localStorage.getItem(key), tokenKey)).toBe('saved');
-  await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
+  // The first alert stays visible while refresh is pending. Wait for the second outage.
+  await Promise.all([
+    page.waitForEvent(
+      'requestfailed',
+      (request) => new URL(request.url()).pathname === '/v1/organizations/org/locations',
+    ),
+    button(page, pl.offline.retry).click(),
+  ]);
   await expect(error).toHaveText(pl.offline.title);
   expect(await page.evaluate((key) => localStorage.getItem(key), tokenKey)).toBe('renewed');
   await page.getByRole('button', { name: pl.offline.retry, exact: true }).click();
