@@ -585,9 +585,7 @@ export function SalonScreen(props: {
             setLocation(saved);
             const confirmed = matchesSettings(saved, previous.changes);
             setDraft(
-              confirmed
-                ? draft.afterSave(previous.submitted, saved)
-                : new SalonDraft(settingsForm(saved), draft.edits),
+              confirmed ? draft.afterSave(previous.submitted, saved) : draft.afterConflict(saved),
             );
             if (saved.name !== location.name) onRenamed(saved.name);
             if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
@@ -615,7 +613,7 @@ export function SalonScreen(props: {
           if (signal.aborted) return;
           if (!matchesSettings(saved, changes)) {
             setLocation(saved);
-            setDraft(new SalonDraft(settingsForm(saved), draft.edits));
+            setDraft(draft.afterConflict(saved));
             setError(s.changedMeanwhile);
             return;
           }
@@ -625,7 +623,7 @@ export function SalonScreen(props: {
       const pendingById = drinkPhotos(form.drinkMenu, saved.drinkMenu ?? []);
       if (!pendingById) {
         setLocation(saved);
-        setDraft(new SalonDraft(settingsForm(saved), draft.edits));
+        setDraft(draft.afterConflict(saved));
         setError(s.changedMeanwhile);
         return;
       }

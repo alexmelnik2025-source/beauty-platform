@@ -2,7 +2,7 @@ import type { BusinessNetwork } from '../network';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { TextInput } from 'react-native';
 import type { Location } from '../api';
-import { salonForm, type SalonForm, type LegalKey } from '../salon';
+import { LEGAL_KEYS, salonForm, type SalonForm, type LegalKey } from '../salon';
 
 type Values = SalonForm & { email: string };
 export type SalonEdits = Partial<Values>;
@@ -43,6 +43,19 @@ export class SalonDraft {
 
   get edits(): SalonEdits {
     return Object.fromEntries(Array.from(this.changed, (key) => [key, this.values[key]]));
+  }
+
+  afterConflict(location: Location) {
+    const edits = this.edits;
+    // Enabling bookings must be confirmed again if the terms changed
+    // since the owner reviewed them. Keep all typed fields.
+    if (
+      edits.onlineBookingEnabled &&
+      LEGAL_KEYS.some((key) => this.saved[key] !== (location[key] ?? ''))
+    ) {
+      delete edits.onlineBookingEnabled;
+    }
+    return new SalonDraft(settingsForm(location), edits);
   }
 
   afterSave(submitted: Values, location: Location) {

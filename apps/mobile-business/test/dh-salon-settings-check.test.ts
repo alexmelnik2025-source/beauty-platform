@@ -50,7 +50,15 @@ it('requires all shipping fields and distinguishes zero from a removed threshold
 it('keeps unsent edits over a new version while accepting unrelated server changes', () => {
   const draft = new SalonDraft(settingsForm(salon));
   draft.change('city', 'Kraków');
-  const next = new SalonDraft(settingsForm({ ...salon, version: 4, name: 'Updated' }), draft.edits);
+  draft.change('onlineBookingEnabled', true);
+  const next = draft.afterConflict({
+    ...salon,
+    version: 4,
+    name: 'Updated',
+    bookingTerms: 'Updated terms',
+    onlineBookingEnabled: false,
+  });
+  expect(next.values.onlineBookingEnabled).toBe(false);
   expect(next.values.name).toBe('Updated');
   expect(next.edits).toEqual({ city: 'Kraków' });
 });

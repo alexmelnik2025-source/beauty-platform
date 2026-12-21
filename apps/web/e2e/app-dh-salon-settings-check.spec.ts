@@ -92,6 +92,15 @@ for (const [locale, role, width] of [
           if (r.request().method() === 'GET') return r.fulfill({ json: current });
           const patch = r.request().postDataJSON();
           versions.push(patch.version);
+          if (versions.length === 4) {
+            current = {
+              ...current,
+              version: 5,
+              bookingTerms: 'New terms',
+              privacyPolicy: 'New policy',
+            };
+            return r.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT' } } });
+          }
           current = { ...current, ...patch, version: current.version + 1 };
           if (versions.length === 2) current.city = 'Gdynia';
           return versions.length < 3 ? r.abort() : r.fulfill({ json: current });
@@ -113,7 +122,19 @@ for (const [locale, role, width] of [
           }
           await expect(page.getByText(t.salon.saved, { exact: true })).toBeVisible();
         }
-        expect(versions).toEqual([1, 2, 3]);
+        await button(page, '‹ ' + t.navigation.settings).click();
+        await button(page, t.salon.online).click();
+        const online = page.getByRole('switch', { name: t.salon.online, exact: true });
+        await online.click();
+        await save.click();
+        await expect(page.getByText(t.salon.changedMeanwhile)).toBeVisible();
+        await expect(online).not.toBeChecked();
+        await expect(page.getByText(t.salon.onlineOff, { exact: true })).toBeVisible();
+        await online.click();
+        await save.click();
+        await expect(page.getByText(t.salon.saved, { exact: true })).toBeVisible();
+        expect(current.onlineBookingEnabled).toBe(true);
+        expect(versions).toEqual([1, 2, 3, 4, 5]);
       });
     if (locale === 'pl')
       test('product commission retry verifies the rate without another write', async ({ page }) => {
