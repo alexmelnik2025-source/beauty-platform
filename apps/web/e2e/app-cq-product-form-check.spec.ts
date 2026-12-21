@@ -178,7 +178,12 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           });
         } else {
           await expect(page.getByText(w.unknown)).toBeVisible();
-          await expect(button(w.save)).toBeDisabled();
+          await button(w.save).click();
+          await button(w.back).click();
+          await expect(field(w.price)).toHaveValue('42');
+          await button(w.save).click();
+          await button(w.closeAndCheck).click();
+          await expect(button(t.products.add)).toBeVisible();
           expect(writes).toHaveLength(3);
           expect(writes.at(-1)).toMatchObject({
             purchasePriceGrosze: null,

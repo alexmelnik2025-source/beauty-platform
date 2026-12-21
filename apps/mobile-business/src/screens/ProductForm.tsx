@@ -129,6 +129,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   const [busy, working] = useState(false);
   const locked = useRef(false);
   const [uncertain, setUncertain, resetUncertain] = useFormDraft('products.uncertain', false);
+  const [showWarning, setShowWarning] = useState(false);
   const [settingsError, setSettingsError] = useState('');
   const [attempt, retrySettings] = useState(0);
   const [previewErrors, setPreviewErrors] = useState<Record<string, string>>({});
@@ -162,10 +163,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     liveErrors.stock = p.stockInvalid;
   if (parseBarcode(f.barcode) === undefined) liveErrors.barcode = p.barcodeInvalid;
   const priceMissing = !f.variants.length && !f.price.trim();
-  const disabled =
-    busy ||
-    (second && uncertain) ||
-    (second && (priceMissing || Object.keys(liveErrors).length > 0));
+  const disabled = busy || (second && (priceMissing || Object.keys(liveErrors).length > 0));
   const fixed = !!f.catalogProductId;
   const photoIds = f.photoIds;
   const image = (id: string) =>
@@ -314,7 +312,11 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     }
   }
   async function submit(action: 'next' | 'draft' | 'active') {
-    if (locked.current || (uncertain && action !== 'next')) return;
+    if (locked.current) return;
+    if (uncertain && action !== 'next') {
+      setShowWarning(true);
+      return;
+    }
     const invalid: Record<string, string> = {};
     if (!f.name.trim()) invalid.name = p.nameRequired;
     if (action !== 'next') {
@@ -501,7 +503,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
           {!second && owner && (
             <Pressable
               accessibilityRole="button"
-              disabled={busy || uncertain}
+              disabled={busy}
               onPress={() => void submit('draft')}
               style={{ minHeight: 44, justifyContent: 'center', alignItems: 'flex-end' }}
             >
@@ -768,6 +770,23 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       >
         <Text style={s.action}>{second ? w.save : w.next}</Text>
       </Pressable>
+      {showWarning && (
+        <Modal transparent animationType="fade" onRequestClose={() => setShowWarning(false)}>
+          <View style={s.overlay}>
+            <View style={s.sheet}>
+              <ErrorText>{w.unknown}</ErrorText>
+              <Button
+                label={w.closeAndCheck}
+                onPress={() => {
+                  clear();
+                  onSaved();
+                }}
+              />
+              <Button label={w.back} kind="secondary" onPress={() => setShowWarning(false)} />
+            </View>
+          </View>
+        </Modal>
+      )}
       {edit !== null && (
         <Modal
           transparent
