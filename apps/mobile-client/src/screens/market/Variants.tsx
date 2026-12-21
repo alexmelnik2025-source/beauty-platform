@@ -21,7 +21,15 @@ export function Sizes({
   const options = new Map<string, ShopOffer>();
   for (const o of offers) {
     const key = o.variantLabel ?? o.salon.name;
-    if (!options.get(key)?.available || o.productId === current?.productId) options.set(key, o);
+    const previous = options.get(key);
+    if (
+      !previous?.available ||
+      o.productId === current?.productId ||
+      (o.available &&
+        o.salon.slug === current?.salon.slug &&
+        previous.salon.slug !== current.salon.slug)
+    )
+      options.set(key, o);
   }
   if (!offers.some((o) => o.variantLabel)) return null;
   return (

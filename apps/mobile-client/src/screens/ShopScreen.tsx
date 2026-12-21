@@ -1,6 +1,6 @@
 import { Sizes, Gallery } from './market/Variants';
 import { OldPrice } from './market/OldPrice';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   ClientApi,
@@ -76,28 +76,39 @@ export function ShopScreen(props: {
   const [sheet, setSheet] = useState<{ courier?: string } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = items.find((product) => product.id === openId);
-  const detail = open && groupProducts(items.filter((row) => cardId(row) === cardId(open)))[0];
+  const detail = useMemo(
+    () => open && groupProducts(items.filter((row) => cardId(row) === cardId(open)))[0],
+    [items, open],
+  );
+  // Stream the first load, but keep the last snapshot intact during retries.
+  const hasSnapshot = useEffectEvent(() => items.length > 0);
+  const loaded = useEffectEvent((rows: StockItem[]) => {
+    const fresh = new Map(rows.map((row) => [row.id, row]));
+    const retained = items.filter(
+      (row) => !fresh.has(row.id) && (basket.has(row.id) || row.id === openId),
+    );
+    setItems([...rows, ...retained]);
+    // Missing stock is inconclusive (e.g. a salon returned 404).
+    setBasket(
+      (current) =>
+        new Map([...current].filter(([id]) => fresh.get(id)?.offers[0]?.available !== false)),
+    );
+  });
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
     setFailure(null);
-    setItems([]);
+    const refresh = hasSnapshot();
     withNetworkTimeout(
-      recentSalonsStore
-        .get()
-        .then((recent) => clientMarket(api, recent, props.signedIn, controller.signal, setItems)),
+      recentSalonsStore.get().then((recent) =>
+        clientMarket(api, recent, props.signedIn, controller.signal, (rows) => {
+          if (!refresh && !controller.signal.aborted) setItems(rows);
+        }),
+      ),
     )
       .then((rows) => {
         if (controller.signal.aborted) return;
-        setItems(rows);
-        setBasket(
-          (ids) =>
-            new Map(
-              [...ids].filter(([id]) =>
-                rows.some((row) => row.id === id && row.offers[0]?.available),
-              ),
-            ),
-        );
+        loaded(rows);
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -154,6 +165,7 @@ export function ShopScreen(props: {
           />
         ) : open && detail ? (
           <MarketProduct
+            key={open.id}
             api={api}
             t={t}
             locale={locale}

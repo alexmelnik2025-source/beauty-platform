@@ -72,7 +72,11 @@ export function PriceRange({
                 ? Math.max(min, Math.min(next, high))
                 : Math.min(max, Math.max(next, low));
             if (bounded === value) return;
-            onChange({ ...selection, [key]: bounded === range[key] ? undefined : bounded });
+            onChange({
+              ...selection,
+              currency,
+              [key]: bounded === range[key] ? undefined : bounded,
+            });
           };
           const step = Math.min(100, span);
           if (Platform.OS === 'web')
