@@ -177,7 +177,6 @@ const mockedApps = [
   'hf-menu-shop',
   'hi-shop-unify',
   'hk-client-visits',
-  'hm6-location-pills',
   'hm7-location-pill',
   'ho-products-stock',
   'hq-team-schedule',
