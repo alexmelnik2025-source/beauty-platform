@@ -9,6 +9,9 @@ import { BackHandler, Modal, StyleSheet, Text, TextInput, View } from 'react-nat
 import { ApiError, type BusinessApi, type Locale, type TimeBlock } from '../api';
 import {
   blockRange,
+  sameBlock,
+  newBlockExists,
+  readBlockWeeks,
   nextFullHour,
   seriesDoneText,
   SERIES_WEEKS,
@@ -18,7 +21,7 @@ import {
 import { CalendarTimePicker } from '../CalendarTimePicker';
 import { clock, minutes, updateCalendarBlock, type CalendarSelection } from '../calendarTouch';
 import { addDays, dayTitle, timeIn, todayIn } from '../day';
-import { errorText } from '../errors';
+import { unconfirmedWrite, writeErrorText } from '../guard';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { timeOffStatus } from '../hours';
@@ -175,6 +178,10 @@ export function BlockScreen(props: {
   const reasonError = !touch && submitted && !reason.trim() ? b.reasonRequired : fields.reason;
   const [busy, setBusy] = useState(false);
 
+  const attempts = useRef(new Map<string, Set<string>>());
+  const currentEdit = useRef(edit);
+  const checkEdit = useRef(false);
+  const removing = useRef(false);
   const saving = useRef(false);
   const title = useMemo(() => dayTitle(date, props.locale), [date, props.locale]);
 
@@ -229,18 +236,69 @@ export function BlockScreen(props: {
           await api.addTimeOff(salon.orgId, salon.locationId, staffId, offBody);
         }
       } else if (edit) {
-        await updateCalendarBlock(api, salon.orgId, salon.locationId, edit, {
-          ...body,
-          reason: reason.trim() || null,
-        });
-      } else if (weekly) {
-        const made = await api.addTimeBlockSeries(salon.orgId, salon.locationId, {
-          ...body,
-          weeks,
-        });
-        message = seriesDoneText(made, t);
+        const changes = { ...body, reason: body.reason || null };
+        const reconcile = async () => {
+          const previous = currentEdit.current ?? edit;
+          const dates = new Set([first, todayIn(props.timeZone, new Date(previous.start))]);
+          for (const day of dates) {
+            const rows = await api.timeBlocks(salon.orgId, salon.locationId, day);
+            const found = rows.find((row) => row.id === edit.id && !row.deleted);
+            if (!found) continue;
+            currentEdit.current = found;
+            checkEdit.current = false;
+            if (sameBlock(found, changes)) return 'saved';
+            if (found.version !== previous.version) {
+              setError(t.rights.changedMeanwhile);
+              return 'stop';
+            }
+            return 'retry';
+          }
+          setError(t.error.generic);
+          return 'stop';
+        };
+        const confirmed = checkEdit.current ? await reconcile() : 'retry';
+        if (confirmed === 'stop') return;
+        if (confirmed === 'retry') {
+          checkEdit.current = true;
+          try {
+            await updateCalendarBlock(
+              api,
+              salon.orgId,
+              salon.locationId,
+              currentEdit.current ?? edit,
+              changes,
+            );
+          } catch (e) {
+            if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+              const result = await reconcile();
+              if (result === 'retry') setError(t.rights.changedMeanwhile);
+              if (result !== 'saved') return;
+            } else {
+              if (!unconfirmedWrite(e)) checkEdit.current = false;
+              throw e;
+            }
+          }
+        }
       } else {
-        await api.addTimeBlock(salon.orgId, salon.locationId, body);
+        const count = weekly ? weeks : 1;
+        const key = JSON.stringify([body, count]);
+        const before = attempts.current.get(key);
+        const rows = await readBlockWeeks(api, salon.orgId, salon.locationId, first, count);
+        if (!before || !newBlockExists(rows, before, body, count, props.timeZone)) {
+          attempts.current.set(key, new Set(rows.map((row) => row.id)));
+          try {
+            if (weekly) {
+              const made = await api.addTimeBlockSeries(salon.orgId, salon.locationId, {
+                ...body,
+                weeks,
+              });
+              message = seriesDoneText(made, t);
+            } else await api.addTimeBlock(salon.orgId, salon.locationId, body);
+          } catch (e) {
+            if (!unconfirmedWrite(e)) attempts.current.delete(key);
+            throw e;
+          }
+        }
       }
       clearDraft();
       props.onSaved(message);
@@ -263,9 +321,9 @@ export function BlockScreen(props: {
           }
         }
         setFields(issues);
-        if (!Object.keys(issues).length) setError(errorText(e, t));
+        if (!Object.keys(issues).length) setError(writeErrorText(e, t));
       } else {
-        setError(errorText(e, t));
+        setError(writeErrorText(e, t));
       }
     } finally {
       saving.current = false;
@@ -278,11 +336,20 @@ export function BlockScreen(props: {
     saving.current = true;
     setBusy(true);
     try {
-      await api.removeTimeBlock(salon.orgId, salon.locationId, edit.id);
+      setError('');
+      setFields({});
+      const retry = removing.current;
+      removing.current = true;
+      try {
+        await api.removeTimeBlock(salon.orgId, salon.locationId, edit.id);
+      } catch (e) {
+        if (!unconfirmedWrite(e)) removing.current = false;
+        if (!(retry && e instanceof ApiError && e.status === 404)) throw e;
+      }
       clearDraft();
       props.onSaved(b.removed);
     } catch (e) {
-      setError(errorText(e, t));
+      setError(writeErrorText(e, t));
     } finally {
       saving.current = false;
       setBusy(false);

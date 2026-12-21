@@ -27,6 +27,7 @@ import {
   type ReviewSettings,
   type SalonReviews,
 } from '../api';
+import { unconfirmedWrite, writeErrorText } from '../guard';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { shareCsv } from '../share';
@@ -34,6 +35,7 @@ import { csvTools } from './csvTools';
 import { fill, type Dictionary } from '../i18n';
 import {
   appendReviews,
+  confirmedReply,
   REPLY_LIMIT,
   replyProblem,
   reviewHoursChoices,
@@ -254,6 +256,7 @@ export function ReviewsScreen(props: {
   const edit = useCallback((id: string, editor?: ReplyEditor) => {
     setEditors((current) => ({ ...current, [id]: editor }));
   }, []);
+  const uncertain = useRef(new Set<string>());
   const screen = useScreenLifetime(salon);
   const reply = useCallback(
     async (review: Review, value: string | null, editor: ReplyEditor, onSaved: () => void) => {
@@ -266,11 +269,27 @@ export function ReviewsScreen(props: {
       const signal = screen.current!.signal;
       edit(review.id, { ...editor, busy: true, error: undefined });
       try {
-        const write = withNetworkTimeout(
-          value === null
-            ? api.removeReviewReply(salon.orgId, salon.locationId, review.id)
-            : api.replyToReview(salon.orgId, salon.locationId, review.id, value),
-        ).then((saved) => {
+        const publish = async () => {
+          if (uncertain.current.has(review.id)) {
+            const found = await confirmedReply(
+              (before) =>
+                withNetworkTimeout(
+                  api.reviews(salon.orgId, salon.locationId, { before }, signal),
+                  signal,
+                ),
+              review.id,
+              value,
+            );
+            if (found) return found;
+          }
+          return withNetworkTimeout(
+            value === null
+              ? api.removeReviewReply(salon.orgId, salon.locationId, review.id)
+              : api.replyToReview(salon.orgId, salon.locationId, review.id, value),
+          );
+        };
+        const write = publish().then((saved) => {
+          uncertain.current.delete(review.id);
           cacheReply(salon, saved);
           onSaved();
           return saved;
@@ -294,7 +313,9 @@ export function ReviewsScreen(props: {
           }
         }
       } catch (e) {
-        if (!signal.aborted) edit(review.id, { ...editor, busy: false, error: errorText(e, t) });
+        if (unconfirmedWrite(e)) uncertain.current.add(review.id);
+        if (!signal.aborted)
+          edit(review.id, { ...editor, busy: false, error: writeErrorText(e, t) });
       } finally {
         pending.delete(review.id);
       }
@@ -708,6 +729,7 @@ const ReviewSettingsCard = memo(function ReviewSettingsCard(props: {
   const [form, setForm] = useState<ReviewSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const verify = useRef(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 
   const lifetime = useScreenLifetime(salon);
@@ -752,9 +774,36 @@ const ReviewSettingsCard = memo(function ReviewSettingsCard(props: {
     setBusy(true);
     setNote(null);
     try {
-      const done = await withNetworkTimeout(
-        api.saveReviewSettings(salon.orgId, salon.locationId, form),
-      );
+      const reconcile = async () => {
+        settingsCache.clear(salon);
+        const current = await withNetworkTimeout(
+          api.reviewSettings(salon.orgId, salon.locationId, signal),
+          signal,
+        );
+        if (signal.aborted) return;
+        verify.current = false;
+        settingsCache.set(salon, current);
+        if (!reviewSettingsChanged(current, form)) return current;
+        if (current.version === form.version) return null;
+        setSaved(current);
+        setForm({ ...form, version: current.version });
+        setNote({ text: r.conflict, bad: true });
+      };
+      let done = verify.current ? await reconcile() : null;
+      if (done === undefined) return;
+      if (done === null) {
+        try {
+          done = await withNetworkTimeout(
+            api.saveReviewSettings(salon.orgId, salon.locationId, form),
+          );
+        } catch (e) {
+          verify.current =
+            unconfirmedWrite(e) || (e instanceof ApiError && e.code === 'VERSION_CONFLICT');
+          if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) throw e;
+          done = await reconcile();
+          if (!done) return;
+        }
+      }
       settingsCache.set(salon, done);
       reviewsCache.delete(salon);
       if (signal.aborted) return;
@@ -764,13 +813,7 @@ const ReviewSettingsCard = memo(function ReviewSettingsCard(props: {
       setNote({ text: r.saved, bad: false });
     } catch (e) {
       if (signal.aborted) return;
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
-        settingsCache.clear(salon);
-        setNote({ text: r.conflict, bad: true });
-        await load().catch(() => undefined);
-      } else {
-        setNote({ text: errorText(e, t), bad: true });
-      }
+      setNote({ text: writeErrorText(e, t), bad: true });
     } finally {
       saving.current = false;
       if (!signal.aborted) setBusy(false);
