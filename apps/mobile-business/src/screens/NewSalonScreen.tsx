@@ -173,7 +173,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
     orgName: props.organization?.name ?? '',
   }));
   const [draft, setForm] = useFormDraft('newSalon.form', initial);
-  const { countries, options, loading, reload } = useSalonCountries(props.api, locale);
+  const { countries, options, loading, failed, reload } = useSalonCountries(props.api, locale);
   const sole = countries.length === 1 ? countries[0] : undefined;
   const market = draft.country ? countries.find((c) => c.country === draft.country) : sole;
   const form = {
@@ -182,7 +182,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
     company: draft.company || sole?.country || '',
     country: market?.country ?? '',
     currency: market?.currency ?? '',
-    timezone: draft.timezone || market?.timezone || '',
+    timezone: market ? draft.timezone || market.timezone : '',
     postalCodePattern: market?.postalCodePattern ?? '',
   };
   const labels = t.salonCountry;
@@ -281,7 +281,10 @@ function NewSalonFormScreen(props: NewSalonProps) {
     } catch (e) {
       creating.current = false;
       setBusy(false);
-      const path = e instanceof ApiError && e.code === 'VALIDATION_ERROR' && e.details[0]?.path;
+      const path =
+        e instanceof ApiError &&
+        (e.details.find((d) => d.path === 'country' || d.path === 'currency')?.path ??
+          (e.code === 'VALIDATION_ERROR' && e.details[0]?.path));
       if (path === 'name') showProblem(orgId ? 'locationName' : 'orgName');
       else if (path === 'addressLine') showProblem('address');
       else if (path === 'city' || path === 'postalCode') showProblem(path);
@@ -364,7 +367,11 @@ function NewSalonFormScreen(props: NewSalonProps) {
   };
 
   function choice(key: ChoiceKey, label: string, shortLabel: string, value: string, hint?: string) {
-    const invalid = problem === key;
+    const missing =
+      key === 'country'
+        ? draft.country && !market
+        : key === 'company' && draft.company && !countries.some((c) => c.country === draft.company);
+    const invalid = problem === key || (!!countries.length && !!missing);
     return (
       <View style={styles.field}>
         <View style={styles.row}>
@@ -374,7 +381,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             accessibilityValue={{ text: value }}
             aria-invalid={invalid}
             aria-describedby={invalid ? `new-salon-${key}-error` : undefined}
-            disabled={busy}
+            disabled={busy || !countries.length}
             onPress={() => {
               setQuery('');
               setPicker(key);
@@ -454,8 +461,8 @@ function NewSalonFormScreen(props: NewSalonProps) {
         )}
         {!loading && !countries.length && (
           <>
-            <ErrorText>{labels.unavailable}</ErrorText>
-            <Button label={t.day.refresh} onPress={reload} />
+            <ErrorText>{failed ? t.error.network : labels.unavailable}</ErrorText>
+            <Button label={failed ? t.retry : t.day.refresh} onPress={reload} />
           </>
         )}
         {choice(
@@ -536,7 +543,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
       )}
       <Text style={styles.small}>{n.after}</Text>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      <Button label={n.create} busy={busy} onPress={create} />
+      <Button label={n.create} disabled={!countries.length} busy={busy} onPress={create} />
     </ScrollView>
   );
 }

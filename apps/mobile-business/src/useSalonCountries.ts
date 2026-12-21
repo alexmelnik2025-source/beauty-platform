@@ -1,4 +1,4 @@
-import { createContext, useEffect, useState } from 'react';
+import { createContext, useEffect, useRef, useState } from 'react';
 import type { BusinessApi, LocationCountry, Locale } from './api';
 
 export const SalonCurrencyContext = createContext<
@@ -6,24 +6,26 @@ export const SalonCurrencyContext = createContext<
 >(null);
 
 export function useSalonCountries(api: BusinessApi, locale: Locale, enabled = true) {
-  const [rows, setRows] = useState<LocationCountry[] | null>(null);
+  const [rows, setRows] = useState<LocationCountry[] | null | 'failed'>(null);
   const [attempt, setAttempt] = useState(0);
+  const generation = useRef(0);
   useEffect(() => {
     if (!enabled) return;
-    let active = true;
+    const request = ++generation.current;
+    setRows(null);
     api
       .locationCountries()
       .then((data) => {
-        if (active) setRows(data);
+        if (generation.current === request) setRows(data);
       })
       .catch(() => {
-        if (active) setRows([]);
+        if (generation.current === request) setRows('failed');
       });
     return () => {
-      active = false;
+      generation.current++;
     };
   }, [api, enabled, attempt]);
-  const countries = rows ?? [];
+  const countries = Array.isArray(rows) ? rows : [];
   const options = countries.map((c) => {
     let label = c.name;
     try {
@@ -36,8 +38,10 @@ export function useSalonCountries(api: BusinessApi, locale: Locale, enabled = tr
   return {
     countries,
     options,
+    failed: rows === 'failed',
     loading: rows === null,
     reload: () => {
+      generation.current++;
       setRows(null);
       setAttempt((n) => n + 1);
     },
