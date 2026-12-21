@@ -341,6 +341,24 @@ export interface NewServiceForm extends CopyForm {
   wishPhotos: boolean;
 }
 
+export function editServiceForm(
+  service: Service,
+  fields: Partial<NewServiceForm> = {},
+): NewServiceForm {
+  return {
+    name: service.name,
+    description: service.description ?? '',
+    buffer: String(service.bufferMinutes),
+    wishPhotos: service.wishPhotos,
+    price: priceInput(service.priceGrosze),
+    duration: String(service.durationMinutes),
+    active: service.active,
+    categoryId: service.categoryId,
+    staffIds: service.staffIds,
+    ...fields,
+  };
+}
+
 /**
  * Task 313: an empty form — 30 minutes, online, in the first category of the price list, done
  * by every specialist who takes visits (the owner unticks who does not do it).
@@ -396,7 +414,11 @@ export function newService(
 export type RatesForm = Record<string, { price: string; duration: string }>;
 
 /** Task 318: the own prices and durations of one service, for the form. */
-export function ratesForm(rates: StaffPrices, serviceId: string): RatesForm {
+export function ratesForm(
+  rates: StaffPrices,
+  serviceId: string,
+  overrides?: Record<string, Partial<RatesForm[string]>>,
+): RatesForm {
   const form: RatesForm = {};
   const row = (staffId: string) => {
     const found = form[staffId] ?? { price: '', duration: '' };
@@ -408,6 +430,8 @@ export function ratesForm(rates: StaffPrices, serviceId: string): RatesForm {
   for (const d of rates.durations) {
     if (d.serviceId === serviceId) row(d.staffId).duration = String(d.durationMinutes);
   }
+  for (const [staffId, fields] of Object.entries(overrides ?? {}))
+    Object.assign(row(staffId), fields);
   return form;
 }
 
@@ -456,4 +480,11 @@ export function ratesChange(
     prices: sameRows(prices, nowPrices, (r) => r.priceGrosze) ? null : prices,
     durations: sameRows(durations, nowDurations, (r) => r.durationMinutes) ? null : durations,
   };
+}
+
+// Compare only the fields submitted by this editor. Other fields may have changed concurrently.
+export function serviceMatches(service: Service, change: ServiceChange) {
+  return Object.entries(change).every(
+    ([key, value]) => key === 'version' || service[key as keyof Service] === value,
+  );
 }
