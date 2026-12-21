@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { fiscalReport, quantity, shiftLabel } from '../settlement';
+import { fiscalReport, quantity, settlementFailure, shiftLabel } from '../settlement';
 import { cashInput, parseCash, signed } from '../tillClose';
 import { parseTip, tipInput } from '../tip';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
@@ -88,7 +88,7 @@ function Field({
   label: string;
   value: string;
   set: (v: string) => void;
-  invalid?: boolean;
+  invalid?: boolean | string;
   t: Dictionary;
   numeric?: boolean;
 }) {
@@ -103,18 +103,26 @@ function Field({
         autoCapitalize={numeric ? 'none' : 'characters'}
         style={[s.input, invalid && { borderColor: colors.danger }]}
       />
-      {invalid && <ErrorText>{t.checkout.invalid}</ErrorText>}
+      {invalid && (
+        <ErrorText>! {typeof invalid === 'string' ? invalid : t.checkout.invalid}</ErrorText>
+      )}
     </View>
   );
 }
 
+type Failure = { visitId?: string; message: string; kind: ReturnType<typeof settlementFailure> };
+
 function VisitPayment({
+  failure,
+  clearFailure,
   visit: v,
   t,
   money,
   busy,
   pay,
 }: {
+  failure?: Failure;
+  clearFailure: () => void;
   visit: Visit;
   t: Dictionary;
   money: Money;
@@ -160,6 +168,7 @@ function VisitPayment({
                   accessibilityState={{ selected: active, disabled: busy || !canPay }}
                   disabled={busy || !canPay}
                   onPress={() => {
+                    clearFailure();
                     choose(m);
                     setPayout(undefined);
                   }}
@@ -196,12 +205,25 @@ function VisitPayment({
                 t={t}
                 label={t.checkout.noRevenue}
                 value={tip}
-                set={setTip}
+                set={(value) => {
+                  if (failure?.kind === 'input') clearFailure();
+                  setTip(value);
+                }}
                 invalid={tipGrosze === null}
               />
             )}
             {method === 'voucher' && (
-              <Field t={t} label={t.checkout.code} value={code} set={setCode} numeric={false} />
+              <Field
+                t={t}
+                label={t.checkout.code}
+                value={code}
+                invalid={failure?.kind === 'voucher' && failure.message}
+                set={(value) => {
+                  clearFailure();
+                  setCode(value);
+                }}
+                numeric={false}
+              />
             )}
             {ask && (
               <>
@@ -220,6 +242,7 @@ function VisitPayment({
                 />
               </>
             )}
+            {failure && failure.kind !== 'voucher' && <ErrorText>{failure.message}</ErrorText>}
             <Button
               disabled={
                 busy ||
@@ -267,7 +290,12 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   const [till, setTill] = useState<TillClose>();
   const [selected, select] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState<Failure>();
+  const pending = useRef(false);
+  const stale = failure?.kind === 'refresh';
+  function clearFailure() {
+    setFailure((current) => (current?.kind === 'refresh' ? current : undefined));
+  }
   const [counted, setCounted] = useState('');
   const [total, setTotal] = useState('');
   const [split, setSplit] = useState(false);
@@ -275,21 +303,6 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   const [products, setProducts] = useState('');
   const [saved, setSaved] = useState(false);
   const money = (n: number) => formatPrice(n, salon.currency, locale);
-  const run = useCallback(
-    async (action: () => Promise<void>) => {
-      setBusy(true);
-      setError('');
-      setSaved(false);
-      try {
-        await action();
-      } catch (e) {
-        setError(errorText(e, t) || t.error.network);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [t],
-  );
   const refresh = useCallback(
     async (initial = false) => {
       const data = await api.settlement(orgId, locationId, date);
@@ -313,19 +326,54 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
     },
     [api, date, locationId, orgId, manager],
   );
+  const run = useCallback(
+    async (
+      write?: () => Promise<unknown>,
+      options: { visitId?: string; initial?: boolean; finish?: boolean; close?: boolean } = {},
+    ) => {
+      if (pending.current) return;
+      pending.current = true;
+      setBusy(true);
+      setFailure(undefined);
+      setSaved(false);
+      let reading = !write;
+      try {
+        if (write) await write();
+        if (!options.close) {
+          reading = true;
+          await refresh(options.initial);
+        }
+        if (options.finish) select(undefined);
+      } catch (e) {
+        const kind = settlementFailure(e, reading);
+        setFailure({
+          visitId: options.visitId,
+          kind,
+          message:
+            kind === 'voucher' ? t.checkout.invalidVoucher : errorText(e, t) || t.error.network,
+        });
+      } finally {
+        pending.current = false;
+        setBusy(false);
+      }
+    },
+    [refresh, t],
+  );
   useEffect(() => {
-    void run(() => refresh(true));
-  }, [run, refresh]);
+    void run(undefined, { initial: true });
+  }, [run]);
   const row = selected
     ? day?.staff.find((r) => r.id === selected)
     : !manager && day?.staff.length === 1
       ? day.staff[0]
       : undefined;
+  const error =
+    failure && !row?.visits.some((v) => v.id === failure.visitId) ? failure.message : '';
   function back() {
     if (busy) return;
     if (selected) {
       select(undefined);
-      setError('');
+      clearFailure();
     } else onBack();
   }
   useEffect(() => {
@@ -338,28 +386,27 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   const waiting = day?.staff.find((r) => !r.settled);
   const cash = parseCash(counted);
   const fiscal = fiscalReport(total, split, services, products);
-  const finish = () =>
-    run(async () => {
-      if (!row) return;
-      await api.settlement(orgId, locationId, date, row);
-      await refresh();
-      select(undefined);
-    });
+  const finish = () => {
+    if (row) void run(() => api.settlement(orgId, locationId, date, row), { finish: true });
+  };
   const close = () =>
-    run(async () => {
-      if (!till || !fiscal || cash === null || waiting) return;
-      const result = await api.closeTill(
-        orgId,
-        locationId,
-        date,
-        cash,
-        till.close?.note ?? null,
-        till.close?.nonCashChecked,
-        fiscal,
-      );
-      setTill(result);
-      setSaved(true);
-    });
+    run(
+      async () => {
+        if (!till || !fiscal || cash === null || waiting) return;
+        const result = await api.closeTill(
+          orgId,
+          locationId,
+          date,
+          cash,
+          till.close?.note ?? null,
+          till.close?.nonCashChecked,
+          fiscal,
+        );
+        setTill(result);
+        setSaved(true);
+      },
+      { close: true },
+    );
   function comparison(label: string, text: string, set: (v: string) => void, expected: number) {
     const value = parseCash(text);
     return (
@@ -370,6 +417,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
           value={text}
           set={(v) => {
             setSaved(false);
+            clearFailure();
             set(v);
           }}
           invalid={!!text && value === null}
@@ -388,18 +436,12 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   return (
     <VisitActionLayout
       contentStyle={s.body}
-      error={
-        error ? (
-          <>
-            <ErrorText>{error}</ErrorText>
-          </>
-        ) : null
-      }
+      error={error ? <ErrorText>{error}</ErrorText> : null}
       action={
         row ? (
           <Button
             label={shiftLabel(row, locale, t)}
-            disabled={row.missing > 0 || row.settled || !!error}
+            disabled={row.missing > 0 || row.settled || stale}
             busy={busy}
             onPress={finish}
           />
@@ -411,11 +453,11 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
                 : t.day.tillClose + (waiting ? ' · ' + fill(w.wait, { name: waiting.name }) : '')
             }
             busy={busy}
-            disabled={!!waiting || !fiscal || cash === null || saved || !!error}
+            disabled={!!waiting || !fiscal || cash === null || saved || stale}
             onPress={close}
           />
         ) : error ? (
-          <Button label={t.day.refresh} onPress={() => run(() => refresh(true))} />
+          <Button label={t.day.refresh} onPress={() => run(undefined, { initial: true })} />
         ) : null
       }
     >
@@ -424,7 +466,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
         <Button
           kind="link"
           label={t.day.refresh}
-          onPress={() => run(() => refresh(!day))}
+          onPress={() => run(undefined, { initial: !day })}
           disabled={busy}
         />
       </View>
@@ -440,14 +482,20 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
               visit={v}
               t={t}
               money={money}
-              busy={busy}
+              busy={busy || stale}
+              failure={failure?.visitId === v.id ? failure : undefined}
+              clearFailure={() => {
+                if (failure?.visitId === v.id) clearFailure();
+              }}
               pay={(method, checkout) =>
-                run(async () => {
-                  if (v.paid && method !== 'voucher')
-                    await api.setPaid(orgId, locationId, v.id, v.version, true, method);
-                  else await api.checkout(orgId, locationId, v.id, v.version, checkout);
-                  await refresh();
-                })
+                run(
+                  async () => {
+                    if (v.paid && method !== 'voucher')
+                      await api.setPaid(orgId, locationId, v.id, v.version, true, method);
+                    else await api.checkout(orgId, locationId, v.id, v.version, checkout);
+                  },
+                  { visitId: v.id },
+                )
               }
             />
           ))}
@@ -492,12 +540,9 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
                   <Button
                     kind="secondary"
                     label={fill(t.reminder.unlock, { name: person.name })}
-                    disabled={busy}
+                    disabled={busy || stale}
                     onPress={() =>
-                      run(async () => {
-                        await api.changeReminder(orgId, locationId, date, person.id, 'unlock');
-                        await refresh();
-                      })
+                      run(() => api.changeReminder(orgId, locationId, date, person.id, 'unlock'))
                     }
                   />
                 )}

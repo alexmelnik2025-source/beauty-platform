@@ -85,6 +85,7 @@ export const ru: Dictionary = {
     paidTips: 'Чаевые выданы из кассы',
     code: 'Код сертификата',
     invalid: 'Проверьте сумму',
+    invalidVoucher: 'Проверьте код, срок действия и остаток ваучера.',
     noRevenue: 'Чаевые (не выручка)',
     tipReturned: 'Возврат чаевых',
   },

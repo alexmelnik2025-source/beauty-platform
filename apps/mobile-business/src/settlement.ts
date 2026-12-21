@@ -1,4 +1,4 @@
-import type { FiscalReport, Locale, Shift } from './api';
+import { ApiError, type FiscalReport, type Locale, type Shift } from './api';
 import { fill, type Dictionary } from './i18n';
 import { parseCash } from './tillClose';
 
@@ -32,4 +32,18 @@ export function fiscalReport(
   )
     return null;
   return { totalGrosze, servicesGrosze, productsGrosze };
+}
+
+// Only a rejected write can be corrected locally. A failed read cannot confirm a payment.
+export function settlementFailure(error: unknown, reading: boolean) {
+  if (reading || !(error instanceof ApiError)) return 'refresh';
+  if (
+    error.status === 409 &&
+    ['VOUCHER_BALANCE', 'VOUCHER_EXPIRED', 'VOUCHER_CANCELLED'].includes(error.code ?? '')
+  )
+    return 'voucher';
+  if (error.status === 400 || error.status === 422) {
+    return error.details.some((detail) => detail.path === 'voucherCode') ? 'voucher' : 'input';
+  }
+  return 'refresh';
 }

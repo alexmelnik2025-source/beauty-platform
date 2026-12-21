@@ -1,7 +1,7 @@
 import { expect, it } from '@jest/globals';
 import { DICTIONARIES } from '../src/i18n';
-import { quantity, fiscalReport, shiftLabel } from '../src/settlement';
-import type { Shift } from '../src/api';
+import { quantity, fiscalReport, shiftLabel, settlementFailure } from '../src/settlement';
+import { ApiError, type Shift } from '../src/api';
 
 it('keeps the shift action precise at one, few and many missing visits', () => {
   const t = DICTIONARIES.pl;
@@ -38,4 +38,26 @@ it('keeps zeroes, validates the optional fiscal breakdown in pennies and drops h
   expect(fiscalReport('1', true, '1', '0.01')).toBeNull();
   expect(fiscalReport('', false, '', '')).toBeNull();
   expect(fiscalReport('1,001', false, '', '')).toBeNull();
+});
+
+it('allows corrections only for rejected writes and scopes voucher errors to the code', () => {
+  const invalid = new ApiError(400, '', 'VALIDATION_ERROR', [
+    { path: 'voucherCode', message: 'Too long' },
+  ]);
+  expect(settlementFailure(invalid, false)).toBe('voucher');
+  expect(settlementFailure(new ApiError(409, '', 'VOUCHER_BALANCE'), false)).toBe('voucher');
+  expect(settlementFailure(new ApiError(400, '', 'VALIDATION_ERROR'), false)).toBe('input');
+  expect(settlementFailure(invalid, true)).toBe('refresh');
+});
+
+it('requires fresh totals after a lost response, stale version or failed reread', () => {
+  for (const failure of [
+    new Error(),
+    new ApiError(200, 'Invalid JSON'),
+    new ApiError(409, '', 'VERSION_CONFLICT'),
+    new ApiError(503, ''),
+  ]) {
+    expect(settlementFailure(failure, false)).toBe('refresh');
+  }
+  expect(settlementFailure(new ApiError(409, '', 'VOUCHER_BALANCE'), true)).toBe('refresh');
 });
