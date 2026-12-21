@@ -9,7 +9,7 @@ import { StaffDragHandle } from './StaffDragHandle';
 import { dragWords, saveStaffOrder } from '../staffDrag';
 import { type Dictionary } from '../i18n';
 import { nextSortOrder, teamForProfiles } from '../staffProfile';
-import { canMoveSpecialist } from '../team';
+import { canMoveSpecialist, uncertainWrite } from '../team';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ScheduleScreen } from './ScheduleScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -47,6 +47,11 @@ export function TeamHoursScreen(props: {
     null,
   );
 
+  const [pending, setPending] = useFormDraft<{ name: string; ids: string[] } | null>(
+    'teamHours.pending',
+    null,
+  );
+
   /** Task 372: only the latest read is shown — an older answer arriving later is dropped. */
   const reads = useRef(0);
   const load = useCallback(async () => {
@@ -56,7 +61,7 @@ export function TeamHoursScreen(props: {
       const staff = await api.staff(salon.orgId, salon.locationId);
       if (n === reads.current) setTeam(teamForProfiles(staff));
     } catch (e) {
-      if (n === reads.current) setLoadError(errorText(e, t));
+      if (n === reads.current) setLoadError(errorText(e, t) || t.error.network);
     }
   }, [api, salon, t]);
 
@@ -114,7 +119,7 @@ export function TeamHoursScreen(props: {
       );
       setInfo(p.orderSaved);
     } catch (e) {
-      setError(errorText(e, t));
+      setError(errorText(e, t) || t.error.network);
     } finally {
       writing.current = false;
       setBusy(false);
@@ -133,20 +138,44 @@ export function TeamHoursScreen(props: {
     }
     writing.current = true;
     setBusy(true);
+    let submitted = false;
     try {
+      let roster = team;
+      if (pending) {
+        roster = await api.staff(salon.orgId, salon.locationId);
+        setTeam(teamForProfiles(roster));
+        const added = roster.filter(
+          (person) =>
+            !pending.ids.includes(person.id) && person.displayName.trim() === pending.name,
+        );
+        if (added.length) {
+          if (added.length !== 1 || displayName !== pending.name) {
+            setError(t.rights.changedMeanwhile);
+            return;
+          }
+          resetNewName();
+          setPending(null);
+          setOpen({ id: added[0]!.id, name: added[0]!.displayName, notice: p.created });
+          return;
+        }
+      }
       const services = await api.services(salon.orgId, salon.locationId);
+      setPending({ name: displayName, ids: roster.map((person) => person.id) });
+      submitted = true;
       const created = await api.createStaff(salon.orgId, salon.locationId, {
         displayName,
-        sortOrder: nextSortOrder(team),
+        sortOrder: nextSortOrder(roster),
         serviceIds: services.filter((x) => x.active).map((x) => x.id),
       });
+      setPending(null);
       resetNewName();
       // Straight to their page: the working hours come next.
       setOpen({ id: created.id, name: created.displayName, notice: p.created });
     } catch (e) {
+      if (submitted && !uncertainWrite(e)) setPending(null);
       if (e instanceof ApiError && e.details.some(({ path }) => path === 'displayName')) {
         setNameError(t.error.generic);
-      } else setError(errorText(e, t));
+      } else setError(errorText(e, t) || t.error.network);
     } finally {
       writing.current = false;
       setBusy(false);
@@ -192,11 +221,17 @@ export function TeamHoursScreen(props: {
       <Heading>{s.teamTitle}</Heading>
       <Text style={styles.muted}>{team && team.length > 1 ? words.hint : s.teamHint}</Text>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      {loadError ? (
-        <>
-          <ErrorText>{loadError}</ErrorText>
-          <Button kind="secondary" label={t.day.refresh} onPress={load} />
-        </>
+      {loadError ? <ErrorText>{loadError}</ErrorText> : null}
+      {loadError || error === t.error.network ? (
+        <Button
+          kind="secondary"
+          label={t.day.refresh}
+          disabled={busy}
+          onPress={() => {
+            setError('');
+            void load();
+          }}
+        />
       ) : null}
       {info ? (
         <Text role="status" style={styles.info}>
@@ -307,7 +342,19 @@ export function TeamHoursScreen(props: {
           <Text style={styles.small}>{p.newHint}</Text>
           <View style={styles.row}>
             <Button label={p.create} busy={busy} onPress={create} />
-            <Button kind="link" label={p.cancel} disabled={busy} onPress={() => setNewName(null)} />
+            <Button
+              kind="link"
+              label={p.cancel}
+              disabled={busy}
+              onPress={() => {
+                setNewName(null);
+                setError('');
+                if (pending) {
+                  setPending(null);
+                  void load();
+                }
+              }}
+            />
           </View>
         </Card>
       ) : null}

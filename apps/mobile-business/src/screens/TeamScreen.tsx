@@ -16,7 +16,8 @@ import {
   rolesToInvite,
   teamOf,
   type Member,
-  type Team,
+  useTeamRead,
+  uncertainWrite,
 } from '../team';
 import {
   Button,
@@ -52,9 +53,6 @@ export function TeamScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const z = t.team;
-  const [team, setTeam] = useState<Team | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const reads = useRef(0);
   const [inviteProblem, setInviteProblem] = useState<'email' | 'phone' | 'alreadyMember' | null>(
     null,
   );
@@ -72,27 +70,40 @@ export function TeamScreen(props: {
   const roles = rolesToInvite(salon.role);
   const canManageAccess = salon.role === 'owner' || salon.role === 'manager';
 
-  const load = useCallback(async () => {
-    const read = ++reads.current;
-    setLoadError('');
-    try {
-      const [staff, members, invitations] = await Promise.all([
-        api.staff(salon.orgId, salon.locationId),
-        canManageAccess ? api.members(salon.orgId) : [],
-        canManageAccess ? api.invitations(salon.orgId) : [],
-      ]);
-      if (read === reads.current) setTeam(teamOf(staff, members, invitations, salon.locationId));
-    } catch (e) {
-      if (read === reads.current) setLoadError(errorText(e, t));
-    }
-  }, [api, salon, t, canManageAccess]);
-
-  useEffect(() => {
-    void load();
-    return () => {
-      reads.current++;
-    };
-  }, [load]);
+  const staff = useTeamRead(
+    useCallback(() => api.staff(salon.orgId, salon.locationId), [api, salon]),
+    t,
+  );
+  const members = useTeamRead(
+    useCallback(
+      () => (canManageAccess ? api.members(salon.orgId) : Promise.resolve([])),
+      [api, salon, canManageAccess],
+    ),
+    t,
+  );
+  const invitations = useTeamRead(
+    useCallback(
+      () => (canManageAccess ? api.invitations(salon.orgId) : Promise.resolve([])),
+      [api, salon, canManageAccess],
+    ),
+    t,
+  );
+  const resources = [staff, members, invitations];
+  const loadError = resources.find((part) => part.error)?.error;
+  const team = resources.some((part) => part.data)
+    ? teamOf(staff.data ?? [], members.data ?? [], invitations.data ?? [], salon.locationId)
+    : null;
+  const accessReady =
+    !!members.data &&
+    !!invitations.data &&
+    !members.error &&
+    !invitations.error &&
+    !members.loading &&
+    !invitations.loading;
+  function load(failedOnly = false) {
+    for (const part of resources) if (!failedOnly || part.error) void part.reload();
+  }
+  const [pending, setPending, resetPending] = useFormDraft<string[] | null>('team.pending', null);
 
   useEffect(() => {
     if (rights && canManageAccess) return;
@@ -115,6 +126,7 @@ export function TeamScreen(props: {
   }
 
   function closeForm() {
+    resetPending();
     resetForm();
     resetEmail();
     resetPhone();
@@ -123,7 +135,7 @@ export function TeamScreen(props: {
     setInviteProblem(null);
   }
 
-  async function send() {
+  async function send(checkOnly = false) {
     if (!form || !canManageAccess || writing.current) return;
     const checked = inviteBody(
       { email, phone },
@@ -141,19 +153,49 @@ export function TeamScreen(props: {
     }
     writing.current = true;
     setBusy(true);
+    setError('');
+    let before: string[] | undefined;
     try {
-      await api.invite(salon.orgId, checked.body);
+      const body = checked.body;
+      const list = pending
+        ? await invitations.reload()
+        : (invitations.data ?? (await invitations.reload()));
+      if (!list) return;
+      const existing = list.find(
+        (i) =>
+          (i.status === 'pending' ||
+            (i.status === 'accepted' && pending && !pending.includes(i.id))) &&
+          i.locationIds.includes(salon.locationId) &&
+          (i.email.toLowerCase() === body.email ||
+            (body.staffMemberId && body.staffMemberId === i.staffMemberId)),
+      );
+      if (existing) {
+        if (
+          existing.email.toLowerCase() !== body.email ||
+          existing.role !== body.role ||
+          (existing.staffMemberId ?? null) !== (body.staffMemberId ?? null) ||
+          (existing.phone ?? null) !== (body.phone ?? null)
+        ) {
+          setError(t.rights.changedMeanwhile);
+          return;
+        }
+      } else {
+        if (checkOnly) return;
+        before = list.map((i) => i.id);
+        await api.invite(salon.orgId, body);
+      }
       closeForm();
       setInfo(fill(z.sent, { email: checked.body.email }));
-      await load();
+      if (!existing) await invitations.reload();
     } catch (e) {
+      if (before && uncertainWrite(e)) setPending(before);
       const kind = inviteError(e);
       if (kind === 'alreadyMember' || kind === 'email' || kind === 'phone') {
         setError('');
         setInviteProblem(kind);
       } else {
         setInviteProblem(null);
-        setError(kind === 'other' ? errorText(e, t) : z.problem[kind]);
+        setError(kind === 'other' ? errorText(e, t) || t.error.network : z.problem[kind]);
       }
     } finally {
       writing.current = false;
@@ -161,24 +203,40 @@ export function TeamScreen(props: {
     }
   }
 
-  async function act(run: () => Promise<void>, done: string) {
+  async function act(run: () => Promise<void>, done: string, verify: () => Promise<boolean>) {
     if (writing.current) return;
     writing.current = true;
     setBusy(true);
+    setInfo('');
+    setError('');
     try {
-      await run();
-      setInfo(done);
-      setError('');
-      await load();
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'CANNOT_REMOVE_OWNER') {
-        setError(t.rights.changedMeanwhile);
-        await load();
-      } else setError(errorText(e, t));
+      let failure: string | undefined;
+      try {
+        await run();
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'CANNOT_REMOVE_OWNER') {
+          setError(t.rights.changedMeanwhile);
+          load();
+          return;
+        }
+        failure = errorText(e, t) || t.error.network;
+      }
+      const gone = await verify();
+      if (failure && !gone) setError(failure);
+      else setInfo(done);
     } finally {
       writing.current = false;
       setBusy(false);
     }
+  }
+
+  function cancel(id: string) {
+    return act(
+      () => api.cancelInvitation(salon.orgId, id),
+      z.cancelled,
+      async () =>
+        (await invitations.reload())?.some((i) => i.id === id && i.status === 'pending') === false,
+    );
   }
 
   function removeButtons(member: Member, name: string) {
@@ -202,7 +260,18 @@ export function TeamScreen(props: {
             busy={busy}
             onPress={() => {
               setRemoveId(null);
-              void act(() => api.removeMember(salon.orgId, member.membershipId), z.removed);
+              void act(
+                () => api.removeMember(salon.orgId, member.membershipId),
+                z.removed,
+                async () => {
+                  void staff.reload();
+                  return (
+                    (await members.reload())?.some(
+                      (m) => m.membershipId === member.membershipId,
+                    ) === false
+                  );
+                },
+              );
             }}
           />
           <Button kind="secondary" label={z.no} onPress={() => setRemoveId(null)} />
@@ -286,7 +355,7 @@ export function TeamScreen(props: {
         ) : null}
         <Text style={styles.muted}>{z.hint}</Text>
         <View style={styles.row}>
-          <Button label={z.send} busy={busy} onPress={send} />
+          <Button label={z.send} disabled={!accessReady} busy={busy} onPress={() => send()} />
           <Button kind="secondary" label={z.cancel} disabled={busy} onPress={closeForm} />
         </View>
       </Card>
@@ -319,10 +388,24 @@ export function TeamScreen(props: {
         </Text>
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
+      {error === t.error.network && !loadError ? (
+        <Button
+          kind="secondary"
+          label={t.day.refresh}
+          disabled={busy}
+          onPress={() => {
+            if (pending && form) void send(true);
+            else {
+              setError('');
+              load();
+            }
+          }}
+        />
+      ) : null}
       {loadError ? (
         <>
           <ErrorText>{loadError}</ErrorText>
-          <Button kind="secondary" label={t.day.refresh} onPress={load} />
+          <Button kind="secondary" label={t.day.refresh} onPress={() => load(true)} />
         </>
       ) : null}
 
@@ -331,7 +414,7 @@ export function TeamScreen(props: {
       ) : canManageAccess ? (
         <Button
           label={z.newPerson}
-          disabled={busy}
+          disabled={busy || !accessReady}
           onPress={() => openForm({ staffMemberId: null, name: null })}
         />
       ) : null}
@@ -345,7 +428,9 @@ export function TeamScreen(props: {
           <Text role="heading" aria-level={2} style={styles.section}>
             {z.specialists}
           </Text>
-          {team.specialists.length === 0 ? <Text style={styles.muted}>{z.none}</Text> : null}
+          {staff.data && team.specialists.length === 0 ? (
+            <Text style={styles.muted}>{z.none}</Text>
+          ) : null}
           {team.specialists.length > 0 ? (
             <Card>
               {team.specialists.map((row, index) => (
@@ -353,7 +438,7 @@ export function TeamScreen(props: {
                   key={row.staff.id}
                   style={[styles.tableRow, index > 0 && styles.tableDivider]}
                 >
-                  {canManageAccess && row.state === 'none' ? (
+                  {canManageAccess && accessReady && row.state === 'none' ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={fill(z.inviteFor, { name: row.staff.displayName })}
@@ -392,19 +477,13 @@ export function TeamScreen(props: {
                         row.staff.id,
                         languages,
                       );
-                      setTeam(
+                      staff.setData(
                         (current) =>
-                          current && {
-                            ...current,
-                            specialists: current.specialists.map((entry) =>
-                              entry.staff.id === updated.id
-                                ? {
-                                    ...entry,
-                                    staff: { ...entry.staff, languages: updated.languages },
-                                  }
-                                : entry,
-                            ),
-                          },
+                          current?.map((entry) =>
+                            entry.id === updated.id
+                              ? { ...entry, languages: updated.languages }
+                              : entry,
+                          ) ?? null,
                       );
                     }}
                   />
@@ -427,12 +506,7 @@ export function TeamScreen(props: {
                         disabled={busy || !mayCancelInvitation(salon.role, row.invitation.role)}
                         label={z.cancelInvitation}
                         a11yLabel={`${z.cancelInvitation}: ${row.staff.displayName}`}
-                        onPress={() =>
-                          void act(
-                            () => api.cancelInvitation(salon.orgId, row.invitation.id),
-                            z.cancelled,
-                          )
-                        }
+                        onPress={() => void cancel(row.invitation.id)}
                       />
                     </>
                   ) : null}
@@ -478,9 +552,7 @@ export function TeamScreen(props: {
                       disabled={busy || !mayCancelInvitation(salon.role, i.role)}
                       label={z.cancelInvitation}
                       a11yLabel={`${z.cancelInvitation}: ${i.email}`}
-                      onPress={() =>
-                        void act(() => api.cancelInvitation(salon.orgId, i.id), z.cancelled)
-                      }
+                      onPress={() => void cancel(i.id)}
                     />
                   </View>
                 ))}

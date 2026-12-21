@@ -2,12 +2,15 @@ import { checkedPhotoType, Portfolio } from './ProfilePhotos';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import * as ImagePicker from 'expo-image-picker';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Image, StyleSheet, Switch, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type ServiceList, type StaffList } from '../api';
+import { ApiError, type BusinessApi } from '../api';
+import { useTeamRead, uncertainWrite } from '../team';
+import { sameSelection } from '../profile';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
+  appliedProfileChange,
   profileChanges,
   profileForm,
   serviceChoices,
@@ -70,8 +73,29 @@ export function StaffProfileSection(props: {
 }) {
   const { api, t, salon, staffId, onRenamed } = props;
   const p = t.staffProfile;
-  const [staff, setStaff] = useState<StaffList[number] | null>(null);
-  const [services, setServices] = useState<ServiceList>([]);
+  const lifetime = useScreenLifetime(salon, staffId);
+  const profile = useTeamRead(
+    useCallback(async () => {
+      const list = await withNetworkTimeout(
+        api.staff(salon.orgId, salon.locationId),
+        lifetime.current?.signal,
+      );
+      return list.find((person) => person.id === staffId) ?? null;
+    }, [api, salon, staffId, lifetime]),
+    t,
+  );
+  const catalog = useTeamRead(
+    useCallback(
+      () =>
+        withNetworkTimeout(api.services(salon.orgId, salon.locationId), lifetime.current?.signal),
+      [api, salon, lifetime],
+    ),
+    t,
+  );
+  const { data: staff, setData: setStaff } = profile;
+  const services = catalog.data;
+  const readError = profile.error || catalog.error;
+  const loading = profile.loading;
   const [draft, setDraft] = useFormDraft<ProfileDraft | null>(`staffProfile.${staffId}`, null);
   const savedForm = staff && profileForm(staff);
   const form = savedForm &&
@@ -86,43 +110,12 @@ export function StaffProfileSection(props: {
   const [nameInvalid, setNameInvalid] = useState(false);
   const [bioInvalid, setBioInvalid] = useState(false);
   const nameError = form && form.displayName.trim().length > 80 ? `${p.name} (≤ 80)` : p.noName;
-  const [readError, setReadError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const lifetime = useScreenLifetime(salon, staffId);
-  const latestRead = useRef(0);
   const submitting = useRef(false);
+  const verifyServices = useRef(false);
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   /** Task 339: "Usunąć zdjęcie?" is open. */
   const [removingPhoto, setRemovingPhoto] = useState(false);
-
-  const load = useCallback(async () => {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted) return;
-    const request = ++latestRead.current;
-    setLoading(true);
-    setReadError('');
-    try {
-      const [list, offered] = await withNetworkTimeout(
-        Promise.all([
-          api.staff(salon.orgId, salon.locationId),
-          api.services(salon.orgId, salon.locationId),
-        ]),
-        signal,
-      );
-      if (signal.aborted || request !== latestRead.current) return;
-      setStaff(list.find((s) => s.id === staffId) ?? null);
-      setServices(offered);
-    } catch (e) {
-      if (!signal.aborted && request === latestRead.current) setReadError(errorText(e, t));
-    } finally {
-      if (!signal.aborted && request === latestRead.current) setLoading(false);
-    }
-  }, [api, salon, staffId, t, lifetime]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   function editField<K extends keyof ProfileFields>(key: K, value: ProfileFields[K]) {
     setRejectedFields((fields) => fields.filter((field) => field !== key));
@@ -164,24 +157,48 @@ export function StaffProfileSection(props: {
       setDraft(null);
       return;
     }
+    if (checked.serviceIds && !services) return;
     let saved = staff;
     try {
       if (checked.change) {
-        saved = await api.updateStaff(
-          salon.orgId,
-          salon.locationId,
-          staffId,
-          staff.version,
-          checked.change,
-        );
+        try {
+          saved = await api.updateStaff(
+            salon.orgId,
+            salon.locationId,
+            staffId,
+            staff.version,
+            checked.change,
+          );
+        } catch (e) {
+          const conflict = e instanceof ApiError && e.code === 'VERSION_CONFLICT';
+          if (!conflict && !uncertainWrite(e)) throw e;
+          const fresh = await profile.reload();
+          if (!fresh) return;
+          if (!appliedProfileChange(fresh, checked.change)) {
+            if (fresh.displayName !== staff.displayName) onRenamed(fresh.displayName);
+            setError(conflict ? p.changedMeanwhile : errorText(e, t) || t.error.network);
+            return;
+          }
+          saved = fresh;
+        }
       }
       if (checked.serviceIds) {
-        saved = await api.setStaffServices(
-          salon.orgId,
-          salon.locationId,
-          staffId,
-          checked.serviceIds,
-        );
+        // A lost PUT may already have replaced the list. Reapply only the edited choices.
+        if (verifyServices.current) {
+          const fresh = await profile.reload();
+          if (!fresh) return;
+          saved = fresh;
+          verifyServices.current = false;
+        }
+        const ids = editedChoices(saved.serviceIds, draft?.serviceIds);
+        if (!sameSelection(ids, saved.serviceIds)) {
+          try {
+            saved = await api.setStaffServices(salon.orgId, salon.locationId, staffId, ids);
+          } catch (e) {
+            verifyServices.current = uncertainWrite(e);
+            throw e;
+          }
+        }
       }
       setStaff(saved);
       setDraft((current) => (current === draft ? null : current));
@@ -194,19 +211,13 @@ export function StaffProfileSection(props: {
           current && current === draft ? { serviceIds: current.serviceIds } : current,
         );
       }
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
-        setError(p.changedMeanwhile);
-        setDraft((current) => (current === draft ? null : current));
-        await load();
-      } else {
-        const fields = e instanceof ApiError ? e.details.map(({ path }) => path) : [];
-        setRejectedFields(fields);
-        if (
-          !fields.length ||
-          fields.some((field) => !['displayName', 'bio', 'customSpecialty'].includes(field))
-        )
-          setError(errorText(e, t));
-      }
+      const fields = e instanceof ApiError ? e.details.map(({ path }) => path) : [];
+      setRejectedFields(fields);
+      if (
+        !fields.length ||
+        fields.some((field) => !['displayName', 'bio', 'customSpecialty'].includes(field))
+      )
+        setError(errorText(e, t) || t.error.network);
     } finally {
       if (saved !== staff) {
         if (saved.displayName !== staff.displayName) onRenamed(saved.displayName);
@@ -227,13 +238,13 @@ export function StaffProfileSection(props: {
       );
       if (signal.aborted || result === 'canceled') return;
       if (result !== 'saved') return setError(t.salon[result]);
-      await load();
+      await profile.reload();
       if (signal.aborted) return;
       setInfo(p.photoSaved);
       props.onSaved?.();
     } catch (e) {
       if (signal.aborted) return;
-      setError(uploadErrorText(e, t) ?? errorText(e, t));
+      setError(uploadErrorText(e, t) ?? (errorText(e, t) || t.error.network));
     }
   }
 
@@ -241,14 +252,20 @@ export function StaffProfileSection(props: {
     setRemovingPhoto(false);
     setError('');
     setInfo('');
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
+    let failure: string | undefined;
     try {
       await api.removeStaffPhoto(salon.orgId, salon.locationId, staffId);
-      await load();
-      setInfo(p.photoRemoved);
-      props.onSaved?.();
     } catch (e) {
-      setError(errorText(e, t));
+      failure = errorText(e, t) || t.error.network;
     }
+    if (signal.aborted) return;
+    const fresh = await profile.reload();
+    if (signal.aborted) return;
+    if (failure && (!fresh || fresh.photoUrl)) return setError(failure);
+    setInfo(p.photoRemoved);
+    props.onSaved?.();
   }
 
   const retry = (
@@ -256,8 +273,14 @@ export function StaffProfileSection(props: {
       kind="secondary"
       label={readError ? t.retry : t.day.refresh}
       a11yLabel={`${readError ? t.retry : t.day.refresh}: ${p.title}`}
-      busy={loading}
-      onPress={load}
+      busy={busy}
+      onPress={() => {
+        if (profile.error || !staff || error === t.error.network) {
+          setError('');
+          void profile.reload();
+        }
+        if (catalog.error) void catalog.reload();
+      }}
     />
   );
   const readFeedback = readError ? (
@@ -281,7 +304,7 @@ export function StaffProfileSection(props: {
       </View>
     );
 
-  const offered = services.filter((s) => s.active);
+  const offered = services?.filter((s) => s.active);
   const specialtyText = [
     ...staff.specialties.map((c) => p.names[c]),
     ...(staff.customSpecialty ? [staff.customSpecialty] : []),
@@ -301,6 +324,7 @@ export function StaffProfileSection(props: {
         editable={salon.role !== 'staff' || !!props.ownProfile}
       />
       {error ? <ErrorText>{error}</ErrorText> : null}
+      {error === t.error.network && !readError ? retry : null}
       {info ? (
         <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
           {info}
@@ -358,7 +382,7 @@ export function StaffProfileSection(props: {
             ) : null}
             <Text style={styles.value}>{specialtyText || p.noSpecialty}</Text>
             <Text style={styles.muted}>{staff.bio ?? p.noBio}</Text>
-            {staff.serviceIds.length > 0 ? (
+            {!offered ? null : staff.serviceIds.length > 0 ? (
               <Text style={styles.muted}>
                 {fill(p.servicesCount, {
                   count: String(staff.serviceIds.length),
@@ -496,45 +520,56 @@ export function StaffProfileSection(props: {
             />
           </View>
 
-          <View style={styles.field}>
-            <Text style={styles.label}>{p.services}</Text>
-            <Text style={styles.small}>{p.servicesHint}</Text>
-            {serviceChoices(services, [...staff.serviceIds, ...form.serviceIds]).map((service) => {
-              const on = form.serviceIds.includes(service.id);
-              const label = service.active ? service.name : `${service.name} · ${p.hidden}`;
-              return (
-                <Pressable
-                  key={service.id}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={label}
-                  accessibilityState={{ checked: on }}
-                  aria-checked={on}
-                  onPress={() =>
-                    setDraft(
-                      (current) =>
-                        current && {
-                          ...current,
-                          serviceIds: editChoice(
-                            staff.serviceIds,
-                            current.serviceIds,
-                            service.id,
-                            !on,
-                          ),
-                        },
-                    )
-                  }
-                  style={styles.check}
-                >
-                  <Text style={[styles.box, on && styles.boxOn]}>{on ? '✓' : ''}</Text>
-                  <Text style={[styles.text, { flexShrink: 1 }]}>{label}</Text>
-                </Pressable>
-              );
-            })}
-            {form.serviceIds.length === 0 ? <Text style={styles.warn}>{p.noServices}</Text> : null}
-          </View>
+          {services && (
+            <View style={styles.field}>
+              <Text style={styles.label}>{p.services}</Text>
+              <Text style={styles.small}>{p.servicesHint}</Text>
+              {serviceChoices(services, [...staff.serviceIds, ...form.serviceIds]).map(
+                (service) => {
+                  const on = form.serviceIds.includes(service.id);
+                  const label = service.active ? service.name : `${service.name} · ${p.hidden}`;
+                  return (
+                    <Pressable
+                      key={service.id}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={label}
+                      accessibilityState={{ checked: on }}
+                      aria-checked={on}
+                      onPress={() =>
+                        setDraft(
+                          (current) =>
+                            current && {
+                              ...current,
+                              serviceIds: editChoice(
+                                staff.serviceIds,
+                                current.serviceIds,
+                                service.id,
+                                !on,
+                              ),
+                            },
+                        )
+                      }
+                      style={styles.check}
+                    >
+                      <Text style={[styles.box, on && styles.boxOn]}>{on ? '✓' : ''}</Text>
+                      <Text style={[styles.text, { flexShrink: 1 }]}>{label}</Text>
+                    </Pressable>
+                  );
+                },
+              )}
+              {form.serviceIds.length === 0 ? (
+                <Text style={styles.warn}>{p.noServices}</Text>
+              ) : null}
+            </View>
+          )}
 
           <View style={styles.row}>
-            <Button label={p.save} busy={busy} onPress={() => run(save)} />
+            <Button
+              label={p.save}
+              disabled={loading || !!(draft?.serviceIds?.length && !services)}
+              busy={busy}
+              onPress={() => run(save)}
+            />
             <Button kind="link" label={p.cancel} disabled={busy} onPress={() => setDraft(null)} />
           </View>
         </Card>

@@ -127,3 +127,12 @@ export function movedOrder(team: StaffList, id: string, delta: -1 | 1): string[]
 export function nextSortOrder(team: StaffList): number {
   return team.reduce((max, s) => Math.max(max, s.sortOrder + 10), 0);
 }
+
+/** Only compare submitted fields. Unrelated edits from another session remain intact. */
+export function appliedProfileChange(staff: Staff, change: StaffChange): boolean {
+  return (Object.keys(change) as (keyof StaffChange)[]).every((key) =>
+    key === 'specialties'
+      ? sameList(staff.specialties, change.specialties!)
+      : staff[key] === change[key],
+  );
+}
