@@ -54,19 +54,22 @@ export function NotificationsScreen(props: {
     { screen: 'visit' }
   > | null>(null);
   const [access, setAccess] = useState(() => businessMenuAccess(salon.role));
-  useEffect(() => {
-    if (salon.role !== 'staff') return;
-    let active = true;
-    void api
-      .permissions(salon.orgId)
-      .then(({ me }) => {
-        if (active) setAccess(businessMenuAccess(me.role, me.permissions));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [api, salon]);
+  const accessRequest = useRef(0);
+  const refreshAccess = useCallback(
+    async (signal: AbortSignal) => {
+      if (salon.role !== 'staff') return;
+      const request = ++accessRequest.current;
+      setAccess(businessMenuAccess('staff'));
+      try {
+        const { me } = await withNetworkTimeout(api.permissions(salon.orgId), signal);
+        if (!signal.aborted && request === accessRequest.current && me.role === 'staff')
+          setAccess(businessMenuAccess('staff', me.permissions));
+      } catch {
+        // Keep staff defaults until the next refresh confirms access.
+      }
+    },
+    [api, salon],
+  );
   const canOpenShop = access.shop;
   const n = t.notifications;
   const [inbox, setInbox] = useState(() => noticeCache.peek(salon));
@@ -97,6 +100,7 @@ export function NotificationsScreen(props: {
       const cached = noticeCache.peek(salon);
       const before = action === 'older' ? shown.current?.before : undefined;
       if (action === 'older' && !before) return;
+      if (action !== 'older') void refreshAccess(signal);
       if (action === 'initial' && cached?.notices.length) return;
       onReadRetry(signal, () => void load(action === 'older' ? 'older' : 'refresh'));
       reading.current = signal;
@@ -126,7 +130,7 @@ export function NotificationsScreen(props: {
         if (!signal.aborted) setLoading(null);
       }
     },
-    [api, salon, lifetime, publish],
+    [api, salon, lifetime, publish, refreshAccess],
   );
 
   useEffect(() => {
@@ -218,7 +222,11 @@ export function NotificationsScreen(props: {
         locale={locale}
         open={open}
         canOpenShop={canOpenShop}
-        error={!item.read && markErrors.has(item.id) ? errorText(markErrors.get(item.id), t) : null}
+        error={
+          !item.read && markErrors.has(item.id)
+            ? errorText(markErrors.get(item.id), t) || t.error.network
+            : null
+        }
         retry={markRead}
         retryDisabled={markingAll}
       />
@@ -290,7 +298,7 @@ export function NotificationsScreen(props: {
           ) : null}
           {unread && markErrors.has('all') && (
             <>
-              <ErrorText>{errorText(markErrors.get('all'), t)}</ErrorText>
+              <ErrorText>{errorText(markErrors.get('all'), t) || t.error.network}</ErrorText>
               <Button
                 kind="secondary"
                 label={t.retry}

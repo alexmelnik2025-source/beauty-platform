@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffAlertSettings } from '../api';
+import { submittedFieldsMatch } from '../messages';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
@@ -40,13 +41,25 @@ export function StaffAlertSettingsSection({
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const saving = useRef(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   async function load() {
     setBusy(true);
     setError('');
     try {
-      setSettings(await api.getStaffAlertSettings(salon.orgId, salon.locationId));
-      setChanges({});
+      const current = await api.getStaffAlertSettings(salon.orgId, salon.locationId);
+      setSettings(current);
+      setNeedsRefresh(false);
+      if (settings) {
+        const matches = submittedFieldsMatch(current, changes);
+        setConflict(!matches);
+        if (matches) {
+          setChanges({});
+          setSaved(true);
+        }
+      }
     } catch (err) {
+      setNeedsRefresh(true);
       setError(errorText(err, t) || t.error.network);
     } finally {
       setBusy(false);
@@ -62,6 +75,9 @@ export function StaffAlertSettingsSection({
     );
     setChanges((previous) => {
       const next = { ...previous, ...patch };
+      for (const key of Object.keys(patch) as (keyof StaffAlertSettings)[]) {
+        if (patch[key] === settings?.[key]) delete next[key];
+      }
       if (patch.awaitingApproval === false && invalid.includes('awaitingApprovalHours')) {
         delete next.awaitingApprovalHours;
       }
@@ -72,7 +88,8 @@ export function StaffAlertSettingsSection({
     setSaved(false);
   }
   async function save() {
-    if (!settings || busy || saved) return;
+    if (!settings || busy || saved || saving.current || needsRefresh) return;
+    saving.current = true;
     setInvalid([]);
     setBusy(true);
     setError('');
@@ -89,8 +106,6 @@ export function StaffAlertSettingsSection({
       setSaved(true);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setConflict(true);
-        setSettings(null);
         await load();
       } else {
         const fields =
@@ -109,6 +124,7 @@ export function StaffAlertSettingsSection({
         else setError(errorText(err, t) || t.error.network);
       }
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -236,10 +252,10 @@ export function StaffAlertSettingsSection({
                 (v) => edit({ tillDifferenceGrosze: Math.round(v * 100) }),
               )}
               <Button
-                label={error ? t.retry : words.save}
+                label={needsRefresh ? t.day.refresh : error ? t.retry : words.save}
                 disabled={saved}
                 busy={busy}
-                onPress={save}
+                onPress={needsRefresh ? load : save}
               />
             </>
           )}

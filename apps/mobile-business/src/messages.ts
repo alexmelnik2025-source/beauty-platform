@@ -139,3 +139,10 @@ export function messagesChanges(
   }
   return { changes };
 }
+
+/** Version and unrelated settings may have changed since this write. */
+export function submittedFieldsMatch<T extends object>(saved: T, patch: Partial<T>): boolean {
+  return (Object.keys(patch) as (keyof T)[]).every(
+    (key) => (saved[key] ?? null) === (patch[key] ?? null),
+  );
+}

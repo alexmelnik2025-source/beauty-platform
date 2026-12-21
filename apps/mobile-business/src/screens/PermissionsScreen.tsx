@@ -13,6 +13,7 @@ import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import {
   categoryBody,
+  categoryMatches,
   categoryForm,
   changedMeanwhile,
   effective,
@@ -44,7 +45,11 @@ type MemberDraft = {
   categoryId?: string | null;
   exceptions?: Partial<Record<PermissionKey, Exception>>;
 };
-type CategoryDraft = { name?: string; permissions?: PermissionMap };
+type CategoryDraft = {
+  attempted?: { name: string; permissions: PermissionMap };
+  name?: string;
+  permissions?: PermissionMap;
+};
 
 function permissionChange<T>(
   changes: Partial<Record<PermissionKey, T>> | undefined,
@@ -94,6 +99,14 @@ function SalonPermissions(props: Props) {
     categories: [],
     people: [],
   });
+  // The offline banner already announces the outage. Keep the action hint readable locally.
+  function actionError(message: string) {
+    return message === t.error.network ? (
+      <Text style={{ color: colors.danger }}>{message}</Text>
+    ) : (
+      <ErrorText>{message}</ErrorText>
+    );
+  }
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const pending = useRef(false);
@@ -171,7 +184,7 @@ function SalonPermissions(props: Props) {
         if (perms) setAccess(perms);
         setDirectory(directory);
         setLoadFailure(null);
-        return true;
+        return directory;
       } catch (cause) {
         if (!signal.aborted) setLoadFailure({ cause });
         return false;
@@ -199,6 +212,7 @@ function SalonPermissions(props: Props) {
     action: () => Promise<Directory>,
     done: string,
     onSaved?: () => void,
+    matches?: (current: Directory) => boolean,
     onSaveError?: (err: unknown) => boolean,
   ): Promise<boolean> {
     const signal = active.current?.signal;
@@ -220,10 +234,23 @@ function SalonPermissions(props: Props) {
       return true;
     } catch (e) {
       if (signal.aborted) return false;
-      if (changedMeanwhile(e) || (e instanceof ApiError && e.code === 'NOT_A_STAFF_MEMBER')) {
-        setError(r.changedMeanwhile);
-        if (await load(signal, false)) closeEditor();
-      } else if (!onSaveError?.(e)) setError(errorText(e, t));
+      if (
+        e instanceof ApiError &&
+        (changedMeanwhile(e) ||
+          e.code === 'NOT_A_STAFF_MEMBER' ||
+          e.status === 404 ||
+          (e.code === 'CATEGORY_NAME_TAKEN' && categoryDraft?.attempted))
+      ) {
+        const current = await load(signal, false);
+        if (!current || signal.aborted) return false;
+        if (matches?.(current)) {
+          onSaved?.();
+          setInfo(done);
+          return true;
+        }
+        // Drafts contain only explicit choices. Render them over the latest directory.
+        if (!onSaveError?.(e)) setError(r.changedMeanwhile);
+      } else if (!onSaveError?.(e)) setError(errorText(e, t) || t.error.network);
       return false;
     } finally {
       pending.current = false;
@@ -270,11 +297,17 @@ function SalonPermissions(props: Props) {
       },
       r.saved,
       closeEditor,
+      (current) =>
+        current.people.some(
+          (person) =>
+            person.membershipId === member.membershipId &&
+            memberUnchanged(person, editing.categoryId, editing.overrides),
+        ),
     );
   }
 
   async function saveCategory() {
-    if (!catForm || !categoryId) return;
+    if (!catForm || !categoryId || !catalog) return;
     const body = categoryBody(catForm);
     if (!body.ok) {
       setError('');
@@ -283,8 +316,26 @@ function SalonPermissions(props: Props) {
       return;
     }
     const existing = categoriesById.get(categoryId);
+    const matches = (category: Category) =>
+      categoryMatches(category, body.name, body.permissions, catalog);
+    const retry = !existing && categoryDraft?.attempted;
+    const canRecover =
+      retry &&
+      retry.name === body.name &&
+      catalog.every(({ key }) => retry.permissions[key] === body.permissions[key]);
     await run(
       async () => {
+        let list = categories;
+        if (canRecover) {
+          list = await api.staffCategories(orgId);
+          if (list.some(matches)) return { people, categories: list };
+        }
+        if (!existing && !list.some((category) => category.name === body.name)) {
+          setCategoryDraft((current) => ({
+            ...current,
+            attempted: { name: body.name, permissions: body.permissions },
+          }));
+        }
         const saved = existing
           ? await api.updateStaffCategory(salon.orgId, existing.id, existing.version, {
               name: body.name,
@@ -294,21 +345,27 @@ function SalonPermissions(props: Props) {
               name: body.name,
               permissions: body.permissions,
             });
-        const next = categories.filter((category) => category.id !== saved.id);
+        const next = list.filter((category) => category.id !== saved.id);
         next.push(saved);
         return { people, categories: next.sort((a, b) => a.name.localeCompare(b.name)) };
       },
       r.categorySaved,
       closeEditor,
+      (current) =>
+        current.categories.some(
+          (category) => (existing ? category.id === existing.id : canRecover) && matches(category),
+        ),
       (err) => {
         if (
           err instanceof ApiError &&
           (err.code === 'CATEGORY_NAME_TAKEN' || err.details.some(({ path }) => path === 'name'))
         ) {
+          if (!existing)
+            setCategoryDraft((current) => current && { ...current, attempted: undefined });
           setNameError(errorText(err, t));
           return true;
         }
-        if (existing) setCategoryDraft((current) => current && { name: current.name });
+
         return false;
       },
     );
@@ -418,7 +475,7 @@ function SalonPermissions(props: Props) {
             {t.navigation.unsaved}
           </Text>
         ) : null}
-        {error ? <ErrorText>{error}</ErrorText> : null}
+        {error ? actionError(error) : null}
         <View style={styles.row}>
           <Button label={r.save} busy={busy} onPress={() => saveMember(member)} />
           <Button kind="link" disabled={busy} label={r.cancel} onPress={closeEditor} />
@@ -481,7 +538,7 @@ function SalonPermissions(props: Props) {
             {t.navigation.unsaved}
           </Text>
         ) : null}
-        {error ? <ErrorText>{error}</ErrorText> : null}
+        {error ? actionError(error) : null}
         <View style={styles.row}>
           <Button label={r.save} busy={busy} onPress={saveCategory} />
           <Button kind="link" disabled={busy} label={r.cancel} onPress={closeEditor} />
@@ -501,15 +558,20 @@ function SalonPermissions(props: Props) {
   );
 
   function removeCategory(category: Category) {
-    void run(async () => {
-      await api.deleteStaffCategory(salon.orgId, category.id);
-      return {
-        categories: categories.filter((c) => c.id !== category.id),
-        people: people.map((person) =>
-          person.staffCategoryId === category.id ? { ...person, staffCategoryId: null } : person,
-        ),
-      };
-    }, r.removed).then((ok) => {
+    void run(
+      async () => {
+        await api.deleteStaffCategory(salon.orgId, category.id);
+        return {
+          categories: categories.filter((c) => c.id !== category.id),
+          people: people.map((person) =>
+            person.staffCategoryId === category.id ? { ...person, staffCategoryId: null } : person,
+          ),
+        };
+      },
+      r.removed,
+      undefined,
+      (current) => !current.categories.some((c) => c.id === category.id),
+    ).then((ok) => {
       if (ok) setRemoving(null);
     });
   }
@@ -542,10 +604,10 @@ function SalonPermissions(props: Props) {
           {info}
         </Text>
       ) : null}
-      {error && !catForm && !editing ? <ErrorText>{error}</ErrorText> : null}
+      {error && !catForm && !editing ? actionError(error) : null}
       {loadFailure ? (
         <View style={{ gap: 8 }}>
-          <ErrorText>{errorText(loadFailure.cause, t)}</ErrorText>
+          {actionError(errorText(loadFailure.cause, t) || t.error.network)}
           <Button
             label={t.retry}
             disabled={busy}
