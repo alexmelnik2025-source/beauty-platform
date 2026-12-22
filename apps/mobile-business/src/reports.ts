@@ -1,4 +1,4 @@
-import type { BusinessApi, SalonReport } from './api';
+import type { BusinessApi, SalonReport, StaffCommissions } from './api';
 import { addDays } from './day';
 import { rateFields } from './commissions';
 import { OfflineError } from './network';
@@ -152,30 +152,60 @@ export function reportAmounts(
 
 // A lost PUT response does not tell us whether the server applied the rates.
 // Reconcile before another write, including when the user edited the draft again.
-export function reportCommissionSave(api: BusinessApi): BusinessApi['setCommission'] {
+export function reportCommissionApi(api: BusinessApi, today: string): BusinessApi {
+  const scoped: BusinessApi = Object.create(api);
+  let list: StaffCommissions | undefined;
   const uncertain = new Set<string>();
-  return async (org, location, staff, change) => {
+  scoped.commissions = async (org, location) => {
+    list = await api.commissions(org, location);
+    return list;
+  };
+  scoped.setCommission = async (org, location, staff, change) => {
     const key = JSON.stringify([org, location, staff]);
     if (uncertain.has(key)) {
-      const current = await api.commissions(org, location);
-      const row = current.staff.find((person) => person.staffId === staff);
       const rates =
         change !== null && typeof change === 'object' ? change : { commissionPercent: change };
+      const previous = list?.staff.find((person) => person.staffId === staff);
       if (
-        row &&
-        rateFields.every((field) => rates[field] === undefined || rates[field] === row[field])
+        list &&
+        previous &&
+        previous.productCommissionPercent === undefined &&
+        rates.productCommissionPercent === undefined
       ) {
-        uncertain.delete(key);
-        return current;
+        // Legacy service-only reports expose the current rate on the specialist row.
+        const report = await api.report(org, location, today, today);
+        const row = report.staff.find((person) => person.id === staff);
+        if (row && row.commissionPercent === rates.commissionPercent) {
+          uncertain.delete(key);
+          list = {
+            staff: list.staff.map((person) =>
+              person === previous
+                ? { ...person, commissionPercent: row.commissionPercent }
+                : person,
+            ),
+          };
+          return list;
+        }
+      } else {
+        const current = await scoped.commissions(org, location);
+        const row = current.staff.find((person) => person.staffId === staff);
+        if (
+          row &&
+          rateFields.every((field) => rates[field] === undefined || rates[field] === row[field])
+        ) {
+          uncertain.delete(key);
+          return current;
+        }
       }
     }
     try {
-      const updated = await api.setCommission(org, location, staff, change);
+      list = await api.setCommission(org, location, staff, change);
       uncertain.delete(key);
-      return updated;
+      return list;
     } catch (error) {
       if (error instanceof OfflineError || error instanceof TypeError) uncertain.add(key);
       throw error;
     }
   };
+  return scoped;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BusinessApi } from '../src/api';
 import { BusinessNetwork, OfflineError } from '../src/network';
-import { reportCommissionSave } from '../src/reports';
+import { reportCommissionApi } from '../src/reports';
 
 function session(request: (url: string, init?: RequestInit) => Promise<Response>) {
   const network = new BusinessNetwork();
@@ -48,6 +48,25 @@ describe('report reads', () => {
 
 describe('commission response lost', () => {
   const change = { commissionPercent: 20, productCommissionPercent: 15 };
+  it('reconciles legacy service rates with a one-day report after a lost response', async () => {
+    const paths: string[] = [];
+    const { api } = session(async (url, init) => {
+      paths.push(url);
+      if (init?.method === 'PUT') throw new TypeError();
+      if (url.endsWith('/commissions'))
+        return Response.json({ staff: [{ staffId: 'anna', commissionPercent: 50 }] });
+      return Response.json({ staff: [{ id: 'anna', commissionPercent: 45.5 }] });
+    });
+    const scoped = reportCommissionApi(api, '2026-12-08');
+    await scoped.commissions('org', 'loc');
+    const save = () => scoped.setCommission('org', 'loc', 'anna', { commissionPercent: 45.5 });
+    await expect(save()).rejects.toBeInstanceOf(OfflineError);
+    await expect(save()).resolves.toMatchObject({
+      staff: [{ staffId: 'anna', commissionPercent: 45.5 }],
+    });
+    expect(paths).toHaveLength(3);
+    expect(paths[2]).toContain('/reports?from=2026-12-08&to=2026-12-08');
+  });
   it.each([15, 10])(
     'checks both rates before resubmitting (stored product rate %i)',
     async (stored) => {
@@ -58,7 +77,7 @@ describe('commission response lost', () => {
         const productCommissionPercent = init?.method === 'GET' ? stored : 15;
         return Response.json({ staff: [{ staffId: 'anna', ...change, productCommissionPercent }] });
       });
-      const save = reportCommissionSave(api);
+      const save = reportCommissionApi(api, '2026-12-01').setCommission;
       const submit = () => save('org', 'loc', 'anna', change);
       await expect(submit()).rejects.toBeInstanceOf(OfflineError);
       await expect(submit()).resolves.toMatchObject({ staff: [change] });

@@ -29,7 +29,7 @@ import {
   onlineShare,
   peakHours,
   REPORT_PERIODS,
-  reportCommissionSave,
+  reportCommissionApi,
   reportGranularity,
   reportMoney,
   reportRange,
@@ -187,11 +187,7 @@ export function ReportsScreen(props: {
   const reload = useCallback(() => void load(), [load]);
   const reloadAfterSave = useCallback(() => void load(true), [load]);
 
-  const commissionApi = useMemo(() => {
-    const scoped: BusinessApi = Object.create(api);
-    scoped.setCommission = reportCommissionSave(api);
-    return scoped;
-  }, [api]);
+  const commissionApi = useMemo(() => reportCommissionApi(api, today), [api, today]);
 
   useEffect(() => {
     setResult(null);
