@@ -473,6 +473,7 @@ export class BusinessApi {
     locationId: string,
     date: string,
     shift?: Pick<Shift, 'id' | 'snapshot'>,
+    signal?: AbortSignal,
   ) {
     const path = `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/settlement`;
     return shift
@@ -481,7 +482,7 @@ export class BusinessApi {
           staffId: shift.id,
           snapshot: shift.snapshot,
         })
-      : this.authed<DaySettlement>('GET', path + '?date=' + enc(date));
+      : this.authed<DaySettlement>('GET', path + '?date=' + enc(date), undefined, signal);
   }
 
   daySummary(orgId: string, locationId: string, date: string) {
@@ -2285,10 +2286,17 @@ export class BusinessApi {
     );
   }
 
-  tillCheck(orgId: string, locationId: string, date: string): Promise<TillCheck> {
+  tillCheck(
+    orgId: string,
+    locationId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<TillCheck> {
     return this.authed<TillCheck>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/till-check?${new URLSearchParams({ date })}`,
+      undefined,
+      signal,
     );
   }
 
@@ -2309,11 +2317,18 @@ export class BusinessApi {
    * Task 232: the day's till — what the visits paid in cash brought and, once counted, the cash
    * in the till. Owners and managers only (a specialist gets 403).
    */
-  tillClose(orgId: string, locationId: string, date: string): Promise<TillClose> {
+  tillClose(
+    orgId: string,
+    locationId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<TillClose> {
     const query = new URLSearchParams({ date }).toString();
     return this.authed<TillClose>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-close?${query}`,
+      undefined,
+      signal,
     );
   }
 
