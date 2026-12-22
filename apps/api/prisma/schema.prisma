@@ -311,6 +311,9 @@ model Country {
   iso2     String            @id @db.Char(2)
   name     String
   settings CountrySettings[]
+  sellerPermissions SellerCountry[]
+  registeredSellers SellerProfile[] @relation("SellerRegistration")
+  sellerReturns SellerProfile[] @relation("SellerReturns")
   locations Location[]
   products Product[]
   productSales ProductSale[]
@@ -362,6 +365,11 @@ model Organization {
 
 enum SellerStatus {
   draft
+  pending
+  needs_data
+  verified
+  rejected
+  blocked
 
   @@map("seller_status")
 }
@@ -378,9 +386,61 @@ model Seller {
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   locations    SellerLocation[]
+  profile      SellerProfile?
+  countries    SellerCountry[]
 
   @@unique([organizationId, id])
   @@map("seller")
+}
+
+enum SellerType {
+  salon
+  barbershop
+  independent
+  online_store
+  distributor
+  manufacturer
+  brand_store
+
+  @@map("seller_type")
+}
+
+/// Only submitted profiles exist. A05 drafts have no legal details or agreement.
+model SellerProfile {
+  sellerId           String     @id @map("seller_id") @db.Uuid
+  sellerType         SellerType @map("seller_type")
+  legalName          String     @map("legal_name")
+  registrationNumber String     @map("registration_number")
+  registrationCountry String    @map("registration_country") @db.Char(2)
+  legalAddress       String     @map("legal_address")
+  vatId              String?    @map("vat_id")
+  taxStatus          String     @map("tax_status")
+  representative     String
+  contactEmail       String     @map("contact_email")
+  contactPhone       String     @map("contact_phone")
+  returnAddress      String     @map("return_address")
+  returnCountry      String     @map("return_country") @db.Char(2)
+  agreementVersion   String     @map("agreement_version")
+  acceptedBy         String     @map("accepted_by") @db.Uuid
+  acceptedAt         DateTime   @map("accepted_at") @db.Timestamptz(3)
+
+  seller       Seller  @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  registration Country @relation("SellerRegistration", fields: [registrationCountry], references: [iso2], onDelete: Restrict)
+  returns      Country @relation("SellerReturns", fields: [returnCountry], references: [iso2], onDelete: Restrict)
+
+  @@map("seller_profile")
+}
+
+/// Explicit platform grants. Registration and verification alone never grant a market.
+model SellerCountry {
+  sellerId String @map("seller_id") @db.Uuid
+  countryCode String @map("country_code") @db.Char(2)
+
+  seller Seller @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [countryCode], references: [iso2], onDelete: Restrict)
+
+  @@id([sellerId, countryCode])
+  @@map("seller_country")
 }
 
 /// Both foreign keys include the company so a shop cannot link another company's salon.

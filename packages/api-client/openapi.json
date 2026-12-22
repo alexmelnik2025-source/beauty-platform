@@ -15225,6 +15225,210 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/sellers/{sellerId}/profile": {
+      "get": {
+        "operationId": "SellersController_profile",
+        "parameters": [
+          {
+            "name": "sellerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerProfile"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read legal details, seller verification and separate country grants",
+        "tags": [
+          "shop"
+        ]
+      },
+      "put": {
+        "operationId": "SellersController_submitProfile",
+        "parameters": [
+          {
+            "name": "sellerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sellerType": {
+                    "type": "string",
+                    "enum": [
+                      "salon",
+                      "barbershop",
+                      "independent",
+                      "online_store",
+                      "distributor",
+                      "manufacturer",
+                      "brand_store"
+                    ]
+                  },
+                  "legalName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "registrationNumber": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "registrationCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "legalAddress": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 400
+                  },
+                  "taxStatus": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "vatId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "representative": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "contactEmail": {
+                    "type": "string",
+                    "maxLength": 254
+                  },
+                  "contactPhone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "pattern": "^\\+?[0-9 ()-]+$"
+                  },
+                  "returnCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "returnAddress": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 400
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "agreementVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "acceptAgreement": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "sellerType",
+                  "legalName",
+                  "registrationNumber",
+                  "registrationCountry",
+                  "legalAddress",
+                  "taxStatus",
+                  "vatId",
+                  "representative",
+                  "contactEmail",
+                  "contactPhone",
+                  "returnCountry",
+                  "returnAddress",
+                  "version",
+                  "agreementVersion",
+                  "acceptAgreement"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerProfile"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accept the seller agreement and submit a profile for review",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form": {
       "get": {
         "operationId": "ShopCatalogController_settings",
@@ -37201,7 +37405,12 @@
           "status": {
             "type": "string",
             "enum": [
-              "draft"
+              "draft",
+              "pending",
+              "needs_data",
+              "verified",
+              "rejected",
+              "blocked"
             ]
           },
           "version": {
@@ -37228,6 +37437,204 @@
         ],
         "additionalProperties": false
       },
+      "SellerProfile": {
+        "type": "object",
+        "properties": {
+          "seller": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "organizationId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "pending",
+                  "needs_data",
+                  "verified",
+                  "rejected",
+                  "blocked"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "locationIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "organizationId",
+              "name",
+              "status",
+              "version",
+              "locationIds"
+            ],
+            "additionalProperties": false
+          },
+          "profile": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "sellerType": {
+                "type": "string",
+                "enum": [
+                  "salon",
+                  "barbershop",
+                  "independent",
+                  "online_store",
+                  "distributor",
+                  "manufacturer",
+                  "brand_store"
+                ]
+              },
+              "legalName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "registrationNumber": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "registrationCountry": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "legalAddress": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400
+              },
+              "taxStatus": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "vatId": {
+                "nullable": true,
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "representative": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "contactEmail": {
+                "type": "string",
+                "format": "email",
+                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+              },
+              "contactPhone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^\\+?[0-9 ()-]+$"
+              },
+              "returnCountry": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "returnAddress": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400
+              },
+              "agreementVersion": {
+                "type": "string"
+              },
+              "acceptedBy": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "acceptedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "sellerType",
+              "legalName",
+              "registrationNumber",
+              "registrationCountry",
+              "legalAddress",
+              "taxStatus",
+              "vatId",
+              "representative",
+              "contactEmail",
+              "contactPhone",
+              "returnCountry",
+              "returnAddress",
+              "agreementVersion",
+              "acceptedBy",
+              "acceptedAt"
+            ],
+            "additionalProperties": false
+          },
+          "agreementVersion": {
+            "type": "string"
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "iso2": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}$"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "iso2",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "permittedCountries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            }
+          }
+        },
+        "required": [
+          "seller",
+          "profile",
+          "agreementVersion",
+          "countries",
+          "permittedCountries"
+        ],
+        "additionalProperties": false
+      },
       "Sellers": {
         "type": "array",
         "items": {
@@ -37249,7 +37656,12 @@
             "status": {
               "type": "string",
               "enum": [
-                "draft"
+                "draft",
+                "pending",
+                "needs_data",
+                "verified",
+                "rejected",
+                "blocked"
               ]
             },
             "version": {

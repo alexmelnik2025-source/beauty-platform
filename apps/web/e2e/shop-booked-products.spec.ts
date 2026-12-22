@@ -1,3 +1,4 @@
+import { seedVerifiedSeller } from './verified-seller';
 import { openSalonProductFromMarket } from './market-fixture';
 import { openVisitsSignIn } from './client-tabs';
 import {
@@ -73,6 +74,7 @@ async function owner(api: APIRequestContext) {
       },
     }),
   );
+  seedVerifiedSeller(location.id);
   return {
     auth,
     base: `/v1/organizations/${org.id}/locations/${location.id}`,

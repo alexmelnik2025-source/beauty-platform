@@ -43,6 +43,10 @@ import { paymentBody, type PaymentMethod } from './payment';
  * so the same code is tested with Vitest (test/api.test.ts).
  */
 
+export type Seller = components['schemas']['Seller'];
+export type SellerProfile = components['schemas']['SellerProfile'];
+export type SubmitSellerProfile =
+  paths['/v1/organizations/{orgId}/sellers/{sellerId}/profile']['put']['requestBody']['content']['application/json'];
 export type ProductFormSettings = components['schemas']['ProductFormSettings'];
 export type ProductFormBody = ProductFormSettings['drafts'][number];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
@@ -870,6 +874,44 @@ export class BusinessApi {
       'POST',
       `${appointmentPath(orgId, locationId, id)}/approve`,
       { version },
+    );
+  }
+
+  sellers(orgId: string, signal?: AbortSignal) {
+    return this.authed<Seller[]>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/sellers`,
+      undefined,
+      signal,
+    );
+  }
+
+  createSeller(orgId: string, locationId: string, name: string) {
+    const path = `/v1/organizations/${enc(orgId)}/sellers`;
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { name, locationIds: [locationId] }, true);
+      return this.receive(
+        path,
+        { ...init, headers: { ...init.headers, 'Idempotency-Key': 'shop-' + locationId } },
+        readJson<Seller>,
+      );
+    });
+  }
+
+  sellerProfile(orgId: string, id: string, signal?: AbortSignal) {
+    return this.authed<SellerProfile>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/sellers/${enc(id)}/profile`,
+      undefined,
+      signal,
+    );
+  }
+
+  submitSellerProfile(orgId: string, id: string, body: SubmitSellerProfile) {
+    return this.authed<SellerProfile>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/sellers/${enc(id)}/profile`,
+      body,
     );
   }
 
