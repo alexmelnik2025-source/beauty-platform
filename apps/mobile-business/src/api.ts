@@ -2069,10 +2069,16 @@ export class BusinessApi {
   }
 
   /** Task 93: the salon's service categories. */
-  serviceCategories(orgId: string, locationId: string): Promise<ServiceCategoryList> {
+  serviceCategories(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<ServiceCategoryList> {
     return this.authed<ServiceCategoryList>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/service-categories`,
+      undefined,
+      signal,
     );
   }
 
@@ -2159,10 +2165,12 @@ export class BusinessApi {
   }
 
   /** Task 310: own prices and durations of the specialists, for every service of the salon. */
-  staffPrices(orgId: string, locationId: string): Promise<StaffPrices> {
+  staffPrices(orgId: string, locationId: string, signal?: AbortSignal): Promise<StaffPrices> {
     return this.authed<StaffPrices>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff-prices`,
+      undefined,
+      signal,
     );
   }
 

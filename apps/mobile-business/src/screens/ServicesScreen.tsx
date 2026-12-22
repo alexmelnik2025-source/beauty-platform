@@ -30,6 +30,11 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
   bookingProblem,
+  byCategoryOrder,
+  checkServiceRead,
+  PriceListReads,
+  orderedRows,
+  saveOrder,
   categoryChoices,
   categoryName,
   copiedRates,
@@ -213,7 +218,9 @@ export function ServicesScreen(props: {
     const key = serviceKey(body);
     const pending = pendingCreate.current;
     if (pending?.key === key) {
-      const current = await api.services(salon.orgId, salon.locationId);
+      const current = await checkServiceRead((signal) =>
+        api.services(salon.orgId, salon.locationId, signal),
+      );
       const matches = current.filter(
         (row) => !pending.known.has(row.id) && serviceKey(row) === key,
       );
@@ -254,10 +261,12 @@ export function ServicesScreen(props: {
     setError(errorText(e, t) || t.error.network);
   }
 
-  function beginWrite() {
+  const [errorAt, setErrorAt] = useState('');
+  function beginWrite(target = '') {
     if (writing.current) return false;
     setInfo('');
     setError('');
+    setErrorAt(target);
     writing.current = true;
     setBusy(true);
     return true;
@@ -268,16 +277,10 @@ export function ServicesScreen(props: {
     setBusy(false);
   }
 
-  // A GET may stay pending until the offline banner is tapped. Publish each result separately.
+  const [requests] = useState(() => new PriceListReads());
   const load = useCallback(
     (keys: readonly Resource[] = resources) => {
       const args = [salon.orgId, salon.locationId] as const;
-      const reads = {
-        services: () => api.services(...args).then(setServices),
-        categories: () => api.serviceCategories(...args).then(setCategories),
-        staff: () => api.staff(...args).then(setStaff),
-        rates: () => api.staffPrices(...args).then(setRates),
-      };
       setLoading((current) => [...new Set([...current, ...keys])]);
       setMissing((current) => {
         const next = { ...current };
@@ -285,22 +288,42 @@ export function ServicesScreen(props: {
         return next;
       });
       for (const key of keys) {
-        void reads[key]()
-          .catch((e: unknown) => {
-            setMissing((current) => ({ ...current, [key]: errorText(e, t) || t.error.network }));
-          })
-          .finally(() => setLoading((current) => current.filter((k) => k !== key)));
+        const run = <T,>(read: (signal: AbortSignal) => Promise<T>, apply: (data: T) => void) =>
+          void requests.load(
+            key,
+            read,
+            () => load([key]),
+            apply,
+            (e) =>
+              setMissing((current) => ({ ...current, [key]: errorText(e, t) || t.error.network })),
+            () => setLoading((current) => current.filter((k) => k !== key)),
+          );
+        switch (key) {
+          case 'services':
+            run((signal) => api.services(...args, signal), setServices);
+            break;
+          case 'categories':
+            run((signal) => api.serviceCategories(...args, signal), setCategories);
+            break;
+          case 'staff':
+            run((signal) => api.staff(...args, signal), setStaff);
+            break;
+          case 'rates':
+            run((signal) => api.staffPrices(...args, signal), setRates);
+            break;
+        }
       }
     },
-    [api, salon.orgId, salon.locationId, t],
+    [api, salon.orgId, salon.locationId, t, requests],
   );
 
   useEffect(() => {
     load();
-  }, [load]);
+    return () => requests.clear();
+  }, [load, requests]);
 
   function refresh() {
-    notice?.retry?.();
+    if (notice?.retry) return notice.retry();
     const failed = resources.filter((key) => missing[key]);
     if (failed.length) load(failed);
   }
@@ -345,17 +368,21 @@ export function ServicesScreen(props: {
   }
 
   async function save(service: Service, form: NewServiceForm) {
-    if (!canEdit || !beginWrite()) return;
+    if (!canEdit || !beginWrite(service.id)) return;
     try {
       let currentRates = rates;
       const pending = pendingStep.current;
       const retry = pending?.id === service.id;
       if (retry) {
         if (pending.key === 'rates') {
-          currentRates = await api.staffPrices(salon.orgId, salon.locationId);
+          currentRates = await checkServiceRead((signal) =>
+            api.staffPrices(salon.orgId, salon.locationId, signal),
+          );
           setRates(currentRates);
         } else {
-          const list = await api.services(salon.orgId, salon.locationId);
+          const list = await checkServiceRead((signal) =>
+            api.services(salon.orgId, salon.locationId, signal),
+          );
           setServices(list);
           const latest = list.find((row) => row.id === service.id);
           if (!latest) return setError(u.conflict);
@@ -417,7 +444,7 @@ export function ServicesScreen(props: {
           remember(await api.updateService(...args, service.id, change));
         } catch (e) {
           if (!uncertain(e)) throw e;
-          const list = await api.services(...args);
+          const list = await checkServiceRead((signal) => api.services(...args, signal));
           setServices(list);
           const latest = list.find((row) => row.id === service.id);
           if (!latest || !serviceMatches(latest, change)) throw e;
@@ -463,11 +490,13 @@ export function ServicesScreen(props: {
     setFieldError(null);
     if (!checked.ok)
       return setFieldError({ field: checked.problem, message: u.problem[checked.problem] });
-    if (!beginWrite()) return;
+    if (!beginWrite(source.id)) return;
     let created: Service | undefined;
     let sourceRates: RatesForm = {};
     try {
-      const rates = await api.staffPrices(salon.orgId, salon.locationId);
+      const rates = await checkServiceRead((signal) =>
+        api.staffPrices(salon.orgId, salon.locationId, signal),
+      );
       setRates(rates);
       sourceRates = ratesForm(rates, source.id);
       created = await createService(checked.service);
@@ -489,6 +518,7 @@ export function ServicesScreen(props: {
         clearCopy();
         setEditDraft({ id: saved.id, fields: {}, rates: sourceRates });
         setRowOptions(saved.id);
+        setErrorAt(saved.id);
         setError(errorText(e, t) || t.error.network);
       } else serviceError(e);
     } finally {
@@ -501,14 +531,16 @@ export function ServicesScreen(props: {
    * keeps it (SERVICE_IN_USE) — the owner hides it from online booking instead.
    */
   async function remove(service: Service) {
-    if (!beginWrite()) return;
+    if (!beginWrite(service.id)) return;
     try {
       try {
         await api.deleteService(salon.orgId, salon.locationId, service.id);
         setServices((list) => list?.filter((row) => row.id !== service.id) ?? null);
       } catch (e) {
         if (!uncertain(e) && !(e instanceof ApiError && e.status === 404)) throw e;
-        const list = await api.services(salon.orgId, salon.locationId);
+        const list = await checkServiceRead((signal) =>
+          api.services(salon.orgId, salon.locationId, signal),
+        );
         setServices(list);
         if (list.some((row) => row.id === service.id)) throw e;
       }
@@ -540,7 +572,7 @@ export function ServicesScreen(props: {
       clearCategoryEdit();
       return setInfo(u.nothing);
     }
-    if (!beginWrite()) return;
+    if (!beginWrite('category:' + category.id)) return;
     try {
       try {
         const saved = await api.renameServiceCategory(
@@ -553,7 +585,9 @@ export function ServicesScreen(props: {
         setCategories((list) => list.map((row) => (row.id === category.id ? saved : row)));
       } catch (e) {
         if (!uncertain(e)) throw e;
-        const list = await api.serviceCategories(salon.orgId, salon.locationId);
+        const list = await checkServiceRead((signal) =>
+          api.serviceCategories(salon.orgId, salon.locationId, signal),
+        );
         setCategories(list);
         if (!list.some((row) => row.id === category.id && row.name === name)) throw e;
       }
@@ -573,14 +607,16 @@ export function ServicesScreen(props: {
 
   /** Task 316: deletes the category; its services stay, in "Bez kategorii". */
   async function removeCategory(id: string, name: string) {
-    if (!beginWrite()) return;
+    if (!beginWrite('category:' + id)) return;
     try {
       try {
         await api.deleteServiceCategory(salon.orgId, salon.locationId, id);
         setCategories((list) => list.filter((row) => row.id !== id));
       } catch (e) {
         if (!uncertain(e) && !(e instanceof ApiError && e.status === 404)) throw e;
-        const list = await api.serviceCategories(salon.orgId, salon.locationId);
+        const list = await checkServiceRead((signal) =>
+          api.serviceCategories(salon.orgId, salon.locationId, signal),
+        );
         setCategories(list);
         if (list.some((row) => row.id === id)) throw e;
       }
@@ -794,7 +830,7 @@ export function ServicesScreen(props: {
     const name = categoryName(newCategory);
     setFieldError(null);
     if (!name) return setFieldError({ field: 'newCategory', message: u.problem.category });
-    if (!beginWrite()) return;
+    if (!beginWrite('newCategory')) return;
     try {
       await createCategory(name);
       clearNewCategory();
@@ -814,7 +850,7 @@ export function ServicesScreen(props: {
     const args = [salon.orgId, salon.locationId] as const;
     let before = categories;
     if (pendingCategory?.name === name) {
-      before = await api.serviceCategories(...args);
+      before = await checkServiceRead((signal) => api.serviceCategories(...args, signal));
       setCategories(before);
       const matches = before.filter(
         (row) => row.name === name && !pendingCategory.known.includes(row.id),
@@ -911,42 +947,83 @@ export function ServicesScreen(props: {
     );
   }
 
-  /** Task 253: a place up or down within the category — clients see the price list so. */
-  async function move(service: Service, step: -1 | 1) {
-    const order = groups ? movedOrder(groups, service.id, step) : null;
-    if (!order || busy) return;
-    if (!beginWrite()) return;
-    try {
-      const services = await api.reorderServices(salon.orgId, salon.locationId, order);
-      setServices(services);
-      load(['categories']);
-      setInfo(u.orderSaved);
-      setError('');
-      setFieldError(null);
-    } catch (e) {
-      setError(errorText(e, t) || t.error.network);
-      load(['services']);
-    } finally {
-      endWrite();
-    }
-  }
+  type OrderKind = 'services' | 'categories';
+  const sorting = useRef<{ kind: OrderKind; ids: string[] } | null>(null);
+  const [moving, setMoving] = useState<OrderKind | null>(null);
 
-  /** Task 255: a category one place up or down — clients see the price-list groups so. */
-  async function moveCategory(id: string, step: -1 | 1) {
-    const order = groups ? movedCategoryOrder(categories, groups, id, step) : null;
-    if (!order || busy) return;
-    if (!beginWrite()) return;
+  async function reorder(kind: OrderKind, id: string, step: -1 | 1) {
+    if (!services || !catalogReady) return;
+    const pending = sorting.current;
+    if (pending && pending.kind !== kind) return;
+    const list = pending?.kind === 'services' ? orderedRows(services, pending.ids) : services;
+    const cats = pending?.kind === 'categories' ? orderedRows(categories, pending.ids) : categories;
+    const current = priceList(list, cats);
+    const ids =
+      kind === 'services'
+        ? movedOrder(current, id, step)
+        : movedCategoryOrder(cats, current, id, step);
+    if (!ids || (!pending && !beginWrite())) return;
+    if (kind === 'services') setServices(orderedRows(list, ids));
+    else setCategories(orderedRows(cats, ids));
+    if (pending) {
+      pending.ids = ids;
+      return;
+    }
+    const job = { kind, ids };
+    sorting.current = job;
+    setMoving(kind);
+    const args = [salon.orgId, salon.locationId] as const;
+    async function persist<T>(
+      write: (order: string[]) => Promise<T>,
+      read: (signal: AbortSignal) => Promise<T>,
+      idsOf: (rows: T) => string[],
+      apply: (rows: T) => void,
+    ) {
+      let checked: T | undefined;
+      try {
+        const saved = await saveOrder(
+          () => job.ids,
+          write,
+          async () => {
+            checked = undefined;
+            checked = await checkServiceRead(read);
+            return checked;
+          },
+          idsOf,
+        );
+        apply(saved);
+      } catch (error) {
+        // Restore the server order before accepting another move.
+        if (checked) apply(checked);
+        else load([kind]);
+        throw error;
+      }
+    }
     try {
-      const sorted = await api.reorderServiceCategories(salon.orgId, salon.locationId, order);
-      setCategories(sorted);
-      load(['services']);
+      if (kind === 'services') {
+        await persist(
+          (order) => api.reorderServices(...args, order),
+          (signal) => api.services(...args, signal),
+          (rows) => priceList(rows, categories).flatMap((g) => g.services.map((s) => s.id)),
+          setServices,
+        );
+        load(['categories']);
+      } else {
+        await persist(
+          (order) => api.reorderServiceCategories(...args, order),
+          (signal) => api.serviceCategories(...args, signal),
+          (rows) => [...rows].sort(byCategoryOrder).map((c) => c.id),
+          setCategories,
+        );
+        load(['services']);
+      }
       setInfo(u.orderSaved);
-      setError('');
       setFieldError(null);
     } catch (e) {
       setError(errorText(e, t) || t.error.network);
-      load(['categories']);
     } finally {
+      sorting.current = null;
+      setMoving(null);
       endWrite();
     }
   }
@@ -983,7 +1060,7 @@ export function ServicesScreen(props: {
           {info}
         </Text>
       ) : null}
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error && !errorAt ? <ErrorText>{error}</ErrorText> : null}
       {loadError ? (
         <>
           <ErrorText>{loadError}</ErrorText>
@@ -1131,6 +1208,7 @@ export function ServicesScreen(props: {
             <Text role="heading" aria-level={2} style={styles.section}>
               {u.newCategory}
             </Text>
+            {error && errorAt === 'newCategory' ? <ErrorText>{error}</ErrorText> : null}
             <FormField
               error={problemAt('newCategory')}
               accessibilityLabel={u.newCategory}
@@ -1184,8 +1262,8 @@ export function ServicesScreen(props: {
                     kind="link"
                     label="↑"
                     a11yLabel={fill(u.categoryUp, { name: group.name ?? '' })}
-                    disabled={busy || !catalogReady}
-                    onPress={() => moveCategory(id, -1)}
+                    disabled={(busy && moving !== 'categories') || !catalogReady}
+                    onPress={() => reorder('categories', id, -1)}
                   />
                 ) : null}
                 {options && id && groupIndex < namedCategories - 1 ? (
@@ -1193,8 +1271,8 @@ export function ServicesScreen(props: {
                     kind="link"
                     label="↓"
                     a11yLabel={fill(u.categoryDown, { name: group.name ?? '' })}
-                    disabled={busy || !catalogReady}
-                    onPress={() => moveCategory(id, 1)}
+                    disabled={(busy && moving !== 'categories') || !catalogReady}
+                    onPress={() => reorder('categories', id, 1)}
                   />
                 ) : null}
                 {options && id && categoryEdit?.id !== id ? (
@@ -1211,6 +1289,7 @@ export function ServicesScreen(props: {
                   />
                 ) : null}
               </View>
+              {error && errorAt === 'category:' + id ? <ErrorText>{error}</ErrorText> : null}
               {id && categoryEdit?.id === id ? (
                 <Card>
                   <View style={{ gap: 10 }}>
@@ -1275,6 +1354,7 @@ export function ServicesScreen(props: {
             expanded={rowOptions === service.id}
             onToggle={toggleRow}
           >
+            {error && errorAt === service.id ? <ErrorText>{error}</ErrorText> : null}
             {form && canEdit ? (
               <View style={{ gap: 10, marginTop: 6 }}>
                 {nameFields(form, changeEdit)}
@@ -1446,8 +1526,8 @@ export function ServicesScreen(props: {
                     kind="link"
                     label="↑"
                     a11yLabel={fill(u.up, { name: service.name })}
-                    disabled={busy || !catalogReady}
-                    onPress={() => move(service, -1)}
+                    disabled={(busy && moving !== 'services') || !catalogReady}
+                    onPress={() => reorder('services', service.id, -1)}
                   />
                 ) : null}
                 {index < group.services.length - 1 ? (
@@ -1455,8 +1535,8 @@ export function ServicesScreen(props: {
                     kind="link"
                     label="↓"
                     a11yLabel={fill(u.down, { name: service.name })}
-                    disabled={busy || !catalogReady}
-                    onPress={() => move(service, 1)}
+                    disabled={(busy && moving !== 'services') || !catalogReady}
+                    onPress={() => reorder('services', service.id, 1)}
                   />
                 ) : null}
               </View>

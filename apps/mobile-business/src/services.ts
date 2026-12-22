@@ -1,3 +1,4 @@
+import { readTimeout, screenRead } from './network';
 import type {
   NewService,
   StaffList,
@@ -26,7 +27,7 @@ export interface ServiceGroup {
 const byOrder = (a: Service, b: Service) => a.sortOrder - b.sortOrder;
 
 /** Categories in the salon's order (as the server sorts them: place, then name). */
-const byCategoryOrder = (a: ServiceCategoryList[number], b: ServiceCategoryList[number]) =>
+export const byCategoryOrder = (a: ServiceCategoryList[number], b: ServiceCategoryList[number]) =>
   a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'pl');
 
 /** Categories in the salon's order; empty categories are left out. */
@@ -487,4 +488,93 @@ export function serviceMatches(service: Service, change: ServiceChange) {
   return Object.entries(change).every(
     ([key, value]) => key === 'version' || service[key as keyof Service] === value,
   );
+}
+
+// A stalled transport may ignore abort. Keep the screen signal alive after timeout
+// so BusinessNetwork can still retry it, but never replay a save from the banner.
+async function boundedRead<T>(signal: AbortSignal, read: (signal: AbortSignal) => Promise<T>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: () => void;
+  const deadline = new Promise<never>((_, reject) => {
+    cancel = () => reject(signal.reason);
+    signal.addEventListener('abort', cancel, { once: true });
+    timer = setTimeout(() => reject(readTimeout(signal)), 15_000);
+  });
+  try {
+    return await Promise.race([read(signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancel!);
+  }
+}
+
+export async function checkServiceRead<T>(read: (signal: AbortSignal) => Promise<T>) {
+  const request = new AbortController();
+  try {
+    return await boundedRead(request.signal, read);
+  } finally {
+    request.abort();
+  }
+}
+
+export class PriceListReads {
+  private requests = new Map<string, AbortController>();
+
+  async load<T>(
+    key: string,
+    read: (signal: AbortSignal) => Promise<T>,
+    retry: () => void,
+    success: (value: T) => void,
+    failure: (error: unknown) => void,
+    done: () => void,
+  ) {
+    this.requests.get(key)?.abort();
+    const request = screenRead(retry);
+    this.requests.set(key, request);
+    try {
+      const value = await boundedRead(request.signal, read);
+      if (!request.signal.aborted) success(value);
+    } catch (error) {
+      if (!request.signal.aborted) failure(error);
+    } finally {
+      if (!request.signal.aborted) done();
+    }
+  }
+
+  clear() {
+    this.requests.forEach((request) => request.abort());
+    this.requests.clear();
+  }
+}
+
+export function orderedRows<T extends { id: string; sortOrder: number }>(rows: T[], ids: string[]) {
+  const positions = new Map(ids.map((id, index) => [id, index]));
+  return rows.map((row) => ({ ...row, sortOrder: positions.get(row.id) ?? row.sortOrder }));
+}
+
+// Only the latest complete order matters while a PUT is in flight.
+export async function saveOrder<T>(
+  latest: () => string[],
+  write: (ids: string[]) => Promise<T>,
+  read: () => Promise<T>,
+  idsOf: (rows: T) => string[],
+) {
+  for (;;) {
+    const sent = latest();
+    let rows: T;
+    try {
+      rows = await write(sent);
+    } catch (error) {
+      rows = await read();
+      const actual = idsOf(rows);
+      const wanted = latest();
+      const known = new Set(wanted);
+      if (actual.length !== wanted.length || actual.some((id) => !known.has(id))) throw error;
+      if (actual.every((id, i) => id === wanted[i])) return rows;
+      if (sent.every((id, i) => id === wanted[i])) throw error;
+      continue;
+    }
+    const wanted = latest();
+    if (sent.every((id, i) => id === wanted[i])) return rows;
+  }
 }
