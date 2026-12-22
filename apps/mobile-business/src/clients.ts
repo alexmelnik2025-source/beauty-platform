@@ -1,3 +1,4 @@
+import { readTimeout, screenRead } from './network';
 import type { CustomerDetail, CustomerList, LoyaltyAccount, PermissionCatalog } from './api';
 import type { DayLocale } from './day';
 
@@ -230,4 +231,53 @@ export function productsTotal(
       .join(' + '),
     pieces: products.totals.reduce((sum, p) => sum + p.quantity, 0),
   };
+}
+
+// One independent read per slot. Keep the timed-out signal alive for the
+// banner until retry, replacement or navigation cancels it.
+export class ClientRead {
+  private current?: AbortController;
+
+  cancel = () => {
+    this.current?.abort();
+  };
+
+  async request<T>(read: (signal: AbortSignal) => Promise<T>, retry: () => void): Promise<T> {
+    this.cancel();
+    const controller = screenRead(retry);
+    this.current = controller;
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancelled = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('Client read cancelled')), {
+        once: true,
+      });
+      timer = setTimeout(() => reject(readTimeout(signal)), 15_000);
+    });
+    try {
+      return await Promise.race([read(signal), cancelled]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  run<T>(
+    read: (signal: AbortSignal) => Promise<T>,
+    apply: (result: T) => void,
+    fail?: (error: unknown) => void,
+  ) {
+    const start = () => {
+      const result = this.request(read, start);
+      const controller = this.current;
+      result.then(
+        (value) => {
+          if (!controller?.signal.aborted) apply(value);
+        },
+        (error) => {
+          if (!controller?.signal.aborted) fail?.(error);
+        },
+      );
+    };
+    start();
+  }
 }

@@ -12,7 +12,14 @@ import type {
   CustomerTags,
   Locale,
 } from '../api';
-import { appendClients, birthdayText, clientInitials, clientSearchText, dateIn } from '../clients';
+import {
+  ClientRead,
+  appendClients,
+  birthdayText,
+  clientInitials,
+  clientSearchText,
+  dateIn,
+} from '../clients';
 import {
   contactFieldProblem,
   emptyContacts,
@@ -91,10 +98,10 @@ export function ClientsScreen(props: {
   const [searched, setSearched] = useState('');
   const [list, setList] = useState<CustomerList | null>(null);
   const [error, setError] = useState('');
-  const generation = useRef(0);
+  const [pages] = useState(() => new ClientRead());
   const offset = useRef(0);
   const submitted = useRef('');
-  const pendingSearch = useRef<number | null>(null);
+  const pendingSearch = useRef(false);
   const saving = useRef(false);
   const uncertain = useRef<NewCustomer | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -159,38 +166,6 @@ export function ClientsScreen(props: {
   const [hasMore, setHasMore] = useState(false);
   const [moreBusy, setMoreBusy] = useState(false);
 
-  const loadMore = async () => {
-    if (!list || moreBusy) return;
-    const request = generation.current;
-    setMoreBusy(true);
-    try {
-      const page = await api.customers(
-        salon.orgId,
-        searched,
-        PAGE,
-        inactiveDays,
-        tag,
-        birthdays ? 7 : 0,
-        consented,
-        newcomers ? 30 : 0,
-        overdue,
-        noShows,
-        once,
-        offset.current,
-        order,
-      );
-      if (request !== generation.current) return;
-      offset.current += page.length;
-      setList(appendClients(list, page));
-      setHasMore(page.length === PAGE);
-      setError('');
-    } catch (e) {
-      if (request === generation.current) setError(errorText(e, t) || t.error.network);
-    } finally {
-      if (request === generation.current) setMoreBusy(false);
-    }
-  };
-
   const downloadCsv = async () => {
     if (csvBusy) return;
     setCsvBusy(true);
@@ -206,47 +181,60 @@ export function ClientsScreen(props: {
     }
   };
 
+  // First page and pagination share a slot so a new search also cancels
+  // any pending page (including its banner retry) from the previous filter.
   const search = useCallback(
-    async (text: string) => {
+    (text: string, previous?: CustomerList) => {
       const term = clientSearchText(text);
-      if (pendingSearch.current === generation.current && submitted.current === term) return;
-      const request = ++generation.current;
-      pendingSearch.current = request;
-      submitted.current = term;
-      setSearched(submitted.current);
-      setList(null);
-      setError('');
-      setMoreBusy(false);
-      setHasMore(false);
-      try {
-        const page = await api.customers(
-          salon.orgId,
-          submitted.current,
-          PAGE,
-          inactiveDays,
-          tag,
-          birthdays ? 7 : 0,
-          consented,
-          newcomers ? 30 : 0,
-          overdue,
-          noShows,
-          once,
-          0,
-          order,
-        );
-        if (request !== generation.current) return;
-        offset.current = page.length;
-        setList(appendClients([], page));
-        setHasMore(page.length === PAGE);
-      } catch (e) {
-        if (request === generation.current) setError(errorText(e, t) || t.error.network);
-      } finally {
-        if (pendingSearch.current === request) pendingSearch.current = null;
-      }
+      if (pendingSearch.current && submitted.current === term) return;
+      const start = previous ? offset.current : 0;
+      pages.run(
+        (signal) => {
+          pendingSearch.current = true;
+          setError('');
+          if (previous) setMoreBusy(true);
+          else {
+            submitted.current = term;
+            setSearched(term);
+            setList(null);
+            setMoreBusy(false);
+            setHasMore(false);
+          }
+          return api.customers(
+            salon.orgId,
+            term,
+            PAGE,
+            inactiveDays,
+            tag,
+            birthdays ? 7 : 0,
+            consented,
+            newcomers ? 30 : 0,
+            overdue,
+            noShows,
+            once,
+            start,
+            order,
+            signal,
+          );
+        },
+        (page) => {
+          pendingSearch.current = false;
+          offset.current = start + page.length;
+          setList(appendClients(previous ?? [], page));
+          setHasMore(page.length === PAGE);
+          setMoreBusy(false);
+        },
+        (e) => {
+          pendingSearch.current = false;
+          setMoreBusy(false);
+          setError(errorText(e, t) || t.error.network);
+        },
+      );
     },
     [
       api,
-      salon,
+      salon.orgId,
+      pages,
       t,
       inactiveDays,
       tag,
@@ -260,14 +248,6 @@ export function ClientsScreen(props: {
     ],
   );
 
-  const loadTags = useCallback(async () => {
-    try {
-      setTags((await api.customerTags(salon.orgId)).tags);
-    } catch {
-      setTags([]);
-    }
-  }, [api, salon]);
-
   useEffect(() => {
     if (!active) {
       setOpenId(null);
@@ -275,36 +255,42 @@ export function ClientsScreen(props: {
       setSheetOpen(false);
       return;
     }
-    void search(submitted.current);
+    if (openId) return;
+    search(submitted.current);
     return () => {
-      generation.current++;
+      pendingSearch.current = false;
+      pages.cancel();
     };
-  }, [active, search]);
+  }, [active, openId, pages, search]);
 
   useEffect(() => {
     const term = clientSearchText(query);
-    if (!active || submitted.current === term) return;
+    if (!active || openId || submitted.current === term) return;
     const timer = setTimeout(() => {
-      if (term !== submitted.current) void search(term);
+      if (term !== submitted.current) search(term);
     }, 300);
     return () => clearTimeout(timer);
-  }, [active, query, search]);
-
-  const loadSegments = useCallback(async () => {
-    try {
-      setSegments(await api.customerSegments(salon.orgId));
-    } catch {
-      setSegments(null);
-    }
-  }, [api, salon]);
+  }, [active, openId, query, search]);
 
   useEffect(() => {
-    if (active) void loadTags();
-  }, [active, loadTags]);
-
-  useEffect(() => {
-    if (active) void loadSegments();
-  }, [active, loadSegments]);
+    if (!active || openId) return;
+    const labels = new ClientRead();
+    const counts = new ClientRead();
+    labels.run(
+      (signal) => api.customerTags(salon.orgId, signal),
+      (result) => setTags(result.tags),
+      () => setTags([]),
+    );
+    counts.run(
+      (signal) => api.customerSegments(salon.orgId, signal),
+      setSegments,
+      () => setSegments(null),
+    );
+    return () => {
+      labels.cancel();
+      counts.cancel();
+    };
+  }, [active, openId, api, salon.orgId]);
 
   // Android "back" goes to the day, unless a client card is open (it handles "back" itself).
   useEffect(() => {
@@ -424,9 +410,6 @@ export function ClientsScreen(props: {
         onBack={() => {
           setOpenId(null);
           setNotice('');
-          void search(searched);
-          void loadTags();
-          void loadSegments();
         }}
       />
     );
@@ -673,7 +656,12 @@ export function ClientsScreen(props: {
         ListFooterComponent={
           list?.length && hasMore ? (
             <View style={styles.row}>
-              <Button kind="secondary" label={c.more} busy={moreBusy} onPress={loadMore} />
+              <Button
+                kind="secondary"
+                label={c.more}
+                busy={moreBusy}
+                onPress={() => search(searched, list)}
+              />
             </View>
           ) : undefined
         }
