@@ -1353,8 +1353,8 @@ export function ServicesScreen(props: {
             locale={locale}
             expanded={rowOptions === service.id}
             onToggle={toggleRow}
+            error={errorAt === service.id ? error : ''}
           >
-            {error && errorAt === service.id ? <ErrorText>{error}</ErrorText> : null}
             {form && canEdit ? (
               <View style={{ gap: 10, marginTop: 6 }}>
                 {nameFields(form, changeEdit)}
@@ -1583,6 +1583,7 @@ const ServiceCard = memo(function ServiceCard({
   locale,
   expanded,
   onToggle,
+  error,
   children,
 }: {
   service: Service;
@@ -1591,6 +1592,7 @@ const ServiceCard = memo(function ServiceCard({
   locale: Locale;
   expanded: boolean;
   onToggle: (id: string) => void;
+  error: string;
   children: ReactNode;
 }) {
   const u = t.services;
@@ -1641,6 +1643,7 @@ const ServiceCard = memo(function ServiceCard({
           {availability}
         </Text>
       ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {children}
     </Card>
   );
