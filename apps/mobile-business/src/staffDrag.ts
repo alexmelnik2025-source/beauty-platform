@@ -1,4 +1,4 @@
-import type { StaffList } from './api';
+import { ApiError, type StaffList } from './api';
 import { teamForProfiles } from './staffProfile';
 
 export const dragWords = {
@@ -30,6 +30,7 @@ export async function saveStaffOrder(
   to: number,
   show: (rows: StaffList) => void,
   save: (ids: string[]) => Promise<StaffList>,
+  read?: () => Promise<StaffList>,
 ) {
   const member = team[from];
   if (!member || from === to || member.active !== team[to]?.active) return;
@@ -40,6 +41,19 @@ export async function saveStaffOrder(
   try {
     show(teamForProfiles(await save(next.map((row) => row.id))));
   } catch (error) {
+    if (read && !(error instanceof ApiError)) {
+      const current = await read()
+        .then(teamForProfiles)
+        .catch(() => null);
+      if (
+        current &&
+        current.length === next.length &&
+        current.every((row, i) => row.id === next[i]?.id)
+      ) {
+        show(current);
+        return;
+      }
+    }
     show(team);
     throw error;
   }
