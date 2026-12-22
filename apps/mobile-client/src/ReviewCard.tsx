@@ -24,6 +24,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
   locale: Locale;
   visitId: string;
   staffName: string;
+  onSessionEnded?: () => void;
 }) {
   const { api, t, locale, visitId } = props;
   const r = t.review;
@@ -102,7 +103,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
     const writes = saving.get(api) ?? new Map<string, Promise<VisitReview>>();
     saving.set(api, writes);
     visitReviews.clear(api, visitId);
-    const write = api.writeReview(visitId, rating, text.trim(), onlySalon);
+    const write = withNetworkTimeout(api.writeReview(visitId, rating, text.trim(), onlySalon));
     writes.set(visitId, write);
     try {
       const res = await write;
@@ -110,6 +111,8 @@ export const ReviewCard = memo(function ReviewCard(props: {
       setEditing(false);
       setThanks(true);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401 && props.onSessionEnded)
+        return props.onSessionEnded();
       const invalid = validationField(e, ['rating', 'text']);
       if (invalid) setField(invalid);
       else if (e instanceof ApiError && e.code === 'REVIEW_NOT_POSSIBLE') {
