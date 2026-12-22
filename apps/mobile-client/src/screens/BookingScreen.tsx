@@ -124,9 +124,10 @@ export async function reserveBookingProducts(
   let confirmed = 0;
   for (const productId of productIds) {
     try {
-      await api.reserveByToken(manageToken, productId);
+      await withNetworkTimeout(api.reserveByToken(manageToken, productId));
       confirmed++;
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) throw error;
       // A lost response leaves this product unconfirmed. Continue with the other products.
     }
   }
@@ -378,13 +379,18 @@ export function BookingScreen(props: {
     let visible = true;
     // Reuse the pending result if the effect runs again; a second POST could reserve twice.
     reservation.current ??= reserveBookingProducts(api, done.manageToken, productIds);
-    void reservation.current.then((result) => {
-      if (visible) setProducts(result);
-    });
+    void reservation.current.then(
+      (result) => {
+        if (visible) setProducts(result);
+      },
+      () => {
+        if (visible) onSessionEnded();
+      },
+    );
     return () => {
       visible = false;
     };
-  }, [done, api, productIds]);
+  }, [done, api, productIds, onSessionEnded]);
 
   const service = salon.services.find((s) => s.id === serviceId);
   const staffList = staffFor(salon, serviceId);
@@ -575,7 +581,7 @@ export function BookingScreen(props: {
       // The server releases the previous hold before it tries the replacement.
       setHold(null);
       try {
-        const created = await api.hold(
+        const request = api.hold(
           salon.slug,
           {
             serviceId,
@@ -585,12 +591,17 @@ export function BookingScreen(props: {
           },
           attempt.key,
         );
+        // Keep watching the original request even if the screen has timed out.
+        const created = await withNetworkTimeout(
+          request.then((result) => {
+            if (!mounted.current && !doneRef.current && result?.holdToken)
+              void api.releaseHold(result);
+            return result;
+          }),
+        );
+        if (!mounted.current) return;
         if (!created?.holdToken) throw new TypeError('Incomplete hold response');
         lastHoldAttempt.current = null;
-        if (!mounted.current) {
-          void api.releaseHold(created);
-          return;
-        }
         holdRef.current = created;
         setPayNotice(null);
         reloadSlots();
@@ -601,6 +612,8 @@ export function BookingScreen(props: {
         if (!isNetworkError(e) && !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')) {
           lastHoldAttempt.current = null;
         }
+        if (!mounted.current) return;
+        if (e instanceof ApiError && e.status === 401) return onSessionEnded();
         fail(e, () => void pickTime(slot));
         if (afterBookingError(e) === 'reloadTimes') reloadSlots();
       } finally {
@@ -620,6 +633,7 @@ export function BookingScreen(props: {
       setError,
       setSubmitting,
       fail,
+      onSessionEnded,
     ],
   );
 
@@ -663,6 +677,14 @@ export function BookingScreen(props: {
     return false;
   }
 
+  const confirmationAttempt = useRef(0);
+  const [awaitingReply, setAwaitingReply] = useState(false);
+  useEffect(() => {
+    return () => {
+      confirmationAttempt.current++;
+    };
+  }, [hold?.holdId, step, person?.id]);
+
   /** Task 180e: signed in - no code; the visit is booked with the session's email. */
   async function confirmSignedIn(payNoticeAccepted = false) {
     if (!person || !ready || !hold || submitting.current) return;
@@ -679,24 +701,47 @@ export function BookingScreen(props: {
       setStep(checked.problem === 'terms' ? 'summary' : 'details');
       return;
     }
+    const attempt = ++confirmationAttempt.current;
+    setAwaitingReply(false);
     setSubmitting(true);
     setError('');
     try {
       const { email: _email, ...contact } = checked.contact;
       const questions = salon.wishQuestions;
-      const confirmed = await api.confirmBookingSignedIn(
-        hold,
-        contact,
-        locale,
-        asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
-        payNoticeAccepted,
-        bonus?.id === hold.holdId ? bonus.amount : undefined,
-      );
+      let settled = false;
+      const request = api
+        .confirmBookingSignedIn(
+          hold,
+          contact,
+          locale,
+          asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
+          payNoticeAccepted,
+          bonus?.id === hold.holdId ? bonus.amount : undefined,
+        )
+        .finally(() => {
+          settled = true;
+        });
+      let confirmed: BookingConfirmed;
+      try {
+        confirmed = await withNetworkTimeout(request);
+      } catch (error) {
+        if (settled) throw error;
+        if (attempt !== confirmationAttempt.current) return;
+        // A timeout unlocks Retry, but the original POST may still confirm the visit.
+        setSubmitting(false);
+        setAwaitingReply(true);
+        fail(error, () => void confirmSignedIn(payNoticeAccepted), true);
+        confirmed = await request;
+      }
+      if (attempt !== confirmationAttempt.current) return;
       if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
       await bookingRulesStore.remember(person.id, salon.slug);
+      if (attempt !== confirmationAttempt.current) return;
+      setError('');
       setDone(confirmed);
       setStep('done');
     } catch (e) {
+      if (attempt !== confirmationAttempt.current) return;
       if (e instanceof ApiError && e.status === 401) {
         onSessionEnded();
         return;
@@ -706,7 +751,10 @@ export function BookingScreen(props: {
       else if (!showWishError(e))
         contactError(e, () => void confirmSignedIn(payNoticeAccepted), true);
     } finally {
-      setSubmitting(false);
+      if (attempt === confirmationAttempt.current) {
+        setAwaitingReply(false);
+        setSubmitting(false);
+      }
     }
   }
 
@@ -819,18 +867,21 @@ export function BookingScreen(props: {
     if (submitting.current) return;
     setSubmitting(true);
     try {
-      await api.signOut();
-      // Photos, wishes and bonuses must not follow the client into another account.
-      if (hold) void api.releaseHold(hold);
-      setWishes(NO_WISHES);
-      setBonus(undefined);
-      backToTimes('');
-      onSessionEnded();
+      await withNetworkTimeout(api.signOut());
     } catch (error) {
-      fail(error, signOutForBooking);
+      if (!(error instanceof ApiError && error.status === 401)) {
+        fail(error, signOutForBooking);
+        return;
+      }
     } finally {
       setSubmitting(false);
     }
+    // Photos, wishes and bonuses must not follow the client into another account.
+    if (hold) void api.releaseHold(hold);
+    setWishes(NO_WISHES);
+    setBonus(undefined);
+    backToTimes('');
+    onSessionEnded();
   }
 
   function editContact() {
@@ -1668,7 +1719,7 @@ export function BookingScreen(props: {
           }
           details={summaryLine}
           label={step === 'summary' ? (currentNotice ? b.acceptPayNotice : b.reserve) : b.next}
-          busy={busy}
+          busy={busy || (awaitingReply && !!failure?.confirmationPending)}
           disabled={
             step === 'staff'
               ? !shownStaff.length
