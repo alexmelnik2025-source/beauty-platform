@@ -2349,6 +2349,10 @@ model ShopOrder {
   country        String          @default("PL")
   locale         Locale
   currency       String
+  /// Checkout snapshots. Legacy orders did not record the origin.
+  originCountry  String?         @map("origin_country")
+  destinationCountry String?     @map("destination_country")
+  shippingCurrency String?       @map("shipping_currency")
   shippingGrosze Int             @map("shipping_grosze")
   totalGrosze    Int             @map("total_grosze")
   carrier        String?
@@ -2371,6 +2375,7 @@ model ShopOrderItem {
   productId       String?      @map("product_id") @db.Uuid
   name            String
   unitPriceGrosze Int          @map("unit_price_grosze")
+  currency        String?
   quantity        Int
   saleId          String?      @unique @map("sale_id") @db.Uuid
   order           ShopOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)

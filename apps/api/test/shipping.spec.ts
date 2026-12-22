@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { suspendMarket } from './country-fixture';
+import { publishMarket, suspendMarket } from './country-fixture';
 import { ShippingMail } from '../src/shop/shipping-mail';
 import { ReservationsService } from '../src/shop/reservations.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -84,7 +86,141 @@ const change = (id: string, data: object) =>
     .set(owner.auth)
     .send(data);
 
+it('backfills legacy prices from the original order without guessing its origin', async () => {
+  const migration = readFileSync(
+    resolve(__dirname, '../prisma/migrations/20261222141500_shop_order_country/migration.sql'),
+    'utf8',
+  );
+  await ctx.prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`CREATE TEMP TABLE shop_order(
+      id int, country text, currency text, shipping_grosze int, total_grosze int
+    ) ON COMMIT DROP`;
+    await tx.$executeRaw`CREATE TEMP TABLE shop_order_item(
+      order_id int, unit_price_grosze int
+    ) ON COMMIT DROP`;
+    await tx.$executeRaw`INSERT INTO shop_order VALUES (1,'LV','EUR',100,1100),(2,'PL','PLN',0,800)`;
+    await tx.$executeRaw`INSERT INTO shop_order_item VALUES (2,800),(1,1000)`;
+    for (const statement of migration.split(';').map((s) => s.trim())) {
+      if (statement && statement !== 'BEGIN' && statement !== 'COMMIT')
+        await tx.$executeRawUnsafe(statement);
+    }
+    expect(
+      await tx.$queryRaw`SELECT country, currency, origin_country, destination_country,
+        shipping_currency, shipping_grosze, total_grosze FROM shop_order ORDER BY id`,
+    ).toEqual([
+      {
+        country: 'LV',
+        currency: 'EUR',
+        origin_country: null,
+        destination_country: 'LV',
+        shipping_currency: 'EUR',
+        shipping_grosze: 100,
+        total_grosze: 1100,
+      },
+      {
+        country: 'PL',
+        currency: 'PLN',
+        origin_country: null,
+        destination_country: 'PL',
+        shipping_currency: 'PLN',
+        shipping_grosze: 0,
+        total_grosze: 800,
+      },
+    ]);
+    expect(await tx.$queryRaw`SELECT * FROM shop_order_item ORDER BY order_id`).toEqual([
+      { order_id: 1, unit_price_grosze: 1000, currency: 'EUR' },
+      { order_id: 2, unit_price_grosze: 800, currency: 'PLN' },
+    ]);
+  });
+});
+
 describe('courier delivery', () => {
+  it('checks both ends of a domestic delivery and keeps its EUR snapshot after market changes', async () => {
+    await publishMarket(ctx, 'LV', 'EUR', 'Europe/Riga');
+    await publishMarket(ctx, 'LT', 'EUR', 'Europe/Vilnius');
+    const market = { country: 'LV', currency: 'EUR' };
+    await ctx.prisma.location.update({ where: { id: locationId }, data: market });
+    await ctx.prisma.product.update({ where: { id: productId }, data: market });
+    const body = {
+      ...(await guest()),
+      ...market,
+      originCountry: 'LV',
+      destinationCountry: 'LV',
+      shippingCurrency: 'EUR',
+      city: 'Rīga',
+      postalCode: 'LV-1001',
+      items: [{ productId, quantity: 1, currency: 'EUR' }],
+    };
+    for (const field of ['country', 'originCountry', 'destinationCountry']) {
+      const bad = await ctx
+        .http()
+        .post(checkout)
+        .send({ ...body, [field]: 'LT' })
+        .expect(400);
+      expect(bad.body.error.details[0].path).toBe(field);
+    }
+    const order = (await ctx.http().post(checkout).send(body).expect(201)).body;
+    const snapshot = {
+      ...market,
+      originCountry: 'LV',
+      destinationCountry: 'LV',
+      shippingCurrency: 'EUR',
+      shippingGrosze: 1500,
+      totalGrosze: 4500,
+      items: [{ productId, unitPriceGrosze: 3000, currency: 'EUR' }],
+    };
+    expect(order).toMatchObject(snapshot);
+    expect(
+      await ctx.prisma.shopOrder.findUniqueOrThrow({
+        where: { id: order.id },
+        include: { items: true },
+      }),
+    ).toMatchObject(snapshot);
+
+    await ctx.prisma.countrySettings.update({
+      where: { countryCode_version: { countryCode: 'LV', version: 1 } },
+      data: { currency: 'USD' },
+    });
+    const moved = { country: 'PL', currency: 'PLN' };
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { ...moved, shippingPriceGrosze: 500 },
+    });
+    await ctx.prisma.product.update({
+      where: { id: productId },
+      data: { ...moved, priceGrosze: 100 },
+    });
+    await ctx.app.get(ShippingMail).flush();
+    const link = ctx.mail.lastTo(email)!.text.match(/http\S+/)![0];
+    const status = await ctx.http().get(new URL(link).pathname).expect(200);
+    expect(status.body).toMatchObject(snapshot);
+    const history = await ctx
+      .http()
+      .get(base + '/shop/orders')
+      .set(owner.auth)
+      .expect(200);
+    expect(history.body.orders).toEqual([order]);
+  });
+
+  it('rejects stale order, tariff and line currencies without consuming the guest code', async () => {
+    const body = await guest();
+    for (const invalid of [
+      { currency: 'EUR' },
+      { shippingCurrency: 'EUR' },
+      { items: [{ productId, quantity: 1, currency: 'EUR' }] },
+    ]) {
+      const result = await ctx
+        .http()
+        .post(checkout)
+        .send({ ...body, ...invalid })
+        .expect(400);
+      expect(result.body.error.code).toBe('VALIDATION_ERROR');
+    }
+    expect(await ctx.prisma.shopOrder.count()).toBe(0);
+    expect(await ctx.prisma.shopOrderMail.count()).toBe(0);
+    await ctx.http().post(checkout).send(body).expect(201);
+  });
+
   it('blocks new deliveries but preserves an existing order and its cancellation', async () => {
     const initial = await guest();
     const order = (await ctx.http().post(checkout).send(initial).expect(201)).body;
@@ -380,9 +516,37 @@ describe('pickup without an appointment', () => {
     buyer = { Authorization: 'Bearer ' + session.body.token };
   });
 
+  it('checks the pickup point and rejects incompatible currency even with zero shipping', async () => {
+    const body = { pickupAt: instant(600), items: [{ productId, quantity: 1 }] };
+    for (const invalid of [
+      { country: 'LV' },
+      { destinationCountry: 'LT' },
+      { currency: 'EUR' },
+      { shippingCurrency: 'EUR' },
+      { items: [{ productId, quantity: 1, currency: 'EUR' }] },
+    ]) {
+      await ctx
+        .http()
+        .post('/v1/client/locations/' + slug + '/shop/pickups')
+        .set(buyer)
+        .send({ ...body, ...invalid })
+        .expect(400);
+    }
+    expect(await ctx.prisma.shopOrder.count()).toBe(0);
+  });
+
   it('rejects new pickups but allows retries, history and handover after suspension', async () => {
     const key = crypto.randomUUID();
     const order = (await create(instant(615), 1, key).expect(201)).body;
+    expect(order).toMatchObject({
+      country: 'PL',
+      originCountry: 'PL',
+      destinationCountry: 'PL',
+      currency: 'PLN',
+      shippingCurrency: 'PLN',
+      shippingGrosze: 0,
+      items: [{ productId, currency: 'PLN' }],
+    });
     await suspendMarket(ctx);
     expect((await create().expect(409)).body.error.code).toBe('MARKET_UNAVAILABLE');
     expect((await create(instant(615), 1, key).expect(201)).body).toEqual(order);

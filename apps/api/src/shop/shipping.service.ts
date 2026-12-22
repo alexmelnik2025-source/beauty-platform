@@ -9,7 +9,7 @@ import { Prisma } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { requireMatchingMarket, requirePurchaseMarket } from './country-settings';
+import { matchesMarket, requireMatchingMarket, requirePurchaseMarket } from './country-settings';
 import { heldQuantities } from './put-aside';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { pickupTimes } from './pickup-times';
@@ -58,6 +58,9 @@ const view = (o: Order, contacts = true) => ({
   postalCode: contacts ? o.postalCode : null,
   city: contacts ? o.city : null,
   country: o.country,
+  originCountry: o.originCountry,
+  destinationCountry: o.destinationCountry ?? o.country,
+  shippingCurrency: o.shippingCurrency ?? o.currency,
   currency: o.currency,
   ...(o.pickupAt
     ? {
@@ -71,13 +74,21 @@ const view = (o: Order, contacts = true) => ({
   totalGrosze: o.totalGrosze,
   carrier: o.carrier,
   trackingNumber: o.trackingNumber,
-  items: o.items.map(({ productId, name, unitPriceGrosze, quantity }) => ({
+  items: o.items.map(({ productId, name, unitPriceGrosze, currency, quantity }) => ({
     productId,
     name,
     unitPriceGrosze,
+    currency: currency ?? o.currency,
     quantity,
   })),
 });
+
+function checkExpectation(path: string, expected: string | undefined, actual: string) {
+  if (expected !== undefined && expected !== actual) {
+    const message = 'Value does not match the order market';
+    throw new AppException(400, 'VALIDATION_ERROR', message, [{ path, message }]);
+  }
+}
 
 const owned = (personId: string, email: string): Prisma.ShopOrderWhereInput => ({
   OR: [{ personId }, { personId: null, pickupAt: { not: null }, email }],
@@ -188,12 +199,17 @@ export class ShippingService {
           throw new AppException(400, 'INVALID_CODE', 'Invalid or expired order code');
       }
       const market = await requirePurchaseMarket(tx, location.id);
-      if ('street' in input) {
-        if (input.country !== market.countryCode)
-          throw new AppException(400, 'VALIDATION_ERROR', 'Delivery outside the market');
-        if (!new RegExp(market.postalCodePattern).test(input.postalCode))
-          throw new AppException(400, 'VALIDATION_ERROR', 'Invalid postal code');
-      }
+      // The tariff and pickup point belong to the location read above, even if it
+      // changed markets between that read and the purchase settings lookup.
+      if (!matchesMarket(location, market))
+        throw new AppException(409, 'MARKET_UNAVAILABLE', 'Shop market changed');
+      checkExpectation('country', input.country, market.countryCode);
+      checkExpectation('originCountry', input.originCountry, location.country);
+      checkExpectation('destinationCountry', input.destinationCountry, market.countryCode);
+      checkExpectation('currency', input.currency, market.currency);
+      checkExpectation('shippingCurrency', input.shippingCurrency, location.currency);
+      if ('street' in input && !new RegExp(market.postalCodePattern).test(input.postalCode))
+        throw new AppException(400, 'VALIDATION_ERROR', 'Invalid postal code');
       const productIds = input.items.map((item) => item.productId);
       // Lock the entire basket in database order before reading either kind of hold.
       await tx.$queryRaw`SELECT id FROM product
@@ -205,16 +221,23 @@ export class ShippingService {
       });
       const byId = new Map(products.map((product) => [product.id, product]));
       const held = await heldQuantities(tx, productIds);
-      const items = input.items.map((row) => {
+      const items = input.items.map((row, index) => {
         const product = byId.get(row.productId);
         if (!product || (!pickupAt && product.courier === false)) throw notFound('Product');
         requireMatchingMarket(product, market);
+        checkExpectation(`items.${index}.currency`, row.currency, market.currency);
         if (
           product.stockQuantity !== null &&
           product.stockQuantity - (held.get(product.id) ?? 0) < row.quantity
         )
           throw unavailable();
-        return { ...row, name: product.name, unitPriceGrosze: product.priceGrosze };
+        return {
+          productId: product.id,
+          quantity: row.quantity,
+          name: product.name,
+          unitPriceGrosze: product.priceGrosze,
+          currency: market.currency,
+        };
       });
       const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPriceGrosze, 0);
       const shippingGrosze =
@@ -257,6 +280,9 @@ export class ShippingService {
             : {}),
           locale: input.locale,
           country: market.countryCode,
+          originCountry: location.country,
+          destinationCountry: 'street' in input ? input.country : location.country,
+          shippingCurrency: location.currency,
           currency: market.currency,
           shippingGrosze,
           totalGrosze,
