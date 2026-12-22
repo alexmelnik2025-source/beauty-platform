@@ -1,3 +1,4 @@
+import { changeFavorite, favoriteFailure } from './FavoritesView';
 import { OldPrice } from './market/OldPrice';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { SalonAction } from './SalonAction';
@@ -216,32 +217,32 @@ export function SalonScreen(props: {
     return () => controller.abort();
   }, [api, props.slug, shopOpen, shopAttempt]);
 
+  const [favoriteAttempt, setFavoriteAttempt] = useState(0);
   useEffect(() => {
-    if (!signedIn) {
-      setSaved(null);
-      return;
-    }
+    setSaved(null);
+    setFavoriteError('');
+    if (!signedIn) return;
     let live = true;
-    api
-      .favorites()
+    withNetworkTimeout(api.favorites())
       .then((list) => live && setSaved(list.items.some((s) => s.slug === props.slug)))
-      .catch(() => live && setSaved(null));
+      .catch((error) => {
+        if (live) setFavoriteError(favoriteFailure(api, error, tRef.current));
+      });
     return () => {
       live = false;
     };
-  }, [api, signedIn, props.slug]);
+  }, [api, signedIn, props.slug, favoriteAttempt]);
 
   const toggleFavorite = useCallback(async () => {
     if (saved === null) return;
     setSaving(true);
     setFavoriteError('');
     try {
-      if (saved) await api.removeFavorite(props.slug);
-      else await api.addFavorite(props.slug);
+      await changeFavorite(api, props.slug, saved);
       setSaved(!saved);
       onFavoriteChanged();
     } catch (e) {
-      setFavoriteError(errorText(e, tRef.current));
+      setFavoriteError(favoriteFailure(api, e, tRef.current));
     } finally {
       setSaving(false);
     }
@@ -464,6 +465,9 @@ export function SalonScreen(props: {
             )}
             {salon.todayHours && <SalonStatus salon={salon} t={t} locale={locale} />}
             {favoriteError && <ErrorText>{favoriteError}</ErrorText>}
+            {!!favoriteError && saved === null && (
+              <Button label={t.retry} onPress={() => setFavoriteAttempt((n) => n + 1)} />
+            )}
             {shareInfo && shareFromHeader && <Text role="status">{shareInfo}</Text>}
           </View>
         </View>
