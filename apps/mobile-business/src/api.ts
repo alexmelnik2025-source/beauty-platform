@@ -1725,6 +1725,7 @@ export class BusinessApi {
     once = false,
     offset = 0,
     sort: ClientSort = 'name',
+    signal?: AbortSignal,
   ): Promise<CustomerList> {
     const query = new URLSearchParams({ limit: String(limit) });
     setClientFilters(query, {
@@ -1746,25 +1747,34 @@ export class BusinessApi {
     return this.authed<CustomerList>(
       'GET',
       `/v1/organizations/${enc(orgId)}/customers?${query.toString()}`,
+      undefined,
+      signal,
     );
   }
 
   /** Task 224: the salon's client labels with how many clients have each (owner, manager). */
-  customerTags(orgId: string): Promise<CustomerTags> {
-    return this.authed<CustomerTags>('GET', `/v1/organizations/${enc(orgId)}/customers/tags`);
+  customerTags(orgId: string, signal?: AbortSignal): Promise<CustomerTags> {
+    return this.authed<CustomerTags>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/customers/tags`,
+      undefined,
+      signal,
+    );
   }
 
   /** Task 273: the numbers next to the client list's quick filters (owner, manager). */
-  customerSegments(orgId: string): Promise<CustomerSegments> {
+  customerSegments(orgId: string, signal?: AbortSignal): Promise<CustomerSegments> {
     return this.authed<CustomerSegments>(
       'GET',
       `/v1/organizations/${enc(orgId)}/customers/segments`,
+      undefined,
+      signal,
     );
   }
 
   /** One client card; a specialist gets only their own clients, contacts and notes by permission. */
-  customer(orgId: string, id: string): Promise<CustomerDetail> {
-    return this.authed<CustomerDetail>('GET', customerPath(orgId, id));
+  customer(orgId: string, id: string, signal?: AbortSignal): Promise<CustomerDetail> {
+    return this.authed<CustomerDetail>('GET', customerPath(orgId, id), undefined, signal);
   }
 
   /**
@@ -1822,10 +1832,12 @@ export class BusinessApi {
   }
 
   /** Owner or manager only (the server checks): the client's stamps or points, tier and coupons. */
-  loyaltyAccount(orgId: string, customerId: string): Promise<LoyaltyAccount> {
+  loyaltyAccount(orgId: string, customerId: string, signal?: AbortSignal): Promise<LoyaltyAccount> {
     return this.authed<LoyaltyAccount>(
       'GET',
       `/v1/organizations/${enc(orgId)}/loyalty/accounts/${enc(customerId)}`,
+      undefined,
+      signal,
     );
   }
 
@@ -1983,8 +1995,18 @@ export class BusinessApi {
   }
 
   /** Task 161c, owner or manager only (the server checks): the client's cancellation-protection mark. */
-  guardClient(orgId: string, locationId: string, customerId: string): Promise<GuardedClient> {
-    return this.authed<GuardedClient>('GET', guardClientPath(orgId, locationId, customerId));
+  guardClient(
+    orgId: string,
+    locationId: string,
+    customerId: string,
+    signal?: AbortSignal,
+  ): Promise<GuardedClient> {
+    return this.authed<GuardedClient>(
+      'GET',
+      guardClientPath(orgId, locationId, customerId),
+      undefined,
+      signal,
+    );
   }
 
   updateClientRule(
