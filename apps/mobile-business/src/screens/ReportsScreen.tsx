@@ -29,6 +29,7 @@ import {
   onlineShare,
   peakHours,
   REPORT_PERIODS,
+  reportCommissionApi,
   reportGranularity,
   reportMoney,
   reportRange,
@@ -37,6 +38,7 @@ import {
   weekdayLong,
   type ReportPeriod,
 } from '../reports';
+import { withNetworkTimeout } from './HistoryScreen';
 import { shareCsv } from '../share';
 import { signed } from '../tillClose';
 import {
@@ -130,7 +132,7 @@ export function ReportsScreen(props: {
   // Task 271: "Pokaż, kto był tylko raz" opens the client list with "Byli tylko raz" on.
   const [onceOpen, setOnceOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
-  const [csvInfo, setCsvInfo] = useState('');
+  const [csvInfo, setCsvInfo] = useState<{ kind: CsvKind; message: string } | null>(null);
   const [customRange, setCustomRange] = useState(() => reportRange('thisMonth', today));
   const [editingRange, setEditingRange] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -154,18 +156,14 @@ export function ReportsScreen(props: {
       setError('');
       setLoading(true);
       try {
-        const next = await api.report(
-          orgId,
-          locationId,
-          range.from,
-          range.to,
+        const next = await withNetworkTimeout(
+          api.report(orgId, locationId, range.from, range.to, controller.signal, granularity),
           controller.signal,
-          granularity,
         );
         if (controller.signal.aborted) return;
         if (role === 'staff' && next.scope !== 'own') {
           // A specialist can also have explicit access to salon-wide reports.
-          const { me } = await api.permissions(orgId);
+          const { me } = await withNetworkTimeout(api.permissions(orgId), controller.signal);
           if (controller.signal.aborted) return;
           if (!me.permissions.viewReports) {
             setResult(null);
@@ -175,7 +173,7 @@ export function ReportsScreen(props: {
         }
         setResult({ report: next, role });
       } catch (e) {
-        if (!controller.signal.aborted) setError(errorText(e, t));
+        if (!controller.signal.aborted) setError(errorText(e, t) || t.error.network);
       } finally {
         if (reportRead.current === controller) {
           reportRead.current = null;
@@ -189,18 +187,24 @@ export function ReportsScreen(props: {
   const reload = useCallback(() => void load(), [load]);
   const reloadAfterSave = useCallback(() => void load(true), [load]);
 
+  const commissionApi = useMemo(() => reportCommissionApi(api, today), [api, today]);
+
   useEffect(() => {
-    csvLifetime.current = new AbortController();
     setResult(null);
-    setCsvBusy(false);
-    setCsvInfo('');
     reload();
     return () => {
-      csvLifetime.current?.abort();
       reportRead.current?.abort();
       reportRead.current = null;
     };
   }, [reload, role, locale]);
+
+  const hidden = !!clientId || newcomersOpen || overdueOpen || noShowsOpen || onceOpen;
+  useEffect(() => {
+    csvLifetime.current = new AbortController();
+    setCsvBusy(false);
+    setCsvInfo(null);
+    return () => csvLifetime.current?.abort();
+  }, [reload, locale, hidden]);
 
   // Task 220: the accountant's CSV of the period — saved in a browser, shared on a phone.
   // Task 238: "till" — the till's cash journal (owners and managers).
@@ -208,15 +212,15 @@ export function ReportsScreen(props: {
   // Task 423: "products" — every product sold at the visits of the period (same as the report).
   // Task 455: "stock-history" — every change of the stock in the period (owners and managers).
   const downloadCsv = useCallback(
-    async (kind: 'visits' | 'till' | 'payout' | 'products' | 'stock-history' = 'visits') => {
+    async (kind: CsvKind = 'visits') => {
       const signal = csvLifetime.current!.signal;
       if (signal.aborted || csvPending.current === signal) return;
       csvPending.current = signal;
       setCsvBusy(true);
-      setCsvInfo('');
+      setCsvInfo(null);
       try {
-        const file = await (
-          kind === 'till'
+        const file = await withNetworkTimeout(
+          (kind === 'till'
             ? api.tillCsv
             : kind === 'payout'
               ? api.payoutCsv
@@ -225,12 +229,14 @@ export function ReportsScreen(props: {
                 : kind === 'stock-history'
                   ? api.stockHistoryCsv
                   : api.visitsCsv
-        ).call(api, salon.orgId, salon.locationId, range.from, range.to, locale);
+          ).call(api, salon.orgId, salon.locationId, range.from, range.to, locale),
+          signal,
+        );
         if (signal.aborted) return;
         const result = await shareCsv(file, csvTools());
-        if (!signal.aborted) setCsvInfo(result === 'failed' ? r.csvFailed : '');
+        if (!signal.aborted && result === 'failed') setCsvInfo({ kind, message: r.csvFailed });
       } catch (e) {
-        if (!signal.aborted) setCsvInfo(errorText(e, t));
+        if (!signal.aborted) setCsvInfo({ kind, message: errorText(e, t) || t.error.network });
       } finally {
         if (csvPending.current === signal) csvPending.current = null;
         if (!signal.aborted) setCsvBusy(false);
@@ -396,6 +402,7 @@ export function ReportsScreen(props: {
             ) : null}
             <ReportHint text={r.productsHint} />
             <ProductCsvButton label={r.productsCsv} onPress={() => void downloadCsv('products')} />
+            <CsvMessage kind="products" />
             <ReportHint text={r.productsCsvHint} />
           </View>
         ),
@@ -1431,6 +1438,7 @@ export function ReportsScreen(props: {
           {totals.visits > 0 ? (
             <View style={{ gap: 4 }}>
               <Button label={r.csv} busy={csvBusy} onPress={() => void downloadCsv()} />
+              <CsvMessage kind="visits" />
               <ReportHint text={Platform.OS === 'web' ? r.csvHint : r.csvHintPhone} />
             </View>
           ) : null}
@@ -1444,6 +1452,7 @@ export function ReportsScreen(props: {
                   busy={csvBusy}
                   onPress={() => void downloadCsv('till')}
                 />
+                <CsvMessage kind="till" />
                 <ReportHint text={r.tillCsvHint} />
                 <Button
                   kind="secondary"
@@ -1451,6 +1460,7 @@ export function ReportsScreen(props: {
                   busy={csvBusy}
                   onPress={() => void downloadCsv('payout')}
                 />
+                <CsvMessage kind="payout" />
                 <ReportHint text={r.payoutCsvHint} />
                 <Button
                   kind="secondary"
@@ -1458,15 +1468,10 @@ export function ReportsScreen(props: {
                   busy={csvBusy}
                   onPress={() => void downloadCsv('stock-history')}
                 />
+                <CsvMessage kind="stock-history" />
                 <ReportHint text={r.stockHistoryCsvHint} />
               </View>
             </Disclosure>
-          ) : null}
-
-          {csvInfo ? (
-            <Text role="status" style={styles.small}>
-              {csvInfo}
-            </Text>
           ) : null}
 
           {totals.visits > 0 && <BreakdownTables report={shown} r={r} money={money} />}
@@ -1487,7 +1492,7 @@ export function ReportsScreen(props: {
       )}
       {shown && (
         <CommissionsSection
-          api={api}
+          api={commissionApi}
           t={t}
           locale={locale}
           salon={salon}
@@ -1500,19 +1505,21 @@ export function ReportsScreen(props: {
   );
   return (
     <CsvBusy.Provider value={csvBusy}>
-      <FlatList
-        renderScrollComponent={renderFormScroll}
-        contentContainerStyle={styles.screen}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
-        ListHeaderComponent={header}
-        style={{ backgroundColor: '#f4f4f2' }}
-        data={overviewAvailable ? sections.filter((item) => item.key !== 'products') : sections}
-        // Keep every section mounted. Only the nested row lists should window their data.
-        initialNumToRender={sections.length}
-        removeClippedSubviews={false}
-        renderItem={renderReportSection}
-        keyExtractor={reportSectionKey}
-      />
+      <CsvError.Provider value={csvInfo}>
+        <FlatList
+          renderScrollComponent={renderFormScroll}
+          contentContainerStyle={styles.screen}
+          refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
+          ListHeaderComponent={header}
+          style={{ backgroundColor: '#f4f4f2' }}
+          data={overviewAvailable ? sections.filter((item) => item.key !== 'products') : sections}
+          // Keep every section mounted. Only the nested row lists should window their data.
+          initialNumToRender={sections.length}
+          removeClippedSubviews={false}
+          renderItem={renderReportSection}
+          keyExtractor={reportSectionKey}
+        />
+      </CsvError.Provider>
     </CsvBusy.Provider>
   );
 }
@@ -1540,6 +1547,13 @@ function ReportHint({ text }: { text: string }) {
       {open && <Text style={styles.small}>{text}</Text>}
     </View>
   );
+}
+
+type CsvKind = 'visits' | 'till' | 'payout' | 'products' | 'stock-history';
+const CsvError = createContext<{ kind: CsvKind; message: string } | null>(null);
+function CsvMessage({ kind }: { kind: CsvKind }) {
+  const error = useContext(CsvError);
+  return error?.kind === kind ? <ErrorText>{error.message}</ErrorText> : null;
 }
 
 const CsvBusy = createContext(false);
