@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Calendar, Locale, ServiceList } from '../api';
 import { useCalendarJump } from '../calendarNavigation';
@@ -8,8 +8,19 @@ import { calendarDate } from '../day';
 import { reportMoney } from '../reports';
 import { dayWindows, overview } from '../dayOverview';
 import { fill } from '../i18n';
-import { Button, Card, colors, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, Card, colors, Pressable } from '../ui';
 import { WaitlistSection, type DayWaitlistProps } from './WaitlistSection';
+import { screenRead, type BusinessNetwork } from '../network';
+import { dayRead } from './TillCloseSection';
+
+// Give reads whose API has no signal the same deadline and retry banner.
+export function boundedRead<T>(
+  network: BusinessNetwork | null,
+  signal: AbortSignal,
+  read: () => Promise<T>,
+) {
+  return dayRead(signal, network ? network.send(read, true, signal) : read());
+}
 
 interface Props extends DayWaitlistProps {
   calendar: Calendar;
@@ -44,6 +55,7 @@ function Tile(props: {
 export function DayOverview(props: Props) {
   const { api, salon, date, today, calendar, t, locale, staffId, mineId } = props;
   useCalendarJump(calendar, date, salon.role === 'staff' ? mineId : staffId);
+  const network = useContext(BusinessNetworkContext);
   const [services, setServices] = useState<ServiceList | null>(null);
   const [expanded, setExpanded] = useState<'windows' | 'waiting' | null>(null);
   const [failed, setFailed] = useState(false);
@@ -55,21 +67,22 @@ export function DayOverview(props: Props) {
     setFailed(false);
     setServices(null);
     if (!hasShifts || date < today) return;
-    let current = true;
-    api.services(salon.orgId, salon.locationId).then(
+    const controller = screenRead(() => setRetry((n) => n + 1));
+    const { signal } = controller;
+    boundedRead(network, signal, () => api.services(salon.orgId, salon.locationId)).then(
       (list) => {
-        if (current) setServices(list);
+        if (!signal.aborted) setServices(list);
       },
       () => {
-        if (current) {
+        if (!signal.aborted) {
           setFailed(true);
         }
       },
     );
     return () => {
-      current = false;
+      controller.abort();
     };
-  }, [api, salon, props.reload, hasShifts, date, today, retry]);
+  }, [network, api, salon, props.reload, hasShifts, date, today, retry]);
   const staff = salon.role === 'staff';
   const visits = staffId
     ? calendar.appointments.filter((v) => v.staff?.id === staffId)
