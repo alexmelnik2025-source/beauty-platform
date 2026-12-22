@@ -1,3 +1,5 @@
+import { screenRead } from '../network';
+import { withNetworkTimeout } from './HistoryScreen';
 import { FieldError } from '../formFields';
 import { useId, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -122,10 +124,15 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   const [settings, setSettings] = useState<ProductFormSettings>();
   const [f, set, reset] = useFormDraft('products.form', productFields());
   const [second, step, resetStep] = useFormDraft('products.second', false);
-  const patch = (data: Partial<Fields>) => set((old) => ({ ...old, ...data }));
+  const catalogRead = useRef<AbortController | null>(null);
+  useEffect(() => () => catalogRead.current?.abort(), [form]);
+  const patch = (data: Partial<Fields>) => {
+    // A pending draft or scanned card must not replace later manual edits.
+    catalogRead.current?.abort();
+    set((old) => ({ ...old, ...data }));
+  };
   const [query, setQuery] = useState('');
   const [matches, show] = useState<CatalogProduct[]>([]);
-  const revision = useRef(0);
   const [busy, working] = useState(false);
   const locked = useRef(false);
   const [uncertain, setUncertain, resetUncertain] = useFormDraft('products.uncertain', false);
@@ -178,19 +185,17 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     onCancel();
   };
   useEffect(() => {
-    let live = true;
+    const read = screenRead(() => retrySettings((n) => n + 1));
     setSettingsError('');
-    form.settings().then(
+    withNetworkTimeout(form.settings(read.signal), read.signal).then(
       (value) => {
-        if (live) setSettings(value);
+        if (!read.signal.aborted) setSettings(value);
       },
       (e) => {
-        if (live) setSettingsError(errorText(e, t));
+        if (!read.signal.aborted) setSettingsError(errorText(e, t));
       },
     );
-    return () => {
-      live = false;
-    };
+    return () => read.abort();
   }, [form, t, attempt]);
   useEffect(() => {
     if (fixed) return;
@@ -214,7 +219,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   }, [form, photoIds, fixed, previews, previewErrors, t]);
   const previewError = !fixed && photoIds.map((id) => previewErrors[id]).find(Boolean);
   function selectCard(card: CatalogProduct, code?: string) {
-    revision.current++;
+    catalogRead.current?.abort();
     show([]);
     setQuery('');
     if (card.offeredHere) {
@@ -235,14 +240,19 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     });
   }
   async function search(value: string, scan = false) {
-    const request = ++revision.current;
+    catalogRead.current?.abort();
     setQuery(value);
     show([]);
     fail('');
     if (value.trim().length < 2) return;
+    const read = screenRead(() => void search(value, scan));
+    catalogRead.current = read;
     try {
-      const { products } = await api.catalogSearch(salon.orgId, salon.locationId, value.trim());
-      if (request !== revision.current) return;
+      const { products } = await withNetworkTimeout(
+        api.catalogSearch(salon.orgId, salon.locationId, value.trim(), read.signal),
+        read.signal,
+      );
+      if (read.signal.aborted) return;
       const exact = products.find((card) => card.ean === value || card.matchedEan === value);
       if (scan && exact) selectCard(exact, value);
       else {
@@ -253,7 +263,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
         }
       }
     } catch (e) {
-      if (request === revision.current) fail(errorText(e, t));
+      if (!read.signal.aborted) fail(errorText(e, t));
     }
   }
   async function scan() {
@@ -293,26 +303,36 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
   }
   async function resume(d: ProductFormBody) {
     if (!begin()) return;
+    catalogRead.current?.abort();
+    const read = screenRead(() => void resume(d));
+    catalogRead.current = read;
     try {
       const fields = productFields(d);
       if (d.catalogProductId) {
-        const card = await api.catalogCard(salon.orgId, salon.locationId, d.catalogProductId);
+        const card = await withNetworkTimeout(
+          api.catalogCard(salon.orgId, salon.locationId, d.catalogProductId, read.signal),
+          read.signal,
+        );
+        if (read.signal.aborted) return;
         fields.photoIds = card.photoIds ?? (card.photoId ? [card.photoId] : []);
       }
       fields.market = !!settings?.marketVerified && fields.market;
       fields.courier = !!settings?.shipping && fields.courier;
+      show([]);
+      setQuery('');
       set(fields);
       setCodeErrors({});
       mark({});
       fail('');
     } catch (e) {
-      fail(errorText(e, t));
+      if (!read.signal.aborted) fail(errorText(e, t));
     } finally {
       release();
     }
   }
   async function submit(action: 'next' | 'draft' | 'active') {
     if (locked.current) return;
+    catalogRead.current?.abort();
     if (uncertain && action !== 'next') {
       setShowWarning(true);
       return;

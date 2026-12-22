@@ -652,8 +652,13 @@ export class BusinessApi {
   }
 
   /** What the signed-in person may do in this organization (role and permissions). */
-  permissions(orgId: string): Promise<PermissionCatalog> {
-    return this.authed<PermissionCatalog>('GET', `/v1/organizations/${enc(orgId)}/permissions`);
+  permissions(orgId: string, signal?: AbortSignal): Promise<PermissionCatalog> {
+    return this.authed<PermissionCatalog>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/permissions`,
+      undefined,
+      signal,
+    );
   }
 
   /** Specialists of the salon; `userId` links one of them to the signed-in person. */
@@ -940,7 +945,8 @@ export class BusinessApi {
   productForm(org: string, loc: string) {
     const path = `/v1/organizations/${enc(org)}/locations/${enc(loc)}/shop/catalog/form`;
     return {
-      settings: () => this.authed<ProductFormSettings>('GET', path),
+      settings: (signal?: AbortSignal) =>
+        this.authed<ProductFormSettings>('GET', path, undefined, signal),
       save: (body: ProductFormBody) =>
         this.authed<components['schemas']['SavedProductForm']>('POST', path, body),
       upload: (file: Blob, type: string) =>
@@ -954,18 +960,32 @@ export class BusinessApi {
   }
 
   /** Task Q3: "Wybierz z katalogu" — cards of the platform catalogue by words or EAN. */
-  catalogSearch(orgId: string, locationId: string, q: string): Promise<CatalogSearch> {
+  catalogSearch(
+    orgId: string,
+    locationId: string,
+    q: string,
+    signal?: AbortSignal,
+  ): Promise<CatalogSearch> {
     return this.authed<CatalogSearch>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/catalog?q=${enc(q)}&limit=20`,
+      undefined,
+      signal,
     );
   }
 
   /** Task Q3: one card of the catalogue. */
-  catalogCard(orgId: string, locationId: string, cardId: string): Promise<CatalogProduct> {
+  catalogCard(
+    orgId: string,
+    locationId: string,
+    cardId: string,
+    signal?: AbortSignal,
+  ): Promise<CatalogProduct> {
     return this.authed<CatalogProduct>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/catalog/${enc(cardId)}`,
+      undefined,
+      signal,
     );
   }
 
@@ -1135,10 +1155,12 @@ export class BusinessApi {
     );
   }
 
-  shippingOrders(orgId: string, locationId: string) {
+  shippingOrders(orgId: string, locationId: string, signal?: AbortSignal) {
     return this.authed<components['schemas']['ShippingOrders']>(
       'GET',
       shippingOrdersPath(orgId, locationId),
+      undefined,
+      signal,
     );
   }
 
@@ -1150,10 +1172,17 @@ export class BusinessApi {
     );
   }
 
-  shopOrders(orgId: string, locationId: string, status: 'open' | 'done'): Promise<ShopOrders> {
+  shopOrders(
+    orgId: string,
+    locationId: string,
+    status: 'open' | 'done',
+    signal?: AbortSignal,
+  ): Promise<ShopOrders> {
     return this.authed<ShopOrders>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/reservations?status=${status}`,
+      undefined,
+      signal,
     );
   }
 
