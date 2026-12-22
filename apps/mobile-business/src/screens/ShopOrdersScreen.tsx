@@ -1,3 +1,5 @@
+import { screenRead } from '../network';
+import { withNetworkTimeout } from './HistoryScreen';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import {
@@ -33,22 +35,22 @@ export function ShopOrdersScreen(props: Props) {
   const { api, salon, t } = props;
   const [attempt, retry] = useState(0);
   const [access, setAccess] = useState<ReturnType<typeof businessMenuAccess> | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (salon.role !== 'staff') return;
-    let active = true;
+    const read = screenRead(() => retry((n) => n + 1));
     setAccess(null);
-    setError('');
-    api.permissions(salon.orgId).then(
+    setError(null);
+    withNetworkTimeout(api.permissions(salon.orgId, read.signal), read.signal).then(
       ({ me }) => {
-        if (active) setAccess(businessMenuAccess(salon.role, me.permissions));
+        if (!read.signal.aborted) setAccess(businessMenuAccess(salon.role, me.permissions));
       },
       (cause) => {
-        if (active) setError(errorText(cause, t) || t.error.network);
+        if (!read.signal.aborted) setError(errorText(cause, t));
       },
     );
     return () => {
-      active = false;
+      read.abort();
     };
   }, [api, salon, attempt, t]);
 
@@ -70,9 +72,9 @@ export function ShopOrdersScreen(props: Props) {
           <ErrorText>{error || t.error.generic}</ErrorText>
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
-      ) : (
+      ) : error === null ? (
         <Text role="status">{t.loading}</Text>
-      )}
+      ) : null}
     </ScrollView>
   );
 }
@@ -82,7 +84,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const [status, setStatus] = useState<'open' | 'done'>('open');
   const [revision, refresh] = useState(0);
   const [data, setData] = useState<ShopOrders | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
   const [acting, setBusy] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -91,25 +93,28 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const submitting = useRef(false);
 
   useEffect(() => {
-    let current = true;
-    setError('');
+    const read = screenRead(() => refresh((n) => n + 1));
+    setError(null);
     setData(null);
-    api.shopOrders(salon.orgId, salon.locationId, status).then(
+    withNetworkTimeout(
+      api.shopOrders(salon.orgId, salon.locationId, status, read.signal),
+      read.signal,
+    ).then(
       (result) => {
-        if (current) setData(result);
+        if (!read.signal.aborted) setData(result);
       },
       (cause) => {
-        if (current) setError(errorText(cause, t));
+        if (!read.signal.aborted) setError(errorText(cause, t));
       },
     );
     return () => {
-      current = false;
+      read.abort();
     };
   }, [api, salon, status, revision, t]);
 
   const [shippingRevision, refreshShipping] = useState(0);
   const [shipping, setShipping] = useState<ShippingOrder[] | null>(null);
-  const [shippingError, setShippingError] = useState('');
+  const [shippingError, setShippingError] = useState<string | null>(null);
   const [reading, setReading] = useState(true);
   const pending = useRef<{ id: string; status: ShippingOrder['status'] } | null>(null);
   function reloadShipping() {
@@ -117,16 +122,21 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     refreshShipping((n) => n + 1);
   }
   useEffect(() => {
-    let current = true;
+    const read = screenRead(reloadShipping);
     setReading(true);
-    setShippingError('');
+    setShippingError(null);
     async function load() {
       if (!canShip) return [];
-      return (await api.shippingOrders(salon.orgId, salon.locationId)).orders;
+      return (
+        await withNetworkTimeout(
+          api.shippingOrders(salon.orgId, salon.locationId, read.signal),
+          read.signal,
+        )
+      ).orders;
     }
     load().then(
       (rows) => {
-        if (!current) return;
+        if (read.signal.aborted) return;
         setShipping(rows);
         setReading(false);
         // A dropped response can hide a successful handover. Verify the same order before retrying.
@@ -141,19 +151,19 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         }
       },
       (cause) => {
-        if (current) {
+        if (!read.signal.aborted) {
           setReading(false);
-          setShippingError(errorText(cause, t) || t.error.network);
+          setShippingError(errorText(cause, t));
         }
       },
     );
     return () => {
-      current = false;
+      read.abort();
     };
   }, [api, salon, t, shippingRevision, canShip]);
   const [code, setCode] = useState('');
   const searching = canShip && status === 'open' && !!code.trim();
-  const stale = reading || !!shippingError;
+  const stale = reading || shippingError !== null;
   const match = matchPickup(shipping ?? [], code);
   const visibleShipping = searching
     ? match
@@ -162,7 +172,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     : (shipping?.filter((order) => shippingDone(order) === (status === 'done')) ?? []);
 
   async function collect(order: ShippingOrder, status: 'accepted' | 'delivered' | 'cancelled') {
-    if (submitting.current || stale) return;
+    if (submitting.current || busy || stale) return;
     submitting.current = true;
     setBusy(true);
     setActionError(null);
@@ -191,7 +201,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   }
 
   async function act(order: ShopOrders['orders'][number], action: 'hand-over' | 'cancel') {
-    if (submitting.current) return;
+    if (submitting.current || busy) return;
     submitting.current = true;
     setBusy(true);
     setActionError(null);
@@ -207,9 +217,13 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       // A lost response can follow a committed sale or cancellation. Check that exact row
       // before offering the action again.
       if (!(cause instanceof ApiError) || cause.status < 400 || cause.status >= 500) {
-        const visit = await api
-          .visitReservations(salon.orgId, salon.locationId, order.appointmentId)
-          .catch(() => null);
+        const check = new AbortController();
+        const visit = await withNetworkTimeout(
+          api.visitReservations(salon.orgId, salon.locationId, order.appointmentId, check.signal),
+          check.signal,
+        )
+          .catch(() => null)
+          .finally(() => check.abort());
         const expected = action === 'hand-over' ? 'handed' : 'cancelled';
         if (visit?.reservations.some((row) => row.id === order.id && row.status === expected))
           return;
@@ -249,6 +263,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
               setActionError(null);
               setConfirmId(null);
               setCode('');
+              if (status !== mode) setData(null);
               setStatus(mode);
             }}
           />
@@ -271,13 +286,6 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         />
       )}
       {searching && reading && !match && <Text role="status">{t.loading}</Text>}
-      {actionError &&
-        !reading &&
-        data &&
-        !data.orders.some((order) => order.id === actionError.id) &&
-        !visibleShipping.some((order) => order.id === actionError.id) && (
-          <ErrorText>{actionError.message}</ErrorText>
-        )}
       {shippingError && (
         <>
           <ErrorText>{t.shipping.title + ' · ' + shippingError}</ErrorText>
@@ -362,7 +370,12 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         .filter((order) => !order.pickupAt)
         .map((order) => (
           <ShippingOrderRow
-            key={order.id}
+            key={order.id + '/' + order.status}
+            disabled={busy || stale}
+            onVerify={() => {
+              invalidateSaleStock(salon, true);
+              reloadShipping();
+            }}
             api={api}
             salon={salon}
             t={t}
@@ -382,7 +395,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
           <ErrorText>{error}</ErrorText>
           <Button label={t.day.refresh} onPress={() => refresh((n) => n + 1)} />
         </>
-      ) : !data || (!data.orders.length && !shipping && !shippingError) ? (
+      ) : error !== null ? null : !data || (!data.orders.length && !shipping && reading) ? (
         <Text role="status" accessibilityLiveRegion="polite">
           {t.loading}
         </Text>
