@@ -1,3 +1,5 @@
+import { withNetworkTimeout } from './HistoryScreen';
+import { screenRead } from '../network';
 import { useTabPage } from '../tabPage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
@@ -30,21 +32,33 @@ export function MyShopScreen(props: {
     inventoryRevision.current++;
     setInventory((current) => current && { ...current, products });
   };
-  const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    const revision = ++inventoryRevision.current;
-    try {
-      const list = await api.products(salon.orgId, salon.locationId);
-      if (revision === inventoryRevision.current) {
-        setInventory(list);
-        setError('');
+  const [error, setError] = useState<string | null>(null);
+  const pendingRead = useRef<AbortController | null>(null);
+  const load = useCallback(
+    async function readProducts() {
+      pendingRead.current?.abort();
+      const revision = ++inventoryRevision.current;
+      const controller = screenRead(() => {
+        if (revision === inventoryRevision.current) void readProducts();
+      });
+      pendingRead.current = controller;
+      setError(null);
+      try {
+        const list = await withNetworkTimeout(
+          api.products(salon.orgId, salon.locationId, controller.signal),
+          controller.signal,
+        );
+        if (revision === inventoryRevision.current) {
+          setInventory(list);
+        }
+      } catch (cause) {
+        if (revision === inventoryRevision.current) {
+          setError(errorText(cause, t));
+        }
       }
-    } catch (cause) {
-      if (revision === inventoryRevision.current) {
-        setError(errorText(cause, t));
-      }
-    }
-  }, [api, salon.orgId, salon.locationId, t]);
+    },
+    [api, salon.orgId, salon.locationId, t],
+  );
 
   useEffect(() => {
     if (!active) {
@@ -55,6 +69,7 @@ export function MyShopScreen(props: {
     void load();
     return () => {
       inventoryRevision.current++;
+      pendingRead.current?.abort();
     };
   }, [active, load, tab]);
 
@@ -95,7 +110,7 @@ export function MyShopScreen(props: {
             aria-selected={tab === item}
             onPress={() => {
               if (item !== tab) {
-                setError('');
+                setError(null);
                 setTab(item);
               }
             }}
@@ -124,7 +139,7 @@ export function MyShopScreen(props: {
       {...props}
       inventory={inventory}
       onReload={load}
-      loadFailed={Boolean(error)}
+      loadFailed={error !== null}
       onProductsChanged={updateProducts}
       header={header}
     />
