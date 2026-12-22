@@ -83,7 +83,10 @@ export function BonusRulesSection(props: {
     w.promos,
   );
   const team = useLoyaltyLoad(
-    useCallback(() => api.staff(orgId, locationId), [api, orgId, locationId]),
+    useCallback(
+      (signal: AbortSignal) => api.staff(orgId, locationId, signal),
+      [api, orgId, locationId],
+    ),
     t,
     w.specialist,
   );

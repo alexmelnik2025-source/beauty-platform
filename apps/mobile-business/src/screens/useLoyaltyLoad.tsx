@@ -1,3 +1,5 @@
+import { screenRead } from '../network';
+import { withNetworkTimeout } from './HistoryScreen';
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { errorText } from '../errors';
@@ -5,32 +7,37 @@ import type { Dictionary } from '../i18n';
 import { Button, ErrorText } from '../ui';
 
 // Keep the editor mounted during conflict recovery, but never submit the stale snapshot.
-export function useLoyaltyLoad<T>(load: () => Promise<T>, t: Dictionary, label: string) {
+export function useLoyaltyLoad<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  t: Dictionary,
+  label: string,
+) {
   const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const pending = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   function refresh() {
     if (pending.current) return;
     pending.current = true;
-    setError('');
+    setError(null);
     setRefreshing(true);
     setAttempt((n) => n + 1);
   }
   useEffect(() => {
     let active = true;
     pending.current = true;
-    void load()
+    const controller = screenRead(refresh);
+    void withNetworkTimeout(load(controller.signal), controller.signal)
       .then(
         (value) => {
           if (active) {
             setData(value);
-            setError('');
+            setError(null);
           }
         },
         (cause) => {
-          if (active) setError(errorText(cause, t) || t.offline.title);
+          if (active) setError(errorText(cause, t));
         },
       )
       .finally(() => {
@@ -41,9 +48,14 @@ export function useLoyaltyLoad<T>(load: () => Promise<T>, t: Dictionary, label: 
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [load, attempt, t]);
-  const notice = error ? (
+  // The shared banner owns offline retry. Keep refreshNotice truthy to block stale sheet saves.
+  const offline = error === '';
+  const notice = offline ? (
+    <></>
+  ) : error ? (
     <>
       <ErrorText>{error}</ErrorText>
       <Button
@@ -62,6 +74,7 @@ export function useLoyaltyLoad<T>(load: () => Promise<T>, t: Dictionary, label: 
     refresh,
     notice,
     blocked: !!notice,
-    initial: !data && !error && !attempt,
+    offline,
+    initial: !data && !error,
   };
 }

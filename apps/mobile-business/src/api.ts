@@ -662,10 +662,12 @@ export class BusinessApi {
   }
 
   /** Specialists of the salon; `userId` links one of them to the signed-in person. */
-  staff(orgId: string, locationId: string): Promise<StaffList> {
+  staff(orgId: string, locationId: string, signal?: AbortSignal): Promise<StaffList> {
     return this.authed<StaffList>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/staff`,
+      undefined,
+      signal,
     );
   }
 
@@ -1863,8 +1865,8 @@ export class BusinessApi {
   }
 
   /** Task 206, owner or manager only (the server checks): the program settings (version 0 = never saved). */
-  loyaltyProgram(orgId: string): Promise<LoyaltyProgram> {
-    return this.authed<LoyaltyProgram>('GET', `${loyaltyPath(orgId)}/program`);
+  loyaltyProgram(orgId: string, signal?: AbortSignal): Promise<LoyaltyProgram> {
+    return this.authed<LoyaltyProgram>('GET', `${loyaltyPath(orgId)}/program`, undefined, signal);
   }
 
   /** Saves the whole settings with the version read; 409 VERSION_CONFLICT when changed meanwhile. */
@@ -1939,10 +1941,16 @@ export class BusinessApi {
   }
 
   /** The salon's latest stamps and points operations, newest first. */
-  loyaltyTransactions(orgId: string, limit = 20): Promise<LoyaltyTransaction[]> {
+  loyaltyTransactions(
+    orgId: string,
+    limit = 20,
+    signal?: AbortSignal,
+  ): Promise<LoyaltyTransaction[]> {
     return this.authed<LoyaltyTransaction[]>(
       'GET',
       `${loyaltyPath(orgId)}/transactions?${new URLSearchParams({ limit: String(limit) }).toString()}`,
+      undefined,
+      signal,
     );
   }
 
@@ -2032,18 +2040,22 @@ export class BusinessApi {
   }
 
   /** The salon's services (with who performs each); inactive ones are left out on the screen. */
-  services(orgId: string, locationId: string): Promise<ServiceList> {
+  services(orgId: string, locationId: string, signal?: AbortSignal): Promise<ServiceList> {
     return this.authed<ServiceList>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/services`,
+      undefined,
+      signal,
     );
   }
 
   /** Task 99: the salon's happy hours (everyone who works there may read them). */
-  happyHours(orgId: string, locationId: string): Promise<HappyHours> {
+  happyHours(orgId: string, locationId: string, signal?: AbortSignal): Promise<HappyHours> {
     return this.authed<HappyHours>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/happy-hours`,
+      undefined,
+      signal,
     );
   }
 
