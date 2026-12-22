@@ -1,5 +1,5 @@
-import type { Prisma, ProductReservation } from '../generated/prisma/client';
-import { purchaseMarket } from './country-settings';
+import type { CountrySettings, Prisma, ProductReservation } from '../generated/prisma/client';
+import { matchesMarket, purchaseMarket } from './country-settings';
 
 /** A visit that still counts: its reservations hold pieces for the client. */
 export const LIVE_VISIT: Prisma.AppointmentWhereInput = {
@@ -48,22 +48,24 @@ interface Visit {
 /**
  * Puts `quantity` pieces of a product aside for a visit, inside the caller's transaction. Locks
  * the product row so two clients cannot both take the last piece, and reads the stock and the
- * price again under the lock. Returns how many were left instead when that is not enough.
- * The caller checked the visit may still change and the product is one the salon shows to clients.
+ * price again under the lock. Returns null for a withdrawn or incompatible offer, or the
+ * number of pieces left when stock is insufficient. The caller checked the visit may change.
  */
 export async function putAside(
   tx: Prisma.TransactionClient,
   visit: Visit,
   productId: string,
   quantity: number,
+  market: CountrySettings,
   options: { afterVisitPickup?: boolean } = {},
-): Promise<{ reservation: ProductReservation } | { left: number }> {
+): Promise<{ reservation: ProductReservation } | { left: number } | null> {
   const afterVisitPickup = options.afterVisitPickup ?? false;
-  await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
-  const fresh = await tx.product.findUniqueOrThrow({
-    where: { id: productId },
-    select: { stockQuantity: true, priceGrosze: true, name: true },
+  await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid AND location_id = ${visit.locationId}::uuid FOR UPDATE`;
+  const fresh = await tx.product.findFirst({
+    where: { id: productId, locationId: visit.locationId, active: true, inSalonShop: true },
+    select: { stockQuantity: true, priceGrosze: true, name: true, country: true, currency: true },
   });
+  if (!fresh || !matchesMarket(fresh, market)) return null;
   if (fresh.stockQuantity !== null) {
     const held = await heldQuantities(tx, [productId]);
     const left = fresh.stockQuantity - (held.get(productId) ?? 0);
@@ -130,7 +132,9 @@ export async function moveChosenToVisit(
     select: { productId: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
-  if (!chosen.length || !(await purchaseMarket(tx, visit.locationId))) return 0;
+  if (!chosen.length) return 0;
+  const market = await purchaseMarket(tx, visit.locationId);
+  if (!market) return 0;
   let moved = 0;
   for (const productId of new Set(chosen.map((c) => c.productId))) {
     const waiting = await tx.productReservation.count({
@@ -145,8 +149,8 @@ export async function moveChosenToVisit(
       });
       continue;
     }
-    const result = await putAside(tx, visit, productId, 1);
-    if ('reservation' in result) moved += 1;
+    const result = await putAside(tx, visit, productId, 1, market);
+    if (result && 'reservation' in result) moved += 1;
   }
   return moved;
 }
@@ -177,7 +181,8 @@ export async function putAsideChosen(
   visit: Visit,
   items: readonly { productId: string; quantity: number }[],
 ): Promise<ChosenProductResult[]> {
-  if (!(await purchaseMarket(tx, visit.locationId))) {
+  const market = await purchaseMarket(tx, visit.locationId);
+  if (!market) {
     return items.map(({ productId, quantity }) => ({
       productId,
       quantity,
@@ -187,15 +192,11 @@ export async function putAsideChosen(
   const results = new Map<string, ChosenProductResult>();
   const ordered = [...items].sort((a, b) => a.productId.localeCompare(b.productId));
   for (const { productId, quantity } of ordered) {
-    const product = await tx.product.findFirst({
-      where: { id: productId, locationId: visit.locationId, active: true, inSalonShop: true },
-      select: { id: true },
-    });
-    if (!product) {
+    const outcome = await putAside(tx, visit, productId, quantity, market);
+    if (!outcome) {
       results.set(productId, { productId, quantity, status: 'not_available' });
       continue;
     }
-    const outcome = await putAside(tx, visit, productId, quantity);
     results.set(
       productId,
       'reservation' in outcome

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { publishMarket } from './country-fixture';
 import { registeredResponseSchema } from '../src/common/openapi';
 import {
   createOrgWithLocation,
@@ -525,4 +526,43 @@ describe('The card’s picture (…/shop/catalog/:cardId/photo, part 2b)', () =>
     await ctx.http().delete(`${base}/shop/catalog/${own.id}/photo`).set(owner.auth).expect(204);
     await ctx.http().delete(`${base}/shop/catalog/${own.id}/photo`).set(owner.auth).expect(404);
   });
+});
+
+it('never compares prices across markets or relabels a stale offer after the location changes', async () => {
+  await publishMarket(ctx, 'SK', 'EUR', 'Europe/Bratislava');
+  const card = await createCard(POMADE);
+  const fields = {
+    name: POMADE.name,
+    catalogProductId: card.id,
+    inSalonShop: true,
+    inMarketplace: true,
+  };
+  await createProduct({ ...fields, priceGrosze: 1000 });
+  await ctx.prisma.location.update({
+    where: { slug: otherSlug },
+    data: { country: 'SK', currency: 'EUR' },
+  });
+  await createProduct({ ...fields, priceGrosze: 900 }, other, otherBase);
+  const detail = () =>
+    ctx
+      .http()
+      .get('/v1/public/shop/products/' + card.id)
+      .expect(200);
+  expect((await detail()).body).toMatchObject({
+    fromPriceGrosze: 1000,
+    offers: [
+      { priceGrosze: 1000, currency: 'PLN' },
+      { priceGrosze: 900, currency: 'EUR' },
+    ],
+  });
+  await ctx.prisma.location.update({
+    where: { slug: otherSlug },
+    data: { country: 'PL', currency: 'PLN' },
+  });
+  expect((await detail()).body.offers).toHaveLength(1);
+  const salon = await ctx
+    .http()
+    .get('/v1/public/locations/' + otherSlug + '/products')
+    .expect(200);
+  expect(salon.body.products).toEqual([]);
 });

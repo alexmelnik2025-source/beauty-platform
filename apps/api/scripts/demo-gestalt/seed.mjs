@@ -79,6 +79,8 @@ async function createSalon(tx, organizationId, slug, email, today) {
     await tx.product.create({
       data: {
         locationId: location.id,
+        country: location.country,
+        currency: location.currency,
         name: productName,
         priceGrosze,
         stockQuantity,
@@ -194,7 +196,15 @@ async function seedDay(tx, salon, date, now) {
           data: { stockQuantity: { decrement: 1 } },
         });
         await tx.productSale.create({
-          data: { ...line, stockTaken: true, createdByUserId: ownerId, createdAt: endAt },
+          data: {
+            ...line,
+            country: item.country,
+            currency: item.currency,
+            marketSource: 'product',
+            stockTaken: true,
+            createdByUserId: ownerId,
+            createdAt: endAt,
+          },
         });
         await tx.stockMovement.create({
           data: {
