@@ -1,3 +1,4 @@
+import { formWords } from './productFormWords';
 import { ProductForm } from './ProductForm';
 import { FormView, FormCard, FormButton, renderFormScroll } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
@@ -23,6 +24,9 @@ import type {
 } from '../api';
 import { formatPrice, todayIn } from '../day';
 import { reportRange } from '../reports';
+import { ApiError } from '../api';
+import { screenRead } from '../network';
+import { withNetworkTimeout } from './HistoryScreen';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { shareCsv, shareText } from '../share';
@@ -130,7 +134,8 @@ export function ProductListSection(props: {
   const [askRemove, setAskRemove] = useState<string | null>(null);
   const [history, setHistory] = useState<{
     id: string;
-    rows: StockHistory['movements'];
+    rows: StockHistory['movements'] | null;
+    error?: string;
   } | null>(null);
   const [deliveryId, setDeliveryId] = useFormDraft<string | null>('products.deliveryId', null);
   const [delivery, setDelivery] = useFormDraft('products.delivery', '');
@@ -143,23 +148,33 @@ export function ProductListSection(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [nameMissing, setNameMissing] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useFormDraft<Record<string, Product>>(
+    'products.unconfirmed',
+    {},
+  );
+  const historyRequest = useRef<{ id: string; pending: boolean } | null>(null);
+  const [checkError, setCheckError] = useState<{ id: string; message: string } | null>(null);
+  const exporting = useRef(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const [permissionAttempt, retryPermission] = useState(0);
+  const [permissionError, setPermissionError] = useState('');
   const [staffCanExportHistory, setStaffCanExportHistory] = useState(false);
   useEffect(() => {
+    setStaffCanExportHistory(false);
+    setPermissionError('');
     if (!moreOpen || salon.role !== 'staff') return;
-    let current = true;
-    api.permissions(salon.orgId).then(
+    const read = screenRead(() => retryPermission((n) => n + 1));
+    withNetworkTimeout(api.permissions(salon.orgId, read.signal), read.signal).then(
       ({ me }) => {
-        if (current) setStaffCanExportHistory(me.permissions.viewReports);
+        if (!read.signal.aborted) setStaffCanExportHistory(me.permissions.viewReports);
       },
-      () => {
-        if (current) setStaffCanExportHistory(false);
+      (cause) => {
+        if (!read.signal.aborted) setPermissionError(errorText(cause, t) || t.error.network);
       },
     );
-    return () => {
-      current = false;
-    };
-  }, [api, moreOpen, salon.orgId, salon.role]);
+    return () => read.abort();
+  }, [api, moreOpen, salon.orgId, salon.role, permissionAttempt, t]);
+  const [csvKind, setCsvKind] = useState<'stock' | 'history'>('stock');
   const [csvInfo, setCsvInfo] = useState('');
   /** Task 464: "" = the stock CSV of all suppliers. */
   const [csvSupplier, setCsvSupplier] = useState('');
@@ -190,57 +205,157 @@ export function ProductListSection(props: {
       .join(' · ');
   };
 
-  const run = async (action: () => Promise<unknown>): Promise<boolean> => {
-    if (submitting.current) return false;
+  const closeHistory = () => {
+    historyRequest.current = null;
+    setHistory(null);
+  };
+
+  const readHistory = async (id: string, rows: StockHistory['movements'] | null = null) => {
+    if (historyRequest.current?.id === id && historyRequest.current.pending) return;
+    const request = { id, pending: true };
+    historyRequest.current = request;
+    setHistory({ id, rows });
+    try {
+      const result = await withNetworkTimeout(api.stockHistory(salon.orgId, salon.locationId, id));
+      if (historyRequest.current === request) setHistory({ id, rows: result.movements });
+    } catch (cause) {
+      if (historyRequest.current === request)
+        setHistory({ id, rows, error: errorText(cause, t) || t.error.network });
+    } finally {
+      request.pending = false;
+    }
+  };
+
+  const refreshHistory = (id: string, removed: boolean) => {
+    if (history?.id !== id || historyRequest.current?.id !== id) return;
+    closeHistory();
+    if (!removed) void readHistory(id, history.rows);
+  };
+
+  const run = async (
+    product: Product,
+    action: () => Promise<unknown>,
+    remove = false,
+  ): Promise<boolean> => {
+    if (submitting.current || unconfirmed[product.id]) return false;
     submitting.current = true;
     setBusy(true);
     setError('');
     try {
-      await action();
+      try {
+        await withNetworkTimeout(action());
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status >= 500) {
+          invalidateSaleStock(salon, false);
+          setUnconfirmed((current) => ({ ...current, [product.id]: product }));
+        } else {
+          setError(isBarcodeTaken(e) ? p.barcodeTaken : errorText(e, t));
+        }
+        return false;
+      }
       invalidateSaleStock(salon, false);
-      // MyShopScreen offers a read-only retry if the refresh after this write fails.
-      await onReload();
-      if (history) {
-        // The open history shows the change too (gone with a removed product).
-        const res = await api
-          .stockHistory(salon.orgId, salon.locationId, history.id)
-          .catch(() => null);
-        setHistory(res ? { id: history.id, rows: res.movements } : null);
+      refreshHistory(product.id, remove);
+      // A confirmed write stays confirmed even if the list refresh fails.
+      try {
+        await onReload();
+      } catch (cause) {
+        setError(errorText(cause, t) || t.error.network);
       }
       return true;
-    } catch (e) {
-      setError(isBarcodeTaken(e) ? p.barcodeTaken : errorText(e, t));
-      return false;
     } finally {
       submitting.current = false;
       setBusy(false);
     }
   };
 
+  // A lost response is never replayed. Only a fresh read can unlock another write.
+  const verify = async (before: Product) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    const { id } = before;
+    setCheckError(null);
+    const read = screenRead(() => void verify(before));
+    try {
+      const list = await withNetworkTimeout(
+        api.products(salon.orgId, salon.locationId, read.signal),
+        read.signal,
+      );
+      const after = list.products.find((item) => item.id === id);
+      onProductsChanged(list.products);
+      refreshHistory(id, !after);
+      if (!after || after.stockQuantity !== before.stockQuantity) {
+        if (deliveryId === id) setDeliveryId(null);
+        if (writeOffId === id) setWriteOffId(null);
+      }
+      if (
+        !after ||
+        after.name !== before.name ||
+        after.stockQuantity !== before.stockQuantity ||
+        after.priceGrosze !== before.priceGrosze ||
+        after.purchasePriceGrosze !== before.purchasePriceGrosze ||
+        after.lowStockAt !== before.lowStockAt ||
+        after.barcode !== before.barcode ||
+        after.supplier !== before.supplier
+      ) {
+        if (editId === id) setEditId(null);
+      }
+      if (!after && askRemove === id) setAskRemove(null);
+      setUnconfirmed((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    } catch (cause) {
+      setCheckError({ id, message: errorText(cause, t) || t.error.network });
+    } finally {
+      read.abort();
+      submitting.current = false;
+      setBusy(false);
+    }
+  };
+
+  const verification = (id: string) => {
+    const before = unconfirmed[id];
+    if (!before) return null;
+    // Only the first sentence applies here. The rest concerns new product drafts.
+    return (
+      <View style={{ gap: 4 }}>
+        <ErrorText>
+          {formWords[props.locale].unknown.split('. ')[0]}. {t.vouchers.check} ·{' '}
+          {t.navigation.inventory}
+        </ErrorText>
+        {checkError?.id === id ? <ErrorText>{checkError.message}</ErrorText> : null}
+        <Button label={t.day.refresh} busy={busy} onPress={() => void verify(before)} />
+      </View>
+    );
+  };
+
   const downloadCsv = async (kind: 'stock' | 'history') => {
-    if (csvBusy) return;
+    if (exporting.current) return;
+    exporting.current = true;
+    setCsvKind(kind);
     setCsvBusy(true);
     setCsvInfo('');
     try {
       let file;
       if (kind === 'history') {
-        const { timezone } = await api.location(salon.orgId, salon.locationId);
+        const { timezone } = await withNetworkTimeout(api.location(salon.orgId, salon.locationId));
         const { from, to } = reportRange('last30', todayIn(timezone));
-        file = await api.stockHistoryCsv(salon.orgId, salon.locationId, from, to, props.locale);
+        file = await withNetworkTimeout(
+          api.stockHistoryCsv(salon.orgId, salon.locationId, from, to, props.locale),
+        );
       } else {
-        file = await api.stockCsv(
-          salon.orgId,
-          salon.locationId,
-          props.locale,
-          csvFor || null,
-          csvToOrder,
+        file = await withNetworkTimeout(
+          api.stockCsv(salon.orgId, salon.locationId, props.locale, csvFor || null, csvToOrder),
         );
       }
       const result = await shareCsv(file, csvTools());
       setCsvInfo(result === 'failed' ? p.stockCsvFailed : '');
     } catch (e) {
-      setCsvInfo(errorText(e, t));
+      setCsvInfo(errorText(e, t) || t.error.network);
     } finally {
+      exporting.current = false;
       setCsvBusy(false);
     }
   };
@@ -254,20 +369,6 @@ export function ProductListSection(props: {
     () => filterProducts(products, query, filter, [editId, askRemove, writeOffId, deliveryId]),
     [products, editId, askRemove, writeOffId, deliveryId, query, filter],
   );
-  const toggleHistory = async (id: string) => {
-    if (history?.id === id) {
-      setHistory(null);
-      return;
-    }
-    setError('');
-    try {
-      const res = await api.stockHistory(salon.orgId, salon.locationId, id);
-      setHistory({ id, rows: res.movements });
-    } catch (e) {
-      setError(errorText(e, t));
-    }
-  };
-
   const deliveryCount = parseDelivery(delivery);
   const writeOffCount = parseDelivery(writeOff.quantity);
   const { countedSize, stockPieces, stockValue, stockCost, suppliers, toOrder } = useMemo(() => {
@@ -367,7 +468,7 @@ export function ProductListSection(props: {
               onSaved={(result) => {
                 onProductsChanged(result.list);
                 setDeliveryOpen(false);
-                setHistory(null);
+                closeHistory();
                 setDeliveryDone(
                   fill(p.deliveryDone, {
                     pieces: String(result.pieces),
@@ -388,7 +489,7 @@ export function ProductListSection(props: {
               onSaved={(result) => {
                 onProductsChanged(result.products);
                 setStocktake(false);
-                setHistory(null);
+                closeHistory();
                 setStocktakeDone(
                   fill(p.stocktakeDone, {
                     changed: String(result.changed),
@@ -467,6 +568,7 @@ export function ProductListSection(props: {
                     disabled={csvBusy}
                     onPress={() => downloadCsv('stock')}
                   />
+                  {csvKind === 'stock' && csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
                   <Text style={styles.muted}>{p.stockCsvHint}</Text>
                   <View style={styles.row} testID="stock-csv-to-order">
                     {[false, true].map((only) => (
@@ -502,7 +604,13 @@ export function ProductListSection(props: {
                   onPress={() => downloadCsv('history')}
                 />
               )}
-              {csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
+              {permissionError ? (
+                <View>
+                  <ErrorText>{permissionError}</ErrorText>
+                  <Button label={t.retry} onPress={() => retryPermission((n) => n + 1)} />
+                </View>
+              ) : null}
+              {csvKind === 'history' && csvInfo ? <ErrorText>{csvInfo}</ErrorText> : null}
             </View>
           )}
         </View>
@@ -586,6 +694,7 @@ export function ProductListSection(props: {
       renderItem={({ item: x }) =>
         editId === x.id ? (
           <FormCard>
+            {verification(x.id)}
             <FormField
               error={nameMissing && !draft.name.trim() ? p.nameRequired : undefined}
               accessibilityLabel={p.name}
@@ -664,6 +773,7 @@ export function ProductListSection(props: {
                 label={p.save}
                 busy={busy}
                 disabled={
+                  !!unconfirmed[x.id] ||
                   draftPrice === null ||
                   draftCost === undefined ||
                   draftStock === undefined ||
@@ -676,7 +786,7 @@ export function ProductListSection(props: {
                     return;
                   }
                   setNameMissing(false);
-                  void run(() =>
+                  void run(x, () =>
                     api.updateProduct(salon.orgId, salon.locationId, x.id, {
                       name: draft.name.trim(),
                       priceGrosze: draftPrice ?? x.priceGrosze,
@@ -702,7 +812,10 @@ export function ProductListSection(props: {
             onReload={onReload}
             locale={props.locale}
             expanded={expandedId === x.id}
-            onToggle={setExpandedId}
+            onToggle={(id) => {
+              closeHistory();
+              setExpandedId(id);
+            }}
           >
             {expandedId === x.id ? (
               <>
@@ -753,9 +866,9 @@ export function ProductListSection(props: {
                       <FormButton
                         label={p.restockAdd}
                         busy={busy}
-                        disabled={!deliveryCount}
+                        disabled={!deliveryCount || !!unconfirmed[x.id]}
                         onPress={() =>
-                          void run(() =>
+                          void run(x, () =>
                             api.restockProduct(
                               salon.orgId,
                               salon.locationId,
@@ -798,9 +911,9 @@ export function ProductListSection(props: {
                       <FormButton
                         label={p.writeOffAdd}
                         busy={busy}
-                        disabled={!writeOffCount}
+                        disabled={!writeOffCount || !!unconfirmed[x.id]}
                         onPress={() =>
-                          void run(() =>
+                          void run(x, () =>
                             api.writeOffProduct(
                               salon.orgId,
                               salon.locationId,
@@ -824,10 +937,13 @@ export function ProductListSection(props: {
                     <View style={styles.row}>
                       <Button
                         label={p.removeYes}
+                        disabled={!!unconfirmed[x.id]}
                         busy={busy}
                         onPress={() =>
-                          void run(() =>
-                            api.removeProduct(salon.orgId, salon.locationId, x.id),
+                          void run(
+                            x,
+                            () => api.removeProduct(salon.orgId, salon.locationId, x.id),
+                            true,
                           ).then((ok) => ok && setAskRemove(null))
                         }
                       />
@@ -844,7 +960,10 @@ export function ProductListSection(props: {
                       kind="secondary"
                       label={p.history}
                       a11yLabel={fill(p.historyFor, { name: x.name })}
-                      onPress={() => void toggleHistory(x.id)}
+                      disabled={busy}
+                      onPress={() =>
+                        history?.id === x.id ? closeHistory() : void readHistory(x.id)
+                      }
                     />
                     <Button
                       kind="secondary"
@@ -895,9 +1014,9 @@ export function ProductListSection(props: {
                     <Button
                       kind="secondary"
                       label={x.active ? p.stopSelling : p.startSelling}
-                      disabled={busy}
+                      disabled={busy || !!unconfirmed[x.id]}
                       onPress={() =>
-                        void run(() =>
+                        void run(x, () =>
                           api.updateProduct(salon.orgId, salon.locationId, x.id, {
                             active: !x.active,
                           }),
@@ -912,6 +1031,7 @@ export function ProductListSection(props: {
                     />
                   </View>
                 )}
+                {verification(x.id)}
                 <Disclosure label={t.navigation.more}>
                   {[p.listHint, p.costHint, p.supplierHint, p.barcodeHint, t.shop.pickupOnly].map(
                     (hint) => (
@@ -924,7 +1044,20 @@ export function ProductListSection(props: {
                 {history?.id === x.id ? (
                   <View style={{ gap: 4, marginTop: 8 }} testID="stock-history">
                     <Text style={styles.text}>{fill(p.historyFor, { name: x.name })}</Text>
-                    {history.rows.length === 0 ? (
+                    {history.error ? (
+                      <View>
+                        <ErrorText>{history.error}</ErrorText>
+                        <Button
+                          label={t.retry}
+                          onPress={() => void readHistory(x.id, history.rows)}
+                        />
+                      </View>
+                    ) : null}
+                    {history.rows === null ? (
+                      history.error ? null : (
+                        <Text role="status">{t.loading}</Text>
+                      )
+                    ) : history.rows.length === 0 ? (
                       <Text style={styles.muted}>{p.historyEmpty}</Text>
                     ) : (
                       history.rows.map((r) => (
