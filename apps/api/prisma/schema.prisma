@@ -347,6 +347,7 @@ model Organization {
 
   memberships     Membership[]
   locations       Location[]
+  sellers         Seller[]
   auditLogs       AuditLog[]
   customers       Customer[]
   staffCategories StaffCategory[]
@@ -355,6 +356,43 @@ model Organization {
   loyaltyProgram  LoyaltyProgram?
 
   @@map("organization")
+}
+
+enum SellerStatus {
+  draft
+
+  @@map("seller_status")
+}
+
+/// A shop belongs to a company even when it has no booking locations.
+model Seller {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String
+  status         SellerStatus @default(draft)
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  locations    SellerLocation[]
+
+  @@unique([organizationId, id])
+  @@map("seller")
+}
+
+/// Both foreign keys include the company so a shop cannot link another company's salon.
+model SellerLocation {
+  organizationId String @map("organization_id") @db.Uuid
+  sellerId       String @map("seller_id") @db.Uuid
+  locationId     String @map("location_id") @db.Uuid
+
+  seller   Seller   @relation(fields: [organizationId, sellerId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+  location Location @relation(fields: [organizationId, locationId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([sellerId, locationId])
+  @@index([locationId])
+  @@map("seller_location")
 }
 
 /// A user's role in an organization. Managers and staff are limited to their locations.
@@ -588,6 +626,7 @@ model Location {
 
   organization        Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   memberships         MembershipLocation[]
+  sellerLocations     SellerLocation[]
   services            Service[]
   staffMembers        StaffMember[]
   appointments        Appointment[]
@@ -615,6 +654,7 @@ model Location {
   shopFeedUploads     ShopFeedUpload[]
   oldSlugs            LocationSlugHistory[]
 
+  @@unique([organizationId, id])
   @@index([organizationId])
   @@map("location")
 }
