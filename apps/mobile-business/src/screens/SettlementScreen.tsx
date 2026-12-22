@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { BusinessApi, Checkout, DaySettlement, Locale, Shift, TillClose } from '../api';
+import { screenRead } from '../network';
 import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -9,6 +10,7 @@ import { cashInput, parseCash, signed } from '../tillClose';
 import { parseTip, tipInput } from '../tip';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { type CloseInput, dayRead, matchesClose, useDayRead } from './TillCloseSection';
 import { VisitActionLayout } from './VisitActionLayout';
 
 type Props = { api: BusinessApi; salon: SalonChoice; date: string; t: Dictionary; locale: Locale };
@@ -26,26 +28,31 @@ export function SettlementEntry(
 ) {
   const { api, salon, date, t, locale, reload, canReport } = props;
   const [day, setDay] = useState<Pick<DaySettlement, 'controlled' | 'staff'>>();
+  const [attempt, retry] = useState(0);
   useEffect(() => {
-    let active = true;
+    const controller = screenRead(() => retry((n) => n + 1));
+    const { signal } = controller;
     async function load() {
       // Staff without earnings access can read the mode, but cannot open a simple-mode report.
       if (!canReport) {
-        const location = await api.location(salon.orgId, salon.locationId);
-        if (active) setDay({ controlled: !!location.controlledAccounting, staff: [] });
+        const location = await dayRead(signal, api.location(salon.orgId, salon.locationId, signal));
+        if (!signal.aborted) setDay({ controlled: !!location.controlledAccounting, staff: [] });
         return;
       }
-      const data = await api.settlement(salon.orgId, salon.locationId, date);
-      if (active && data.date === date && (salon.role !== 'staff' || data.scope === 'own'))
+      const data = await dayRead(
+        signal,
+        api.settlement(salon.orgId, salon.locationId, date, undefined, signal),
+      );
+      if (!signal.aborted && data.date === date && (salon.role !== 'staff' || data.scope === 'own'))
         setDay(data);
     }
     void load().catch(() => {
-      if (active) setDay(undefined);
+      if (!signal.aborted) setDay(undefined);
     });
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [api, salon, date, reload, canReport]);
+  }, [api, salon, date, reload, canReport, attempt]);
   if (!day) return null;
   if (day.controlled) return <Button label={title(props)} onPress={props.open} />;
   if (!day.staff.length) return null;
@@ -302,13 +309,28 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
   const [services, setServices] = useState('');
   const [products, setProducts] = useState('');
   const [saved, setSaved] = useState(false);
+  const submitted = useRef<CloseInput | null>(null);
+  const begin = useDayRead();
+  const [revision, retry] = useState(0);
+  const loaded = useRef(false);
   const money = (n: number) => formatPrice(n, salon.currency, locale);
   const refresh = useCallback(
     async (initial = false) => {
-      const data = await api.settlement(orgId, locationId, date);
+      const { signal } = begin(() => retry((n) => n + 1));
+      const data = await dayRead(
+        signal,
+        api.settlement(orgId, locationId, date, undefined, signal),
+      );
       if (data.date !== date || !data.controlled || data.scope !== (manager ? 'location' : 'own'))
         throw new Error();
-      const view = manager ? await api.tillClose(orgId, locationId, date) : undefined;
+      const view = manager
+        ? await dayRead(signal, api.tillClose(orgId, locationId, date, signal))
+        : undefined;
+      if (signal.aborted || (view && view.date !== date)) throw new Error('Stale day');
+      loaded.current = true;
+      if (submitted.current && view) {
+        setSaved(matchesClose(view.close, submitted.current));
+      }
       setDay(data);
       setTill(view);
       if (initial && view?.close) {
@@ -324,7 +346,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
         }
       }
     },
-    [api, date, locationId, orgId, manager],
+    [api, date, locationId, orgId, manager, begin],
   );
   const run = useCallback(
     async (
@@ -335,7 +357,6 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
       pending.current = true;
       setBusy(true);
       setFailure(undefined);
-      setSaved(false);
       let reading = !write;
       try {
         if (write) await write();
@@ -360,8 +381,8 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
     [refresh, t],
   );
   useEffect(() => {
-    void run(undefined, { initial: true });
-  }, [run]);
+    void run(undefined, { initial: !loaded.current });
+  }, [run, revision]);
   const row = selected
     ? day?.staff.find((r) => r.id === selected)
     : !manager && day?.staff.length === 1
@@ -393,13 +414,20 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
     run(
       async () => {
         if (!till || !fiscal || cash === null || waiting) return;
+        const input = {
+          cash,
+          note: till.close?.note ?? null,
+          checked: till.close?.nonCashChecked,
+          fiscal,
+        };
+        submitted.current = input;
         const result = await api.closeTill(
           orgId,
           locationId,
           date,
           cash,
-          till.close?.note ?? null,
-          till.close?.nonCashChecked,
+          input.note,
+          input.checked,
           fiscal,
         );
         setTill(result);
@@ -416,6 +444,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
           label={label}
           value={text}
           set={(v) => {
+            submitted.current = null;
             setSaved(false);
             clearFailure();
             set(v);
@@ -561,6 +590,7 @@ export function SettlementScreen(props: Props & { onBack: () => void }) {
                   expanded={split}
                   onPress={() => {
                     setSplit(!split);
+                    submitted.current = null;
                     setSaved(false);
                   }}
                 />
