@@ -4,6 +4,8 @@ import { fill } from './i18n';
 import { dialForTimeZone, normalizePhone } from './phone';
 import { waitlistOfferWords } from './screens/waitlistOfferWords';
 
+import { withNetworkTimeout } from './withNetworkTimeout';
+
 type Offer = NonNullable<ClientWaitlistEntry['offer']>;
 export function windowLabel(
   entry: Pick<ClientWaitlistEntry, 'windowFrom' | 'windowTo'>,
@@ -41,11 +43,35 @@ export async function answerOffer(
       : undefined;
   if (number !== undefined && !/^\+[1-9]\d{6,14}$/.test(number)) return 'badPhone';
   try {
-    await api.respondToOffer(entry.id, action, number);
+    await withNetworkTimeout(api.respondToOffer(entry.id, action, number));
     return action;
   } catch (error) {
     if (error instanceof ApiError) {
-      if (error.status === 410 && error.code === 'OFFER_GONE') return 'offerGone';
+      const gone = error.code === 'OFFER_GONE' && (error.status === 410 || error.status === 409);
+      if (action === 'confirm' && (gone || error.status === 409)) {
+        const { items } = await withNetworkTimeout(api.waitlist());
+        const current = items.find((item) => item.id === entry.id);
+        if (current?.status === 'booked') return 'confirm';
+        // The active list omits booked entries. Disappearance alone is not proof.
+        const offer = entry.offer;
+        if (!current && offer) {
+          const visits = await withNetworkTimeout(api.appointments('upcoming'));
+          if (
+            visits.items.some(
+              (visit) =>
+                visit.status === 'confirmed' &&
+                visit.salon.slug === entry.salon.slug &&
+                visit.service.id === entry.serviceId &&
+                visit.date === offer.date &&
+                visit.time === offer.time &&
+                visit.staff.displayName === offer.staffName &&
+                (!entry.staffId || visit.staff.id === entry.staffId),
+            )
+          )
+            return 'confirm';
+        }
+      }
+      if (gone) return 'offerGone';
       if (
         number !== undefined &&
         (error.code === 'PHONE_REQUIRED' || error.code === 'VALIDATION_ERROR')
