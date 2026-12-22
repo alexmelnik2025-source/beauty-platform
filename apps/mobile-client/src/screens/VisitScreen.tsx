@@ -1,4 +1,4 @@
-import { VisitBonus } from './booking/VisitBonus';
+import { selectVisitBonus, VisitBonus } from './booking/VisitBonus';
 import { ShippingCheckout } from './ShippingCheckout';
 import { bookingProductsWords } from './bookingProductsWords';
 import { visitCopy } from '../locales/visitCopy';
@@ -771,7 +771,10 @@ export function VisitScreen(props: {
           selected={details.reservedBonusGrosze ?? 0}
           paid={details.paidBonusGrosze}
           disabled={details.status !== 'confirmed' || Date.parse(details.start) <= Date.now()}
-          onSelect={async (amount) => visitChanged(await api.reserveBonus(details.id, amount))}
+          onSessionEnded={onSessionEnded}
+          onSelect={async (amount, retry) =>
+            visitChanged(await selectVisitBonus(api, details, amount, retry))
+          }
         />
       )}
       {/* Task Q3: products put aside for the visit, picked up and paid at the salon. */}
@@ -977,11 +980,11 @@ const MoveTime = memo(function MoveTime({
   return <Chip label={slot.time} pressed={pressed} disabled={busy} onPress={() => select(slot)} />;
 });
 
-function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string; t: Dictionary }) {
+export function VisitPointsHint({ api, slug, t }: { api: ClientApi; slug: string; t: Dictionary }) {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let live = true;
-    api.salon(slug).then(
+    withNetworkTimeout(api.salon(slug)).then(
       (salon) => {
         if (live) setEnabled(salon.loyaltyEnabled === true);
       },
