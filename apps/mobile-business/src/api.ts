@@ -626,11 +626,18 @@ export class BusinessApi {
   }
 
   /** One day of the calendar; a specialist sees only what the server lets them see. */
-  calendar(orgId: string, locationId: string, date: string): Promise<Calendar> {
+  calendar(
+    orgId: string,
+    locationId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<Calendar> {
     const query = new URLSearchParams({ from: date, to: date }).toString();
     return this.authed<Calendar>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/calendar?${query}`,
+      undefined,
+      signal,
     );
   }
 
@@ -860,10 +867,12 @@ export class BusinessApi {
 
   /** Task 229: the tip the client left on a visit that took place (0 = none). */
   /** Task 396: the salon's products (everyone in the salon reads the list). */
-  products(orgId: string, locationId: string): Promise<ProductList> {
+  products(orgId: string, locationId: string, signal?: AbortSignal): Promise<ProductList> {
     return this.authed<ProductList>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products`,
+      undefined,
+      signal,
     );
   }
 
