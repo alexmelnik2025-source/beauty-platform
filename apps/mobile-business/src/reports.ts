@@ -1,5 +1,7 @@
-import type { SalonReport } from './api';
+import type { BusinessApi, SalonReport } from './api';
 import { addDays } from './day';
+import { rateFields } from './commissions';
+import { OfflineError } from './network';
 
 /** Periods of the "Raporty" screen (task 15), in the salon's own dates. */
 export const REPORT_PERIODS = ['today', 'thisMonth', 'year', 'custom'] as const;
@@ -145,5 +147,35 @@ export function reportAmounts(
     turnover: report.totals.revenueGrosze + report.products.totalGrosze,
     owner: report.scope === 'own' ? null : report.ownerEarningsGrosze,
     payout: report.payouts.reduce((sum, row) => sum + row.payoutGrosze, 0),
+  };
+}
+
+// A lost PUT response does not tell us whether the server applied the rates.
+// Reconcile before another write, including when the user edited the draft again.
+export function reportCommissionSave(api: BusinessApi): BusinessApi['setCommission'] {
+  const uncertain = new Set<string>();
+  return async (org, location, staff, change) => {
+    const key = JSON.stringify([org, location, staff]);
+    if (uncertain.has(key)) {
+      const current = await api.commissions(org, location);
+      const row = current.staff.find((person) => person.staffId === staff);
+      const rates =
+        change !== null && typeof change === 'object' ? change : { commissionPercent: change };
+      if (
+        row &&
+        rateFields.every((field) => rates[field] === undefined || rates[field] === row[field])
+      ) {
+        uncertain.delete(key);
+        return current;
+      }
+    }
+    try {
+      const updated = await api.setCommission(org, location, staff, change);
+      uncertain.delete(key);
+      return updated;
+    } catch (error) {
+      if (error instanceof OfflineError || error instanceof TypeError) uncertain.add(key);
+      throw error;
+    }
   };
 }
