@@ -677,6 +677,14 @@ export function BookingScreen(props: {
     return false;
   }
 
+  const confirmationAttempt = useRef(0);
+  const [awaitingReply, setAwaitingReply] = useState(false);
+  useEffect(() => {
+    return () => {
+      confirmationAttempt.current++;
+    };
+  }, [hold?.holdId, step, person?.id]);
+
   /** Task 180e: signed in - no code; the visit is booked with the session's email. */
   async function confirmSignedIn(payNoticeAccepted = false) {
     if (!person || !ready || !hold || submitting.current) return;
@@ -693,26 +701,47 @@ export function BookingScreen(props: {
       setStep(checked.problem === 'terms' ? 'summary' : 'details');
       return;
     }
+    const attempt = ++confirmationAttempt.current;
+    setAwaitingReply(false);
     setSubmitting(true);
     setError('');
     try {
       const { email: _email, ...contact } = checked.contact;
       const questions = salon.wishQuestions;
-      const confirmed = await withNetworkTimeout(
-        api.confirmBookingSignedIn(
+      let settled = false;
+      const request = api
+        .confirmBookingSignedIn(
           hold,
           contact,
           locale,
           asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
           payNoticeAccepted,
           bonus?.id === hold.holdId ? bonus.amount : undefined,
-        ),
-      );
+        )
+        .finally(() => {
+          settled = true;
+        });
+      let confirmed: BookingConfirmed;
+      try {
+        confirmed = await withNetworkTimeout(request);
+      } catch (error) {
+        if (settled) throw error;
+        if (attempt !== confirmationAttempt.current) return;
+        // A timeout unlocks Retry, but the original POST may still confirm the visit.
+        setSubmitting(false);
+        setAwaitingReply(true);
+        fail(error, () => void confirmSignedIn(payNoticeAccepted), true);
+        confirmed = await request;
+      }
+      if (attempt !== confirmationAttempt.current) return;
       if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
       await bookingRulesStore.remember(person.id, salon.slug);
+      if (attempt !== confirmationAttempt.current) return;
+      setError('');
       setDone(confirmed);
       setStep('done');
     } catch (e) {
+      if (attempt !== confirmationAttempt.current) return;
       if (e instanceof ApiError && e.status === 401) {
         onSessionEnded();
         return;
@@ -722,7 +751,10 @@ export function BookingScreen(props: {
       else if (!showWishError(e))
         contactError(e, () => void confirmSignedIn(payNoticeAccepted), true);
     } finally {
-      setSubmitting(false);
+      if (attempt === confirmationAttempt.current) {
+        setAwaitingReply(false);
+        setSubmitting(false);
+      }
     }
   }
 
@@ -1687,7 +1719,7 @@ export function BookingScreen(props: {
           }
           details={summaryLine}
           label={step === 'summary' ? (currentNotice ? b.acceptPayNotice : b.reserve) : b.next}
-          busy={busy}
+          busy={busy || (awaitingReply && !!failure?.confirmationPending)}
           disabled={
             step === 'staff'
               ? !shownStaff.length
