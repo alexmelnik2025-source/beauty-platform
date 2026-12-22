@@ -6,7 +6,12 @@ import { API_URL } from '../config';
 import { formatDay, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { usedProductLists } from '../shop';
-import { ProductActionButton, useProductLock, useVisitProductList } from './VisitProductsCard';
+import {
+  usedProductOrder,
+  ProductActionButton,
+  useProductLock,
+  useVisitProductList,
+} from './VisitProductsCard';
 import { Button, colors } from '../ui';
 
 /** Products marked by the specialist. Pickup orders use the completed visit;
@@ -45,6 +50,7 @@ function UsedProductsContent(props: Props) {
     usedProductLists,
     api.usedProducts,
   );
+  const [order] = useState(() => usedProductOrder(api, visitId));
   async function updateProduct(productId: string, request: Promise<UsedProducts>) {
     try {
       setData(await request);
@@ -134,7 +140,7 @@ function UsedProductsContent(props: Props) {
                   api={api}
                   label={s.orderForPickup}
                   a11yLabel={`${s.orderForPickup}: ${p.name}`}
-                  action={() => updateProduct(p.id, api.orderPickup(visitId, p.id))}
+                  action={() => updateProduct(p.id, order(p.id, 'orderPickup'))}
                 />
               )}
             </>
@@ -153,7 +159,7 @@ function UsedProductsContent(props: Props) {
               label={usedLabels[locale].reserve}
               a11yLabel={`${s.saveForNext}: ${p.name}`}
               disabled={!p.available}
-              action={() => updateProduct(p.id, api.reserveForNext(visitId, p.id))}
+              action={() => updateProduct(p.id, order(p.id, 'reserveForNext'))}
             />
           )}
         </View>

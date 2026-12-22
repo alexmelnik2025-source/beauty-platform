@@ -1,5 +1,6 @@
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { FormScrollView as ScrollView } from '../FormScrollView';
+import { ActionError } from './BookingLinkScreen';
 import { Portfolio } from './ProfilePhotos';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
@@ -9,12 +10,13 @@ import { useFormDraft } from '../formDrafts';
 import type { Dictionary } from '../i18n';
 import {
   languagesChanged,
+  saveLanguages,
   selectedLanguages,
   SPOKEN,
   toggleLanguageEdit,
   type LanguageEdits,
 } from '../profile';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { Button, Card, colors, Heading, Pressable } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { salonChoiceName } from './salonChoiceDetails';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
@@ -113,7 +115,7 @@ function StaffProfile(props: ProfileProps) {
       profiles.clear(salon);
       const updatedProfile = await profiles.read(
         salon,
-        () => api.setStaffLanguages(salon.orgId, salon.locationId, staffId, chosen),
+        () => saveLanguages(api, salon.orgId, salon.locationId, staffId, chosen),
         cacheKey,
       );
       setMe(updatedProfile);
@@ -136,7 +138,7 @@ function StaffProfile(props: ProfileProps) {
       {me && <Portfolio api={api} salon={salon} t={t} staffId={staffId} editable />}
       {loadError ? (
         <>
-          <ErrorText>{errorText(loadError.cause, t)}</ErrorText>
+          <ActionError message={errorText(loadError.cause, t) || t.error.network} t={t} />
           <Button
             label={t.retry}
             onPress={() => {
@@ -209,7 +211,9 @@ function StaffProfile(props: ProfileProps) {
               </View>
             </>
           )}
-          {saveError ? (
+          {saveFailure && !saveError ? (
+            <ActionError message={t.error.network} t={t} keepNotice />
+          ) : saveError ? (
             <Text
               nativeID="profile-languages-error"
               role="alert"

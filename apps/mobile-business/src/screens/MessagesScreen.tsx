@@ -18,6 +18,7 @@ import { fill, type Dictionary } from '../i18n';
 import {
   HOLD_MINUTES,
   messagesChanges,
+  submittedFieldsMatch,
   messagesForm,
   problemForPath,
   type NotificationKind,
@@ -117,13 +118,14 @@ export function useLocationForm<T>(
         signal,
       );
       if (signal.aborted) return;
+      setError('');
       setLocation(saved);
       setForm(toForm(saved));
       return saved;
     } catch (e) {
       if (!signal.aborted) {
         setOffline(e instanceof OfflineError);
-        setError(errorText(e, dictionary.current));
+        setError(errorText(e, dictionary.current) || dictionary.current.error.network);
       }
     }
   }, [api, salon, toForm, lifetime, setError]);
@@ -148,6 +150,14 @@ export function MessagesScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const m = t.messages;
+  // The offline banner already announces the outage. Keep the action hint readable locally.
+  function actionError(message: string) {
+    return message === t.error.network ? (
+      <Text style={{ color: colors.danger }}>{message}</Text>
+    ) : (
+      <ErrorText>{message}</ErrorText>
+    );
+  }
   const [error, setError] = useState('');
   const [edits, setEdits] = useFormDraft(`messages.${salon.orgId}.${salon.locationId}`, noEdits);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
@@ -266,7 +276,7 @@ export function MessagesScreen(props: {
           else if (kind === 'rebook' && form.rebookOn && customTextEnabled)
             setFieldError('rebookText');
           else setPreviewError({ kind, text: m.badText });
-        } else setPreviewError({ kind, text: errorText(e, t) });
+        } else setPreviewError({ kind, text: errorText(e, t) || t.error.network });
       } finally {
         previewLock.current = false;
         if (!signal.aborted) setPreviewBusy(false);
@@ -282,7 +292,7 @@ export function MessagesScreen(props: {
           disabled={previewBusy}
           onPress={openPreview}
         />
-        {previewError?.kind === kind && <ErrorText>{previewError.text}</ErrorText>}
+        {previewError?.kind === kind && actionError(previewError.text)}
       </>
     );
   }
@@ -427,16 +437,20 @@ export function MessagesScreen(props: {
     } catch (e) {
       if (signal.aborted) return;
       if (saveProblem(e) === 'changedMeanwhile') {
-        setError(m.changedMeanwhile);
         const current = await load();
-        if (current) clearSubmittedEdits(current);
+        if (!current || signal.aborted) return;
+        setFailedSwitches({});
+        if (submittedFieldsMatch(current, checked.changes)) {
+          clearSubmittedEdits(current);
+          setInfo(m.saved);
+        } else setError(m.changedMeanwhile);
       } else if (e instanceof ApiError && e.status === 400) {
         const problem = e.details.map(({ path }) => problemForPath(path)).find(Boolean);
         if (problem) showFieldError(problem);
-        else setError(errorText(e, t));
+        else setError(errorText(e, t) || t.error.network);
       } else {
         setFailedSwitches(edits);
-        setError(errorText(e, t));
+        setError(errorText(e, t) || t.error.network);
       }
     } finally {
       saving.current = false;
@@ -453,8 +467,8 @@ export function MessagesScreen(props: {
       <Hint title={m.title} text={m.hint} />
       {error ? (
         <>
-          <ErrorText>{error}</ErrorText>
-          {!form && (
+          {actionError(error)}
+          {!form && !offline && (
             <Button
               kind="secondary"
               label={t.retry}

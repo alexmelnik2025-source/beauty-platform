@@ -1,4 +1,15 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { OfflineBanner } from '../OfflineBanner';
+import {
+  memo,
+  useContext,
+  useSyncExternalStore,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from 'react';
 import {
   BackHandler,
   Clipboard,
@@ -22,12 +33,39 @@ import {
   type ShareTools,
   type TextShareTools,
 } from '../share';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { bookingLinkLabels, shareFeedback } from './bookingLinkLabels';
 import { SalonReadCache } from './HistoryScreen';
 import { menuLocationCache } from './ClientsNowCard';
 import { locationCache } from './MessagesScreen';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+
+const noSubscription = () => () => {};
+
+/** The global banner already announces the outage. Keep the recovery advice by the action. */
+export function ActionError({
+  message,
+  t,
+  keepNotice = false,
+}: {
+  message: string;
+  t: Dictionary;
+  keepNotice?: boolean;
+}) {
+  const network = useContext(BusinessNetworkContext);
+  const banner = useSyncExternalStore(
+    network?.subscribe ?? noSubscription,
+    () => !!network?.snapshot(),
+  );
+  if (message !== t.error.network || (!banner && !(network && keepNotice)))
+    return <ErrorText>{message}</ErrorText>;
+  return (
+    <>
+      {!banner && <OfflineBanner t={t} notice={{}} />}
+      <Text style={{ color: colors.danger }}>{message.slice(message.indexOf('.') + 1).trim()}</Text>
+    </>
+  );
+}
 
 const staffCache = new SalonReadCache<StaffList>();
 
@@ -120,7 +158,7 @@ export function MenuBookingLink({
       ) : null}
       {failure ? (
         <>
-          <ErrorText>{errorText(failure.cause, t)}</ErrorText>
+          <ActionError message={errorText(failure.cause, t) || t.error.network} t={t} />
           <Button kind="secondary" label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       ) : location && !url ? (
@@ -227,7 +265,7 @@ function BookingLinks(props: Props) {
   function readError(failed: { cause: unknown }, retry: () => void) {
     return (
       <View style={{ gap: 8 }}>
-        <ErrorText>{errorText(failed.cause, t)}</ErrorText>
+        <ActionError message={errorText(failed.cause, t) || t.error.network} t={t} />
         <Button kind="secondary" label={t.retry} onPress={retry} />
       </View>
     );

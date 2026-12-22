@@ -17,10 +17,13 @@ import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import {
+  recoveredOrganization,
+  type OrganizationAttempt,
   emptyNewSalon,
   newSalonBodies,
   withTimeZone,
   withCountry,
+  type NewLocationBody,
   type NewSalonForm,
   type NewSalonProblem,
 } from '../newSalon';
@@ -28,10 +31,14 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { newSalonLabels } from './newSalonLabels';
 
 type TextKey = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'postalCode';
-export type PendingOrganization = Pick<Organization, 'id' | 'name'>;
+export type PendingOrganization = Pick<Organization, 'id' | 'name'> & {
+  submitted?: NewLocationBody;
+};
 
 interface NewSalonProps {
   api: BusinessApi;
+  offlineBanner?: boolean;
+  organizationAttempt?: { current: OrganizationAttempt | null };
   t: Dictionary;
   locale: Locale;
   organization: PendingOrganization | null;
@@ -81,13 +88,21 @@ async function rememberPending(id: string, pending: boolean) {
   }
 }
 
+// Startup can go straight to the calendar without mounting the setup form.
+export async function clearCompletedSalons(ownedIds: string[]) {
+  if (!ownedIds.length) return;
+  for (const id of await pendingIds()) {
+    if (ownedIds.includes(id)) await rememberPending(id, false);
+  }
+}
+
 /**
  * Task 350, "Załóż salon": the company and its first salon for a person who has none yet (they
  * registered on the website and skipped its first step). After saving, the app opens the new
  * salon's day like after sign-in; services, team and hours are set as usual.
  */
 export function NewSalonScreen(props: NewSalonProps) {
-  const { api, t, organization, onOrganizationCreated } = props;
+  const { api, t, organization, onOrganizationCreated, onCreated } = props;
   const [restoring, setRestoring] = useState(api.signedIn && !organization);
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -101,7 +116,14 @@ export function NewSalonScreen(props: NewSalonProps) {
         const { organizations } = await api.me();
         if (!active) return;
         const owned = organizations.find((org) => org.role === 'owner' && ids.includes(org.id));
-        if (owned) onOrganizationCreated({ id: owned.id, name: owned.name });
+        if (owned) {
+          if ((await api.locations(owned.id)).length) {
+            await rememberPending(owned.id, false);
+            if (active) onCreated();
+            return;
+          }
+          if (active) onOrganizationCreated({ id: owned.id, name: owned.name });
+        }
       }
       if (active) setRestoring(false);
     }
@@ -111,7 +133,7 @@ export function NewSalonScreen(props: NewSalonProps) {
     return () => {
       active = false;
     };
-  }, [api, organization, onOrganizationCreated, restoring, attempt]);
+  }, [api, organization, onOrganizationCreated, onCreated, restoring, attempt]);
 
   if (restoring && !organization) {
     return (
@@ -119,7 +141,9 @@ export function NewSalonScreen(props: NewSalonProps) {
         <Button kind="link" label={t.salon.back} onPress={props.onBack} />
         {failure ? (
           <>
-            <ErrorText>{errorText(failure.cause, t)}</ErrorText>
+            <ErrorText>
+              {errorText(failure.cause, t) || (props.offlineBanner ? '' : t.error.network)}
+            </ErrorText>
             <Button
               label={t.retry}
               onPress={() => {
@@ -191,6 +215,8 @@ function NewSalonFormScreen(props: NewSalonProps) {
   const inputs = useRef<Partial<Record<TextKey, ComponentRef<typeof TextInput> | null>>>({});
   const [problem, setProblem] = useState<NewSalonProblem | ChoiceKey | null>(null);
   const [error, setError] = useState('');
+  const localAttempt = useRef<OrganizationAttempt | null>(null);
+  const attempt = props.organizationAttempt ?? localAttempt;
   const creating = useRef(false);
   const [busy, setBusy] = useState(false);
   const postalPattern = market && new RegExp(market.postalCodePattern);
@@ -266,15 +292,59 @@ function NewSalonFormScreen(props: NewSalonProps) {
     creating.current = true;
     setBusy(true);
     setProblem(null);
-    let orgId = props.organization?.id;
+    let organization = props.organization;
+    let orgId = organization?.id;
     try {
+      // Only an owner can list every location and create the first one. Refresh
+      // memberships on retry just as on startup. The server enforces the role on POST.
+      const { organizations } = await props.api.me();
       if (!orgId) {
-        const org = await props.api.createOrganization(bodies.organization);
+        const recovered = attempt.current && recoveredOrganization(attempt.current, organizations);
+        if (recovered === 'ambiguous') throw new ApiError(409, 'Ambiguous organization');
+        let org = recovered;
+        if (!org) {
+          attempt.current = {
+            name: bodies.organization.name,
+            previousIds: organizations.map((item) => item.id),
+          };
+          try {
+            org = await props.api.createOrganization(bodies.organization);
+          } catch (error) {
+            if (error instanceof ApiError && error.status < 500) attempt.current = null;
+            throw error;
+          }
+        }
+        attempt.current = null;
         orgId = org.id;
-        props.onOrganizationCreated({ id: orgId, name: org.name ?? bodies.organization.name });
+        organization = { id: orgId, name: org.name ?? bodies.organization.name };
+        props.onOrganizationCreated(organization);
         await rememberPending(orgId, true);
       }
-      await props.api.createLocation(orgId, bodies.location);
+      // Compare against the submitted address even if the form changed after a lost reply.
+      const owned = organizations.some((org) => org.id === orgId && org.role === 'owner');
+      const locations = owned ? await props.api.locations(orgId) : [];
+      const submitted = organization?.submitted ?? bodies.location;
+      if (
+        locations.length &&
+        !locations.some(
+          (item) =>
+            item.name === submitted.name &&
+            item.addressLine === submitted.addressLine &&
+            item.city === submitted.city &&
+            item.postalCode === submitted.postalCode &&
+            item.country === submitted.country,
+        )
+      ) {
+        throw new ApiError(409, 'Unexpected first location');
+      }
+      if (!locations.length) {
+        props.onOrganizationCreated({
+          id: orgId,
+          name: organization?.name ?? bodies.organization.name,
+          submitted: bodies.location,
+        });
+        await props.api.createLocation(orgId, bodies.location);
+      }
       await rememberPending(orgId, false);
       clearDraft();
       props.onCreated();
@@ -292,7 +362,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
       else if (path === 'currency' || path === 'country') {
         setProblem(orgId ? 'country' : 'company');
         reload();
-      } else setError(errorText(e, t));
+      } else setError(errorText(e, t) || t.error.network);
     }
   }
 
@@ -542,7 +612,9 @@ function NewSalonFormScreen(props: NewSalonProps) {
         </Modal>
       )}
       <Text style={styles.small}>{n.after}</Text>
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error && !(props.offlineBanner && error === t.error.network) ? (
+        <ErrorText>{error}</ErrorText>
+      ) : null}
       <Button label={n.create} disabled={!countries.length} busy={busy} onPress={create} />
     </ScrollView>
   );

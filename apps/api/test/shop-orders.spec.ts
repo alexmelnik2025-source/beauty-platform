@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { suspendMarket } from './country-fixture';
+import { publishMarket, suspendMarket } from './country-fixture';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -190,6 +190,37 @@ async function joinAsStaff(email: string, staffMemberId: string): Promise<Signed
 }
 
 describe('"Zamówienia": products put aside for visits, in one list (fix 3)', () => {
+  it('locks visit prices to their market even across two countries sharing a currency', async () => {
+    await publishMarket(ctx, 'LV', 'EUR', 'Europe/Riga');
+    await publishMarket(ctx, 'LT', 'EUR', 'Europe/Vilnius');
+    const market = { country: 'LV', currency: 'EUR' };
+    await ctx.prisma.location.update({ where: { id: locationId }, data: market });
+    const { id: productId } = await product('Wosk', 900);
+    const url = base + '/products/' + productId;
+    await ctx.http().patch(url).set(owner.auth).send({ purchasePriceGrosze: 400 }).expect(200);
+    const visit = await book(10, kasiaId);
+    await came(visit.id);
+    const sell = () =>
+      ctx
+        .http()
+        .post(base + '/appointments/' + visit.id + '/products')
+        .set(owner.auth)
+        .send({ productId });
+    await sell().expect(201);
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { country: 'LT' } });
+    await sell().expect(409);
+    await ctx.http().patch(url).set(owner.auth).send({ priceGrosze: 1500 }).expect(409);
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).toMatchObject({
+      ...market,
+      priceGrosze: 900,
+      purchasePriceGrosze: 400,
+      stockQuantity: 4,
+    });
+    expect(await ctx.prisma.productSale.findMany()).toMatchObject([
+      { ...market, marketSource: 'product', productId, unitPriceGrosze: 900, unitCostGrosze: 400 },
+    ]);
+  });
+
   it('allows handover and return of an earlier reservation but no new sale while suspended', async () => {
     const { id: productId } = await product('Wosk', 4500);
     const visit = await book(10, kasiaId);
@@ -211,6 +242,9 @@ describe('"Zamówienia": products put aside for visits, in one list (fix 3)', ()
       .get(path + '/products')
       .set(owner.auth)
       .expect(200);
+    expect(await ctx.prisma.productSale.findMany()).toMatchObject([
+      { productId, country: 'PL', currency: 'PLN', marketSource: 'product' },
+    ]);
     expect(history.body.sales).toMatchObject([{ productId, quantity: 1, unitPriceGrosze: 4500 }]);
     await ctx
       .http()

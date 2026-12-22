@@ -1,3 +1,4 @@
+import { withNetworkTimeout } from '../withNetworkTimeout';
 import { KeyboardSafe } from '../KeyboardSafe';
 import {
   memo,
@@ -19,7 +20,7 @@ import {
 } from 'react-native';
 import { ApiError, parseEmail, type ClientApi, type ClientPerson, type Locale } from '../api';
 import { countdown } from '../booking';
-import { errorText, formFailure, isCodeError, validationField } from '../errors';
+import { errorText, formFailure, isNetworkError, isCodeError, validationField } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { LanguageRow } from '../LanguageRow';
 import type { RecentSalon } from '../recent';
@@ -207,6 +208,13 @@ export const SignInForm = memo(function SignInForm(
     action: 'send' | 'confirm';
   } | null>(null);
   const submitting = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [activeRequest, setActiveRequest] = useState<'send' | 'confirm' | null>(null);
   const busy = activeRequest !== null;
 
@@ -233,7 +241,7 @@ export const SignInForm = memo(function SignInForm(
     submitting.current = true;
     setActiveRequest('send');
     try {
-      const { codeExpiresAt } = await api.requestCode(email, locale);
+      const { codeExpiresAt } = await withNetworkTimeout(api.requestCode(email, locale));
       setExpiresAt(Number.isFinite(Date.parse(codeExpiresAt)) ? codeExpiresAt : null);
       focusAfterSend.current = true;
       setFieldIssue(null);
@@ -256,13 +264,17 @@ export const SignInForm = memo(function SignInForm(
     submitting.current = true;
     setActiveRequest('confirm');
     try {
-      props.onSignedIn(await api.verifyCode(sentTo, code, locale));
+      const person = await withNetworkTimeout(api.verifyCode(sentTo, code, locale));
+      if (mounted.current) props.onSignedIn(person);
     } catch (e) {
       if (e instanceof ApiError && isCodeError(e)) {
         if (e.code !== 'INVALID_CODE') setExpiresAt(null);
         setFieldIssue({ reason: e });
       } else if (validationField(e, ['code'])) setFieldIssue({ reason: 'badCode' });
-      else setRequestIssue({ error: e, action: 'confirm' });
+      else {
+        if (isNetworkError(e)) setExpiresAt(null);
+        setRequestIssue({ error: e, action: 'confirm' });
+      }
       submitting.current = false;
       setActiveRequest(null);
     }

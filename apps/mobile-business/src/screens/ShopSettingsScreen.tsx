@@ -1,3 +1,5 @@
+import { withNetworkTimeout } from './HistoryScreen';
+import { screenRead } from '../network';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Text } from 'react-native';
@@ -28,32 +30,35 @@ export function ShopSettingsScreen({
   onSynced?: () => void;
 }) {
   const m = t.businessMenu;
-  const [location, setLocation] = useState<Location | null>(null);
-  const [error, setError] = useState('');
+  const key = JSON.stringify([salon.orgId, salon.locationId]);
+  const [loaded, setLoaded] = useState<{ key: string; location: Location } | null>(null);
+  const location = loaded?.key === key ? loaded.location : null;
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, retry] = useState(0);
   useEffect(() => {
-    let current = true;
+    const controller = screenRead(() => retry((n) => n + 1));
     setLoading(true);
-    setError('');
-    api.location(salon.orgId, salon.locationId).then(
+    setError(null);
+    withNetworkTimeout(
+      api.location(salon.orgId, salon.locationId, controller.signal),
+      controller.signal,
+    ).then(
       (next) => {
-        if (current) {
+        if (!controller.signal.aborted) {
           setLoading(false);
-          setLocation(next);
+          setLoaded({ key, location: next });
         }
       },
       (cause) => {
-        if (current) {
+        if (!controller.signal.aborted) {
           setLoading(false);
           setError(errorText(cause, t));
         }
       },
     );
-    return () => {
-      current = false;
-    };
-  }, [api, salon.orgId, salon.locationId, t, attempt]);
+    return () => controller.abort();
+  }, [api, salon.orgId, salon.locationId, t, attempt, key]);
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
@@ -61,12 +66,12 @@ export function ShopSettingsScreen({
     >
       {header ?? <Button kind="link" label={t.shop.back} onPress={onBack} />}
       <Heading>{m.shopSettings}</Heading>
-      {!location && !error && (
+      {!location && loading && (
         <Text role="status" accessibilityLiveRegion="polite">
           {t.loading}
         </Text>
       )}
-      {error && (
+      {!!error && (
         <>
           <ErrorText>{error}</ErrorText>
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
@@ -78,8 +83,8 @@ export function ShopSettingsScreen({
           salon={salon}
           t={t}
           location={location}
-          canEdit={canEdit && !loading && !error}
-          onSaved={setLocation}
+          canEdit={canEdit && !loading && error === null}
+          onSaved={(saved) => setLoaded({ key, location: saved })}
           onRefresh={() => retry((n) => n + 1)}
         />
       )}

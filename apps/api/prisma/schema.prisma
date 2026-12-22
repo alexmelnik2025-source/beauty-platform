@@ -312,6 +312,8 @@ model Country {
   name     String
   settings CountrySettings[]
   locations Location[]
+  products Product[]
+  productSales ProductSale[]
 
   @@map("country")
 }
@@ -347,6 +349,7 @@ model Organization {
 
   memberships     Membership[]
   locations       Location[]
+  sellers         Seller[]
   auditLogs       AuditLog[]
   customers       Customer[]
   staffCategories StaffCategory[]
@@ -355,6 +358,43 @@ model Organization {
   loyaltyProgram  LoyaltyProgram?
 
   @@map("organization")
+}
+
+enum SellerStatus {
+  draft
+
+  @@map("seller_status")
+}
+
+/// A shop belongs to a company even when it has no booking locations.
+model Seller {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String
+  status         SellerStatus @default(draft)
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  locations    SellerLocation[]
+
+  @@unique([organizationId, id])
+  @@map("seller")
+}
+
+/// Both foreign keys include the company so a shop cannot link another company's salon.
+model SellerLocation {
+  organizationId String @map("organization_id") @db.Uuid
+  sellerId       String @map("seller_id") @db.Uuid
+  locationId     String @map("location_id") @db.Uuid
+
+  seller   Seller   @relation(fields: [organizationId, sellerId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+  location Location @relation(fields: [organizationId, locationId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([sellerId, locationId])
+  @@index([locationId])
+  @@map("seller_location")
 }
 
 /// A user's role in an organization. Managers and staff are limited to their locations.
@@ -588,6 +628,7 @@ model Location {
 
   organization        Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   memberships         MembershipLocation[]
+  sellerLocations     SellerLocation[]
   services            Service[]
   staffMembers        StaffMember[]
   appointments        Appointment[]
@@ -615,6 +656,7 @@ model Location {
   shopFeedUploads     ShopFeedUpload[]
   oldSlugs            LocationSlugHistory[]
 
+  @@unique([organizationId, id])
   @@index([organizationId])
   @@map("location")
 }
@@ -1809,6 +1851,10 @@ enum ProductStatus {
 /// Task 394: "Produkty" — what the salon sells at the visit (pomade, shampoo…). Only the salon's
 /// own list with a price; no stock and no payment systems.
 model Product {
+  /// One market for price, compare-at price and purchase cost. Unresolved legacy prices stay unpriced for purchases.
+  country              String?       @db.Char(2)
+  currency             String?       @db.Char(3)
+  priceCountry         Country?      @relation(fields: [country], references: [iso2], onDelete: Restrict)
   /// One sellable variant per row. Legacy products remain singletons with their original IDs.
   status               ProductStatus @default(active)
   draftData            Json?         @map("draft_data")
@@ -1973,6 +2019,11 @@ model StockMovement {
 /// Task 394: a product sold at a visit, with its name and price at the time of the sale.
 /// Not part of the visit price, the loyalty points or the discounts.
 model ProductSale {
+  /// Snapshot for both unit price and cost. Never infer an unknown historical value at read time.
+  country         String?           @db.Char(2)
+  currency        String?           @db.Char(3)
+  marketSource    SaleMarketSource  @default(unknown) @map("market_source")
+  saleCountry     Country?          @relation(fields: [country], references: [iso2], onDelete: Restrict)
   id              String   @id @default(uuid(7)) @db.Uuid
   locationId      String   @map("location_id") @db.Uuid
   appointmentId   String?  @map("appointment_id") @db.Uuid
@@ -1998,6 +2049,15 @@ model ProductSale {
   @@index([appointmentId])
   @@index([locationId])
   @@map("product_sale")
+}
+
+enum SaleMarketSource {
+  unknown
+  location
+  product
+  order
+
+  @@map("sale_market_source")
 }
 
 /// Task Q3 (part 4): what happened to a product the client put aside for a visit.

@@ -378,18 +378,30 @@ export function VisitScreen(props: {
     };
   }, [api, visitId, couponsOpen, visit.discountGrosze, couponAttempt]);
 
-  async function changeCoupon(action: () => Promise<ClientAppointment>) {
+  async function changeCoupon(id: string, apply: boolean) {
     if (changingVisit.current || busy) return;
     changingVisit.current = true;
     setBusy(true);
     setError(null);
     setDone('');
     try {
-      visitChanged(await action());
+      visitChanged(
+        await withNetworkTimeout(apply ? api.useCoupon(visitId, id) : api.dropCoupon(visitId, id)),
+      );
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
-      setError({ message: errorText(e, t) });
-      await refresh();
+      try {
+        const fresh = await withNetworkTimeout(api.appointment(visitId));
+        visitChanged(fresh);
+        if (fresh.discountGrosze === visit.discountGrosze) setCouponAttempt((n) => n + 1);
+        const changed = apply
+          ? fresh.discountGrosze > visit.discountGrosze
+          : fresh.discountGrosze < visit.discountGrosze;
+        if (changed && fresh.coupons.some((c) => c.id === id) === apply) return;
+        setError(formFailure(e, t, () => void changeCoupon(id, apply)));
+      } catch (readError) {
+        visitError(readError);
+      }
     } finally {
       changingVisit.current = false;
       setBusy(false);
@@ -433,7 +445,9 @@ export function VisitScreen(props: {
     setError(null);
     setDone('');
     try {
-      const saved = await api.updateWishes(visit.id, wishesToSend(wishes, visit.wishQuestions));
+      const saved = await withNetworkTimeout(
+        api.updateWishes(visit.id, wishesToSend(wishes, visit.wishQuestions)),
+      );
       visitChanged(saved);
       setWishEdits({});
       setDone(t.wishStep.saved);
@@ -484,6 +498,7 @@ export function VisitScreen(props: {
 
   const review = showReview ? (
     <ReviewCard
+      onSessionEnded={onSessionEnded}
       key={visit.id}
       api={api}
       t={t}
@@ -826,7 +841,7 @@ export function VisitScreen(props: {
                 kind="link"
                 label={v.couponRemove}
                 disabled={busy}
-                onPress={() => void changeCoupon(() => api.dropCoupon(visit.id, c.id))}
+                onPress={() => void changeCoupon(c.id, false)}
               />
             </View>
           ))}
@@ -848,7 +863,7 @@ export function VisitScreen(props: {
                       : ''
                   }`}
                   disabled={busy}
-                  onPress={() => void changeCoupon(() => api.useCoupon(visit.id, c.id))}
+                  onPress={() => void changeCoupon(c.id, true)}
                 />
               )}
             </View>

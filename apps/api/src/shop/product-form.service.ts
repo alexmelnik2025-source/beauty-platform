@@ -5,6 +5,7 @@ import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { productMarket } from './country-settings';
 import { readImageBody } from '../scheduling/photos.service';
 import { squarePhoto } from './catalog-media';
 import { productFormSchema, type ProductFormInput } from './product-form.schemas';
@@ -78,13 +79,13 @@ export class ProductFormService {
     const { status, draftId, photoIds } = form;
     try {
       return await this.db.$transaction(async (tx) => {
-        if (draftId) {
+        if (draftId)
           await tx.$queryRaw`SELECT id FROM product WHERE id=${draftId}::uuid FOR UPDATE`;
-          if (
-            !(await tx.product.findFirst({ where: { id: draftId, locationId, status: 'draft' } }))
-          )
-            throw notFound('Draft');
-        }
+        const previousDraft = draftId
+          ? await tx.product.findFirst({ where: { id: draftId, locationId, status: 'draft' } })
+          : null;
+        if (draftId && !previousDraft) throw notFound('Draft');
+        const market = await productMarket(tx, locationId, previousDraft);
         const existing = form.catalogProductId
           ? await this.shop.get(m, locationId, form.catalogProductId, tx)
           : null;
@@ -102,6 +103,7 @@ export class ProductFormService {
         // Drafts have no public card, barcode reservation or inventory movements.
         if (status === 'draft') {
           const data = {
+            ...market,
             locationId,
             status,
             active: false,
@@ -154,6 +156,7 @@ export class ProductFormService {
         const ids: string[] = [];
         for (const v of form.variants.length ? form.variants : [null]) {
           const data = {
+            ...market,
             locationId,
             status,
             active: true,

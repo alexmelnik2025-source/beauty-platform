@@ -423,14 +423,17 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         });
         if (existing) return existing;
       }
-      await requirePurchaseMarket(tx, location.id);
+      const market = await requirePurchaseMarket(tx, location.id);
       const result = await putAside(
         tx,
         { id: visit.id, locationId: location.id, customerId: visit.customerId },
         fresh.id,
         input.quantity,
+        market,
         { afterVisitPickup: mode === 'pickup' },
       );
+      if (!result)
+        throw new AppException(409, 'MARKET_UNAVAILABLE', 'Product market is unavailable');
       if ('left' in result) throw notAvailable(result.left);
       // NB-2: the salon is told what the client added to the visit, to put it aside.
       if (mode === 'visit') {

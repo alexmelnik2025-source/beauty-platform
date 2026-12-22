@@ -58,12 +58,16 @@ export function ShippingOrderRow({
   order,
   onChanged,
   onBusyChange,
+  disabled,
+  onVerify,
 }: {
   api: BusinessApi;
   salon: SalonChoice;
   t: Dictionary;
   locale: Locale;
   order: ShippingOrder;
+  disabled: boolean;
+  onVerify: () => void;
   onBusyChange: (busy: boolean) => void;
   onChanged: (updated: ShippingOrder) => void;
 }) {
@@ -74,10 +78,11 @@ export function ShippingOrderRow({
   const [carrier, setCarrier] = useState<Carrier>('inpost');
   const [tracking, setTracking] = useState('');
   const [error, setError] = useState<{ field?: string; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const busy = saving || disabled;
   const lock = useRef(false);
   async function change(action: ShippingAction) {
-    if (lock.current) return;
+    if (lock.current || disabled) return;
     if (action.status === 'shipped' && !action.trackingNumber) {
       setError({ field: 'trackingNumber', text: s.missingTracking });
       return;
@@ -98,14 +103,14 @@ export function ShippingOrderRow({
     } catch (cause) {
       // A lost response or a concurrent update can leave the row on its old status.
       const field = shippingErrorPath(cause);
-      if (!(cause instanceof ApiError) || cause.status === 409 || cause.status >= 500) {
-        const list = await api.shippingOrders(salon.orgId, salon.locationId).catch(() => null);
-        const current = list?.orders.find((row) => row.id === order.id);
-        if (current && current.status !== order.status) {
-          setForm(null);
-          onChanged(current);
-          return;
-        }
+      if (
+        !(cause instanceof ApiError) ||
+        cause.status === 408 ||
+        cause.status === 409 ||
+        cause.status >= 500
+      ) {
+        // Keep the tracking form until the parent confirms a different status.
+        onVerify();
       }
       setError({
         field:
@@ -209,7 +214,8 @@ export function ShippingOrderRow({
               }}
             />
             <Button
-              busy={busy}
+              busy={saving}
+              disabled={disabled}
               label={s.ship}
               onPress={() =>
                 change({ status: 'shipped', carrier, trackingNumber: tracking.trim() })
@@ -223,7 +229,8 @@ export function ShippingOrderRow({
               {s.confirm}
             </Text>
             <Button
-              busy={busy}
+              busy={saving}
+              disabled={disabled}
               label={s.cancel}
               a11yLabel={s.cancel + ' · ' + order.name}
               onPress={() => change({ status: 'cancelled' })}

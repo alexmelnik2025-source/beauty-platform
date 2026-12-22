@@ -143,7 +143,32 @@ export function reserveOne(
       if (current.reservations.some((r) => r.productId === productId && !previousIds.has(r.id)))
         return current;
     }
-    return api.reserveProduct(visitId, productId);
+    return withNetworkTimeout(api.reserveProduct(visitId, productId));
+  };
+}
+
+// Both used-product cards can be reopened or collapse the pickup confirmation.
+// Keep the uncertain action on the card even when its button unmounts.
+export function usedProductOrder(api: ClientApi, visitId: string) {
+  const uncertain = new Set<string>();
+  return async (productId: string, method: 'orderPickup' | 'reserveForNext') => {
+    const key = method + ':' + productId;
+    if (uncertain.has(key)) {
+      const current = await withNetworkTimeout(api.usedProducts(visitId));
+      const item = current.products.find((p) => p.id === productId);
+      if (
+        !item ||
+        !item.available ||
+        (method === 'orderPickup' ? item.pickupStatus : item.reservedForNext)
+      ) {
+        uncertain.delete(key);
+        return current;
+      }
+    }
+    uncertain.add(key);
+    const saved = await withNetworkTimeout(api[method](visitId, productId));
+    uncertain.delete(key);
+    return saved;
   };
 }
 
@@ -170,6 +195,8 @@ function VisitProductsContent(props: Props) {
   const { api, t, locale, visitId } = props;
   const s = t.visitProducts;
   const [open, setOpen] = useState(false);
+  // Collapsing the list unmounts its buttons. Keep the pre-write IDs until reconciled.
+  const pendingReservations = useRef(new Map<string, VisitProducts>());
   const lock = useProductLock();
   const { data, setData, feedback, refresh } = useVisitProductList(
     api,
@@ -250,7 +277,7 @@ function VisitProductsContent(props: Props) {
                     return;
                   }
                 }
-                setData(await api.unreserveProduct(visitId, r.id));
+                setData(await withNetworkTimeout(api.unreserveProduct(visitId, r.id)));
               }}
             />
           ) : null}
@@ -284,9 +311,13 @@ function VisitProductsContent(props: Props) {
                     label={s.reserve}
                     a11yLabel={`${s.reserve}: ${p.name}`}
                     disabled={!p.available}
-                    action={async (retry) =>
-                      setData(await reserveOne(api, visitId, p.id, data)(retry))
-                    }
+                    action={async () => {
+                      const pending = pendingReservations.current;
+                      const previous = pending.get(p.id);
+                      if (!previous) pending.set(p.id, data);
+                      setData(await reserveOne(api, visitId, p.id, previous ?? data)(!!previous));
+                      pending.delete(p.id);
+                    }}
                   />
                 </View>
               ))
@@ -319,6 +350,7 @@ export function CompletedVisitProducts({
     api.usedProducts,
   );
   const lock = useProductLock();
+  const [order] = useState(() => usedProductOrder(api, visitId));
   const words = visitProductsWords[locale];
   const [shop, setShop] = useState<Awaited<ReturnType<ClientApi['salonProducts']>>>();
   const hasAvailable = data?.products.some((p) => p.available);
@@ -402,7 +434,7 @@ export function CompletedVisitProducts({
                 disabled={!p.available}
                 label={words.pickup}
                 a11yLabel={`${words.pickup}: ${p.name}`}
-                action={() => update(p.id, api.orderPickup(visitId, p.id))}
+                action={() => update(p.id, order(p.id, 'orderPickup'))}
               />
             )}
             {p.reservedForNext ? (
@@ -421,7 +453,7 @@ export function CompletedVisitProducts({
                 disabled={!p.available}
                 label={s.saveForNext}
                 a11yLabel={`${s.saveForNext}: ${p.name}`}
-                action={() => update(p.id, api.reserveForNext(visitId, p.id))}
+                action={() => update(p.id, order(p.id, 'reserveForNext'))}
               />
             )}
             {delivery && (

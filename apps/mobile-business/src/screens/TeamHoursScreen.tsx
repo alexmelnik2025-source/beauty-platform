@@ -114,8 +114,13 @@ export function TeamHoursScreen(props: {
     setError('');
     setInfo('');
     try {
-      await saveStaffOrder(team, index, to, setTeam, (ids) =>
-        api.reorderStaff(salon.orgId, salon.locationId, ids),
+      await saveStaffOrder(
+        team,
+        index,
+        to,
+        setTeam,
+        (ids) => api.reorderStaff(salon.orgId, salon.locationId, ids),
+        () => api.staff(salon.orgId, salon.locationId),
       );
       setInfo(p.orderSaved);
     } catch (e) {

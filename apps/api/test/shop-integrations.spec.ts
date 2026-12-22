@@ -340,6 +340,24 @@ describe('Importing products from Base', () => {
     ]);
   });
 
+  it('refuses to import prices if the configured group has switched currency', async () => {
+    await connect();
+    await configure();
+    fakeBase.getInventoryPriceGroups = {
+      price_groups: [{ price_group_id: 105, name: 'Detal', currency: 'EUR' }],
+    };
+    await fails(
+      ctx
+        .http()
+        .post(base + '/import')
+        .set(owner.auth)
+        .send({ items: [{ externalId: '9001' }] }),
+      409,
+      'MARKET_UNAVAILABLE',
+    );
+    expect(await ctx.prisma.product.count()).toBe(0);
+  });
+
   it('imports only the ticked products, joins cards by EAN and renews them next time', async () => {
     await connect();
     await configure();
@@ -348,7 +366,14 @@ describe('Importing products from Base', () => {
     });
     // The salon already wrote the beard oil by hand with the same code: it is joined, not doubled.
     const own = await ctx.prisma.product.create({
-      data: { locationId, name: 'Olejek', priceGrosze: 4000, barcode: '5901234123457' },
+      data: {
+        country: 'PL',
+        currency: 'PLN',
+        locationId,
+        name: 'Olejek',
+        priceGrosze: 4000,
+        barcode: '5901234123457',
+      },
     });
 
     const res = await ctx
@@ -386,6 +411,8 @@ describe('Importing products from Base', () => {
       where: { locationId, externalRef: 'base:307:9001' },
     });
     expect(pomade).toMatchObject({
+      country: 'PL',
+      currency: 'PLN',
       name: 'Reuzel Pink Pomade 113 g',
       priceGrosze: 6999,
       stockQuantity: 12,

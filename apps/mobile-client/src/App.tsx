@@ -1,3 +1,4 @@
+import { withNetworkTimeout } from './withNetworkTimeout';
 import { StatusBar } from 'expo-status-bar';
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -90,7 +91,18 @@ function DataTab({
  * salons and a salon's page, with or without signing in.
  */
 export default function App() {
-  const api = useMemo(() => new ClientApi(API_URL, tokenStore), []);
+  // Bound session requests before ClientApi can store a late token, clear a newer
+  // session on a stale 401, or wait indefinitely before clearing it on logout.
+  const api = useMemo(
+    () =>
+      new ClientApi(API_URL, tokenStore, (url, init) => {
+        const request = fetch(url, init);
+        return /\/v1\/client\/(me|auth\/(verify|logout))$/.test(url)
+          ? withNetworkTimeout(request)
+          : request;
+      }),
+    [],
+  );
   const [locale, setLocale] = useState<Locale>(deviceLocale);
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [finderPath, setFinderPath] = useState<Finder[]>([]);
@@ -240,19 +252,22 @@ export default function App() {
   }, []);
 
   const restoring = useRef(false);
+  const sessionVersion = useRef(0);
   const start = useCallback(async () => {
     if (restoring.current) return;
     restoring.current = true;
+    const version = sessionVersion.current;
     setStage((current) => (current.kind === 'loading' ? current : { kind: 'loading' }));
     try {
-      const person = await api.restore();
+      const person = await withNetworkTimeout(api.restore());
+      if (version !== sessionVersion.current) return;
       if (person) signedIn(person);
       else if (api.signedIn) {
         // A saved token survived, but the profile response body could not be read.
         setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
       } else setStage({ kind: 'signIn' });
     } catch (error) {
-      setStage({ kind: 'failed', error });
+      if (version === sessionVersion.current) setStage({ kind: 'failed', error });
     } finally {
       restoring.current = false;
     }
@@ -263,6 +278,7 @@ export default function App() {
   }, [start]);
 
   const signOut = useCallback(async () => {
+    sessionVersion.current++;
     await api.signOut();
     setStage({ kind: 'signIn' });
   }, [api]);

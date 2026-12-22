@@ -1,13 +1,51 @@
+import { errorText } from '../errors';
 import { favoriteLabel } from './clientAccessibility';
 import { ProfileEmpty } from './ProfileEmpty';
 import { memo, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { FavoriteSalon, Locale } from '../api';
+import { withNetworkTimeout } from '../withNetworkTimeout';
+import { ApiError, type ClientApi, type FavoriteSalon, type Locale } from '../api';
 import { distinctFavoriteSalons } from '../favorite';
 import type { Dictionary } from '../i18n';
 import { OpenNow } from '../OpenNow';
 import { addressText } from '../salon';
 import { Button, Card, colors, Disclosure } from '../ui';
+
+// The signed-in visits tab stays mounted while discovery screens are open.
+// Share its session reset with both hearts, scoped to this app's API instance.
+const sessionHandlers = new WeakMap<ClientApi, () => void>();
+
+export function registerFavoriteSession(api: ClientApi, onSessionEnded: () => void) {
+  sessionHandlers.set(api, onSessionEnded);
+  return () => {
+    sessionHandlers.delete(api);
+  };
+}
+
+export function favoriteFailure(api: ClientApi, error: unknown, t: Dictionary) {
+  if (api.signedIn) return errorText(error, t);
+  sessionHandlers.get(api)?.();
+  return '';
+}
+
+export async function removeEntry(api: ClientApi, tab: 'favorites' | 'upcoming', id: string) {
+  try {
+    if (tab === 'favorites') await withNetworkTimeout(api.removeFavorite(id));
+    else await withNetworkTimeout(api.leaveWaitlist(id));
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404) || !api.signedIn) throw error;
+    // A previous attempt may have succeeded but lost its reply.
+    const present =
+      tab === 'favorites'
+        ? (await withNetworkTimeout(api.favorites())).items.some((s) => s.slug === id)
+        : (await withNetworkTimeout(api.waitlist())).items.some((entry) => entry.id === id);
+    if (present) throw error;
+  }
+}
+
+export function changeFavorite(api: ClientApi, slug: string, saved: boolean) {
+  return saved ? removeEntry(api, 'favorites', slug) : withNetworkTimeout(api.addFavorite(slug));
+}
 
 /**
  * "Favourites": the salons the client saved, newest first — book, open the salon's page or

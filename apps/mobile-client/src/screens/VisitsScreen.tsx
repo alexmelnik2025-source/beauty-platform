@@ -51,7 +51,7 @@ import { trackingLink, visitProductLists } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
-import { FavoritesView } from './FavoritesView';
+import { FavoritesView, registerFavoriteSession, removeEntry } from './FavoritesView';
 import { VisitScreen, visitLabels, visitDrink } from './VisitScreen';
 const VoucherCheck = lazy(() =>
   import('./VoucherCheck').then((module) => ({ default: module.VoucherCheck })),
@@ -308,6 +308,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   >({});
   const section = props.section;
   const profile = section === 'profile';
+  useLayoutEffect(() => {
+    if (!profile) return registerFavoriteSession(api, onSessionEnded);
+  }, [api, profile, onSessionEnded]);
   const [previousSection, setPreviousSection] = useState(section);
   const [tab, setTab] = useState<Tab>(profile ? 'bonuses' : 'upcoming');
   const [profileOverview, setProfileOverview] = useState(profile && !props.initialBonuses);
@@ -440,8 +443,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       return runAction(`${target}:${id}`, async () => {
         const request = latestLoad.current;
         try {
-          if (target === 'upcoming') await api.leaveWaitlist(id);
-          else await api.removeFavorite(id);
+          await removeEntry(api, target, id);
           const saved = cache.current.get(target);
           if (saved) saved.data = withoutEntry(saved.data, removal);
           // A concurrent refresh may still include the entry that was just removed.

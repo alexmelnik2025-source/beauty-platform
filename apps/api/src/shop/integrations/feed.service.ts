@@ -185,6 +185,7 @@ export class ShopFeedService {
       }
       const outcome = await upsertSellerProduct(this.prisma, userId, locationId, {
         externalRef: `feed:${row.key}`,
+        currency: location.currency,
         name: cut(row.name, 120),
         brand: row.brand ? cut(row.brand, 60) || null : null,
         ean: normalEan(row.ean),

@@ -92,3 +92,21 @@ export function newSalonBodies(
     },
   };
 }
+
+// Retain the original request across edits and navigation until its outcome is known.
+export interface OrganizationAttempt {
+  name: string;
+  previousIds: string[];
+}
+
+export function recoveredOrganization(
+  attempt: OrganizationAttempt,
+  organizations: { id: string; name: string; role: string }[],
+) {
+  const added = organizations.filter(
+    (org) => org.role === 'owner' && !attempt.previousIds.includes(org.id),
+  );
+  const matches = added.filter((org) => org.name === attempt.name);
+  if (matches.length === 1) return matches[0];
+  return added.length ? 'ambiguous' : null;
+}

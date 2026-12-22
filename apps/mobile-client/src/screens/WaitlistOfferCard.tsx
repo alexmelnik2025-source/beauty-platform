@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Text, type TextInput, View } from 'react-native';
 import type { ClientApi, ClientWaitlistEntry, Locale } from '../api';
-import { withNetworkTimeout } from '../withNetworkTimeout';
 import { errorText, isNetworkError } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, FieldInput } from '../ui';
@@ -58,7 +57,7 @@ export function WaitlistOfferCard({
     setFailure(undefined);
     setBadPhone(false);
     try {
-      const result = await withNetworkTimeout(answerOffer(api, entry, action, phone));
+      const result = await answerOffer(api, entry, action, phone);
       if (!sending.current) return;
       if (result === 'badPhone') setBadPhone(true);
       else onResult(result);

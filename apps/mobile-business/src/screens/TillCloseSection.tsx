@@ -2,6 +2,7 @@ import { FormView, FormButton } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import {
+  useCallback,
   useContext,
   useSyncExternalStore,
   useEffect,
@@ -10,7 +11,15 @@ import {
   type ReactNode,
 } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale, type TillCheck, type TillClose } from '../api';
+import {
+  ApiError,
+  type BusinessApi,
+  type FiscalReport,
+  type Locale,
+  type TillCheck,
+  type TillClose,
+} from '../api';
+import { readTimeout, screenRead } from '../network';
 import { dayTitle, formatPrice } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -31,6 +40,58 @@ import { parseTerminalAmount } from '../tillCheck';
 import { TillCountPlacement, useTillSummaryFooter } from './TillSummaryFooter';
 import type { SalonChoice } from './SalonsScreen';
 
+// Keep the timed-out signal alive for the shared retry banner until the next
+// attempt or unmount. Racing the request also covers transports that ignore abort.
+export async function dayRead<T>(signal: AbortSignal, request: Promise<T>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        cancel = () => reject(new Error('Day changed'));
+        if (signal.aborted) return cancel();
+        signal.addEventListener('abort', cancel);
+        timer = setTimeout(() => reject(readTimeout(signal)), 15_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    if (cancel) signal.removeEventListener('abort', cancel);
+  }
+}
+
+export function useDayRead() {
+  const current = useRef<AbortController | null>(null);
+  useEffect(() => () => current.current?.abort(), []);
+  return useCallback((retry: () => void) => {
+    current.current?.abort();
+    current.current = screenRead(retry);
+    return current.current;
+  }, []);
+}
+
+export type CloseInput = {
+  cash: number;
+  note: string | null;
+  checked?: boolean;
+  fiscal?: FiscalReport;
+};
+export function matchesClose(
+  close: TillClose['close'],
+  { cash, note, checked, fiscal }: CloseInput,
+) {
+  return (
+    close?.countedCashGrosze === cash &&
+    close.note === note &&
+    (checked === undefined || close.nonCashChecked === checked) &&
+    (!fiscal ||
+      (close.fiscal?.totalGrosze === fiscal.totalGrosze &&
+        close.fiscal.servicesGrosze === fiscal.servicesGrosze &&
+        close.fiscal.productsGrosze === fiscal.productsGrosze))
+  );
+}
+
 const noSubscription = () => () => {};
 
 type WriteReport = (request: () => Promise<TillClose>, onSaved?: () => void) => Promise<void>;
@@ -44,7 +105,7 @@ function TillReport(props: {
   reloads: number;
   onSaved?: (close: TillClose) => void;
   showError?: boolean;
-  children: (view: TillClose, write: WriteReport, busy: boolean) => ReactNode;
+  children: (view: TillClose, write: WriteReport, busy: boolean, reload: () => void) => ReactNode;
 }) {
   const { api, t, salon, date, reloads } = props;
   const [view, setView] = useState<TillClose | null>(null);
@@ -63,23 +124,26 @@ function TillReport(props: {
       mounted.current = false;
     };
   }, []);
-  const latest = useRef(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const latest = useRef<AbortController | null>(null);
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const request = ++latest.current;
+    const controller = screenRead(reload);
+    latest.current = controller;
     setError('');
     setLoading(true);
-    api.tillClose(salon.orgId, salon.locationId, date).then(
+    const { signal } = controller;
+    dayRead(signal, api.tillClose(salon.orgId, salon.locationId, date, signal)).then(
       (next) => {
-        if (request === latest.current) {
+        if (!signal.aborted && next.date === date) {
           setLoading(false);
           setView(next);
         }
       },
       (e: unknown) => {
-        if (request !== latest.current) return;
+        if (signal.aborted) return;
         setLoading(false);
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
           setView(null);
@@ -89,9 +153,9 @@ function TillReport(props: {
       },
     );
     return () => {
-      latest.current++;
+      controller.abort();
     };
-  }, [api, salon.orgId, salon.locationId, date, reloads, attempt, t]);
+  }, [api, salon.orgId, salon.locationId, date, reloads, attempt, t, reload]);
 
   async function write(request: () => Promise<TillClose>, onSaved?: () => void) {
     if (writing.current) return;
@@ -102,7 +166,7 @@ function TillReport(props: {
       if (!mounted.current || next.date !== date) return;
       setLoading(false);
       // A slower refresh must not undo a saved count or movement.
-      latest.current++;
+      latest.current?.abort();
       setError('');
       setView(next);
       props.onSaved?.(next);
@@ -126,7 +190,7 @@ function TillReport(props: {
           />
         </View>
       ) : null}
-      {view?.date === date ? props.children(view, write, busy) : null}
+      {view?.date === date ? props.children(view, write, busy, reload) : null}
     </>
   );
 }
@@ -157,14 +221,21 @@ export function TillCloseSection(props: {
   const footer = useTillSummaryFooter(props.salon, props.date);
   return (
     <TillReport {...props} key={reportKey(props.salon, props.date)} showError>
-      {(view, write, busy) => (
+      {(view, write, busy, reload) => (
         <View style={styles.box}>
           <Disclosure label={props.t.navigation.more}>
-            <TillMovements {...props} view={view} write={write} busy={busy} />
+            <TillMovements reload={reload} {...props} view={view} write={write} busy={busy} />
           </Disclosure>
           <OtherPayments {...props} view={view} write={write} busy={busy} />
           {!view.controlled && (
-            <TillCount {...props} view={view} write={write} busy={busy} footer={footer} />
+            <TillCount
+              reload={reload}
+              {...props}
+              view={view}
+              write={write}
+              busy={busy}
+              footer={footer}
+            />
           )}
         </View>
       )}
@@ -275,7 +346,7 @@ function OtherPayments({ view, t, locale }: PartProps) {
  * Task 236: "Wpłata / wypłata" — cash put into or taken out of the till with the reason, the
  * day's list and "Usuń" for a mistake.
  */
-function TillMovements(props: PartProps) {
+function TillMovements(props: PartProps & { reload: () => void }) {
   const { api, t, salon, view, write, busy } = props;
   const d = t.day;
   const date = view.date;
@@ -295,6 +366,7 @@ function TillMovements(props: PartProps) {
     null,
   );
   const [removeError, setRemoveError] = useState<{ id: string; text: string } | null>(null);
+  const begin = useDayRead();
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -323,7 +395,11 @@ function TillMovements(props: PartProps) {
         async () => {
           let before = view;
           if (pending) {
-            before = await api.tillClose(salon.orgId, salon.locationId, date);
+            const { signal } = begin(props.reload);
+            before = await dayRead(
+              signal,
+              api.tillClose(salon.orgId, salon.locationId, date, signal),
+            );
             if (!active.current || before.date !== date) throw new Error('Stale till');
             if (movementAppeared(before.movements, pending)) return before;
           }
@@ -468,7 +544,9 @@ function TillMovements(props: PartProps) {
 }
 
 /** Task 232: "Zamknij kasę" / the closed till / "Policz ponownie". */
-function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummaryFooter> }) {
+function TillCount(
+  props: PartProps & { reload: () => void; footer: ReturnType<typeof useTillSummaryFooter> },
+) {
   const { api, t, salon, view, write, busy } = props;
   const d = t.day;
   const date = view.date;
@@ -488,6 +566,9 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
   const [check, setCheck] = useState<TillCheck | null>(null);
   const [cardDraft, setCardDraft] = useFormDraft<string | null>(`tillClose.${date}.terminal`, null);
   const [cardError, setCardError] = useState('');
+  const beginClose = useDayRead();
+  const [checkAttempt, retryCheck] = useState(0);
+  const [uncertain, setUncertain] = useFormDraft(`tillClose.${date}.uncertain`, false);
   const counted = check?.card.countedGrosze;
   const showCard = view.otherPayments.some((p) => p.method === 'card') || counted != null;
   const cardText = cardDraft ?? (counted == null ? '' : cashInput(counted));
@@ -496,7 +577,9 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
   useEffect(() => {
     if (!close && !open) return;
     let active = true;
-    api.tillCheck(salon.orgId, salon.locationId, date).then(
+    const controller = screenRead(() => retryCheck((n) => n + 1));
+    const { signal } = controller;
+    dayRead(signal, api.tillCheck(salon.orgId, salon.locationId, date, signal)).then(
       (next) => {
         if (active) setCheck(next?.date === date ? next : null);
       },
@@ -506,8 +589,9 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
     );
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [api, salon.orgId, salon.locationId, date, close, open, props.reloads]);
+  }, [api, salon.orgId, salon.locationId, date, close, open, props.reloads, checkAttempt]);
 
   const start = () => {
     setAmount(close ? cashInput(close.countedCashGrosze) : '');
@@ -541,16 +625,34 @@ function TillCount(props: PartProps & { footer: ReturnType<typeof useTillSummary
             terminalSaved = true;
             reportError = setError;
           }
+          const input = {
+            cash: parsed,
+            note: note.trim() || null,
+            checked: nonCash ? checked : undefined,
+          };
+          if (uncertain) {
+            const { signal } = beginClose(props.reload);
+            const fresh = await dayRead(
+              signal,
+              api.tillClose(salon.orgId, salon.locationId, date, signal),
+            );
+            if (signal.aborted || fresh.date !== date) throw new Error('Stale till');
+            if (matchesClose(fresh.close, input)) return fresh;
+          }
+          setUncertain(true);
           return api.closeTill(
             salon.orgId,
             salon.locationId,
             date,
-            parsed,
-            note.trim() || null,
-            nonCash ? checked : undefined,
+            input.cash,
+            input.note,
+            input.checked,
           );
         },
-        () => setOpen(false),
+        () => {
+          setUncertain(false);
+          setOpen(false);
+        },
       );
     } catch (e) {
       const message = errorText(e, t) || t.error.network;

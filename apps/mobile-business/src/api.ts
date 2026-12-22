@@ -473,6 +473,7 @@ export class BusinessApi {
     locationId: string,
     date: string,
     shift?: Pick<Shift, 'id' | 'snapshot'>,
+    signal?: AbortSignal,
   ) {
     const path = `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/settlement`;
     return shift
@@ -481,7 +482,7 @@ export class BusinessApi {
           staffId: shift.id,
           snapshot: shift.snapshot,
         })
-      : this.authed<DaySettlement>('GET', path + '?date=' + enc(date));
+      : this.authed<DaySettlement>('GET', path + '?date=' + enc(date), undefined, signal);
   }
 
   daySummary(orgId: string, locationId: string, date: string) {
@@ -626,11 +627,18 @@ export class BusinessApi {
   }
 
   /** One day of the calendar; a specialist sees only what the server lets them see. */
-  calendar(orgId: string, locationId: string, date: string): Promise<Calendar> {
+  calendar(
+    orgId: string,
+    locationId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<Calendar> {
     const query = new URLSearchParams({ from: date, to: date }).toString();
     return this.authed<Calendar>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/calendar?${query}`,
+      undefined,
+      signal,
     );
   }
 
@@ -644,8 +652,13 @@ export class BusinessApi {
   }
 
   /** What the signed-in person may do in this organization (role and permissions). */
-  permissions(orgId: string): Promise<PermissionCatalog> {
-    return this.authed<PermissionCatalog>('GET', `/v1/organizations/${enc(orgId)}/permissions`);
+  permissions(orgId: string, signal?: AbortSignal): Promise<PermissionCatalog> {
+    return this.authed<PermissionCatalog>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/permissions`,
+      undefined,
+      signal,
+    );
   }
 
   /** Specialists of the salon; `userId` links one of them to the signed-in person. */
@@ -860,10 +873,12 @@ export class BusinessApi {
 
   /** Task 229: the tip the client left on a visit that took place (0 = none). */
   /** Task 396: the salon's products (everyone in the salon reads the list). */
-  products(orgId: string, locationId: string): Promise<ProductList> {
+  products(orgId: string, locationId: string, signal?: AbortSignal): Promise<ProductList> {
     return this.authed<ProductList>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products`,
+      undefined,
+      signal,
     );
   }
 
@@ -930,7 +945,8 @@ export class BusinessApi {
   productForm(org: string, loc: string) {
     const path = `/v1/organizations/${enc(org)}/locations/${enc(loc)}/shop/catalog/form`;
     return {
-      settings: () => this.authed<ProductFormSettings>('GET', path),
+      settings: (signal?: AbortSignal) =>
+        this.authed<ProductFormSettings>('GET', path, undefined, signal),
       save: (body: ProductFormBody) =>
         this.authed<components['schemas']['SavedProductForm']>('POST', path, body),
       upload: (file: Blob, type: string) =>
@@ -944,18 +960,32 @@ export class BusinessApi {
   }
 
   /** Task Q3: "Wybierz z katalogu" — cards of the platform catalogue by words or EAN. */
-  catalogSearch(orgId: string, locationId: string, q: string): Promise<CatalogSearch> {
+  catalogSearch(
+    orgId: string,
+    locationId: string,
+    q: string,
+    signal?: AbortSignal,
+  ): Promise<CatalogSearch> {
     return this.authed<CatalogSearch>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/catalog?q=${enc(q)}&limit=20`,
+      undefined,
+      signal,
     );
   }
 
   /** Task Q3: one card of the catalogue. */
-  catalogCard(orgId: string, locationId: string, cardId: string): Promise<CatalogProduct> {
+  catalogCard(
+    orgId: string,
+    locationId: string,
+    cardId: string,
+    signal?: AbortSignal,
+  ): Promise<CatalogProduct> {
     return this.authed<CatalogProduct>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/catalog/${enc(cardId)}`,
+      undefined,
+      signal,
     );
   }
 
@@ -1125,10 +1155,12 @@ export class BusinessApi {
     );
   }
 
-  shippingOrders(orgId: string, locationId: string) {
+  shippingOrders(orgId: string, locationId: string, signal?: AbortSignal) {
     return this.authed<components['schemas']['ShippingOrders']>(
       'GET',
       shippingOrdersPath(orgId, locationId),
+      undefined,
+      signal,
     );
   }
 
@@ -1140,10 +1172,17 @@ export class BusinessApi {
     );
   }
 
-  shopOrders(orgId: string, locationId: string, status: 'open' | 'done'): Promise<ShopOrders> {
+  shopOrders(
+    orgId: string,
+    locationId: string,
+    status: 'open' | 'done',
+    signal?: AbortSignal,
+  ): Promise<ShopOrders> {
     return this.authed<ShopOrders>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/reservations?status=${status}`,
+      undefined,
+      signal,
     );
   }
 
@@ -2276,10 +2315,17 @@ export class BusinessApi {
     );
   }
 
-  tillCheck(orgId: string, locationId: string, date: string): Promise<TillCheck> {
+  tillCheck(
+    orgId: string,
+    locationId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<TillCheck> {
     return this.authed<TillCheck>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/till-check?${new URLSearchParams({ date })}`,
+      undefined,
+      signal,
     );
   }
 
@@ -2300,11 +2346,18 @@ export class BusinessApi {
    * Task 232: the day's till — what the visits paid in cash brought and, once counted, the cash
    * in the till. Owners and managers only (a specialist gets 403).
    */
-  tillClose(orgId: string, locationId: string, date: string): Promise<TillClose> {
+  tillClose(
+    orgId: string,
+    locationId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<TillClose> {
     const query = new URLSearchParams({ date }).toString();
     return this.authed<TillClose>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-close?${query}`,
+      undefined,
+      signal,
     );
   }
 
