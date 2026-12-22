@@ -237,14 +237,18 @@ export function productsTotal(
 // banner until retry, replacement or navigation cancels it.
 export class ClientRead {
   private current?: AbortController;
+  private pending = false;
 
   cancel = () => {
     this.current?.abort();
   };
 
   async request<T>(read: (signal: AbortSignal) => Promise<T>, retry: () => void): Promise<T> {
-    this.cancel();
+    // A superseded search may still finish. Ignore its result and stop it
+    // at its original deadline. A failed request loses its retry immediately.
+    if (!this.pending) this.cancel();
     const controller = screenRead(retry);
+    this.pending = true;
     this.current = controller;
     const { signal } = controller;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -252,12 +256,17 @@ export class ClientRead {
       signal.addEventListener('abort', () => reject(new Error('Client read cancelled')), {
         once: true,
       });
-      timer = setTimeout(() => reject(readTimeout(signal)), 15_000);
+      timer = setTimeout(() => {
+        if (controller !== this.current) controller.abort();
+        else reject(readTimeout(signal));
+      }, 15_000);
     });
     try {
       return await Promise.race([read(signal), cancelled]);
     } finally {
       clearTimeout(timer);
+      if (controller === this.current) this.pending = false;
+      else controller.abort();
     }
   }
 
@@ -271,10 +280,10 @@ export class ClientRead {
       const controller = this.current;
       result.then(
         (value) => {
-          if (!controller?.signal.aborted) apply(value);
+          if (controller === this.current && !controller?.signal.aborted) apply(value);
         },
         (error) => {
-          if (!controller?.signal.aborted) fail?.(error);
+          if (controller === this.current && !controller?.signal.aborted) fail?.(error);
         },
       );
     };

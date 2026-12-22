@@ -485,7 +485,7 @@ export function ClientScreen(props: {
             {info}
           </Text>
         ) : null}
-        {error ? (
+        {error && retryRead && error === t.error.network ? null : error ? (
           <>
             <ErrorText>{error}</ErrorText>
             <Button

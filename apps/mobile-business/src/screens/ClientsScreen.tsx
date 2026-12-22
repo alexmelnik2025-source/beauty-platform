@@ -622,7 +622,7 @@ export function ClientsScreen(props: {
           ))}
         </View>
       )}
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error && !(retryRead && error === t.error.network) ? <ErrorText>{error}</ErrorText> : null}
       {list === null ? (
         !error ? (
           <Text accessibilityLiveRegion="polite" style={styles.muted}>

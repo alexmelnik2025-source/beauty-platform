@@ -62,20 +62,23 @@ it.each(reads)('offers a bounded retry for %s with the same URL', async (_, read
   expect(network.snapshot()).toBeNull();
 });
 
-it('ignores a late search even if fetch ignores abort', async () => {
+it('allows a previous search to finish without applying its late result', async () => {
   vi.useFakeTimers();
   const slot = new ClientRead();
   const apply = vi.fn();
   let finish!: (value: string[]) => void;
+  let original!: AbortSignal;
   slot.run(
-    () =>
+    (signal) =>
       new Promise<string[]>((resolve) => {
+        original = signal;
         finish = resolve;
       }),
     apply,
   );
   slot.run(async () => ['new'], apply);
   await vi.advanceTimersByTimeAsync(0);
+  expect(original.aborted).toBe(false);
   finish(['old']);
   await vi.advanceTimersByTimeAsync(16_000);
   expect(apply.mock.calls).toEqual([[['new']]]);
