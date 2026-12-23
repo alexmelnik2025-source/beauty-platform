@@ -36,6 +36,22 @@ import {
   withNetworkTimeout,
 } from './HistoryScreen';
 
+// Only the request for the current draft may open a preview or release its button.
+export class MessagePreviewRequests {
+  private active?: AbortController;
+
+  start() {
+    if (this.active) return;
+    this.active = new AbortController();
+    return this.active.signal;
+  }
+
+  cancel() {
+    this.active?.abort();
+    this.active = undefined;
+  }
+}
+
 export const locationCache = new SalonReadCache<Location>();
 
 type MessageEdits = Partial<MessagesForm> & { customText?: boolean };
@@ -166,9 +182,18 @@ export function MessagesScreen(props: {
     if (fieldError) invalidInput.current?.focus();
   }, [fieldError]);
   const [selected, setSelected] = useState<MessageRow | null>(null);
-  const previewVersion = useRef(0);
+  const [requests] = useState(() => new MessagePreviewRequests());
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<{ kind: NotificationKind; text: string } | null>(
+    null,
+  );
+  const cancelPreview = useCallback(() => {
+    requests.cancel();
+    setPreviewBusy(false);
+    setPreviewError(null);
+  }, [requests]);
   function showFieldError(problem: FieldError) {
-    previewVersion.current++;
+    cancelPreview();
     setSelected(rowForError[problem]);
     setFieldError(problem);
   }
@@ -188,12 +213,14 @@ export function MessagesScreen(props: {
   } = useLocationForm(api, salon, messagesForm, t, setError);
   const form = savedForm && { ...savedForm, ...edits };
   const edit = useCallback(
-    (fields: MessageEdits) =>
+    (fields: MessageEdits) => {
+      cancelPreview();
       setEdits((previous) => {
         const next = { ...previous, ...fields };
         return savedForm && !saving.current ? changedFields(next, savedForm) : next;
-      }),
-    [savedForm, setEdits],
+      });
+    },
+    [savedForm, setEdits, cancelPreview],
   );
 
   useEffect(() => {
@@ -211,15 +238,9 @@ export function MessagesScreen(props: {
   const textError =
     fieldError === 'emptyText' ? fill(t.salon.missing, { list: m.rebook }) : m.badText;
 
-  const previewLock = useRef(false);
-  const [previewBusy, setPreviewBusy] = useState(false);
   const [preview, setPreview] = useState<{ subject: string; text: string; timing: string } | null>(
     null,
   );
-  const [previewError, setPreviewError] = useState<{ kind: NotificationKind; text: string } | null>(
-    null,
-  );
-
   function row(kind: MessageRow, title: string, editor: ReactNode) {
     const expanded = selected === kind;
     const value = messageTiming(kind, savedForm!, t);
@@ -232,7 +253,7 @@ export function MessagesScreen(props: {
           accessibilityState={{ expanded }}
           style={styles.summary}
           onPress={() => {
-            previewVersion.current++;
+            cancelPreview();
             setSelected(expanded ? null : kind);
           }}
         >
@@ -249,10 +270,10 @@ export function MessagesScreen(props: {
 
   function previewButton(kind: NotificationKind, title: string) {
     async function openPreview() {
-      if (!form || previewLock.current) return;
+      if (!form) return;
+      const request = requests.start();
+      if (!request) return;
       const signal = lifetime.current!.signal;
-      const version = previewVersion.current;
-      previewLock.current = true;
       setPreviewBusy(true);
       setPreviewError(null);
       const text =
@@ -266,11 +287,12 @@ export function MessagesScreen(props: {
       try {
         const letter = await withNetworkTimeout(
           api.notificationPreview(salon.orgId, salon.locationId, kind, text),
+          request,
         );
-        if (!signal.aborted && version === previewVersion.current)
+        if (!signal.aborted && !request.aborted)
           setPreview({ ...letter, timing: title + ' — ' + messageTiming(kind, form, t) });
       } catch (e) {
-        if (signal.aborted || version !== previewVersion.current) return;
+        if (signal.aborted || request.aborted) return;
         if (e instanceof ApiError && e.details.some((d) => d.path === 'salonText')) {
           if (kind === 'winback' && form.winbackEnabled) setFieldError('winbackText');
           else if (kind === 'rebook' && form.rebookOn && customTextEnabled)
@@ -278,8 +300,10 @@ export function MessagesScreen(props: {
           else setPreviewError({ kind, text: m.badText });
         } else setPreviewError({ kind, text: errorText(e, t) || t.error.network });
       } finally {
-        previewLock.current = false;
-        if (!signal.aborted) setPreviewBusy(false);
+        if (!request.aborted) {
+          requests.cancel();
+          if (!signal.aborted) setPreviewBusy(false);
+        }
       }
     }
     return (

@@ -235,7 +235,10 @@ export function ReviewsScreen(props: {
         show(merged);
       } catch (e) {
         if (!signal.aborted && request.current === signal) {
-          setFailure({ message: errorText(e, t), older: Boolean(previous) });
+          setFailure({
+            message: previous ? writeErrorText(e, t) : errorText(e, t),
+            older: Boolean(previous),
+          });
         }
       } finally {
         if (!signal.aborted && request.current === signal) {
