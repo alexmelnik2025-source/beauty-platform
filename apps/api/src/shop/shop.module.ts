@@ -1,3 +1,4 @@
+import { CosmeticsController } from './cosmetics.controller';
 import { ProductFormService } from './product-form.service';
 import { PublicShippingController, SalonShippingController } from './shipping.controller';
 import { ShippingService } from './shipping.service';
@@ -28,6 +29,7 @@ import { ShopService } from './shop.service';
     PublicShippingController,
     SalonShippingController,
     SellersController,
+    CosmeticsController,
     ShopCatalogController,
     PublicShopController,
     ShopIntegrationsController,

@@ -1,3 +1,4 @@
+import { planLots } from './cosmetic-stock';
 import type { CountrySettings, Prisma, ProductReservation } from '../generated/prisma/client';
 import { matchesMarket, purchaseMarket } from './country-settings';
 
@@ -57,6 +58,8 @@ export async function putAside(
     const left = fresh.stockQuantity - (held.get(productId) ?? 0);
     if (left < quantity) return { left: Math.max(0, left) };
   }
+  const plan = await planLots(tx, productId, quantity, { market });
+  if (plan === null) return null;
   const reservation = await tx.productReservation.create({
     data: {
       locationId: visit.locationId,
@@ -66,6 +69,7 @@ export async function putAside(
       quantity,
       unitPriceGrosze: fresh.priceGrosze,
       afterVisitPickup,
+      lotAllocations: plan ? { create: plan.parts } : undefined,
     },
   });
   // An order to pick up after the visit is not a reservation for a visit: nothing moves.

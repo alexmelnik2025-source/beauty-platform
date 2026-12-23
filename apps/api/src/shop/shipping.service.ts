@@ -1,3 +1,4 @@
+import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { AppException, notFound } from '../common/app-exception';
@@ -225,7 +226,8 @@ export class ShippingService {
       });
       const byId = new Map(products.map((product) => [product.id, product]));
       const held = await heldQuantities(tx, productIds);
-      const items = input.items.map((row, index) => {
+      const items = [];
+      for (const [index, row] of input.items.entries()) {
         const product = byId.get(row.productId);
         if (!product || (!pickupAt && product.courier === false)) throw notFound('Product');
         requireMatchingMarket(product, market);
@@ -235,14 +237,16 @@ export class ShippingService {
           product.stockQuantity - (held.get(product.id) ?? 0) < row.quantity
         )
           throw unavailable();
-        return {
+        const plan = await requireLots(tx, product.id, row.quantity, { market });
+        items.push({
+          lotAllocations: plan ? { create: plan.parts } : undefined,
           productId: product.id,
           quantity: row.quantity,
           name: product.name,
           unitPriceGrosze: product.priceGrosze,
           currency: market.currency,
-        };
-      });
+        });
+      }
       const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPriceGrosze, 0);
       const shippingGrosze =
         pickupAt ||
@@ -406,7 +410,7 @@ export class ShippingService {
         data: { ...action, ...(action.status === 'delivered' ? { deliveredAt: new Date() } : {}) },
         include,
       });
-      if (action.status === 'delivered') {
+      if (action.status === 'delivered' || action.status === 'shipped') {
         const ids = order.items.map((item) => {
           if (!item.productId) throw notFound('Product');
           return item.productId;
@@ -418,11 +422,17 @@ export class ShippingService {
         for (const item of order.items) {
           const product = item.productId && byId.get(item.productId);
           if (!product) throw notFound('Product');
+          const plan = await requireLots(tx, product.id, item.quantity, {
+            order,
+            source: { orderItemId: item.id },
+          });
+          if (action.status === 'shipped') continue;
           const stockTaken = product.stockQuantity !== null;
           if (product.stockQuantity !== null) {
             const left = product.stockQuantity - item.quantity;
             if (left < (held.get(product.id) ?? 0)) throw unavailable();
             await tx.product.update({ where: { id: product.id }, data: { stockQuantity: left } });
+            await restoreRemainingLots(tx, product.id, plan);
             await tx.stockMovement.create({
               data: {
                 productId: product.id,

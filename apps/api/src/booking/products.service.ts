@@ -1,3 +1,4 @@
+import { requireLots, restoreRemainingLots } from '../shop/cosmetic-stock';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
@@ -717,6 +718,9 @@ export class ProductsService {
         });
         reservedPrice = reservation.unitPriceGrosze;
       }
+      const plan = await requireLots(tx, product.id, input.quantity, {
+        source: reservationId ? { reservationId } : undefined,
+      });
       const stockTaken = product.stockQuantity !== null;
       if (product.stockQuantity !== null) {
         const held = await heldQuantities(tx, [product.id]);
@@ -738,6 +742,7 @@ export class ProductsService {
             `Only ${product.stockQuantity} in stock`,
           );
         }
+        await restoreRemainingLots(tx, product.id, plan);
         const left = await tx.product.findUniqueOrThrow({ where: { id: product.id } });
         await movement(tx, product.id, 'sale', -input.quantity, left.stockQuantity, userId);
       }
