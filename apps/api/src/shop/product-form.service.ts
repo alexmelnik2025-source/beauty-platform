@@ -147,7 +147,10 @@ export class ProductFormService {
         const codes = [...form.variants, { ean: form.ean, label: null }];
         for (const { ean, label } of codes) {
           if (!ean) continue;
-          if (!validGtin(ean)) throw new AppException(400, 'INVALID_EAN', 'Invalid GTIN');
+          // PF1 also accepts manually entered variant barcodes. Preserve those
+          // identifiers on publication, but never accept them as scanned GTINs.
+          if (label === null && !validGtin(ean))
+            throw new AppException(400, 'INVALID_EAN', 'Invalid GTIN');
           const matches = await eanCards(tx, ean);
           const found = matches[0];
           const reason =
