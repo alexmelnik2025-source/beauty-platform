@@ -44,19 +44,20 @@ function LoyaltyContent(props: LoyaltyProps) {
   const l = t.loyalty;
   const { orgId, locationId } = salon;
   const rules = useLoyaltyLoad(
-    useCallback(() => api.loyaltyProgram(orgId), [api, orgId]),
+    useCallback((signal: AbortSignal) => api.loyaltyProgram(orgId, signal), [api, orgId]),
     t,
     l.title,
   );
   const { data: program, setData: setProgram } = rules;
   const history = useLoyaltyLoad(
-    useCallback(() => api.loyaltyTransactions(orgId, 100), [api, orgId]),
+    useCallback((signal: AbortSignal) => api.loyaltyTransactions(orgId, 100, signal), [api, orgId]),
     t,
     l.history,
   );
   const services = useLoyaltyLoad(
     useCallback(
-      async () => (await api.services(orgId, locationId)).filter((s) => s.active),
+      async (signal: AbortSignal) =>
+        (await api.services(orgId, locationId, signal)).filter((s) => s.active),
       [api, orgId, locationId],
     ),
     t,
@@ -64,7 +65,7 @@ function LoyaltyContent(props: LoyaltyProps) {
   );
   const products = useLoyaltyLoad(
     useCallback(
-      async () => (await api.products(orgId, locationId)).products,
+      async (signal: AbortSignal) => (await api.products(orgId, locationId, signal)).products,
       [api, orgId, locationId],
     ),
     t,
@@ -94,6 +95,13 @@ function LoyaltyContent(props: LoyaltyProps) {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (main) onBack();
@@ -129,7 +137,9 @@ function LoyaltyContent(props: LoyaltyProps) {
     setBusy(true);
     setInfo('');
     try {
-      setProgram(await api.saveLoyaltyProgram(salon.orgId, result.body));
+      const saved = await api.saveLoyaltyProgram(salon.orgId, result.body);
+      if (!active.current) return;
+      setProgram(saved);
       setError('');
       clearSubmitted();
       setSpend(undefined);
@@ -137,13 +147,14 @@ function LoyaltyContent(props: LoyaltyProps) {
       setProblem(undefined);
       setInfo(l.rulesSaved);
     } catch (cause) {
+      if (!active.current) return;
       if (cause instanceof ApiError && cause.status === 409) {
         setError(l.conflict);
         rules.refresh();
       } else setError(errorText(cause, t) || t.offline.title);
     } finally {
       pending.current = false;
-      setBusy(false);
+      if (active.current) setBusy(false);
     }
   }
   function field(key: 'cashback' | 'months' | 'minBalance' | 'spendCap', max: number) {
@@ -183,6 +194,7 @@ function LoyaltyContent(props: LoyaltyProps) {
   // Prioritize the main rules on slow connections. Load the extra sections on demand
   // or prefetch them once the initial catalog requests have settled.
   const loadingCatalog = services.initial || products.initial;
+  const catalogOffline = services.offline || products.offline;
   const toggleLabel = form?.enabled ? l.on : l.off;
   return (
     <ScrollView ref={scroll} contentContainerStyle={{ padding: 18, gap: 12 }}>
@@ -211,7 +223,9 @@ function LoyaltyContent(props: LoyaltyProps) {
                   style={styles.row}
                 >
                   <View style={styles.flex}>
-                    <Text style={styles.bold}>{loadingCatalog ? t.loading : toggleLabel}</Text>
+                    <Text style={styles.bold}>
+                      {catalogOffline ? null : loadingCatalog ? t.loading : toggleLabel}
+                    </Text>
                     <Text style={styles.muted}>{form.enabled ? w.on : w.off}</Text>
                   </View>
                   <View
@@ -260,7 +274,9 @@ function LoyaltyContent(props: LoyaltyProps) {
                     program.version,
                   ).body;
                   if (!body) throw new Error();
-                  setProgram(await api.saveLoyaltyProgram(salon.orgId, body));
+                  const saved = await api.saveLoyaltyProgram(salon.orgId, body);
+                  if (!active.current) return;
+                  setProgram(saved);
                   setInfo(l.rulesSaved);
                 }}
                 disabled={busy}

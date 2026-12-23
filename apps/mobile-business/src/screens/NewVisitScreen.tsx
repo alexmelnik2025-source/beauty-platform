@@ -5,6 +5,7 @@ import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { FieldError, FormField } from '../formFields';
 import {
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useId,
@@ -56,7 +57,8 @@ import {
 } from '../newVisit';
 import { outsideHours } from '../outsideHours';
 import { dialForTimeZone } from '../phone';
-import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
+import { screenRead, type BusinessNetwork } from '../network';
+import { BusinessNetworkContext, Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import {
   canBookEntry,
   displayedEntry,
@@ -68,6 +70,44 @@ import {
 import type { SalonChoice } from './SalonsScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import type { PaymentMethod } from '../payment';
+
+// Bound the whole operation, including transports that ignore cancellation.
+async function visitRequest<T>(request: Promise<T>, signal?: AbortSignal) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        cancel = () => reject(new Error('Visit selection changed'));
+        if (signal?.aborted) return cancel();
+        signal?.addEventListener('abort', cancel);
+        timer = setTimeout(() => reject(new Error('Visit request timed out')), 15_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    if (cancel) signal?.removeEventListener('abort', cancel);
+  }
+}
+
+// Register the deadline with the banner even for API methods without a signal.
+function visitRead<T>(
+  network: BusinessNetwork | null,
+  read: () => Promise<T>,
+  signal?: AbortSignal,
+) {
+  const attempt = () => visitRequest(read(), signal);
+  return network ? network.send(attempt, true, signal) : attempt();
+}
+
+async function returnToLogin(api: BusinessApi) {
+  // The API already tried token renewal. Restart at the app's account chooser
+  // with no credentials, keeping drafts scoped to their original account.
+  if (api.signedIn) await visitRequest(api.signOut()).catch(() => undefined);
+  const { reloadAppAsync } = await import('expo');
+  await reloadAppAsync('Business session expired');
+}
 
 type Client = { id: string; name: string; phone: string | null } | null;
 
@@ -97,6 +137,20 @@ export function NewVisitScreen(props: {
 }) {
   const { api, t, salon, me, mineId, onBack, preset } = props;
   const n = t.newVisit;
+  const network = useContext(BusinessNetworkContext);
+  const redirecting = useRef(false);
+  const failure = useCallback(
+    (error: unknown) => {
+      if (error instanceof ApiError && error.status === 401 && !redirecting.current) {
+        redirecting.current = true;
+        void returnToLogin(api).catch(() => {
+          redirecting.current = false;
+        });
+      }
+      return errorText(error, t) || t.error.network;
+    },
+    [api, t],
+  );
   // Rebooking has a customer ID. Waitlist presets only carry the entry's contact fields.
   const source = preset
     ? JSON.stringify([
@@ -204,25 +258,29 @@ export function NewVisitScreen(props: {
     (me.permissions.changeOwnAppointments && staffId === mineId);
 
   useEffect(() => {
-    let alive = true;
+    const controller = screenRead(() => setServicesRevision((r) => r + 1));
+    const { signal } = controller;
     setServicesError('');
-    void (async () => {
-      try {
-        const [list, team] = await Promise.all([
+    void visitRead(
+      network,
+      () =>
+        Promise.all([
           api.services(salon.orgId, salon.locationId),
           api.staff(salon.orgId, salon.locationId),
-        ]);
-        if (!alive) return;
+        ]),
+      signal,
+    ).then(
+      ([list, team]) => {
+        if (signal.aborted) return;
         setServices(activeServices(list));
         setStaff(team);
-      } catch (e) {
-        if (alive) setServicesError(errorText(e, t));
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [api, salon, t, servicesRevision]);
+      },
+      (e) => {
+        if (!signal.aborted) setServicesError(failure(e));
+      },
+    );
+    return () => controller.abort();
+  }, [api, salon, network, failure, servicesRevision]);
 
   // Android "back" closes the form instead of the app.
   useEffect(() => {
@@ -244,6 +302,7 @@ export function NewVisitScreen(props: {
 
   const permitted = me.permissions.bookOutsideHours;
   const [schedule, setSchedule] = useState<Calendar | null>(null);
+  const [scheduleRevision, setScheduleRevision] = useState(0);
   const [scheduleError, setScheduleError] = useState('');
   const [outsideTime, setOutsideTime] = useFormDraft(draftKey + 'outsideTime', '');
   const outside = useMemo(
@@ -274,15 +333,20 @@ export function NewVisitScreen(props: {
     setSchedule(null);
     setScheduleError('');
     if (!permitted || !hasAssignment || walkIn) return;
-    let alive = true;
-    void api.calendar(salon.orgId, salon.locationId, date).then(
-      (result) => alive && setSchedule(result),
-      (e) => alive && setScheduleError(errorText(e, t)),
+    const controller = screenRead(() => setScheduleRevision((r) => r + 1));
+    const { signal } = controller;
+    void visitRead(
+      network,
+      () => api.calendar(salon.orgId, salon.locationId, date, signal),
+      signal,
+    ).then(
+      (result) => !signal.aborted && setSchedule(result),
+      (e) => !signal.aborted && setScheduleError(failure(e)),
     );
     return () => {
-      alive = false;
+      controller.abort();
     };
-  }, [api, salon, date, permitted, hasAssignment, walkIn, t, timesRevision]);
+  }, [api, salon, date, permitted, hasAssignment, walkIn, network, failure, scheduleRevision]);
 
   const chooseService = (id: string) => {
     setTimeError('');
@@ -303,36 +367,42 @@ export function NewVisitScreen(props: {
     return true;
   }
   const onAvailabilityError = useEffectEvent((error: unknown) => {
-    if (!refreshMismatchedAssignment(error)) setAvailabilityError(errorText(error, t));
+    if (!refreshMismatchedAssignment(error)) setAvailabilityError(failure(error));
   });
 
   useEffect(() => {
     setAvailability(null);
     setAvailabilityError('');
     if (!hasAssignment || walkIn) return;
-    let alive = true;
-    void api.availability(salon.orgId, salon.locationId, { serviceId, staffId, date }).then(
-      (result) => alive && setAvailability(result),
-      (e) => alive && onAvailabilityError(e),
+    const controller = screenRead(() => setTimesRevision((r) => r + 1));
+    const { signal } = controller;
+    void visitRead(
+      network,
+      () => api.availability(salon.orgId, salon.locationId, { serviceId, staffId, date }),
+      signal,
+    ).then(
+      (result) => !signal.aborted && setAvailability(result),
+      (e) => !signal.aborted && onAvailabilityError(e),
     );
     return () => {
-      alive = false;
+      controller.abort();
     };
-  }, [api, salon, serviceId, staffId, hasAssignment, date, walkIn, t, timesRevision]);
+  }, [api, salon, serviceId, staffId, hasAssignment, date, walkIn, network, t, timesRevision]);
 
   // Only the choice is drafted. Read the current name and visible phone when returning to it.
   useEffect(() => {
     if (!restoreClientId) return;
-    let alive = true;
+    const controller = screenRead(() => setClientRevision((r) => r + 1));
+    const { signal } = controller;
     setClientError('');
-    void api.customer(salon.orgId, restoreClientId).then(
-      ({ id, name, phone }) => alive && setChosenClient({ id, name, phone }),
-      (e) => alive && setClientError(errorText(e, t)),
+    void visitRead(network, () => api.customer(salon.orgId, restoreClientId), signal).then(
+      ({ id, name, phone }) => !signal.aborted && setChosenClient({ id, name, phone }),
+      (e) => !signal.aborted && setClientError(failure(e)),
     );
     return () => {
-      alive = false;
+      controller.abort();
     };
-  }, [api, salon.orgId, restoreClientId, t, clientRevision]);
+  }, [api, salon.orgId, restoreClientId, network, failure, clientRevision]);
 
   const query = search.trim();
   // Clients of the salon as the owner or manager types (from 2 characters).
@@ -340,18 +410,19 @@ export function NewVisitScreen(props: {
     setFound(null);
     setSearchError('');
     if (!searchable || query.length < 2) return;
-    let alive = true;
+    const controller = screenRead(() => setSearchRevision((r) => r + 1));
+    const { signal } = controller;
     const timer = setTimeout(() => {
-      void api.customers(salon.orgId, query, 20).then(
-        (list) => alive && setFound(list),
-        (e) => alive && setSearchError(errorText(e, t)),
+      void visitRead(network, () => api.customers(salon.orgId, query, 20), signal).then(
+        (list) => !signal.aborted && setFound(list),
+        (e) => !signal.aborted && setSearchError(failure(e)),
       );
     }, 300);
     return () => {
-      alive = false;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [api, salon.orgId, query, searchable, t, searchRevision]);
+  }, [api, salon.orgId, query, searchable, network, failure, searchRevision]);
 
   function finish(visit: Pick<AppointmentDetail, 'id' | 'date'>) {
     if (preset?.waitlistId) rememberWaitlistBooking(api, preset.waitlistId);
@@ -403,10 +474,8 @@ export function NewVisitScreen(props: {
     let sending = false;
     try {
       if (retry) {
-        const calendar = await api.calendar(
-          salon.orgId,
-          salon.locationId,
-          walkIn ? walkInDay : date,
+        const calendar = await visitRead(network, () =>
+          api.calendar(salon.orgId, salon.locationId, walkIn ? walkInDay : date),
         );
         const saved = findSubmittedVisit(calendar.appointments, body);
         if (saved) {
@@ -418,14 +487,14 @@ export function NewVisitScreen(props: {
       if ('phone' in customer && searchable && me.permissions.viewClientContacts) {
         const normalized = customer.phone;
         try {
-          const candidates = await api.customers(salon.orgId, normalized);
+          const candidates = await visitRead(network, () => api.customers(salon.orgId, normalized));
           const matches = candidates.filter((c) => c.phone === normalized);
           if (matches.length) {
             setPhoneLookup({ input: phone, matches, error: t.clientCard.phoneExists });
             return;
           }
         } catch (e) {
-          setPhoneLookup({ input: phone, matches: [], error: errorText(e, t) });
+          setPhoneLookup({ input: phone, matches: [], error: failure(e) });
           return;
         }
       }
@@ -441,7 +510,9 @@ export function NewVisitScreen(props: {
         }
       }
       sending = true;
-      const created = await api.createAppointment(salon.orgId, salon.locationId, body);
+      const created = await visitRequest(
+        api.createAppointment(salon.orgId, salon.locationId, body),
+      );
       finish(created);
     } catch (e) {
       if (sending && (!(e instanceof ApiError) || e.status >= 500 || e.status < 300)) {
@@ -456,12 +527,13 @@ export function NewVisitScreen(props: {
       }
       const kind = createProblem(e);
       if (kind === 'other' || kind === 'forbidden') {
-        setError(kind === 'other' ? errorText(e, t) || t.error.network : n.problem.forbidden);
+        setError(kind === 'other' ? failure(e) : n.problem.forbidden);
       } else {
         setTimeError(n.problem[kind]);
       }
       if (!walkIn && (kind === 'taken' || kind === 'outsideHours' || kind === 'past')) {
         setStart('');
+        setScheduleRevision((revision) => revision + 1);
         setTimesRevision((revision) => revision + 1);
       }
     } finally {
@@ -755,7 +827,7 @@ export function NewVisitScreen(props: {
                       <Button
                         kind="secondary"
                         label={t.day.refresh}
-                        onPress={() => setTimesRevision((r) => r + 1)}
+                        onPress={() => setScheduleRevision((r) => r + 1)}
                       />
                     </>
                   ) : null}

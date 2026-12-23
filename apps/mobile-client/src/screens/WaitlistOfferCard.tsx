@@ -32,17 +32,19 @@ export function WaitlistOfferCard({
   const [badPhone, setBadPhone] = useState(false);
   const [failure, setFailure] = useState<{ cause: unknown; action: 'confirm' | 'decline' }>();
   const [busy, setBusy] = useState(false);
-  const sending = useRef(false);
+  const sending = useRef<symbol | null>(null);
   useEffect(() => {
+    setBusy(false);
+    setLeft(minutesLeft(offer.expiresAt));
     const timer = setInterval(() => setLeft(minutesLeft(offer.expiresAt)), 1000);
     return () => {
       clearInterval(timer);
-      sending.current = false;
+      sending.current = null;
     };
-  }, [offer.expiresAt]);
+  }, [api, entry.id, offer.expiresAt]);
   useEffect(() => {
-    if (!left && !busy) onResult('offerGone');
-  }, [left, busy, onResult]);
+    if (!left) onResult('offerGone');
+  }, [left, onResult]);
   useEffect(() => {
     if (badPhone && !busy) phoneInput.current?.focus();
   }, [badPhone, busy]);
@@ -52,27 +54,29 @@ export function WaitlistOfferCard({
       setLeft(0);
       return;
     }
-    sending.current = true;
+    const request = Symbol();
+    sending.current = request;
+    const active = () => sending.current === request && minutesLeft(offer.expiresAt) > 0;
     setBusy(true);
     setFailure(undefined);
     setBadPhone(false);
     try {
-      const result = await answerOffer(api, entry, action, phone);
-      if (!sending.current) return;
+      const result = await answerOffer(api, entry, action, phone, active);
+      if (!active()) return;
       if (result === 'badPhone') setBadPhone(true);
       else onResult(result);
     } catch (error) {
-      if (!sending.current) return;
+      if (!active()) return;
       if (!api.signedIn) onSessionEnded();
       else setFailure({ cause: error, action });
     } finally {
-      if (sending.current) {
-        sending.current = false;
+      if (active()) {
+        sending.current = null;
         setBusy(false);
       }
     }
   }
-  if (!left && !busy) return null;
+  if (!left) return null;
   const retry = failure && isNetworkError(failure.cause) ? failure.action : undefined;
   return (
     <View style={{ gap: 8 }}>

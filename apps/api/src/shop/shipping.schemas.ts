@@ -3,14 +3,23 @@ import { sendCodeSchema } from '../booking/booking.schemas';
 import { responseSchema } from '../common/openapi';
 
 export const orderCodeInput = sendCodeSchema.pick({ email: true, locale: true });
-export const shippingInput = sendCodeSchema.pick({ name: true, phone: true, locale: true }).extend({
-  street: z.string().trim().min(1).max(200),
-  postalCode: z.string().regex(/^\d{2}-\d{3}$/),
-  city: z.string().trim().min(1).max(100),
-  country: z.literal('PL'),
+const country = z.string().regex(/^[A-Z]{2}$/);
+const currency = z.string().regex(/^[A-Z]{3}$/);
+// Existing clients can omit these expectations. When supplied they must match checkout.
+const orderInput = z.strictObject({
+  locale: sendCodeSchema.shape.locale,
+  country: country.optional(),
+  originCountry: country.optional(),
+  destinationCountry: country.optional(),
+  currency: currency.optional(),
+  shippingCurrency: currency.optional(),
   items: z
     .array(
-      z.object({ productId: z.uuid().toLowerCase(), quantity: z.number().int().min(1).max(999) }),
+      z.strictObject({
+        productId: z.uuid().toLowerCase(),
+        quantity: z.number().int().min(1).max(999),
+        currency: currency.optional(),
+      }),
     )
     .min(1)
     .max(50)
@@ -19,11 +28,19 @@ export const shippingInput = sendCodeSchema.pick({ name: true, phone: true, loca
       'Duplicate product',
     ),
 });
+export const shippingInput = orderInput.extend({
+  name: sendCodeSchema.shape.name,
+  phone: sendCodeSchema.shape.phone,
+  street: z.string().trim().min(1).max(200),
+  postalCode: z.string().trim().min(3).max(12),
+  city: z.string().trim().min(1).max(100),
+  country,
+});
 export const guestShippingInput = shippingInput.extend({
   email: orderCodeInput.shape.email,
   code: z.string().regex(/^\d{6}$/),
 });
-export const pickupInput = shippingInput.pick({ items: true, locale: true }).extend({
+export const pickupInput = orderInput.extend({
   pickupAt: z.iso.datetime({ offset: true }),
 });
 export const guestPickupInput = pickupInput.extend({
@@ -66,7 +83,11 @@ const orderFields = z.strictObject({
   street: z.string().nullable(),
   postalCode: z.string().nullable(),
   city: z.string().nullable(),
-  country: z.literal('PL'),
+  country: z.string(),
+  // Idempotent retries can replay a response cached before snapshots were added.
+  originCountry: z.string().nullish(),
+  destinationCountry: z.string().optional(),
+  shippingCurrency: z.string().optional(),
   currency: z.string(),
   paymentMethod: z.enum(['cod', 'at_salon']),
   pickupAt: z.string().optional(),
@@ -81,6 +102,7 @@ const orderFields = z.strictObject({
       productId: z.uuid().nullable(),
       name: z.string(),
       unitPriceGrosze: z.number().int(),
+      currency: z.string().optional(),
       quantity: z.number().int(),
     }),
   ),

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyProgram } from '../api';
 import { toggled } from '../bonusRules';
@@ -51,6 +51,13 @@ export function EarnRulesSection(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   if (!props.services)
     return (
       <>
@@ -91,17 +98,19 @@ export function EarnRulesSection(props: {
         const next = replaceEarnGroup(overrides, draft.previous, rate, draft.ids);
         const checked = checkEarnRows(next, services);
         if ('invalidId' in checked) return setInvalid(true);
-        props.onSaved(await api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save));
+        const saved = await api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save);
+        if (active.current) props.onSaved(saved);
       }
-      close();
+      if (active.current) close();
     } catch (e) {
+      if (!active.current) return;
       if (e instanceof ApiError && e.status === 409) {
         setError(l.conflict);
         props.onConflict();
       } else setError(errorText(e, t) || t.offline.title);
     } finally {
       pending.current = false;
-      setBusy(false);
+      if (active.current) setBusy(false);
     }
   }
   return (

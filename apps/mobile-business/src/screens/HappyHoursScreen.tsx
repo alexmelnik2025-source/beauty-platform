@@ -1,9 +1,11 @@
+import { screenRead } from '../network';
+import { withNetworkTimeout } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { promotionStaffCopy } from './promotionStaffCopy';
 import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
-import { useContext, useSyncExternalStore, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { errorText } from '../errors';
@@ -19,10 +21,9 @@ import {
   type Rule,
 } from '../happyHours';
 import { fill, type Dictionary } from '../i18n';
-import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
-const noSubscription = () => () => {};
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 const EMPTY_FORM = {
   weekdays: [] as number[],
@@ -56,7 +57,7 @@ export function HappyHoursScreen(props: {
   const [serviceNames, setServiceNames] = useState(new Map<string, string>());
   const [staffOrder, setStaffOrder] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [info, setInfo] = useState('');
   const [staffExpanded, setStaffExpanded] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -68,13 +69,7 @@ export function HappyHoursScreen(props: {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  const network = useContext(BusinessNetworkContext);
-  const notice = useSyncExternalStore(network?.subscribe ?? noSubscription, () =>
-    network?.snapshot(),
-  );
   const [attempt, setAttempt] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const retry = loading ? notice?.retry : undefined;
   const revision = useRef(0);
   const unconfirmed = useRef<Rule | null>(null);
   const active = useRef(true);
@@ -83,20 +78,26 @@ export function HappyHoursScreen(props: {
     active.current = true;
     let current = true;
     const version = revision.current;
-    setLoading(true);
-    setLoadError('');
+    setLoadError(null);
+    const retry = () => setAttempt(attempt + 1);
+    const controllers: AbortController[] = [];
+    function read<T>(request: (signal: AbortSignal) => Promise<T>) {
+      const controller = screenRead(retry);
+      controllers.push(controller);
+      return withNetworkTimeout(request(controller.signal), controller.signal);
+    }
     const failed = (e: unknown) => {
-      if (current) setLoadError(errorText(e, t) || t.error.network);
+      if (current) setLoadError(errorText(e, t));
     };
     const { orgId, locationId } = salon;
     void Promise.all([
-      api.happyHours(orgId, locationId).then((hours) => {
+      read((signal) => api.happyHours(orgId, locationId, signal)).then((hours) => {
         if (current && version === revision.current) {
           unconfirmed.current = null;
           setRules(hours.rules);
         }
       }, failed),
-      api.staff(orgId, locationId).then((staff) => {
+      read((signal) => api.staff(orgId, locationId, signal)).then((staff) => {
         if (!current) return;
         setStaffNames(new Map(staff.map((s) => [s.id, s.displayName])));
         setStaffOrder(
@@ -106,14 +107,13 @@ export function HappyHoursScreen(props: {
             .map((s) => ({ id: s.id, name: s.displayName })),
         );
       }, failed),
-      api.services(orgId, locationId).then((services) => {
+      read((signal) => api.services(orgId, locationId, signal)).then((services) => {
         if (current) setServiceNames(new Map(services.map((s) => [s.id, s.name])));
       }, failed),
-    ]).then(() => {
-      if (current) setLoading(false);
-    });
+    ]);
     return () => {
       current = false;
+      controllers.forEach((controller) => controller.abort());
       active.current = false;
     };
   }, [api, salon, t, attempt]);
@@ -213,13 +213,13 @@ export function HappyHoursScreen(props: {
         </Text>
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
-      {loadError || retry ? (
+      {loadError || (loadError === '' && rules) ? (
         <>
-          <ErrorText>{loadError || t.error.network}</ErrorText>
+          {loadError ? <ErrorText>{loadError}</ErrorText> : <Text>{t.error.network}</Text>}
           <Button
             kind="secondary"
-            label={t.day.refresh}
-            onPress={retry ?? (() => setAttempt((n) => n + 1))}
+            label={loadError ? t.offline.retry : t.day.refresh}
+            onPress={() => setAttempt(attempt + 1)}
           />
         </>
       ) : null}
@@ -401,7 +401,7 @@ export function HappyHoursScreen(props: {
       ) : null}
 
       {rules === null ? (
-        !loadError ? (
+        loadError === null ? (
           <Text style={styles.muted}>{t.loading}</Text>
         ) : null
       ) : rules.length === 0 ? (

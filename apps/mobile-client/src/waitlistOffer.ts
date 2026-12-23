@@ -1,4 +1,5 @@
 import { ApiError, type ClientApi, type ClientWaitlistEntry, type Locale } from './api';
+import { isNetworkError } from './errors';
 import { formatDay, formatInstant, parseInstant } from './format';
 import { fill } from './i18n';
 import { dialForTimeZone, normalizePhone } from './phone';
@@ -36,6 +37,7 @@ export async function answerOffer(
   entry: ClientWaitlistEntry,
   action: 'confirm' | 'decline',
   phone: string,
+  active: () => boolean = () => true,
 ) {
   const number =
     action === 'confirm' && entry.offer?.needsPhone
@@ -46,31 +48,36 @@ export async function answerOffer(
     await withNetworkTimeout(api.respondToOffer(entry.id, action, number));
     return action;
   } catch (error) {
-    if (error instanceof ApiError) {
-      const gone = error.code === 'OFFER_GONE' && (error.status === 410 || error.status === 409);
-      if (action === 'confirm' && (gone || error.status === 409)) {
-        const { items } = await withNetworkTimeout(api.waitlist());
-        const current = items.find((item) => item.id === entry.id);
-        if (current?.status === 'booked') return 'confirm';
-        // The active list omits booked entries. Disappearance alone is not proof.
-        const offer = entry.offer;
-        if (!current && offer) {
-          const visits = await withNetworkTimeout(api.appointments('upcoming'));
-          if (
-            visits.items.some(
-              (visit) =>
-                visit.status === 'confirmed' &&
-                visit.salon.slug === entry.salon.slug &&
-                visit.service.id === entry.serviceId &&
-                visit.date === offer.date &&
-                visit.time === offer.time &&
-                visit.staff.displayName === offer.staffName &&
-                (!entry.staffId || visit.staff.id === entry.staffId),
-            )
+    const gone =
+      error instanceof ApiError &&
+      error.code === 'OFFER_GONE' &&
+      (error.status === 410 || error.status === 409);
+    const conflict = error instanceof ApiError && (gone || error.status === 409);
+    const lost = !(error instanceof ApiError) && isNetworkError(error) && api.signedIn;
+    if (action === 'confirm' && (conflict || lost) && active()) {
+      const { items } = await withNetworkTimeout(api.waitlist());
+      const current = items.find((item) => item.id === entry.id);
+      if (current?.status === 'booked') return 'confirm';
+      // The active list omits booked entries. Disappearance alone is not proof.
+      const offer = entry.offer;
+      if (!current && offer && active()) {
+        const visits = await withNetworkTimeout(api.appointments('upcoming'));
+        if (
+          visits.items.some(
+            (visit) =>
+              visit.status === 'confirmed' &&
+              visit.salon.slug === entry.salon.slug &&
+              visit.service.id === entry.serviceId &&
+              visit.date === offer.date &&
+              visit.time === offer.time &&
+              visit.staff.displayName === offer.staffName &&
+              (!entry.staffId || visit.staff.id === entry.staffId),
           )
-            return 'confirm';
-        }
+        )
+          return 'confirm';
       }
+    }
+    if (error instanceof ApiError) {
       if (gone) return 'offerGone';
       if (
         number !== undefined &&

@@ -68,7 +68,11 @@ export function ShippingOrders({
         kind="secondary"
         label={t.shipping.orders}
         expanded={open}
-        onPress={() => setOpen((value) => !value)}
+        onPress={() => {
+          setOrders(null);
+          setFailure('');
+          setOpen(!open);
+        }}
       />
       {open && (
         <>
@@ -121,7 +125,7 @@ export function ShippingOrders({
             <Button
               kind="link"
               label={failure ? t.retry : t.visits.refresh}
-              onPress={() => setAttempt((n) => n + 1)}
+              onPress={() => setAttempt(attempt + 1)}
             />
           )}
         </>

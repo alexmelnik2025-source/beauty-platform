@@ -6,7 +6,6 @@ import {
   useContext,
   useSyncExternalStore,
   memo,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -22,6 +21,7 @@ import {
   type LoyaltyAccount,
 } from '../api';
 import {
+  ClientRead,
   birthdayText,
   clientInitials,
   canEditNotes,
@@ -104,7 +104,8 @@ export function ClientScreen(props: {
   const [noteError, setNoteError] = useState('');
   const [birthdayError, setBirthdayError] = useState('');
   const [releaseError, setReleaseError] = useState('');
-  const latestRead = useRef(0);
+  const [verification] = useState(() => new ClientRead());
+  const mounted = useRef(false);
   const [mayEdit, setMayEdit] = useState(salon.role !== 'staff');
   const [ownOnly, setOwnOnly] = useState(false);
   const [editing, setEditing] = useFormDraft(`client.${id}.editing`, false);
@@ -139,51 +140,50 @@ export function ClientScreen(props: {
   /** Task 334: what happened, shown inside the card (it is at the bottom of a long screen). */
   const [privacyNote, setPrivacyNote] = useState<{ text: string; bad: boolean } | null>(null);
 
-  const load = useCallback(async () => {
-    const request = ++latestRead.current;
-    try {
-      const detail = await api.customer(salon.orgId, id);
-      if (request === latestRead.current) {
-        setClient(detail);
-        setError('');
-      }
-    } catch (e) {
-      if (request === latestRead.current) setError(errorText(e, t) || t.error.network);
-    }
-  }, [api, salon.orgId, id, t]);
-
   useEffect(() => {
-    let alive = true;
-    setError('');
-    void load();
-    // Owners and managers: stamps or points, tier and coupons (the server refuses specialists).
+    mounted.current = true;
+    const detail = new ClientRead();
+    const loyalty = new ClientRead();
+    const protection = new ClientRead();
+    const labels = new ClientRead();
+    const rights = new ClientRead();
+    detail.run(
+      (signal) => {
+        setError('');
+        return api.customer(salon.orgId, id, signal);
+      },
+      setClient,
+      (e) => setError(errorText(e, t) || t.error.network),
+    );
+    // Each optional section owns its retry. Access errors leave it hidden.
     if (salon.role !== 'staff') {
-      void api.loyaltyAccount(salon.orgId, id).then(
-        (a) => alive && setAccount(a),
-        () => undefined,
+      loyalty.run((signal) => api.loyaltyAccount(salon.orgId, id, signal), setAccount);
+      protection.run(
+        (signal) => api.guardClient(salon.orgId, salon.locationId, id, signal),
+        setGuard,
       );
-      void api.guardClient(salon.orgId, salon.locationId, id).then(
-        (g) => alive && setGuard(g),
-        () => undefined,
-      );
-      void api.customerTags(salon.orgId).then(
-        (r) => alive && setKnownTags(r.tags.map((item) => item.tag)),
-        () => undefined,
+      labels.run(
+        (signal) => api.customerTags(salon.orgId, signal),
+        (r) => setKnownTags(r.tags.map((item) => item.tag)),
       );
     }
-    void api.permissions(salon.orgId).then(
+    rights.run(
+      (signal) => api.permissions(salon.orgId, signal),
       ({ me }) => {
-        if (!alive) return;
         setMayEdit(canEditNotes(me));
         setOwnOnly(me.role === 'staff' && !me.permissions.viewClientHistory);
       },
-      () => undefined,
     );
     return () => {
-      alive = false;
-      latestRead.current++;
+      mounted.current = false;
+      for (const read of [detail, loyalty, protection, labels, rights, verification]) read.cancel();
     };
-  }, [api, salon.orgId, salon.locationId, salon.role, id, load, loadAttempt]);
+  }, [api, salon.orgId, salon.locationId, salon.role, id, loadAttempt, t, verification]);
+
+  // A banner retry only reconciles the server state. Never replay a write.
+  function verify<T>(read: (signal: AbortSignal) => Promise<T>, apply: (fresh: T) => void) {
+    return verification.request(read, () => verification.run(read, apply));
+  }
 
   // Android "back" closes the card instead of the app.
   useEffect(() => {
@@ -205,6 +205,7 @@ export function ClientScreen(props: {
   // Lock synchronously: two presses can arrive before React renders the disabled button.
   function beginSave() {
     if (saving.current) return false;
+    verification.cancel();
     saving.current = true;
     setBusy(true);
     setInfo('');
@@ -212,7 +213,7 @@ export function ClientScreen(props: {
   }
   function finishSave() {
     saving.current = false;
-    setBusy(false);
+    if (mounted.current) setBusy(false);
   }
 
   async function update(
@@ -221,10 +222,19 @@ export function ClientScreen(props: {
     onConflict?: (fresh: CustomerDetail) => void,
   ) {
     try {
-      setClient(await write());
+      const saved = await write();
+      if (mounted.current) setClient(saved);
     } catch (e) {
       if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) throw e;
-      const fresh = await api.customer(salon.orgId, id);
+      if (!mounted.current) throw e;
+      const fresh = await verify(
+        (signal) => api.customer(salon.orgId, id, signal),
+        (current) => {
+          setClient(current);
+          if (!matches(current)) onConflict?.(current);
+        },
+      );
+      if (!mounted.current) throw e;
       setClient(fresh);
       if (!matches(fresh)) {
         onConflict?.(fresh);
@@ -252,9 +262,11 @@ export function ClientScreen(props: {
           fresh.tags?.length === labels.length &&
           labels.every((tag) => fresh.tags?.includes(tag)),
       );
+      if (!mounted.current) return;
       setEditing(false);
       setInfo(c.saved);
     } catch (e) {
+      if (!mounted.current) return;
       setNoteError(saveError(e));
     } finally {
       finishSave();
@@ -276,9 +288,11 @@ export function ClientScreen(props: {
         () => api.updateCustomerBirthday(salon.orgId, id, client.version, birthday),
         (fresh) => fresh.birthday === birthday,
       );
+      if (!mounted.current) return;
       setBirthdayEdit(null);
       setInfo(c.birthdaySaved);
     } catch (e) {
+      if (!mounted.current) return;
       setBirthdayError(saveError(e));
     } finally {
       finishSave();
@@ -315,9 +329,11 @@ export function ClientScreen(props: {
           setContacts(draft);
         },
       );
+      if (!mounted.current) return;
       setContacts(null);
       setInfo(t.clientCard.saved);
     } catch (e) {
+      if (!mounted.current) return;
       const conflict = existingClient(e);
       const problem = contactFieldProblem(e);
       if (conflict) {
@@ -357,30 +373,36 @@ export function ClientScreen(props: {
     setPrivacyNote(null);
     try {
       const result = await api.anonymizeCustomer(salon.orgId, id, client.version);
+      if (!mounted.current) return;
       clearClientDrafts();
       setClient(null);
       setError('');
       setInfo(fill(t.clientPrivacy.erased, { n: String(result.visitsKept) }));
       setLoadAttempt((attempt) => attempt + 1);
     } catch (e) {
+      if (!mounted.current) return;
       setPrivacyNote({ text: eraseErrorText(e, t) ?? saveError(e), bad: true });
       const stale =
         e instanceof ApiError &&
         (e.code === 'VERSION_CONFLICT' || e.code === 'CUSTOMER_ANONYMIZED');
       if (!(e instanceof OfflineError) && !stale) return;
-      try {
-        const fresh = await api.customer(salon.orgId, id);
+      function reconcile(fresh: CustomerDetail) {
         setClient(fresh);
         if (!fresh.anonymizedAt) return;
         // The card shows the verified erasure date. Only the POST knows the visit count.
         clearClientDrafts();
         setError('');
         setPrivacyNote(null);
+      }
+      try {
+        const fresh = await verify((signal) => api.customer(salon.orgId, id, signal), reconcile);
+        if (mounted.current) reconcile(fresh);
       } catch (readError) {
+        if (!mounted.current) return;
         setPrivacyNote({ text: saveError(readError), bad: true });
       }
     } finally {
-      setErasing(false);
+      if (mounted.current) setErasing(false);
       finishSave();
     }
   }
@@ -391,11 +413,16 @@ export function ClientScreen(props: {
     reportOffline: () => void,
   ) {
     try {
-      setGuard(await write());
+      const saved = await write();
+      if (mounted.current) setGuard(saved);
     } catch (e) {
-      if (!(e instanceof OfflineError)) throw e;
+      if (!mounted.current || !(e instanceof OfflineError)) throw e;
       reportOffline();
-      const fresh = await api.guardClient(salon.orgId, salon.locationId, id);
+      const fresh = await verify(
+        (signal) => api.guardClient(salon.orgId, salon.locationId, id, signal),
+        setGuard,
+      );
+      if (!mounted.current) throw e;
       setGuard(fresh);
       if (!matches(fresh)) throw e;
     }
@@ -416,9 +443,11 @@ export function ClientScreen(props: {
         (fresh) => fresh.rule === rule,
         () => setRuleFeedback({ text: t.error.network, bad: true }),
       );
+      if (!mounted.current) return;
       setRuleFeedback({ text: c.guard.ruleSaved, bad: false });
       setRuleOpen(false);
     } catch (e) {
+      if (!mounted.current) return;
       setRuleFeedback({ text: saveError(e), bad: true });
     } finally {
       finishSave();
@@ -434,11 +463,13 @@ export function ClientScreen(props: {
         (fresh) => fresh.flagged === false,
         () => setReleaseError(t.error.network),
       );
+      if (!mounted.current) return;
       setReleaseError('');
       setReleasing(false);
       setReleaseNote('');
       setInfo(c.guard.released);
     } catch (e) {
+      if (!mounted.current) return;
       setReleaseError(saveError(e));
     } finally {
       finishSave();
@@ -454,7 +485,7 @@ export function ClientScreen(props: {
             {info}
           </Text>
         ) : null}
-        {error ? (
+        {error && retryRead && error === t.error.network ? null : error ? (
           <>
             <ErrorText>{error}</ErrorText>
             <Button

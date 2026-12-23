@@ -195,6 +195,12 @@ export function setRequestLocale(locale: Locale) {
 export class ClientApi {
   private publicLocale?: Locale;
   private readonly publicCache = new Map<string, { value?: unknown; expires: number }>();
+  private sessionVersion = 0;
+
+  get sessionId() {
+    return this.sessionVersion;
+  }
+
   private token: string | null = null;
 
   constructor(
@@ -222,6 +228,7 @@ export class ClientApi {
     });
     if (!res.token) throw new ApiError(500, 'No session token in the answer');
     this.token = res.token;
+    this.sessionVersion++;
     await this.store.set(res.token);
     setRequestLocale(appLocale(res.person.locale));
     return res.person;
@@ -233,6 +240,7 @@ export class ClientApi {
    */
   async restore(): Promise<ClientPerson | null> {
     this.token = await this.store.get();
+    this.sessionVersion++;
     if (!this.token) return null;
     try {
       const person = await this.me();
@@ -306,10 +314,13 @@ export class ClientApi {
     );
   }
 
-  appointment(id: string): Promise<ClientAppointment> {
+  appointment(id: string, signal?: AbortSignal): Promise<ClientAppointment> {
     return this.authed<ClientAppointment>(
       'GET',
       `/v1/client/appointments/${encodeURIComponent(id)}`,
+      undefined,
+      {},
+      signal,
     );
   }
 
@@ -733,8 +744,14 @@ export class ClientApi {
     );
   }
 
-  clientContact() {
-    return this.authed<components['schemas']['ClientContact']>('GET', '/v1/client/me/contact');
+  clientContact(signal?: AbortSignal) {
+    return this.authed<components['schemas']['ClientContact']>(
+      'GET',
+      '/v1/client/me/contact',
+      undefined,
+      {},
+      signal,
+    );
   }
 
   shippingCode(slug: string, email: string, locale: Locale) {
@@ -763,8 +780,14 @@ export class ClientApi {
       : this.authed<ShippingOrder>('POST', '/v1/client' + path, body, headers);
   }
 
-  shippingOrders() {
-    return this.authed<components['schemas']['ShippingOrders']>('GET', '/v1/client/shop/orders');
+  shippingOrders(signal?: AbortSignal) {
+    return this.authed<components['schemas']['ShippingOrders']>(
+      'GET',
+      '/v1/client/shop/orders',
+      undefined,
+      {},
+      signal,
+    );
   }
 
   /** Task Q3: one product of the "Sklep" tab with every salon offering it. No sign-in. */
@@ -882,6 +905,7 @@ export class ClientApi {
 
   private async forget(): Promise<void> {
     this.token = null;
+    this.sessionVersion++;
     await this.store.set(null);
   }
 
@@ -891,12 +915,20 @@ export class ClientApi {
     path: string,
     body?: JsonBody,
     extraHeaders: Record<string, string> = {},
+    signal?: AbortSignal,
   ): Promise<T> {
+    const session = this.sessionId;
     if (!this.token) throw new ApiError(401, 'Not signed in');
     try {
-      return await this.call<T>(method, path, body, this.token, extraHeaders);
+      return await this.call<T>(method, path, body, this.token, extraHeaders, signal);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) await this.forget();
+      if (
+        !signal?.aborted &&
+        session === this.sessionId &&
+        error instanceof ApiError &&
+        error.status === 401
+      )
+        await this.forget();
       throw error;
     }
   }
