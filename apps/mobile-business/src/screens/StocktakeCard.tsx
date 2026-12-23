@@ -1,14 +1,15 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Product, type Stocktake } from '../api';
 import { errorText } from '../errors';
 import { invalidateSaleStock } from './ProductSalesSection';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { stocktakeCount } from '../stock';
+import { screenRead } from '../network';
+import { stocktakeCount, type DeliveryLine } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
-import { useScreenLifetime } from './HistoryScreen';
+import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
 export function stocktakeErrorProduct(cause: unknown, changes: { productId: string }[]) {
@@ -19,6 +20,35 @@ export function stocktakeErrorProduct(cause: unknown, changes: { productId: stri
     }
   }
   return changes.length === 1 ? changes[0]?.productId : undefined;
+}
+
+// Only reconcile counts that were actually submitted and had no definite response.
+export function confirmedStocktake(
+  lines: DeliveryLine[] | null,
+  products: Product[],
+): Stocktake | null {
+  if (!lines?.length) return null;
+  const stock = new Map(products.map((x) => [x.id, x.stockQuantity]));
+  let missingPieces = 0;
+  let extraPieces = 0;
+  for (const { productId, quantity, before } of lines) {
+    if (stock.get(productId) !== quantity) return null;
+    if (before === null) continue;
+    missingPieces += Math.max(0, before - quantity);
+    extraPieces += Math.max(0, quantity - before);
+  }
+  return { products, changed: lines.length, missingPieces, extraPieces };
+}
+
+export function loadStocktake(
+  api: Pick<BusinessApi, 'products'>,
+  salon: Pick<SalonChoice, 'orgId' | 'locationId'>,
+  retry: () => void,
+) {
+  const controller = screenRead(retry);
+  const { signal } = controller;
+  const request = withNetworkTimeout(api.products(salon.orgId, salon.locationId, signal), signal);
+  return { controller, request };
 }
 
 const EMPTY_COUNTS: Record<string, string> = {};
@@ -103,40 +133,65 @@ export function StocktakeCard(props: {
     `stocktake.${salon.orgId}.${salon.locationId}.counts`,
     EMPTY_COUNTS,
   );
+  const [unconfirmed, setUnconfirmed] = useFormDraft<DeliveryLine[] | null>(
+    `stocktake.${salon.orgId}.${salon.locationId}.unconfirmed`,
+    null,
+  );
   const lifetime = useScreenLifetime(salon);
   const saving = useRef(false);
   const [restored] = useState(() => Object.keys(drafts).length > 0);
   const [busy, setBusy] = useState(restored);
   const [error, setError] = useState<{ message: string; productId?: string } | null>(null);
 
-  const refresh = useRef(props.onRefresh);
-  useEffect(() => {
-    refresh.current = props.onRefresh;
-  }, [props.onRefresh]);
+  function complete(result: Stocktake, signal: AbortSignal) {
+    invalidateSaleStock(salon, false);
+    setUnconfirmed(null);
+    // A reopened card may already contain edits made while this request was in flight.
+    setDrafts((current) =>
+      Object.fromEntries(Object.entries(current).filter(([id, value]) => drafts[id] !== value)),
+    );
+    if (!signal.aborted) props.onSaved(result);
+  }
+
+  const [attempt, setAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const acceptRestored = useEffectEvent((fresh: Product[], signal: AbortSignal) => {
+    const saved = confirmedStocktake(unconfirmed, fresh);
+    if (saved) complete(saved, signal);
+    else props.onRefresh(fresh);
+  });
   useEffect(() => {
     if (!restored) return;
-    const signal = lifetime.current!.signal;
-    void api
-      .products(salon.orgId, salon.locationId)
+    const { controller, request } = loadStocktake(api, salon, retry);
+    const { signal } = controller;
+    setBusy(true);
+    setLoadFailed(false);
+    setError(null);
+    void request
       .then(
         (result) => {
-          if (!signal.aborted) refresh.current(result.products);
+          if (!signal.aborted) acceptRestored(result.products, signal);
         },
         (cause) => {
-          if (!signal.aborted) setError({ message: errorText(cause, t) || t.offline.title });
+          if (signal.aborted) return;
+          setLoadFailed(true);
+          setError({ message: errorText(cause, t) || t.offline.title });
         },
       )
       .finally(() => {
         if (!signal.aborted) setBusy(false);
       });
-  }, [restored, api, salon, lifetime, t]);
+    return () => controller.abort();
+  }, [restored, api, salon, attempt, retry, t]);
 
   const changeCount = useCallback(
     (id: string, value: string) => {
+      setUnconfirmed(null);
       setDrafts((previous) => ({ ...previous, [id]: value }));
       setError((previous) => (previous?.productId && previous.productId !== id ? previous : null));
     },
-    [setDrafts],
+    [setDrafts, setUnconfirmed],
   );
 
   const changes: { productId: string; quantity: number }[] = [];
@@ -161,7 +216,7 @@ export function StocktakeCard(props: {
       />
     );
   });
-  const disabled = invalid || changes.length === 0;
+  const disabled = loadFailed || invalid || (!unconfirmed && changes.length === 0);
 
   const save = async () => {
     if (saving.current || disabled) return;
@@ -170,8 +225,14 @@ export function StocktakeCard(props: {
     setBusy(true);
     setError(null);
     try {
-      const fresh = await api.products(salon.orgId, salon.locationId);
+      const fresh = await withNetworkTimeout(
+        api.products(salon.orgId, salon.locationId, signal),
+        signal,
+      );
       if (signal.aborted) return;
+      const saved = confirmedStocktake(unconfirmed, fresh.products);
+      if (saved) return complete(saved, signal);
+      setUnconfirmed(null);
       const previous = new Map(products.map((x) => [x.id, x.stockQuantity]));
       if (
         fresh.products.length !== products.length ||
@@ -181,13 +242,23 @@ export function StocktakeCard(props: {
         setError({ message: t.clients.bonus.changed });
         return;
       }
-      const result = await api.stocktake(salon.orgId, salon.locationId, changes);
-      invalidateSaleStock(salon, false);
-      // A reopened card may already contain edits made while this request was in flight.
-      setDrafts((current) =>
-        Object.fromEntries(Object.entries(current).filter(([id, value]) => drafts[id] !== value)),
-      );
-      if (!signal.aborted) props.onSaved(result);
+      if (!changes.length) return;
+      setUnconfirmed(changes.map((x) => ({ ...x, before: previous.get(x.productId) ?? null })));
+      try {
+        const result = await withNetworkTimeout(
+          api.stocktake(salon.orgId, salon.locationId, changes),
+        );
+        complete(result, signal);
+      } catch (cause) {
+        if (
+          cause instanceof ApiError &&
+          cause.status >= 400 &&
+          cause.status < 500 &&
+          cause.status !== 408
+        )
+          setUnconfirmed(null);
+        throw cause;
+      }
     } catch (e) {
       if (!signal.aborted)
         setError({
@@ -210,6 +281,7 @@ export function StocktakeCard(props: {
         {rows}
         {error && !error.productId ? <ErrorText>{error.message}</ErrorText> : null}
         <View style={{ marginTop: 8, gap: 8 }}>
+          {loadFailed ? <Button kind="secondary" label={t.retry} onPress={retry} /> : null}
           <FormButton
             label={p.stocktakeSave}
             busy={busy}
@@ -223,6 +295,8 @@ export function StocktakeCard(props: {
               disabled={busy}
               onPress={() => {
                 setDrafts(EMPTY_COUNTS);
+                setUnconfirmed(null);
+                setLoadFailed(false);
                 setError(null);
               }}
             />
