@@ -12,7 +12,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { ClientApi, DirectorySalon, Locale, Specialty, SpokenLanguage } from '../api';
+import type {
+  ClientApi,
+  DirectorySalon,
+  PublicSalonDirectory,
+  Locale,
+  Specialty,
+  SpokenLanguage,
+} from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { catalogFilters } from '../locales/catalogFilters';
@@ -98,6 +105,35 @@ export function catalogEmptyMessage(search: string, openNow: boolean, languages:
   return languages.length ? 'empty' : 'noMatch';
 }
 
+// A salon may move across a page boundary between reads. Keep its original position.
+export function mergeSalons(previous: DirectorySalon[], incoming: DirectorySalon[]) {
+  const salons = new Map(previous.map((salon) => [salon.slug, salon]));
+  for (const salon of incoming) salons.set(salon.slug, salon);
+  return Array.from(salons.values());
+}
+
+type CatalogResult = { data: PublicSalonDirectory } | { error: unknown };
+
+export async function readCatalogPage(
+  request: { current: AbortController | null },
+  read: (signal: AbortSignal) => Promise<PublicSalonDirectory>,
+  commit: (result: CatalogResult) => void,
+) {
+  request.current?.abort();
+  const controller = new AbortController();
+  request.current = controller;
+  let data: PublicSalonDirectory;
+  try {
+    data = await withNetworkTimeout(read(controller.signal));
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    controller.abort();
+    commit({ error });
+    return;
+  }
+  if (!controller.signal.aborted) commit({ data });
+}
+
 /**
  * The catalogue: salons open for online booking, filtered by the language the client wants to
  * be served in (salon or one of its specialists speaks it). Task 180b: "Czego szukasz?" asks the
@@ -178,14 +214,12 @@ export function CatalogScreen(props: {
       if (languages === null || typing) return;
       pending.current = { nextPage, append, refresh };
       if (covered.current) return;
-      request.current?.abort();
-      const controller = new AbortController();
-      request.current = controller;
       setBusy(true);
       setError('');
       if (!append) setItems([]);
-      try {
-        const res = await withNetworkTimeout(
+      await readCatalogPage(
+        request,
+        (signal) =>
           api.directory(
             {
               page: nextPage,
@@ -195,25 +229,26 @@ export function CatalogScreen(props: {
               ...catalogSearch(search, openNow, near),
               bestRated,
             },
-            { locale, signal: controller.signal, refresh },
+            { locale, signal, refresh },
           ),
-        );
-        if (controller.signal.aborted) return;
-        setLanguageCounts(res.languageCounts);
-        setSpecialtyCounts(res.specialtyCounts);
-        setOpenNowCount(res.openNowCount);
-        setItems((old) => (append ? [...old, ...res.items] : res.items));
-        setPage(res.page);
-        setPageCount(res.pageCount);
-        setTotal(res.total);
-      } catch (e) {
-        if (controller.signal.aborted) return;
-        controller.abort();
-        failedPage.current = nextPage;
-        setError(errorText(e, tRef.current));
-      }
-      pending.current = null;
-      setBusy(false);
+        (result) => {
+          pending.current = null;
+          setBusy(false);
+          if ('error' in result) {
+            failedPage.current = nextPage;
+            setError(errorText(result.error, tRef.current));
+            return;
+          }
+          const res = result.data;
+          setLanguageCounts(res.languageCounts);
+          setSpecialtyCounts(res.specialtyCounts);
+          setOpenNowCount(res.openNowCount);
+          setItems((old) => mergeSalons(append ? old : [], res.items));
+          setPage(res.page);
+          setPageCount(res.pageCount);
+          setTotal(res.total);
+        },
+      );
     },
     [api, locale, languages, specialty, search, near, openNow, bestRated, typing],
   );
@@ -433,7 +468,7 @@ export function CatalogScreen(props: {
                 onPress={() => selectView(view === 'list' ? 'map' : 'list')}
               />
             </View>
-            {view === 'map' && showResults && !error && shown.length > 0 ? (
+            {view === 'map' && showResults && shown.length > 0 ? (
               <SalonMap
                 api={api}
                 t={t}
@@ -443,16 +478,6 @@ export function CatalogScreen(props: {
                 visible={mapVisible}
                 onOpen={openSalon}
               />
-            ) : null}
-            {showResults && error ? (
-              <View style={{ gap: 12 }}>
-                <ErrorText>{error}</ErrorText>
-                <Button
-                  kind="secondary"
-                  label={t.retry}
-                  onPress={() => load(failedPage.current, failedPage.current > 1, true)}
-                />
-              </View>
             ) : null}
             {showResults && !error && !busy ? (
               <View style={{ gap: 12 }}>
@@ -494,6 +519,16 @@ export function CatalogScreen(props: {
                 style={{ marginTop: 16 }}
                 color={colors.ink}
               />
+            ) : null}
+            {showResults && error ? (
+              <View style={{ gap: 12 }}>
+                <ErrorText>{error}</ErrorText>
+                <Button
+                  kind="secondary"
+                  label={t.retry}
+                  onPress={() => load(failedPage.current, failedPage.current > 1, true)}
+                />
+              </View>
             ) : null}
             {showResults && !busy && !error && page < pageCount ? (
               <Button
