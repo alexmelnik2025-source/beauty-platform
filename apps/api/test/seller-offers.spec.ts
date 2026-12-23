@@ -8,6 +8,7 @@ import {
   type SignedInUser,
   type TestContext,
 } from './helpers';
+import { verifiedSeller } from './seller-fixture';
 
 type Salon = Awaited<ReturnType<typeof createOrgWithLocation>>;
 let ctx: TestContext;
@@ -41,8 +42,8 @@ const review = () =>
 const replay = () => ctx.prisma.$executeRaw`SELECT link_seller_offers(NULL, NULL)`;
 
 it('publishes the original PF1 IDs and reads price, cost, stock and flags only from each Product', async () => {
-  const { id: sellerId } = await seller(salon);
   const { locationId } = salon;
+  const { id: sellerId } = await verifiedSeller(ctx, locationId, owner.userId);
   await ctx.prisma.location.update({
     where: { id: locationId },
     data: { marketVerified: true, onlineBookingEnabled: true, ...LEGAL_TEXTS },

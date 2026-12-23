@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
@@ -26,6 +27,9 @@ import {
   createSellerSchema,
   sellerSchema,
   sellersSchema,
+  sellerProfileSchema,
+  submitProfileSchema,
+  type SubmitProfile,
   type CreateSellerInput,
 } from './sellers.schemas';
 import { SellersService } from './sellers.service';
@@ -56,6 +60,33 @@ export class SellersController {
     id: string,
   ) {
     return this.sellers.get(m, id);
+  }
+
+  @Get(':sellerId/profile')
+  @RequireRoles('owner')
+  @ApiOperation({ summary: 'Read legal details, seller verification and separate country grants' })
+  @ApiZodResponse(sellerProfileSchema)
+  profile(
+    @CurrentMembership() m: MembershipContext,
+    @Param('sellerId', new ParseUUIDPipe({ exceptionFactory: () => notFound('Seller') }))
+    id: string,
+  ) {
+    return this.sellers.profile(m, id);
+  }
+
+  @Put(':sellerId/profile')
+  @RequireRoles('owner')
+  @ApiOperation({ summary: 'Accept the seller agreement and submit a profile for review' })
+  @ApiZodBody(submitProfileSchema)
+  @ApiZodResponse(sellerProfileSchema)
+  submitProfile(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('sellerId', new ParseUUIDPipe({ exceptionFactory: () => notFound('Seller') }))
+    id: string,
+    @Body(new ZodValidationPipe(submitProfileSchema)) input: SubmitProfile,
+  ) {
+    return this.sellers.submitProfile(m, id, auth.userId, input);
   }
 
   @Post()

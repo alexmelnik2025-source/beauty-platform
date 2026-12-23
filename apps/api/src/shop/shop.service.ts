@@ -49,7 +49,7 @@ async function marketplaceWhere(db: Prisma.TransactionClient): Promise<Prisma.Pr
   return {
     ...salonShopWhere,
     inMarketplace: true,
-    // Legacy offers inherit salon delivery and keep their original publication rules.
+    // The existing fulfillment check is additional to verification, including for legacy rows.
     AND: [
       { OR: [{ courier: null }, { location: { marketVerified: true } }] },
       // Never label a price with the new currency of a salon that moved.
@@ -57,7 +57,22 @@ async function marketplaceWhere(db: Prisma.TransactionClient): Promise<Prisma.Pr
         OR: markets.map(({ country, currency }) => ({
           country,
           currency,
-          location: { country, currency },
+          location: {
+            country,
+            currency,
+            // Until offers identify their seller, no other shop at this location can
+            // lend an unverified seller its status or its country permission.
+            sellerLocations: {
+              some: {},
+              every: {
+                seller: {
+                  status: 'verified',
+                  profile: { isNot: null },
+                  countries: { some: { countryCode: country } },
+                },
+              },
+            },
+          },
         })),
       },
     ],
@@ -417,7 +432,6 @@ export class ShopService {
       select: {
         id: true,
         onlineBookingEnabled: true,
-        marketVerified: true,
         country: true,
         currency: true,
         shopFulfillment: true,
@@ -437,6 +451,18 @@ export class ShopService {
       include: { catalogProduct: { include: { gallery, photo: { select: { id: true } } } } },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
+    // The mobile Market also reads salon lists. Keep all salon products visible there,
+    // but always send an explicit flag, even for rows predating the courier setting.
+    const published = new Set(
+      products.some((p) => p.inMarketplace)
+        ? (
+            await this.prisma.product.findMany({
+              where: { ...(await marketplaceWhere(this.prisma)), locationId: location.id },
+              select: { id: true },
+            })
+          ).map((p) => p.id)
+        : [],
+    );
     const held = await this.reservations.heldByProduct(products.map((p) => p.id));
     const free = (p: { id: string; stockQuantity: number | null }) =>
       available(p.stockQuantity, held.get(p.id));
@@ -455,9 +481,7 @@ export class ShopService {
         )
         .map((p) => ({
           ...variantFields(p),
-          ...(p.courier !== null
-            ? { inMarketplace: p.inMarketplace && location.marketVerified }
-            : {}),
+          inMarketplace: published.has(p.id),
           ...(p.catalogProduct ? media(p.catalogProduct) : {}),
           id: p.id,
           name: p.name,

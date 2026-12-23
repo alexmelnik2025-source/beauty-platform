@@ -8,6 +8,7 @@ import { canSeeBase } from '../baseStatus';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Heading } from '../ui';
+import { SellerProfileCard } from './SellerProfileCard';
 import { ShippingSettingsCard } from './ShippingSettingsCard';
 import { BaseStatusCard } from './BaseStatusCard';
 import type { SalonChoice } from './SalonsScreen';
@@ -88,6 +89,7 @@ export function ShopSettingsScreen({
           onRefresh={() => retry((n) => n + 1)}
         />
       )}
+      {salon.role === 'owner' && <SellerProfileCard key={key} api={api} salon={salon} t={t} />}
       {canSeeBase(salon.role) && (
         <BaseStatusCard api={api} t={t} salon={salon} onSynced={onSynced ?? (() => {})} />
       )}
