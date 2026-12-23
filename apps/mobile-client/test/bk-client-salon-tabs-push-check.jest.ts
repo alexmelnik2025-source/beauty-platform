@@ -75,7 +75,10 @@ it('opens the current cancelled appointment after an offline retry', async () =>
   const retry = jest.mocked(Button).mock.lastCall![0];
   expect(retry.label).toBe(t.retry);
   await act(async () => retry.onPress());
-  expect(load.mock.calls).toEqual([['bk'], ['bk']]);
+  expect(load.mock.calls).toEqual([
+    ['bk', expect.any(AbortSignal)],
+    ['bk', expect.any(AbortSignal)],
+  ]);
   expect(jest.mocked(VisitScreen).mock.lastCall?.[0].visit).toBe(visit);
 });
 
