@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { importCatalog } from '../src/shop/catalog-import';
 import { BaseApi } from '../src/shop/integrations/base-api';
 import { SecretBox } from '../src/shop/integrations/secret-box';
@@ -205,7 +205,7 @@ it('submits disputed and unknown scans on save without publishing or claiming a 
   );
 });
 
-it('checks edits again after the Base read and keeps them on reimport, still updating untouched stock', async () => {
+async function configureBase() {
   const api = ctx.app.get(BaseApi);
   vi.spyOn(ctx.app.get(SecretBox), 'open').mockReturnValue('test');
   await ctx.prisma.shopIntegration.create({
@@ -239,6 +239,11 @@ it('checks edits again after the Base read and keeps them on reimport, still upd
       .post(path + '/import')
       .set(owner.auth)
       .send({ items: [{ externalId: '3', online: true }] });
+  return { api, path, product, importBase };
+}
+
+it('checks edits again after the Base read and keeps them on reimport, still updating untouched stock', async () => {
+  const { api, path, product, importBase } = await configureBase();
   await importBase().expect(200);
   const p = await ctx.prisma.product.findFirstOrThrow();
   const manual = {
@@ -356,4 +361,268 @@ it('keeps literal legacy codes searchable without accepting them as GTINs for im
     expect.stringContaining('Неверный EAN'),
   ]);
   expect(await ctx.prisma.product.count()).toBe(0);
+});
+
+async function baseSync() {
+  const { api, path, product, importBase } = await configureBase();
+  const list = vi.spyOn(api, 'listProducts');
+  async function sync(stock: number | null, price = 90) {
+    // Simulate the next sync interval without sleeping.
+    await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+    list.mockResolvedValueOnce(
+      stock === null ? [] : [{ ...product, prices: { '2': price }, stock: { bl_1: stock } }],
+    );
+    const { body } = await ctx
+      .http()
+      .post(path + '/sync')
+      .set(owner.auth)
+      .expect(200);
+    expect(body).toMatchObject({ checked: 1, missing: stock === null ? 1 : 0, errorCode: null });
+    return body;
+  }
+  return { sync, importBase };
+}
+
+const offer = () =>
+  ctx.prisma.product.findFirstOrThrow({ where: { locationId: salon.locationId } });
+const adjust = (id: string, operation: 'write-off' | 'restock') =>
+  ctx
+    .http()
+    .post(base + '/products/' + id + '/' + operation)
+    .set(owner.auth)
+    .send({ quantity: 1 })
+    .expect(200);
+
+it('zeros a product removed from Base after a write-off and records only the remaining pieces', async () => {
+  const { importBase, sync } = await baseSync();
+  await importBase().expect(200);
+  const { id } = await offer();
+  await adjust(id, 'write-off');
+  expect(await sync(null)).toMatchObject({ changed: 1 });
+  expect(await offer()).toMatchObject({ id, stockQuantity: 0, priceGrosze: 9000 });
+  expect(
+    await ctx.prisma.stockMovement.findMany({ where: { productId: id, quantityAfter: 0 } }),
+  ).toMatchObject([{ kind: 'correction', change: -9, note: 'Base' }]);
+});
+
+describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
+  async function start() {
+    if (source === 'IMP1') {
+      const reload = async (stock: number, price = 90) => {
+        expect((await run([{ ...item, stock, priceGrosze: price * 100 }])).skipped).toEqual([]);
+      };
+      await reload(10);
+      return reload;
+    }
+    const { sync, importBase } = await baseSync();
+    await importBase().expect(200);
+    return sync;
+  }
+
+  it('keeps following the source after a write-off even when the next count agrees', async () => {
+    const reload = await start();
+    const { id } = await offer();
+    expect(await offer()).toMatchObject({ stockQuantity: 10 });
+    await adjust(id, 'write-off');
+    expect(await offer()).toMatchObject({ stockQuantity: 9 });
+    await reload(9);
+    expect(await offer()).toMatchObject({ id, stockQuantity: 9 });
+    await reload(4);
+    expect(await offer()).toMatchObject({ id, stockQuantity: 4 });
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(3);
+  });
+
+  it('updates legacy price and quantity without claiming the local name, channels or card', async () => {
+    const card = await ctx.prisma.catalogProduct.create({
+      data: {
+        createdByLocationId: salon.locationId,
+        name: item.name,
+        ean: item.ean,
+        description: 'Local description',
+      },
+    });
+    const local = {
+      name: 'Local clay',
+      inSalonShop: false,
+      inMarketplace: false,
+      catalogProductId: card.id,
+    };
+    const { id } = await ctx.prisma.product.create({
+      data: {
+        ...local,
+        locationId: salon.locationId,
+        externalRef: source === 'Base' ? 'base:1:3' : 'catalog:' + item.key,
+        priceGrosze: 9000,
+        stockQuantity: 10,
+        country: 'PL',
+        currency: 'PLN',
+      },
+    });
+    if (source === 'Base') {
+      const { sync, importBase } = await baseSync();
+      await sync(4, 80);
+      expect(await offer()).toMatchObject({ ...local, id, stockQuantity: 4, priceGrosze: 8000 });
+      await importBase().expect(200);
+      expect(await offer()).toMatchObject({ ...local, id, stockQuantity: 10, priceGrosze: 9000 });
+    } else {
+      expect((await run([{ ...item, stock: 4, priceGrosze: 8000 }])).skipped).toEqual([]);
+      expect(await offer()).toMatchObject({ ...local, id, stockQuantity: 4, priceGrosze: 8000 });
+    }
+    expect(await ctx.prisma.catalogProduct.findMany()).toMatchObject([
+      { id: card.id, description: 'Local description', name: item.name },
+    ]);
+  });
+
+  it('does not pin unchanged form values or deliveries, and protects a real edit even after a movement back to the imported count', async () => {
+    const reload = await start();
+    const { id } = await offer();
+    await adjust(id, 'restock');
+    expect(await offer()).toMatchObject({ stockQuantity: 11 });
+    const save = (stockQuantity: number) =>
+      ctx
+        .http()
+        .patch(base + '/products/' + id)
+        .set(owner.auth)
+        .send({ name: 'Local clay', priceGrosze: 9000, stockQuantity })
+        .expect(200);
+    await save(11);
+    await reload(8);
+    expect(await offer()).toMatchObject({ name: 'Local clay', stockQuantity: 8 });
+    await save(7);
+    await ctx
+      .http()
+      .post(base + '/products/delivery')
+      .set(owner.auth)
+      .send({ items: [{ productId: id, quantity: 1 }] })
+      .expect(200);
+    await reload(4, 80);
+    expect(await offer()).toMatchObject({ id, stockQuantity: 8, priceGrosze: 8000 });
+  });
+
+  it('keeps a manual price while accepting new stock after a delivery', async () => {
+    const reload = await start();
+    const { id } = await offer();
+    await ctx
+      .http()
+      .patch(base + '/products/' + id)
+      .set(owner.auth)
+      .send({ priceGrosze: 7500 })
+      .expect(200);
+    await ctx
+      .http()
+      .post(base + '/products/delivery')
+      .set(owner.auth)
+      .send({ items: [{ productId: id, quantity: 3 }] })
+      .expect(200);
+    expect(await offer()).toMatchObject({ stockQuantity: 13 });
+    await reload(6, 75);
+    await reload(4, 80);
+    expect(await offer()).toMatchObject({ id, stockQuantity: 4, priceGrosze: 7500 });
+  });
+
+  it('continues updating after a sale at a visit and after returning the pieces by removing the sale', async () => {
+    const reload = await start();
+    const { id: productId } = await offer();
+    const { locationId } = salon;
+    const staff = await ctx.prisma.staffMember.create({
+      data: { locationId, displayName: 'Anna' },
+    });
+    const service = await ctx.prisma.service.create({
+      data: { locationId, name: 'Cut', durationMinutes: 30, priceGrosze: 5000 },
+    });
+    const endAt = new Date();
+    const visit = await ctx.prisma.appointment.create({
+      data: {
+        locationId,
+        staffId: staff.id,
+        serviceId: service.id,
+        status: 'completed',
+        source: 'manual',
+        startAt: new Date(endAt.getTime() - 1800000),
+        endAt,
+        blockedUntil: endAt,
+        priceGrosze: 5000,
+        durationMinutes: 30,
+        bufferMinutes: 0,
+      },
+    });
+    const url = base + '/appointments/' + visit.id + '/products';
+    const { body } = await ctx
+      .http()
+      .post(url)
+      .set(owner.auth)
+      .send({ productId, quantity: 2 })
+      .expect(201);
+    expect(await offer()).toMatchObject({ stockQuantity: 8 });
+    await reload(6);
+    expect(await offer()).toMatchObject({ stockQuantity: 6 });
+    await ctx
+      .http()
+      .delete(url + '/' + body.sales[0].id)
+      .set(owner.auth)
+      .expect(200);
+    expect(await offer()).toMatchObject({ stockQuantity: 8 });
+    await reload(4);
+    expect(await offer()).toMatchObject({ stockQuantity: 4 });
+  });
+
+  it.each(['cancelled', 'delivered'])('keeps syncing after a %s Market order', async (status) => {
+    const reload = await start();
+    const { id: productId } = await offer();
+    await ctx.prisma.location.update({
+      where: { id: salon.locationId },
+      data: {
+        onlineBookingEnabled: true,
+        shopFulfillment: ['shipping'],
+        shippingPriceGrosze: 1500,
+      },
+    });
+    const checkout = '/v1/public/locations/' + salon.slug + '/shop/orders';
+    const email = 'buyer@example.org';
+    await ctx
+      .http()
+      .post(checkout + '/code')
+      .send({ email })
+      .expect(202);
+    const code = ctx.mail.lastTo(email)?.text.match(/\b\d{6}\b/)?.[0];
+    const { body } = await ctx
+      .http()
+      .post(checkout)
+      .send({
+        email,
+        code,
+        name: 'Anna',
+        phone: '+48600100200',
+        street: 'Polna 2',
+        city: 'Warszawa',
+        postalCode: '00-001',
+        country: 'PL',
+        locale: 'pl',
+        items: [{ productId, quantity: 2 }],
+      })
+      .expect(201);
+    const change = (data: object) =>
+      ctx
+        .http()
+        .post(base + '/shop/orders/' + body.id + '/status')
+        .set(owner.auth)
+        .send(data)
+        .expect(200);
+    await change({ status: 'accepted' });
+    if (status === 'delivered')
+      await change({ status: 'shipped', carrier: 'dpd', trackingNumber: 'PL123' });
+    await change({ status });
+    expect(await offer()).toMatchObject({ stockQuantity: status === 'delivered' ? 8 : 10 });
+    expect(
+      (
+        await ctx
+          .http()
+          .get(base + '/products')
+          .set(owner.auth)
+          .expect(200)
+      ).body.reserved,
+    ).toEqual([]);
+    await reload(4);
+    expect(await offer()).toMatchObject({ stockQuantity: 4 });
+  });
 });

@@ -5,15 +5,18 @@ import type { CatalogProductResponse } from './shop.schemas';
 type Tx = Prisma.TransactionClient;
 type Values = Record<string, string | number | boolean | null | undefined>;
 
-// Compare against what the importer actually wrote, never against the next file.
+// The keys of an offer snapshot are the fields the importer still controls.
+// Only an actual product edit can release them. A sale, return or delivery
+// changes stock without editing the offer. Cards still use value comparison.
 // Omitted fields stay omitted on subsequent imports, even if a later file happens
 // to agree with the manual edit. Both visibility flags form a single choice.
 async function ownedFields<T extends Values>(
   tx: Tx,
-  action: string,
+  action: 'catalog.offer_fields' | 'catalog.card_fields',
   id: string | undefined,
   current: T,
-  firstImport: boolean,
+  initial: 'all' | 'priceAndStock' | 'none',
+  edited?: T,
 ) {
   const prior =
     id &&
@@ -24,9 +27,17 @@ async function ownedFields<T extends Values>(
     }));
   const previous = prior ? (prior.metadata as Values) : {};
   const allowed = new Set(
-    Object.keys(current).filter(
-      (key) => firstImport || (key in previous && previous[key] === current[key]),
-    ),
+    Object.keys(current).filter((key) => {
+      if (edited && edited[key] !== current[key]) return false;
+      if (!prior)
+        return (
+          initial === 'all' ||
+          (initial === 'priceAndStock' && (key === 'priceGrosze' || key === 'stockQuantity'))
+        );
+      return (
+        key in previous && (action === 'catalog.offer_fields' || previous[key] === current[key])
+      );
+    }),
   );
   if (!allowed.has('inSalonShop') || !allowed.has('inMarketplace')) {
     allowed.delete('inSalonShop');
@@ -39,14 +50,14 @@ async function ownedFields<T extends Values>(
   }
   return {
     filter,
-    hasHistory: !!prior,
     owns: (key: keyof T) => allowed.has(String(key)),
     async record(
       entityId: string,
       values: Partial<T>,
       actor?: { organizationId: string; actorUserId: string },
     ) {
-      const metadata = filter({ ...current, ...values });
+      // Editing another field must not record a stock movement as an import.
+      const metadata = filter(edited && prior ? previous : { ...current, ...values });
       if (prior && isDeepStrictEqual(previous, metadata)) return;
       await tx.auditLog.create({
         data: {
@@ -61,23 +72,31 @@ async function ownedFields<T extends Values>(
   };
 }
 
-export function offerFields(tx: Tx, p?: Product | null) {
+function offerValues(p?: Product | null) {
+  return {
+    name: p?.name ?? null,
+    barcode: p?.barcode ?? null,
+    sku: p?.sku ?? null,
+    variantLabel: p?.variantLabel ?? null,
+    priceGrosze: p?.priceGrosze ?? null,
+    stockQuantity: p?.stockQuantity ?? null,
+    catalogProductId: p?.catalogProductId ?? null,
+    inSalonShop: p?.inSalonShop ?? false,
+    inMarketplace: p?.inMarketplace ?? false,
+  };
+}
+
+export function offerFields(tx: Tx, p?: Product | null, edited?: Product) {
+  // Before A08 only the source link identifies an imported offer. Never
+  // infer permission to replace local descriptions, links or channels.
+  const legacy = p?.externalRef?.startsWith('base:') || p?.externalRef?.startsWith('catalog:');
   return ownedFields(
     tx,
     'catalog.offer_fields',
     p?.id,
-    {
-      name: p?.name ?? null,
-      barcode: p?.barcode ?? null,
-      sku: p?.sku ?? null,
-      variantLabel: p?.variantLabel ?? null,
-      priceGrosze: p?.priceGrosze ?? null,
-      stockQuantity: p?.stockQuantity ?? null,
-      catalogProductId: p?.catalogProductId ?? null,
-      inSalonShop: p?.inSalonShop ?? false,
-      inMarketplace: p?.inMarketplace ?? false,
-    },
-    !p?.externalRef && !p?.catalogProductId,
+    offerValues(p),
+    legacy ? 'priceAndStock' : !p?.externalRef && !p?.catalogProductId ? 'all' : 'none',
+    edited && offerValues(edited),
   );
 }
 
@@ -94,6 +113,6 @@ export function cardFields(tx: Tx, c: CatalogProductResponse | null) {
       description: c?.description ?? null,
       photoId: c?.photoId ?? null,
     },
-    !c,
+    c ? 'none' : 'all',
   );
 }

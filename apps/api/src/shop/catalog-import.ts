@@ -292,7 +292,7 @@ export async function importCatalog(
             };
             const changes = { ...ownership.filter(offer), externalRef: offer.externalRef };
             const product = existing
-              ? await products.update(membership, userId, locationId, existing.id, changes, tx)
+              ? await products.update(membership, userId, locationId, existing.id, changes, { tx })
               : await products.create(membership, userId, locationId, offer, tx);
             productId = product.id;
             await ownership.record(

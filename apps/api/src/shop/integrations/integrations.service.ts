@@ -610,26 +610,11 @@ export class ShopIntegrationsService {
             ...(price !== null && price !== current.priceGrosze ? { priceGrosze: price } : {}),
             ...(stock !== current.stockQuantity ? { stockQuantity: stock } : {}),
           });
-          // For pre-A08 Base orders there is no import snapshot. Establish a
-          // stock baseline only if the remote and local counts actually agree.
-          if (
-            !managed.hasHistory &&
-            inOrders.has(current.externalRef!) &&
-            stock === current.stockQuantity
-          )
-            await tx.auditLog.create({
-              data: {
-                entityId: current.id,
-                entityType: 'product',
-                action: 'catalog.offer_fields',
-                metadata: { stockQuantity: stock },
-              },
-            });
           if (!Object.keys(data).length) return false;
           if (data.priceGrosze !== undefined)
             await productMarket(tx, integration.locationId, current, currency);
           await tx.product.update({ where: { id: product.id }, data });
-          if (managed.hasHistory) await managed.record(product.id, data);
+          await managed.record(product.id, data);
           if (data.stockQuantity !== undefined)
             await stockMoved(tx, product.id, current.stockQuantity, stock, userId, 'Base');
           return true;
