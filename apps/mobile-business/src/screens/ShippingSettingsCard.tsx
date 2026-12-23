@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react';
+import { useScreenLifetime } from './HistoryScreen';
+import { matchesSettings, useInlineError } from './SalonDraft';
+import { OfflineError } from '../network';
+import { useContext, useRef, useState } from 'react';
 import { Switch, Text } from 'react-native';
 import { ApiError, type BusinessApi, type Location } from '../api';
 import { errorText } from '../errors';
 import { FieldError, FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
 import { shippingAmount, shippingAmountErrors } from '../shipping';
-import { Button, Card, colors, Heading, switchTouchTarget } from '../ui';
+import { BusinessNetworkContext, Button, Card, colors, Heading, switchTouchTarget } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
 export function shippingSaveErrors(cause: unknown, enabled: boolean, t: Dictionary) {
@@ -17,7 +20,7 @@ export function shippingSaveErrors(cause: unknown, enabled: boolean, t: Dictiona
       if (path === 'shippingNote') fields[path] = errorText(cause, t);
     }
   }
-  return Object.keys(fields).length ? fields : { form: errorText(cause, t) };
+  return Object.keys(fields).length ? fields : { form: errorText(cause, t) || t.error.network };
 }
 
 // A failed request keeps the draft for an explicit retry. The switch reflects the server.
@@ -48,6 +51,7 @@ export function ShippingSettingsCard({
   t: Dictionary;
 }) {
   const s = t.shipping;
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [draft, setDraft] = useState<boolean | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [price, setPrice] = useState(String((location.shippingPriceGrosze ?? 0) / 100));
@@ -59,6 +63,8 @@ export function ShippingSettingsCard({
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const lifetime = useScreenLifetime(salon);
+  const uncertain = useRef(false);
   const editable = canEdit && !busy;
   const hasErrors = Object.values(errors).some(Boolean);
   const { enabled, checked, retryToggle } = shippingSwitchState(
@@ -66,7 +72,7 @@ export function ShippingSettingsCard({
     draft,
     errors.form !== undefined,
   );
-  const toggleError = retryToggle ? errors.form || t.offline.title : '';
+  const toggleError = retryToggle ? inlineError(errors.form ?? '') || t.offline.title : '';
   const showDetails = enabled && expanded;
   function edit(field?: string) {
     setErrors((previous) => (field ? { ...previous, [field]: undefined, form: undefined } : {}));
@@ -85,13 +91,14 @@ export function ShippingSettingsCard({
         return;
       }
     }
+    const signal = lifetime.current!.signal;
     lock.current = true;
     setBusy(true);
     try {
       const shopFulfillment: NonNullable<Location['shopFulfillment']> = enabled
         ? ['pickup_at_salon', 'shipping']
         : ['pickup_at_salon'];
-      const updated = await api.updateLocation(salon.orgId, salon.locationId, location.version, {
+      const changes = {
         shopFulfillment,
         ...(enabled &&
           cost !== null && {
@@ -99,22 +106,44 @@ export function ShippingSettingsCard({
             freeShippingFromGrosze: free,
             shippingNote: note.trim() || null,
           }),
-      });
+      };
+      let base = location;
+      let confirmed = false;
+      if (uncertain.current) {
+        base = await api.location(salon.orgId, salon.locationId, signal);
+        if (signal.aborted) return;
+        uncertain.current = false;
+        confirmed = matchesSettings(base, changes);
+        if (!confirmed && base.version !== location.version) {
+          onSaved(base);
+          setDraft(enabled);
+          setErrors({ form: t.salon.changedMeanwhile });
+          return;
+        }
+      }
+      const updated = confirmed
+        ? base
+        : await api.updateLocation(salon.orgId, salon.locationId, base.version, changes);
+      if (signal.aborted) return;
       setDraft(null);
       // A partial PATCH response can omit the fulfillment modes we just saved.
       onSaved({
-        ...location,
+        ...base,
+        ...changes,
         ...updated,
         shopFulfillment: updated.shopFulfillment ?? shopFulfillment,
       });
       setSaved(true);
     } catch (cause) {
+      if (signal.aborted) return;
+      setDraft(enabled);
+      uncertain.current = cause instanceof OfflineError || cause instanceof TypeError;
       setExpanded(enabled);
       setErrors(shippingSaveErrors(cause, enabled, t));
       if (cause instanceof ApiError && cause.status === 409) onRefresh();
     } finally {
       lock.current = false;
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   return (
@@ -145,7 +174,7 @@ export function ShippingSettingsCard({
       />
       {retryToggle &&
         (errors.form ? (
-          <FieldError message={errors.form} />
+          <FieldError message={inlineError(errors.form ?? '')} />
         ) : (
           <Text style={{ color: colors.danger }}>{t.retry}</Text>
         ))}
@@ -179,7 +208,7 @@ export function ShippingSettingsCard({
           <Text style={{ color: colors.muted }}>{s.returns}</Text>
         </>
       )}
-      {!retryToggle && <FieldError message={errors.form} />}
+      {!retryToggle && <FieldError message={inlineError(errors.form ?? '')} />}
       {canEdit && (
         <Button
           label={retryToggle ? s.save + ' · ' + (enabled ? t.visit.yes : t.visit.no) : s.save}

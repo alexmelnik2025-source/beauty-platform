@@ -16,12 +16,14 @@ export function DrinkMenuEditor({
   busy,
   validate,
   errors,
+  inlineError = (message) => message,
 }: {
   draft: SalonDraft;
   t: Dictionary;
   api: BusinessApi;
   busy: boolean;
   validate: boolean;
+  inlineError?: (message: string) => string;
   errors: Record<string, string>;
 }) {
   const menu = draft.values.drinkMenu;
@@ -60,10 +62,12 @@ export function DrinkMenuEditor({
           row.photo === undefined ? row.photoUrl && api.absoluteUrl(row.photoUrl) : row.photo?.uri;
         const name = row.name.trim() || String(i + 1);
         const errorId = `drink-error-${row.key}`;
+        const photoOffline = errors[row.key] === t.error.network;
+        const photoLabel = (photo ? s.changeDrinkPhoto : s.photoAdd) + ' · ' + name;
         const issue =
           validate && !row.name.trim()
             ? s.drinkNameError
-            : errors[row.key] || (pickerError === row.key && s.photoNoAccess);
+            : (!photoOffline && errors[row.key]) || (pickerError === row.key && s.photoNoAccess);
         return (
           <View key={row.key} style={{ gap: 4 }}>
             {photo ? (
@@ -94,12 +98,13 @@ export function DrinkMenuEditor({
               />
               {issue ? <ErrorText nativeID={errorId}>! {issue}</ErrorText> : null}
             </FormGroup>
+            {photoOffline ? <ErrorText>{inlineError(t.error.network)}</ErrorText> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
               <Button
                 kind="secondary"
                 disabled={busy}
                 label={photo ? s.changeDrinkPhoto : s.photoAdd}
-                a11yLabel={(photo ? s.changeDrinkPhoto : s.photoAdd) + ' · ' + name}
+                a11yLabel={photoOffline ? photoLabel + '. ' + t.error.network : photoLabel}
                 onPress={() => pick(row.key)}
               />
               {photo ? (
