@@ -334,7 +334,7 @@ model CountrySettings {
   phonePrefix       String    @map("phone_prefix")
   postalCodePattern String    @map("postal_code_pattern")
   localPhonePattern String?   @map("local_phone_pattern")
-  addressFields     String[]  @map("address_fields")
+  addressFields     String[]  @default([]) @map("address_fields")
 
   country Country @relation(fields: [countryCode], references: [iso2], onDelete: Restrict)
 

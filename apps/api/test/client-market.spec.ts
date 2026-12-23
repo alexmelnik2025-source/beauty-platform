@@ -120,3 +120,19 @@ it('uses the published address order, phone, postal code and currency of another
   expect(result.body.selection.address.phone).toBe('+37120123456');
   await ctx.http().put(path).set(auth).send({ country: 'LV', address }).expect(400);
 });
+
+it('accepts earlier country publications without guessing address rules for them', async () => {
+  await ctx.prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`INSERT INTO country_settings
+      (country_code,version,valid_from,market_enabled,currency,currency_precision,languages,default_language,timezone,phone_prefix,postal_code_pattern)
+      VALUES ('CZ',20261220,now(),true,'CZK',2,ARRAY['en'],'en','Europe/Prague','+420','^.+$')`;
+    const settings = await tx.countrySettings.findUniqueOrThrow({
+      where: { countryCode_version: { countryCode: 'CZ', version: 20261220 } },
+    });
+    expect(settings.addressFields).toEqual([]);
+    expect(settings.localPhonePattern).toBeNull();
+    await tx.countrySettings.delete({
+      where: { countryCode_version: { countryCode: 'CZ', version: 20261220 } },
+    });
+  });
+});
