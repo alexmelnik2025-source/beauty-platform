@@ -5,7 +5,7 @@ import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import { Prisma } from '../generated/prisma/client';
+import type { Prisma } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -82,6 +82,13 @@ const view = (o: Order, contacts = true) => ({
     quantity,
   })),
 });
+
+// Read holds only after locking the whole basket in the same order at checkout and handover.
+async function lockProducts(tx: Prisma.TransactionClient, locationId: string, ids: string[]) {
+  await tx.$queryRaw`SELECT id FROM product
+    WHERE location_id = ${locationId}::uuid AND id = ANY(${ids}::uuid[])
+    ORDER BY id FOR UPDATE`;
+}
 
 function checkExpectation(path: string, expected: string | undefined, actual: string) {
   if (expected !== undefined && expected !== actual) {
@@ -211,10 +218,7 @@ export class ShippingService {
       if ('street' in input && !new RegExp(market.postalCodePattern).test(input.postalCode))
         throw new AppException(400, 'VALIDATION_ERROR', 'Invalid postal code');
       const productIds = input.items.map((item) => item.productId);
-      // Lock the entire basket in database order before reading either kind of hold.
-      await tx.$queryRaw`SELECT id FROM product
-        WHERE location_id = ${location.id}::uuid AND id IN (${Prisma.join(productIds.map((id) => Prisma.sql`${id}::uuid`))})
-        ORDER BY id FOR UPDATE`;
+      await lockProducts(tx, location.id, productIds);
       if (pickupAt) await pickupTimes(tx, location, pickupAt);
       const products = await tx.product.findMany({
         where: { id: { in: productIds }, locationId: location.id, active: true, inSalonShop: true },
@@ -395,15 +399,29 @@ export class ShippingService {
           };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
+      // As at the till, claim the reservation before counting other holds.
+      // A failed sale rolls back the status and restores all holds with it.
+      const changed = await tx.shopOrder.update({
+        where: { id },
+        data: { ...action, ...(action.status === 'delivered' ? { deliveredAt: new Date() } : {}) },
+        include,
+      });
       if (action.status === 'delivered') {
-        for (const item of order.items) {
+        const ids = order.items.map((item) => {
           if (!item.productId) throw notFound('Product');
-          await tx.$queryRaw`SELECT id FROM product WHERE id=${item.productId}::uuid FOR UPDATE`;
-          const product = await tx.product.findUniqueOrThrow({ where: { id: item.productId } });
+          return item.productId;
+        });
+        await lockProducts(tx, locationId, ids);
+        const held = await heldQuantities(tx, ids);
+        const products = await tx.product.findMany({ where: { locationId, id: { in: ids } } });
+        const byId = new Map(products.map((product) => [product.id, product]));
+        for (const item of order.items) {
+          const product = item.productId && byId.get(item.productId);
+          if (!product) throw notFound('Product');
           const stockTaken = product.stockQuantity !== null;
           if (product.stockQuantity !== null) {
             const left = product.stockQuantity - item.quantity;
-            if (left < 0) throw unavailable();
+            if (left < (held.get(product.id) ?? 0)) throw unavailable();
             await tx.product.update({ where: { id: product.id }, data: { stockQuantity: left } });
             await tx.stockMovement.create({
               data: {
@@ -435,11 +453,6 @@ export class ShippingService {
           });
         }
       }
-      const changed = await tx.shopOrder.update({
-        where: { id },
-        data: { ...action, ...(action.status === 'delivered' ? { deliveredAt: new Date() } : {}) },
-        include,
-      });
       await queueOrderMail(tx, changed, location, this.url(id));
       return view(changed, m.permissions.viewClientContacts);
     });

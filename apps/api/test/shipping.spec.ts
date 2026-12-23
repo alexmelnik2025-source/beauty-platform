@@ -516,6 +516,50 @@ describe('pickup without an appointment', () => {
     buyer = { Authorization: 'Bearer ' + session.body.token };
   });
 
+  it('rolls back pickup after a recount until a shipped order releases its hold', async () => {
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { shopFulfillment: ['pickup_at_salon', 'shipping'] },
+    });
+    const body = await guest();
+    const delivery = (await ctx.http().post(checkout).send(body).expect(201)).body;
+    await change(delivery.id, { status: 'accepted' }).expect(200);
+    await change(delivery.id, {
+      status: 'shipped',
+      carrier: 'dpd',
+      trackingNumber: 'PL123',
+    }).expect(200);
+    const pickup = (await create().expect(201)).body;
+    const held = async () =>
+      (
+        await ctx
+          .http()
+          .get(base + '/products')
+          .set(owner.auth)
+          .expect(200)
+      ).body.reserved;
+    expect(await held()).toEqual([{ productId, quantity: 2 }]);
+    await ctx.prisma.product.update({ where: { id: productId }, data: { stockQuantity: 1 } });
+    const denied = await change(pickup.id, { status: 'delivered' }).expect(409);
+    expect(denied.body.error.code).toBe('OUT_OF_STOCK');
+    expect(await held()).toEqual([{ productId, quantity: 2 }]);
+    expect(
+      await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id: pickup.id } }),
+    ).toMatchObject({
+      status: 'new',
+      deliveredAt: null,
+    });
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+    expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(0);
+    await change(delivery.id, { status: 'cancelled' }).expect(200);
+    expect(await held()).toEqual([{ productId, quantity: 1 }]);
+    await change(pickup.id, { status: 'delivered' }).expect(200);
+    expect(await held()).toEqual([]);
+    expect(await ctx.prisma.stockMovement.findMany({ where: { kind: 'sale' } })).toMatchObject([
+      { change: -1, quantityAfter: 0 },
+    ]);
+  });
+
   it('checks the pickup point and rejects incompatible currency even with zero shipping', async () => {
     const body = { pickupAt: instant(600), items: [{ productId, quantity: 1 }] };
     for (const invalid of [
