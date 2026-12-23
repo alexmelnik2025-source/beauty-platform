@@ -11435,6 +11435,38 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "locale": {
+                    "default": "pl",
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq"
+                    ]
+                  },
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "originCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "destinationCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "shippingCurrency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
                   "items": {
                     "minItems": 1,
                     "maxItems": 50,
@@ -11451,25 +11483,18 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 999
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
                         }
                       },
                       "required": [
                         "productId",
                         "quantity"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
-                  },
-                  "locale": {
-                    "default": "pl",
-                    "type": "string",
-                    "enum": [
-                      "pl",
-                      "uk",
-                      "ru",
-                      "en",
-                      "tr",
-                      "sq"
-                    ]
                   },
                   "pickupAt": {
                     "type": "string",
@@ -11480,7 +11505,8 @@
                 "required": [
                   "items",
                   "pickupAt"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -11527,14 +11553,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
-                  },
-                  "phone": {
-                    "type": "string"
-                  },
                   "locale": {
                     "default": "pl",
                     "type": "string",
@@ -11547,23 +11565,25 @@
                       "sq"
                     ]
                   },
-                  "street": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "postalCode": {
-                    "type": "string",
-                    "pattern": "^\\d{2}-\\d{3}$"
-                  },
-                  "city": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
-                  },
                   "country": {
                     "type": "string",
-                    "const": "PL"
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "originCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "destinationCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "shippingCurrency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
                   },
                   "items": {
                     "minItems": 1,
@@ -11581,24 +11601,53 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 999
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
                         }
                       },
                       "required": [
                         "productId",
                         "quantity"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "street": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "postalCode": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 12
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   }
                 },
                 "required": [
+                  "country",
+                  "items",
                   "name",
                   "phone",
                   "street",
                   "postalCode",
-                  "city",
-                  "country",
-                  "items"
-                ]
+                  "city"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -14683,6 +14732,38 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "locale": {
+                    "default": "pl",
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq"
+                    ]
+                  },
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "originCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "destinationCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "shippingCurrency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
                   "items": {
                     "minItems": 1,
                     "maxItems": 50,
@@ -14699,25 +14780,18 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 999
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
                         }
                       },
                       "required": [
                         "productId",
                         "quantity"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
-                  },
-                  "locale": {
-                    "default": "pl",
-                    "type": "string",
-                    "enum": [
-                      "pl",
-                      "uk",
-                      "ru",
-                      "en",
-                      "tr",
-                      "sq"
-                    ]
                   },
                   "pickupAt": {
                     "type": "string",
@@ -14738,7 +14812,8 @@
                   "pickupAt",
                   "email",
                   "code"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -14780,14 +14855,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
-                  },
-                  "phone": {
-                    "type": "string"
-                  },
                   "locale": {
                     "default": "pl",
                     "type": "string",
@@ -14800,23 +14867,25 @@
                       "sq"
                     ]
                   },
-                  "street": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "postalCode": {
-                    "type": "string",
-                    "pattern": "^\\d{2}-\\d{3}$"
-                  },
-                  "city": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
-                  },
                   "country": {
                     "type": "string",
-                    "const": "PL"
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "originCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "destinationCountry": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "shippingCurrency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
                   },
                   "items": {
                     "minItems": 1,
@@ -14834,13 +14903,41 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 999
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
                         }
                       },
                       "required": [
                         "productId",
                         "quantity"
-                      ]
+                      ],
+                      "additionalProperties": false
                     }
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "street": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "postalCode": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 12
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   },
                   "email": {
                     "type": "string",
@@ -14852,16 +14949,17 @@
                   }
                 },
                 "required": [
+                  "country",
+                  "items",
                   "name",
                   "phone",
                   "street",
                   "postalCode",
                   "city",
-                  "country",
-                  "items",
                   "email",
                   "code"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -38054,10 +38152,17 @@
             "type": "string"
           },
           "country": {
-            "type": "string",
-            "enum": [
-              "PL"
-            ]
+            "type": "string"
+          },
+          "originCountry": {
+            "nullable": true,
+            "type": "string"
+          },
+          "destinationCountry": {
+            "type": "string"
+          },
+          "shippingCurrency": {
+            "type": "string"
           },
           "currency": {
             "type": "string"
@@ -38114,6 +38219,9 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
                 },
                 "quantity": {
                   "type": "integer",
@@ -38208,10 +38316,17 @@
                   "type": "string"
                 },
                 "country": {
-                  "type": "string",
-                  "enum": [
-                    "PL"
-                  ]
+                  "type": "string"
+                },
+                "originCountry": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "destinationCountry": {
+                  "type": "string"
+                },
+                "shippingCurrency": {
+                  "type": "string"
                 },
                 "currency": {
                   "type": "string"
@@ -38268,6 +38383,9 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
+                      },
+                      "currency": {
+                        "type": "string"
                       },
                       "quantity": {
                         "type": "integer",

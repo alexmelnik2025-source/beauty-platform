@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { ApiError, type ClientAppointment } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -6,34 +6,51 @@ import { errorText } from '../errors';
 import { Button, ErrorText, LoadingCards } from '../ui';
 import { VisitScreen } from './VisitScreen';
 
-export function PushVisit({
-  id,
-  ...props
-}: Omit<ComponentProps<typeof VisitScreen>, 'visit'> & { id: string }) {
+type Props = Omit<ComponentProps<typeof VisitScreen>, 'visit'> & { id: string };
+
+export function PushVisit(props: Props) {
+  return <VisitRequest key={JSON.stringify([props.id, props.api.sessionId])} {...props} />;
+}
+
+function VisitRequest({ id, ...props }: Props) {
   const { api, t, onSessionEnded } = props;
-  const [visit, setVisit] = useState<ClientAppointment>();
+  const request = useRef<AbortController | null>(null);
+  const [visit, setVisit] = useState<{ api: Props['api']; data: ClientAppointment }>();
   const [error, setError] = useState<{ cause: unknown }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let active = true;
-    withNetworkTimeout(api.appointment(id)).then(
+    const controller = new AbortController();
+    request.current = controller;
+    const session = api.sessionId;
+    setVisit(undefined);
+    setError(undefined);
+    withNetworkTimeout(api.appointment(id, controller.signal)).then(
       (result) => {
-        if (active) setVisit(result);
+        if (!controller.signal.aborted && api.signedIn && api.sessionId === session)
+          setVisit({ api, data: result });
       },
       (cause) => {
-        if (!active) return;
-        if (!api.signedIn) onSessionEnded();
+        if (controller.signal.aborted || (api.signedIn && api.sessionId !== session)) return;
+        controller.abort();
+        if (!api.signedIn || (cause instanceof ApiError && cause.status === 401)) onSessionEnded();
         else setError({ cause });
       },
     );
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [api, id, attempt, onSessionEnded]);
-  if (visit) return <VisitScreen {...props} visit={visit} />;
+  if (visit?.api === api && api.signedIn) return <VisitScreen {...props} visit={visit.data} />;
   return (
     <View style={{ padding: 20, gap: 12 }}>
-      <Button kind="link" label={t.visit.back} onPress={props.onBack} />
+      <Button
+        kind="link"
+        label={t.visit.back}
+        onPress={() => {
+          request.current?.abort();
+          props.onBack();
+        }}
+      />
       {error ? (
         <>
           <ErrorText>{errorText(error.cause, t)}</ErrorText>
@@ -42,7 +59,7 @@ export function PushVisit({
               label={t.retry}
               onPress={() => {
                 setError(undefined);
-                setAttempt((n) => n + 1);
+                setAttempt(attempt + 1);
               }}
             />
           )}

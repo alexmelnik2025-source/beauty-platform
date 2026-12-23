@@ -7,7 +7,7 @@ import { fill, type Dictionary } from '../i18n';
 import { invalidateProductLists, cartText } from '../shop';
 import { Button, Card, Chip, Pressable, colors, ErrorText, FieldInput } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { orderPickup, pickupSchedule, type Schedule } from './pickupOrder';
+import { marketOrders, orderPickup, pickupSchedule, type Schedule } from './pickupOrder';
 import { pickupWords } from './pickupWords';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
 import { Address } from './market/MarketProduct';
@@ -31,6 +31,7 @@ export function PickupTime({
   const labels = cartText[locale];
   const words = pickupWords[locale];
   const [pickupAt, setPickupAt] = useState('');
+  const [rejectedDay, setRejectedDay] = useState('');
   const [revision, reload] = useState(0);
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState('');
@@ -39,9 +40,27 @@ export function PickupTime({
   const [rejectedCode, setRejectedCode] = useState<string | null>(null);
   const blocked = !signedIn && !!sent && code === rejectedCode;
   const [fieldError, setFieldError] = useState('');
-  const retry = useRef<{ payload: string; key: string } | null>(null);
+  const pending = useRef<{
+    key: string;
+    payload: string;
+    uncertain: boolean;
+    started: number;
+    pickupAt: string;
+    items: typeof order.items;
+  } | null>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  function complete(result: Awaited<ReturnType<typeof orderPickup>>) {
+    pending.current = null;
+    invalidateProductLists(api);
+    onDone(result);
+  }
   async function submit(resend = false) {
     if (!pickupAt || (blocked && !resend) || !lock.acquire()) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
     setFailure('');
     setFieldError('');
     try {
@@ -50,6 +69,7 @@ export function PickupTime({
         if (!address) return setFieldError(t.signIn.badEmail);
         if (!sent || resend) {
           await withNetworkTimeout(api.shippingCode(slug, address, locale));
+          if (signal.aborted) return;
           setSent(address);
           setRejectedCode(null);
           setCode('');
@@ -64,11 +84,50 @@ export function PickupTime({
       };
       const guest = signedIn ? undefined : { email: sent, code };
       const payload = JSON.stringify([body, guest]);
-      if (retry.current?.payload !== payload) retry.current = { payload, key: newRequestKey() };
-      const result = await withNetworkTimeout(orderPickup(slug, body, retry.current.key, guest));
-      invalidateProductLists(api);
-      onDone(result);
+      const previous = pending.current;
+      if (signedIn && previous?.uncertain) {
+        const { orders } = await withNetworkTimeout(marketOrders(signal));
+        if (signal.aborted) return;
+        const existing = orders.find(
+          (o) =>
+            o.paymentMethod === 'at_salon' &&
+            o.salonSlug === slug &&
+            Date.parse(o.createdAt) >= previous.started &&
+            o.pickupAt &&
+            Date.parse(o.pickupAt) === Date.parse(previous.pickupAt) &&
+            o.items.length === previous.items.length &&
+            previous.items.every(({ productId, quantity }) =>
+              o.items.some((item) => item.productId === productId && item.quantity === quantity),
+            ),
+        );
+        if (existing) return complete(existing);
+      }
+      // An empty history can race the original POST. Keep the key even after edits.
+      const attempt =
+        previous?.uncertain || previous?.payload === payload
+          ? previous
+          : {
+              payload,
+              uncertain: false,
+              key: newRequestKey(),
+              started: Date.now(),
+              pickupAt,
+              items: body.items,
+            };
+      let result;
+      try {
+        result = await withNetworkTimeout(orderPickup(slug, body, attempt.key, guest));
+      } catch (error) {
+        attempt.uncertain =
+          !(error instanceof ApiError) ||
+          error.code === 'REQUEST_IN_PROGRESS' ||
+          error.code === 'IDEMPOTENCY_KEY_REUSED';
+        pending.current = attempt;
+        throw error;
+      }
+      if (!signal.aborted) complete(result);
     } catch (cause) {
+      if (signal.aborted) return;
       if (cause instanceof ApiError && cause.code === 'INVALID_PICKUP_TIME') {
         setPickupAt('');
         reload((n) => n + 1);
@@ -82,6 +141,8 @@ export function PickupTime({
             : errorText(cause, t),
         );
     } finally {
+      controller.abort();
+      active.current = null;
       lock.release();
     }
   }
@@ -100,6 +161,7 @@ export function PickupTime({
         <Address api={api} locale={locale} offer={order.offer} />
         <PickupPicker
           key={revision}
+          initialDay={rejectedDay}
           expired={revision > 0}
           initialOpen={revision > 0}
           slug={slug}
@@ -107,7 +169,8 @@ export function PickupTime({
           t={t}
           busy={lock.busy}
           pickupAt={pickupAt}
-          onChange={(value) => {
+          onChange={(value, day) => {
+            setRejectedDay(day);
             setPickupAt(value);
             setFailure('');
           }}
@@ -188,13 +251,15 @@ export function PickupPicker({
   onChange,
   expired: rejected,
   initialOpen,
+  initialDay = '',
 }: {
   slug: string;
   locale: Locale;
   t: Dictionary;
   busy: boolean;
   pickupAt: string;
-  onChange: (value: string) => void;
+  onChange: (value: string, day: string) => void;
+  initialDay?: string;
   expired: boolean;
   initialOpen: boolean;
 }) {
@@ -204,8 +269,8 @@ export function PickupPicker({
   const words = pickupWords[locale];
   const [schedule, setSchedule] = useState<Schedule>();
   const [attempt, setAttempt] = useState(0);
-  const [day, setDay] = useState('');
-  const expired = rejected && !day;
+  const [day, setDay] = useState(initialDay);
+  const [expired, setExpired] = useState(rejected);
 
   const selected = schedule?.days.find((d) => d.date === day);
   useEffect(() => {
@@ -218,7 +283,9 @@ export function PickupPicker({
           setSchedule({ ...result, days: result.days.filter((d) => d.slots.length > 0) });
       },
       (cause) => {
-        if (!controller.signal.aborted) setReadError(errorText(cause, t));
+        if (controller.signal.aborted) return;
+        controller.abort();
+        setReadError(errorText(cause, t));
       },
     );
     return () => controller.abort();
@@ -296,7 +363,8 @@ export function PickupPicker({
                   label={dateLabel.format(new Date(d.date))}
                   onPress={() => {
                     setDay(d.date);
-                    onChange('');
+                    setExpired(false);
+                    onChange('', d.date);
                   }}
                 />
               ))}
@@ -312,7 +380,8 @@ export function PickupPicker({
                       disabled={busy}
                       label={slot.time}
                       onPress={() => {
-                        onChange(slot.pickupAt);
+                        setExpired(false);
+                        onChange(slot.pickupAt, day);
                         setExpanded(false);
                       }}
                     />

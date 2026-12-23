@@ -71,7 +71,10 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
     expect(retry.label).toBe(t.retry);
     buttons.mockClear();
     await act(async () => retry.onPress());
-    expect(load.mock.calls).toEqual([['visit'], ['visit']]);
+    expect(load.mock.calls).toEqual([
+      ['visit', expect.any(AbortSignal)],
+      ['visit', expect.any(AbortSignal)],
+    ]);
     expect(jest.mocked(ErrorText).mock.lastCall?.[0].children).toBe(t.error.notFound);
     expect(buttons.mock.calls.every(([button]) => button.label === t.visit.back)).toBe(true);
     buttons.mock.lastCall![0].onPress();

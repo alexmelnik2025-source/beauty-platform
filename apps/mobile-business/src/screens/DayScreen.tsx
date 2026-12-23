@@ -1,6 +1,6 @@
 import { FormScrollView } from '../FormScrollView';
 import type { ComponentRef, ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
   BackHandler,
@@ -44,9 +44,11 @@ import { shareText, type TextShareTools } from '../share';
 import { errorText } from '../errors';
 import { ShiftReminderScreen } from './ShiftReminderScreen';
 import { SettlementEntry, SettlementScreen } from './SettlementScreen';
-import { DayOverview } from './DayOverview';
+import { screenRead, OfflineError } from '../network';
+import { boundedRead, DayOverview } from './DayOverview';
 import { fill, type Dictionary } from '../i18n';
 import {
+  BusinessNetworkContext,
   BusinessTabBar,
   Button,
   colors,
@@ -80,7 +82,7 @@ import { maySeeSalon } from '../salon';
 import { TeamHoursScreen } from './TeamHoursScreen';
 import { VisitScreen } from './VisitScreen';
 import { WeekScreen } from './WeekScreen';
-import { TillCloseSection, TillReminder } from './TillCloseSection';
+import { dayRead, useDayRead, TillCloseSection, TillReminder } from './TillCloseSection';
 import { ClientsNowCard } from './ClientsNowCard';
 import { SetupCard } from './SetupCard';
 import { presetFromEntry, type NewVisitPreset } from '../waitlist';
@@ -90,6 +92,45 @@ import { BusinessMenu, type MenuDestination } from './BusinessMenu';
 import { MenuDetail, type DetailPage } from './MenuDetail';
 
 const REFRESH_MS = 30_000;
+
+// Only reads may be retried by the banner. Reconcile an uncertain write on the
+// next explicit tap, even if the user closed and reopened the same series.
+export function dayActions() {
+  const attempted = new Set<string>();
+  let busy = false;
+  return async (
+    target: { seriesId: string } | { date: string; staffId: string },
+    checkDay: () => Promise<Calendar>,
+    write: () => Promise<void>,
+    finish: () => Promise<void>,
+    setBusy?: (busy: boolean) => void,
+  ) => {
+    if (busy) return;
+    busy = true;
+    setBusy?.(true);
+    const key = 'seriesId' in target ? target.seriesId : target.date + ':' + target.staffId;
+    try {
+      let needed = true;
+      if (attempted.has(key)) {
+        const { blocks, reminder } = await checkDay();
+        needed =
+          'seriesId' in target
+            ? blocks.some((block) => block.seriesId === target.seriesId && !block.deleted)
+            : reminder?.date === target.date &&
+              reminder.staffId === target.staffId &&
+              reminder.canSnooze;
+      }
+      if (needed) {
+        attempted.add(key);
+        await dayRead(new AbortController().signal, write());
+      }
+      await finish();
+    } finally {
+      setBusy?.(false);
+      busy = false;
+    }
+  };
+}
 
 /** One day of the salon's calendar; a specialist sees their own visits (the server decides). */
 export function DayScreen(props: {
@@ -136,6 +177,8 @@ export function DayScreen(props: {
   } | null>(null);
   const [seriesOpen, setSeriesOpen] = useState(false);
   const [confirmSeries, setConfirmSeries] = useState(false);
+  const [perform] = useState(dayActions);
+  const [seriesError, setSeriesError] = useState('');
   const [removing, setRemoving] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
@@ -147,7 +190,8 @@ export function DayScreen(props: {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [info, setInfo] = useState('');
   const [canChange, setCanChange] = useState(salon.role !== 'staff');
-  const [mineId, setMineId] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const mineId = userId ? myStaffId(staffList, userId) : null;
   const [filterId, setStaffId] = useState(() => calendarFilters.get(salon) ?? null);
   const calendar = useMemo(
     () =>
@@ -178,74 +222,107 @@ export function DayScreen(props: {
     close: TillClose | null;
   } | null>(null);
 
-  // Once per salon: may this person mark visits, and are they one of the specialists?
+  const network = useContext(BusinessNetworkContext);
+  // A stalled team must not delay permissions or repeat successful requests.
   useEffect(() => {
-    let alive = true;
-    void (async () => {
-      const [perms, me, staff] = await Promise.allSettled([
-        api.permissions(salon.orgId),
-        api.me(),
-        api.staff(salon.orgId, salon.locationId),
-      ]);
-      if (!alive) return;
-      if (perms.status === 'fulfilled') {
-        const p = perms.value.me;
+    function setup<T>(read: (signal: AbortSignal) => Promise<T>, apply: (data: T) => void) {
+      let controller: AbortController;
+      function run() {
+        controller?.abort();
+        controller = screenRead(run);
+        const { signal } = controller;
+        void read(signal).then(
+          (data) => {
+            if (!signal.aborted) apply(data);
+          },
+          () => undefined,
+        );
+      }
+      run();
+      return () => controller.abort();
+    }
+    const stopPermissions = setup(
+      (signal) => dayRead(signal, api.permissions(salon.orgId, signal)),
+      ({ me: p }) => {
         setMyPerms(p);
         setRights(p);
         setCanChange(p.role !== 'staff' || p.permissions.changeOwnAppointments);
-        // Reports: the whole salon for owners and managers, own results with the permission.
         setCanReport(p.role !== 'staff' || p.permissions.viewOwnEarnings);
-      }
-      if (staff.status === 'fulfilled') setStaffList(staff.value);
-      if (me.status === 'fulfilled' && staff.status === 'fulfilled') {
-        setMineId(myStaffId(staff.value, me.value.user.id));
-      }
-    })();
+      },
+    );
+    const stopProfile = setup(
+      (signal) => boundedRead(network, signal, () => api.me()),
+      (me) => setUserId(me.user.id),
+    );
+    const stopStaff = setup(
+      (signal) => boundedRead(network, signal, () => api.staff(salon.orgId, salon.locationId)),
+      setStaffList,
+    );
     return () => {
-      alive = false;
+      stopPermissions();
+      stopProfile();
+      stopStaff();
     };
-  }, [api, salon]);
+  }, [api, salon, network]);
 
   // Only the newest answer is shown: tapping through days quickly must not leave an older day.
-  const latest = useRef(0);
+  const startCheck = useDayRead();
+  const startCalendar = useDayRead();
+  const startBlocks = useDayRead();
+  const startUnread = useDayRead();
   const activeDate = useRef(date);
   const load = useCallback(async () => {
-    // A move may finish after navigation. Its refresh must not supersede the new day.
     if (activeDate.current !== date) return;
-    const request = ++latest.current;
-    setLoading(true);
-    try {
-      const day = api.calendar(salon.orgId, salon.locationId, date);
-      void api.timeBlocks(salon.orgId, salon.locationId, date).then(
+    function readBlocks() {
+      const { signal } = startBlocks(readBlocks);
+      void boundedRead(network, signal, () =>
+        api.timeBlocks(salon.orgId, salon.locationId, date),
+      ).then(
         (list) => {
-          if (request === latest.current) setBlocks({ date, list });
+          if (!signal.aborted) setBlocks({ date, list });
         },
-        () => {
-          if (request === latest.current) setBlocks(null);
+        (e) => {
+          if (!signal.aborted && !(e instanceof OfflineError)) setBlocks(null);
         },
       );
-      void api.unreadNotifications().then(
+    }
+    function readUnread() {
+      const { signal } = startUnread(readUnread);
+      void boundedRead(network, signal, () => api.unreadNotifications()).then(
         ({ unread }) => {
-          if (request === latest.current) setUnread(unread);
+          if (!signal.aborted) setUnread(unread);
         },
         () => undefined,
       );
-      const currentDay = await day;
-      if (request !== latest.current) return;
-      setCalendar(currentDay);
-      setReloads((n) => n + 1);
-      setError('');
-    } catch (e) {
-      if (request === latest.current) setError(errorText(e, t));
-    } finally {
-      if (request === latest.current) setLoading(false);
     }
-  }, [api, salon, date, t]);
+    async function readCalendar() {
+      const { signal } = startCalendar(() => void readCalendar());
+      setLoading(true);
+      try {
+        const currentDay = await dayRead(
+          signal,
+          api.calendar(salon.orgId, salon.locationId, date, signal),
+        );
+        if (signal.aborted || currentDay.from !== date) return;
+        setCalendar(currentDay);
+        setReloads((n) => n + 1);
+        setError('');
+      } catch (e) {
+        if (!signal.aborted) setError(errorText(e, t));
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }
+    readBlocks();
+    readUnread();
+    await readCalendar();
+  }, [api, salon, date, t, network, startCalendar, startBlocks, startUnread]);
 
   useEffect(() => {
     activeDate.current = date;
     setError('');
     setCalendar(null);
+    setBlocks(null);
     void load();
     const timer = setInterval(() => void load(), REFRESH_MS);
     const subscription = AppState.addEventListener('change', (state) => {
@@ -257,38 +334,45 @@ export function DayScreen(props: {
     };
   }, [load]);
 
+  const [reportAttempt, retryReport] = useState(0);
   // Task 228: "Kasa dnia" for today and past days, once for each loaded calendar.
   useEffect(() => {
     if (!canReport || dayResponse?.from !== date || date > today) {
       setDayReport(null);
       return;
     }
-    let alive = true;
-    api
-      .report(salon.orgId, salon.locationId, date, date)
+    const controller = screenRead(() => retryReport((n) => n + 1));
+    const { signal } = controller;
+    dayRead(signal, api.report(salon.orgId, salon.locationId, date, date, signal))
       .then(async (report) => {
-        if (!alive) return;
+        if (signal.aborted) return;
         if (salon.role === 'staff' && report.scope !== 'own') {
           setDayReport(null);
           return;
         }
         const close =
           report.scope === 'location'
-            ? await api.tillClose(salon.orgId, salon.locationId, date).catch(() => null)
+            ? await dayRead(
+                signal,
+                api.tillClose(salon.orgId, salon.locationId, date, signal),
+              ).catch((e) => {
+                if (e instanceof OfflineError) throw e;
+                return null;
+              })
             : null;
-        if (alive) setDayReport({ report, close });
+        if (!signal.aborted) setDayReport({ report, close });
       })
-      .catch(() => {
-        if (alive) setDayReport(null);
+      .catch((e) => {
+        if (!signal.aborted && !(e instanceof OfflineError)) setDayReport(null);
       });
     return () => {
-      alive = false;
+      controller.abort();
     };
-  }, [api, salon, date, today, canReport, dayResponse]);
+  }, [api, salon, date, today, canReport, dayResponse, reportAttempt]);
   // In simple mode today needs no count without receipts. Keep manual reconciliation
   // accessible when management revisits a past day, even before recording cash.
   const till =
-    dayReport &&
+    dayReport?.report.from === date &&
     (date < today ||
       dayReport.close?.controlled !== false ||
       dayReport.close.close ||
@@ -529,7 +613,7 @@ export function DayScreen(props: {
       setSlot({ selection, edit, absence: action === 'absence' });
       if (edit?.seriesId) {
         setConfirmSeries(false);
-        setError('');
+        setSeriesError('');
         setSeriesOpen(true);
       } else setBlockOpen(true);
     }
@@ -572,7 +656,14 @@ export function DayScreen(props: {
       />
     );
   }
-  const reminder = salon.role === 'staff' ? dayResponse?.reminder : undefined;
+  async function checkDay() {
+    const { signal } = startCheck(() => void load());
+    const fresh = await dayRead(signal, api.calendar(salon.orgId, salon.locationId, date, signal));
+    if (fresh.from !== date || activeDate.current !== date) throw new Error('Day changed');
+    return fresh;
+  }
+  const reminder =
+    dayResponse?.from === date && salon.role === 'staff' ? dayResponse?.reminder : undefined;
   if (settlementDate && (!reminder?.locked || settlementDate === reminder.date))
     return (
       <SettlementScreen
@@ -601,19 +692,21 @@ export function DayScreen(props: {
         refreshing={loading}
         error={error}
         changeSalon={props.canChangeSalon ? props.onChangeSalon : undefined}
-        snooze={async () => {
-          try {
-            await api.changeReminder(
-              salon.orgId,
-              salon.locationId,
-              reminder.date,
-              reminder.staffId,
-              'snooze',
-            );
-          } finally {
-            await load();
-          }
-        }}
+        snooze={() =>
+          perform(
+            reminder,
+            checkDay,
+            () =>
+              api.changeReminder(
+                salon.orgId,
+                salon.locationId,
+                reminder.date,
+                reminder.staffId,
+                'snooze',
+              ),
+            load,
+          )
+        }
       />
     );
 
@@ -1138,28 +1231,26 @@ export function DayScreen(props: {
           {confirmSeries ? (
             <>
               <Text>{t.blocks.removeSeriesAsk}</Text>
-              {error && <ErrorText>{error}</ErrorText>}
+              {seriesError && <ErrorText>{seriesError}</ErrorText>}
               <Button
                 label={t.blocks.removeSeriesYes}
                 busy={removing}
                 onPress={async () => {
-                  if (!slot.edit?.seriesId) return;
-                  setRemoving(true);
-                  try {
-                    await api.removeTimeBlockSeries(
-                      salon.orgId,
-                      salon.locationId,
-                      slot.edit.seriesId,
-                    );
-                    setSeriesOpen(false);
-                    setSlot(null);
-                    setInfo(t.blocks.seriesRemoved);
-                    await load();
-                  } catch (e) {
-                    setError(errorText(e, t));
-                  } finally {
-                    setRemoving(false);
-                  }
+                  const id = slot.edit?.seriesId;
+                  if (!id) return;
+                  setSeriesError('');
+                  await perform(
+                    { seriesId: id },
+                    checkDay,
+                    () => api.removeTimeBlockSeries(salon.orgId, salon.locationId, id),
+                    async () => {
+                      setSeriesOpen(false);
+                      setSlot(null);
+                      setInfo(t.blocks.seriesRemoved);
+                      await load();
+                    },
+                    setRemoving,
+                  ).catch((e) => setSeriesError(errorText(e, t) || t.error.network));
                 }}
               />
               <Button
@@ -1332,7 +1423,7 @@ export function DayScreen(props: {
             )}
           </View>
         ) : null
-      ) : !error ? (
+      ) : loading && !error ? (
         <LoadingCards label={t.loading} />
       ) : null}
     </FormScrollView>,

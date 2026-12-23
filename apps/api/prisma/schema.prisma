@@ -451,6 +451,7 @@ model SellerLocation {
 
   seller   Seller   @relation(fields: [organizationId, sellerId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
   location Location @relation(fields: [organizationId, locationId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+  offers   SellerOffer[]
 
   @@id([sellerId, locationId])
   @@index([locationId])
@@ -1901,6 +1902,35 @@ model TillMovement {
   @@map("till_movement")
 }
 
+/// Shared identity within a catalogue card. Unconfirmed PF1 sizes keep a product-specific key.
+model ProductVariant {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  catalogProductId String         @map("catalog_product_id") @db.Uuid
+  variantKey       String         @map("variant_key")
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
+  offers           SellerOffer[]
+
+  @@unique([catalogProductId, variantKey])
+  @@map("product_variant")
+}
+
+/// M2: one offer per PF1 row. Its sale ID, money, stock and channel flags stay on Product.
+model SellerOffer {
+  legacyProductId String         @id @map("legacy_product_id") @db.Uuid
+  locationId      String         @map("location_id") @db.Uuid
+  sellerId        String         @map("seller_id") @db.Uuid
+  /// Detaching the card retires the link but retains seller ownership.
+  variantId       String?        @map("variant_id") @db.Uuid
+  product         Product        @relation(fields: [locationId, legacyProductId], references: [locationId, id], onDelete: Cascade, onUpdate: Restrict)
+  sellerLocation  SellerLocation @relation(fields: [sellerId, locationId], references: [sellerId, locationId], onDelete: Cascade, onUpdate: Restrict)
+  variant         ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@unique([locationId, legacyProductId])
+  @@index([sellerId, locationId])
+  @@index([variantId])
+  @@map("seller_offer")
+}
+
 enum ProductStatus {
   draft
   active
@@ -1971,7 +2001,9 @@ model Product {
   reservations   ProductReservation[]
   nextVisits     NextVisitProduct[]
   stockMovements StockMovement[]
+  sellerOffer    SellerOffer?
 
+  @@unique([locationId, id])
   @@unique([locationId, barcode])
   @@unique([locationId, externalRef])
   @@index([locationId])
@@ -2033,6 +2065,7 @@ model CatalogProduct {
   createdBy Location? @relation(fields: [createdByLocationId], references: [id], onDelete: SetNull)
   photo     Photo?
   offers    Product[]
+  variants  ProductVariant[]
 
   @@index([name])
   @@map("catalog_product")
@@ -2409,6 +2442,10 @@ model ShopOrder {
   country        String          @default("PL")
   locale         Locale
   currency       String
+  /// Checkout snapshots. Legacy orders did not record the origin.
+  originCountry  String?         @map("origin_country")
+  destinationCountry String?     @map("destination_country")
+  shippingCurrency String?       @map("shipping_currency")
   shippingGrosze Int             @map("shipping_grosze")
   totalGrosze    Int             @map("total_grosze")
   carrier        String?
@@ -2431,6 +2468,7 @@ model ShopOrderItem {
   productId       String?      @map("product_id") @db.Uuid
   name            String
   unitPriceGrosze Int          @map("unit_price_grosze")
+  currency        String?
   quantity        Int
   saleId          String?      @unique @map("sale_id") @db.Uuid
   order           ShopOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)

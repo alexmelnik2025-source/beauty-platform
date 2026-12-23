@@ -84,6 +84,7 @@ export async function marketOrders(signal: AbortSignal) {
 export async function editPickup(
   order: Ticket,
   edit: { pickupAt: string } | { status: 'cancelled' },
+  signal: AbortSignal,
 ) {
   const headers: Record<string, string> = order.editToken
     ? { 'x-pickup-token': order.editToken }
@@ -91,6 +92,7 @@ export async function editPickup(
   const scope = order.editToken ? 'public' : 'client';
   const updated = await request<Ticket>(scope + '/shop/pickups/' + encodeURIComponent(order.id), {
     method: 'PATCH',
+    signal,
     headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify(edit),
   });

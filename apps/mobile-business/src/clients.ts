@@ -1,3 +1,4 @@
+import { readTimeout, screenRead } from './network';
 import type { CustomerDetail, CustomerList, LoyaltyAccount, PermissionCatalog } from './api';
 import type { DayLocale } from './day';
 
@@ -230,4 +231,62 @@ export function productsTotal(
       .join(' + '),
     pieces: products.totals.reduce((sum, p) => sum + p.quantity, 0),
   };
+}
+
+// One independent read per slot. Keep the timed-out signal alive for the
+// banner until retry, replacement or navigation cancels it.
+export class ClientRead {
+  private current?: AbortController;
+  private pending = false;
+
+  cancel = () => {
+    this.current?.abort();
+  };
+
+  async request<T>(read: (signal: AbortSignal) => Promise<T>, retry: () => void): Promise<T> {
+    // A superseded search may still finish. Ignore its result and stop it
+    // at its original deadline. A failed request loses its retry immediately.
+    if (!this.pending) this.cancel();
+    const controller = screenRead(retry);
+    this.pending = true;
+    this.current = controller;
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancelled = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('Client read cancelled')), {
+        once: true,
+      });
+      timer = setTimeout(() => {
+        if (controller !== this.current) controller.abort();
+        else reject(readTimeout(signal));
+      }, 15_000);
+    });
+    try {
+      return await Promise.race([read(signal), cancelled]);
+    } finally {
+      clearTimeout(timer);
+      if (controller === this.current) this.pending = false;
+      else controller.abort();
+    }
+  }
+
+  run<T>(
+    read: (signal: AbortSignal) => Promise<T>,
+    apply: (result: T) => void,
+    fail?: (error: unknown) => void,
+  ) {
+    const start = () => {
+      const result = this.request(read, start);
+      const controller = this.current;
+      result.then(
+        (value) => {
+          if (controller === this.current && !controller?.signal.aborted) apply(value);
+        },
+        (error) => {
+          if (controller === this.current && !controller?.signal.aborted) fail?.(error);
+        },
+      );
+    };
+    start();
+  }
 }

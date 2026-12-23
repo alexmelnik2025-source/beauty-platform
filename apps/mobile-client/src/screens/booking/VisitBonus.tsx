@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import type { ClientApi, Hold, Locale } from '../../api';
+import {
+  ApiError,
+  type ClientApi,
+  type ClientAppointment,
+  type Hold,
+  type Locale,
+} from '../../api';
 import { formatPrice } from '../../format';
-import { errorText } from '../../errors';
+import { withNetworkTimeout } from '../../withNetworkTimeout';
+import { FormFeedback } from '../../FormFeedback';
+import { errorText, formFailure } from '../../errors';
 import type { Dictionary } from '../../i18n';
 import { Button, ErrorText } from '../../ui';
 
@@ -15,6 +23,27 @@ const words = {
   sq: { pay: 'Paguaj me bonuse', cancel: 'Hiq bonuset', paid: 'Paguar me bonuse' },
 };
 
+export async function selectVisitBonus(
+  api: ClientApi,
+  visit: ClientAppointment,
+  amount: number,
+  retry: boolean,
+) {
+  if (retry) {
+    // A lost response may have already applied the change. Never toggle the refreshed state.
+    const fresh = await withNetworkTimeout(api.appointment(visit.id));
+    if (
+      (fresh.reservedBonusGrosze ?? 0) !== (visit.reservedBonusGrosze ?? 0) ||
+      fresh.paidBonusGrosze ||
+      fresh.status !== 'confirmed' ||
+      Date.parse(fresh.start) <= Date.now() ||
+      (amount && fresh.availableBonusGrosze !== amount)
+    )
+      return fresh;
+  }
+  return withNetworkTimeout(api.reserveBonus(visit.id, amount));
+}
+
 export function VisitBonus({
   api,
   hold,
@@ -24,6 +53,7 @@ export function VisitBonus({
   selected,
   paid,
   disabled,
+  onSessionEnded,
   onSelect,
 }: {
   api: ClientApi;
@@ -34,28 +64,38 @@ export function VisitBonus({
   selected: number;
   paid?: number;
   disabled: boolean;
-  onSelect: (amount: number) => void | Promise<void>;
+  onSessionEnded: () => void;
+  onSelect: (amount: number, retry: boolean) => void | Promise<void>;
 }) {
   const [available, setAvailable] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0);
+  const saving = useRef(false);
+  const retry = useRef(false);
+  const endSession = useEffectEvent(onSessionEnded);
   const label = words[locale];
 
   useEffect(() => {
     if (!hold || selected) return;
     let live = true;
-    api.visitBonus(hold).then(
+    setAvailable(0);
+    setLoadError(undefined);
+    withNetworkTimeout(api.visitBonus(hold)).then(
       (result) => {
         if (live) setAvailable(result.availableGrosze);
       },
-      () => {
-        if (live) setAvailable(0);
+      (e: unknown) => {
+        if (!live) return;
+        if (e instanceof ApiError && e.status === 401) return endSession();
+        setLoadError(e);
       },
     );
     return () => {
       live = false;
     };
-  }, [api, hold, selected]);
+  }, [api, hold, selected, attempt]);
   if (paid)
     return (
       <Text>
@@ -63,16 +103,29 @@ export function VisitBonus({
       </Text>
     );
   const amount = selected || (quoted ?? available);
+  if (!amount && loadError)
+    return (
+      <FormFeedback
+        failure={formFailure(loadError, t, () => setAttempt((n) => n + 1))}
+        retryLabel={t.retry}
+      />
+    );
   if (!amount) return null;
   const sum = formatPrice(amount, 'PLN', locale);
   async function toggle() {
+    if (saving.current || disabled) return;
+    saving.current = true;
     setBusy(true);
     setError('');
     try {
-      await onSelect(selected ? 0 : amount);
+      await onSelect(selected ? 0 : amount, retry.current);
+      retry.current = false;
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return onSessionEnded();
+      retry.current = true;
       setError(errorText(e, t));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }

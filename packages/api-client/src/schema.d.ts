@@ -9650,8 +9650,10 @@ export interface components {
             street: string | null;
             postalCode: string | null;
             city: string | null;
-            /** @enum {string} */
-            country: "PL";
+            country: string;
+            originCountry?: string | null;
+            destinationCountry?: string;
+            shippingCurrency?: string;
             currency: string;
             /** @enum {string} */
             paymentMethod: "cod" | "at_salon";
@@ -9667,6 +9669,7 @@ export interface components {
                 productId: string | null;
                 name: string;
                 unitPriceGrosze: number;
+                currency?: string;
                 quantity: number;
             }[];
         };
@@ -9685,8 +9688,10 @@ export interface components {
                 street: string | null;
                 postalCode: string | null;
                 city: string | null;
-                /** @enum {string} */
-                country: "PL";
+                country: string;
+                originCountry?: string | null;
+                destinationCountry?: string;
+                shippingCurrency?: string;
                 currency: string;
                 /** @enum {string} */
                 paymentMethod: "cod" | "at_salon";
@@ -9702,6 +9707,7 @@ export interface components {
                     productId: string | null;
                     name: string;
                     unitPriceGrosze: number;
+                    currency?: string;
                     quantity: number;
                 }[];
             }[];
@@ -15458,16 +15464,22 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    items: {
-                        /** Format: uuid */
-                        productId: string;
-                        quantity: number;
-                    }[];
                     /**
                      * @default pl
                      * @enum {string}
                      */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    country?: string;
+                    originCountry?: string;
+                    destinationCountry?: string;
+                    currency?: string;
+                    shippingCurrency?: string;
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                        currency?: string;
+                    }[];
                     /** Format: date-time */
                     pickupAt: string;
                 };
@@ -15496,23 +15508,27 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    name: string;
-                    phone: string;
                     /**
                      * @default pl
                      * @enum {string}
                      */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
-                    street: string;
-                    postalCode: string;
-                    city: string;
-                    /** @constant */
-                    country: "PL";
+                    country: string;
+                    originCountry?: string;
+                    destinationCountry?: string;
+                    currency?: string;
+                    shippingCurrency?: string;
                     items: {
                         /** Format: uuid */
                         productId: string;
                         quantity: number;
+                        currency?: string;
                     }[];
+                    name: string;
+                    phone: string;
+                    street: string;
+                    postalCode: string;
+                    city: string;
                 };
             };
         };
@@ -17081,16 +17097,22 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    items: {
-                        /** Format: uuid */
-                        productId: string;
-                        quantity: number;
-                    }[];
                     /**
                      * @default pl
                      * @enum {string}
                      */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    country?: string;
+                    originCountry?: string;
+                    destinationCountry?: string;
+                    currency?: string;
+                    shippingCurrency?: string;
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                        currency?: string;
+                    }[];
                     /** Format: date-time */
                     pickupAt: string;
                     email: string;
@@ -17121,23 +17143,27 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    name: string;
-                    phone: string;
                     /**
                      * @default pl
                      * @enum {string}
                      */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
-                    street: string;
-                    postalCode: string;
-                    city: string;
-                    /** @constant */
-                    country: "PL";
+                    country: string;
+                    originCountry?: string;
+                    destinationCountry?: string;
+                    currency?: string;
+                    shippingCurrency?: string;
                     items: {
                         /** Format: uuid */
                         productId: string;
                         quantity: number;
+                        currency?: string;
                     }[];
+                    name: string;
+                    phone: string;
+                    street: string;
+                    postalCode: string;
+                    city: string;
                     email: string;
                     code: string;
                 };
