@@ -89,7 +89,10 @@ function offerValues(p?: Product | null) {
 export function offerFields(tx: Tx, p?: Product | null, edited?: Product) {
   // Before A08 only the source link identifies an imported offer. Never
   // infer permission to replace local descriptions, links or channels.
-  const legacy = p?.externalRef?.startsWith('base:') || p?.externalRef?.startsWith('catalog:');
+  const legacy =
+    p?.externalRef?.startsWith('base:') ||
+    p?.externalRef?.startsWith('catalog:') ||
+    p?.externalRef?.startsWith('feed:');
   return ownedFields(
     tx,
     'catalog.offer_fields',
