@@ -1,7 +1,8 @@
+import type { BusinessNetwork } from '../network';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { TextInput } from 'react-native';
 import type { Location } from '../api';
-import { salonForm, type SalonForm, type LegalKey } from '../salon';
+import { LEGAL_KEYS, salonForm, type SalonForm, type LegalKey } from '../salon';
 
 type Values = SalonForm & { email: string };
 export type SalonEdits = Partial<Values>;
@@ -42,6 +43,19 @@ export class SalonDraft {
 
   get edits(): SalonEdits {
     return Object.fromEntries(Array.from(this.changed, (key) => [key, this.values[key]]));
+  }
+
+  afterConflict(location: Location) {
+    const edits = this.edits;
+    // Enabling bookings must be confirmed again if the terms changed
+    // since the owner reviewed them. Keep all typed fields.
+    if (
+      edits.onlineBookingEnabled &&
+      LEGAL_KEYS.some((key) => this.saved[key] !== (location[key] ?? ''))
+    ) {
+      delete edits.onlineBookingEnabled;
+    }
+    return new SalonDraft(settingsForm(location), edits);
   }
 
   afterSave(submitted: Values, location: Location) {
@@ -111,4 +125,52 @@ export function SalonDraftInput({
       }}
     />
   );
+}
+
+// A GET can include generated ids, photo URLs and fields outside the PATCH.
+export function matchesSettings(saved: Location, changes: object) {
+  return Object.entries(changes).every(([key, value]) => {
+    const actual = saved[key as keyof Location];
+    if (key === 'drinkMenu') {
+      const menu: { id?: string; name: string }[] = value;
+      return (
+        saved.drinkMenu?.length === menu.length &&
+        menu.every(({ id, name }, i) => {
+          const row = saved.drinkMenu?.[i];
+          return row?.name === name && (!id || row.id === id);
+        })
+      );
+    }
+    if (Array.isArray(value))
+      return (
+        Array.isArray(actual) &&
+        actual.length === value.length &&
+        value.every((item) => actual.some((entry) => entry === item))
+      );
+    return actual === value || (value === '' && actual === null);
+  });
+}
+
+export function drinkPhotos(menu: Values['drinkMenu'], saved: NonNullable<Location['drinkMenu']>) {
+  const photos = new Map<string, Values['drinkMenu'][number]['photo']>();
+  const existing = new Set(menu.map((row) => row.id));
+  const added = saved.filter((row) => !existing.has(row.id));
+  for (const draft of menu) {
+    // Existing drinks keep their ids. New rows get ids in submitted order.
+    const row = draft.id ? saved.find((item) => item.id === draft.id) : added.shift();
+    if (draft.photo === undefined) continue;
+    if (!row || (!draft.id && row.name !== draft.name.trim())) return null;
+    photos.set(row.id, draft.photo);
+  }
+  return photos;
+}
+
+// Keep retry state even when the shared offline banner owns the announcement.
+export function useInlineError(network: BusinessNetwork | null, networkMessage: string) {
+  const notice = useSyncExternalStore(
+    network?.subscribe ?? noSubscription,
+    () => network?.snapshot(),
+    () => null,
+  );
+  return (message: string) => (notice && message === networkMessage ? '' : message);
 }
