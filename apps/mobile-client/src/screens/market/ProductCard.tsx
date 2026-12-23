@@ -1,9 +1,10 @@
+import { useMarketPrice } from '../../clientMarket';
 import { OldPrice } from './OldPrice';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import type { Locale, ShopProduct } from '../../api';
 import { API_URL } from '../../config';
 import { fill, type Dictionary } from '../../i18n';
-import { marketPrice, marketText } from '../../shop';
+import { marketText } from '../../shop';
 import { colors, Pressable, useProductSurface } from '../../ui';
 import { marketWords } from '../marketWords';
 
@@ -97,6 +98,7 @@ export function ProductCard({
   onSave: () => void;
 } & ({ basket: string[]; selected?: never } | { selected: boolean; basket?: never })) {
   const surface = useProductSurface();
+  const marketPrice = useMarketPrice();
   const offer = p.offers[0];
   const sellers = new Set(p.offers.map((o) => o.salon.slug)).size;
   const multi = p.offers.length > 1;

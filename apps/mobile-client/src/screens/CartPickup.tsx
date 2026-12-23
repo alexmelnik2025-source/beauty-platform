@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { addressWords } from '../locales/marketAddress';
+import { ClientMarketContext, marketUnavailable, useMarketPrice } from '../clientMarket';
+import { useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -15,7 +17,6 @@ import type { Dictionary } from '../i18n';
 import {
   basketCount,
   cartText,
-  marketPrice,
   marketText,
   sellerOrder,
   setQuantity,
@@ -63,6 +64,7 @@ export function CartPickup(props: CartProps) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [receipt, setReceipt] = useState<Ticket>();
   const [soldOut, setSoldOut] = useState(false);
+  const marketChoice = useContext(ClientMarketContext);
   const groups = pickupGroups(items.filter((item) => basket.has(item.id)));
   const count = basketCount(basket);
   const close = () => {
@@ -170,7 +172,7 @@ export function CartPickup(props: CartProps) {
                 {groups.size === 0 && <Text role="status">{market.empty}</Text>}
                 {Array.from(groups, ([slug, group]) => (
                   <Seller
-                    key={slug}
+                    key={slug + '-' + marketChoice?.revision}
                     {...props}
                     group={group}
                     lock={lock}
@@ -209,10 +211,36 @@ function Seller(
   const { api, t, locale, group, basket, lock, signedIn, onDone } = props;
   const labels = cartText[locale];
   const market = marketText[locale];
+  const marketPrice = useMarketPrice();
+  const choice = useContext(ClientMarketContext);
+  const unavailable = group.some((row) =>
+    marketUnavailable(choice?.profile, choice?.selected, row.offers[0]!.currency, choice?.rejected),
+  );
   const order = sellerOrder(group, basket);
   const { salon } = order.offer;
   const [delivery, setDelivery] = useState(props.initialCourier === salon.slug);
   const [openedCourier, setOpenedCourier] = useState(delivery);
+  if (unavailable)
+    return (
+      <Card>
+        <Text style={styles.seller}>{salon.name}</Text>
+        <ErrorText>{addressWords[locale].unavailableItems}</ErrorText>
+        {group.map((item) => (
+          <View key={item.id} style={styles.item}>
+            <Text>
+              {sizeName(item.name, item.offers[0]!)} × {basket.get(item.id)}
+            </Text>
+            <Button
+              kind="link"
+              disabled={lock.busy}
+              label={market.remove}
+              a11yLabel={market.remove + ': ' + item.name + ', ' + salon.name}
+              onPress={() => props.onChange(setQuantity(basket, item.id, 0))}
+            />
+          </View>
+        ))}
+      </Card>
+    );
   const shipping = delivery && order.courier;
   const checkout = {
     order,

@@ -1,6 +1,6 @@
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
-import { salonStock } from './market-fixture';
+import { mockClientMarket, salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import type { ClientAppointment } from '../../mobile-client/src/api';
 import { marketText } from '../../mobile-client/src/shop';
@@ -160,6 +160,7 @@ async function prepare(page: Page, locale: Locale) {
       },
     });
   });
+  await mockClientMarket(page, 'test-session');
   await reply(client + '/waitlist', { items: [] });
   await reply(client + '/me/summary', {
     completed: 1,

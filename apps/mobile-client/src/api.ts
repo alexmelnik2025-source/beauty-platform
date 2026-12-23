@@ -70,6 +70,9 @@ export type {
 };
 
 /** Task Q3: the "Sklep" tab — products salons sell to pick up at a visit. */
+export type MarketProfile = components['schemas']['ClientMarketProfile'];
+export type MarketChoice = NonNullable<MarketProfile['selection']>;
+export type MarketCountry = MarketProfile['countries'][number];
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
@@ -263,6 +266,16 @@ export class ClientApi {
 
   me(): Promise<ClientPerson> {
     return this.authed<ClientPerson>('GET', '/v1/client/me');
+  }
+
+  marketProfile(signal: AbortSignal): Promise<MarketProfile> {
+    return this.signedIn
+      ? this.authed('GET', '/v1/client/market', undefined, {}, signal)
+      : this.call('GET', '/v1/client/market/countries', undefined, undefined, {}, signal);
+  }
+
+  saveMarket(choice: MarketChoice, signal: AbortSignal): Promise<MarketProfile> {
+    return this.authed('PUT', '/v1/client/market', choice, {}, signal);
   }
 
   setReceiveVisitSummary(receiveVisitSummary: boolean): Promise<ClientPerson> {
