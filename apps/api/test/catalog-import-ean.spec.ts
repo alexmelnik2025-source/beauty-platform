@@ -345,3 +345,15 @@ it('keeps a rejected sibling out of the verified variant codes', async () => {
   });
   expect(await ctx.prisma.product.count()).toBe(1);
 });
+
+it('keeps literal legacy codes searchable without accepting them as GTINs for import or alias lookup', async () => {
+  const legacy = '0720171984954';
+  const card = await ctx.prisma.catalogProduct.create({ data: { name: 'Legacy', ean: legacy } });
+  await ctx.prisma.catalogProduct.create({ data: { name: 'Wrong ' + legacy } });
+  expect((await lookup(legacy).expect(200)).body.products).toMatchObject([{ id: card.id }]);
+  await lookup(legacy.slice(1)).expect(400);
+  expect((await run([{ ...item, ean: legacy }])).skipped).toEqual([
+    expect.stringContaining('Неверный EAN'),
+  ]);
+  expect(await ctx.prisma.product.count()).toBe(0);
+});

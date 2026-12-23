@@ -27,12 +27,17 @@ export class ProductFormService {
     code: string,
     limit: number,
   ): Promise<CatalogSearchResponse> {
-    await this.access.readable(m, locationId);
-    if (!validGtin(code)) throw new AppException(400, 'INVALID_EAN', 'Invalid GTIN');
+    const { products } = await this.shop.search(m, locationId, { q: code, limit });
+    if (!validGtin(code)) {
+      // The manual catalogue picker also serves older cards with non-GTIN
+      // codes. Only their literal codes qualify, never aliases or name hits.
+      const legacy = products.filter((p) => p.ean === code || p.matchedEan === code);
+      if (legacy.length) return { products: legacy };
+      throw new AppException(400, 'INVALID_EAN', 'Invalid GTIN');
+    }
     const cards = await eanCards(this.db, code);
     // Keep word results for the existing catalogue picker, but never let a
     // number in a name displace an exact code or resolve an ambiguous scan.
-    const { products } = await this.shop.search(m, locationId, { q: code, limit });
     const exact = await Promise.all(
       cards.map(async (c) => ({
         ...(products.find((p) => p.id === c.id) ?? (await this.shop.get(m, locationId, c.id))),
