@@ -1,7 +1,7 @@
 import { changeFavorite, favoriteFailure as favoriteErrorText } from './FavoritesView';
 import { useEffect, useId, useRef, useState } from 'react';
 import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { ClientApi, DirectorySalon, Locale, Specialty } from '../api';
+import { ApiError, type ClientApi, type DirectorySalon, type Locale, type Specialty } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { nearestSalons } from '../location';
@@ -153,7 +153,9 @@ export function HomeScreen(props: {
       if (!controller.signal.aborted) setNearby(nearestSalons(res.items, 4));
     }
     void load().catch(() => {
-      if (!controller.signal.aborted) setNearby([]);
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setNearby([]);
     });
     return () => {
       controller.abort();
@@ -181,38 +183,51 @@ export function HomeScreen(props: {
     return () => controller.abort();
   }, [api, locale, recent, recommended, loadedLocale]);
   useEffect(() => {
-    let live = true;
+    const requests = new Set<string>();
+    pending.current = requests;
+    setSaving([]);
     setFavorites(null);
     setFavoriteFailure('');
     if (signedIn && visible && hasRecommended)
       withNetworkTimeout(api.favorites())
         .then((res) => {
-          if (live) setFavorites(res.items.map((s) => s.slug));
+          if (pending.current === requests && api.signedIn)
+            setFavorites(res.items.map((s) => s.slug));
         })
         .catch((err) => {
-          if (live) setFavoriteFailure(favoriteErrorText(api, err, t));
+          if (pending.current === requests) setFavoriteFailure(favoriteErrorText(api, err, t));
         });
     return () => {
-      live = false;
+      pending.current = new Set();
     };
   }, [api, signedIn, visible, hasRecommended, t, favoriteAttempt]);
   async function toggleFavorite(slug: string) {
-    if (!favorites || pending.current.has(slug)) return;
-    pending.current.add(slug);
-    setSaving([...pending.current]);
+    const requests = pending.current;
+    if (!favorites || !api.signedIn || requests.has(slug)) return;
+    requests.add(slug);
+    setSaving([...requests]);
     setFavoriteFailure('');
     const saved = favorites.includes(slug);
     try {
-      await changeFavorite(api, slug, saved);
+      try {
+        await changeFavorite(api, slug, saved);
+      } catch (error) {
+        if (error instanceof ApiError || !api.signedIn || pending.current !== requests) throw error;
+        // Only reconcile this heart: other salons may still be saving.
+        const { items } = await withNetworkTimeout(api.favorites());
+        const next = items.some((item) => item.slug === slug);
+        if (next === saved) throw error;
+      }
+      if (pending.current !== requests || !api.signedIn) return;
       setFavorites(
         (current) =>
           current && (saved ? current.filter((s) => s !== slug) : [...new Set([...current, slug])]),
       );
     } catch (err) {
-      setFavoriteFailure(favoriteErrorText(api, err, t));
+      if (pending.current === requests) setFavoriteFailure(favoriteErrorText(api, err, t));
     } finally {
-      pending.current.delete(slug);
-      setSaving([...pending.current]);
+      requests.delete(slug);
+      if (pending.current === requests) setSaving([...requests]);
     }
   }
   function cards(items: RecentSalon[], variant: 'recommended' | 'recent' | 'ranked' | 'nearby') {
