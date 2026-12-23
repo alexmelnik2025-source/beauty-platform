@@ -1,3 +1,4 @@
+import { submission } from './seller-fixture';
 import { sampleImage } from './profile-image';
 import sharp from 'sharp';
 import { RequestMethod } from '@nestjs/common';
@@ -106,6 +107,7 @@ function discoverRoutes(ctx: TestContext): Route[] {
  */
 function validBody(route: Route): object {
   const p = route.path;
+  if (p.endsWith('/sellers/:sellerId/profile')) return submission;
   if (p.endsWith('/sellers')) return { name: 'Shop', locationIds: [currentIds?.locationId] };
   if (p.endsWith('/shop/orders/:orderId/status')) return { status: 'accepted' };
   if (p.endsWith('/photos/order')) return { ids: [currentIds?.photoId] };
@@ -688,7 +690,7 @@ async function snapshotOf(ids: Ids) {
     organization: await ctx.prisma.organization.findUnique({ where: { id: ids.orgId } }),
     sellers: await ctx.prisma.seller.findMany({
       where: { organizationId: ids.orgId },
-      include: { locations: true },
+      include: { locations: true, profile: true, countries: true },
     }),
     location: await ctx.prisma.location.findUnique({ where: { id: ids.locationId } }),
     services: await ctx.prisma.service.findMany({ where: { locationId: ids.locationId } }),

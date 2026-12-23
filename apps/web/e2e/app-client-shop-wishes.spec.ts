@@ -1,3 +1,4 @@
+import { seedVerifiedSeller } from './verified-seller';
 import { openSalonProductFromMarket } from './market-fixture';
 import { signInForBooking } from './booking-account';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
@@ -54,6 +55,7 @@ async function createSalon(api: APIRequestContext, name: string, email: string) 
   });
   await expect(created).toBeOK();
   const location = await created.json();
+  seedVerifiedSeller(location.id);
   return {
     base: `${locations}/${location.id}`,
     slug: location.slug,

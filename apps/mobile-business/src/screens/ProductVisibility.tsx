@@ -1,10 +1,12 @@
+import { useInlineError } from './SalonDraft';
+import { useScreenLifetime } from './HistoryScreen';
 import { FormGroup } from '../FormScrollView';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useContext, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type CatalogProduct, type Product } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { Button, colors, ErrorText } from '../ui';
+import { BusinessNetworkContext, Button, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
 export function ProductVisibility({
@@ -27,15 +29,19 @@ export function ProductVisibility({
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<CatalogProduct[] | null>(null);
   const [searchError, setSearchError] = useState('');
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const lifetime = useScreenLifetime(salon, product.id);
+  const [written, setWritten] = useState<Product | null>(null);
+  const [reloadFailed, setReloadFailed] = useState(false);
   const submitting = useRef(false);
   const revision = useRef(0);
   useEffect(
     () => () => {
       revision.current++;
     },
-    [],
+    [salon, product.id],
   );
   async function search(value: string) {
     const current = ++revision.current;
@@ -47,22 +53,41 @@ export function ProductVisibility({
       const result = await api.catalogSearch(salon.orgId, salon.locationId, value.trim());
       if (current === revision.current) setFound(result.products);
     } catch (e) {
-      if (current === revision.current) setSearchError(errorText(e, t));
+      if (current === revision.current) setSearchError(errorText(e, t) || t.error.network);
     }
   }
-  async function run(action: () => Promise<unknown>) {
+  async function run(action?: () => Promise<unknown>) {
     if (submitting.current) return;
+    const signal = lifetime.current!.signal;
     submitting.current = true;
     setBusy(true);
     setError('');
     try {
-      await action();
-      await onReload();
+      if (action) {
+        await action();
+        if (signal.aborted) return;
+        setWritten(product);
+        setPicking(false);
+        revision.current++;
+      }
+      setReloadFailed(false);
+      try {
+        await onReload();
+      } catch (cause) {
+        if (signal.aborted) return;
+        setReloadFailed(true);
+        setError(errorText(cause, t) || t.error.network);
+      }
     } catch (e) {
-      setError(e instanceof ApiError && e.code === 'EAN_TAKEN' ? s.eanTaken : errorText(e, t));
+      if (!signal.aborted)
+        setError(
+          e instanceof ApiError && e.code === 'EAN_TAKEN'
+            ? s.eanTaken
+            : errorText(e, t) || t.error.network,
+        );
     } finally {
       submitting.current = false;
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   function patch(changes: {
@@ -72,10 +97,20 @@ export function ProductVisibility({
   }) {
     return run(() => api.updateProduct(salon.orgId, salon.locationId, product.id, changes));
   }
+  // The shop also handles read errors in its header. Keep stale actions out
+  // of reach until a refreshed inventory replaces this product.
+  if (written === product)
+    return (
+      <View style={styles.section}>
+        <Text role="status">{t.salon.saved}</Text>
+        {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
+        {reloadFailed && <Button label={t.retry} disabled={busy} onPress={() => void run()} />}
+      </View>
+    );
   const canMarket = product.inSalonShop && Boolean(product.catalogProductId);
   return (
     <View style={styles.section}>
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
       <Button
         kind="secondary"
         label={product.inSalonShop ? s.hideFromSalon : s.showInSalon}
@@ -138,7 +173,9 @@ export function ProductVisibility({
               accessibilityLabel={s.search}
               accessibilityHint={searchError || undefined}
               aria-invalid={Boolean(searchError)}
-              aria-describedby={searchError ? `catalog-search-error-${product.id}` : undefined}
+              aria-describedby={
+                inlineError(searchError) ? `catalog-search-error-${product.id}` : undefined
+              }
               value={query}
               onChangeText={(v) => void search(v)}
               style={[styles.input, !!searchError && { borderColor: colors.danger }]}
@@ -146,7 +183,7 @@ export function ProductVisibility({
             {searchError ? (
               <>
                 <ErrorText nativeID={`catalog-search-error-${product.id}`}>
-                  ! {searchError}
+                  {inlineError(searchError) && '! ' + searchError}
                 </ErrorText>
                 <Button
                   kind="secondary"
@@ -171,14 +208,7 @@ export function ProductVisibility({
                   label={s.choose}
                   a11yLabel={fill(s.chooseCard, { name: c.name })}
                   disabled={busy}
-                  onPress={() =>
-                    void run(async () => {
-                      await api.updateProduct(salon.orgId, salon.locationId, product.id, {
-                        catalogProductId: c.id,
-                      });
-                      setPicking(false);
-                    })
-                  }
+                  onPress={() => void patch({ catalogProductId: c.id })}
                 />
               </View>
             ))
@@ -193,15 +223,16 @@ export function ProductVisibility({
             disabled={busy}
             onPress={() =>
               void run(async () => {
+                const signal = lifetime.current!.signal;
                 const made = await api.createCatalogCard(salon.orgId, salon.locationId, {
                   name: product.name,
                   ean:
                     product.barcode && /^\d{8,14}$/.test(product.barcode) ? product.barcode : null,
                 });
+                if (signal.aborted) return;
                 await api.updateProduct(salon.orgId, salon.locationId, product.id, {
                   catalogProductId: made.id,
                 });
-                setPicking(false);
               })
             }
           />

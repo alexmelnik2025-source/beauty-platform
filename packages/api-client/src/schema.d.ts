@@ -3747,6 +3747,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/sellers/{sellerId}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read legal details, seller verification and separate country grants */
+        get: operations["SellersController_profile"];
+        /** Accept the seller agreement and submit a profile for review */
+        put: operations["SellersController_submitProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/shop/catalog/form": {
         parameters: {
             query?: never;
@@ -9488,9 +9506,49 @@ export interface components {
             organizationId: string;
             name: string;
             /** @enum {string} */
-            status: "draft";
+            status: "draft" | "pending" | "needs_data" | "verified" | "rejected" | "blocked";
             version: number;
             locationIds: string[];
+        };
+        SellerProfile: {
+            seller: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                organizationId: string;
+                name: string;
+                /** @enum {string} */
+                status: "draft" | "pending" | "needs_data" | "verified" | "rejected" | "blocked";
+                version: number;
+                locationIds: string[];
+            };
+            profile: {
+                /** @enum {string} */
+                sellerType: "salon" | "barbershop" | "independent" | "online_store" | "distributor" | "manufacturer" | "brand_store";
+                legalName: string;
+                registrationNumber: string;
+                registrationCountry: string;
+                legalAddress: string;
+                taxStatus: string;
+                vatId: string | null;
+                representative: string;
+                /** Format: email */
+                contactEmail: string;
+                contactPhone: string;
+                returnCountry: string;
+                returnAddress: string;
+                agreementVersion: string;
+                /** Format: uuid */
+                acceptedBy: string;
+                /** Format: date-time */
+                acceptedAt: string;
+            } | null;
+            agreementVersion: string;
+            countries: {
+                iso2: string;
+                name: string;
+            }[];
+            permittedCountries: string[];
         };
         Sellers: {
             /** Format: uuid */
@@ -9499,7 +9557,7 @@ export interface components {
             organizationId: string;
             name: string;
             /** @enum {string} */
-            status: "draft";
+            status: "draft" | "pending" | "needs_data" | "verified" | "rejected" | "blocked";
             version: number;
             locationIds: string[];
         }[];
@@ -9592,8 +9650,10 @@ export interface components {
             street: string | null;
             postalCode: string | null;
             city: string | null;
-            /** @enum {string} */
-            country: "PL";
+            country: string;
+            originCountry?: string | null;
+            destinationCountry?: string;
+            shippingCurrency?: string;
             currency: string;
             /** @enum {string} */
             paymentMethod: "cod" | "at_salon";
@@ -9609,6 +9669,7 @@ export interface components {
                 productId: string | null;
                 name: string;
                 unitPriceGrosze: number;
+                currency?: string;
                 quantity: number;
             }[];
         };
@@ -9627,8 +9688,10 @@ export interface components {
                 street: string | null;
                 postalCode: string | null;
                 city: string | null;
-                /** @enum {string} */
-                country: "PL";
+                country: string;
+                originCountry?: string | null;
+                destinationCountry?: string;
+                shippingCurrency?: string;
                 currency: string;
                 /** @enum {string} */
                 paymentMethod: "cod" | "at_salon";
@@ -9644,6 +9707,7 @@ export interface components {
                     productId: string | null;
                     name: string;
                     unitPriceGrosze: number;
+                    currency?: string;
                     quantity: number;
                 }[];
             }[];
@@ -15400,16 +15464,22 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    items: {
-                        /** Format: uuid */
-                        productId: string;
-                        quantity: number;
-                    }[];
                     /**
                      * @default pl
                      * @enum {string}
                      */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    country?: string;
+                    originCountry?: string;
+                    destinationCountry?: string;
+                    currency?: string;
+                    shippingCurrency?: string;
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                        currency?: string;
+                    }[];
                     /** Format: date-time */
                     pickupAt: string;
                 };
@@ -15438,23 +15508,27 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    name: string;
-                    phone: string;
                     /**
                      * @default pl
                      * @enum {string}
                      */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
-                    street: string;
-                    postalCode: string;
-                    city: string;
-                    /** @constant */
-                    country: "PL";
+                    country: string;
+                    originCountry?: string;
+                    destinationCountry?: string;
+                    currency?: string;
+                    shippingCurrency?: string;
                     items: {
                         /** Format: uuid */
                         productId: string;
                         quantity: number;
+                        currency?: string;
                     }[];
+                    name: string;
+                    phone: string;
+                    street: string;
+                    postalCode: string;
+                    city: string;
                 };
             };
         };
@@ -17023,16 +17097,22 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    items: {
-                        /** Format: uuid */
-                        productId: string;
-                        quantity: number;
-                    }[];
                     /**
                      * @default pl
                      * @enum {string}
                      */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    country?: string;
+                    originCountry?: string;
+                    destinationCountry?: string;
+                    currency?: string;
+                    shippingCurrency?: string;
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        quantity: number;
+                        currency?: string;
+                    }[];
                     /** Format: date-time */
                     pickupAt: string;
                     email: string;
@@ -17063,23 +17143,27 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    name: string;
-                    phone: string;
                     /**
                      * @default pl
                      * @enum {string}
                      */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
-                    street: string;
-                    postalCode: string;
-                    city: string;
-                    /** @constant */
-                    country: "PL";
+                    country: string;
+                    originCountry?: string;
+                    destinationCountry?: string;
+                    currency?: string;
+                    shippingCurrency?: string;
                     items: {
                         /** Format: uuid */
                         productId: string;
                         quantity: number;
+                        currency?: string;
                     }[];
+                    name: string;
+                    phone: string;
+                    street: string;
+                    postalCode: string;
+                    city: string;
                     email: string;
                     code: string;
                 };
@@ -17249,6 +17333,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Seller"];
+                };
+            };
+        };
+    };
+    SellersController_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfile"];
+                };
+            };
+        };
+    };
+    SellersController_submitProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    sellerType: "salon" | "barbershop" | "independent" | "online_store" | "distributor" | "manufacturer" | "brand_store";
+                    legalName: string;
+                    registrationNumber: string;
+                    registrationCountry: string;
+                    legalAddress: string;
+                    taxStatus: string;
+                    vatId: string | null;
+                    representative: string;
+                    contactEmail: string;
+                    contactPhone: string;
+                    returnCountry: string;
+                    returnAddress: string;
+                    version: number;
+                    agreementVersion: string;
+                    /** @constant */
+                    acceptAgreement: true;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfile"];
                 };
             };
         };

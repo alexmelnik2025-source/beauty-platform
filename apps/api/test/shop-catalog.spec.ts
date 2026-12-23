@@ -1,3 +1,4 @@
+import { verifiedSeller } from './seller-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { publishMarket } from './country-fixture';
 import { registeredResponseSchema } from '../src/common/openapi';
@@ -25,6 +26,8 @@ let base: string;
 let otherBase: string;
 let slug: string;
 let otherSlug: string;
+let locationId: string;
+let otherLocationId: string;
 
 const POMADE = { name: 'Reuzel Pink Pomade', brand: 'Reuzel', ean: '0859104005020' };
 
@@ -47,6 +50,7 @@ beforeEach(async () => {
   owner = await signUp(ctx, 'owner@example.com');
   const salon = await createOrgWithLocation(ctx, owner, 'Barber');
   base = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}`;
+  locationId = salon.locationId;
   slug = salon.slug;
   staffUser = await signUp(ctx, 'kasia@example.com');
   await ctx.prisma.membership.create({
@@ -60,6 +64,7 @@ beforeEach(async () => {
   other = await signUp(ctx, 'other@example.com');
   const second = await createOrgWithLocation(ctx, other, 'Fryzjer');
   otherBase = `/v1/organizations/${second.orgId}/locations/${second.locationId}`;
+  otherLocationId = second.locationId;
   otherSlug = second.slug;
   // Both salons are open for online booking: only then do clients see their products.
   await ctx.prisma.location.updateMany({
@@ -335,6 +340,8 @@ describe('What clients see', () => {
   });
 
   it('the "Sklep" tab: one card with every salon’s offer, cheapest available first', async () => {
+    await verifiedSeller(ctx, locationId, owner.userId);
+    await verifiedSeller(ctx, otherLocationId, other.userId);
     const card = await createCard({ ...POMADE, category: 'styling' });
     const beard = await createCard({ name: 'Olejek do brody', category: 'beard' });
     // This salon: the pomade in the tab, the oil only on its own page.
@@ -542,6 +549,8 @@ it('never compares prices across markets or relabels a stale offer after the loc
     where: { slug: otherSlug },
     data: { country: 'SK', currency: 'EUR' },
   });
+  await verifiedSeller(ctx, locationId, owner.userId);
+  await verifiedSeller(ctx, otherLocationId, other.userId);
   await createProduct({ ...fields, priceGrosze: 900 }, other, otherBase);
   const detail = () =>
     ctx

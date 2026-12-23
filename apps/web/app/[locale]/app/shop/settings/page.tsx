@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import type { Location } from '@/lib/types';
+import { SellerSettings } from '@/components/shop/SellerSettings';
 import { ShippingSettings } from '@/components/shop/ShippingSettings';
 import { ErrorBox } from '@/components/ui';
 import { useSession } from '@/components/Session';
@@ -39,6 +40,7 @@ export default function ShopSettingsPage() {
     <div className="page stack">
       <h1>{t.nav.shopSettings}</h1>
       {error && <ErrorBox>{error}</ErrorBox>}
+      {role === 'owner' && <SellerSettings key={base} />}
       {settings?.id === location.id && (
         <>
           <ShippingSettings key={base} base={base} loc={settings} onSaved={setSettings} />

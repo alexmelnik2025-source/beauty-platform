@@ -1,3 +1,4 @@
+import { seedVerifiedSeller } from './verified-seller';
 import {
   expect,
   test,
@@ -30,7 +31,7 @@ async function json<T>(res: APIResponse): Promise<T> {
   return (res.status() === 204 ? undefined : await res.json()) as T;
 }
 
-async function salonOf(api: APIRequestContext, email: string, name: string) {
+async function salonOf(api: APIRequestContext, email: string, name: string, verified = true) {
   await json(
     await api.post('/v1/auth/register', {
       headers: freshAddress(),
@@ -66,6 +67,7 @@ async function salonOf(api: APIRequestContext, email: string, name: string) {
       },
     }),
   );
+  if (verified) seedVerifiedSeller(location.id);
   return { auth, base: `/v1/organizations/${org.id}/locations/${location.id}` };
 }
 
@@ -182,5 +184,67 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await context.close();
   } finally {
     businessApp.server.close();
+  }
+});
+
+test('A06 · the owner creates a seller and reopens the submitted profile at 320px', async ({
+  browser,
+  request,
+}) => {
+  const email = `seller-a06-${run}@example.com`;
+  await salonOf(request, email, 'Studio A06 ' + run, false);
+  const business = await serveApp('mobile-business');
+  const context = await browser.newContext({
+    viewport: PHONE,
+    locale: 'pl-PL',
+    isMobile: true,
+    extraHTTPHeaders: freshAddress(),
+  });
+  try {
+    const page = await context.newPage();
+    await signInToApp(page, business.url, email);
+    await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
+    await page.getByRole('tab', { name: 'Ustawienia', exact: true }).click();
+    const button = (name: string | RegExp) =>
+      page.getByRole('button', { name, exact: typeof name === 'string' });
+    const profile = button('Profil sprzedawcy');
+    await profile.click();
+    await button(/^Utwórz profil dla/).click();
+    await expect(page.getByText('Weryfikacja · Wersja robocza')).toBeVisible();
+    await button('Typ sprzedawcy · Wybierz').click();
+    await button('Barbershop').click();
+    await button('Kraj rejestracji firmy · Wybierz').click();
+    await button('Deutschland').click();
+    await button('Kraj zwrotu · Wybierz').click();
+    await button('Polska').click();
+    for (const [label, value] of [
+      ['Pełna nazwa firmy', 'Studio A06'],
+      ['Numer rejestracyjny firmy', '12345'],
+      ['Adres siedziby z kodem pocztowym', 'Markt 1, 10115 Berlin'],
+      ['Status podatkowy', 'VAT'],
+      ['Imię i nazwisko przedstawiciela', 'Jan Nowak'],
+      ['E-mail kontaktowy', email],
+      ['Telefon kontaktowy', '+48500123456'],
+      ['Adres do zwrotów z kodem pocztowym', 'Polna 5, 00-001 Warszawa'],
+    ] as const)
+      await page.getByLabel(label, { exact: true }).fill(value);
+    const submit = button('Wyślij do weryfikacji');
+    await submit.click();
+    await expect(page.getByText(/Potwierdź akceptację umowy/)).toBeVisible();
+    await page.getByRole('checkbox', { name: /Akceptuję/ }).click();
+    await submit.click();
+    await expect(page.getByText('Profil wysłany do weryfikacji.')).toBeVisible();
+    await profile.click();
+    await profile.click();
+    await expect(page.getByText('Weryfikacja · W trakcie')).toBeVisible();
+    await expect(page.getByText('Zezwolenia na sprzedaż · Brak')).toBeVisible();
+    await expect(button('Typ sprzedawcy · Barbershop')).toBeVisible();
+    await expect(page.getByLabel('Adres do zwrotów z kodem pocztowym')).toHaveValue(
+      'Polna 5, 00-001 Warszawa',
+    );
+    await expect(page.getByRole('checkbox', { name: /Akceptuję/ })).not.toBeChecked();
+  } finally {
+    await context.close();
+    business.server.close();
   }
 });

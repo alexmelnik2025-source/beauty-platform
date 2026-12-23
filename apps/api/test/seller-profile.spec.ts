@@ -1,0 +1,193 @@
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { sellerProfileSchema } from '../src/shop/sellers.schemas';
+import {
+  createTestApp,
+  createOrgWithLocation,
+  LEGAL_TEXTS,
+  resetState,
+  signUp,
+  type SignedInUser,
+  type TestContext,
+} from './helpers';
+import { submission, verifiedSeller } from './seller-fixture';
+
+let ctx: TestContext;
+let owner: SignedInUser;
+let salon: Awaited<ReturnType<typeof createOrgWithLocation>>;
+let sellerId: string;
+let path: string;
+
+beforeAll(async () => {
+  ctx = await createTestApp();
+});
+afterAll(async () => {
+  await ctx.app.close();
+});
+beforeEach(async () => {
+  await resetState(ctx);
+  owner = await signUp(ctx, 'owner@example.com');
+  salon = await createOrgWithLocation(ctx, owner, 'Studio');
+  const seller = await ctx.prisma.seller.create({
+    data: {
+      organizationId: salon.orgId,
+      name: 'Shop',
+      locations: { create: { locationId: salon.locationId } },
+    },
+  });
+  sellerId = seller.id;
+  path = '/v1/organizations/' + salon.orgId + '/sellers/' + sellerId + '/profile';
+});
+const submit = (body: object, who = owner) => ctx.http().put(path).set(who.auth).send(body);
+
+it('stores the owner and server time, audits consent, and keeps legal data out of shop lists', async () => {
+  const read = async () =>
+    sellerProfileSchema.parse((await ctx.http().get(path).set(owner.auth).expect(200)).body);
+  expect(await read()).toMatchObject({
+    seller: { status: 'draft' },
+    profile: null,
+    permittedCountries: [],
+  });
+  const input = {
+    ...submission,
+    registrationCountry: 'DE',
+    vatId: 'DE123456789',
+    returnAddress: '  Post 5  ',
+  };
+  const { body } = await submit(input).expect(200);
+  expect(await read()).toEqual(body);
+  expect(body).toMatchObject({
+    seller: { status: 'pending', version: 2 },
+    profile: {
+      registrationCountry: 'DE',
+      vatId: input.vatId,
+      returnAddress: 'Post 5',
+      returnCountry: 'PL',
+      acceptedBy: owner.userId,
+      agreementVersion: '1',
+      acceptedAt: expect.any(String),
+    },
+    permittedCountries: [],
+  });
+  const log = await ctx.prisma.auditLog.findFirstOrThrow({ where: { entityId: sellerId } });
+  expect(log).toMatchObject({
+    actorUserId: owner.userId,
+    metadata: { agreementVersion: '1', acceptedAt: body.profile.acceptedAt },
+  });
+  expect(JSON.stringify(log)).not.toContain(input.contactEmail);
+  const list = await ctx
+    .http()
+    .get('/v1/organizations/' + salon.orgId + '/sellers')
+    .set(owner.auth)
+    .expect(200);
+  expect(list.body).toEqual([body.seller]);
+  await submit({ ...submission, legalName: 'Stale' }).expect(409);
+  expect(await read()).toEqual(body);
+});
+
+it('requires complete details, current consent and platform-controlled verification and permissions', async () => {
+  for (const invalid of [
+    { returnAddress: ' ' },
+    { legalName: '' },
+    { contactEmail: 'bad' },
+    { contactPhone: '------' },
+    { registrationCountry: 'ZZ' },
+    { returnCountry: 'XX' },
+    { sellerType: 'unknown' },
+    { acceptAgreement: false },
+    { acceptAgreement: undefined },
+    { status: 'verified' },
+    { permittedCountries: ['PL'] },
+    { acceptedBy: owner.userId },
+    { acceptedAt: new Date() },
+  ]) {
+    await submit({ ...submission, ...invalid }).expect(400);
+  }
+  await submit({ ...submission, agreementVersion: 'old' }).expect(409);
+  expect(await ctx.prisma.sellerProfile.count()).toBe(0);
+  expect(await ctx.prisma.sellerCountry.count()).toBe(0);
+  expect(await ctx.prisma.seller.findUnique({ where: { id: sellerId } })).toMatchObject({
+    version: 1,
+    status: 'draft',
+  });
+});
+
+it('does not expose legal data or allow a shop manager to accept the agreement', async () => {
+  const manager = await signUp(ctx, 'manager@example.com');
+  await ctx.prisma.membership.create({
+    data: {
+      organizationId: salon.orgId,
+      userId: manager.userId,
+      role: 'manager',
+      locations: { create: { locationId: salon.locationId } },
+    },
+  });
+  await ctx.http().get(path).set(manager.auth).expect(403);
+  await submit(submission, manager).expect(403);
+  await ctx.http().get(path).expect(401);
+  expect(await ctx.prisma.sellerProfile.count()).toBe(0);
+});
+
+it('gates both Market paths and city search by status and separate country permission, leaving the salon shop open', async () => {
+  const { locationId, slug } = salon;
+  await ctx.prisma.location.update({
+    where: { id: locationId },
+    data: { ...LEGAL_TEXTS, onlineBookingEnabled: true, marketVerified: true },
+  });
+  const base = '/v1/organizations/' + salon.orgId + '/locations/' + locationId;
+  const { body: card } = await ctx
+    .http()
+    .post(base + '/shop/catalog')
+    .set(owner.auth)
+    .send({ name: 'Clay' })
+    .expect(201);
+  const { body: product } = await ctx
+    .http()
+    .post(base + '/products')
+    .set(owner.auth)
+    .send({
+      name: 'Clay',
+      priceGrosze: 1000,
+      catalogProductId: card.id,
+      inSalonShop: true,
+      inMarketplace: true,
+    })
+    .expect(201);
+  const market = '/v1/public/shop/products';
+  const check = async (visible: boolean) => {
+    for (const suffix of ['', '?city=Warszawa']) {
+      const { body } = await ctx
+        .http()
+        .get(market + suffix)
+        .expect(200);
+      expect(body.total).toBe(visible ? 1 : 0);
+      expect(body.products).toHaveLength(visible ? 1 : 0);
+    }
+    await ctx
+      .http()
+      .get(market + '/' + card.id)
+      .expect(visible ? 200 : 404);
+    const shop = await ctx
+      .http()
+      .get('/v1/public/locations/' + slug + '/products')
+      .expect(200);
+    expect(shop.body.products).toMatchObject([{ id: product.id, inMarketplace: visible }]);
+  };
+  const verify = () =>
+    ctx.prisma.seller.update({ where: { id: sellerId }, data: { status: 'verified' } });
+  await check(false);
+  await submit(submission).expect(200);
+  await ctx.prisma.sellerCountry.create({ data: { sellerId, countryCode: 'DE' } });
+  await verify();
+  await check(false);
+  await ctx.prisma.sellerCountry.create({ data: { sellerId, countryCode: 'PL' } });
+  await check(true);
+  await submit({ ...submission, version: 2, returnAddress: 'Updated address' }).expect(200);
+  await check(false);
+  await verify();
+  await check(true);
+  await ctx.prisma.seller.update({ where: { id: sellerId }, data: { status: 'blocked' } });
+  await submit({ ...submission, version: 3 }).expect(403);
+  await check(false);
+  await verifiedSeller(ctx, locationId, owner.userId);
+  await check(false);
+});
