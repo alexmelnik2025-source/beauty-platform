@@ -1,9 +1,10 @@
+import { withNetworkTimeout } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale } from '../api';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type WorkingHours } from '../api';
 import { addDays, dayTitle, timeOffText, weekRows } from '../day';
 import { useTeamRead } from '../team';
 import { errorText } from '../errors';
@@ -22,6 +23,17 @@ import {
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { StaffProfileSection } from './StaffProfileSection';
+
+function sameWeek(hours: WorkingHours, days: WorkingHours['weekly']) {
+  const saved = weekInputs(hours);
+  const requested = weekInputs({ weekly: days });
+  return Object.keys(saved).every((day) => saved[Number(day)] === requested[Number(day)]);
+}
+
+function offErrorField(error: unknown) {
+  if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) return;
+  return error.details.find(({ path }) => ['start', 'end', 'note'].includes(path))?.path;
+}
 
 /**
  * A specialist's schedule: weekly hours, special days and time off — the signed-in person's own,
@@ -76,7 +88,13 @@ export function ScheduleScreen(props: {
     `schedule.${staffId}.form`,
     null,
   );
-  const [offProblem, setOffProblem] = useState('');
+  const [offProblem, setProblem] = useState('');
+  const [offField, setOffField] = useState('end');
+  function setOffProblem(message: string, field = 'end') {
+    setProblem(message);
+    setOffField(field);
+  }
+  const verifyWeek = useRef(false);
   const offErrorId = useId();
   const [removing, setRemoving] = useState<string | null>(null);
   const [weekEdits, setWeekEdits, resetWeek] = useFormDraft<Record<number, string> | null>(
@@ -150,7 +168,9 @@ export function ScheduleScreen(props: {
       'offs',
       async () => {
         // A previous POST may have succeeded even if its response never reached the phone.
-        const existing = await api.timeOff(salon.orgId, salon.locationId, staffId);
+        const existing = await withNetworkTimeout(
+          api.timeOff(salon.orgId, salon.locationId, staffId),
+        );
         const status = timeOffStatus(existing, body, hours.timezone);
         if (status !== 'available') {
           setOffs(existing);
@@ -159,15 +179,14 @@ export function ScheduleScreen(props: {
           return false;
         }
         try {
-          const added = await api.addTimeOff(salon.orgId, salon.locationId, staffId, body);
+          const added = await withNetworkTimeout(
+            api.addTimeOff(salon.orgId, salon.locationId, staffId, body),
+          );
           setOffs([...existing, added].sort((a, b) => a.start.localeCompare(b.start)));
         } catch (e) {
-          if (
-            e instanceof ApiError &&
-            e.code === 'VALIDATION_ERROR' &&
-            e.details.some(({ path }) => path === 'end')
-          ) {
-            setOffProblem(errorText(e, t) || t.error.network);
+          const field = offErrorField(e);
+          if (field) {
+            setOffProblem(errorText(e, t) || t.error.network, field);
             return false;
           }
           throw e;
@@ -186,14 +205,32 @@ export function ScheduleScreen(props: {
     await run(
       'hours',
       async () => {
+        if (verifyWeek.current) {
+          const current = await withNetworkTimeout(
+            api.workingHours(salon.orgId, salon.locationId, staffId),
+          );
+          if (sameWeek(current, body.days)) {
+            setHours(current);
+            verifyWeek.current = false;
+            return;
+          }
+        }
         try {
-          setHours(await api.setWorkingHours(salon.orgId, salon.locationId, staffId, body.days));
+          setHours(
+            await withNetworkTimeout(
+              api.setWorkingHours(salon.orgId, salon.locationId, staffId, body.days),
+            ),
+          );
+          verifyWeek.current = false;
         } catch (e) {
-          if (e instanceof ApiError && e.code === 'VALIDATION_ERROR') {
+          verifyWeek.current =
+            !(e instanceof ApiError) || e.status < 300 || e.status === 408 || e.status >= 500;
+          if (!verifyWeek.current && e instanceof ApiError) {
             // The request omits days off, so the array index is not the weekday.
-            const match = /^days\.(\d+)(?:\.|$)/.exec(e.details[0]?.path ?? '');
-            const day = match && body.days[Number(match[1])];
-            if (day) {
+            for (const { path } of e.details) {
+              const match = /^days\.(\d+)(?:\.|$)/.exec(path);
+              const day = match && body.days[Number(match[1])];
+              if (!day) continue;
               setBadDay(day.weekday);
               return false;
             }
@@ -588,7 +625,10 @@ export function ScheduleScreen(props: {
               {(form.part !== null ? (['from'] as const) : (['from', 'to'] as const)).map((key) => {
                 // Task 338: one day ("Dzień") for a part of a day, "Od"/"Do" for whole days.
                 const label = form.part !== null ? s.specialDay : key === 'from' ? s.from : s.to;
-                const invalid = key === 'to' && !!offProblem;
+                const invalid =
+                  form.part === null &&
+                  !!offProblem &&
+                  offField === (key === 'from' ? 'start' : 'end');
                 return (
                   <View
                     key={key}
@@ -624,7 +664,7 @@ export function ScheduleScreen(props: {
                 <View style={styles.dateRow}>
                   <Text style={styles.label}>{s.offHours}</Text>
                   <FormField
-                    error={offProblem}
+                    error={offField !== 'note' ? offProblem : undefined}
                     editable={!busy}
                     accessibilityLabel={s.offHours}
                     placeholder="12:00–15:00"
@@ -638,13 +678,17 @@ export function ScheduleScreen(props: {
                   />
                 </View>
               ) : null}
-              <TextInput
+              <FormField
+                error={offField === 'note' ? offProblem : undefined}
                 editable={!busy}
                 accessibilityLabel={s.note}
                 placeholder={s.note}
                 value={form.note}
                 maxLength={200}
-                onChangeText={(note) => setForm({ ...form, note })}
+                onChangeText={(note) => {
+                  if (offField === 'note') setOffProblem('');
+                  setForm({ ...form, note });
+                }}
                 style={styles.input}
               />
               <View style={styles.row}>

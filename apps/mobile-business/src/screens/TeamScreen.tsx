@@ -1,3 +1,4 @@
+import { withNetworkTimeout } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
@@ -83,7 +84,8 @@ export function TeamScreen(props: {
   );
   const invitations = useTeamRead(
     useCallback(
-      () => (canManageAccess ? api.invitations(salon.orgId) : Promise.resolve([])),
+      () =>
+        canManageAccess ? withNetworkTimeout(api.invitations(salon.orgId)) : Promise.resolve([]),
       [api, salon, canManageAccess],
     ),
     t,
@@ -187,13 +189,22 @@ export function TeamScreen(props: {
           return;
         }
         before = list.map((i) => i.id);
-        await api.invite(salon.orgId, body);
+        await withNetworkTimeout(api.invite(salon.orgId, body));
       }
       closeForm();
       setInfo(fill(z.sent, { email: checked.body.email }));
       if (!existing) await invitations.reload();
     } catch (e) {
-      if (before && uncertainWrite(e)) setPending(before);
+      // Even a successful POST can arrive with a truncated JSON body.
+      if (
+        before &&
+        (uncertainWrite(e) || (e instanceof ApiError && (e.status < 300 || e.status === 408)))
+      ) {
+        setPending(before);
+        setInviteProblem(null);
+        setError(t.error.network);
+        return;
+      }
       const kind = inviteError(e);
       if (kind === 'alreadyMember' || kind === 'email' || kind === 'phone') {
         setError('');

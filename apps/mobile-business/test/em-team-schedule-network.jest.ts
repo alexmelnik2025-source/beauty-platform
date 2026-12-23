@@ -1,0 +1,320 @@
+import { expect, it, jest } from '@jest/globals';
+import { Children, isValidElement, type ReactNode } from 'react';
+import { ApiError, type BusinessApi, type Calendar, type WorkingHours } from '../src/api';
+import { pl as t } from '../src/locales/pl';
+import { TeamScreen } from '../src/screens/TeamScreen';
+import { TeamHoursScreen } from '../src/screens/TeamHoursScreen';
+import { ScheduleScreen } from '../src/screens/ScheduleScreen';
+import { ShiftReminderScreen } from '../src/screens/ShiftReminderScreen';
+
+jest.mock('react-native', () => ({
+  ...jest.requireActual<object>('react-native-web'),
+  BackHandler: { addEventListener: jest.fn() },
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+}));
+jest.mock('../src/screens/StaffProfileSection', () => ({}));
+jest.mock('../src/screens/PermissionsScreen', () => ({}));
+jest.mock('../src/screens/StaffDragHandle', () => ({}));
+
+// Run the screen handlers with stable hook slots across renders. Only mount effects
+// are needed here. Native layout and accessibility are exercised in Playwright.
+let slots: unknown[], cursor: number, mounting: boolean;
+function mockState(initial: unknown) {
+  const index = cursor++;
+  if (mounting) slots[index] = typeof initial === 'function' ? initial() : initial;
+  return [
+    slots[index],
+    (next: unknown) => {
+      slots[index] = typeof next === 'function' ? next(slots[index]) : next;
+    },
+  ];
+}
+jest.mock('react', () => ({
+  ...jest.requireActual<typeof import('react')>('react'),
+  useState: (initial: unknown) => mockState(initial),
+  useRef: (current: unknown) => mockState({ current })[0],
+  useId: () => 'field',
+  useEffect: (effect: () => void) => {
+    if (mounting) effect();
+  },
+  useCallback: (fn: unknown) => fn,
+  useContext: () => null,
+  useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
+}));
+
+type Control = {
+  label?: string;
+  accessibilityLabel?: string;
+  children?: ReactNode;
+  onPress?: () => void;
+  onChangeText?: (text: string) => void;
+  onAccessibilityAction?: (event: { nativeEvent: { actionName: string } }) => void;
+  error?: string;
+  busy?: boolean;
+  staffId?: string;
+};
+function controls(node: ReactNode): Control[] {
+  return Children.toArray(node).flatMap((child) =>
+    isValidElement<Control>(child) ? [child.props, ...controls(child.props.children)] : [],
+  );
+}
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+async function mount(screen: () => ReactNode) {
+  slots = [];
+  mounting = true;
+  const render = () => {
+    cursor = 0;
+    const result = controls(screen());
+    mounting = false;
+    return result;
+  };
+  render();
+  await settle();
+  const get = (name: string) =>
+    render().find((c) => c.label === name || c.accessibilityLabel === name)!;
+  return {
+    render,
+    get,
+    press: async (name: string) => {
+      get(name).onPress!();
+      await settle();
+    },
+  };
+}
+const today = '2026-12-23';
+const props = {
+  t,
+  locale: 'pl',
+  today,
+  staffId: 'a',
+  timeZone: 'UTC',
+  salon: {
+    orgId: 'o',
+    orgName: 'O',
+    locationId: 'l',
+    locationName: 'L',
+    role: 'owner',
+    city: '',
+    currency: 'PLN',
+  },
+  onBack: jest.fn<() => void>(),
+  onOpenHours: jest.fn<() => void>(),
+} as const;
+const anna = { id: 'a', displayName: 'Anna', active: true, sortOrder: 0 };
+const ola = { ...anna, id: 'b', displayName: 'Ola', sortOrder: 1 };
+const hours: WorkingHours = { timezone: 'UTC', weekly: [], overrides: [] };
+const invalid = (path: string) =>
+  new ApiError(400, 'bad', 'VALIDATION_ERROR', [{ path, message: 'bad' }]);
+
+it('checks a truncated invitation before sending again, including a changed role', async () => {
+  const email = 'em@example.test';
+  const invite = jest.fn(async () => {
+    throw new ApiError(201, 'Invalid JSON response');
+  });
+  const api = {
+    staff: async () => [],
+    members: async () => [],
+    invite,
+    invitations: async () =>
+      invite.mock.calls.length
+        ? [{ id: 'i', role: 'staff', email, status: 'pending', locationIds: ['l'] }]
+        : [],
+  } as unknown as BusinessApi;
+  const { press, get, render } = await mount(() => TeamScreen({ ...props, api }));
+  await press(t.team.newPerson);
+  get(t.team.email).onChangeText!(email);
+  await press(t.team.send);
+  await press(t.team.roles.manager);
+  await press(t.team.send);
+  expect(render().some((c) => c.children === t.rights.changedMeanwhile)).toBe(true);
+  await press(t.team.roles.staff);
+  await press(t.team.send);
+  expect(get(t.team.newPerson)).toBeDefined();
+  expect(invite).toHaveBeenCalledTimes(1);
+});
+
+it('opens only the new namesake after a lost creation response', async () => {
+  const createStaff = jest.fn(async () => {
+    throw new ApiError(201, 'Invalid JSON response');
+  });
+  const api = {
+    staff: async () => (createStaff.mock.calls.length ? [anna, { ...anna, id: 'new' }] : [anna]),
+    services: async () => [],
+    createStaff,
+  } as unknown as BusinessApi;
+  const { press, get, render } = await mount(() => TeamHoursScreen({ ...props, api }));
+  await press(t.staffProfile.add);
+  get(t.staffProfile.newName).onChangeText!('Anna');
+  await press(t.staffProfile.create);
+  await press(t.staffProfile.create);
+  expect(render()[0]?.staffId).toBe('new');
+  expect(createStaff).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the confirmed order after a gateway timeout', async () => {
+  const reorderStaff = jest.fn(async () => {
+    throw new ApiError(504, 'timeout');
+  });
+  const api = {
+    staff: async () =>
+      reorderStaff.mock.calls.length
+        ? [
+            { ...ola, sortOrder: 0 },
+            { ...anna, sortOrder: 1 },
+          ]
+        : [anna, ola],
+    reorderStaff,
+  } as unknown as BusinessApi;
+  const { get, render } = await mount(() => TeamHoursScreen({ ...props, api }));
+  get('Anna').onAccessibilityAction!({ nativeEvent: { actionName: 'moveDown' } });
+  await settle();
+  expect(
+    render()
+      .filter((c) => c.onAccessibilityAction)
+      .map((c) => c.accessibilityLabel),
+  ).toEqual(['Ola', 'Anna']);
+  expect(render().some((c) => c.children === t.staffProfile.orderSaved)).toBe(true);
+  expect(reorderStaff).toHaveBeenCalledTimes(1);
+});
+
+const s = t.schedule;
+it('maps the submitted day after a day off and verifies a lost weekly save', async () => {
+  let saved = hours;
+  const setWorkingHours = jest.fn(
+    async (_o: string, _l: string, _id: string, weekly: WorkingHours['weekly']) => {
+      if (setWorkingHours.mock.calls.length === 1) throw invalid('days.0.intervals.0.end');
+      saved = { ...hours, weekly };
+      throw new Error('lost');
+    },
+  );
+  const api = {
+    workingHours: async () => saved,
+    timeOff: async () => [],
+    setWorkingHours,
+  } as unknown as BusinessApi;
+  const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  await press(s.editWeek);
+  get('wtorek').onChangeText!('9-17');
+  await press(s.saveWeek);
+  expect(get('wtorek').error).toBeTruthy();
+  expect(get('poniedziałek').error).toBeUndefined();
+  expect(get(s.saveWeek).busy).toBe(false);
+  get('wtorek').onChangeText!('9-18');
+  await press(s.saveWeek);
+  await press(s.saveWeek);
+  expect(render().some((c) => c.children === s.weekSaved)).toBe(true);
+  expect(setWorkingHours).toHaveBeenCalledTimes(2);
+});
+
+it.each(['start', 'end', 'note'])(
+  'shows %s at the rejected field and avoids a second absence',
+  async (path) => {
+    let saved: unknown[] = [];
+    const addTimeOff = jest.fn(
+      async (_o: string, _l: string, _id: string, body: { start: string; end: string }) => {
+        if (addTimeOff.mock.calls.length === 1) throw invalid(path);
+        saved = [{ ...body, id: 'off', startsAt: body.start + 'Z', endsAt: body.end + 'Z' }];
+        throw new Error('lost');
+      },
+    );
+    const api = {
+      workingHours: async () => hours,
+      timeOff: async () => saved,
+      addTimeOff,
+    } as unknown as BusinessApi;
+    const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+    await press(s.add);
+    await press(s.save);
+    if (path === 'note') expect(get(s.note).error).toBe(t.error.generic);
+    else expect(get(path === 'start' ? s.from : s.to)).toMatchObject({ 'aria-invalid': true });
+    expect(get(s.save).busy).toBe(false);
+    await press(s.save);
+    await press(s.save);
+    expect(render().some((c) => c.children === s.added)).toBe(true);
+    expect(addTimeOff).toHaveBeenCalledTimes(2);
+  },
+);
+
+it('retries snooze once on a double tap and clears the error', async () => {
+  const snooze = jest
+    .fn<() => Promise<void>>()
+    .mockRejectedValueOnce(new Error('lost'))
+    .mockResolvedValue(undefined);
+  const refresh = jest.fn<() => Promise<void>>();
+  const reminder = {
+    date: today,
+    staffId: 'a',
+    end: '17:00',
+    visits: 2,
+    missing: 1,
+    canSnooze: true,
+    locked: false,
+  } as NonNullable<Calendar['reminder']>;
+  const { get, press } = await mount(() =>
+    ShiftReminderScreen({
+      ...props,
+      reminder,
+      open: props.onBack,
+      snooze,
+      refresh,
+      refreshing: false,
+      error: '',
+    }),
+  );
+  await press(t.reminder.snooze);
+  const retry = get(t.retry).onPress!;
+  retry();
+  retry();
+  await settle();
+  expect(snooze).toHaveBeenCalledTimes(2);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(get(t.retry)).toBeUndefined();
+});
+
+it('releases Save without posting when the absence check stalls', async () => {
+  const timeOff = jest
+    .fn<BusinessApi['timeOff']>()
+    .mockResolvedValueOnce([])
+    .mockImplementation(() => new Promise(() => {}));
+  const addTimeOff = jest.fn();
+  const api = { workingHours: async () => hours, timeOff, addTimeOff } as unknown as BusinessApi;
+  const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  await press(s.add);
+  jest.useFakeTimers();
+  try {
+    get(s.save).onPress!();
+    expect(get(s.save).busy).toBe(true);
+    await jest.advanceTimersByTimeAsync(30000);
+    expect(get(s.save).busy).toBe(false);
+    expect(render().some((c) => c.children === t.error.network)).toBe(true);
+    expect(addTimeOff).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('restores the last confirmed order on a server rejection even if a stale read would match', async () => {
+  const staff = jest
+    .fn(async () => [
+      { ...ola, sortOrder: 0 },
+      { ...anna, sortOrder: 1 },
+    ])
+    .mockResolvedValueOnce([anna, ola]);
+  const reorderStaff = jest.fn(async () => {
+    throw new ApiError(500, 'failed');
+  });
+  const api = { staff, reorderStaff } as unknown as BusinessApi;
+  const { get, render } = await mount(() => TeamHoursScreen({ ...props, api }));
+  get('Anna').onAccessibilityAction!({ nativeEvent: { actionName: 'moveDown' } });
+  await settle();
+  expect(
+    render()
+      .filter((c) => c.onAccessibilityAction)
+      .map((c) => c.accessibilityLabel),
+  ).toEqual(['Anna', 'Ola']);
+  expect(render().some((c) => c.children === t.error.generic)).toBe(true);
+  expect(staff).toHaveBeenCalledTimes(1);
+  expect(reorderStaff).toHaveBeenCalledTimes(1);
+});
