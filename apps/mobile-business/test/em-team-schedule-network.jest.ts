@@ -294,3 +294,27 @@ it('releases Save without posting when the absence check stalls', async () => {
     jest.useRealTimers();
   }
 });
+
+it('restores the last confirmed order on a server rejection even if a stale read would match', async () => {
+  const staff = jest
+    .fn(async () => [
+      { ...ola, sortOrder: 0 },
+      { ...anna, sortOrder: 1 },
+    ])
+    .mockResolvedValueOnce([anna, ola]);
+  const reorderStaff = jest.fn(async () => {
+    throw new ApiError(500, 'failed');
+  });
+  const api = { staff, reorderStaff } as unknown as BusinessApi;
+  const { get, render } = await mount(() => TeamHoursScreen({ ...props, api }));
+  get('Anna').onAccessibilityAction!({ nativeEvent: { actionName: 'moveDown' } });
+  await settle();
+  expect(
+    render()
+      .filter((c) => c.onAccessibilityAction)
+      .map((c) => c.accessibilityLabel),
+  ).toEqual(['Anna', 'Ola']);
+  expect(render().some((c) => c.children === t.error.generic)).toBe(true);
+  expect(staff).toHaveBeenCalledTimes(1);
+  expect(reorderStaff).toHaveBeenCalledTimes(1);
+});

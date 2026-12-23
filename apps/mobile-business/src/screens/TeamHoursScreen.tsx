@@ -21,7 +21,10 @@ async function staffWrite<T>(request: Promise<T>) {
   try {
     return await withNetworkTimeout(request);
   } catch (e) {
-    if (e instanceof ApiError && (e.status < 300 || e.status === 408 || e.status >= 500))
+    if (
+      e instanceof ApiError &&
+      (e.status < 300 || e.status === 408 || e.status === 502 || e.status === 504)
+    )
       throw new OfflineError();
     throw e;
   }
