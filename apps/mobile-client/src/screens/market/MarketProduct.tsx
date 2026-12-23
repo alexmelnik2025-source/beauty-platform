@@ -36,14 +36,15 @@ export function Address({
   const { salon } = offer;
   const [address, setAddress] = useState('');
   useEffect(() => {
+    setAddress('');
     if (salon.addressLine) return;
     const controller = new AbortController();
-    api.salon(salon.slug, { locale, signal: controller.signal }).then(
+    withNetworkTimeout(api.salon(salon.slug, { locale, signal: controller.signal })).then(
       (s) => {
         if (!controller.signal.aborted)
           setAddress([s.addressLine, s.city].filter(Boolean).join(', '));
       },
-      () => {},
+      () => controller.abort(),
     );
     return () => controller.abort();
   }, [api, locale, salon]);
@@ -93,11 +94,24 @@ export function MarketProduct(
   const comparable = offers.every((o) => o.currency === current?.currency);
   const type = productType(t, locale, p);
   const [beforeSalon, afterSalon] = words.at.split('{salon}');
+  // A size change can replace only some salons. Keep other reads bounded by
+  // their timeout, but never let a previous size publish its results.
+  const distanceReads = useRef(new Map<string, AbortController>());
+  useEffect(() => {
+    const reads = distanceReads.current;
+    return () => {
+      for (const controller of reads.values()) controller.abort();
+      reads.clear();
+    };
+  }, [api, locale, order, multi]);
+
   useEffect(() => {
     if (order !== 'nearest' || !multi) return;
     let live = true;
+    const reads = distanceReads.current;
     async function locateOffers() {
       setLocating(true);
+      setDistances(new Map());
       setDistanceError(false);
       const near = await clientLocation(true);
       if (!live) return;
@@ -106,9 +120,22 @@ export function MarketProduct(
         const salons = new Map(offers.map(({ salon }) => [salon.slug, salon]));
         await Promise.allSettled(
           Array.from(salons.values(), async (salon) => {
-            const list = await withNetworkTimeout(api.directory({ q: salon.name, near }));
-            const km = list.items.find((s) => s.slug === salon.slug)?.distanceKm;
-            if (km != null) found.set(salon.slug, km);
+            const controller = new AbortController();
+            reads.get(salon.slug)?.abort();
+            reads.set(salon.slug, controller);
+            try {
+              const list = await withNetworkTimeout(
+                api.directory(
+                  { q: salon.name, near },
+                  { locale, signal: controller.signal, refresh: true },
+                ),
+              );
+              const km = list.items.find((s) => s.slug === salon.slug)?.distanceKm;
+              if (km != null) found.set(salon.slug, km);
+            } finally {
+              controller.abort();
+              if (reads.get(salon.slug) === controller) reads.delete(salon.slug);
+            }
           }),
         );
       }
@@ -124,7 +151,7 @@ export function MarketProduct(
     return () => {
       live = false;
     };
-  }, [api, offers, order, multi]);
+  }, [api, locale, offers, order, multi]);
 
   return (
     <View style={styles.page}>

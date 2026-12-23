@@ -1,6 +1,13 @@
 import type { Dict } from './pl';
 
 export const uk: Dict = {
+  sellerReview: {
+    title: 'Перевірка продавців',
+    empty: 'Продавців поки немає.',
+    reason: 'Причина блокування',
+    required: 'Вкажіть причину блокування.',
+    block: 'Заблокувати',
+  },
   sellerProfile: {
     title: 'Профіль продавця',
     create: 'Створити профіль для {name}',
@@ -1035,6 +1042,7 @@ export const uk: Dict = {
     system: 'Система',
     day: 'день: {date}',
     actions: {
+      'seller.status_changed': 'Змінено статус перевірки продавця',
       'organization.created': 'Створено компанію',
       'organization.updated': 'Змінено дані компанії',
       'location.created': 'Додано салон',

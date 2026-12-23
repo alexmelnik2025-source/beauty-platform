@@ -124,58 +124,87 @@ test('retry after an offline inventory read distinguishes the empty catalogue fr
   expect(reads).toBe(2);
 });
 
-test('invalid quantity is linked to its field and a network retry preserves the delivery and query', async ({
-  page,
-}) => {
-  const wax = { ...product(3), catalogProductId: null };
-  let reads = 0,
-    writes = 0;
-  await page.route(productsUrl, (route) =>
-    ++reads === 2
-      ? route.abort('failed')
-      : route.fulfill({ json: { products: [wax], sold30Days: [], reserved: [] } }),
-  );
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
+for (const accepted of [false, true]) {
+  const title = accepted
+    ? 'a lost delivery response closes the form after the server confirms the new stock'
+    : 'invalid quantity is linked to its field and a network retry preserves the delivery and query';
+  test(title, async ({ page }) => {
+    const wax = { ...product(3), catalogProductId: null };
+    let reads = 0,
+      writes = 0;
+    await page.route(productsUrl, (route) =>
+      ++reads === 3
+        ? route.abort('failed')
+        : route.fulfill({ json: { products: [wax], sold30Days: [], reserved: [] } }),
+    );
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(productsUrl + '/' + wax.id + '/restock', async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ quantity: 2 });
+      if (++writes === 1) {
+        if (accepted) wax.stockQuantity = (wax.stockQuantity ?? 0) + 2;
+        return route.abort('failed');
+      }
+      await pending;
+      wax.stockQuantity = (wax.stockQuantity ?? 0) + 2;
+      await route.fulfill({ json: wax });
+    });
+    await openShop(page);
+    const search = page.getByLabel(p.search);
+    await search.fill('IQ-3');
+    const row = button(page, wax.name);
+    await row.click();
+    const restock = fill(p.restockFor, { name: wax.name });
+    await button(page, restock).click();
+    const quantity = page.getByRole('textbox', { name: restock });
+    await quantity.fill('0');
+    await expect(quantity).toHaveAccessibleDescription('! ' + p.deliveryInvalid);
+    const save = button(page, p.restockAdd);
+    await expect(save).toBeDisabled();
+    await quantity.fill('2');
+    await save.click();
+    await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
+    await expect(quantity).toHaveValue('2');
+    await expect(search).toHaveValue('IQ-3');
+    await expect(save).toBeDisabled();
+    expect(writes).toBe(1);
+    expect(reads).toBe(1);
+    const verification = page.waitForResponse(productsUrl);
+    await button(page, t.day.refresh).click();
+    const response = await verification;
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({
+      products: [{ id: wax.id, stockQuantity: accepted ? 5 : 3 }],
+    });
+    if (accepted) {
+      await expect(quantity).toHaveCount(0);
+      await expect(row).toContainText(fill(t.shop.pieces, { n: '5' }));
+      await expect(search).toHaveValue('IQ-3');
+      expect(writes).toBe(1);
+      expect(reads).toBe(2);
+      return;
+    }
+    await expect(save).toBeEnabled();
+    await expect(quantity).toHaveValue('2');
+    await expect(search).toHaveValue('IQ-3');
+    expect(writes).toBe(1);
+    await save.evaluate((el) => {
+      (el as HTMLElement).click();
+      (el as HTMLElement).click();
+    });
+    await expect.poll(() => writes).toBe(2);
+    release();
+    await expect.poll(() => reads).toBe(3);
+    await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
+    await expect(quantity).toHaveCount(0);
+    await expect(row).toContainText(fill(t.shop.pieces, { n: '5' }));
+    await expect(search).toHaveValue('IQ-3');
+    expect(writes).toBe(2);
+    expect(reads).toBe(4);
   });
-  await page.route(productsUrl + '/' + wax.id + '/restock', async (route) => {
-    expect(route.request().postDataJSON()).toEqual({ quantity: 2 });
-    if (++writes === 1) return route.abort('failed');
-    await pending;
-    wax.stockQuantity = (wax.stockQuantity ?? 0) + 2;
-    await route.fulfill({ json: wax });
-  });
-  await openShop(page);
-  const search = page.getByLabel(p.search);
-  await search.fill('IQ-3');
-  const row = button(page, wax.name);
-  await row.click();
-  const restock = fill(p.restockFor, { name: wax.name });
-  await button(page, restock).click();
-  const quantity = page.getByRole('textbox', { name: restock });
-  await quantity.fill('0');
-  await expect(quantity).toHaveAccessibleDescription('! ' + p.deliveryInvalid);
-  const save = button(page, p.restockAdd);
-  await expect(save).toBeDisabled();
-  await quantity.fill('2');
-  await save.click();
-  await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
-  await expect(quantity).toHaveValue('2');
-  await expect(search).toHaveValue('IQ-3');
-  await save.evaluate((el) => {
-    (el as HTMLElement).click();
-    (el as HTMLElement).click();
-  });
-  await expect.poll(() => writes).toBe(2);
-  release();
-  await page.getByTestId('offline-banner').getByRole('button', { name: t.offline.retry }).click();
-  await expect(quantity).toHaveCount(0);
-  await expect(row).toContainText(fill(t.shop.pieces, { n: '5' }));
-  await expect(search).toHaveValue('IQ-3');
-  expect(writes).toBe(2);
-  expect(reads).toBe(3);
-});
+}
 
 test('a failed linked card retries independently and keeps the selected product', async ({
   page,

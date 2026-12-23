@@ -12,7 +12,13 @@ import {
 } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type PublicLocation } from '../api';
 import { waitlistWords } from './waitlistWords';
-import { errorText, formFailure, validationField, type FormFailure } from '../errors';
+import {
+  errorText,
+  formFailure,
+  isNetworkError,
+  validationField,
+  type FormFailure,
+} from '../errors';
 import { FieldGroup, FormFeedback } from '../FormFeedback';
 import { dayChip, formatDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -130,14 +136,8 @@ export function WaitlistPanel(props: {
     (field === 'windowFrom' ? fromInput : toInput).current?.focus();
   }
   const focusIssue = useRef<'windowFrom' | 'windowTo' | 'name' | null>(null);
-  const submitting = useRef(false);
-  const pendingReads = useRef(new Map<string, string>());
-  useEffect(
-    () => () => {
-      submitting.current = false;
-    },
-    [],
-  );
+  const submitting = useRef<symbol | null>(null);
+  const pendingReads = useRef(new Map<string, { windowKey: string; confirmed: boolean }>());
   const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => {
     if (busy === null && focusIssue.current) {
@@ -153,6 +153,17 @@ export function WaitlistPanel(props: {
   const [lastDate, setLastDate] = useState<string | null>(null);
   const [failure, setFailure] = useState<FormFailure | null>(null);
   const [dateError, setDateError] = useState<{ date: string; message: string } | null>(null);
+  useEffect(() => {
+    setBusy(null);
+    setJoinedDates({});
+    setLastDate(null);
+    setFailure(null);
+    setDateError(null);
+    return () => {
+      submitting.current = null;
+      pendingReads.current.clear();
+    };
+  }, [api, salon.slug, props.serviceId, props.staffId, props.signedIn]);
   const dateErrorId = useId();
 
   const days = useMemo(
@@ -210,12 +221,36 @@ export function WaitlistPanel(props: {
       focusWindow('windowTo');
       return;
     }
-    submitting.current = true;
+    const request = Symbol();
+    submitting.current = request;
     setBusy(date);
+    let writing = false;
     try {
       let state: JoinedState = 'waiting';
-      if (pendingReads.current.get(date) !== windowKey) {
+      const pending = pendingReads.current.get(date);
+      let confirmed = pending?.windowKey === windowKey && pending.confirmed;
+      // A lost response may hide a successful join. Check the exact window before retrying.
+      if (pending?.windowKey === windowKey && !confirmed) {
+        const { items } = await withNetworkTimeout(api.waitlist());
+        if (submitting.current !== request) return;
+        const matches = items.filter(
+          (entry) =>
+            entry.salon.slug === salon.slug &&
+            entry.serviceId === props.serviceId &&
+            entry.staffId === (props.staffId ?? null) &&
+            entry.date === date &&
+            (entry.windowFrom ?? null) === (limited ? from : null) &&
+            (entry.windowTo ?? null) === (limited ? to : null) &&
+            ['waiting', 'offered', 'notified'].includes(entry.status),
+        );
+        if (matches.length) {
+          state = savedWaitlistState(matches, salon.slug, props.serviceId, props.staffId, date);
+          confirmed = true;
+        }
         pendingReads.current.delete(date);
+      }
+      if (!confirmed) {
+        writing = true;
         const result = await withNetworkTimeout(
           api.joinWaitlist(salon.slug, {
             serviceId: props.serviceId,
@@ -226,20 +261,24 @@ export function WaitlistPanel(props: {
             ...(limited ? { windowFrom: from, windowTo: to } : {}),
           }),
         );
-        if (!submitting.current) return;
-        if (result.alreadyWaiting) pendingReads.current.set(date, windowKey);
+        if (submitting.current !== request) return;
+        writing = false;
+        if (result.alreadyWaiting) pendingReads.current.set(date, { windowKey, confirmed: true });
+        else pendingReads.current.delete(date);
       }
       // An offer can arrive during a repeat join. Retry only the status read if it fails.
-      if (pendingReads.current.get(date) === windowKey) {
+      if (pendingReads.current.get(date)?.confirmed) {
         const { items } = await withNetworkTimeout(api.waitlist());
-        if (!submitting.current) return;
+        if (submitting.current !== request) return;
         state = savedWaitlistState(items, salon.slug, props.serviceId, props.staffId, date);
         pendingReads.current.delete(date);
       }
       setJoinedDates((dates) => ({ ...dates, [date]: { windowKey, state } }));
       setLastDate(date);
     } catch (e) {
-      if (!submitting.current) return;
+      if (submitting.current !== request) return;
+      if (writing && isNetworkError(e))
+        pendingReads.current.set(date, { windowKey, confirmed: false });
       const field = validationField(e, ['name', 'windowFrom', 'windowTo', 'date']);
       if (field === 'name') {
         focusIssue.current = field;
@@ -254,8 +293,8 @@ export function WaitlistPanel(props: {
         setDateError({ date, message: field === 'date' ? w.badDay : waitlistErrorText(e, t) });
       } else setFailure(formFailure(e, t, () => void join(date), waitlistErrorText(e, t)));
     } finally {
-      if (submitting.current) {
-        submitting.current = false;
+      if (submitting.current === request) {
+        submitting.current = null;
         setBusy(null);
       }
     }

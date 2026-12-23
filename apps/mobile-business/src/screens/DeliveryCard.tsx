@@ -14,6 +14,7 @@ import {
   parseDelivery,
 } from '../stock';
 import { Button, colors, ErrorText, Pressable } from '../ui';
+import { withNetworkTimeout } from './HistoryScreen';
 import { DeliverySupplierPicker } from './DeliverySupplierPicker';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -27,9 +28,38 @@ export function withDeliverySupplier(current: typeof EMPTY_DELIVERY, supplier: s
   return { ...current, supplier };
 }
 
+export function remainingDelivery(current: typeof EMPTY_DELIVERY, received: DeliveryLine[]) {
+  const quantities = new Map(received.map((x) => [x.productId, x.quantity]));
+  const pieces = Object.fromEntries(
+    Object.entries(current.pieces).filter(
+      ([id, value]) => !quantities.has(id) || quantities.get(id) !== parseDelivery(value),
+    ),
+  );
+  return Object.keys(pieces).length ? { supplier: '', pieces } : EMPTY_DELIVERY;
+}
+
+export function deliveryErrorProduct(cause: unknown, lines: DeliveryLine[]) {
+  if (
+    !(cause instanceof ApiError) ||
+    cause.status < 400 ||
+    cause.status >= 500 ||
+    cause.status === 408
+  )
+    return;
+  for (const { path } of cause.details) {
+    const match = /^items\.(\d+)\.(quantity|productId)$/.exec(path);
+    if (match) return lines[Number(match[1])]?.productId;
+  }
+  if (lines.length === 1) return lines[0]?.productId;
+  if (cause.code === 'STOCK_LIMIT') {
+    const over = lines.filter((x) => (x.before ?? 0) + x.quantity > 100_000);
+    if (over.length === 1) return over[0]?.productId;
+  }
+}
+
 // Reopening a delivery while it is being received must not book the same pieces twice.
 type PendingDelivery = {
-  done: Promise<string>;
+  done: Promise<{ message: string; failedItem?: string; needsRefresh?: boolean }>;
   onSaved: (result: StockDelivery) => void;
 };
 const pendingDeliveries = new WeakMap<SalonChoice, PendingDelivery>();
@@ -63,15 +93,18 @@ export function DeliveryCard(props: {
   const [pending, setPending] = useState(() => pendingDeliveries.get(salon));
   const busy = Boolean(pending);
   const [error, setError] = useState('');
+  const [failedItem, setFailedItem] = useState<string>();
   const [needsRefresh, setNeedsRefresh] = useState(false);
 
   useEffect(() => {
     if (!pending) return;
     let open = true;
     pending.onSaved = onSaved;
-    void pending.done.then((message) => {
+    void pending.done.then(({ message, failedItem, needsRefresh }) => {
       if (open) {
         setPending(undefined);
+        setFailedItem(failedItem);
+        setNeedsRefresh(Boolean(needsRefresh));
         setError(message);
       }
     });
@@ -83,9 +116,9 @@ export function DeliveryCard(props: {
   const changeQuantity = useCallback(
     (id: string, value: string) => {
       setDraft((current) => ({ ...current, pieces: { ...current.pieces, [id]: value } }));
-      setError('');
+      if (!failedItem || failedItem === id) setError('');
     },
-    [setDraft],
+    [setDraft, failedItem],
   );
 
   const suppliers = [
@@ -116,7 +149,6 @@ export function DeliveryCard(props: {
   const items = parsed.flatMap(({ product, n }) =>
     typeof n === 'number' ? [{ productId: product.id, quantity: n }] : [],
   );
-  const failedItem = error && !unconfirmed && items.length === 1 ? items[0]?.productId : undefined;
   const total = items.reduce((sum, i) => sum + i.quantity, 0);
 
   const save = (refreshOnly = false) => {
@@ -127,25 +159,18 @@ export function DeliveryCard(props: {
         ? [{ productId: product.id, quantity: n, before: product.stockQuantity }]
         : [],
     );
-    function complete(result: StockDelivery, received: Set<string>) {
+    function complete(result: StockDelivery, received: DeliveryLine[]) {
       setUnconfirmed(null);
-      setDraft((current) => {
-        const pieces = Object.fromEntries(
-          Object.entries(current.pieces).filter(([id]) => !received.has(id)),
-        );
-        return Object.keys(pieces).length ? { supplier: '', pieces } : EMPTY_DELIVERY;
-      });
+      setDraft((current) => remainingDelivery(current, received));
       invalidateSaleStock(salon, false);
       delivery.onSaved(result);
-      return '';
+      return { message: '' };
     }
+    let checking = Boolean(unconfirmed);
     async function submit() {
       if (unconfirmed) {
-        const { products, status } = await checkDelivery(
-          api,
-          salon.orgId,
-          salon.locationId,
-          unconfirmed,
+        const { products, status } = await withNetworkTimeout(
+          checkDelivery(api, salon.orgId, salon.locationId, unconfirmed),
         );
         if (status === 'received') {
           return complete(
@@ -154,15 +179,14 @@ export function DeliveryCard(props: {
               pieces: unconfirmed.reduce((sum, x) => sum + x.quantity, 0),
               products: unconfirmed.length,
             },
-            new Set(unconfirmed.map((x) => x.productId)),
+            unconfirmed,
           );
         }
         props.onRefresh?.(products);
         if (status === 'unknown') {
-          setNeedsRefresh(true);
-          return t.clients.bonus.changed;
+          return { message: t.clients.bonus.changed, needsRefresh: true };
         }
-        setNeedsRefresh(false);
+        checking = false;
         setUnconfirmed(null);
         const submitted = new Map(unconfirmed.map((x) => [x.productId, x.quantity]));
         const current = new Map(products.map((x) => [x.id, x.stockQuantity]));
@@ -174,12 +198,13 @@ export function DeliveryCard(props: {
               submitted.get(x.productId) !== x.quantity || current.get(x.productId) !== x.before,
           )
         )
-          return '';
+          return { message: '' };
       }
       setUnconfirmed(lines);
       try {
+        // Keep the lock until the write settles. A read during a pending write can still show old stock.
         const result = await api.delivery(salon.orgId, salon.locationId, items);
-        return complete(result, new Set(shown.map((x) => x.id)));
+        return complete(result, lines);
       } catch (e) {
         if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408)
           setUnconfirmed(null);
@@ -189,10 +214,11 @@ export function DeliveryCard(props: {
     const delivery: PendingDelivery = {
       onSaved,
       done: submit()
-        .catch((e: unknown) => {
-          if (unconfirmed) setNeedsRefresh(true);
-          return errorText(e, t) || t.offline.title;
-        })
+        .catch((e: unknown) => ({
+          message: errorText(e, t) || t.offline.title,
+          needsRefresh: checking,
+          failedItem: checking ? undefined : deliveryErrorProduct(e, lines),
+        }))
         .finally(() => pendingDeliveries.delete(salon)),
     };
     pendingDeliveries.set(salon, delivery);
@@ -247,7 +273,7 @@ export function DeliveryCard(props: {
             busy={busy}
             value={value}
             fieldError={n === undefined ? p.deliveryInvalid : failedItem === x.id ? error : ''}
-            hasSaveError={!unconfirmed && Boolean(error) && n !== null}
+            hasSaveError={!failedItem && !unconfirmed && Boolean(error) && n !== null}
             onChange={changeQuantity}
           />
         ))}

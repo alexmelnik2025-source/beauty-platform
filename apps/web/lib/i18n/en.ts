@@ -1,6 +1,13 @@
 import type { Dict } from './pl';
 
 export const en: Dict = {
+  sellerReview: {
+    title: 'Seller verification',
+    empty: 'No sellers yet.',
+    reason: 'Reason for blocking',
+    required: 'Enter a reason for blocking.',
+    block: 'Block seller',
+  },
   sellerProfile: {
     title: 'Seller profile',
     create: 'Create profile for {name}',
@@ -1036,6 +1043,7 @@ export const en: Dict = {
     system: 'System',
     day: 'day: {date}',
     actions: {
+      'seller.status_changed': 'Seller verification status changed',
       'organization.created': 'Business created',
       'organization.updated': 'Business details changed',
       'location.created': 'Salon added',
