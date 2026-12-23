@@ -1,3 +1,4 @@
+import { useMarketPrice } from '../../clientMarket';
 import { Sizes, Gallery } from './Variants';
 import { OldPrice } from './OldPrice';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -6,7 +7,7 @@ import { type ClientApi, type Locale, type ShopOffer, type ShopProduct } from '.
 import { clientLocation } from '../../clientLocation';
 import { formatKm } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
-import { cartText, deliveryFee, marketPrice } from '../../shop';
+import { cartText, deliveryFee } from '../../shop';
 import { Button, Chip, colors, Heading, Pressable, useProductSurface } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { marketWords } from '../marketWords';
@@ -60,6 +61,7 @@ export function MarketProduct(
   },
 ) {
   const { api, t, locale, product: p } = props;
+  const marketPrice = useMarketPrice();
   const surface = useProductSurface();
   const words = marketWords[locale];
   const [choice, choose] = useState(props.initialOfferId);

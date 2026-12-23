@@ -1,3 +1,4 @@
+import { MarketAddress } from '../MarketAddress';
 import { memo, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -254,6 +255,7 @@ export function MarketCatalog(props: CatalogProps) {
             </View>
           </View>
           {home && props.tabs}
+          <MarketAddress locale={locale} t={t} />
           <View style={styles.search}>
             <View style={styles.lens}>
               <View style={styles.handle} />

@@ -2584,6 +2584,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/market/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current Market choices for guests, without account data */
+        get: operations["ClientMarketController_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Market choice and the currently enabled countries */
+        get: operations["ClientMarketController_profile"];
+        /** Replace my Market choice with an address or just a country */
+        put: operations["ClientMarketController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/shop/orders": {
         parameters: {
             query?: never;
@@ -6149,6 +6184,15 @@ export interface components {
         };
         ClientDataExport: {
             exportedAt: string;
+            market?: {
+                country: string;
+                address: {
+                    street: string;
+                    postalCode: string;
+                    city: string;
+                    phone: string;
+                } | null;
+            };
             person: {
                 email: string;
                 /** @enum {string} */
@@ -6430,6 +6474,28 @@ export interface components {
                     /** @description Only when back within this many days of the previous paid visit */
                     withinDays: number | null;
                 }[];
+            }[];
+        };
+        ClientMarketProfile: {
+            selection: {
+                country: string;
+                address: {
+                    street: string;
+                    postalCode: string;
+                    city: string;
+                    phone: string;
+                } | null;
+            } | null;
+            countries: {
+                country: string;
+                name: string;
+                currency: string;
+                currencyPrecision: number;
+                defaultLanguage: string;
+                phonePrefix: string;
+                localPhonePattern: string;
+                postalCodePattern: string;
+                addressFields: ("street" | "postalCode" | "city")[];
             }[];
         };
         ClientPerson: {
@@ -15371,6 +15437,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuardedClient"];
+                };
+            };
+        };
+    };
+    ClientMarketController_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMarketProfile"];
+                };
+            };
+        };
+    };
+    ClientMarketController_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMarketProfile"];
+                };
+            };
+        };
+    };
+    ClientMarketController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    country: string;
+                    address: {
+                        street: string;
+                        postalCode: string;
+                        city: string;
+                        phone: string;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMarketProfile"];
                 };
             };
         };

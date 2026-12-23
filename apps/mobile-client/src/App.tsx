@@ -28,6 +28,7 @@ import { BookingScreen } from './screens/BookingScreen';
 import { CatalogScreen } from './screens/CatalogScreen';
 import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
+import { ClientMarketContext, useClientMarket } from './clientMarket';
 import { ShopScreen } from './screens/ShopScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LanguageRow } from './LanguageRow';
@@ -288,6 +289,12 @@ export default function App() {
     setStage({ kind: 'signIn' });
   }, []);
 
+  const market = useClientMarket(
+    api,
+    selectedTab === 'market' || (selectedTab === 'profile' && stage.kind === 'visits'),
+    sessionEnded,
+  );
+
   const changeLocale = useCallback(
     (next: Locale) => {
       setLocale(next);
@@ -376,28 +383,30 @@ export default function App() {
                   ),
                   market: (
                     <DataTab active={selectedTab === 'market'} label={t.navigation.market}>
-                      <MarketRootContext.Provider value={marketRoute}>
-                        <ShopScreen
-                          api={api}
-                          t={t}
-                          locale={locale}
-                          key={marketKey}
-                          onBack={closeMarket}
-                          signedIn={stage.kind === 'visits'}
-                          onOpenSalon={openSalon}
-                          onBookWith={(s, productId) =>
-                            setFinderPath([
-                              ...finderPath,
-                              {
-                                kind: 'open',
-                                slug: s.slug,
-                                name: s.name,
-                                preset: { productIds: [productId] },
-                              },
-                            ])
-                          }
-                        />
-                      </MarketRootContext.Provider>
+                      <ClientMarketContext.Provider value={market}>
+                        <MarketRootContext.Provider value={marketRoute}>
+                          <ShopScreen
+                            api={api}
+                            t={t}
+                            locale={locale}
+                            key={marketKey}
+                            onBack={closeMarket}
+                            signedIn={stage.kind === 'visits'}
+                            onOpenSalon={openSalon}
+                            onBookWith={(s, productId) =>
+                              setFinderPath([
+                                ...finderPath,
+                                {
+                                  kind: 'open',
+                                  slug: s.slug,
+                                  name: s.name,
+                                  preset: { productIds: [productId] },
+                                },
+                              ])
+                            }
+                          />
+                        </MarketRootContext.Provider>
+                      </ClientMarketContext.Provider>
                     </DataTab>
                   ),
                   visits:
@@ -426,7 +435,9 @@ export default function App() {
                     stage.kind === 'visits' ? (
                       <DataTab active={selectedTab === 'profile'} label={t.visits.profile}>
                         <ProfileCatalogContext.Provider value={openCatalog}>
-                          {accountScreen('profile')}
+                          <ClientMarketContext.Provider value={market}>
+                            {accountScreen('profile')}
+                          </ClientMarketContext.Provider>
                         </ProfileCatalogContext.Provider>
                       </DataTab>
                     ) : (

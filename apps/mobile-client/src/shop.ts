@@ -3,6 +3,7 @@ import {
   ApiError,
   ClientApi,
   type Locale,
+  type MarketCountry,
   type ClientAppointment,
   type ShopCategory,
   type ShopOffer,
@@ -336,14 +337,31 @@ export function marketCategories(items: Pick<ShopProduct, 'category'>[]) {
   return SHOP_CATEGORIES.filter((category) => present.has(category));
 }
 
-export function marketPrice(amount: number, currency: string, locale: Locale) {
-  if (currency !== 'PLN') return formatPrice(amount, currency, locale);
-  return (
-    new Intl.NumberFormat(locale, {
-      minimumFractionDigits: amount % 100 ? 2 : 0,
-      maximumFractionDigits: 2,
-    }).format(amount / 100) + ' zł'
-  );
+/** Localize the number for the reader, keeping the market's unit and currency symbol. */
+export function marketPrice(
+  amount: number,
+  currency: string,
+  locale: Locale,
+  settings?: Pick<MarketCountry, 'currency' | 'currencyPrecision' | 'defaultLanguage'>,
+) {
+  // A different market must never relabel an existing offer.
+  if ((settings && settings.currency !== currency) || !/^[A-Z]{3}$/.test(currency))
+    return formatPrice(amount, currency, locale);
+  // Unconfigured legacy offers are denominated in hundredths by the shop API.
+  const precision = settings?.currencyPrecision ?? 2;
+  const scale = 10 ** precision;
+  const symbol = new Intl.NumberFormat(settings?.defaultLanguage ?? 'en', {
+    style: 'currency',
+    currency,
+    currencyDisplay: 'narrowSymbol',
+  })
+    .formatToParts(0)
+    .find((part) => part.type === 'currency')?.value;
+  const number = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: amount % scale ? precision : 0,
+    maximumFractionDigits: precision,
+  });
+  return number.format(amount / scale) + ' ' + (symbol ?? currency);
 }
 
 export function basketTotals(items: ShopProduct[]) {

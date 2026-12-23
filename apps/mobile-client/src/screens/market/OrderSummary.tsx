@@ -1,6 +1,7 @@
+import { useMarketPrice } from '../../clientMarket';
 import { Text, View, StyleSheet } from 'react-native';
 import type { Locale, ShippingOrder } from '../../api';
-import { cartText, marketPrice, type SellerOrder } from '../../shop';
+import { cartText, type SellerOrder } from '../../shop';
 import { colors, Pressable } from '../../ui';
 import type { useProductLock } from '../VisitProductsCard';
 
@@ -26,6 +27,7 @@ export function OrderSummary({
   disabled: boolean;
   submit: () => void;
 }) {
+  const marketPrice = useMarketPrice();
   const words = cartText[locale];
   const price = (amount: number) => marketPrice(amount, order.offer.currency, locale);
   const fee = delivery ? order.fee : 0;

@@ -11389,6 +11389,140 @@
         ]
       }
     },
+    "/v1/client/market/countries": {
+      "get": {
+        "operationId": "ClientMarketController_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMarketProfile"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Current Market choices for guests, without account data",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/market": {
+      "get": {
+        "operationId": "ClientMarketController_profile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMarketProfile"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My Market choice and the currently enabled countries",
+        "tags": [
+          "client app"
+        ]
+      },
+      "put": {
+        "operationId": "ClientMarketController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "address": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "street": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "postalCode": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 20
+                          },
+                          "city": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "phone": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "postalCode",
+                          "city",
+                          "phone"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "country",
+                  "address"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMarketProfile"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace my Market choice with an address or just a country",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/client/shop/orders": {
       "get": {
         "operationId": "ClientShippingController_list",
@@ -24198,6 +24332,53 @@
           "exportedAt": {
             "type": "string"
           },
+          "market": {
+            "type": "object",
+            "properties": {
+              "country": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "address": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "street": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "postalCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "phone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "street",
+                  "postalCode",
+                  "city",
+                  "phone"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "country",
+              "address"
+            ],
+            "additionalProperties": false
+          },
           "person": {
             "type": "object",
             "properties": {
@@ -25374,6 +25555,121 @@
         },
         "required": [
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "ClientMarketProfile": {
+        "type": "object",
+        "properties": {
+          "selection": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "country": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "address": {
+                "nullable": true,
+                "type": "object",
+                "properties": {
+                  "street": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "postalCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "phone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "street",
+                  "postalCode",
+                  "city",
+                  "phone"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "country",
+              "address"
+            ],
+            "additionalProperties": false
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "country": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "currencyPrecision": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "defaultLanguage": {
+                  "type": "string"
+                },
+                "phonePrefix": {
+                  "type": "string"
+                },
+                "localPhonePattern": {
+                  "type": "string"
+                },
+                "postalCodePattern": {
+                  "type": "string"
+                },
+                "addressFields": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "street",
+                      "postalCode",
+                      "city"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "country",
+                "name",
+                "currency",
+                "currencyPrecision",
+                "defaultLanguage",
+                "phonePrefix",
+                "localPhonePattern",
+                "postalCodePattern",
+                "addressFields"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "selection",
+          "countries"
         ],
         "additionalProperties": false
       },

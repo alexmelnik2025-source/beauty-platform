@@ -311,6 +311,7 @@ model Country {
   iso2     String            @id @db.Char(2)
   name     String
   settings CountrySettings[]
+  clientMarkets ClientMarket[]
   locations Location[]
   products Product[]
   productSales ProductSale[]
@@ -332,6 +333,8 @@ model CountrySettings {
   timezone          String
   phonePrefix       String    @map("phone_prefix")
   postalCodePattern String    @map("postal_code_pattern")
+  localPhonePattern String?   @map("local_phone_pattern")
+  addressFields     String[]  @map("address_fields")
 
   country Country @relation(fields: [countryCode], references: [iso2], onDelete: Restrict)
 
@@ -1251,9 +1254,25 @@ model Person {
   shopOrders  ShopOrder[]
   sessions    ClientSession[]
   favorites   ClientFavorite[]
+  market      ClientMarket?
   pushDevices ClientPushDevice[]
 
   @@map("person")
+}
+
+/// The active Market choice. All four address fields are null for a manual country.
+model ClientMarket {
+  personId    String  @id @map("person_id") @db.Uuid
+  country     String  @db.Char(2)
+  street      String?
+  postalCode  String? @map("postal_code")
+  city        String?
+  phone       String?
+
+  person Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  region Country @relation(fields: [country], references: [iso2], onDelete: Restrict)
+
+  @@map("client_market")
 }
 
 /// A phone with the client app that receives push messages (Expo Push Service, free). It belongs
