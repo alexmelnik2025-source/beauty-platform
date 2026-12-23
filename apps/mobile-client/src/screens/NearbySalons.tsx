@@ -65,11 +65,7 @@ export function NearbySalons(props: {
         {error ? (
           <>
             <ErrorText>{error}</ErrorText>
-            <Button
-              kind="secondary"
-              label={t.retry}
-              onPress={() => setAttempt((value) => value + 1)}
-            />
+            <Button kind="secondary" label={t.retry} onPress={() => setAttempt(attempt + 1)} />
           </>
         ) : null}
         {salons.map((s) => {
