@@ -551,6 +551,7 @@ model LocationDrink {
 
 /// A salon / branch. Booking settings live here.
 model Location {
+  warehouse                   Warehouse?
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
   shiftSettlements            ShiftSettlement[]
   shiftReminders              ShiftReminder[]
@@ -1849,6 +1850,7 @@ model ProductVariant {
   variantKey       String         @map("variant_key")
   catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
   offers           SellerOffer[]
+  lots             Lot[]
 
   @@unique([catalogProductId, variantKey])
   @@map("product_variant")
@@ -1941,6 +1943,7 @@ model Product {
   reservations   ProductReservation[]
   nextVisits     NextVisitProduct[]
   stockMovements StockMovement[]
+  stockBalances  StockBalance[]
   sellerOffer    SellerOffer?
 
   @@unique([locationId, id])
@@ -2009,6 +2012,69 @@ model CatalogProduct {
 
   @@index([name])
   @@map("catalog_product")
+}
+
+/// M3: one warehouse at the salon. Its country and address come from the location.
+model Warehouse {
+  locationId String         @id @map("location_id") @db.Uuid
+  location   Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  balances   StockBalance[]
+  movements  LotMovement[]
+
+  @@map("warehouse")
+}
+
+/// Only real manufacturer codes belong here. Unknown pieces have no LOT.
+model Lot {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  variantId    String         @map("variant_id") @db.Uuid
+  manufacturer String
+  code         String
+  expiresOn    DateTime?      @map("expires_on") @db.Date
+  paoMonths    Int?           @map("pao_months")
+  recalledAt   DateTime?      @map("recalled_at") @db.Timestamptz(3)
+  variant      ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  balances     StockBalance[]
+  movements    LotMovement[]
+
+  @@unique([variantId, manufacturer, code])
+  @@map("lot")
+}
+
+/// Breakdown of Product.stockQuantity. The null LOT row holds pieces pending review.
+/// No rows at all means untracked. productId is also SellerOffer.legacyProductId.
+model StockBalance {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  warehouseId String    @map("warehouse_id") @db.Uuid
+  productId   String    @map("product_id") @db.Uuid
+  lotId       String?   @map("lot_id") @db.Uuid
+  quantity    Int
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [locationId], onDelete: Cascade)
+  product     Product   @relation(fields: [warehouseId, productId], references: [locationId, id], onDelete: Cascade, onUpdate: Restrict)
+  lot         Lot?      @relation(fields: [lotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  // PostgreSQL NULLS NOT DISTINCT also enforces a single pending row.
+  @@unique([productId, warehouseId, lotId])
+  @@index([lotId])
+  @@map("stock_balance")
+}
+
+/// M3 journal of changes to each bucket, separate from the salon's sale/delivery history.
+model LotMovement {
+  id             BigInt    @id @default(autoincrement())
+  warehouseId    String    @map("warehouse_id") @db.Uuid
+  /// Keep the original sale ID even if the salon deletes the product.
+  productId      String    @map("product_id") @db.Uuid
+  lotId          String?   @map("lot_id") @db.Uuid
+  quantityBefore Int?      @map("quantity_before")
+  quantityAfter  Int?      @map("quantity_after")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  warehouse      Warehouse @relation(fields: [warehouseId], references: [locationId], onDelete: Cascade)
+  lot            Lot?      @relation(fields: [lotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([productId, id])
+  @@index([lotId])
+  @@map("lot_movement")
 }
 
 /// Task 440: why the pieces in stock changed.
