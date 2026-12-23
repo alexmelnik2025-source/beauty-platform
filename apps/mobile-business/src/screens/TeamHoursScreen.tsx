@@ -1,3 +1,4 @@
+import { withNetworkTimeout } from './HistoryScreen';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
@@ -6,6 +7,7 @@ import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffList } from '../api';
 import { errorText } from '../errors';
 import { StaffDragHandle } from './StaffDragHandle';
+import { OfflineError } from '../network';
 import { dragWords, saveStaffOrder } from '../staffDrag';
 import { type Dictionary } from '../i18n';
 import { nextSortOrder, teamForProfiles } from '../staffProfile';
@@ -13,6 +15,17 @@ import { canMoveSpecialist, uncertainWrite } from '../team';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ScheduleScreen } from './ScheduleScreen';
 import type { SalonChoice } from './SalonsScreen';
+
+// Invalid JSON after a successful write and gateway timeouts also need verification.
+async function staffWrite<T>(request: Promise<T>) {
+  try {
+    return await withNetworkTimeout(request);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status < 300 || e.status === 408 || e.status >= 500))
+      throw new OfflineError();
+    throw e;
+  }
+}
 
 /**
  * Task 95: "Grafik zespołu" — owner or manager: the salon's specialists → one of them →
@@ -58,7 +71,7 @@ export function TeamHoursScreen(props: {
     const n = ++reads.current;
     setLoadError('');
     try {
-      const staff = await api.staff(salon.orgId, salon.locationId);
+      const staff = await withNetworkTimeout(api.staff(salon.orgId, salon.locationId));
       if (n === reads.current) setTeam(teamForProfiles(staff));
     } catch (e) {
       if (n === reads.current) setLoadError(errorText(e, t) || t.error.network);
@@ -119,8 +132,8 @@ export function TeamHoursScreen(props: {
         index,
         to,
         setTeam,
-        (ids) => api.reorderStaff(salon.orgId, salon.locationId, ids),
-        () => api.staff(salon.orgId, salon.locationId),
+        (ids) => staffWrite(api.reorderStaff(salon.orgId, salon.locationId, ids)),
+        () => withNetworkTimeout(api.staff(salon.orgId, salon.locationId)),
       );
       setInfo(p.orderSaved);
     } catch (e) {
@@ -147,7 +160,7 @@ export function TeamHoursScreen(props: {
     try {
       let roster = team;
       if (pending) {
-        roster = await api.staff(salon.orgId, salon.locationId);
+        roster = await withNetworkTimeout(api.staff(salon.orgId, salon.locationId));
         setTeam(teamForProfiles(roster));
         const added = roster.filter(
           (person) =>
@@ -164,14 +177,16 @@ export function TeamHoursScreen(props: {
           return;
         }
       }
-      const services = await api.services(salon.orgId, salon.locationId);
+      const services = await withNetworkTimeout(api.services(salon.orgId, salon.locationId));
       setPending({ name: displayName, ids: roster.map((person) => person.id) });
       submitted = true;
-      const created = await api.createStaff(salon.orgId, salon.locationId, {
-        displayName,
-        sortOrder: nextSortOrder(roster),
-        serviceIds: services.filter((x) => x.active).map((x) => x.id),
-      });
+      const created = await staffWrite(
+        api.createStaff(salon.orgId, salon.locationId, {
+          displayName,
+          sortOrder: nextSortOrder(roster),
+          serviceIds: services.filter((x) => x.active).map((x) => x.id),
+        }),
+      );
       setPending(null);
       resetNewName();
       // Straight to their page: the working hours come next.

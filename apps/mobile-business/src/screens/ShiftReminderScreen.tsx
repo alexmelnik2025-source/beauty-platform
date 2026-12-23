@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Calendar, Locale } from '../api';
@@ -31,6 +31,8 @@ export function ShiftReminderScreen({
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  const submitting = useRef(false);
+  const retrySnooze = failure && !r.locked && r.canSnooze;
   const w = t.reminder;
   const missing = r.missing ? fill(w.missing, { n: String(r.missing) }) : w.review;
   const label = r.locked ? w.yesterday : w.now;
@@ -46,13 +48,20 @@ export function ShiftReminderScreen({
     </Pressable>
   );
   const message =
-    failure || error ? (
+    retrySnooze || error ? (
       <View style={s.error}>
-        <ErrorText>{failure || error}</ErrorText>
-        <Button label={t.day.refresh} kind="link" onPress={refresh} />
+        <ErrorText>{retrySnooze ? failure : error}</ErrorText>
+        <Button
+          disabled={busy}
+          label={retrySnooze ? t.retry : t.day.refresh}
+          kind="link"
+          onPress={retrySnooze ? later : refresh}
+        />
       </View>
     ) : null;
   async function later() {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setFailure('');
     try {
@@ -60,6 +69,7 @@ export function ShiftReminderScreen({
     } catch (e) {
       setFailure(errorText(e, t) || t.error.network);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
