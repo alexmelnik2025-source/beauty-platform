@@ -28,6 +28,7 @@ import {
   type NewSalonProblem,
 } from '../newSalon';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { withNetworkTimeout } from './HistoryScreen';
 import { newSalonLabels } from './newSalonLabels';
 
 type TextKey = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'postalCode';
@@ -113,11 +114,11 @@ export function NewSalonScreen(props: NewSalonProps) {
     async function restore() {
       const ids = await pendingIds();
       if (ids.length && active) {
-        const { organizations } = await api.me();
+        const { organizations } = await withNetworkTimeout(api.me());
         if (!active) return;
         const owned = organizations.find((org) => org.role === 'owner' && ids.includes(org.id));
         if (owned) {
-          if ((await api.locations(owned.id)).length) {
+          if ((await withNetworkTimeout(api.locations(owned.id))).length) {
             await rememberPending(owned.id, false);
             if (active) onCreated();
             return;
@@ -297,7 +298,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
     try {
       // Only an owner can list every location and create the first one. Refresh
       // memberships on retry just as on startup. The server enforces the role on POST.
-      const { organizations } = await props.api.me();
+      const { organizations } = await withNetworkTimeout(props.api.me());
       if (!orgId) {
         const recovered = attempt.current && recoveredOrganization(attempt.current, organizations);
         if (recovered === 'ambiguous') throw new ApiError(409, 'Ambiguous organization');
@@ -308,21 +309,30 @@ function NewSalonFormScreen(props: NewSalonProps) {
             previousIds: organizations.map((item) => item.id),
           };
           try {
-            org = await props.api.createOrganization(bodies.organization);
+            org = await withNetworkTimeout(props.api.createOrganization(bodies.organization));
           } catch (error) {
-            if (error instanceof ApiError && error.status < 500) attempt.current = null;
+            // A truncated success response or a timeout can follow a committed write.
+            if (
+              error instanceof ApiError &&
+              error.status >= 400 &&
+              error.status < 500 &&
+              error.status !== 408
+            )
+              attempt.current = null;
             throw error;
           }
         }
+        if (!org.id) throw new Error('Missing organization ID');
         attempt.current = null;
         orgId = org.id;
         organization = { id: orgId, name: org.name ?? bodies.organization.name };
         props.onOrganizationCreated(organization);
         await rememberPending(orgId, true);
       }
-      // Compare against the submitted address even if the form changed after a lost reply.
       const owned = organizations.some((org) => org.id === orgId && org.role === 'owner');
-      const locations = owned ? await props.api.locations(orgId) : [];
+      const locations = owned ? await withNetworkTimeout(props.api.locations(orgId)) : [];
+      if (!Array.isArray(locations)) throw new Error('Invalid location list');
+      // Compare against the submitted address even if the form changed after a lost reply.
       const submitted = organization?.submitted ?? bodies.location;
       if (
         locations.length &&
@@ -343,7 +353,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
           name: organization?.name ?? bodies.organization.name,
           submitted: bodies.location,
         });
-        await props.api.createLocation(orgId, bodies.location);
+        await withNetworkTimeout(props.api.createLocation(orgId, bodies.location));
       }
       await rememberPending(orgId, false);
       clearDraft();
@@ -353,8 +363,12 @@ function NewSalonFormScreen(props: NewSalonProps) {
       setBusy(false);
       const path =
         e instanceof ApiError &&
+        e.status >= 400 &&
+        e.status < 500 &&
         (e.details.find((d) => d.path === 'country' || d.path === 'currency')?.path ??
-          (e.code === 'VALIDATION_ERROR' && e.details[0]?.path));
+          e.details.find((d) =>
+            ['name', 'addressLine', 'city', 'postalCode', 'timezone'].includes(d.path),
+          )?.path);
       if (path === 'name') showProblem(orgId ? 'locationName' : 'orgName');
       else if (path === 'addressLine') showProblem('address');
       else if (path === 'city' || path === 'postalCode') showProblem(path);
