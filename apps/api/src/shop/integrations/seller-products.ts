@@ -1,5 +1,8 @@
 import type { Prisma } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { AppException } from '../../common/app-exception';
+import { conflictReason, eanCards, rememberEan, requestReview } from '../catalog-ean';
+import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
 
 /**
@@ -67,83 +70,106 @@ export async function upsertSellerProduct(
   card: 'created' | 'matched' | 'kept';
   catalogProductId: string;
 }> {
-  return prisma
-    .$transaction(async (tx) => {
-      // The same product imported before, or the salon's own product with the same code.
-      const existing =
-        (await tx.product.findFirst({ where: { locationId, externalRef: p.externalRef } })) ??
-        (p.ean
-          ? await tx.product.findFirst({
-              where: { locationId, barcode: p.ean, externalRef: null },
-            })
-          : null);
-      const market = await productMarket(tx, locationId, existing, p.currency);
-      // Another imported product of this salon already carries the code: this one goes without it.
-      const barcodeFree =
-        p.ean &&
-        !(await tx.product.findFirst({
-          where: { locationId, barcode: p.ean, NOT: existing ? { id: existing.id } : undefined },
-          select: { id: true },
-        }));
-      const barcode = barcodeFree ? p.ean : (existing?.barcode ?? null);
-
-      let card: 'created' | 'matched' | 'kept' = 'kept';
-      let catalogProductId = existing?.catalogProductId ?? null;
-      if (!catalogProductId) {
-        const found = p.ean
-          ? await tx.catalogProduct.findUnique({ where: { ean: p.ean }, select: { id: true } })
-          : null;
-        if (found) {
-          catalogProductId = found.id;
-          card = 'matched';
-        } else {
-          catalogProductId = (
-            await tx.catalogProduct.create({
-              data: {
-                name: p.name,
-                brand: p.brand,
-                ean: p.ean,
-                description: p.description,
-                createdByLocationId: locationId,
-              },
-              select: { id: true },
-            })
-          ).id;
-          card = 'created';
+  const result = await prisma
+    .$transaction(
+      async (tx) => {
+        // The same product imported before, or the salon's own product with the same code.
+        const existing =
+          (await tx.product.findFirst({ where: { locationId, externalRef: p.externalRef } })) ??
+          (p.ean
+            ? await tx.product.findFirst({
+                where: { locationId, barcode: p.ean, externalRef: null, status: 'active' },
+              })
+            : null);
+        const managed = await offerFields(tx, existing);
+        if (existing && !managed.owns('catalogProductId') && !existing.catalogProductId)
+          throw new AppException(409, 'CARD_UNLINKED', 'The salon removed this catalogue link');
+        const matches = p.ean ? await eanCards(tx, p.ean) : [];
+        const found = matches[0];
+        if (p.ean && p.source === 'Base') {
+          const reason = await conflictReason(tx, matches, p, existing?.catalogProductId);
+          if (reason) {
+            await requestReview(tx, locationId, userId, p.ean, reason, {
+              source: 'Base',
+              key: p.externalRef,
+              cards: matches.map((c) => c.id),
+              name: p.name,
+              description: p.description,
+            });
+            return null;
+          }
         }
-      }
+        const market = await productMarket(tx, locationId, existing, p.currency);
+        // Another imported product of this salon already carries the code: this one goes without it.
+        const code = found?.matchedEan ?? p.ean;
+        const barcodeFree =
+          code &&
+          !(await tx.product.findFirst({
+            where: { locationId, barcode: code, NOT: existing ? { id: existing.id } : undefined },
+            select: { id: true },
+          }));
+        const barcode = barcodeFree ? code : (existing?.barcode ?? null);
 
-      const data = {
-        name: p.name,
-        priceGrosze: p.priceGrosze,
-        stockQuantity: p.stockQuantity,
-        barcode,
-        externalRef: p.externalRef,
-        catalogProductId,
-        active: true,
-        inSalonShop: true,
-        inMarketplace: p.online,
-      } satisfies Prisma.ProductUncheckedUpdateInput;
-      if (existing) {
-        await tx.product.update({ where: { id: existing.id }, data });
-        if (existing.stockQuantity !== p.stockQuantity) {
-          await stockMoved(
-            tx,
-            existing.id,
-            existing.stockQuantity,
-            p.stockQuantity,
-            userId,
-            p.source,
-          );
+        let card: 'created' | 'matched' | 'kept' = 'kept';
+        let catalogProductId = existing?.catalogProductId ?? null;
+        if (!catalogProductId) {
+          if (found) {
+            catalogProductId = found.id;
+            card = 'matched';
+          } else {
+            catalogProductId = (
+              await tx.catalogProduct.create({
+                data: {
+                  name: p.name,
+                  brand: p.brand,
+                  ean: p.ean,
+                  description: p.description,
+                  createdByLocationId: locationId,
+                },
+                select: { id: true },
+              })
+            ).id;
+            card = 'created';
+          }
         }
-        return { product: 'updated' as const, card, catalogProductId };
-      }
-      const created = await tx.product.create({ data: { ...data, locationId, ...market } });
-      if (p.stockQuantity !== null && p.stockQuantity > 0) {
-        await stockMoved(tx, created.id, null, p.stockQuantity, userId, p.source);
-      }
-      return { product: 'created' as const, card, catalogProductId };
-    })
+
+        if (p.ean && p.source === 'Base' && (!found || found.createdByLocationId === locationId))
+          await rememberEan(tx, catalogProductId, found?.matchedEan ?? p.ean, p);
+        const data = {
+          name: p.name,
+          priceGrosze: p.priceGrosze,
+          stockQuantity: p.stockQuantity,
+          barcode,
+          externalRef: p.externalRef,
+          catalogProductId,
+          inSalonShop: true,
+          inMarketplace: p.online,
+        } satisfies Prisma.ProductUncheckedUpdateInput;
+        if (existing) {
+          const changes = { ...managed.filter(data), externalRef: p.externalRef };
+          await tx.product.update({ where: { id: existing.id }, data: changes });
+          await managed.record(existing.id, data);
+          if (managed.owns('stockQuantity') && existing.stockQuantity !== p.stockQuantity) {
+            await stockMoved(
+              tx,
+              existing.id,
+              existing.stockQuantity,
+              p.stockQuantity,
+              userId,
+              p.source,
+            );
+          }
+          return { product: 'updated' as const, card, catalogProductId };
+        }
+        const created = await tx.product.create({ data: { ...data, locationId, ...market } });
+        await managed.record(created.id, data);
+        if (p.stockQuantity !== null && p.stockQuantity > 0) {
+          await stockMoved(tx, created.id, null, p.stockQuantity, userId, p.source);
+        }
+        return { product: 'created' as const, card, catalogProductId };
+      },
+      { isolationLevel: 'Serializable' },
+    )
     .catch(async (error: unknown) => {
       // Another import made the same card or product a moment ago: once more finds it.
       if (isUniqueViolation(error) && attempt === 0) {
@@ -151,6 +177,9 @@ export async function upsertSellerProduct(
       }
       throw error;
     });
+  // Throw outside the transaction so the review survives the rejected write.
+  if (!result) throw new AppException(409, 'CATALOG_REVIEW', 'EAN submitted for review');
+  return result;
 }
 
 /** The pieces the seller's system reports, written down as a correction (task 440's history). */

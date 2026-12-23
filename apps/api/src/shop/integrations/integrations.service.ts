@@ -1,14 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/app-exception';
 import type { MembershipContext } from '../../common/request-context';
-import type {
-  Prisma,
-  ShopIntegration,
-  ShopSyncRun,
-  ShopSyncTrigger,
-} from '../../generated/prisma/client';
+import type { ShopIntegration, ShopSyncRun, ShopSyncTrigger } from '../../generated/prisma/client';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { conflictReason, eanCards, requestReview } from '../catalog-ean';
+import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
 import {
   BASE_DATA_BATCH,
@@ -454,10 +451,11 @@ export class ShopIntegrationsService {
       result[outcome.product] += 1;
       if (outcome.card === 'created') result.cardsCreated += 1;
       if (outcome.card === 'matched') result.cardsMatched += 1;
-      pictures.push({
-        catalogProductId: outcome.catalogProductId,
-        imageUrl: product.imageUrls[0] ?? null,
-      });
+      if (outcome.card !== 'kept')
+        pictures.push({
+          catalogProductId: outcome.catalogProductId,
+          imageUrl: product.imageUrls[0] ?? null,
+        });
     }
     result.photosAdded = await attachImportedPhotos(this.prisma, locationId, pictures);
     await this.prisma.shopIntegration.update({
@@ -558,11 +556,7 @@ export class ShopIntegrationsService {
         where: { locationId: integration.locationId, externalRef: { startsWith: prefix } },
         select: {
           id: true,
-          country: true,
-          currency: true,
           externalRef: true,
-          priceGrosze: true,
-          stockQuantity: true,
         },
       });
       const inOrders = await inOpenBaseOrders(this.prisma, integration.locationId, prefix);
@@ -585,19 +579,47 @@ export class ShopIntegrationsService {
             )
           : 0;
         if (!found) missing += 1;
-        const data: Prisma.ProductUpdateInput = {};
-        if (price !== null && price !== product.priceGrosze) data.priceGrosze = price;
-        if (stock !== product.stockQuantity) data.stockQuantity = stock;
-        if (Object.keys(data).length === 0) continue;
-        await this.prisma.$transaction(async (tx) => {
-          if (data.priceGrosze !== undefined)
-            await productMarket(tx, integration.locationId, product, currency);
-          await tx.product.update({ where: { id: product.id }, data });
-          if (data.stockQuantity !== undefined) {
-            await stockMoved(tx, product.id, product.stockQuantity, stock, userId, 'Base');
+        // The network round trip may have taken minutes. Compare with the
+        // latest salon values under the same row lock as manual corrections.
+        const written = await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM product WHERE id = ${product.id}::uuid FOR UPDATE`;
+          const current = await tx.product.findFirst({
+            where: {
+              id: product.id,
+              locationId: integration.locationId,
+              externalRef: product.externalRef,
+            },
+          });
+          if (!current) return false;
+          const ean = normalEan(found?.ean ?? null);
+          if (found && ean && current.catalogProductId) {
+            const matches = await eanCards(tx, ean);
+            const reason = await conflictReason(tx, matches, found, current.catalogProductId);
+            if (reason) {
+              await requestReview(tx, integration.locationId, userId, ean, reason, {
+                source: 'Base',
+                key: product.externalRef,
+                cards: matches.map((c) => c.id),
+                name: found.name,
+              });
+              return false;
+            }
           }
+          const managed = await offerFields(tx, current);
+          const data = managed.filter({
+            ...(price !== null && price !== current.priceGrosze ? { priceGrosze: price } : {}),
+            ...(stock !== current.stockQuantity ? { stockQuantity: stock } : {}),
+          });
+          if (!Object.keys(data).length) return false;
+          if (data.priceGrosze !== undefined)
+            await productMarket(tx, integration.locationId, current, currency);
+          await tx.product.update({ where: { id: product.id }, data });
+          await managed.record(product.id, data);
+          if (data.stockQuantity !== undefined)
+            await stockMoved(tx, product.id, current.stockQuantity, stock, userId, 'Base');
+          return true;
         });
-        changed += 1;
+        if (written) changed += 1;
       }
       return await this.finish(run.id, { checked, changed, missing });
     } catch (error: unknown) {

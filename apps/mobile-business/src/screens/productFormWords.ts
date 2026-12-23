@@ -1,5 +1,7 @@
 export const formWords = {
   pl: {
+    invalidEan: 'Sprawdź cyfry kodu EAN.',
+    review: 'Kod trafił do sprawdzenia. Produkt nie został dodany.',
     closeAndCheck: 'Zamknij bez zapisu i sprawdź listę',
     unknown: 'Nie udało się potwierdzić zapisu. Sprawdź produkty i szkice przed ponownym dodaniem.',
     checkCode: 'Jeden z kodów jest zajęty. Sprawdź ten kod.',
@@ -56,6 +58,8 @@ export const formWords = {
     duplicate: 'Ten wariant już istnieje.',
   },
   en: {
+    invalidEan: 'Check the EAN digits.',
+    review: 'Code sent for review. The product was not added.',
     closeAndCheck: 'Close without saving and check the list',
     unknown: 'Save unconfirmed. Check products and drafts before adding again.',
     checkCode: 'One of the codes is taken. Check this code.',
@@ -103,6 +107,8 @@ export const formWords = {
     duplicate: 'This variant already exists.',
   },
   uk: {
+    invalidEan: 'Перевірте цифри EAN.',
+    review: 'Код надіслано на перевірку. Товар не додано.',
     closeAndCheck: 'Закрити без збереження й перевірити список',
     unknown: 'Збереження не підтверджено. Перевірте товари й чернетки перед повторним додаванням.',
     checkCode: 'Один із кодів зайнятий. Перевірте цей код.',
@@ -159,6 +165,8 @@ export const formWords = {
     duplicate: 'Такий варіант уже є.',
   },
   ru: {
+    invalidEan: 'Проверьте цифры EAN.',
+    review: 'Код отправлен на проверку. Товар не добавлен.',
     closeAndCheck: 'Закрыть без сохранения и проверить список',
     unknown:
       'Сохранение не подтверждено. Проверьте товары и черновики перед повторным добавлением.',

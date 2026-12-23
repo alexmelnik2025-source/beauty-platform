@@ -1,0 +1,121 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { Prisma, Product } from '../generated/prisma/client';
+import type { CatalogProductResponse } from './shop.schemas';
+
+type Tx = Prisma.TransactionClient;
+type Values = Record<string, string | number | boolean | null | undefined>;
+
+// The keys of an offer snapshot are the fields the importer still controls.
+// Only an actual product edit can release them. A sale, return or delivery
+// changes stock without editing the offer. Cards still use value comparison.
+// Omitted fields stay omitted on subsequent imports, even if a later file happens
+// to agree with the manual edit. Both visibility flags form a single choice.
+async function ownedFields<T extends Values>(
+  tx: Tx,
+  action: 'catalog.offer_fields' | 'catalog.card_fields',
+  id: string | undefined,
+  current: T,
+  initial: 'all' | 'priceAndStock' | 'none',
+  edited?: T,
+) {
+  const prior =
+    id &&
+    (await tx.auditLog.findFirst({
+      where: { entityId: id, action },
+      orderBy: { id: 'desc' },
+      select: { metadata: true },
+    }));
+  const previous = prior ? (prior.metadata as Values) : {};
+  const allowed = new Set(
+    Object.keys(current).filter((key) => {
+      if (edited && edited[key] !== current[key]) return false;
+      if (!prior)
+        return (
+          initial === 'all' ||
+          (initial === 'priceAndStock' && (key === 'priceGrosze' || key === 'stockQuantity'))
+        );
+      return (
+        key in previous && (action === 'catalog.offer_fields' || previous[key] === current[key])
+      );
+    }),
+  );
+  if (!allowed.has('inSalonShop') || !allowed.has('inMarketplace')) {
+    allowed.delete('inSalonShop');
+    allowed.delete('inMarketplace');
+  }
+  function filter<V extends Values>(values: V): Partial<V> {
+    return Object.fromEntries(
+      Object.entries(values).filter(([key]) => allowed.has(key)),
+    ) as Partial<V>;
+  }
+  return {
+    filter,
+    owns: (key: keyof T) => allowed.has(String(key)),
+    async record(
+      entityId: string,
+      values: Partial<T>,
+      actor?: { organizationId: string; actorUserId: string },
+    ) {
+      // Editing another field must not record a stock movement as an import.
+      const metadata = filter(edited && prior ? previous : { ...current, ...values });
+      if (prior && isDeepStrictEqual(previous, metadata)) return;
+      await tx.auditLog.create({
+        data: {
+          ...actor,
+          action,
+          entityId,
+          entityType: action === 'catalog.offer_fields' ? 'product' : 'catalog_product',
+          metadata,
+        },
+      });
+    },
+  };
+}
+
+function offerValues(p?: Product | null) {
+  return {
+    name: p?.name ?? null,
+    barcode: p?.barcode ?? null,
+    sku: p?.sku ?? null,
+    variantLabel: p?.variantLabel ?? null,
+    priceGrosze: p?.priceGrosze ?? null,
+    stockQuantity: p?.stockQuantity ?? null,
+    catalogProductId: p?.catalogProductId ?? null,
+    inSalonShop: p?.inSalonShop ?? false,
+    inMarketplace: p?.inMarketplace ?? false,
+  };
+}
+
+export function offerFields(tx: Tx, p?: Product | null, edited?: Product) {
+  // Before A08 only the source link identifies an imported offer. Never
+  // infer permission to replace local descriptions, links or channels.
+  const legacy =
+    p?.externalRef?.startsWith('base:') ||
+    p?.externalRef?.startsWith('catalog:') ||
+    p?.externalRef?.startsWith('feed:');
+  return ownedFields(
+    tx,
+    'catalog.offer_fields',
+    p?.id,
+    offerValues(p),
+    legacy ? 'priceAndStock' : !p?.externalRef && !p?.catalogProductId ? 'all' : 'none',
+    edited && offerValues(edited),
+  );
+}
+
+export function cardFields(tx: Tx, c: CatalogProductResponse | null) {
+  return ownedFields(
+    tx,
+    'catalog.card_fields',
+    c?.id,
+    {
+      name: c?.name ?? null,
+      brand: c?.brand ?? null,
+      category: c?.category ?? null,
+      ean: c?.ean ?? null,
+      description: c?.description ?? null,
+      photoId: c?.photoId ?? null,
+    },
+    c ? 'none' : 'all',
+  );
+}

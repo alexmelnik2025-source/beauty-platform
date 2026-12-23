@@ -128,6 +128,7 @@ const PNG = Buffer.from(
 
 let ctx: TestContext;
 let owner: SignedInUser;
+let locationBase: string;
 let feedBase: string;
 let locationId: string;
 
@@ -151,7 +152,8 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     owner = await signUp(ctx, 'owner@example.com');
     const salon = await createOrgWithLocation(ctx, owner, 'Barber');
     locationId = salon.locationId;
-    feedBase = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}/shop/integrations/feed`;
+    locationBase = `/v1/organizations/${salon.orgId}/locations/${salon.locationId}`;
+    feedBase = `${locationBase}/shop/integrations/feed`;
     // Pictures in the files: a 1×1 PNG at example.com/p.jpg, nothing anywhere else.
     vi.spyOn(dns.promises, 'lookup').mockImplementation((async () => [
       { address: '93.184.215.14', family: 4 },
@@ -165,6 +167,63 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each([
+    { scenario: 'without edits', priceGrosze: 8000 },
+    { scenario: 'after a write-off', priceGrosze: 8000 },
+    { scenario: 'after a manual price change', priceGrosze: 7500 },
+  ])('refreshes a legacy file offer $scenario', async ({ scenario, priceGrosze }) => {
+    const card = await ctx.prisma.catalogProduct.create({
+      data: {
+        name: 'Local card',
+        description: 'Local description',
+        createdByLocationId: locationId,
+      },
+    });
+    const local = {
+      name: 'Local oil',
+      inSalonShop: false,
+      inMarketplace: false,
+      catalogProductId: card.id,
+    };
+    const { id } = await ctx.prisma.product.create({
+      data: {
+        ...local,
+        locationId,
+        externalRef: 'feed:OIL-1',
+        priceGrosze: 9000,
+        stockQuantity: 10,
+        country: 'PL',
+        currency: 'PLN',
+      },
+    });
+    const url = `${locationBase}/products/${id}`;
+    if (scenario === 'after a write-off') {
+      await ctx.http().post(`${url}/write-off`).set(owner.auth).send({ quantity: 1 }).expect(200);
+    } else if (scenario === 'after a manual price change') {
+      await ctx.http().patch(url).set(owner.auth).send({ priceGrosze: 7500 }).expect(200);
+    }
+
+    const preview = await send(
+      'SKU,Name,Price,Stock,Description\nOIL-1,New oil,80,4,New description\n',
+    ).expect(201);
+    expect(preview.body.products[0].importedProductId).toBe(id);
+    const result = await ctx
+      .http()
+      .post(`${feedBase}/${preview.body.feedId}/import`)
+      .set(owner.auth)
+      .send({ items: [{ key: 'OIL-1', online: true }] })
+      .expect(200);
+    expect(result.body).toMatchObject({ created: 0, updated: 1, cardsCreated: 0, skipped: [] });
+    expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      ...local,
+      stockQuantity: 4,
+      priceGrosze,
+    });
+    expect(
+      await ctx.prisma.catalogProduct.findUniqueOrThrow({ where: { id: card.id } }),
+    ).toMatchObject({ name: card.name, description: card.description });
   });
 
   it('shows what was read, imports the ticked rows and renews them from a newer file', async () => {

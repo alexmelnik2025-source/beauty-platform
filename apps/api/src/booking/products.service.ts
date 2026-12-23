@@ -9,6 +9,7 @@ import {
   requireMatchingMarket,
   requirePurchaseMarket,
 } from '../shop/country-settings';
+import { offerFields } from '../shop/import-fields';
 import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
@@ -298,11 +299,11 @@ export class ProductsService {
     locationId: string,
     productId: string,
     input: UpdateProductInput,
-    transaction?: Prisma.TransactionClient,
+    catalogImport?: { tx: Prisma.TransactionClient },
   ): Promise<ProductResponse> {
     const location = await this.access.writable(m, locationId, 'manageShop');
     return toProduct(
-      await this.writeProduct(transaction, async (tx) => {
+      await this.writeProduct(catalogImport?.tx, async (tx) => {
         // Task 622: locked, so a sale at the same moment does not make the correction wrong.
         await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
         const before = await tx.product.findFirst({
@@ -323,6 +324,16 @@ export class ProductsService {
         });
         if (result.count !== 1) throw notFound('Product');
         const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+        // IMP1 uses this same writer. Only a salon edit relinquishes import
+        // ownership, under the product lock and in the same transaction.
+        if (!catalogImport && before.externalRef) {
+          const managed = await offerFields(tx, before, after);
+          await managed.record(
+            productId,
+            {},
+            { organizationId: m.organizationId, actorUserId: userId },
+          );
+        }
         // Task 440: a number written by hand (a sale at the same moment is its own movement).
         if (input.stockQuantity !== undefined && after.stockQuantity !== before.stockQuantity) {
           await movement(
