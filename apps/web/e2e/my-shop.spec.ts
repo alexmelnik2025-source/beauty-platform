@@ -1,3 +1,4 @@
+import { seedVerifiedSeller } from './verified-seller';
 import {
   expect,
   test,
@@ -92,6 +93,7 @@ async function ownerOf(api: APIRequestContext, email: string, salonName: string)
       },
     }),
   );
+  seedVerifiedSeller(location.id);
   return {
     auth,
     base: `/v1/organizations/${org.id}/locations/${location.id}`,
@@ -332,6 +334,20 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
   expect(listed?.id).toBe(card.id);
   expect(listed?.fromPriceGrosze).toBe(5900);
   expect(listed?.offers.map((o) => o.priceGrosze)).toEqual([5900, 7900]);
+
+  // A06: a changed legal profile must be reviewed again. The salon page below still works.
+  await page.goto('/pl/app/shop/settings');
+  await page.getByRole('button', { name: 'Profil sprzedawcy' }).click();
+  await expect(page.getByText('Weryfikacja · Zweryfikowany')).toBeVisible();
+  await expect(page.getByText('Zezwolenia na sprzedaż · PL')).toBeVisible();
+  await page.getByLabel('Adres do zwrotów z kodem pocztowym').fill('Polna 12, 00-001 Warszawa');
+  await page.getByRole('checkbox', { name: /Akceptuję otrzymaną/ }).check();
+  await page.getByRole('button', { name: 'Wyślij do weryfikacji' }).click();
+  await expect(page.getByText('Weryfikacja · W trakcie')).toBeVisible();
+  const afterEdit = await json<typeof shop>(
+    await request.get('/v1/public/shop/products', { params: { q: EAN } }),
+  );
+  expect(afterEdit.products[0]?.offers.map((o) => o.priceGrosze)).toEqual([7900]);
 
   await desk.close();
 

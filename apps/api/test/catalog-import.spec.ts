@@ -1,3 +1,4 @@
+import { verifiedSeller } from './seller-fixture';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
@@ -166,6 +167,7 @@ it('updates by EAN and key without a barcode, changing stock, channels and photo
   expect(pixel(290, 600)).toBe(255);
   expect(pixel(310, 600)).toBeCloseTo(127, -1);
   expect(pixel(600, 0)).toBeCloseTo(127, -1);
+  await verifiedSeller(ctx, salon.locationId, owner.userId);
   const updated = { ...row, name: 'Clay 50 ml', priceGrosze: 9500, stock: 4, inMarketplace: true };
   expect(await run([updated])).toMatchObject({ created: 0, updated: 1, skipped: [] });
   expect(await ctx.prisma.catalogProduct.findMany()).toMatchObject([
