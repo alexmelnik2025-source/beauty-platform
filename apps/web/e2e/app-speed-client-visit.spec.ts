@@ -139,7 +139,7 @@ test('both product lists offer a retry after a stalled read and ignore its late 
     await page.clock.install();
     await mockCompletedVisit(page);
     await page.route(detail + '/review', (route) =>
-      route.fulfill({ json: { canReview: false, review: null } }),
+      route.fulfill({ json: { canReview: true, review: null } }),
     );
     const counts = new Map<string, number>();
     const lists = [
@@ -165,8 +165,15 @@ test('both product lists offer a retry after a stalled read and ignore its late 
     await page.goto(app.url);
     await openClientTab(page, 'visits');
     await page.getByRole('tab', { name: 'Minione' }).click();
+    // Reviews and photos share the 30s deadline with the two stalled lists.
+    // Let both finish before advancing the clock for the product requests.
+    const photos = page.waitForEvent('requestfinished', (request) =>
+      request.url().endsWith('/appointments/visit/photos'),
+    );
     await page.getByRole('button', { name: '10:00 Classic, Studio' }).click();
     await expect.poll(() => held.length).toBe(2);
+    await photos;
+    await expect(page.getByRole('radiogroup', { name: t.review.rating })).toBeVisible();
     await page.clock.fastForward(30_001);
     for (const { suffix, title } of lists) {
       const card = page.getByRole('region', { name: title, exact: true });

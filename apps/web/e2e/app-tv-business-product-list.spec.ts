@@ -70,12 +70,17 @@ for (const width of [320, 390]) {
         .poll(
           async () => {
             await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
-            return row(last.name).isVisible();
+            // FlatList can unmount an overscan row before it enters the viewport.
+            return row(last.name).evaluateAll(([item]) => {
+              if (!item) return false;
+              const bounds = item.getBoundingClientRect();
+              return bounds.top >= 0 && bounds.bottom <= innerHeight;
+            });
           },
           { intervals: [100, 200, 300] },
         )
         .toBe(true);
-      await row(last.name).scrollIntoViewIfNeeded();
+      await expect(row(last.name)).toBeVisible();
       await expect(row(last.name)).toBeInViewport();
       await list.evaluate((el) => (el.scrollTop = 0));
       const search = page.getByRole('textbox', { name: t.products.search });
