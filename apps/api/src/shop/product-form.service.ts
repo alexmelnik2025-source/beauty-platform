@@ -5,6 +5,8 @@ import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { conflictReason, eanCards, requestReview, validGtin } from './catalog-ean';
+import type { CatalogSearchResponse } from './shop.schemas';
 import { productMarket } from './country-settings';
 import { readImageBody } from '../scheduling/photos.service';
 import { squarePhoto } from './catalog-media';
@@ -18,6 +20,32 @@ export class ProductFormService {
     private readonly access: LocationAccessService,
     private readonly shop: ShopService,
   ) {}
+
+  async searchCode(
+    m: MembershipContext,
+    locationId: string,
+    code: string,
+    limit: number,
+  ): Promise<CatalogSearchResponse> {
+    await this.access.readable(m, locationId);
+    if (!validGtin(code)) throw new AppException(400, 'INVALID_EAN', 'Invalid GTIN');
+    const cards = await eanCards(this.db, code);
+    // Keep word results for the existing catalogue picker, but never let a
+    // number in a name displace an exact code or resolve an ambiguous scan.
+    const { products } = await this.shop.search(m, locationId, { q: code, limit });
+    const exact = await Promise.all(
+      cards.map(async (c) => ({
+        ...(products.find((p) => p.id === c.id) ?? (await this.shop.get(m, locationId, c.id))),
+        matchedEan: c.matchedEan,
+      })),
+    );
+    return {
+      products: [...exact, ...products.filter((p) => !cards.some((c) => c.id === p.id))].slice(
+        0,
+        limit,
+      ),
+    };
+  }
 
   async settings(m: MembershipContext, locationId: string) {
     const location = await this.access.writable(m, locationId, 'manageShop');
@@ -78,7 +106,7 @@ export class ProductFormService {
       throw forbidden();
     const { status, draftId, photoIds } = form;
     try {
-      return await this.db.$transaction(async (tx) => {
+      const saved = await this.db.$transaction(async (tx) => {
         if (draftId)
           await tx.$queryRaw`SELECT id FROM product WHERE id=${draftId}::uuid FOR UPDATE`;
         const previousDraft = draftId
@@ -115,6 +143,29 @@ export class ProductFormService {
             ? await tx.product.update({ where: { id: draftId }, data })
             : await tx.product.create({ data });
           return { status, ids: [draft.id] };
+        }
+        const codes = [...form.variants, { ean: form.ean, label: null }];
+        for (const { ean, label } of codes) {
+          if (!ean) continue;
+          if (!validGtin(ean)) throw new AppException(400, 'INVALID_EAN', 'Invalid GTIN');
+          const matches = await eanCards(tx, ean);
+          const found = matches[0];
+          const reason =
+            !found && (existing || !form.variants.length)
+              ? 'unknown'
+              : await conflictReason(tx, matches, { ...form, volume: label }, existing?.id);
+          if (reason) {
+            await requestReview(tx, locationId, userId, ean, reason, {
+              source: 'form',
+              name: form.name,
+              label,
+              description: form.description,
+              cards: matches.map((c) => c.id),
+            });
+            return null;
+          }
+          if (found && !existing)
+            throw new AppException(409, 'EAN_TAKEN', 'Select the existing card');
         }
         const card =
           existing ??
@@ -196,6 +247,8 @@ export class ProductFormService {
         }
         return { status, ids };
       });
+      if (!saved) throw new AppException(409, 'CATALOG_REVIEW', 'EAN submitted for review');
+      return saved;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
         throw new AppException(409, 'BARCODE_TAKEN', 'Barcode already in use');

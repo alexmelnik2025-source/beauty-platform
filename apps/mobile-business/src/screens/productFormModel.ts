@@ -57,6 +57,14 @@ export function margin(price: string, cost: string) {
   return { value: sale - purchase, percent: Math.round(((sale - purchase) * 100) / sale) };
 }
 export const eanPattern = /^(?:\d{8}|\d{12,14})$/;
+export function validScan(code: string) {
+  return (
+    eanPattern.test(code) &&
+    !/^0+$/.test(code) &&
+    [...code].reverse().reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 3 : 1), 0) % 10 ===
+      0
+  );
+}
 export function serialize(f: Fields, status: ProductFormBody['status']): ProductFormBody {
   const barcode = parseBarcode(f.barcode) ?? null;
   return {

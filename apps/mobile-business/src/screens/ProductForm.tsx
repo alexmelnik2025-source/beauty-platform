@@ -35,6 +35,7 @@ import {
   categories,
   conflictingCodes,
   eanPattern,
+  validScan,
   margin,
   productFields,
   serialize,
@@ -218,7 +219,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
     };
   }, [form, photoIds, fixed, previews, previewErrors, t]);
   const previewError = !fixed && photoIds.map((id) => previewErrors[id]).find(Boolean);
-  function selectCard(card: CatalogProduct, code?: string) {
+  function selectCard(card: CatalogProduct) {
     catalogRead.current?.abort();
     show([]);
     setQuery('');
@@ -235,7 +236,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       description: card.description ?? '',
       category: card.category,
       photoIds: card.photoIds ?? (card.photoId ? [card.photoId] : []),
-      barcode: code ?? card.matchedEan ?? card.ean ?? '',
+      barcode: card.matchedEan ?? card.ean ?? '',
       variants: f.variants.map((row) => ({ ...row, photoId: null })),
     });
   }
@@ -253,17 +254,33 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
         read.signal,
       );
       if (read.signal.aborted) return;
-      const exact = products.find((card) => card.ean === value || card.matchedEan === value);
-      if (scan && exact) selectCard(exact, value);
-      else {
-        show(products);
-        if (!products.length) {
-          fail(t.shop.nothingFound);
-          if (scan) patch({ barcode: value });
-        }
+      const exact = products.filter(
+        (card) =>
+          card.ean === value || card.matchedEan?.padStart(14, '0') === value.padStart(14, '0'),
+      );
+      if (
+        scan &&
+        exact.length === 1 &&
+        !f.barcode &&
+        !f.productType &&
+        !f.name &&
+        !f.brand &&
+        !f.description &&
+        !f.variants.length &&
+        !f.photoIds.length
+      ) {
+        selectCard(exact[0]!);
+        return;
+      }
+      const results = scan ? exact : products;
+      show(results);
+      if (!results.length) {
+        fail(t.shop.nothingFound);
+        if (scan && !f.barcode) patch({ barcode: value });
       }
     } catch (e) {
-      if (!read.signal.aborted) fail(errorText(e, t));
+      if (!read.signal.aborted)
+        fail(e instanceof ApiError && e.code === 'INVALID_EAN' ? w.invalidEan : errorText(e, t));
     }
   }
   async function scan() {
@@ -370,6 +387,10 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
       release();
       if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) return;
       setUncertain(false);
+      if (e.code === 'CATALOG_REVIEW' || e.code === 'INVALID_EAN') {
+        fail(e.code === 'CATALOG_REVIEW' ? w.review : w.invalidEan);
+        return;
+      }
       if (e.code !== 'EAN_TAKEN' && e.code !== 'BARCODE_TAKEN') {
         fail(errorText(e, t));
         return;
@@ -491,9 +512,13 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
           fail(w.camera);
         }}
         onBarcodeScanned={({ data }) => {
-          if (scanned.current || !eanPattern.test(data)) return;
+          if (scanned.current) return;
           scanned.current = true;
           setCamera(null);
+          if (!validScan(data)) {
+            fail(w.invalidEan);
+            return;
+          }
           if (edit !== null) change({ ...v, ean: data });
           else void search(data, true);
         }}
@@ -599,7 +624,7 @@ export function ProductForm({ api, t, locale, salon, onCancel, onSaved }: Props)
                       <Button
                         kind="link"
                         key={card.id}
-                        label={card.name}
+                        label={[card.name, card.brand, card.matchedEan].filter(Boolean).join(' · ')}
                         onPress={() => selectCard(card)}
                       />
                     ))}

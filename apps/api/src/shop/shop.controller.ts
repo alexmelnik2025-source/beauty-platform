@@ -149,6 +149,8 @@ export class ShopCatalogController {
     @Param('locationId', uuid('Location')) locationId: string,
     @Query(new ZodValidationPipe(catalogSearchSchema)) query: CatalogSearchQuery,
   ): Promise<CatalogSearchResponse> {
+    if (query.q && /^\d{8,}$/.test(query.q))
+      return this.forms.searchCode(m, locationId, query.q, query.limit);
     return this.shop.search(m, locationId, query);
   }
 
