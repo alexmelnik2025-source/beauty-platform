@@ -139,15 +139,13 @@ it('passes each waiting piece once and never replays a lost reservation response
     photoId: null,
     createdAt: '2026-01-03T09:00:00Z',
   } as const;
-  jest
-    .spyOn(api, 'visitProducts')
-    .mockResolvedValue({
-      currency: 'PLN',
-      canChange: false,
-      reservations: [row, row],
-      available: [],
-      totalGrosze: 1200,
-    });
+  jest.spyOn(api, 'visitProducts').mockResolvedValue({
+    currency: 'PLN',
+    canChange: false,
+    reservations: [row, row],
+    available: [],
+    totalGrosze: 1200,
+  });
   const onBook = jest.fn<({ productIds }: { productIds?: string[] }) => void>();
   await act(async () =>
     root.render(
