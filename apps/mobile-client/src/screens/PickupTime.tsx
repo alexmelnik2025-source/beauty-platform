@@ -42,6 +42,8 @@ export function PickupTime({
   const [fieldError, setFieldError] = useState('');
   const pending = useRef<{
     key: string;
+    payload: string;
+    uncertain: boolean;
     started: number;
     pickupAt: string;
     items: typeof order.items;
@@ -81,8 +83,9 @@ export function PickupTime({
         items: order.items,
       };
       const guest = signedIn ? undefined : { email: sent, code };
+      const payload = JSON.stringify([body, guest]);
       const previous = pending.current;
-      if (signedIn && previous) {
+      if (signedIn && previous?.uncertain) {
         const { orders } = await withNetworkTimeout(marketOrders(signal));
         if (signal.aborted) return;
         const existing = orders.find(
@@ -100,23 +103,26 @@ export function PickupTime({
         if (existing) return complete(existing);
       }
       // An empty history can race the original POST. Keep the key even after edits.
-      const attempt = previous ?? {
-        key: newRequestKey(),
-        started: Date.now(),
-        pickupAt,
-        items: body.items,
-      };
+      const attempt =
+        previous?.uncertain || previous?.payload === payload
+          ? previous
+          : {
+              payload,
+              uncertain: false,
+              key: newRequestKey(),
+              started: Date.now(),
+              pickupAt,
+              items: body.items,
+            };
       let result;
       try {
         result = await withNetworkTimeout(orderPickup(slug, body, attempt.key, guest));
       } catch (error) {
-        pending.current =
+        attempt.uncertain =
           !(error instanceof ApiError) ||
-          error.status >= 500 ||
           error.code === 'REQUEST_IN_PROGRESS' ||
-          error.code === 'IDEMPOTENCY_KEY_REUSED'
-            ? attempt
-            : null;
+          error.code === 'IDEMPOTENCY_KEY_REUSED';
+        pending.current = attempt;
         throw error;
       }
       if (!signal.aborted) complete(result);
