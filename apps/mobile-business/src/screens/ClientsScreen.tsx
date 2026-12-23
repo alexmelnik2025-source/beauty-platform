@@ -1,7 +1,7 @@
 import { useTabPage } from '../tabPage';
 import { FormScrollView } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { BackHandler, Platform, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   BusinessApi,
@@ -37,7 +37,7 @@ import { shareCsv } from '../share';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ClientFiltersSheet, FilterChip } from './ClientFiltersSheet';
 import { ClientContactsFields } from './ClientContactsFields';
-import { ClientScreen, useClientReadRetry } from './ClientScreen';
+import { clientReads, ClientScreen, useClientReadRetry } from './ClientScreen';
 import { csvTools } from './csvTools';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -110,6 +110,9 @@ export function ClientsScreen(props: {
   const [formOpen, setFormOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const active = useTabPage(!!openId || formOpen || sheetOpen);
+  const dirty = useRef(false);
+  const [revision, setRevision] = useState(0);
+  const reads = useMemo(() => clientReads(api, salon), [api, salon, active, revision]);
   const [addProblem, setAddProblem] = useState<ClientProblem | null>(null);
   const [exists, setExists] = useState<{ field: 'phone' | 'email'; id: string | null } | null>(
     null,
@@ -248,6 +251,8 @@ export function ClientsScreen(props: {
     ],
   );
 
+  // A filter change commits the current input even during the debounce window.
+  const currentQuery = useEffectEvent(() => query);
   useEffect(() => {
     if (!active) {
       setOpenId(null);
@@ -255,13 +260,12 @@ export function ClientsScreen(props: {
       setSheetOpen(false);
       return;
     }
-    if (openId) return;
-    search(submitted.current);
+    search(currentQuery());
     return () => {
       pendingSearch.current = false;
       pages.cancel();
     };
-  }, [active, openId, pages, search]);
+  }, [active, revision, pages, search]);
 
   useEffect(() => {
     const term = clientSearchText(query);
@@ -273,11 +277,11 @@ export function ClientsScreen(props: {
   }, [active, openId, query, search]);
 
   useEffect(() => {
-    if (!active || openId) return;
+    if (!active) return;
     const labels = new ClientRead();
     const counts = new ClientRead();
     labels.run(
-      (signal) => api.customerTags(salon.orgId, signal),
+      (signal) => reads.labels('', signal),
       (result) => setTags(result.tags),
       () => setTags([]),
     );
@@ -290,7 +294,7 @@ export function ClientsScreen(props: {
       labels.cancel();
       counts.cancel();
     };
-  }, [active, openId, api, salon.orgId]);
+  }, [active, reads, api, salon.orgId]);
 
   // Android "back" goes to the day, unless a client card is open (it handles "back" itself).
   useEffect(() => {
@@ -342,6 +346,7 @@ export function ClientsScreen(props: {
       setAdding(null);
       setExists(null);
       setNotice(t.clientCard.created);
+      dirty.current = true;
       setOpenId(created.id);
     } catch (e) {
       if (e instanceof OfflineError) uncertain.current = body;
@@ -357,22 +362,25 @@ export function ClientsScreen(props: {
   }
 
   const { locale, timeZone } = props;
-  const dates = useMemo(() => new Map<string, Promise<string | null>>(), [api, salon]);
+  const dates = useMemo(
+    () => new Map<string, { version: number; date: Promise<string | null> }>(),
+    [reads],
+  );
   const loadLastVisit = useCallback(
-    (id: string) => {
+    (id: string, version: number) => {
       const cached = dates.get(id);
-      if (cached) return cached;
-      const pending = api
-        .customer(salon.orgId, id)
+      if (cached && cached.version === version) return cached.date;
+      const pending = reads
+        .detail(id, undefined, version)
         .then(({ summary }) => summary.lastVisitAt)
         .catch(() => {
-          dates.delete(id);
+          if (dates.get(id)?.date === pending) dates.delete(id);
           return null;
         });
-      dates.set(id, pending);
+      dates.set(id, { version, date: pending });
       return pending;
     },
-    [api, salon, dates],
+    [reads, dates],
   );
   const [visible, setVisible] = useState<Set<string>>(() => new Set());
   const onViewableItemsChanged = useCallback(
@@ -405,9 +413,18 @@ export function ClientsScreen(props: {
         locale={props.locale}
         salon={salon}
         id={openId}
+        reads={reads}
+        initialClient={list?.find((row) => row.id === openId)}
+        onWrite={() => {
+          dirty.current = true;
+        }}
         timeZone={props.timeZone}
         notice={notice}
         onBack={() => {
+          if (dirty.current) {
+            dirty.current = false;
+            setRevision((value) => value + 1);
+          }
           setOpenId(null);
           setNotice('');
         }}
@@ -786,7 +803,7 @@ const ClientRow = memo(function ClientRow({
   loadLastVisit,
 }: {
   visible: boolean;
-  loadLastVisit: (id: string) => Promise<string | null>;
+  loadLastVisit: (id: string, version: number) => Promise<string | null>;
   client: CustomerList[number];
   c: Dictionary['clients'];
   locale: Locale;
@@ -797,13 +814,13 @@ const ClientRow = memo(function ClientRow({
   useEffect(() => {
     if (!visible || client.anonymizedAt) return;
     let active = true;
-    void loadLastVisit(client.id).then((date) => {
+    void loadLastVisit(client.id, client.version).then((date) => {
       if (active) setLastVisit(date);
     });
     return () => {
       active = false;
     };
-  }, [visible, client.id, client.anonymizedAt, loadLastVisit]);
+  }, [visible, client.id, client.version, client.anonymizedAt, loadLastVisit]);
   return (
     <Pressable
       accessibilityRole="button"

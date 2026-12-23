@@ -78,6 +78,84 @@ export function useClientReadRetry() {
   );
 }
 
+// Keep only recent, successful reads within one active client list. A visible
+// row can already be fetching the detail for its last-visit date.
+function recentReads<T>(fetch: (key: string, signal?: AbortSignal) => Promise<T>) {
+  const entries = new Map<
+    string,
+    { request: Promise<T>; expires: number; version?: number; signal?: AbortSignal }
+  >();
+  return (key: string, signal?: AbortSignal, version?: number) => {
+    const old = entries.get(key);
+    if (old && old.version === version && old.expires > Date.now() && !old.signal?.aborted)
+      return old.request;
+    entries.delete(key);
+    if (entries.size >= 50) entries.delete(entries.keys().next().value!);
+    const entry = { request: fetch(key, signal), expires: Date.now() + 30_000, version, signal };
+    entries.set(key, entry);
+    entry.request.then(
+      () => {
+        if (!signal?.aborted) entry.signal = undefined;
+      },
+      () => {
+        if (entries.get(key) === entry) entries.delete(key);
+      },
+    );
+    return entry.request;
+  };
+}
+
+export function clientReads(api: BusinessApi, { orgId, locationId }: SalonChoice) {
+  return {
+    detail: recentReads((id, signal) => api.customer(orgId, id, signal)),
+    loyalty: recentReads((id, signal) => api.loyaltyAccount(orgId, id, signal)),
+    protection: recentReads((id, signal) => api.guardClient(orgId, locationId, id, signal)),
+    labels: recentReads((_, signal) => api.customerTags(orgId, signal)),
+    rights: recentReads((_, signal) => api.permissions(orgId, signal)),
+    program: recentReads((_, signal) => api.loyaltyProgram(orgId, signal)),
+  };
+}
+
+type Reads = ReturnType<typeof clientReads>;
+
+export function loadClientCard(
+  reads: Reads,
+  id: string,
+  role: SalonChoice['role'],
+  apply: {
+    version?: number;
+    client: (value: CustomerDetail) => void;
+    error: (e: unknown) => void;
+    account: (value: LoyaltyAccount) => void;
+    guard: (value: GuardedClient) => void;
+    labels: (tags: string[]) => void;
+    rights: (me: Parameters<typeof canEditNotes>[0]) => void;
+  },
+) {
+  const detail = new ClientRead();
+  const loyalty = new ClientRead();
+  const protection = new ClientRead();
+  const labels = new ClientRead();
+  const rights = new ClientRead();
+  detail.run((signal) => reads.detail(id, signal, apply.version), apply.client, apply.error);
+  // Each optional section owns its retry. Access errors leave it hidden.
+  if (role !== 'staff') {
+    loyalty.run((signal) => reads.loyalty(id, signal), apply.account);
+    protection.run((signal) => reads.protection(id, signal), apply.guard);
+    labels.run(
+      (signal) => reads.labels('', signal),
+      (r) => apply.labels(r.tags.map((item) => item.tag)),
+    );
+  }
+  rights.run(
+    (signal) => reads.rights('', signal),
+    ({ me }) => apply.rights(me),
+  );
+  return () => {
+    for (const read of [detail, loyalty, protection, labels, rights]) read.cancel();
+  };
+}
+
 /**
  * One client: contacts (call / SMS), tags, note, marketing consent and the visits in this salon.
  * What is visible is decided by the server: a specialist gets only their own clients and visits,
@@ -92,6 +170,9 @@ export function ClientScreen(props: {
   timeZone: string;
   /** Task 332: shown at the top when the card opens (the client was just added). */
   notice?: string;
+  initialClient?: Pick<CustomerDetail, 'name' | 'version'>;
+  reads?: Reads;
+  onWrite?: () => void;
   onBack: () => void;
 }) {
   const { api, t, salon, id, onBack } = props;
@@ -140,45 +221,31 @@ export function ClientScreen(props: {
   /** Task 334: what happened, shown inside the card (it is at the bottom of a long screen). */
   const [privacyNote, setPrivacyNote] = useState<{ text: string; bad: boolean } | null>(null);
 
+  const reads = useMemo(
+    () => (loadAttempt === 0 && props.reads ? props.reads : clientReads(api, salon)),
+    [api, salon, props.reads, loadAttempt],
+  );
   useEffect(() => {
     mounted.current = true;
-    const detail = new ClientRead();
-    const loyalty = new ClientRead();
-    const protection = new ClientRead();
-    const labels = new ClientRead();
-    const rights = new ClientRead();
-    detail.run(
-      (signal) => {
-        setError('');
-        return api.customer(salon.orgId, id, signal);
-      },
-      setClient,
-      (e) => setError(errorText(e, t) || t.error.network),
-    );
-    // Each optional section owns its retry. Access errors leave it hidden.
-    if (salon.role !== 'staff') {
-      loyalty.run((signal) => api.loyaltyAccount(salon.orgId, id, signal), setAccount);
-      protection.run(
-        (signal) => api.guardClient(salon.orgId, salon.locationId, id, signal),
-        setGuard,
-      );
-      labels.run(
-        (signal) => api.customerTags(salon.orgId, signal),
-        (r) => setKnownTags(r.tags.map((item) => item.tag)),
-      );
-    }
-    rights.run(
-      (signal) => api.permissions(salon.orgId, signal),
-      ({ me }) => {
+    setError('');
+    const cancel = loadClientCard(reads, id, salon.role, {
+      version: props.initialClient?.version,
+      client: setClient,
+      error: (e) => setError(errorText(e, t) || t.error.network),
+      account: setAccount,
+      guard: setGuard,
+      labels: setKnownTags,
+      rights: (me) => {
         setMayEdit(canEditNotes(me));
         setOwnOnly(me.role === 'staff' && !me.permissions.viewClientHistory);
       },
-    );
+    });
     return () => {
       mounted.current = false;
-      for (const read of [detail, loyalty, protection, labels, rights, verification]) read.cancel();
+      cancel();
+      verification.cancel();
     };
-  }, [api, salon.orgId, salon.locationId, salon.role, id, loadAttempt, t, verification]);
+  }, [reads, salon.role, id, props.initialClient?.version, t, verification]);
 
   // A banner retry only reconciles the server state. Never replay a write.
   function verify<T>(read: (signal: AbortSignal) => Promise<T>, apply: (fresh: T) => void) {
@@ -203,9 +270,10 @@ export function ClientScreen(props: {
   }
 
   // Lock synchronously: two presses can arrive before React renders the disabled button.
-  function beginSave() {
+  function beginSave(write = true) {
     if (saving.current) return false;
     verification.cancel();
+    if (write) props.onWrite?.();
     saving.current = true;
     setBusy(true);
     setInfo('');
@@ -349,7 +417,7 @@ export function ClientScreen(props: {
   }
 
   async function downloadData() {
-    if (!client || !beginSave()) return;
+    if (!client || !beginSave(false)) return;
     setDownloading(true);
     const p = t.clientPrivacy;
     setPrivacyNote(null);
@@ -480,6 +548,9 @@ export function ClientScreen(props: {
     return (
       <View style={styles.screen}>
         <View style={styles.row}>{back}</View>
+        {loadAttempt === 0 && !error && props.initialClient?.name ? (
+          <Heading>{props.initialClient?.name}</Heading>
+        ) : null}
         {info ? (
           <Text accessibilityLiveRegion="polite" style={styles.info}>
             {info}
@@ -866,6 +937,8 @@ export function ClientScreen(props: {
               timeZone={props.timeZone}
               account={account}
               onAccount={setAccount}
+              readProgram={reads.program}
+              onWrite={props.onWrite}
             />
           ) : null}
 
