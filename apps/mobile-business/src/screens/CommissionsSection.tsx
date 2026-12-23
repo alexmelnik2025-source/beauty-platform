@@ -1,7 +1,15 @@
+import { useInlineError } from './SalonDraft';
+import { OfflineError } from '../network';
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import type { BusinessApi, Locale, SalonReport, StaffCommissions } from '../api';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type SalonReport,
+  type StaffCommissions,
+} from '../api';
 import {
   commissionChanges,
   rateFields,
@@ -13,7 +21,7 @@ import {
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import { Button, colors, ErrorText } from '../ui';
+import { BusinessNetworkContext, Button, colors, ErrorText } from '../ui';
 import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import type { SalonChoice } from './SalonsScreen';
@@ -46,6 +54,7 @@ export const CommissionsSection = memo(function CommissionsSection(props: Commis
       {canSet && (
         <View style={{ gap: 6 }} testID="report-commissions">
           <CommissionEditor
+            report={report}
             api={props.api}
             salon={salon}
             t={t}
@@ -114,7 +123,8 @@ function CommissionEditor({
   locale,
   salon,
   onSaved,
-}: Omit<CommissionProps, 'report' | 'money'>) {
+  report,
+}: Omit<CommissionProps, 'money'>) {
   const r = t.reports;
   const [list, setList] = useState<StaffCommissions['staff'] | null>(null);
   const [drafts, setDrafts] = useFormDraft(
@@ -123,9 +133,11 @@ function CommissionEditor({
   );
   const lifetime = useScreenLifetime(salon);
   const pending = useRef(false);
+  const uncertain = useRef(new Set<string>());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState('');
   const [saved, setSaved] = useState('');
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [error, setError] = useState('');
 
   const [fieldError, setFieldError] = useState<{ staffId: string; message: string } | null>(null);
@@ -180,7 +192,7 @@ function CommissionEditor({
       );
       if (!signal.aborted) setList(next.staff);
     } catch (e) {
-      if (!signal.aborted) setError(errorText(e, t));
+      if (!signal.aborted) setError(errorText(e, t) || t.error.network);
     } finally {
       pending.current = false;
       if (!signal.aborted) setLoading(false);
@@ -204,7 +216,44 @@ function CommissionEditor({
       setSaved('');
       setError('');
       try {
-        const updated = await api.setCommission(salon.orgId, salon.locationId, staffId, change);
+        let updated: StaffCommissions | undefined;
+        if (uncertain.current.has(staffId)) {
+          // Older service-only reports expose the rate on the specialist's row.
+          if (
+            person.productCommissionPercent === undefined &&
+            change.productCommissionPercent === undefined
+          ) {
+            const fresh = await api.report(
+              salon.orgId,
+              salon.locationId,
+              report.to,
+              report.to,
+              signal,
+            );
+            const row = fresh.staff.find((item) => item.id === staffId);
+            if (row && row.commissionPercent === change.commissionPercent && list)
+              updated = {
+                staff: list.map((item) =>
+                  item.staffId === staffId
+                    ? { ...item, commissionPercent: row.commissionPercent }
+                    : item,
+                ),
+              };
+          } else {
+            const fresh = await api.commissions(salon.orgId, salon.locationId);
+            const row = fresh.staff.find((item) => item.staffId === staffId);
+            if (
+              row &&
+              rateFields.every(
+                (field) => change[field] === undefined || change[field] === row[field],
+              )
+            )
+              updated = fresh;
+          }
+          if (signal.aborted) return;
+          uncertain.current.delete(staffId);
+        }
+        updated ??= await api.setCommission(salon.orgId, salon.locationId, staffId, change);
         for (const field of rateFields) clearStaffDraft(draftKey(staffId, field), submitted[field]);
         if (signal.aborted) {
           commissionsCache.clear(salon);
@@ -215,22 +264,32 @@ function CommissionEditor({
         setSaved(staffId);
         onSaved();
       } catch (e) {
+        if (e instanceof OfflineError || e instanceof TypeError) {
+          commissionsCache.clear(salon);
+          uncertain.current.add(staffId);
+        }
         if (!signal.aborted)
           setFieldError({
             staffId: draftKey(
               staffId,
-              change.commissionPercent !== undefined
-                ? 'commissionPercent'
-                : 'productCommissionPercent',
+              rateFields.find(
+                (field) =>
+                  change[field] !== undefined &&
+                  e instanceof ApiError &&
+                  e.details.some((detail) => detail.path === field),
+              ) ??
+                (change.commissionPercent !== undefined
+                  ? 'commissionPercent'
+                  : 'productCommissionPercent'),
             ),
-            message: errorText(e, t),
+            message: errorText(e, t) || t.error.network,
           });
       } finally {
         pending.current = false;
         if (!signal.aborted) setBusy('');
       }
     },
-    [api, salon, clearStaffDraft, lifetime, onSaved, t, r.commissionInvalid],
+    [api, salon, clearStaffDraft, lifetime, onSaved, t, r.commissionInvalid, report.to, list],
   );
 
   return (
@@ -243,7 +302,7 @@ function CommissionEditor({
         expanded={list !== null}
         onPress={() => void open()}
       />
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
       {list ? (
         <View style={{ gap: 8 }} testID="commission-list">
           {list.length === 0 ? (
@@ -312,6 +371,7 @@ const CommissionField = memo(function CommissionField({
   const r = t.reports;
   const submitted = { commissionPercent: draft, productCommissionPercent: productDraft };
   const result = commissionChanges(s, submitted);
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   return (
     <FormCard>
       <Text style={styles.name}>
@@ -343,11 +403,11 @@ const CommissionField = memo(function CommissionField({
                 }
                 aria-invalid={!!error}
                 accessibilityHint={error || undefined}
-                aria-describedby={error ? errorId : undefined}
+                aria-describedby={inlineError(error) ? errorId : undefined}
                 onChangeText={(text) => edit(key, text)}
                 style={[styles.input, !!error && { borderColor: colors.danger }]}
               />
-              {error ? (
+              {inlineError(error) ? (
                 <Text
                   role="alert"
                   accessibilityLiveRegion="polite"

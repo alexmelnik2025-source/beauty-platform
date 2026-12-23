@@ -12,7 +12,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     services:
       postgres:
@@ -48,7 +48,8 @@ jobs:
       # main and pull requests: the lockfile must match exactly.
       # Feature branches: refresh the lockfile and commit it back (dependencies cannot be
       # resolved in the cloud workspace where most code is written).
-      - name: Install dependencies
+      - &install
+        name: Install dependencies
         run: |
           if [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             .github/scripts/run.sh pnpm install --frozen-lockfile
@@ -67,6 +68,30 @@ jobs:
             git push
           fi
 
+      - name: Migrations match schema
+        run: .github/scripts/check-migrations.sh
+
+      - name: Test (real PostgreSQL)
+        run: SUMMARY=1 .github/scripts/run.sh pnpm test
+
+  # Tests use the sources and a dedicated database. Build and static checks
+  # can run alongside them, with the same lockfile policy on both runners.
+  static-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - *install
+
       - name: Format check
         run: .github/scripts/run.sh pnpm format:check
 
@@ -79,9 +104,6 @@ jobs:
       - name: Build
         run: .github/scripts/run.sh pnpm build
 
-      - name: Migrations match schema
-        run: .github/scripts/check-migrations.sh
-
       # openapi.json itself is compared with the code by apps/api/test/openapi.spec.ts.
       - name: API client matches OpenAPI
         run: |
@@ -91,9 +113,6 @@ jobs:
             exit 1
           }
 
-      - name: Test (real PostgreSQL)
-        run: SUMMARY=1 .github/scripts/run.sh pnpm test
-
   # The main scenario in a real browser: web app + API + PostgreSQL + Mailpit.
   # Screenshots of every step are uploaded as the "e2e-screenshots" artifact.
   e2e:
@@ -101,7 +120,7 @@ jobs:
     # ~1000 browser checks now take ~30 min (owner checks C1–C9 and app audits added 05.12);
     # 30 cut every run off as "cancelled", so the suite never finished. 60 leaves room.
     timeout-minutes: 60
-    needs: check
+    needs: [check, static-checks]
 
     services:
       postgres:

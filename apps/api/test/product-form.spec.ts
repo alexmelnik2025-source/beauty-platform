@@ -1,3 +1,4 @@
+import { verifiedSeller } from './seller-fixture';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
@@ -125,6 +126,7 @@ it('keeps drafts private and publishes a single card with independent stock and 
     { variantLabel: '50 ml', available: false, priceGrosze: 9000, compareAtPriceGrosze: 12000 },
   ]);
   expect(list.products[0]).not.toHaveProperty('compareAtPriceGrosze');
+  await verifiedSeller(ctx, locationId, owner.userId);
   const market = (await ctx.http().get('/v1/public/shop/products').expect(200)).body;
   expect(market.products).toMatchObject([
     {

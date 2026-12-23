@@ -1318,6 +1318,7 @@ export function BookingScreen(props: {
             hold={hold}
             selected={bonus?.id === hold.holdId ? bonus.amount : 0}
             disabled={busy}
+            onSessionEnded={onSessionEnded}
             onSelect={(amount) => setBonus({ id: hold.holdId, amount })}
           />
         )}

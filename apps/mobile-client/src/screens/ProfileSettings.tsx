@@ -1,15 +1,50 @@
 import { useId, useState, useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
-import { myDataFileName, type ClientApi, type Locale } from '../api';
+import { ApiError, myDataFileName, ClientApi, type Locale } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { API_URL } from '../config';
 import { LanguageRow } from '../LanguageRow';
 import type { Dictionary } from '../i18n';
 import { saveMyData } from '../myData';
-import { errorText } from '../errors';
+import { errorText, isNetworkError } from '../errors';
 import { Button, Pressable, ErrorText, colors, switchTouchTarget } from '../ui';
 
 import { ProfileIcon } from './profile/ProfileIcon';
 import { profileWords } from './profile/words';
+
+function sessionEnded(api: ClientApi, cause: unknown) {
+  return !api.signedIn || (cause instanceof ApiError && cause.status === 401);
+}
+
+// ClientApi.me has no signal parameter. Give this read its own transport,
+// leaving all other requests on the shared client alone.
+async function readSummary(api: ClientApi, signal: AbortSignal) {
+  const store = await import('../storage').then(
+    ({ tokenStore }) => tokenStore,
+    () => null,
+  );
+  const token = await store?.get();
+  if (signal.aborted) return;
+  // Private browsing can leave the current session in memory only.
+  if (!store || !token) return (await api.me()).receiveVisitSummary ?? true;
+  const reader = new ClientApi(
+    API_URL,
+    {
+      get: async () => token,
+      // A stale 401 must never clear the next account's session.
+      set: async () => {},
+    },
+    (url, init) => fetch(url, { ...init, signal }),
+  );
+  const person = await reader.restore();
+  const currentToken = await store.get();
+  if (signal.aborted || currentToken !== token) return;
+  if (!person) {
+    await store.set(null);
+    throw new ApiError(401, 'Session expired');
+  }
+  return person.receiveVisitSummary ?? true;
+}
 
 export function ProfileSettings(props: {
   api: ClientApi;
@@ -26,41 +61,71 @@ export function ProfileSettings(props: {
   const [summary, setSummary] = useState<boolean>();
   const [summaryError, setSummaryError] = useState<{ cause: unknown; next?: boolean }>();
   const [attempt, setAttempt] = useState(0);
-  const saving = useRef(false);
+  const current = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
   useEffect(() => {
-    let active = true;
-    withNetworkTimeout(api.me()).then(
-      (person) => {
-        if (active) setSummary(person.receiveVisitSummary ?? true);
-      },
-      (cause) => {
-        if (!active) return;
-        if (!api.signedIn) onSessionEnded();
-        else setSummaryError({ cause });
-      },
-    );
+    const request = new AbortController();
+    current.current = request;
+    setSummary(undefined);
+    setSummaryError(undefined);
+    setPending(false);
+    withNetworkTimeout(readSummary(api, request.signal))
+      .then(
+        (value) => {
+          if (!request.signal.aborted) setSummary(value);
+        },
+        (cause) => {
+          if (request.signal.aborted) return;
+          if (sessionEnded(api, cause)) onSessionEnded();
+          else setSummaryError({ cause });
+        },
+      )
+      .finally(() => {
+        request.abort();
+        if (current.current === request) current.current = null;
+      });
     return () => {
-      active = false;
+      current.current?.abort();
+      current.current = null;
     };
   }, [api, onSessionEnded, attempt]);
 
   const summaryMessage = summaryError ? errorText(summaryError.cause, t) : undefined;
   async function toggleSummary(next: boolean) {
-    if (summary === undefined || saving.current) return;
-    saving.current = true;
+    if (summary === undefined || current.current) return;
+    const request = new AbortController();
+    current.current = request;
     setPending(true);
     setSummaryError(undefined);
     setSummary(next);
     try {
       await withNetworkTimeout(api.setReceiveVisitSummary(next));
     } catch (cause) {
+      if (request.signal.aborted) return;
+      if (sessionEnded(api, cause)) return onSessionEnded();
+      let failure = cause;
+      if (isNetworkError(cause)) {
+        try {
+          const saved = await withNetworkTimeout(readSummary(api, request.signal));
+          if (request.signal.aborted || saved === next) return;
+          if (saved === undefined) {
+            setSummary(undefined);
+            return;
+          }
+        } catch (error) {
+          if (request.signal.aborted) return;
+          if (sessionEnded(api, error)) return onSessionEnded();
+          failure = error;
+        }
+      }
       setSummary(summary);
-      if (!api.signedIn) onSessionEnded();
-      else setSummaryError({ cause, next });
+      setSummaryError({ cause: failure, next });
     } finally {
-      saving.current = false;
-      setPending(false);
+      request.abort();
+      if (current.current === request) {
+        current.current = null;
+        setPending(false);
+      }
     }
   }
   // Task 97: "Download my data" (GDPR), as on the site.

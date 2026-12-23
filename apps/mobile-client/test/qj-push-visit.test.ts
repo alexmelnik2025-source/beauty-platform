@@ -59,11 +59,13 @@ function scenario() {
 const visit = { id: 'push-visit' } as ClientAppointment;
 
 it('opens the appointment named by the push after loading it', async () => {
-  const { open, appointment } = scenario();
+  const { api, open, appointment } = scenario();
+  vi.spyOn(api, 'signedIn', 'get').mockReturnValue(true);
   const pending = Promise.withResolvers<ClientAppointment>();
   appointment.mockReturnValue(pending.promise);
   await open();
-  expect(appointment.mock.calls).toEqual([[visit.id]]);
+  expect(appointment.mock.calls).toEqual([[visit.id, expect.any(AbortSignal)]]);
+  expect(appointment.mock.calls[0]?.[1]?.aborted).toBe(false);
   expect(vi.mocked(LoadingCards).mock.lastCall?.[0].label).toBe(pl.loading);
   expect(VisitScreen).not.toHaveBeenCalled();
   await act(async () => pending.resolve(visit));
@@ -79,7 +81,11 @@ it('shows a network error and retries the same appointment', async () => {
   const retry = vi.mocked(Button).mock.calls.find(([p]) => p.label === pl.retry);
   expect(retry).toBeDefined();
   await act(async () => retry![0].onPress());
-  expect(appointment.mock.calls).toEqual([[visit.id], [visit.id]]);
+  expect(appointment.mock.calls).toEqual([
+    [visit.id, expect.any(AbortSignal)],
+    [visit.id, expect.any(AbortSignal)],
+  ]);
+  expect(appointment.mock.calls[1]?.[1]?.aborted).toBe(false);
   expect(vi.mocked(VisitScreen).mock.lastCall?.[0].visit).toBe(visit);
   expect(onSessionEnded).not.toHaveBeenCalled();
 });
@@ -104,7 +110,8 @@ it('ignores a late response from the push after leaving the screen', async () =>
 });
 
 it('keeps a late successful response from opening the previous push visit', async () => {
-  const { appointment, open } = scenario();
+  const { api, appointment, open } = scenario();
+  vi.spyOn(api, 'signedIn', 'get').mockReturnValue(true);
   const old = Promise.withResolvers<ClientAppointment>();
   const current = Promise.withResolvers<ClientAppointment>();
   appointment.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);

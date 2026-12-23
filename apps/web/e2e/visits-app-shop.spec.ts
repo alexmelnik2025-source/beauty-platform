@@ -1,3 +1,4 @@
+import { seedVerifiedSeller } from './verified-seller';
 import { recentMarketSalons } from './market-fixture';
 import {
   expect,
@@ -68,6 +69,7 @@ async function onlineSalon(api: APIRequestContext): Promise<{ slug: string }> {
       },
     }),
   );
+  seedVerifiedSeller(location.id);
   const base = `/v1/organizations/${org.id}/locations/${location.id}`;
   const card = await json<{ id: string }>(
     await api.post(`${base}/shop/catalog`, {

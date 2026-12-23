@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type Locale } from '../api';
 import { formatInstant, formatPrice } from '../format';
-import { errorText } from '../errors';
+import { errorText, isNetworkError } from '../errors';
 import type { Dictionary } from '../i18n';
 import { visitCopy } from '../locales/visitCopy';
 import { cartText, marketText, trackingLink } from '../shop';
@@ -17,7 +17,6 @@ import { isActive, orderCode, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
 import { TrackingAction } from './ShippingOrders';
-import { useProductLock } from './VisitProductsCard';
 
 type Copy = { t: Dictionary; locale: Locale };
 type TabProps = Copy & {
@@ -26,6 +25,12 @@ type TabProps = Copy & {
   onOrders: () => void;
   selected?: boolean;
 };
+
+function orderError(error: unknown, t: Dictionary) {
+  return error instanceof ApiError && error.status === 401
+    ? t.book.signInButton
+    : errorText(error, t);
+}
 
 export function useMarketOrders(signedIn: boolean, t: Dictionary) {
   const [rows, setRows] = useState<Ticket[]>([]);
@@ -41,23 +46,31 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     setFailure('');
     setLoading(true);
     try {
-      const result = signedIn
-        ? (await withNetworkTimeout(marketOrders(request.signal))).orders
-        : await withNetworkTimeout(
-            Promise.all(
-              guests.current.map((order) =>
-                isActive(order) ? refreshGuest(order, request.signal) : order,
-              ),
-            ),
-          );
-      if (!request.signal.aborted) {
-        if (!signedIn) guests.current = result;
-        setRows(result);
+      if (signedIn) {
+        const result = await withNetworkTimeout(marketOrders(request.signal));
+        if (!request.signal.aborted) setRows(result.orders);
+        return;
       }
+      const previous = guests.current;
+      const results = await Promise.allSettled(
+        previous.map((order) =>
+          isActive(order) ? withNetworkTimeout(refreshGuest(order, request.signal)) : order,
+        ),
+      );
+      if (request.signal.aborted) return;
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed) setFailure(orderError(failed.reason, t));
+      guests.current = results.map((result, index) =>
+        result.status === 'fulfilled' ? result.value : previous[index]!,
+      );
+      setRows(guests.current);
     } catch (e) {
-      if (!request.signal.aborted) setFailure(errorText(e, t));
+      if (!request.signal.aborted) setFailure(orderError(e, t));
     } finally {
-      if (!request.signal.aborted) setLoading(false);
+      if (!request.signal.aborted) {
+        request.abort();
+        setLoading(false);
+      }
     }
   }
   useEffect(() => {
@@ -228,7 +241,11 @@ export function MarketOrders(
   );
 }
 
-export function OrderTicket({
+export function OrderTicket(props: Parameters<typeof TicketForm>[0]) {
+  return <TicketForm key={String(props.signedIn) + ':' + props.order.id} {...props} />;
+}
+
+function TicketForm({
   order: o,
   t,
   locale,
@@ -250,7 +267,10 @@ export function OrderTicket({
   const [time, pick] = useState('');
   const [failure, fail] = useState('');
   const [revision, reload] = useState(0);
-  const lock = useProductLock();
+  const [busy, setBusy] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  const uncertain = useRef(false);
+  useEffect(() => () => active.current?.abort(), []);
   const code = orderCode(o.id);
   const step = o.status === 'accepted' ? 1 : o.status === 'delivered' ? 2 : 0;
   const price = (n: number) => formatPrice(n, o.currency, locale);
@@ -266,24 +286,70 @@ export function OrderTicket({
     pick('');
   }
   async function submit() {
-    if (!action || !lock.acquire()) return;
+    if (!action || active.current) return;
+    setBusy(true);
     fail('');
+    const request = new AbortController();
+    active.current = request;
+    const { signal } = request;
+
+    async function reconcile() {
+      const current = signedIn
+        ? (await withNetworkTimeout(marketOrders(signal))).orders.find((row) => row.id === o.id)
+        : await withNetworkTimeout(refreshGuest(o, signal));
+      if (signal.aborted) return true;
+      if (!current || (!signedIn && !o.statusToken)) throw new TypeError('Order unavailable');
+      if (
+        !isActive(current) ||
+        (action === 'time' && current.pickupAt && Date.parse(current.pickupAt) === Date.parse(time))
+      ) {
+        onChange(current);
+        setAction();
+        uncertain.current = false;
+        return true;
+      }
+      return false;
+    }
+
     try {
-      const changed = await withNetworkTimeout(
-        editPickup(o, action === 'time' ? { pickupAt: time } : { status: 'cancelled' }),
-      );
-      onChange(changed);
-      setAction();
+      // A late commit can land between the first status check and the retry.
+      if (uncertain.current && (await reconcile())) return;
+      const write = new AbortController();
+      signal.addEventListener('abort', () => write.abort(), { once: true });
+      try {
+        const changed = await withNetworkTimeout(
+          editPickup(
+            o,
+            action === 'time' ? { pickupAt: time } : { status: 'cancelled' },
+            write.signal,
+          ),
+        );
+        if (signal.aborted) return;
+        uncertain.current = false;
+        onChange(changed);
+        setAction();
+      } catch (e) {
+        if (signal.aborted) return;
+        if (!isNetworkError(e) && !(e instanceof SyntaxError)) throw e;
+        write.abort();
+        uncertain.current = true;
+        if (!(await reconcile())) throw e;
+      }
     } catch (e) {
+      if (signal.aborted) return;
       if (e instanceof ApiError && e.code === 'INVALID_PICKUP_TIME') {
         pick('');
         reload((n) => n + 1);
       } else {
-        fail(errorText(e, t));
-        onRefresh?.();
+        fail(orderError(e, t));
+        if (!uncertain.current && e instanceof ApiError && e.status !== 401) onRefresh?.();
       }
     } finally {
-      lock.release();
+      if (active.current === request && !signal.aborted) {
+        active.current = null;
+        request.abort();
+        setBusy(false);
+      }
     }
   }
   return (
@@ -412,7 +478,7 @@ export function OrderTicket({
               slug={o.salonSlug}
               t={t}
               locale={locale}
-              busy={lock.busy}
+              busy={busy}
               pickupAt={time}
               onChange={(v) => {
                 pick(v);
@@ -424,15 +490,20 @@ export function OrderTicket({
           )}
           {!!failure && <ErrorText>{failure}</ErrorText>}
           <Button
-            disabled={lock.busy || (action === 'time' && (!time || time === o.pickupAt))}
+            disabled={busy || (action === 'time' && (!time || time === o.pickupAt))}
             label={action === 'time' ? w.save : w.confirm}
             onPress={submit}
           />
           <Button
-            disabled={lock.busy}
             kind="link"
             label={t.salon.back}
-            onPress={() => setAction()}
+            onPress={() => {
+              if (active.current) uncertain.current = true;
+              active.current?.abort();
+              active.current = null;
+              setBusy(false);
+              setAction();
+            }}
           />
         </Card>
       ) : (
@@ -460,7 +531,7 @@ export function OrderTicket({
       )}
       {!!failure && !(action && editable) && <ErrorText>{failure}</ErrorText>}
       {onRefresh && (
-        <Button kind="link" disabled={lock.busy} label={t.visits.refresh} onPress={onRefresh} />
+        <Button kind="link" disabled={busy} label={t.visits.refresh} onPress={onRefresh} />
       )}
     </View>
   );
