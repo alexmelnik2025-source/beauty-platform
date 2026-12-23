@@ -1,3 +1,4 @@
+import { marketChoice } from './client-market';
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
 import {
@@ -153,6 +154,7 @@ export const clientExportSchema = responseSchema(
   'ClientDataExport',
   z.strictObject({
     exportedAt: z.string(),
+    market: marketChoice.optional(),
     person: z.strictObject({
       email: z.string(),
       locale: localeSchema,

@@ -1,4 +1,29 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import type { MarketProfile } from '../../mobile-client/src/api';
+
+export function mockClientMarket(page: Page, token: string) {
+  return page.route('**/v1/client/market', (route) => {
+    expect(route.request().method()).toBe('GET');
+    expect(route.request().headers().authorization).toBe('Bearer ' + token);
+    const json: MarketProfile = {
+      selection: null,
+      countries: [
+        {
+          country: 'PL',
+          name: 'Polska',
+          currency: 'PLN',
+          currencyPrecision: 2,
+          defaultLanguage: 'pl',
+          phonePrefix: '+48',
+          localPhonePattern: '^[1-9][0-9]{8}$',
+          postalCodePattern: '^[0-9]{2}-[0-9]{3}$',
+          addressFields: ['street', 'postalCode', 'city'],
+        },
+      ],
+    };
+    return route.fulfill({ json });
+  });
+}
 
 export async function recentMarketSalons(page: Page, ...salons: { slug: string; name: string }[]) {
   await page.addInitScript(

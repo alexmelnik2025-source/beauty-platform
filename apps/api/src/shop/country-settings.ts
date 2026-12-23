@@ -16,21 +16,24 @@ function supportedCurrency(settings: CountrySettings) {
   return settings.currencyPrecision === 2 && CURRENCIES.some((code) => code === settings.currency);
 }
 
-export async function locationCountries(db: Prisma.TransactionClient) {
+export async function enabledMarkets(db: Prisma.TransactionClient) {
   const versions = await db.countrySettings.findMany({
     where: { ...publishedAt(new Date()), marketEnabled: true },
     include: { country: true },
     orderBy: { countryCode: 'asc' },
   });
-  return versions
-    .filter(supportedCurrency)
-    .map(({ countryCode, country, currency, timezone, postalCodePattern }) => ({
-      country: countryCode,
-      name: country.name,
-      currency,
-      timezone,
-      postalCodePattern,
-    }));
+  return versions.filter(supportedCurrency);
+}
+
+export async function locationCountries(db: Prisma.TransactionClient) {
+  const versions = await enabledMarkets(db);
+  return versions.map(({ countryCode, country, currency, timezone, postalCodePattern }) => ({
+    country: countryCode,
+    name: country.name,
+    currency,
+    timezone,
+    postalCodePattern,
+  }));
 }
 
 function invalid(path: string, message: string) {

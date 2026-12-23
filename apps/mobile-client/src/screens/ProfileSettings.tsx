@@ -1,3 +1,4 @@
+import { MarketAddress } from './MarketAddress';
 import { useId, useState, useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApiError, myDataFileName, ClientApi, type Locale } from '../api';
@@ -187,6 +188,9 @@ export function ProfileSettings(props: {
               </Pressable>
             )}
           />
+          <View style={styles.divider}>
+            <MarketAddress locale={locale} t={t} />
+          </View>
           <View style={styles.divider}>
             <View
               role={summaryMessage ? 'group' : undefined}

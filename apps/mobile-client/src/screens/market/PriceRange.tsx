@@ -1,7 +1,7 @@
+import { useMarketPrice } from '../../clientMarket';
 import { useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../../api';
-import { marketPrice } from '../../shop';
 import { colors } from '../../ui';
 import { marketWords } from '../marketWords';
 import type { Filters } from './catalog';
@@ -19,6 +19,7 @@ export function PriceRange({
   onChange: (filters: Filters) => void;
   locale: Locale;
 }) {
+  const marketPrice = useMarketPrice();
   const [width, setWidth] = useState(0);
   // Offset the two tracks by one target so equal values leave both thumbs reachable.
   const travel = Math.max(0, width - 2 * targetSize);

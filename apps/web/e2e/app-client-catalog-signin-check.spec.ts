@@ -1,3 +1,4 @@
+import { mockClientMarket } from './market-fixture';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
@@ -135,6 +136,7 @@ for (const locale of ['pl', 'ru'] as const) {
       });
 
       test('email and code errors, successful sign-in and favorites', async ({ page }) => {
+        await mockClientMarket(page, 'su-session');
         const person = { id: 'su', email: 'client@example.test', locale };
         await page.route('**/v1/client/auth/code', (route) =>
           route.fulfill({ json: { codeExpiresAt: new Date(Date.now() + 600000).toISOString() } }),

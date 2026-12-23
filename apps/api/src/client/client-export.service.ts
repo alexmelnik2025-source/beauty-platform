@@ -1,3 +1,4 @@
+import { readChoice } from './client-market';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
@@ -21,7 +22,11 @@ export class ClientExportService {
   constructor(private readonly prisma: PrismaService) {}
 
   async export(auth: ClientAuth, now = new Date()): Promise<ClientExportResponse> {
-    const person = await this.prisma.person.findUniqueOrThrow({ where: { id: auth.personId } });
+    const person = await this.prisma.person.findUniqueOrThrow({
+      where: { id: auth.personId },
+      include: { market: true },
+    });
+    const market = readChoice(person.market);
     const customers = await this.prisma.customer.findMany({
       where: { email: auth.email },
       orderBy: { createdAt: 'asc' },
@@ -207,6 +212,7 @@ export class ClientExportService {
 
     return {
       exportedAt: now.toISOString(),
+      ...(market && { market }),
       person: {
         email: person.email,
         locale: person.locale,
