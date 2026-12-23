@@ -12,6 +12,18 @@ import {
 const preview = useAuditPreview();
 
 async function checkLayout(page: Page, width: number) {
+  // During the modal's slide, fractional translations can turn 44px into
+  // 43.99994px in a DOMRect. Measure the settled controls at the full threshold.
+  await page.evaluate(async () => {
+    const slides = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.effect?.getComputedTiming().endTime !== Infinity,
+      );
+    await Promise.all(slides.map((animation) => animation.finished));
+  });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   const controls = page.locator(':is([role=button],[role=switch],[role=checkbox],input):visible');
   const issues = await controls.evaluateAll((nodes) =>

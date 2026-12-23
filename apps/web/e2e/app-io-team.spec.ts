@@ -214,9 +214,16 @@ test('the profile keeps service edits on failure and retries only the unfinished
     version: 1,
     sortOrder: 0,
   };
-  await page.route(staffList, (route) => route.fulfill({ json: [staff] }));
   let renames = 0;
   let serviceWrites = 0;
+  // The successful rename refreshes the roster even when the services PUT fails.
+  // A successful GET means we're online again, so hold it through the offline checks.
+  let reconnect!: () => void;
+  const online = new Promise<void>((resolve) => (reconnect = resolve));
+  await page.route(staffList, async (route) => {
+    if (serviceWrites === 1) await online;
+    await route.fulfill({ json: [staff] });
+  });
   await page.route(staffPath, (route) => {
     renames++;
     expect(route.request().postDataJSON()).toEqual({ displayName: 'Anna K.', version: 1 });
@@ -261,6 +268,9 @@ test('the profile keeps service edits on failure and retries only the unfinished
   await expect(name).toHaveValue('Anna K.');
   await expect(hidden).not.toBeChecked();
   expect(serviceWrites).toBe(1);
+  reconnect();
+  await expect(page.getByTestId('offline-banner')).toBeHidden();
+  await expect(page.getByRole('alert')).toHaveText(pl.error.network);
   await save.click();
   await expect(page.getByRole('status').filter({ hasText: p.saved })).toHaveText(p.saved);
   await expect(page.getByText(p.noServices, { exact: true })).toBeVisible();

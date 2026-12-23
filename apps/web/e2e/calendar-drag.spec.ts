@@ -67,6 +67,7 @@ const clock = (total: number) =>
 
 /** Presses the visit with the mouse and drags it to `column`, `deltaMinutes` later. */
 async function dragVisit(page: Page, visit: Locator, column: Locator, deltaMinutes: number) {
+  await visit.hover();
   const from = (await visit.boundingBox())!;
   const to = (await column.boundingBox())!;
   const x = from.x + from.width / 2;
@@ -164,6 +165,9 @@ test('the owner drags a visit to another specialist and time, and before working
   await page.goto(`/pl/app/calendar?date=${day}`);
   await expect(page.getByText('Przeciągnij wizytę myszką')).toBeVisible();
 
+  // This new salon has an incomplete profile. Its async progress card pushes the
+  // grid down, so wait for it before measuring the first drag in viewport pixels.
+  await expect(page.getByRole('progressbar', { name: 'Profil salonu' })).toBeVisible();
   const event = page.getByRole('button', { name: /Jan Kowalski/ });
   await expect(event).toBeVisible();
   const start = minutes(/(\d{2}:\d{2})–/.exec((await event.textContent()) ?? '')![1]!);
