@@ -35,14 +35,15 @@ export function Address({
   const { salon } = offer;
   const [address, setAddress] = useState('');
   useEffect(() => {
+    setAddress('');
     if (salon.addressLine) return;
     const controller = new AbortController();
-    api.salon(salon.slug, { locale, signal: controller.signal }).then(
+    withNetworkTimeout(api.salon(salon.slug, { locale, signal: controller.signal })).then(
       (s) => {
         if (!controller.signal.aborted)
           setAddress([s.addressLine, s.city].filter(Boolean).join(', '));
       },
-      () => {},
+      () => controller.abort(),
     );
     return () => controller.abort();
   }, [api, locale, salon]);
@@ -94,8 +95,10 @@ export function MarketProduct(
   useEffect(() => {
     if (order !== 'nearest' || !multi) return;
     let live = true;
+    const controllers = new Set<AbortController>();
     async function locateOffers() {
       setLocating(true);
+      setDistances(new Map());
       setDistanceError(false);
       const near = await clientLocation(true);
       if (!live) return;
@@ -104,9 +107,21 @@ export function MarketProduct(
         const salons = new Map(offers.map(({ salon }) => [salon.slug, salon]));
         await Promise.allSettled(
           Array.from(salons.values(), async (salon) => {
-            const list = await withNetworkTimeout(api.directory({ q: salon.name, near }));
-            const km = list.items.find((s) => s.slug === salon.slug)?.distanceKm;
-            if (km != null) found.set(salon.slug, km);
+            const controller = new AbortController();
+            controllers.add(controller);
+            try {
+              const list = await withNetworkTimeout(
+                api.directory(
+                  { q: salon.name, near },
+                  { locale, signal: controller.signal, refresh: true },
+                ),
+              );
+              const km = list.items.find((s) => s.slug === salon.slug)?.distanceKm;
+              if (km != null) found.set(salon.slug, km);
+            } finally {
+              controller.abort();
+              controllers.delete(controller);
+            }
           }),
         );
       }
@@ -121,8 +136,9 @@ export function MarketProduct(
     void locateOffers();
     return () => {
       live = false;
+      for (const controller of controllers) controller.abort();
     };
-  }, [api, offers, order, multi]);
+  }, [api, locale, offers, order, multi]);
 
   return (
     <View style={styles.page}>
