@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
-import { notFound } from '../common/app-exception';
+import { Reflector } from '@nestjs/core';
+import { forbidden, notFound } from '../common/app-exception';
 import type { AppRequest } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,14 +13,14 @@ export function isPlatformAdmin(
   return user.emailVerifiedAt !== null && config.PLATFORM_ADMIN_EMAILS.includes(user.email);
 }
 
-/**
- * Platform administration routes. Anyone else gets 404, so the routes cannot be
- * discovered by trying them.
- */
+/** Keep existing administration routes hidden unless a controller explicitly returns 403. */
+export const ReportAdminDenial = Reflector.createDecorator<boolean>();
+
 @Injectable()
 export class PlatformAdminGuard implements CanActivate {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly reflector: Reflector,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -27,7 +28,10 @@ export class PlatformAdminGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AppRequest>();
     if (!request.auth) throw notFound('Page');
     const user = await this.prisma.user.findUnique({ where: { id: request.auth.userId } });
-    if (!user || !isPlatformAdmin(this.config, user)) throw notFound('Page');
+    if (!user || !isPlatformAdmin(this.config, user)) {
+      if (this.reflector.get(ReportAdminDenial, context.getClass())) throw forbidden();
+      throw notFound('Page');
+    }
     return true;
   }
 }

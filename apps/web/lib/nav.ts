@@ -91,6 +91,7 @@ export function navItems(t: Dict, locale: string, session: AccessSession): NavIt
     ),
     item(n.salonData, [['settings', n.salonData]], { shelf: 'salon' }),
     ...shopPages(t).map(([path, label]) => item(label, [[path, label]], { shelf: 'shop' })),
+    item(t.sellerReview.title, [['admin/sellers', t.sellerReview.title]]),
     item(t.more.admin, [['admin/outbox', t.more.admin]]),
   ];
   const visible = items.filter((i): i is NavItem => i !== null);

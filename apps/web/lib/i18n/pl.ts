@@ -1,5 +1,12 @@
 /** Polish — the reference dictionary. Other languages must have exactly the same keys. */
 export const pl = {
+  sellerReview: {
+    title: 'Weryfikacja sprzedawców',
+    empty: 'Brak sprzedawców.',
+    reason: 'Powód blokady',
+    required: 'Podaj powód blokady.',
+    block: 'Zablokuj',
+  },
   sellerProfile: {
     title: 'Profil sprzedawcy',
     create: 'Utwórz profil dla {name}',
@@ -1033,6 +1040,7 @@ export const pl = {
     system: 'System',
     day: 'dzień: {date}',
     actions: {
+      'seller.status_changed': 'Zmieniono status weryfikacji sprzedawcy',
       'organization.created': 'Utworzono firmę',
       'organization.updated': 'Zmieniono dane firmy',
       'location.created': 'Dodano salon',
