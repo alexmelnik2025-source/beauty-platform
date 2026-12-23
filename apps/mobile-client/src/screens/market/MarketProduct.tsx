@@ -92,10 +92,21 @@ export function MarketProduct(
   const comparable = offers.every((o) => o.currency === current?.currency);
   const type = productType(t, locale, p);
   const [beforeSalon, afterSalon] = words.at.split('{salon}');
+  // A size change can replace only some salons. Keep other reads bounded by
+  // their timeout, but never let a previous size publish its results.
+  const distanceReads = useRef(new Map<string, AbortController>());
+  useEffect(() => {
+    const reads = distanceReads.current;
+    return () => {
+      for (const controller of reads.values()) controller.abort();
+      reads.clear();
+    };
+  }, [api, locale, order, multi]);
+
   useEffect(() => {
     if (order !== 'nearest' || !multi) return;
     let live = true;
-    const controllers = new Set<AbortController>();
+    const reads = distanceReads.current;
     async function locateOffers() {
       setLocating(true);
       setDistances(new Map());
@@ -108,7 +119,8 @@ export function MarketProduct(
         await Promise.allSettled(
           Array.from(salons.values(), async (salon) => {
             const controller = new AbortController();
-            controllers.add(controller);
+            reads.get(salon.slug)?.abort();
+            reads.set(salon.slug, controller);
             try {
               const list = await withNetworkTimeout(
                 api.directory(
@@ -120,7 +132,7 @@ export function MarketProduct(
               if (km != null) found.set(salon.slug, km);
             } finally {
               controller.abort();
-              controllers.delete(controller);
+              if (reads.get(salon.slug) === controller) reads.delete(salon.slug);
             }
           }),
         );
@@ -136,7 +148,6 @@ export function MarketProduct(
     void locateOffers();
     return () => {
       live = false;
-      for (const controller of controllers) controller.abort();
     };
   }, [api, locale, offers, order, multi]);
 
