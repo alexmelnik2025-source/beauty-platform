@@ -25,6 +25,7 @@ import {
 import type { Response } from 'express';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
+import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -298,6 +299,7 @@ export class ProductsController {
   }
 
   @Post('appointments/:appointmentId/products')
+  @Idempotent()
   @ApiOperation({
     summary: 'Note a product sold at the visit',
     description:

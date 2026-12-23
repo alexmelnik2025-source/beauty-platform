@@ -144,6 +144,88 @@ async function came(appointmentId: string) {
 }
 
 describe('products put aside for a visit (task Q3, part 4)', () => {
+  it('keeps one hold per source and sells only free pieces at the till alongside pickup', async () => {
+    const { id: productId } = await product({
+      name: 'Wosk',
+      priceGrosze: 3000,
+      stockQuantity: 4,
+      inSalonShop: true,
+    });
+    const visit = await book(10);
+    const reserved = await ctx
+      .http()
+      .post(`/v1/public/appointments/${visit.token}/products`)
+      .send({ productId, quantity: 2 })
+      .expect(200);
+    const reservationId = reserved.body.reservations[0].id;
+    const shop = `/v1/public/locations/${slug}/shop`;
+    await ctx.http().post(`${shop}/orders/code`).send({ email: CLIENT.email }).expect(202);
+    const pickup = await ctx
+      .http()
+      .post(`${shop}/pickups`)
+      .send({
+        email: CLIENT.email,
+        code: lastCode(),
+        pickupAt: at(11),
+        items: [{ productId, quantity: 1 }],
+      })
+      .expect(201);
+    const item = await ctx.prisma.shopOrderItem.findFirstOrThrow({
+      where: { orderId: pickup.body.id },
+    });
+    const holds = () => ctx.prisma.$queryRaw`
+      SELECT source, source_id, quantity FROM stock_hold
+      WHERE product_id = ${productId}::uuid ORDER BY source`;
+    const pickupHold = { source: 'order', source_id: item.id, quantity: 1 };
+    const visitHold = { source: 'visit', source_id: reservationId, quantity: 2 };
+    expect(await holds()).toEqual([pickupHold, visitHold]);
+    await came(visit.id);
+    const path = `${base}/appointments/${visit.id}`;
+    const sell = (key: string) =>
+      ctx
+        .http()
+        .post(`${path}/products`)
+        .set(owner.auth)
+        .set('Idempotency-Key', key)
+        .send({ productId, quantity: 1 });
+    const sale = await sell('free-piece').expect(201);
+    expect((await sell('free-piece').expect(201)).body).toEqual(sale.body);
+    expectError((await sell('another-piece').expect(409)).body, 'OUT_OF_STOCK');
+    expect(await holds()).toEqual([pickupHold, visitHold]);
+
+    const handOver = () =>
+      ctx.http().post(`${path}/reservations/${reservationId}/hand-over`).set(owner.auth);
+    await handOver().expect(200);
+    expectError((await handOver().expect(409)).body, 'NOT_RESERVED');
+    expect(await holds()).toEqual([pickupHold]);
+    expectError((await sell('last-piece').expect(409)).body, 'OUT_OF_STOCK');
+    const deliver = () =>
+      ctx
+        .http()
+        .post(`${base}/shop/orders/${pickup.body.id}/status`)
+        .set(owner.auth)
+        .send({ status: 'delivered' });
+    await deliver().expect(200);
+    expectError((await deliver().expect(409)).body, 'INVALID_ORDER_STATUS');
+    expect(await holds()).toEqual([]);
+    expect(await ctx.prisma.productSale.count({ where: { productId } })).toBe(3);
+    expect(
+      await ctx.prisma.stockMovement.findMany({
+        where: { productId, kind: 'sale' },
+        orderBy: { quantityAfter: 'desc' },
+        select: { change: true, quantityAfter: true },
+      }),
+    ).toEqual([
+      { change: -1, quantityAfter: 3 },
+      { change: -2, quantityAfter: 1 },
+      { change: -1, quantityAfter: 0 },
+    ]);
+    expect(await ctx.prisma.stockBalance.findMany({ where: { productId } })).toMatchObject([
+      { quantity: 0 },
+    ]);
+    expect(await ctx.prisma.lotMovement.count({ where: { productId } })).toBe(4);
+  });
+
   it('the client puts a product aside by the visit link, the salon hands it over as a sale', async () => {
     const pomade = await product({
       name: 'Pomada',
@@ -417,6 +499,9 @@ describe('products put aside for a visit (task Q3, part 4)', () => {
       .set('Idempotency-Key', 'cancel-old')
       .send({})
       .expect(200);
+    expect(
+      await ctx.prisma.$queryRaw`SELECT * FROM stock_hold WHERE product_id = ${wax.id}::uuid`,
+    ).toEqual([]);
     // The cancelled visit still shows the waiting product — the page offers to move it.
     const offered = await ctx
       .http()

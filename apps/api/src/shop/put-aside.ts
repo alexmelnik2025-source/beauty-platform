@@ -13,29 +13,15 @@ export const holdingWhere = (productId: string): Prisma.ProductReservationWhereI
   appointment: LIVE_VISIT,
 });
 
-/** Both kinds of hold are counted while their goods are waiting to be handed over. */
+/** Read visit, pickup and delivery holds in one snapshot, including at the till. */
 export async function heldQuantities(tx: Prisma.TransactionClient, productIds: string[]) {
   const result = new Map<string, number>();
   if (!productIds.length) return result;
-  const [visits, orders] = await Promise.all([
-    tx.productReservation.groupBy({
-      by: ['productId'],
-      where: { productId: { in: productIds }, status: 'reserved', appointment: LIVE_VISIT },
-      _sum: { quantity: true },
-    }),
-    tx.shopOrderItem.groupBy({
-      by: ['productId'],
-      where: {
-        productId: { in: productIds },
-        order: { status: { in: ['new', 'accepted', 'shipped'] } },
-      },
-      _sum: { quantity: true },
-    }),
-  ]);
-  for (const row of [...visits, ...orders]) {
-    if (row.productId)
-      result.set(row.productId, (result.get(row.productId) ?? 0) + (row._sum.quantity ?? 0));
-  }
+  const rows = await tx.$queryRaw<{ product_id: string; held: bigint }[]>`
+    SELECT product_id, sum(quantity) AS held FROM stock_hold
+    WHERE product_id = ANY(${productIds}::uuid[])
+    GROUP BY product_id`;
+  for (const row of rows) result.set(row.product_id, Number(row.held));
   return result;
 }
 
