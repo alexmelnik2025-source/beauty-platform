@@ -32,14 +32,14 @@ import { cosmeticResponse, submitCosmetic, type Submission } from './cosmetics.s
 export class CosmeticsController {
   constructor(private readonly db: PrismaService) {}
 
-  @Get(':id')
+  @Get(':complianceId')
   @ApiOperation({ summary: 'Read a private cosmetic dossier and its current status' })
   @ApiZodResponse(cosmeticResponse)
   get(
     @CurrentMembership() m: MembershipContext,
     @Param('sellerId', ParseUUIDPipe) sellerId: string,
     @Param('productId', ParseUUIDPipe) productId: string,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('complianceId', ParseUUIDPipe) id: string,
   ) {
     return readCompliance(this.db, {
       id,

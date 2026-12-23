@@ -1,3 +1,5 @@
+import { dossier } from './cosmetics-fixture';
+import { reconcileLot } from '../src/shop/stock-lots';
 import { submission } from './seller-fixture';
 import { sampleImage } from './profile-image';
 import sharp from 'sharp';
@@ -30,6 +32,8 @@ interface Route {
 type Ids = Record<
   | 'orgId'
   | 'sellerId'
+  | 'complianceId'
+  | 'lotId'
   | 'locationId'
   | 'serviceId'
   | 'staffId'
@@ -107,6 +111,8 @@ function discoverRoutes(ctx: TestContext): Route[] {
  */
 function validBody(route: Route): object {
   const p = route.path;
+  if (p.endsWith('/offers/:productId/compliance'))
+    return { country: 'PL', lotId: currentIds?.lotId, version: 1, dossier };
   if (p.endsWith('/sellers/:sellerId/profile')) return submission;
   if (p.endsWith('/sellers')) return { name: 'Shop', locationIds: [currentIds?.locationId] };
   if (p.endsWith('/shop/orders/:orderId/status')) return { status: 'accepted' };
@@ -633,7 +639,13 @@ async function seedLocation(
   });
   await ctx.prisma.product.update({
     where: { id: product.id },
-    data: { catalogProductId: card.id, inSalonShop: true },
+    data: {
+      catalogProductId: card.id,
+      inSalonShop: true,
+      stockQuantity: 5,
+      country: 'PL',
+      currency: 'PLN',
+    },
   });
   const feed = await ctx.prisma.shopFeedUpload.create({
     data: {
@@ -649,9 +661,37 @@ async function seedLocation(
       locations: { create: { locationId: org.locationId } },
     },
   });
+  const offer = await ctx.prisma.sellerOffer.findUniqueOrThrow({
+    where: { legacyProductId: product.id },
+  });
+  const lot = await ctx.prisma.lot.create({
+    data: { variantId: offer.variantId!, manufacturer: 'Lab', code: 'A', paoMonths: 6 },
+  });
+  await reconcileLot(
+    ctx.prisma,
+    { warehouseId: org.locationId, sellerId: seller.id, productId: product.id },
+    lot.id,
+    5,
+  );
+  const compliance = await ctx
+    .http()
+    .post(
+      '/v1/organizations/' +
+        org.orgId +
+        '/sellers/' +
+        seller.id +
+        '/offers/' +
+        product.id +
+        '/compliance',
+    )
+    .set(user.auth)
+    .send({ country: 'PL', lotId: lot.id, version: 0, dossier })
+    .expect(201);
   return {
     orgId: org.orgId,
     sellerId: seller.id,
+    lotId: lot.id,
+    complianceId: compliance.body.id,
     locationId: org.locationId,
     serviceId: service.body.id,
     staffId: staff.body.id,
@@ -688,6 +728,7 @@ async function seedLocation(
 async function snapshotOf(ids: Ids) {
   return {
     organization: await ctx.prisma.organization.findUnique({ where: { id: ids.orgId } }),
+    dossiers: await ctx.prisma.cosmeticCompliance.findMany({ where: { sellerId: ids.sellerId } }),
     sellers: await ctx.prisma.seller.findMany({
       where: { organizationId: ids.orgId },
       include: { locations: true, profile: true, countries: true },
@@ -792,6 +833,11 @@ describe('tenant isolation', () => {
       ids: () => ({ ...bobIds, orgId: aliceIds.orgId }),
       applies: (r) =>
         r.path.includes(':sellerId') || (r.method === 'post' && r.path.endsWith('/sellers')),
+    },
+    {
+      name: "B's dossier and LOT under A's own offer",
+      ids: () => ({ ...aliceIds, complianceId: bobIds.complianceId, lotId: bobIds.lotId }),
+      applies: (r) => r.path.includes('/offers/:productId/compliance'),
     },
     {
       name: "B's location under A's organization",

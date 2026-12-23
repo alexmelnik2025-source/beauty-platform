@@ -1,3 +1,4 @@
+import { dossier } from './cosmetics-fixture';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { generateToken, hashToken } from '../src/common/crypto';
 import { suspendMarket } from './country-fixture';
@@ -18,27 +19,6 @@ let owner: SignedInUser, admin: SignedInUser;
 let locationId: string, sellerId: string, productId: string, variantId: string, lotId: string;
 let base: string, checkout: string, path: string;
 
-const dossier = {
-  formulaVersion: '2',
-  inci: 'Aqua, Glycerin',
-  responsiblePersonEU: 'Lab, Polna 1, Warszawa',
-  cpnp: { applicable: true, reference: 'test-123' },
-  labelVersion: '3',
-  physicalLabelEvidence: 'photo-1',
-  packagingLanguages: ['pl', 'en'],
-  mandatory: {
-    language: 'pl',
-    purpose: 'Maska do włosów',
-    nominalContent: '100 ml',
-    instructions: 'Spłukać po minucie',
-    warnings: 'Unikać kontaktu z oczami',
-    durability: 'Zużyć w ciągu 6 miesięcy po otwarciu',
-  },
-  documents: ['file-1'],
-  packaging: 'Słoik',
-  epr: 'test-456',
-  transportRestrictions: 'Chronić przed mrozem',
-};
 const submit = (batch = lotId, version = 0, fields: object = {}) =>
   ctx
     .http()

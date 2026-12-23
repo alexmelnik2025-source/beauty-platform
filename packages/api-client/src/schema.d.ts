@@ -3800,7 +3800,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/organizations/{orgId}/sellers/{sellerId}/offers/{productId}/compliance/{id}": {
+    "/v1/organizations/{orgId}/sellers/{sellerId}/offers/{productId}/compliance/{complianceId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -17636,7 +17636,7 @@ export interface operations {
             path: {
                 sellerId: string;
                 productId: string;
-                id: string;
+                complianceId: string;
                 orgId: string;
             };
             cookie?: never;

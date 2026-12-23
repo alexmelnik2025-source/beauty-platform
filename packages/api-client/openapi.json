@@ -15661,7 +15661,7 @@
         ]
       }
     },
-    "/v1/organizations/{orgId}/sellers/{sellerId}/offers/{productId}/compliance/{id}": {
+    "/v1/organizations/{orgId}/sellers/{sellerId}/offers/{productId}/compliance/{complianceId}": {
       "get": {
         "operationId": "CosmeticsController_get",
         "parameters": [
@@ -15682,7 +15682,7 @@
             }
           },
           {
-            "name": "id",
+            "name": "complianceId",
             "required": true,
             "in": "path",
             "schema": {
