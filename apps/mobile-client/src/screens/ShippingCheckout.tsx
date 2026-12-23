@@ -17,6 +17,7 @@ import {
   type Locale,
   type ShopOffer,
   type ShippingOrder,
+  type ShippingBody,
 } from '../api';
 import { errorText, isCodeError, isNetworkError } from '../errors';
 import { FormFeedback } from '../FormFeedback';
@@ -37,6 +38,25 @@ import {
 
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
 import { useProductLock } from './VisitProductsCard';
+
+type DeliveryAttempt = {
+  payload: string;
+  key: string;
+  started: number;
+  items: ShippingBody['items'];
+  uncertain: boolean;
+};
+
+function matchesOrder(order: ShippingOrder, attempt: DeliveryAttempt) {
+  return (
+    order.paymentMethod === 'cod' &&
+    Date.parse(order.createdAt) >= attempt.started &&
+    order.items.length === attempt.items.length &&
+    attempt.items.every(({ productId, quantity }) =>
+      order.items.some((item) => item.productId === productId && item.quantity === quantity),
+    )
+  );
+}
 
 const initial = { name: '', phone: '', email: '', street: '', postalCode: '', city: '', code: '' };
 export function ShippingCheckout({
@@ -80,7 +100,11 @@ export function ShippingCheckout({
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const inputs = useRef<Partial<Record<Field, ComponentRef<typeof TextInput> | null>>>({});
   const pendingFocus = useRef<Field | undefined>(undefined);
-  const [failure, setFailure] = useState<{ message: string; resend?: boolean } | null>(null);
+  const [failure, setFailure] = useState<{
+    message: string;
+    resend?: boolean;
+    pending?: boolean;
+  } | null>(null);
   const [loading, setLoading] = useState(signedIn);
   const [loadError, setLoadError] = useState<{ error: unknown } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -89,7 +113,10 @@ export function ShippingCheckout({
   const localLock = useProductLock();
   const lock = cart?.lock ?? localLock;
   const busy = lock.busy;
-  const retry = useRef<{ payload: string; key: string } | null>(null);
+  const retry = useRef<DeliveryAttempt | null>(null);
+  const checking = useRef<AbortController | null>(null);
+  const guestPending = !signedIn && failure?.pending;
+  useEffect(() => () => checking.current?.abort(), []);
   const [order, setOrder] = useState<ShippingOrder | null>(null);
   const price = (amount: number) => formatPrice(amount, offer.currency, locale);
   const fee = cart?.order.fee ?? deliveryFee(offer);
@@ -115,11 +142,18 @@ export function ShippingCheckout({
   };
   useEffect(() => {
     if (!signedIn) return;
-    let live = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoadError(null);
-    withNetworkTimeout(Promise.all([api.clientContact(), api.shippingOrders()]))
+    Promise.all([
+      withNetworkTimeout(api.clientContact(signal)),
+      withNetworkTimeout(api.shippingOrders(signal)).catch((error) => {
+        if (error instanceof ApiError && error.status === 401) throw error;
+        return { orders: [] };
+      }),
+    ])
       .then(([person, { orders }]) => {
-        if (!live) return;
+        if (signal.aborted) return;
         const last = orders[0];
         setForm({
           ...initial,
@@ -133,11 +167,10 @@ export function ShippingCheckout({
         setLoading(false);
       })
       .catch((e) => {
-        if (live) setLoadError({ error: e });
-      });
-    return () => {
-      live = false;
-    };
+        if (!signal.aborted) setLoadError({ error: e });
+      })
+      .finally(() => controller.abort());
+    return () => controller.abort();
   }, [api, signedIn, attempt]);
 
   useEffect(() => {
@@ -155,6 +188,13 @@ export function ShippingCheckout({
     }
     pendingFocus.current = invalid[0];
     setErrors(Object.fromEntries(invalid.map((field) => [field, hints[field]])));
+  }
+
+  function complete(result: ShippingOrder) {
+    retry.current = null;
+    invalidateProductLists(api);
+    if (cart) cart.onDone(result);
+    else setOrder(result);
   }
 
   async function submit(resend = false) {
@@ -188,13 +228,47 @@ export function ShippingCheckout({
         };
         const guest = signedIn ? undefined : { email, code: form.code };
         const payload = JSON.stringify([body, guest]);
-        if (retry.current?.payload !== payload) retry.current = { payload, key: newRequestKey() };
-        const result = await withNetworkTimeout(
-          api.orderDelivery(offer.salon.slug, body, retry.current.key, guest),
-        );
-        invalidateProductLists(api);
-        if (cart) cart.onDone(result);
-        else setOrder(result);
+        const previous = retry.current;
+        if (previous?.uncertain) {
+          if (signedIn) {
+            // Check the original basket even if the form has since changed.
+            const controller = new AbortController();
+            checking.current = controller;
+            try {
+              const { orders } = await withNetworkTimeout(api.shippingOrders(controller.signal));
+              if (controller.signal.aborted) return;
+              const existing = orders.find((order) => matchesOrder(order, previous));
+              if (existing) return complete(existing);
+            } finally {
+              controller.abort();
+            }
+          } else if (previous.payload !== payload) {
+            // Guests cannot look up the first request. Never issue a fresh key here.
+            setFailure({ message: t.error.network, resend: false, pending: true });
+            return;
+          }
+        }
+        const attempt =
+          previous?.payload === payload
+            ? previous
+            : {
+                payload,
+                key: newRequestKey(),
+                started: Date.now(),
+                items: body.items,
+                uncertain: false,
+              };
+        retry.current = attempt;
+        let result: ShippingOrder;
+        try {
+          result = await withNetworkTimeout(
+            api.orderDelivery(offer.salon.slug, body, attempt.key, guest),
+          );
+        } catch (error) {
+          attempt.uncertain = !(error instanceof ApiError);
+          throw error;
+        }
+        complete(result);
       }
     } catch (e) {
       if (e instanceof ApiError && e.code === 'OUT_OF_STOCK' && cart?.onSoldOut)
@@ -209,7 +283,8 @@ export function ShippingCheckout({
       else {
         const message =
           e instanceof ApiError && e.code === 'OUT_OF_STOCK' ? t.shop.soldOut : errorText(e, t);
-        setFailure({ message, resend: isNetworkError(e) ? resend : undefined });
+        const pending = retry.current?.uncertain;
+        setFailure({ message, pending, resend: pending || isNetworkError(e) ? resend : undefined });
       }
     } finally {
       lock.release();
@@ -240,7 +315,7 @@ export function ShippingCheckout({
         accessibilityLabel={labels[field]}
         value={form[field]}
         error={field === 'code' && form.code === rejectedCode ? hints.code : errors[field]}
-        editable={!busy && !(signedIn && field === 'email')}
+        editable={!busy && !guestPending && !(signedIn && field === 'email')}
         autoCapitalize={field === 'email' ? 'none' : 'sentences'}
         keyboardType={
           field === 'email'
@@ -370,7 +445,7 @@ export function ShippingCheckout({
             <Button
               kind="link"
               label={t.signIn.resend}
-              disabled={busy}
+              disabled={busy || guestPending}
               onPress={() => void submit(true)}
             />
           )}
