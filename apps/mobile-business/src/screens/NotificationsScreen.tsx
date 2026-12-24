@@ -15,6 +15,7 @@ import type { Dictionary } from '../i18n';
 import {
   type InboxDestination,
   appendInboxPage,
+  noticesOfSalon,
   readInboxPage,
   type InboxPage,
   preserveReadReceipts,
@@ -112,11 +113,19 @@ export function NotificationsScreen(props: {
       setLoadError(null);
       setLoading(action);
       try {
-        // An empty first page can be refreshed directly. Keep the cheap probe
-        // for a filtered page containing other salons' notifications.
-        if (action === 'initial' && cached?.newestId) {
+        if (action === 'initial' && cached) {
           const newest = await withNetworkTimeout(api.notifications(1, signal), signal);
-          if (signal.aborted || newest[0]?.id === cached.newestId) return;
+          const id = newest[0]?.id;
+          if (signal.aborted || id === cached.newestId) return;
+          // After a completely empty page, reuse the probe as a one-row page.
+          // Keep the cursor for other arrivals and fetch a full page for a different salon.
+          if (!cached.newestId && id) {
+            const notices = noticesOfSalon(newest, salon.orgId, salon.locationId);
+            if (notices.length) {
+              publish({ notices, newestId: id, before: id });
+              return;
+            }
+          }
         }
         const fetchPage = () => readInboxPage(api, salon, before, signal);
         const page =

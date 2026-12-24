@@ -65,3 +65,36 @@ test('rechecks an empty inbox once and reuses a populated day until refresh', as
   await expect(page.getByRole('button', { name: /Eva 2/ })).toBeVisible();
   expect(days).toBe(2);
 });
+
+test('a one-item inbox check keeps earlier arrivals accessible for this salon', async ({
+  page,
+}) => {
+  await installAuditSession(page, 'staff');
+  const notice = (id: string, locationId = 'loc') => ({
+    id,
+    organizationId: 'org',
+    type: 'summary.morning',
+    read: true,
+    data: { locationId, date: '2026-12-15', summary: { visits: 1 } },
+  });
+  const queries: string[] = [];
+  await page.route('**/v1/me/notifications?*', (route) => {
+    const { search } = new URL(route.request().url());
+    queries.push(search);
+    const pages = [[], [notice('latest')], [notice('other', 'elsewhere'), notice('earlier')]];
+    return route.fulfill({ json: pages[queries.length - 1] ?? [] });
+  });
+  await page.goto(preview());
+  const n = t.notifications;
+  await openBusinessMenu(page, n.open);
+  await expect(page.getByRole('status')).toHaveText(n.empty);
+  await page.getByRole('button', { name: n.back, exact: true }).click();
+  await openBusinessMenu(page, n.open);
+  const summaries = page.getByRole('button', { name: new RegExp(n.alerts.morning) });
+  await expect(summaries).toHaveCount(1);
+  const more = page.getByRole('button', { name: t.history.more, exact: true });
+  await more.click();
+  await expect(summaries).toHaveCount(2);
+  await expect(more).toHaveCount(0);
+  expect(queries).toEqual(['?limit=100', '?limit=1', '?limit=100&before=latest']);
+});
