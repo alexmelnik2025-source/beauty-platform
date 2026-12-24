@@ -102,6 +102,8 @@ export function HappyHoursScreen(props: {
     void Promise.all([
       read(promotionList, (signal) => api.happyHours(orgId, locationId, signal)).then((hours) => {
         if (current && version === revision.current) {
+          // Recheck an empty list on return so the first promotion created elsewhere appears.
+          if (!hours.rules.length) promotionList.clear(salon);
           unconfirmed.current = null;
           setRules(promotionRows(hours.rules));
         }
@@ -175,7 +177,7 @@ export function HappyHoursScreen(props: {
         added?.kind === 'lastMinute' && !added.weekdays.length
           ? { ...added, weekdays: WEEK }
           : null;
-      if (!unconfirmed.current) promotionList.set(salon, saved, selection);
+      if (saved.rules.length && !unconfirmed.current) promotionList.set(salon, saved, selection);
       setRules(promotionRows(saved.rules));
       setInfo(done);
       setError('');

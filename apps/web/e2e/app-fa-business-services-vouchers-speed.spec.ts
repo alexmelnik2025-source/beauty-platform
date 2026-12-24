@@ -47,7 +47,23 @@ for (const width of [320, 390]) {
       });
       await page.route(base + 'happy-hours', (r) => {
         hours++;
-        return r.fulfill({ json: { rules: [] } });
+        return r.fulfill({
+          json: {
+            rules: [
+              {
+                id: 'promo',
+                kind: 'hours',
+                weekdays: [1, 2, 3, 4, 5, 6, 7],
+                start: '09:00',
+                end: '11:00',
+                discountPercent: 20,
+                lastMinuteHours: null,
+                staffIds: [],
+                serviceIds: ['a'],
+              },
+            ],
+          },
+        });
       });
       await page.route(base + 'gift-vouchers', (r) => {
         vouchers++;
@@ -84,7 +100,8 @@ for (const width of [320, 390]) {
         await expect(cancel).toHaveCount(0);
         await button(v.back).click();
         await openBusinessMenu(page, h.open);
-        await expect(page.getByText(h.empty)).toBeVisible();
+        await expect(page.getByText('−20%')).toBeVisible();
+        await expect(page.getByText(h.services + ': Loki')).toBeVisible();
         await button(h.back).click();
       }
       expect([services, vouchers, hours]).toEqual([1, 1, 1]);
