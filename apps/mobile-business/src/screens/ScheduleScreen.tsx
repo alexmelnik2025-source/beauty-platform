@@ -778,7 +778,7 @@ export function ScheduleScreen(props: {
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 12 },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+  row: { maxWidth: '100%', flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   dayRow: {
     flexDirection: 'row',
@@ -793,11 +793,13 @@ const styles = StyleSheet.create({
   invalidDate: { borderWidth: 1, borderColor: colors.danger, padding: 8, borderRadius: 12 },
   specialRow: { paddingVertical: 2 },
   label: { fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
-  value: { fontSize: 15, color: colors.ink, flexShrink: 1 },
+  value: { maxWidth: '100%', fontSize: 15, color: colors.ink, flexShrink: 1 },
   muted: { maxWidth: '100%', color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
   info: { color: colors.ink, fontSize: 15 },
   input: {
+    minWidth: 0,
+    maxWidth: '100%',
     minHeight: 44,
     borderWidth: 1,
     borderColor: colors.line,
