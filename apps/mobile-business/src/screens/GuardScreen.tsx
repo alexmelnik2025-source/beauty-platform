@@ -1,5 +1,5 @@
 import { FormView, FormCard, FormButton, FormGroup, renderFormScroll } from '../FormScrollView';
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
@@ -87,7 +87,7 @@ export function GuardScreen(props: {
       const signal = lifetime.current!.signal;
       const active = () => !signal.aborted && revision === latestRead.current;
       if (!active()) return;
-      setFailed([]);
+      setFailed((current) => (current.length ? [] : current));
       setAccessDenied(false);
       const failures: Part[] = [];
       await Promise.all(
@@ -129,7 +129,7 @@ export function GuardScreen(props: {
           }
         }),
       );
-      if (active()) setFailed(failures);
+      if (active() && failures.length) setFailed(failures);
     },
     [api, salon, t, lifetime],
   );
@@ -310,7 +310,14 @@ export function GuardScreen(props: {
     );
   }
 
-  const rules = settings ? ruleLines(settings, t) : [];
+  const rules = useMemo(() => (settings ? ruleLines(settings, t) : []), [settings, t]);
+  const openRelease = useCallback(
+    (id: string) => {
+      setReleaseError(null);
+      setReleaseId(id);
+    },
+    [setReleaseId],
+  );
 
   return (
     <FlatList
@@ -563,22 +570,35 @@ export function GuardScreen(props: {
               }}
             />
           ) : (
-            <Button
-              kind="link"
-              disabled={busy}
-              label={g.release}
-              a11yLabel={fill(g.releaseOne, { name: client.name })}
-              onPress={() => {
-                setReleaseError(null);
-                setReleaseId(client.customerId);
-              }}
-            />
+            <ReleaseButton client={client} busy={busy} g={g} onOpen={openRelease} />
           )}
         </Card>
       )}
     />
   );
 }
+
+const ReleaseButton = memo(function ReleaseButton({
+  client,
+  busy,
+  g,
+  onOpen,
+}: {
+  client: MarkedClient;
+  busy: boolean;
+  g: Dictionary['guard'];
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <Button
+      kind="link"
+      disabled={busy}
+      label={g.release}
+      a11yLabel={fill(g.releaseOne, { name: client.name })}
+      onPress={() => onOpen(client.customerId)}
+    />
+  );
+});
 
 function ReleaseForm(props: {
   tooLong: string;

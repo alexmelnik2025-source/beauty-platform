@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactElement,
 } from 'react';
 import {
   BackHandler,
@@ -197,7 +196,7 @@ function BookingLinks(props: Props) {
   const { api, t, salon, onBack } = props;
   const b = t.bookingLink;
   const labels = bookingLinkLabels(t);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState<boolean | null>(null);
   const [location, setLocation] = useState<Location | null>(null);
   const [staff, setStaff] = useState<StaffList>([]);
   const [qrStaff, setQrStaff] = useState('');
@@ -233,7 +232,10 @@ function BookingLinks(props: Props) {
     return () => scope.abort();
   }, [api, salon, orgId, locationId, locationAttempt]);
 
+  // Keep the first request alive if the user collapses the QR section.
+  const loadStaff = expanded !== null;
   useEffect(() => {
+    if (!loadStaff) return;
     const scope = new AbortController();
     setStaffFailure(null);
     readWhileOpen(
@@ -251,7 +253,7 @@ function BookingLinks(props: Props) {
       },
     );
     return () => scope.abort();
-  }, [api, salon, orgId, locationId, staffAttempt]);
+  }, [api, salon, orgId, locationId, staffAttempt, loadStaff]);
 
   // Android's back button closes the screen instead of the app.
   useEffect(() => {
@@ -383,7 +385,7 @@ function BookingLinks(props: Props) {
           <Button
             kind="link"
             label={t.navigation.more}
-            expanded={expanded}
+            expanded={!!expanded}
             onPress={() => setExpanded(!expanded)}
           />
           {expanded ? (
@@ -540,25 +542,29 @@ const SalonQr = memo(function SalonQr(props: {
   const { link, name, staffName, t } = props;
   const b = t.bookingLink;
   const qr = useMemo(() => encodeQr(link), [link]);
-  const runs = useMemo(() => qrRuns(qr), [qr]);
   const [availableWidth, setAvailableWidth] = useState(0);
   const modulesPerSide = qr.size + QUIET * 2;
   const moduleSize = Math.min(MODULE, Math.floor(availableWidth / modulesPerSide));
   const side = modulesPerSide * moduleSize;
-  const modules: ReactElement[] = runs.map((r) => (
-    <View
-      key={`${r.x}-${r.y}`}
-      style={[
-        styles.module,
-        {
-          left: (r.x + QUIET) * moduleSize,
-          top: (r.y + QUIET) * moduleSize,
-          width: r.length * moduleSize,
-          height: moduleSize,
-        },
-      ]}
-    />
-  ));
+  const modules = useMemo(
+    () =>
+      moduleSize > 0 &&
+      qrRuns(qr).map((r) => (
+        <View
+          key={`${r.x}-${r.y}`}
+          style={[
+            styles.module,
+            {
+              left: (r.x + QUIET) * moduleSize,
+              top: (r.y + QUIET) * moduleSize,
+              width: r.length * moduleSize,
+              height: moduleSize,
+            },
+          ]}
+        />
+      )),
+    [moduleSize, qr],
+  );
   const code = (
     <View
       style={styles.qrCard}
