@@ -35,7 +35,9 @@ for (const language of ['pl', 'en', 'uk', 'ru'] as const) {
         );
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
         await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
-        await expect(page.getByText(t.shipping.enable, { exact: true })).toBeVisible();
+        await expect(
+          page.getByRole('switch', { name: t.shipping.enable, exact: true }),
+        ).toBeVisible();
         await expect(
           page.getByRole('textbox', { name: t.businessMenu.reservationDays }),
         ).toHaveCount(0);
@@ -122,7 +124,10 @@ test('owner can correct a field and retry saving the draft after network and ver
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
   await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
-  await page.getByRole('button', { name: m.title, exact: true }).click();
+  await expect(page.getByRole('button', { name: m.title, exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   const field = page.getByRole('textbox', { name: m.price });
   const save = page.getByRole('button', { name: m.save, exact: true });
   await field.fill('-1');

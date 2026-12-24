@@ -1,3 +1,4 @@
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Product } from '../../mobile-business/src/api';
 import { fill } from '../../mobile-business/src/i18n';
@@ -162,6 +163,7 @@ test('catalogue search keeps the query for retry and product visibility follows 
   await openShop(page, [product]);
   const row = button(page, product.name);
   await row.click();
+  await button(page, pl.navigation.more).click();
   await button(page, pl.shop.pick).click();
   const query = page.getByRole('textbox', { name: pl.shop.search, exact: true });
   await expect(page.getByText(pl.shop.nothingFound)).toBeVisible();
@@ -174,8 +176,11 @@ test('catalogue search keeps the query for retry and product visibility follows 
   await expect(page.getByText(pl.shop.nothingFound)).toBeVisible();
   await expect(query).toHaveAccessibleDescription('');
   expect(queries).toEqual([wax.barcode, 'Olejek', 'Olejek']);
-  await expectAuditTextFits(button(page, pl.shop.hideFromSalon));
-  await pressTwice(button(page, pl.shop.hideFromSalon));
+  const toggle = page.getByRole('switch', { name: simpleShopWords.pl.salon });
+  await expect(toggle).toBeChecked();
+  await expectAuditTextFits(page.getByText(simpleShopWords.pl.salon, { exact: true }));
+  await pressTwice(toggle);
+  await expect(toggle).not.toBeChecked();
   await expect(row).toContainText(p.hidden);
   expect(writes).toEqual([{ inSalonShop: false, inMarketplace: false }]);
 });

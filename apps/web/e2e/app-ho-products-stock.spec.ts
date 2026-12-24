@@ -98,9 +98,11 @@ for (const language of ['pl', 'en'] as const) {
         await button(atWax(p.restockFor)).click();
         await page.getByRole('textbox', { name: atWax(p.restockFor) }).fill('3');
         await button(p.restockAdd).click();
+        await button(t.shop.back).click();
         await expect(page.getByTestId('products-search-none')).toHaveText(p.nothingToOrder);
         await button(p.toOrderFilter).click();
         await expect(button(other.name)).toBeVisible();
+        await button(wax.name).click();
         await button(atWax(p.writeOffFor)).click();
         await page.getByRole('textbox', { name: atWax(p.writeOffFor) }).fill('1');
         await page.getByLabel(p.writeOffNote).fill('Tester');
@@ -111,6 +113,7 @@ for (const language of ['pl', 'en'] as const) {
         );
         await button(atWax(p.changeFor)).click();
         await page.getByLabel(p.name, { exact: true }).fill('Wax XL');
+        await button(t.shop.back).click();
         await button(p.stocktake).click();
         await page.getByLabel(atWax(p.stocktakeCount)).fill('8');
         await button(p.stocktakeSave).click();

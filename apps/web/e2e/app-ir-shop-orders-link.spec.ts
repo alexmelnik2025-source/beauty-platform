@@ -191,12 +191,11 @@ test('keeps the delivery price through validation and a failed save, then saves 
     if (writes.length === 1) return route.abort('internetdisconnected');
     pending = route;
   });
-  const m = pl.businessMenu;
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
   await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
-  await scaleAuditText(page, page.getByRole('heading', { name: m.shopSettings, exact: true }));
-  await button(page, pl.shipping.title).click();
+  await scaleAuditText(page, page.getByRole('heading', { name: pl.shop.title, exact: true }));
+  await expect(button(page, pl.shipping.title)).toHaveAttribute('aria-expanded', 'true');
   const field = page.getByRole('textbox', { name: pl.shipping.price });
   const save = button(page, pl.shipping.save);
   await expect(field).toHaveValue('7');

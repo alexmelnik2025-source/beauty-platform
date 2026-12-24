@@ -26,7 +26,8 @@ export function MyShopScreen(props: {
   const { api, t, salon, onBack } = props;
   const s = t.shop;
   const [tab, setTab] = useState<'products' | 'shopSettingsTab' | 'orders'>('products');
-  const active = useTabPage(tab !== 'products');
+  const [productId, setProductId] = useState<string | null>(null);
+  const active = useTabPage(tab !== 'products' || productId !== null);
   const [inventory, setInventory] = useState<ProductList | null>(null);
   const inventoryRevision = useRef(0);
   const updateProducts = (products: Product[]) => {
@@ -67,6 +68,7 @@ export function MyShopScreen(props: {
 
   useEffect(() => {
     if (!active) {
+      setProductId(null);
       setTab('products');
       return;
     }
@@ -96,51 +98,65 @@ export function MyShopScreen(props: {
   useEffect(() => {
     if (!active) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (tab === 'orders') setTab('products');
+      if (productId) setProductId(null);
+      else if (tab === 'orders') setTab('products');
       else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [active, onBack, tab]);
+  }, [active, onBack, tab, productId]);
 
   if (tab === 'orders') return <ShopOrdersScreen {...props} onBack={() => setTab('products')} />;
   const pending = pickupQuantity(inventory?.reserved);
   const header = (
     <View style={styles.header}>
-      <Heading>{s.title}</Heading>
-      {tab === 'products' && pending > 0 && (
+      {productId ? (
         <Pressable
           accessibilityRole="button"
-          onPress={() => setTab('orders')}
-          style={styles.pickup}
+          accessibilityLabel={s.back}
+          style={{ minHeight: 44, justifyContent: 'center' }}
+          onPress={() => setProductId(null)}
         >
-          <Text style={styles.pickupLabel}>
-            {t.businessMenu.orders.tabOpen} · {fill(s.pieces, { n: String(pending) })}
-          </Text>
+          <Text style={styles.pickupLabel}>‹ {s.title}</Text>
         </Pressable>
+      ) : (
+        <>
+          <Heading>{s.title}</Heading>
+          {tab === 'products' && pending > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setTab('orders')}
+              style={styles.pickup}
+            >
+              <Text style={styles.pickupLabel}>
+                {t.businessMenu.orders.tabOpen} · {fill(s.pieces, { n: String(pending) })}
+              </Text>
+            </Pressable>
+          )}
+          <View style={styles.tabs} accessibilityRole="tablist">
+            {(['products', 'shopSettingsTab'] as const).map((item) => (
+              <Pressable
+                accessibilityLabel={t.navigation[item]}
+                key={item}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === item }}
+                aria-selected={tab === item}
+                onPress={() => {
+                  if (item !== tab) {
+                    setError(null);
+                    setTab(item);
+                  }
+                }}
+                style={[styles.tab, tab === item && styles.tabOn]}
+              >
+                <Text style={[styles.tabText, tab === item && styles.selectedText]}>
+                  {t.navigation[item]}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
       )}
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {(['products', 'shopSettingsTab'] as const).map((item) => (
-          <Pressable
-            accessibilityLabel={t.navigation[item]}
-            key={item}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === item }}
-            aria-selected={tab === item}
-            onPress={() => {
-              if (item !== tab) {
-                setError(null);
-                setTab(item);
-              }
-            }}
-            style={[styles.tab, tab === item && styles.tabOn]}
-          >
-            <Text style={[styles.tabText, tab === item && styles.selectedText]}>
-              {t.navigation[item]}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
       {error ? (
         <>
           <ErrorText>{error}</ErrorText>
@@ -162,6 +178,8 @@ export function MyShopScreen(props: {
   return (
     <ProductListSection
       {...props}
+      expandedId={productId}
+      onSelect={setProductId}
       inventory={inventory}
       onReload={load}
       loadFailed={error !== null}

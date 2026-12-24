@@ -288,7 +288,7 @@ for (const level of levels) {
                 }
                 if (fromTab && name === t.shop.open) {
                   await tab(t.navigation.shopSettingsTab).click();
-                  await expect(heading(t.businessMenu.shopSettings)).toBeVisible();
+                  await expect(heading(t.shop.title)).toBeVisible();
                   await inspect(t.businessMenu.shopSettings);
                 }
                 if (name === t.changeSalon) await salonChoice.click();

@@ -38,8 +38,10 @@ for (const width of [320, 390]) {
       await button(pl.team.back).click();
       await tab('Sklep').click();
       await tab('Ustawienia').click();
-      await expect(heading(pl.businessMenu.shopSettings)).toBeVisible();
-      await expect(page.getByText(pl.shipping.enable, { exact: true })).toBeVisible();
+      await expect(heading(pl.shop.title)).toBeVisible();
+      await expect(
+        page.getByRole('switch', { name: pl.shipping.enable, exact: true }),
+      ).toBeVisible();
       await expect(
         page.getByRole('textbox', { name: pl.businessMenu.reservationDays }),
       ).toHaveCount(0);
