@@ -12,6 +12,7 @@ import { cartText, deliveryFee } from '../../shop';
 import { Button, Chip, colors, Heading, Pressable, useProductSurface } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { marketWords } from '../marketWords';
+import { readAddress } from './addressRead';
 import { adjacentOffer } from './catalog';
 import { Heart, ProductPhoto, productType } from './ProductCard';
 
@@ -39,16 +40,8 @@ export function Address({
   useEffect(() => {
     setAddress('');
     if (salon.addressLine) return;
-    const controller = new AbortController();
-    withNetworkTimeout(api.salon(salon.slug, { locale, signal: controller.signal })).then(
-      (s) => {
-        if (!controller.signal.aborted)
-          setAddress([s.addressLine, s.city].filter(Boolean).join(', '));
-      },
-      () => controller.abort(),
-    );
-    return () => controller.abort();
-  }, [api, locale, salon]);
+    return readAddress(api, locale, salon.slug, setAddress);
+  }, [api, locale, salon.slug, salon.addressLine]);
   const line = address || [salon.addressLine, salon.city].filter(Boolean).join(', ');
   return line ? <Text style={styles.small}>{line}</Text> : null;
 }
@@ -119,24 +112,30 @@ export function MarketProduct(
       if (!live) return;
       const found = new Map<string, number>();
       if (near) {
-        const salons = new Map(offers.map(({ salon }) => [salon.slug, salon]));
+        const salons = new Map<string, Set<string>>();
+        for (const { salon } of offers) {
+          const slugs = salons.get(salon.name) ?? new Set<string>();
+          slugs.add(salon.slug);
+          salons.set(salon.name, slugs);
+        }
         await Promise.allSettled(
-          Array.from(salons.values(), async (salon) => {
+          Array.from(salons, async ([name, slugs]) => {
             const controller = new AbortController();
-            reads.get(salon.slug)?.abort();
-            reads.set(salon.slug, controller);
+            reads.get(name)?.abort();
+            reads.set(name, controller);
             try {
               const list = await withNetworkTimeout(
                 api.directory(
-                  { q: salon.name, near },
+                  { q: name, near },
                   { locale, signal: controller.signal, refresh: true },
                 ),
               );
-              const km = list.items.find((s) => s.slug === salon.slug)?.distanceKm;
-              if (km != null) found.set(salon.slug, km);
+              for (const { slug, distanceKm } of list.items) {
+                if (slugs.has(slug) && distanceKm != null) found.set(slug, distanceKm);
+              }
             } finally {
               controller.abort();
-              if (reads.get(salon.slug) === controller) reads.delete(salon.slug);
+              if (reads.get(name) === controller) reads.delete(name);
             }
           }),
         );

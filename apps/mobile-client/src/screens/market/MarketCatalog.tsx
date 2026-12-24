@@ -1,6 +1,6 @@
 import { useLargeText } from '../useLargeText';
 import { MarketAddress } from '../MarketAddress';
-import { memo, useLayoutEffect, useRef, useMemo, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -156,7 +156,10 @@ export function MarketCatalog(props: CatalogProps) {
     salons,
     all: t.shop.all,
     selection: filters,
-    onChange: (filters: Filters) => update({ filters }),
+    onChange: useCallback(
+      (filters: Filters) => props.onChange({ ...state, filters }),
+      [props.onChange, state],
+    ),
   };
   // The parent recreates its handlers on every render. Keep card actions current
   // without invalidating unrelated cards on a cart or heart change.

@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useMemo, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type Locale } from '../api';
 import { formatInstant, formatPrice } from '../format';
@@ -49,7 +49,7 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     if (active.current && !active.current.signal.aborted) return;
     if (!force && Date.now() < freshUntil.current) return;
     freshUntil.current = 0;
-    if (!signedIn && !guests.current.length) return;
+    if (!signedIn && !guests.current.some((o) => o.statusToken && isActive(o))) return;
     const request = new AbortController();
     active.current = request;
     setFailure('');
@@ -228,6 +228,12 @@ export function MarketOrders(
   },
 ) {
   const { t, locale, data, back } = props;
+  const groups = useMemo(() => {
+    const active: Ticket[] = [],
+      done: Ticket[] = [];
+    for (const order of data.rows) (isActive(order) ? active : done).push(order);
+    return [active, done];
+  }, [data.rows]);
   const latestOpen = useRef(props.open);
   useLayoutEffect(() => {
     latestOpen.current = props.open;
@@ -246,8 +252,8 @@ export function MarketOrders(
       ) : !data.rows.length ? (
         <Text role="status">{w.empty}</Text>
       ) : null}
-      {[true, false].map((active) => {
-        const rows = data.rows.filter((o) => isActive(o) === active);
+      {groups.map((rows, index) => {
+        const active = index === 0;
         return rows.length ? (
           <View key={String(active)} style={{ gap: 8 }}>
             <Text role="heading" style={s.caption}>

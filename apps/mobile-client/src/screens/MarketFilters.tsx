@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { Locale } from '../api';
 import type { MarketSelection } from '../shop';
@@ -15,18 +15,21 @@ export type FilterProps = {
   onChange: (selection: Filters) => void;
 };
 
-export function MarketFilters(props: FilterProps & { list?: boolean }) {
+export const MarketFilters = memo(function MarketFilters(props: FilterProps & { list?: boolean }) {
   const { selection, locale, salons, list } = props;
   const [open, setOpen] = useState<keyof MarketSelection | null>(null);
   const words = marketWords[locale];
-  const options = {
-    brand: props.brands.map((brand) => [brand, brand] as const),
-    salon: Array.from(salons),
-    price: [
-      ['low', words.low],
-      ['high', words.high],
-    ] as const,
-  };
+  const options = useMemo(
+    () => ({
+      brand: props.brands.map((brand) => [brand, brand] as const),
+      salon: Array.from(salons),
+      price: [
+        ['low', words.low],
+        ['high', words.high],
+      ] as const,
+    }),
+    [props.brands, salons, words],
+  );
   return (
     <View style={list ? {} : { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
       {(['price', 'brand', 'salon'] as const).map((key) => {
@@ -102,4 +105,4 @@ export function MarketFilters(props: FilterProps & { list?: boolean }) {
       </View>
     );
   }
-}
+});
