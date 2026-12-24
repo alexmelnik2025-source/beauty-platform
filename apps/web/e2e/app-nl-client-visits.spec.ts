@@ -61,6 +61,9 @@ for (const width of [320, 390]) {
       rebook: past.bookAgain,
     });
     await reply('waitlist', { items: [] });
+    await reply('appointments/visit-nl', visit);
+    await reply('appointments/visit-nl/photos', { items: [] });
+    await reply('appointments/visit-nl/coupons', { available: [], applied: [] });
     await reply('appointments/visit-nl/products', {
       currency: 'PLN',
       totalGrosze: 2000,
@@ -95,18 +98,21 @@ for (const width of [320, 390]) {
         }
     });
     await expect(page.getByText('Minione', { exact: true })).toBeVisible();
+    await expect(page.getByText('Espresso')).toHaveCount(0);
+    await page.getByRole('button', { name: '10:00 Strzyżenie, Salon NL' }).click();
     await expect(page.getByText('Espresso', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Produkty do odbioru' }).click();
     await expect(page.getByText(/Pomada × 2/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Zmień termin' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Kod QR', exact: true })).toHaveCount(0);
     await expect(page.getByRole('img', { name: /Kod QR.*Salon NL/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.getByRole('button', { name: '‹ Wróć' }).click();
     await page.getByText('Zamówienia', { exact: true }).click();
     await expect(page.getByText('Szampon × 1')).toBeVisible();
     await expect(page.getByText('Espresso')).toHaveCount(0);
     await page.getByText('Minione', { exact: true }).click();
-    await page.getByRole('button', { name: 'Oceń wizytę' }).click();
+    await expect(page.getByRole('button', { name: 'Powtórz', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: '10:00 Strzyżenie, Salon NL' }).click();
     await expect(page.getByText('Twoja opinia', { exact: true })).toBeVisible();
     const used = page.getByTestId('used-products');
     await expect(used.getByRole('heading', { name: 'Czym Cię stylizowaliśmy' })).toBeVisible();

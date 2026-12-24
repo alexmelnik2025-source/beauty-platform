@@ -128,7 +128,7 @@ test('reviews recover from interrupted pages and reuse the first page on return'
   expect(initialRequests).toBe(2);
 });
 
-test('voucher submits once, keeps the balance after a disconnect and retries the same code', async ({
+test('voucher submits once, ignores a late response and retries the same code', async ({
   page,
 }) => {
   await reply(page, base + '/reviews', firstPage);
@@ -173,15 +173,20 @@ test('voucher submits once, keeps the balance after a disconnect and retries the
   const balance = page.getByRole('status').filter({ hasText: t.voucherCheck.payAtSalon });
   await expect(balance).toContainText(/15\s*zł/);
   await pending.fulfill({ json: { ...voucher, balanceGrosze: 0 } });
+  await expect(balance).toContainText(/15\s*zł/);
+  await button(t.voucherCheck.another).click();
+  await expect(code).toHaveValue('');
+  await code.fill('LILIA');
 
   await check.click();
   await expect(code).toHaveAccessibleDescription(t.error.network);
   await expect(code).toHaveValue('LILIA');
-  await expect(balance).toContainText(/15\s*zł/);
-  await expect(qr).toBeVisible();
+  await expect(balance).toHaveCount(0);
   await button(t.retry).click();
   await expect(balance).toContainText(/10\s*zł/);
   expect(requests).toBe(4);
+  await button(t.voucherCheck.close).click();
+  await expect(qr).toBeVisible();
 });
 
 test('cancelled visit recovers its products after a disconnect', async ({ page }) => {

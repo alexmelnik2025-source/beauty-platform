@@ -209,7 +209,7 @@ test('the salon QR fits at 130% and reopens with the same booking code', async (
   await expect(qr.locator('svg path')).toHaveAttribute('d', path!);
 });
 
-test('a pasted voucher survives a disconnect and explains used and expired results at the field', async ({
+test('a pasted voucher survives a disconnect and shows used and expired results in the sheet', async ({
   page,
 }) => {
   const lookups: string[] = [];
@@ -246,23 +246,27 @@ test('a pasted voucher survives a disconnect and explains used and expired resul
   await expect(code).toHaveAccessibleDescription(pl.error.network);
   await expect(code).toHaveValue(printed);
   await code.locator('..').getByRole('button', { name: pl.retry, exact: true }).click();
-  await expect(code).toHaveAccessibleDescription(
-    pl.voucherCheck.statusUsed + ' · ' + pl.voucherCheck.noEnd,
-  );
+  await expect(
+    page.getByRole('status').filter({ hasText: pl.voucherCheck.statusUsed }),
+  ).toContainText(pl.voucherCheck.noEnd);
+  await button(pl.voucherCheck.another).click();
+  await expect(code).toHaveValue('');
   await code.fill('expi - 4567');
   await expect(code).toHaveAccessibleDescription('');
   await code.press('Enter');
-  const status =
-    pl.voucherCheck.statusExpired +
-    ' · ' +
-    fill(pl.voucherCheck.validUntil, { date: '30 listopada 2026' });
-  await expect(code).toHaveAccessibleDescription(status);
-  const result = page.getByRole('status').filter({ hasText: status });
+  const result = page.getByRole('status').filter({ hasText: pl.voucherCheck.statusExpired });
+  await expect(result).toContainText(
+    fill(pl.voucherCheck.validUntil, { date: '30 listopada 2026' }),
+  );
   await expectFits(result);
   await expect(result).toContainText('15 zł');
-  const fieldBox = (await code.boundingBox())!;
+  const fieldBox = (await page
+    .getByRole('heading', { name: pl.voucherCheck.title, exact: true })
+    .boundingBox())!;
   const resultBox = (await result.boundingBox())!;
   expect(resultBox.y).toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height - 1);
-  expect(resultBox.y + resultBox.height).toBeLessThanOrEqual((await check.boundingBox())!.y + 1);
+  expect(resultBox.y + resultBox.height).toBeLessThanOrEqual(
+    (await button(pl.voucherCheck.another).boundingBox())!.y + 1,
+  );
   expect(lookups).toEqual(['USED-1234', 'USED-1234', 'EXPI-4567']);
 });

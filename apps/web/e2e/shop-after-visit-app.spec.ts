@@ -317,8 +317,10 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
     await app.reload();
     await openClientTab(app, 'visits');
     await history.click();
-    await expect(completedVisit).toContainText('Kupione: Wosk matowy');
+    await expect(completedVisit).toBeVisible();
+    await expect(completedVisit).not.toContainText('Wosk matowy');
     await completedVisit.click();
+    await expect(pickup).toContainText('Wosk matowy');
     await expect(pickup.getByText('Kupione', { exact: true })).toBeVisible();
     await expect(used.getByText('Kupione', { exact: true })).toBeVisible();
     await phone.close();

@@ -130,7 +130,12 @@ for (const locale of auditLocales) {
       await open.click();
       const note = page.getByRole('textbox', { name: t.wishStep.noteQ });
       await expect(note).toHaveValue(visit.wishes.note!);
+      await note.click();
+      await page.setViewportSize({ width: 320, height: 400 });
       await note.fill('My new note');
+      await expect(note).toBeFocused();
+      await expect(note).toBeInViewport({ ratio: 0.99 });
+      await expect(button(page, t.wishStep.save)).toBeInViewport({ ratio: 0.99 });
       const mood = button(page, '🤫 ' + t.wishStep.mood.quiet);
       await expect.poll(() => details.length).toBe(1);
       await details[0]!.fulfill({

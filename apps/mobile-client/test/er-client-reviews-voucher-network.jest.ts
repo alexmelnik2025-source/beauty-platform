@@ -29,10 +29,17 @@ function MockControl(props: Control) {
 function MockGroup({ children }: Control) {
   return children;
 }
+jest.mock('../src/KeyboardSafe', () => ({
+  KeyboardSafe: MockGroup,
+  useKeyboardFooter: () => ({ inset: 0 }),
+}));
 jest.mock('../src/storage', () => ({ tokenStore: {} }));
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   View: MockGroup,
+  Modal: MockGroup,
+  ScrollView: MockGroup,
+  KeyboardAvoidingView: MockGroup,
   Text: MockControl,
   TextInput: MockControl,
 }));
@@ -197,7 +204,7 @@ const voucher: PublicGiftVoucher = {
 };
 async function startLookup() {
   await render(VoucherCheck, 'studio');
-  await press(pl.voucherCheck.open);
+  await press(pl.salon.voucherTitle);
   await typeCode(voucher.code);
   await press(pl.voucherCheck.check);
 }
@@ -254,7 +261,7 @@ it('keeps the new balance when the old code times out after a successful lookup'
   expect(read).toHaveBeenLastCalledWith('studio', 'NEW12345');
   expect(texts()).toContainEqual(expect.stringMatching(/22\s*zł/));
   await timeout();
-  expect(field().value).toBe('NEW12345');
+  expect(field()).toBeUndefined();
   expect(texts()).toContainEqual(expect.stringMatching(/22\s*zł/));
   expect(texts()).not.toContain(pl.error.network);
 });

@@ -1,3 +1,4 @@
+import { KeyboardSafe } from './KeyboardSafe';
 import {
   Children,
   createContext,
@@ -206,7 +207,7 @@ export function Chip(props: {
 export function FieldInput({ error, style, ...props }: TextInputProps & { error?: string }) {
   const errorId = useId();
   return (
-    <View style={{ gap: 4 }}>
+    <KeyboardSafe style={{ gap: 4 }}>
       <TextInput
         {...props}
         aria-invalid={Boolean(error)}
@@ -214,7 +215,7 @@ export function FieldInput({ error, style, ...props }: TextInputProps & { error?
         style={[style, error && styles.invalid]}
       />
       {error ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
-    </View>
+    </KeyboardSafe>
   );
 }
 

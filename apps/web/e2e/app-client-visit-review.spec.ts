@@ -205,7 +205,8 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
 
     await test.step('Move the upcoming visit, then confirm its cancellation', async () => {
       await page.getByRole('tab', { name: 'Nadchodzące' }).click();
-      await expect(visitRow).toContainText('Potwierdzona');
+      await expect(visitRow).toBeVisible();
+      await expect(visitRow).not.toContainText('Potwierdzona');
       await visitRow.click();
       const visits = page.getByRole('tabpanel', { name: 'Wizyty', exact: true });
       await expect(visits.getByRole('heading', { name: serviceName })).toBeVisible();

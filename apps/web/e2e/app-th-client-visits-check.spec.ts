@@ -193,7 +193,7 @@ for (const locale of auditLocales)
 
 test.describe('Empty visits', () => {
   test.use({ locale: 'ru', viewport: { width: 320, height: 844 }, isMobile: true });
-  test('refreshes an empty list once and describes empty pickup without a counter', async ({
+  test('refreshes an empty list once and keeps empty pickup out of the list and details', async ({
     page,
   }) => {
     const t = DICTIONARIES.ru;
@@ -211,6 +211,8 @@ test.describe('Empty visits', () => {
     });
     const next = {
       id: 'next',
+      coupons: [],
+      discountGrosze: 0,
       date: '2099-12-10',
       time: '10:00',
       start: '2099-12-10T09:00:00Z',
@@ -222,6 +224,9 @@ test.describe('Empty visits', () => {
       service: { name: 'Classic', durationMinutes: 30, priceGrosze: 8000 },
       staff: { displayName: 'Ola' },
     };
+    await reply('appointments/next', next);
+    await reply('appointments/next/photos', { items: [] });
+    await reply('appointments/next/coupons', { available: [], applied: [] });
     let reads = 0;
     await page.route('**/v1/client/appointments?scope=upcoming', (r) =>
       r.fulfill({ json: { items: ++reads === 1 ? [] : [next] } }),
@@ -235,9 +240,15 @@ test.describe('Empty visits', () => {
       el.click();
       el.click();
     });
-    await page.getByRole('button', { name: t.visitProducts.title, exact: true }).click();
+    const row = page.getByRole('button', { name: '10:00 Classic, Studio', exact: true });
+    await expect(row).toBeVisible();
+    await expect(page.getByRole('button', { name: t.visitProducts.title })).toHaveCount(0);
+    const products = page.waitForResponse('**/v1/client/appointments/next/products');
+    await row.click();
+    expect((await products).ok()).toBe(true);
+    await expect(page.getByRole('heading', { name: next.service.name })).toBeVisible();
     expect(reads).toBe(2);
-    await expect(page.getByText(visitProductsWords.ru.empty, { exact: true })).toBeVisible();
+    await expect(page.getByText(visitProductsWords.ru.empty, { exact: true })).toHaveCount(0);
     await expect(page.getByText(t.visitProducts.title + ': 0')).toHaveCount(0);
   });
 });

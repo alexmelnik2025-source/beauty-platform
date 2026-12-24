@@ -151,7 +151,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await expectTarget(openVoucher);
       await openVoucher.click();
       const code = page.getByRole('textbox', { name: t.voucherCheck.code, exact: true });
-      await expectFits(page.getByText(t.voucherCheck.code, { exact: true }));
+      await expectFits(page.getByText(t.voucherCheck.hint, { exact: true }));
       await expectTarget(code);
       const check = button(t.voucherCheck.check);
       await expect(check).toBeDisabled();
@@ -166,6 +166,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await expect(error).toHaveCount(0);
       await expect(code).toHaveAttribute('aria-invalid', 'false');
       await expect(code).toHaveAccessibleDescription('');
+      await button(t.voucherCheck.close).click();
 
       const reviews = page.getByRole('region', { name: t.salonReviews.title });
       const average = fill(t.review.outOf, { n: new Intl.NumberFormat(locale).format(4.5) });
