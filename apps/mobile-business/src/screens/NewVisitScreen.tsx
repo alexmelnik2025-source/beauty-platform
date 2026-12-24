@@ -559,13 +559,21 @@ export function NewVisitScreen(props: {
     return () => cancelAnimationFrame(frame);
   }, [slotError, attempt, walkIn, outside, outsideTime, revealPanel]);
 
+  // Browser text scaling can differ from the system font scale.
+  const [largeText, setLargeText] = useState(false);
+  const phoneLabel = `${n.phone} (+${dialForTimeZone(props.timeZone)})`;
   const heading = (
     <>
       <View style={styles.row}>
         <Button kind="link" label={n.back} disabled={busy} onPress={onBack} />
       </View>
       <Heading>{n.title}</Heading>
-      <Text style={styles.section}>{n.service}</Text>
+      <Text
+        style={styles.section}
+        onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 32)}
+      >
+        {n.service}
+      </Text>
     </>
   );
   const serviceError = staffChanged && services ? t.services.conflict : undefined;
@@ -689,6 +697,7 @@ export function NewVisitScreen(props: {
           <View style={styles.panel}>
             {mayMark ? (
               <Check
+                largeText={largeText}
                 label={n.walkIn}
                 checked={walkIn}
                 disabled={busy}
@@ -734,6 +743,7 @@ export function NewVisitScreen(props: {
                   style={styles.input}
                 />
                 <Check
+                  largeText={largeText}
                   label={n.paid}
                   checked={paid}
                   disabled={busy}
@@ -939,6 +949,7 @@ export function NewVisitScreen(props: {
                 ) : null}
                 <View style={styles.clientFields}>
                   <Text style={styles.label}>{n.newClient}</Text>
+                  {largeText && <Text style={styles.label}>{n.name}</Text>}
                   <FormField
                     submitAttempt={attempt}
                     error={
@@ -949,7 +960,7 @@ export function NewVisitScreen(props: {
                           : undefined
                     }
                     accessibilityLabel={n.name}
-                    placeholder={n.name}
+                    placeholder={largeText ? undefined : n.name}
                     value={name}
                     maxLength={100}
                     onChangeText={(value) => {
@@ -958,6 +969,7 @@ export function NewVisitScreen(props: {
                     }}
                     style={styles.input}
                   />
+                  {largeText && <Text style={styles.label}>{phoneLabel}</Text>}
                   <FormField
                     submitAttempt={attempt}
                     error={
@@ -966,7 +978,7 @@ export function NewVisitScreen(props: {
                         : phoneFeedback?.error
                     }
                     accessibilityLabel={n.phone}
-                    placeholder={`${n.phone} (+${dialForTimeZone(props.timeZone)})`}
+                    placeholder={largeText ? undefined : phoneLabel}
                     value={phone}
                     inputMode="tel"
                     maxLength={20}
@@ -1009,9 +1021,10 @@ export function NewVisitScreen(props: {
               </>
             )}
           </View>
+          {largeText && <Text style={styles.label}>{n.note}</Text>}
           <FormField
             accessibilityLabel={n.note}
-            placeholder={n.note}
+            placeholder={largeText ? undefined : n.note}
             value={note}
             maxLength={500}
             multiline
@@ -1089,7 +1102,13 @@ export function Chosen(props: {
   );
 }
 
-function Check(props: { label: string; checked: boolean; disabled: boolean; onPress: () => void }) {
+function Check(props: {
+  largeText: boolean;
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -1099,7 +1118,9 @@ function Check(props: { label: string; checked: boolean; disabled: boolean; onPr
       onPress={props.onPress}
       style={styles.check}
     >
-      <Text style={[styles.box, props.checked && styles.boxOn]}>{props.checked ? '✓' : ''}</Text>
+      <Text style={[styles.box, props.largeText && styles.largeBox, props.checked && styles.boxOn]}>
+        {props.checked ? '✓' : ''}
+      </Text>
       <Text style={[styles.optionText, { flexShrink: 1, fontWeight: '500' }]}>{props.label}</Text>
     </Pressable>
   );
@@ -1141,6 +1162,7 @@ const styles = StyleSheet.create({
   invalidChoices: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, padding: 8 },
   times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   time: {
+    maxWidth: '100%',
     minWidth: 72,
     minHeight: 44,
     alignItems: 'center',
@@ -1151,11 +1173,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   timeChosen: { backgroundColor: colors.ink, borderColor: colors.ink },
-  timeText: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  timeText: {
+    maxWidth: '100%',
+    textAlign: 'center',
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.ink,
+  },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   box: {
-    width: 24,
-    height: 24,
+    minWidth: 24,
+    minHeight: 24,
     borderWidth: 2,
     borderColor: colors.ink,
     borderRadius: 6,
@@ -1164,8 +1192,10 @@ const styles = StyleSheet.create({
     color: colors.card,
     fontWeight: '700',
   },
+  largeBox: { minWidth: 40, minHeight: 40, lineHeight: 36 },
   boxOn: { backgroundColor: colors.ink },
   input: {
+    minWidth: 0,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,

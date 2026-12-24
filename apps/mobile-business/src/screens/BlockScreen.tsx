@@ -108,6 +108,7 @@ export function BlockScreen(props: {
   const searchable = staff.length >= 4;
   const salonOption = props.targets.some((target) => target.staffId === null);
   const currentTarget = props.targets.find((target) => target.staffId === staffId);
+  const [stackTargets, setStackTargets] = useState(false);
   const targetLabel = touch ? t.touch.employee : b.who;
 
   const matches = pickerOpen
@@ -382,7 +383,7 @@ export function BlockScreen(props: {
           disabled={busy}
           onPress={() => change(addDays(value, -1))}
         />
-        <Text>{dayTitle(value, props.locale)}</Text>
+        <Text style={styles.date}>{dayTitle(value, props.locale)}</Text>
         <Button
           kind="secondary"
           compact
@@ -453,16 +454,24 @@ export function BlockScreen(props: {
 
       {props.targets.length > 1 ? (
         <>
-          <Text style={styles.label}>{targetLabel}</Text>
+          <Text
+            style={styles.label}
+            onLayout={({ nativeEvent }) => setStackTargets(nativeEvent.layout.height > 21)}
+          >
+            {targetLabel}
+          </Text>
           <View
             role="group"
             accessibilityLabel={targetLabel}
             aria-invalid={!!fields.staffId}
             aria-describedby={fields.staffId ? 'block-staffId-error' : undefined}
-            style={[styles.targetRow, fields.staffId && styles.invalidRange]}
+            style={[
+              stackTargets ? styles.stepper : styles.targetRow,
+              fields.staffId && styles.invalidRange,
+            ]}
           >
             {!searchable && salonOption && (
-              <View style={styles.segment}>
+              <View style={!stackTargets && styles.segment}>
                 <ChoiceButton
                   label={b.wholeSalon}
                   selected={staffId === null}
@@ -471,7 +480,7 @@ export function BlockScreen(props: {
                 />
               </View>
             )}
-            <View style={styles.segment}>
+            <View style={!stackTargets && styles.segment}>
               {staff.length === 1 ? (
                 <ChoiceButton
                   label={staff[0]!.name ?? t.touch.employee}
@@ -780,9 +789,18 @@ const styles = StyleSheet.create({
   invalidRange: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12 },
   invalidInput: { borderColor: colors.danger },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
-  time: { fontSize: 24, fontWeight: '700', color: colors.ink, minWidth: 80, textAlign: 'center' },
+  date: { maxWidth: '100%' },
+  time: {
+    maxWidth: '100%',
+    fontSize: 24,
+    fontWeight: '700',
+    color: colors.ink,
+    minWidth: 80,
+    textAlign: 'center',
+  },
   muted: { color: colors.muted, fontSize: 15 },
   input: {
+    minWidth: 0,
     minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
