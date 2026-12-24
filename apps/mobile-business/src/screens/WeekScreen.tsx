@@ -1,3 +1,4 @@
+import { calendarLoadWords } from '../locales/calendarLoadWords';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CalendarViewport } from '../CalendarGrid';
@@ -196,13 +197,14 @@ export function WeekScreen({
       </View>
       <View style={s.row}>
         <Text accessibilityRole="header" style={[s.title, ink]}>
-          {w.open}
+          {t.week.open}
         </Text>
       </View>
       <View style={s.switcher}>
         {(['week', 'month'] as const).map((value) => (
           <Pressable
             key={value}
+            accessibilityLabel={value === 'week' ? w.title : w.month}
             accessibilityRole="button"
             accessibilityState={{ selected: mode === value }}
             aria-pressed={mode === value}
@@ -239,7 +241,9 @@ export function WeekScreen({
         {control('›', () => browse(1), month ? t.day.nextMonth : w.next)}
       </View>
       {from !== start(today) &&
-        control(w.backToToday, () => select({ anchor: today, action: 'browse' }))}
+        control(calendarLoadWords[locale].backToToday, () =>
+          select({ anchor: today, action: 'browse' }),
+        )}
       {error ? (
         <View style={s.message}>
           <Text accessibilityRole="alert" style={{ color: theme.danger }}>
