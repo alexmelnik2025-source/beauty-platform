@@ -151,6 +151,7 @@ export function DayScreen(props: {
   const [dayResponse, setCalendar] = useState<Calendar | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [teamHoursOpen, setTeamHoursOpen] = useState(false);
@@ -310,7 +311,10 @@ export function DayScreen(props: {
       } catch (e) {
         if (!signal.aborted) setError(errorText(e, t));
       } finally {
-        if (!signal.aborted) setLoading(false);
+        if (!signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     }
     readBlocks();
@@ -622,6 +626,10 @@ export function DayScreen(props: {
     setLocked(false);
     setInfo('');
   }
+  const lockGrid = useCallback((value: boolean) => {
+    if (value) pullStart.current = null;
+    setLocked(value);
+  }, []);
   function renderGrid(
     cal: Calendar,
     day: string,
@@ -1210,7 +1218,16 @@ export function DayScreen(props: {
       })}
       scrollEnabled={!locked}
       contentContainerStyle={styles.screen}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+      refreshControl={
+        <RefreshControl
+          enabled={!locked}
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            void load();
+          }}
+        />
+      }
     >
       {seriesOpen && slot?.edit?.seriesId && (
         <ClientFiltersSheet
@@ -1304,7 +1321,7 @@ export function DayScreen(props: {
         calendar?.from === date &&
         (calendar.staff.length > 0 ||
           calendar.blocks?.some((block) => !block.deleted && !block.staffId)) && (
-          <View nativeID={gridId}>{renderGrid(calendar, date, load, setLocked)}</View>
+          <View nativeID={gridId}>{renderGrid(calendar, date, load, lockGrid)}</View>
         )}
       {visitCards}
       {calendar?.from === date && date <= today && (

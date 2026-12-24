@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { installAuditSession, auditBase } from './audit-business';
 import { serveApp } from './mobile-app';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { gridEditCancelled } from '../../mobile-business/src/calendarGridWords';
 import { dayTitle } from '../../mobile-business/src/day';
 
 const date = '2026-12-03';
@@ -31,6 +32,8 @@ async function installCalendar(page: Page, getBlocks: () => unknown[] = () => []
     staff,
     service: { id: 's', name: 'Cut' },
     date,
+    customer: { name: 'Ewa' },
+    wishes: { drinkName: 'Espresso' },
     time: '11:00',
     start: date + 'T11:00:00+01:00',
     end: date + 'T11:30:00+01:00',
@@ -135,7 +138,7 @@ for (const locale of ['pl', 'en'] as const)
           await expect(button(t.touch.visit)).toBeVisible();
           await expect(button(t.touch.absence)).toBeVisible();
           await button(t.blocks.cancel).click();
-          await slide(page, free, 80, -60, width === 320);
+          await slide(page, free, 48, -36, width === 320);
           await expect(page.getByText('09:10–09:40', { exact: true })).toBeVisible();
           await button(t.blocks.add).click();
           await button(t.touch.start + ' · 09:10').click();
@@ -150,9 +153,9 @@ for (const locale of ['pl', 'en'] as const)
             end: date + 'T09:50:00+01:00',
           });
           const handle = button(t.touch.resize + ' · ' + t.blocks.title);
-          await slide(page, handle, 10, 20, width === 320);
+          await slide(page, handle, 6, 12, width === 320);
           await expect.poll(() => block?.end).toBe(date + 'T10:00:00+01:00');
-          await slide(page, handle, 10, 20, width === 320);
+          await slide(page, handle, 6, 12, width === 320);
           await expect(page.getByText(t.blocks.inTheWay, { exact: true })).toBeVisible();
           expect(writes[2]).toMatchObject({ version: 2, end: date + 'T10:10:00+01:00' });
           await button(t.visit.close).click();
@@ -171,7 +174,7 @@ for (const locale of ['pl', 'en'] as const)
           await expect
             .poll(() => page.getByTestId('day-scroll').evaluate((day) => day.scrollTop))
             .toBeGreaterThan(0);
-          await slide(page, button(t.touch.resize + ' · Cut'), 10, 20, width === 320);
+          await slide(page, button(t.touch.resize + ' · Cut'), 6, 12, width === 320);
           await expect(page.getByText(t.newVisit.problem.taken, { exact: true })).toBeVisible();
           expect(writes).toHaveLength(4);
           expect(writes[3]).toEqual({
@@ -205,9 +208,14 @@ test.describe('calendar gesture boundaries', () => {
       },
     ]);
     const moves: unknown[] = [];
-    await page.route('**' + auditBase + '/appointments/visit/reschedule', (route) => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**' + auditBase + '/appointments/visit/reschedule', async (route) => {
       const body = route.request().postDataJSON();
       moves.push(body);
+      await pending;
       visit.staff = { ...visit.staff, id: body.staffId, displayName: 'Ola' };
       visit.start = body.start;
       visit.end = date + 'T10:30:00+01:00';
@@ -224,15 +232,19 @@ test.describe('calendar gesture boundaries', () => {
       const source = page.getByTestId('calendar-column-staff').getByTestId('calendar-visit-visit');
       const target = page.getByTestId('calendar-column-other');
       const lifted = page.getByTestId('calendar-lifted');
-      const drag = async (dy: number) => {
+      const drag = async (dy: number, cancel = false) => {
         await source.scrollIntoViewIfNeeded();
         const from = (await source.boundingBox())!;
+        const original = await source.elementHandle();
         const y = from.y + 9;
         await input.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
           touchPoints: [{ x: from.x + 30, y }],
         });
         await expect(lifted).toContainText('11:00–11:30');
+        for (const text of ['Ewa', 'Cut', 'Espresso'])
+          await expect(lifted.getByText(text)).toBeVisible();
+        await expect(page.getByText('Ewa', { exact: true })).toHaveCount(1);
         // The grid replaces the initial window width with its measured width during the hold.
         const to = (await target.boundingBox())!;
         await input.send('Input.dispatchTouchEvent', {
@@ -244,10 +256,23 @@ test.describe('calendar gesture boundaries', () => {
             Math.abs((await lifted.boundingBox())!.x - (await target.boundingBox())!.x),
           )
           .toBeLessThan(5);
-        await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        expect(
+          await original.evaluate((el) => el.isConnected && getComputedStyle(el).opacity === '0'),
+        ).toBe(true);
+        await expect(page.getByText('Ewa', { exact: true })).toHaveCount(1);
+        await input.send('Input.dispatchTouchEvent', {
+          type: cancel ? 'touchCancel' : 'touchEnd',
+          touchPoints: [],
+        });
         await expect(lifted).toHaveCount(0);
       };
       await expect(source.getByRole('button').first()).toHaveCSS('user-select', 'none');
+      await drag(-72, true);
+      await expect(page.getByRole('alert')).toHaveText(gridEditCancelled(t));
+      await expect(source).toContainText('11:00–11:30');
+      await expect(source).toHaveCSS('opacity', '1');
+      expect(moves).toHaveLength(0);
+      await page.getByRole('button', { name: t.visit.close, exact: true }).click();
       await drag(0);
       await expect(page.getByText(t.touch.overlap)).toBeVisible();
       expect(moves).toHaveLength(0);
@@ -255,10 +280,20 @@ test.describe('calendar gesture boundaries', () => {
       await drag(-72);
       const moved = target.getByTestId('calendar-visit-visit');
       await expect(moved).toContainText('10:00–10:30');
-      expect(moves).toEqual([{ start: date + 'T10:00:00+01:00', version: 3, staffId: 'other' }]);
+      await expect(source).toHaveCount(0);
+      await expect(page.getByText('Ewa', { exact: true })).toHaveCount(1);
+      await expect
+        .poll(() => moves)
+        .toEqual([{ start: date + 'T10:00:00+01:00', version: 3, staffId: 'other' }]);
+      const refreshed = page.waitForResponse('**' + auditBase + '/calendar?**');
+      release();
+      await refreshed;
+      await expect(moved).toHaveCSS('pointer-events', 'auto');
+      await expect(moved).toContainText('10:00–10:30');
       await moved.tap({ position: { x: 30, y: 9 } });
       await expect(page.getByRole('heading', { name: '10:00–10:30' })).toBeVisible();
     } finally {
+      release();
       await input.detach();
       app.server.close();
     }
@@ -280,10 +315,10 @@ test.describe('calendar gesture boundaries', () => {
         content: '[role="button"] [dir="auto"] { font-size: 130% !important }',
       });
       await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
-      const tapY = (await last.boundingBox())!.y + 40;
-      await last.tap({ position: { x: 10, y: 40 } });
+      const tapY = (await last.boundingBox())!.y + 24;
+      await last.tap({ position: { x: 10, y: 24 } });
       await expect(button(t.touch.visit)).toHaveCount(0);
-      await slide(page, last, 40, 0, true);
+      await slide(page, last, 24, 0, true);
       for (const name of [t.touch.visit, t.blocks.add, t.touch.absence, t.blocks.cancel]) {
         await expect(button(name)).toBeInViewport({ ratio: 1 });
       }
@@ -295,9 +330,9 @@ test.describe('calendar gesture boundaries', () => {
         .toBeLessThan(20);
       await button(t.blocks.cancel).click();
       for (const [start, offset, delta, range] of [
-        ['12:30', 20, 120, '12:40–13:00'],
-        ['11:30', 20, 120, '11:40–12:00'],
-        ['11:30', 20, -120, '11:30–11:40'],
+        ['12:30', 12, 120, '12:40–13:00'],
+        ['11:30', 12, 120, '11:40–12:00'],
+        ['11:30', 12, -120, '11:30–11:40'],
         ['09:00', 3, -120, '09:00–09:10'],
       ] as const) {
         await slide(page, page.getByTestId('free-' + start), offset, delta, false);
@@ -347,7 +382,7 @@ test.describe('calendar gesture boundaries', () => {
       const bounds = (await free.boundingBox())!;
       await input.send('Input.dispatchTouchEvent', {
         type: 'touchStart',
-        touchPoints: [{ x: bounds.x + 10, y: bounds.y + 40 }],
+        touchPoints: [{ x: bounds.x + 10, y: bounds.y + 24 }],
       });
       await expect(page.getByText('09:20–10:20', { exact: true })).toBeVisible();
       // Activate the staff switch independently of the finger held on Anna's grid.

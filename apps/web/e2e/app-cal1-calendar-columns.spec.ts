@@ -85,6 +85,12 @@ for (const width of [320, 390]) {
       const filter = page.getByTestId('calendar-filter').getByRole('button', { pressed: true });
       const names = ['Ilian', 'Alexandr', 'Ilya', 'Nazar'];
       await expect(filter).toHaveAccessibleName(/Wszyscy/);
+      const card = grid.getByTestId('calendar-visit-v1');
+      await expect(card).toHaveCSS('height', '72px');
+      if (width === 390) {
+        await expect(columns.last().getByRole('button').first()).toBeInViewport({ ratio: 1 });
+        await expectAuditTextFits(card.getByText('14:00–15:00'));
+      }
       await enlargeText(grid.getByText('Ilian', { exact: true }), width);
       await expect(columns).toHaveCount(4);
       for (const [i, name] of names.entries()) {
@@ -110,10 +116,20 @@ for (const width of [320, 390]) {
         .toBeLessThan(2);
       await expectAuditTextFits(last);
       await expect(columns.last().getByTestId('calendar-visit-v3')).toBeInViewport();
-      await expect(columns.first()).not.toBeInViewport();
+      if (width === 320) {
+        await expect(columns.first()).not.toBeInViewport();
+        expect(await grid.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      } else {
+        expect(await grid.evaluate((el) => el.scrollWidth)).toBe(
+          await grid.evaluate((el) => el.clientWidth),
+        );
+        await expect(columns.first()).toBeInViewport();
+      }
       await page.getByTestId('calendar-filter').getByRole('button', { name: 'Alexandr' }).click();
       await expect(columns).toHaveCount(1);
       await expect(columns).toContainText('Klient 1');
+      await expect(card).toHaveCSS('height', '72px');
+      expect((await columns.boundingBox())!.width).toBeCloseTo((await grid.boundingBox())!.width);
       await expect(unassigned).toHaveCount(0);
       await stepCalendarDay(page, 1);
       await expect(columns).toHaveCount(1);
@@ -136,6 +152,7 @@ for (const width of [320, 390]) {
 test('staff sees only their own appointments in the grid and list', async ({ page }) => {
   await openCalendar(page, 'staff');
   await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(1);
+  await expect(page.getByTestId('calendar-visit-v1')).toHaveCSS('height', '72px');
   await expect(page.getByTestId('calendar-column-Alexandr')).toContainText('Klient 1');
   await expect(page.getByText(/^Klient [0234]$/)).toHaveCount(0);
   await expect(page.getByTestId('calendar-filter')).toHaveCount(0);
@@ -143,4 +160,49 @@ test('staff sees only their own appointments in the grid and list', async ({ pag
   await page.getByTestId('calendar-summary-action').click();
   await expect(page.getByText('Klient 1', { exact: true })).toBeVisible();
   await expect(page.getByText(/^Klient [0234]$/)).toHaveCount(0);
+});
+
+test('five specialists leave part of the next column visible on a 402px screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 402, height: 800 });
+  await installAuditSession(page, 'owner');
+  await page.clock.setFixedTime(new Date(date + 'T09:00:00Z'));
+  const staff = Array.from({ length: 5 }, (_, i) => ({
+    id: 's' + i,
+    displayName: 'Anna ' + i,
+    active: true,
+    sortOrder: i,
+    days: [{ date, intervals: [{ start: '09:00', end: '10:00' }] }],
+  }));
+  await page.route('**' + auditBase + '/staff', (r) => r.fulfill({ json: staff }));
+  await page.route('**' + auditBase + '/calendar?**', (r) =>
+    r.fulfill({
+      json: {
+        from: date,
+        to: date,
+        location: { timezone: 'Europe/Warsaw', slotStepMinutes: 5 },
+        staff,
+        appointments: [],
+        blocks: [],
+        timeOff: [],
+      },
+    }),
+  );
+  await page.goto(preview());
+  const grid = page.getByTestId('calendar-columns');
+  const columns = grid.getByTestId(/^calendar-column-/);
+  await expect(columns).toHaveCount(5);
+  await expect(columns.nth(3)).toBeInViewport();
+  await expect(columns.nth(3)).not.toBeInViewport({ ratio: 1 });
+  await expect(columns.last()).not.toBeInViewport();
+  await columns.last().scrollIntoViewIfNeeded();
+  await expect(columns.last()).toBeInViewport({ ratio: 1 });
+  await expect(columns.last().getByTestId('free-09:00')).toHaveCSS('height', '72px');
+  await page
+    .getByTestId('calendar-filter')
+    .getByRole('button', { name: /Anna 4/ })
+    .click();
+  await expect(columns).toHaveCount(1);
+  await expect(columns.getByTestId('free-09:00')).toHaveCSS('height', '72px');
 });

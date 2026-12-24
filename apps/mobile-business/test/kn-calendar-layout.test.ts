@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import type { Calendar } from '../src/api';
+import { hourOffset } from '../src/calendarLoad';
 import { freeRanges } from '../src/calendarTouch';
 
 it('reuses the occupied intervals across split shifts without changing card order', () => {
@@ -13,3 +15,27 @@ it('reuses the occupied intervals across split shifts without changing card orde
   );
   expect(items.map((item) => item.start)).toEqual(starts);
 });
+
+it.each([5, 10, 15, 30])(
+  'keeps the same hour offset with a %i-minute booking step',
+  (slotStepMinutes) => {
+    const date = '2026-12-24';
+    const staff = ['a', 'b'].map((id) => ({
+      id,
+      displayName: id,
+      days: [{ date, intervals: [{ start: '09:00', end: '12:00' }] }],
+    }));
+    const calendar = {
+      location: { timezone: 'Europe/Warsaw', slotStepMinutes },
+      staff,
+      appointments: [],
+      blocks: [],
+      timeOff: [],
+    } as unknown as Calendar;
+    for (const id of [null, 'a', 'b']) {
+      expect(hourOffset(calendar, date, id, 10, 1)).toBe(72);
+      expect(hourOffset(calendar, date, id, 10, 1.3)).toBe(60 * Math.max(2, 26 / slotStepMinutes));
+    }
+    expect(hourOffset({ ...calendar, staff: staff.slice(0, 1) }, date, null, 10, 1)).toBe(72);
+  },
+);

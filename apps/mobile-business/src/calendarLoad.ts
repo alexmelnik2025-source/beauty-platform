@@ -121,7 +121,11 @@ export function bestWindows(days: LoadDay[], today: string, now: number) {
     .slice(0, 2);
 }
 
-/** Match the day grid’s hour scale, including the more detailed single-column view. */
+export function gridScale(fontScale: number, step: number | undefined) {
+  return fontScale > 1.15 ? Math.max(2, Math.ceil(20 * fontScale) / salonStep(step)) : 1.2;
+}
+
+/** Use the same minute height for the day grid and jumps from the overview. */
 export function hourOffset(
   calendar: Calendar,
   date: string,
@@ -141,13 +145,6 @@ export function hourOffset(
   if (!spans.length) return 0;
   const first = Math.floor(Math.min(...spans.map((s) => s.start)) / 60);
   const end = Math.ceil(Math.max(...spans.map((s) => s.end)) / 60);
-  const detailed = !!staffId || calendar.staff.length === 1;
-  const scale =
-    detailed || fontScale > 1.15
-      ? Math.max(
-          2,
-          Math.ceil(20 * Math.max(1, fontScale)) / salonStep(calendar.location.slotStepMinutes),
-        )
-      : 1.2;
+  const scale = gridScale(fontScale, calendar.location.slotStepMinutes);
   return Math.max(0, Math.min(end - 1, hour) - first) * 60 * scale;
 }

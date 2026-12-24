@@ -64,13 +64,16 @@ for (const width of [390, 1280]) {
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(x, y + delta);
-        await expect(page.getByText(preview, { exact: true })).toBeVisible();
+        const card = page.getByTestId('calendar-visit-visit');
+        await expect(card.getByText(preview, { exact: true })).toBeVisible();
+        await expect(card.getByText(/^12:00–/)).toHaveCount(1);
+        expect((await card.boundingBox())!.height).toBe(delta > 0 ? 90 : 72);
         await page.mouse.up();
         await page.mouse.up();
       }
       try {
         await page.goto(app.url);
-        await resize(30, '12:00–13:15');
+        await resize(18, '12:00–13:15');
         const saved = page.getByRole('button', {
           name: '12:00 ' + t.day.walkIn + ' · Cut',
           exact: true,
@@ -79,7 +82,7 @@ for (const width of [390, 1280]) {
         expect(writes).toEqual([{ start, version: 3, durationMinutes: 75 }]);
         await page.reload();
         await expect(saved).toContainText('12:00–13:15');
-        await resize(-30, '12:00–13:00');
+        await resize(-18, '12:00–13:00');
         await expect(page.getByText(t.newVisit.problem.taken, { exact: true })).toBeVisible();
         await expect(page.getByText('12:00–13:00', { exact: true })).toHaveCount(0);
         await expect(saved).toContainText('12:00–13:15');
