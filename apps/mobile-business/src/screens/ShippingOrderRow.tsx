@@ -58,8 +58,9 @@ export function OrderRowMenu({
   const [expanded, setExpanded] = useState(false);
   const busy = useContext(OrdersBusy);
   useEffect(() => {
-    if (busy && expanded) setExpanded(false);
-  }, [busy, expanded]);
+    // Keep actions visible but disabled while a lost response is being verified.
+    if (!busy) setExpanded(false);
+  }, [busy]);
   return (
     <View style={{ maxWidth: '100%' }}>
       <View style={{ minWidth: 44, alignSelf: 'flex-start' }}>
