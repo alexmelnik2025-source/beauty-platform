@@ -209,6 +209,26 @@ describe('products put aside for a visit (task Q3, part 4)', () => {
     expectError((await deliver().expect(409)).body, 'INVALID_ORDER_STATUS');
     expect(await holds()).toEqual([]);
     expect(await ctx.prisma.productSale.count({ where: { productId } })).toBe(3);
+    // V14: only the three pieces on the visit earn commission. The shop pickup stays with the salon.
+    await ctx.prisma.staffMember.update({
+      where: { id: staffId },
+      data: { productCommissionPermille: 100 },
+    });
+    const today = localToday(Date.now(), TZ);
+    const report = await ctx
+      .http()
+      .get(base + '/reports')
+      .set(owner.auth)
+      .query({ from: addDays(today, -1), to: today })
+      .expect(200);
+    expect(report.body.products).toMatchObject({
+      totalGrosze: 12000,
+      quantity: 4,
+      staff: [{ id: staffId, quantity: 3 }],
+    });
+    expect(report.body.payouts).toMatchObject([
+      { staffId, productsGrosze: 9000, productCommissionGrosze: 900 },
+    ]);
     expect(
       await ctx.prisma.stockMovement.findMany({
         where: { productId, kind: 'sale' },

@@ -66,7 +66,7 @@ export const salonReportSchema = responseSchema(
           ).nullable(),
         }),
       )
-      .describe('Specialists with any visit in the period, by revenue'),
+      .describe('Specialists with a visit or product sale in the period, by revenue'),
     services: z
       .array(z.strictObject({ id: z.string(), name: z.string(), ...counts }))
       .describe('Services with any visit in the period, by revenue'),
@@ -132,7 +132,7 @@ export const salonReportSchema = responseSchema(
       .describe('Task 229: "Napiwki" — noted by the staff; not part of the revenue'),
     products: z
       .strictObject({
-        totalGrosze: money('Products sold at the visits of the period'),
+        totalGrosze: money('Products sold at visits or through the shop in the period'),
         quantity: z.number().int().describe('Pieces sold'),
         items: z
           .array(
@@ -156,10 +156,10 @@ export const salonReportSchema = responseSchema(
               id: z.string(),
               displayName: z.string(),
               quantity: z.number().int(),
-              totalGrosze: money('Products sold at this specialist’s visits'),
+              totalGrosze: money('Products credited to this specialist'),
             }),
           )
-          .describe('By specialist of the visit, most money first'),
+          .describe('By credited specialist, most money first'),
         margin: z
           .strictObject({
             quantity: z.number().int().describe('Pieces sold with a known purchase price'),
@@ -726,7 +726,7 @@ export const salonReportSchema = responseSchema(
           commissionGrosze: money(
             'revenue × commission, rounded once to whole hundredths for the period; 0 when not set',
           ),
-          productsGrosze: money('Owner 08.12.2026: products sold at their visits in the period'),
+          productsGrosze: money('Owner 08.12.2026: products credited to them in the period'),
           productCommissionPercent: z
             .number()
             .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
@@ -738,7 +738,7 @@ export const salonReportSchema = responseSchema(
         }),
       )
       .describe(
-        'RP (08.12): "Wypłaty dla zespołu" — each specialist with a visit in the period, in the order of `staff`; only the own row in a specialist’s own report',
+        'RP (08.12): "Wypłaty dla zespołu" — each specialist with a visit or sale in the period, in the order of `staff`; only the own row in a specialist’s own report',
       ),
     servicesRanking: z
       .strictObject({
@@ -931,6 +931,9 @@ export const daySummarySchema = responseSchema(
       }),
     ),
     totalGrosze: money('Visit receipts across specialists'),
+    unassignedProductsGrosze: money(
+      'Products without commission attribution, location summary only',
+    ).optional(),
     ownerShareGrosze: money(
       'RP (08.12): "Zostaje w salonie" = services after discounts + products − commissions on services and products (tips are the specialists\')',
     )
