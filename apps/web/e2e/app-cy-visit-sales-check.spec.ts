@@ -1,3 +1,4 @@
+import { usedProductsWords } from '../../mobile-business/src/screens/usedProductsWords';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase as base, installAuditSession, useAuditPreview } from './audit-business';
@@ -181,12 +182,13 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             expect(salesReads).toBe(2);
             expect(posts).toBe(2);
 
-            await tap(button(p.openUsedPicker));
+            await tap(button(usedProductsWords[locale].mark));
             await tap(button(t.day.refresh));
             await expect(page.getByText(/CY ·/)).toBeVisible();
             const check = (name: string) => page.getByRole('checkbox', { name, exact: true });
             for (const product of products) await tap(check(product.name));
-            const submit = (n: number) => button(fill(p.addSelected, { n: String(n) }));
+            const submit = (n: number) =>
+              button(fill(usedProductsWords[locale].done, { n: String(n) }));
             await tap(submit(3));
             await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
             await expect(check('Krem')).toBeDisabled();

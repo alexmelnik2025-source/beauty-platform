@@ -1,3 +1,4 @@
+import { usedProductsWords } from '../../mobile-business/src/screens/usedProductsWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
@@ -130,7 +131,7 @@ for (const locale of ['pl', 'ru'] as const) {
             await expect(page.getByText(service.name)).toBeVisible();
             const used = page.getByTestId('visit-used-products');
             await expect(
-              used.getByRole('heading', { name: t.products.usedDuringService }),
+              used.getByRole('heading', { name: usedProductsWords[locale].title }),
             ).toBeVisible();
             await expect(used.getByText(product.name, { exact: true })).toBeVisible();
             const action = page.getByRole('button', {

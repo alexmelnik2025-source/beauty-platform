@@ -11,15 +11,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { BusinessApi, CatalogProduct } from '../api';
+import type { BusinessApi, CatalogProduct, Locale } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { visitStockLabel, type VisitSaleProduct } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { withNetworkTimeout } from './HistoryScreen';
+import { usedProductsWords } from './usedProductsWords';
 
 export function ProductPickerSheet({
+  locale,
   api,
   salon,
   t,
@@ -31,6 +33,7 @@ export function ProductPickerSheet({
   onClose,
   onAdd,
 }: {
+  locale: Locale;
   api: BusinessApi;
   salon: SalonChoice;
   t: Dictionary;
@@ -92,6 +95,8 @@ export function ProductPickerSheet({
   const used = useMemo(() => new Set(usedIds), [usedIds]);
   const selected = useMemo(() => new Set(selection), [selection]);
   const pending = selection.filter((id) => !used.has(id));
+  const words = usedProductsWords[locale];
+  const done = fill(words.done, { n: String(pending.length) });
   return (
     <Modal
       visible
@@ -108,7 +113,7 @@ export function ProductPickerSheet({
         <View style={styles.sheet}>
           <View style={styles.row}>
             <Text role="heading" style={styles.title}>
-              {t.products.usedDuringService}
+              {words.title}
             </Text>
             <Button
               kind="link"
@@ -121,8 +126,8 @@ export function ProductPickerSheet({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            accessibilityLabel={t.shop.search}
-            placeholder={t.shop.search}
+            accessibilityLabel={words.search}
+            placeholder={words.search}
             style={styles.search}
             autoCorrect={false}
           />
@@ -196,16 +201,14 @@ export function ProductPickerSheet({
           {error ? <ErrorText>{error}</ErrorText> : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={fill(t.products.addSelected, { n: String(pending.length) })}
+            accessibilityLabel={done}
             accessibilityState={{ busy, disabled: busy || !pending.length }}
             aria-disabled={busy || !pending.length}
             disabled={busy || !pending.length}
             style={[styles.submit, (busy || !pending.length) && styles.disabled]}
             onPress={() => onAdd(pending)}
           >
-            <Text style={styles.submitLabel}>
-              {fill(t.products.addSelected, { n: String(pending.length) })}
-            </Text>
+            <Text style={styles.submitLabel}>{done}</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
