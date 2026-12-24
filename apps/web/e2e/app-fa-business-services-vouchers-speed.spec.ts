@@ -35,7 +35,8 @@ for (const width of [320, 390]) {
         vouchers = 0,
         hours = 0;
       await page.goto(url());
-      await expect(page.getByRole('tab', { name: pl.navigation.more })).toBeVisible();
+      await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
+      await expect(button(u.open)).toBeVisible();
       await page.route(base + 'service-categories', (r) => r.fulfill({ json: [] }));
       await page.route(base + 'staff-prices', (r) =>
         r.fulfill({ json: { prices: [], durations: [] } }),
