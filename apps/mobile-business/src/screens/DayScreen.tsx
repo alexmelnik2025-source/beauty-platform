@@ -1433,7 +1433,7 @@ export function DayScreen(props: {
               locale={props.locale}
               date={date}
               reload={reloads}
-              canReport={canReport}
+              canReport={canReport && salon.role !== 'staff'}
               open={() => setSettlementDate(date)}
             />
           )}
@@ -1441,13 +1441,17 @@ export function DayScreen(props: {
             <ClientsNowCard api={api} t={t} locale={props.locale} salon={salon} reloads={reloads} />
           ) : null}
           {visitCards}
-          {visits && canReport && till && (
+          {visits && canReport && salon.role === 'staff' && till?.own && till.unpaid > 0 && (
+            <Text style={styles.tillUnpaid}>
+              {fill(t.day.tillUnpaid, { n: String(till.unpaid) })}
+            </Text>
+          )}
+          {visits && canReport && salon.role !== 'staff' && till && !till.own && (
             <View style={styles.till} testID="till" accessibilityRole="summary">
               <Text style={styles.tillTotal}>
                 {fill(t.day.till, {
                   amount: formatPrice(till.revenueGrosze, till.currency, props.locale),
                 })}
-                {till.own ? ` · ${t.day.tillOwn}` : ''}
               </Text>
               {till.methods.length > 0 ? (
                 <Text style={styles.muted}>
@@ -1471,23 +1475,20 @@ export function DayScreen(props: {
                   {fill(t.day.tillUnpaid, { n: String(till.unpaid) })}
                 </Text>
               ) : null}
-              {till.own ? null : (
-                // Task 232: "Zamknij kasę" — owners and managers (the whole salon's till).
-                <TillCloseSection
-                  api={api}
-                  t={t}
-                  locale={props.locale}
-                  salon={salon}
-                  date={date}
-                  timeZone={props.timeZone}
-                  reloads={reloads}
-                  onSaved={(close) =>
-                    setDayReport((prev) =>
-                      prev?.report.from === close.date ? { ...prev, close } : prev,
-                    )
-                  }
-                />
-              )}
+              <TillCloseSection
+                api={api}
+                t={t}
+                locale={props.locale}
+                salon={salon}
+                date={date}
+                timeZone={props.timeZone}
+                reloads={reloads}
+                onSaved={(close) =>
+                  setDayReport((prev) =>
+                    prev?.report.from === close.date ? { ...prev, close } : prev,
+                  )
+                }
+              />
             </View>
           )}
         </DaySummaryScreen>

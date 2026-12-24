@@ -149,21 +149,38 @@ for (const width of [320, 1280]) {
 
 test('staff sees own earnings and rejects a location-wide response', async ({ page }) => {
   await installAuditSession(page, 'staff', { viewOwnEarnings: true });
-  const own = { ...receipt('cash', 105), scope: 'own' };
+  const bill = receipt('cash', 105);
+  const own = {
+    ...bill,
+    scope: 'own',
+    staff: bill.staff.map((p) => ({
+      ...p,
+      commissionGrosze: 42,
+      productsGrosze: 7389,
+      productsQuantity: 2,
+      productCommissionGrosze: 739,
+      productCommissionPercent: 10,
+      payoutGrosze: 781,
+    })),
+  };
   let reads = 0;
   await page.route(reportUrl, (route) =>
     route.fulfill({ json: ++reads === 1 ? receipt('card', 99999) : own }),
   );
   await page.goto(app.url);
   await page.getByTestId('calendar-summary-action').click();
-  const toggle = page.getByRole('button', { name: pl.day.summary, exact: true });
-  await toggle.click();
-  const panel = toggle.locator('..');
+  const panel = page.getByTestId('day-money');
   await expect(panel.getByRole('alert')).toHaveText(pl.error.generic);
   await expect(panel.getByRole('heading')).toHaveCount(0);
   await panel.getByRole('button', { name: pl.retry }).click();
-  await expect(panel).toContainText(pl.day.tillOwn + ' · 1,05 zł');
-  await expect(panel.getByRole('heading', { name })).toBeVisible();
+  await expect(panel).toContainText('Otrzymasz');
+  await expect(panel).toContainText('0,42 zł');
+  await expect(panel).toContainText('7,81 zł');
+  await expect(panel).toContainText('7,39 zł');
+  await expect(panel).toContainText('sprzedano 2 szt.');
+  await expect(panel).not.toContainText('73,89');
+  await expect(panel).not.toContainText('1,05');
+  await expect(panel).not.toContainText(name);
   await expect(page.getByTestId('clients-now')).toHaveCount(0);
 });
 

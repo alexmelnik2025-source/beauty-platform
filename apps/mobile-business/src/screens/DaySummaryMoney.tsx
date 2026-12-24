@@ -1,0 +1,184 @@
+import { useState } from 'react';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { DaySummary, Locale } from '../api';
+import { percentText } from '../commissions';
+import { dayTitle } from '../day';
+import { dayMoney } from '../daySummary';
+import { fill } from '../i18n';
+import { Card, colors, Pressable } from '../ui';
+import { calendarHeaderWords, visitCount } from './calendarHeaderWords';
+import { dayMoneyWords } from './dayMoneyWords';
+
+export function DaySummaryMoney({
+  report,
+  locale,
+  date,
+  money,
+}: {
+  report: DaySummary;
+  locale: Locale;
+  date: string;
+  money: (amount: number) => string;
+}) {
+  const [selected, select] = useState<string | null>(null);
+  const w = dayMoneyWords[locale];
+  const header = calendarHeaderWords[locale];
+  const own = report.scope === 'own';
+  const person = own ? undefined : report.staff.find((p) => p.id === selected);
+  const close = () => select(null);
+  const row = (label: string, amount: number, hint?: string, sign = '', bold = false) => (
+    <View style={s.row}>
+      <View style={s.column}>
+        <Text style={bold ? s.bold : s.label}>{label}</Text>
+        {hint && <Text style={s.hint}>{hint}</Text>}
+      </View>
+      <Text style={[s.bold, bold && s.total]}>
+        {sign}
+        {money(amount)}
+      </Text>
+    </View>
+  );
+  const hero = (label: string, value: number) => (
+    <View style={s.hero}>
+      <Text style={s.hint}>{label}</Text>
+      <Text style={s.amount}>{money(value)}</Text>
+    </View>
+  );
+  const balance = (a: ReturnType<typeof dayMoney>, share: number, single = false) => (
+    <Card>
+      {row(w.services, a.services)}
+      {row(
+        w.products,
+        a.products,
+        !single && report.unassignedProductsGrosze
+          ? w.unassigned + ' · ' + money(report.unassignedProductsGrosze)
+          : undefined,
+        '+ ',
+      )}
+      {a.dueTips > 0 && row(w.tips, a.dueTips, undefined, '+ ')}
+      {row(w.total, a.total, undefined, '', true)}
+      {row(single ? w.person : w.team, a.payout, undefined, '− ')}
+      <View style={s.rule}>{hero(w.salon, share)}</View>
+    </Card>
+  );
+  const breakdown = (a: ReturnType<typeof dayMoney>) => (
+    <Card>
+      {person ? (
+        <Text accessibilityRole="header" style={s.bold}>
+          {w.breakdown}
+        </Text>
+      ) : (
+        hero(w.own, a.payout)
+      )}
+      {row(
+        w.fromServices,
+        a.servicePay,
+        person ? percentText(person.commissionPercent ?? 0, locale) : visitCount(a.visits, locale),
+      )}
+      {row(
+        w.fromProducts,
+        a.productPay,
+        person
+          ? percentText(person.productCommissionPercent ?? 0, locale)
+          : fill(w.sold, { n: String(a.quantity) }),
+      )}
+      {a.dueTips > 0 && row(w.tips, a.dueTips)}
+      {a.paidTips > 0 && row(w.paidTips, a.paidTips)}
+    </Card>
+  );
+  if (own) return breakdown(dayMoney(report.staff));
+  const all = dayMoney(report.staff, report.unassignedProductsGrosze);
+  const detail = person && dayMoney([person]);
+  return (
+    <>
+      {balance(all, report.ownerShareGrosze ?? all.share)}
+      {report.staff.length > 0 && (
+        <Card>
+          <Text accessibilityRole="header" style={s.bold}>
+            {header.byStaff}
+          </Text>
+          {report.staff.map((p) => {
+            const a = dayMoney([p]);
+            return (
+              <Pressable
+                key={p.id}
+                accessibilityRole="button"
+                onPress={() => select(p.id)}
+                style={s.row}
+              >
+                <View style={s.column}>
+                  <Text style={s.bold}>{p.name}</Text>
+                  <Text style={s.hint}>
+                    {w.sum} {money(a.total)}
+                  </Text>
+                </View>
+                <View style={s.right}>
+                  <Text style={s.hint}>{w.gets}</Text>
+                  <Text style={s.bold}>{money(a.payout)} ›</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </Card>
+      )}
+      {person && detail && (
+        <Modal visible onRequestClose={close}>
+          <SafeAreaView style={s.screen}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={header.title}
+              onPress={close}
+              style={s.back}
+            >
+              <Text style={s.bold}>‹ {header.title}</Text>
+            </Pressable>
+            <ScrollView contentContainerStyle={s.content}>
+              <View style={s.heading}>
+                <Text accessibilityRole="header" style={s.title}>
+                  {person.name}
+                </Text>
+                <Text style={s.hint}>{dayTitle(date, locale)}</Text>
+              </View>
+              {balance(detail, detail.share, true)}
+              {breakdown(detail)}
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+      )}
+    </>
+  );
+}
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, alignSelf: 'flex-start' },
+  content: { padding: 12, gap: 12 },
+  heading: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 6,
+  },
+  title: { fontSize: 26, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 6,
+    minHeight: 44,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderColor: colors.line,
+  },
+  column: { flexGrow: 1, flexShrink: 1, flexBasis: 100 },
+  right: { alignItems: 'flex-end', marginLeft: 'auto', maxWidth: '100%' },
+  label: { color: colors.ink, fontSize: 16 },
+  hint: { color: colors.muted, fontSize: 14, flexShrink: 1 },
+  bold: { color: colors.ink, fontSize: 16, fontWeight: '700', flexShrink: 1 },
+  total: { fontSize: 18 },
+  rule: { borderTopWidth: 2, borderColor: colors.ink, marginTop: -5, paddingTop: 10 },
+  hero: { gap: 2, paddingBottom: 4 },
+  amount: { fontSize: 32, fontWeight: '800', color: colors.ink },
+});
