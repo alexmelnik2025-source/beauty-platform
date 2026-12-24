@@ -1,3 +1,4 @@
+import type { ShopStock, StockChange } from '../../shared/shopStock';
 import type { BusinessNetwork } from './network';
 import type { BonusRulesSave } from './bonusRules';
 import type { EarnRulesSave } from './earnRules';
@@ -984,6 +985,11 @@ export class BusinessApi {
         inSalonShop,
       },
     );
+  }
+
+  shopStock(org: string, loc: string, productId: string, change?: StockChange) {
+    const path = `/v1/organizations/${enc(org)}/locations/${enc(loc)}/shop/stock/products/${enc(productId)}`;
+    return this.authed<ShopStock>(change ? 'PATCH' : 'GET', path, change);
   }
 
   productForm(org: string, loc: string) {
