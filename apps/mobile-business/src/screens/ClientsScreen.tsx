@@ -611,7 +611,9 @@ export function ClientsScreen(props: {
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={() => {
-            if (submitted.current !== clientSearchText(query) || Date.now() >= freshUntil.current)
+            // Enter on an empty field explicitly refreshes the whole list.
+            const term = clientSearchText(query);
+            if (!term || submitted.current !== term || Date.now() >= freshUntil.current)
               search(query);
           }}
           returnKeyType="search"
