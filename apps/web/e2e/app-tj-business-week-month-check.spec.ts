@@ -1,3 +1,4 @@
+import { calendarLoadWords } from '../../mobile-business/src/locales/calendarLoadWords';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill, LOCALES } from '../../mobile-business/src/i18n';
 import { dayTitle } from '../../mobile-business/src/day';
@@ -105,7 +106,7 @@ for (const locale of LOCALES)
           await singleLine(month.getByText(w.month));
           expect((await week.boundingBox())!.y).toBe((await month.boundingBox())!.y);
           await expect(week).toHaveAttribute('aria-pressed', 'true');
-          await expect(button(w.backToToday)).toHaveCount(0);
+          await expect(button(calendarLoadWords[locale].backToToday)).toHaveCount(0);
           await expect(day(today)).toHaveAccessibleName(/100%/);
           await controls(w.previous, w.title, w.month, w.next);
           const targets = map.getByRole('button');
@@ -159,7 +160,7 @@ for (const locale of LOCALES)
           await expect(day(past)).toHaveAccessibleName(new RegExp('^' + dayTitle(past, locale)));
           await expect(page.getByTestId('load-visits-' + past)).toHaveText('1');
           await expectAuditTextFits(map);
-          await controls(w.backToToday);
+          await controls(calendarLoadWords[locale].backToToday);
           await day(past).click();
           await expect(page.getByTestId('week-' + past)).toBeVisible();
         });

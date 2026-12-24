@@ -48,7 +48,7 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
       const monday = weekStart(date);
       const previous = addDays(monday, -7);
       await stepCalendarDay(page, 1);
-      await button(pl.week.open).click();
+      await button('Obłożenie').click();
       const row = page.getByRole('button', { name: new RegExp('^' + dayTitle(date, 'pl')) });
       const visits = fill(pl.week.visits, { n: role === 'staff' ? '1' : '2' });
       await expect(row).toHaveAccessibleName(new RegExp(visits));
