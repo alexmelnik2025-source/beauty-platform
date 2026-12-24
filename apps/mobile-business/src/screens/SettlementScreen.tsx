@@ -181,7 +181,10 @@ function VisitPayment({
                   }}
                   style={[
                     s.method,
-                    { flexBasis: width / fontScale < 420 ? '42%' : '20%' },
+                    {
+                      flexBasis:
+                        fontScale >= 1.5 ? '100%' : width / fontScale < 420 ? '42%' : '20%',
+                    },
                     active ? s.active : canPay && !method && s.missing,
                   ]}
                 >
@@ -689,7 +692,13 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  choice: { fontWeight: '600', color: colors.ink, fontSize: 14 },
+  choice: {
+    maxWidth: '100%',
+    textAlign: 'center',
+    fontWeight: '600',
+    color: colors.ink,
+    fontSize: 14,
+  },
   light: { color: colors.card },
   active: { backgroundColor: colors.ink, borderColor: colors.ink },
   missing: { borderColor: colors.danger, borderStyle: 'dashed' },

@@ -7,7 +7,7 @@ import {
   useState,
   type ComponentRef,
 } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import {
   ApiError,
   type AppointmentDetail,
@@ -396,6 +396,7 @@ function CouponCodeForm({
   draftKey: string;
   onApply: (code: string, onError: (text: string) => void) => void;
 }) {
+  const { fontScale } = useWindowDimensions();
   const [code, setCode] = useFormDraft(draftKey, '');
   const [error, setError] = useState('');
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -423,7 +424,8 @@ function CouponCodeForm({
         aria-invalid={!!error}
         aria-describedby={error ? 'visit-coupon-error' : undefined}
         multiline
-        numberOfLines={2}
+        scrollEnabled={false}
+        numberOfLines={Platform.OS === 'web' || fontScale <= 1 ? 2 : undefined}
         blurOnSubmit
         returnKeyType="done"
         autoCapitalize="characters"
@@ -481,6 +483,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 44,
     minWidth: 44,
+    ...Platform.select({ web: { fieldSizing: 'content', minBlockSize: 'calc(2lh + 26px)' } }),
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.line,

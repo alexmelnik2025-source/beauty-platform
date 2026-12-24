@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AppointmentDetail, BusinessApi, Checkout, Locale } from '../api';
 import { formatPrice } from '../day';
 import { fill, type Dictionary } from '../i18n';
@@ -32,6 +32,7 @@ export function VisitCheckout({
   onPay: (input: Checkout) => void;
 }) {
   const w = t.checkout;
+  const { fontScale } = useWindowDimensions();
   const [payment, setPayment] = useState(false);
   const [method, setMethod] = useState<Checkout['method']>();
   const [adding, setAdding] = useState(false);
@@ -119,7 +120,9 @@ export function VisitCheckout({
   function line(label: string, n: number, strong = false) {
     return (
       <View style={s.row}>
-        <Text style={[s.text, { flex: 1 }, strong && s.bold]}>{label}</Text>
+        <Text style={[s.text, { flexGrow: 1, flexShrink: 1, flexBasis: 88 }, strong && s.bold]}>
+          {label}
+        </Text>
         <Text style={[s.text, strong && s.bold]}>{money(n)}</Text>
       </View>
     );
@@ -255,7 +258,12 @@ export function VisitCheckout({
                   accessibilityRole="button"
                   accessibilityLabel={subtitle}
                   accessibilityState={{ selected: n === preset }}
-                  style={[s.choice, s.pill, n === preset && s.active]}
+                  style={[
+                    s.choice,
+                    s.pill,
+                    fontScale >= 1.5 && s.largePill,
+                    n === preset && s.active,
+                  ]}
                   onPress={() => setPreset(n)}
                 >
                   <Text style={s.bold}>{title}</Text>
@@ -340,17 +348,24 @@ const s = StyleSheet.create({
   close: {
     borderRadius: 24,
     backgroundColor: colors.card,
-    width: 44,
-    height: 44,
+    minWidth: 44,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  text: { fontSize: 15, color: colors.ink },
-  bold: { fontSize: 15, color: colors.ink, fontWeight: '700', textAlign: 'center' },
-  muted: { fontSize: 13, color: colors.muted },
+  text: { maxWidth: '100%', fontSize: 15, color: colors.ink },
+  bold: {
+    maxWidth: '100%',
+    fontSize: 15,
+    color: colors.ink,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  muted: { maxWidth: '100%', fontSize: 13, color: colors.muted },
   choice: {
     flexGrow: 1,
     flexBasis: '45%',
+    maxWidth: '100%',
     backgroundColor: colors.card,
     borderColor: colors.line,
     borderWidth: 2,
@@ -360,7 +375,8 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  pill: { flexBasis: '21%', paddingHorizontal: 3 },
+  pill: { flexBasis: '21%', paddingHorizontal: 3, minWidth: 'auto' },
+  largePill: { flexBasis: '45%' },
   active: { borderColor: colors.ink },
   field: {
     borderRadius: 12,
