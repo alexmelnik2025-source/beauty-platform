@@ -1,3 +1,4 @@
+import { usedProductsWords } from '../../mobile-business/src/screens/usedProductsWords';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import {
@@ -125,9 +126,9 @@ for (const width of [320, 390]) {
       await reply(path + '/products', { sales: [], totalGrosze: 0, usedProductIds: [] });
       await page.goto(preview());
       await page.getByRole('button', { name: /Ewa · Cut/ }).click();
-      await page.getByRole('button', { name: t.products.openUsedPicker }).click();
-      await enlarge(page, page.getByRole('heading', { name: t.products.usedDuringService }).last());
-      const search = page.getByRole('textbox', { name: t.shop.search });
+      await page.getByRole('button', { name: usedProductsWords.pl.mark }).click();
+      await enlarge(page, page.getByRole('heading', { name: usedProductsWords.pl.title }).last());
+      const search = page.getByRole('textbox', { name: usedProductsWords.pl.search });
       const row = page.getByRole('checkbox', { name: last.name, exact: true });
       await expect(row).toHaveCount(0);
       await search.fill('590000071');
