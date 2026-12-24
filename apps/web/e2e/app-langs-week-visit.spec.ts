@@ -224,7 +224,8 @@ for (const [index, [lang, locale]] of languages.entries()) {
         sameRow([button(week.back), text(salonName)]),
         fits(heading),
         sameRow([button(week.title), button(week.month)]),
-        sameRow([button(week.previous), range, button(week.next)]),
+        fits(range),
+        sameRow([button(week.previous), range.locator('..'), button(week.next)]),
       ]);
       await dayButton(dates[0]!).click();
       await page.getByRole('button', { name: /Ewa Lis · Strzyżenie/ }).click();

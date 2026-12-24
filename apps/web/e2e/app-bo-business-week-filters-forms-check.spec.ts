@@ -89,6 +89,12 @@ for (const locale of LOCALES)
           range.boundingBox(),
           button(t.week.next).boundingBox(),
         ]);
+        const period = (await range.locator('..').boundingBox())!;
+        for (const arrow of [left!, right!]) {
+          expect(
+            Math.abs(arrow.y + arrow.height / 2 - (period.y + period.height / 2)),
+          ).toBeLessThanOrEqual(1);
+        }
         expect(dates!.x).toBeGreaterThanOrEqual(left!.x + left!.width);
         expect(dates!.x + dates!.width).toBeLessThanOrEqual(right!.x);
         expect(dates!.y).toBeGreaterThan((await title.boundingBox())!.y);
