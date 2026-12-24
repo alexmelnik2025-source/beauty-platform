@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
 import { CSV_LOCALES } from '../reports/visits-csv';
+import { handOverSchema, saleStaffFields } from './sale-staff';
 
 const money = (what: string) =>
   z.number().int().describe(`${what}, in hundredths of the salon currency`);
@@ -68,6 +69,7 @@ export const updateProductSchema = z
 
 /** Task 394: a product sold at the visit; the price is the product's at this moment. */
 export const addProductSaleSchema = z.object({
+  ...handOverSchema.shape,
   productId: z.uuid(),
   quantity: z.number().int().min(1).max(99).default(1),
 });
@@ -236,6 +238,7 @@ export const visitProductSalesSchema = responseSchema(
     sales: z.array(
       z.strictObject({
         id: z.string(),
+        ...saleStaffFields,
         productId: z.string().nullable().describe('null when the product was removed later'),
         name: z.string().describe('The name at the time of the sale'),
         quantity: z.number().int(),

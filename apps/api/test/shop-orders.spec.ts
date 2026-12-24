@@ -392,3 +392,226 @@ describe('"Zamówienia": products put aside for visits, in one list (fix 3)', ()
     expectError(wrong.body, 'VALIDATION_ERROR');
   });
 });
+
+describe('sale specialist (V14)', () => {
+  async function recommendation(bookLater: boolean) {
+    const { id: productId } = await product('Pomada', 4500);
+    const first = await book(10, kasiaId);
+    await came(first.id);
+    await ctx
+      .http()
+      .put(`${base}/appointments/${first.id}/used-products/${productId}`)
+      .set(owner.auth)
+      .send({ used: true })
+      .expect(200);
+    const booked = bookLater ? null : await book(12, olaId);
+    await ctx
+      .http()
+      .post(`/v1/public/appointments/${first.token}/products/next`)
+      .send({ productId })
+      .expect(200);
+    const next = booked ?? (await book(12, olaId));
+    const [order] = (await orders('open')).body.orders;
+    expect(order).toMatchObject({
+      appointmentId: next.id,
+      staffName: 'Ola',
+      saleStaffId: kasiaId,
+      saleStaffName: 'Kasia',
+      saleId: null,
+    });
+    await came(next.id);
+    const path = `${base}/appointments/${next.id}`;
+    return { path, next, productId, hand: `${path}/reservations/${order.id}/hand-over` };
+  }
+
+  it.each([false, true])(
+    'keeps the original recommendation through hand-over (book later: %s)',
+    async (later) => {
+      const { hand, next, path } = await recommendation(later);
+      const ola = await joinAsStaff('ola@example.com', olaId);
+      await ctx.http().post(hand).set(ola.auth).send({ saleStaffId: null }).expect(403);
+      const result = await ctx.http().post(hand).set(ola.auth).expect(200);
+      const [line] = result.body.reservations;
+      expect(line).toMatchObject({ status: 'handed', saleStaffId: kasiaId });
+      expect(line).not.toHaveProperty('earnsProductCommission');
+      const sale = await ctx.prisma.productSale.findUniqueOrThrow({ where: { id: line.saleId } });
+      expect(sale).toMatchObject({
+        appointmentId: next.id,
+        saleStaffId: kasiaId,
+        unitPriceGrosze: 4500,
+      });
+      expect((await orders('done')).body.orders).toMatchObject([
+        { saleId: sale.id, saleStaffId: kasiaId },
+      ]);
+      expect(
+        (
+          await ctx
+            .http()
+            .get(path + '/products')
+            .set(ola.auth)
+            .expect(200)
+        ).body,
+      ).toMatchObject({
+        sales: [{ saleStaffName: 'Kasia' }],
+        totalGrosze: 4500,
+      });
+    },
+  );
+
+  it('only the owner can override at hand-over, at the till or after sale, and only within the salon', async () => {
+    const { hand, path, productId } = await recommendation(false);
+    const member = await joinAsStaff('staff@example.com', olaId);
+    const handed = await ctx
+      .http()
+      .post(hand)
+      .set(owner.auth)
+      .send({ saleStaffId: null })
+      .expect(200);
+    const [row] = handed.body.reservations;
+    expect(row).toMatchObject({ saleStaffId: null, saleStaffName: null });
+    const saleUrl = path + '/products/' + row.saleId;
+    for (const data of [{}, { staffAccess: 'reception' as const }, { role: 'manager' as const }]) {
+      await ctx.prisma.membership.updateMany({ where: { userId: member.userId }, data });
+      await ctx.http().patch(saleUrl).set(member.auth).send({ saleStaffId: olaId }).expect(403);
+      await ctx
+        .http()
+        .post(path + '/products')
+        .set(member.auth)
+        .send({ productId, saleStaffId: null })
+        .expect(403);
+    }
+    await ctx.http().patch(saleUrl).set(owner.auth).send({}).expect(400);
+    const other = await createOrgWithLocation(ctx, owner, 'Other');
+    const foreign = await ctx.prisma.staffMember.create({
+      data: { locationId: other.locationId, displayName: 'Other' },
+    });
+    await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: foreign.id }).expect(404);
+    await ctx.prisma.staffMember.update({ where: { id: kasiaId }, data: { active: false } });
+    await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: kasiaId }).expect(404);
+    await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: olaId }).expect(200);
+    expect((await orders('done')).body.orders).toMatchObject([
+      { saleStaffId: olaId, saleStaffName: 'Ola' },
+    ]);
+    expect(
+      await ctx.prisma.auditLog.findMany({
+        where: { action: 'product_sale.staff_changed', entityId: row.saleId },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ).toMatchObject([
+      { actorUserId: owner.userId, metadata: { previousStaffId: kasiaId, saleStaffId: null } },
+      { actorUserId: owner.userId, metadata: { previousStaffId: null, saleStaffId: olaId } },
+    ]);
+  });
+
+  it('credits a sale-only specialist in reports, own statement and CSV without moving the bill', async () => {
+    const kasia = await joinAsStaff('kasia@example.com', kasiaId);
+    const ola = await joinAsStaff('ola@example.com', olaId);
+    await ctx.prisma.membership.updateMany({
+      where: { role: 'staff' },
+      data: { permissionOverrides: { viewOwnEarnings: true } },
+    });
+    await ctx.prisma.staffMember.update({
+      where: { id: kasiaId },
+      data: { productCommissionPermille: 125 },
+    });
+    await ctx.prisma.staffMember.update({
+      where: { id: olaId },
+      data: { productCommissionPermille: 200 },
+    });
+    const visit = await book(11, olaId);
+    await came(visit.id);
+    const paid = await ctx.prisma.appointment.update({
+      where: { id: visit.id },
+      data: { paidAt: new Date(), paymentMethod: 'cash' },
+    });
+    const date = localToday(paid.startAt.getTime(), TZ);
+    const { id: productId } = await product('Pomada', 4500);
+    const sales = `${base}/appointments/${visit.id}/products`;
+    const sale = await ctx
+      .http()
+      .post(sales)
+      .set(owner.auth)
+      .send({ productId, saleStaffId: kasiaId })
+      .expect(201);
+    const url = sales + '/' + sale.body.sales[0].id;
+    const period = { from: date, to: date };
+    const report = async (auth = owner.auth) =>
+      (
+        await ctx
+          .http()
+          .get(base + '/reports')
+          .query(period)
+          .set(auth)
+          .expect(200)
+      ).body;
+    const summary = async (auth = owner.auth) =>
+      (
+        await ctx
+          .http()
+          .get(base + '/reports/day-summary')
+          .query({ date })
+          .set(auth)
+          .expect(200)
+      ).body;
+    const csv = async (type: string, auth = owner.auth) =>
+      (
+        await ctx
+          .http()
+          .get(base + '/reports/' + type + '-csv')
+          .query(period)
+          .set(auth)
+          .buffer(true)
+          .parse((res, done) => {
+            let text = '';
+            res.setEncoding('utf8');
+            res.on('data', (chunk) => (text += chunk));
+            res.on('end', () => done(null, text));
+          })
+          .expect(200)
+      ).body;
+    const own = await report(kasia.auth);
+    expect(own.totals.visits).toBe(0);
+    expect(own.products).toMatchObject({ totalGrosze: 4500, staff: [{ id: kasiaId }] });
+    expect(own.payouts).toMatchObject([
+      { staffId: kasiaId, productsGrosze: 4500, productCommissionGrosze: 563, payoutGrosze: 563 },
+    ]);
+    expect((await report(ola.auth)).products.quantity).toBe(0);
+    expect((await summary(kasia.auth)).staff).toMatchObject([
+      { id: kasiaId, services: [], productsQuantity: 1, payoutGrosze: 563 },
+    ]);
+    expect((await summary(ola.auth)).staff).toMatchObject([
+      { id: olaId, productsQuantity: 0, payoutGrosze: 0 },
+    ]);
+    expect(await summary()).toMatchObject({ totalGrosze: 12500, ownerShareGrosze: 11937 });
+    const statement = await ctx
+      .http()
+      .get(base + '/my-statement')
+      .query({ month: date.slice(0, 7) })
+      .set(kasia.auth)
+      .expect(200);
+    expect(statement.body).toMatchObject({ productsGrosze: 4500, payoutGrosze: 563 });
+    expect(await csv('payout')).toContain('Kasia;0;0;0,00;;;45,00;12,5;5,63;0,00;5,63');
+    expect(await csv('products', kasia.auth)).toContain(';Kasia;Pomada;');
+    expect(await csv('products', ola.auth)).not.toContain('Pomada');
+    await ctx.http().patch(url).set(owner.auth).send({ saleStaffId: olaId }).expect(200);
+    expect((await report(ola.auth)).payouts).toMatchObject([{ productCommissionGrosze: 900 }]);
+    expect((await report(kasia.auth)).payouts).toEqual([]);
+    await ctx.http().patch(url).set(owner.auth).send({ saleStaffId: null }).expect(200);
+    expect(await summary()).toMatchObject({
+      totalGrosze: 12500,
+      ownerShareGrosze: 12500,
+      unassignedProductsGrosze: 4500,
+    });
+    expect((await report()).products).toMatchObject({ totalGrosze: 4500, staff: [] });
+    expect((await report(ola.auth)).products.quantity).toBe(0);
+    expect(await csv('products')).toContain(';;Pomada;');
+    expect(await ctx.prisma.appointment.findUnique({ where: { id: visit.id } })).toEqual(paid);
+    await ctx.http().patch(url).set(owner.auth).send({ saleStaffId: kasiaId }).expect(200);
+    await ctx.http().delete(url).set(owner.auth).expect(200);
+    expect((await report()).products.totalGrosze).toBe(0);
+    expect((await summary(kasia.auth)).staff).toEqual([]);
+    expect(await ctx.prisma.product.findUnique({ where: { id: productId } })).toMatchObject({
+      stockQuantity: 5,
+    });
+  }, 20000);
+});

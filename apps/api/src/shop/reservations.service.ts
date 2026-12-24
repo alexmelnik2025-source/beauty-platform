@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { ProductsService } from '../booking/products.service';
+import { creditedStaff, saleStaffSelect, saleStaffView } from '../booking/sale-staff';
 import { PublicBookingService } from '../booking/public-booking.service';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
@@ -69,6 +70,26 @@ const reservationInclude = {
     },
   },
 } satisfies Prisma.ProductReservationInclude;
+
+const attributionInclude = {
+  appointment: { select: { staff: { select: saleStaffSelect } } },
+  recommendedBy: { select: saleStaffSelect },
+  sale: { select: { withoutStaff: true, saleStaff: { select: saleStaffSelect } } },
+} satisfies Prisma.ProductReservationInclude;
+
+function reservationStaff(
+  r: Prisma.ProductReservationGetPayload<{ include: typeof attributionInclude }>,
+  m: MembershipContext,
+  userId: string,
+) {
+  const visitStaff = r.appointment.staff;
+  const staff = r.sale
+    ? creditedStaff(r.sale, visitStaff)
+    : r.status === 'handed'
+      ? null
+      : (r.recommendedBy ?? visitStaff);
+  return { saleId: r.saleId, ...saleStaffView(staff, m, userId) };
+}
 
 const toReservation = (r: ReservationRow) => ({
   id: r.id,
@@ -319,7 +340,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     // A second tap (or a retry) does not put a second piece aside.
-    await this.reserveProduct(next, location, input, 'next');
+    await this.reserveProduct(next, location, input, 'next', visit.staffId);
   }
 
   async pickupByToken(token: string, input: ReserveProductInput): Promise<UsedProductsResponse> {
@@ -392,6 +413,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     location: Pick<Location, 'id'>,
     input: ReserveProductInput,
     mode: 'visit' | 'next' | 'pickup',
+    recommendedById?: string,
   ): Promise<ProductReservation> {
     const reservation = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM appointment WHERE id = ${visit.id}::uuid FOR UPDATE`;
@@ -430,7 +452,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         fresh.id,
         input.quantity,
         market,
-        { afterVisitPickup: mode === 'pickup' },
+        { afterVisitPickup: mode === 'pickup', recommendedById },
       );
       if (!result)
         throw new AppException(409, 'MARKET_UNAVAILABLE', 'Product market is unavailable');
@@ -471,11 +493,11 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     await this.appointments.visible(m, userId, locationId, appointmentId);
     const rows = await this.prisma.productReservation.findMany({
       where: { appointmentId, locationId },
-      include: reservationInclude,
+      include: { ...reservationInclude, ...attributionInclude },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return {
-      reservations: rows.map(toReservation),
+      reservations: rows.map((r) => ({ ...toReservation(r), ...reservationStaff(r, m, userId) })),
       toHandGrosze: rows
         .filter((r) => r.status === 'reserved')
         .reduce((sum, r) => sum + r.quantity * r.unitPriceGrosze, 0),
@@ -522,13 +544,14 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       this.prisma.productReservation.findMany({
         where,
         include: {
-          product: { select: { active: true } },
+          ...attributionInclude,
+          product: { select: { ...reservationInclude.product.select, active: true } },
           appointment: {
             select: {
               startAt: true,
               status: true,
               staffId: true,
-              staff: { select: { displayName: true } },
+              staff: { select: saleStaffSelect },
               customer: { select: { name: true, phone: true } },
             },
           },
@@ -550,7 +573,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         const waiting = r.status === 'reserved';
         const mayChange = scope.mayChange(visit.staffId);
         return {
-          id: r.id,
+          ...toReservation(r),
+          ...reservationStaff(r, m, userId),
           appointmentId: r.appointmentId,
           visitStart: visit.startAt.toISOString(),
           visitDate: local.date,
@@ -559,14 +583,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
           clientName: visit.customer?.name ?? null,
           clientPhone: contacts ? (visit.customer?.phone ?? null) : null,
           staffName: visit.staff.displayName,
-          productId: r.productId,
-          name: r.name,
-          quantity: r.quantity,
-          unitPriceGrosze: r.unitPriceGrosze,
-          totalGrosze: r.quantity * r.unitPriceGrosze,
-          status: r.status,
           afterVisitPickup: r.afterVisitPickup,
-          createdAt: r.createdAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
           // The rule of handOver → addSale: may change the visit, marked "came", product still on the list.
           canHandOver:
@@ -588,6 +605,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     locationId: string,
     appointmentId: string,
     reservationId: string,
+    saleStaffId?: string | null,
   ): Promise<VisitReservationsResponse> {
     const reservation = await this.prisma.productReservation.findFirst({
       where: { id: reservationId, appointmentId, locationId },
@@ -603,6 +621,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       {
         productId: reservation.productId,
         quantity: reservation.quantity,
+        saleStaffId,
       },
       reservationId,
     );
