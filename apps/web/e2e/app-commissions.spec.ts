@@ -137,7 +137,9 @@ test('report commissions: empty state, staff shares and payout at 130% text size
     );
     await page.goto(app.url);
     await openBusinessMenu(page, 'Raporty');
+    await page.getByRole('button', { name: 'Własny', exact: true }).click();
     await page.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await page.getByTestId('report-open-team').click();
     const section = page.getByTestId('report-commissions');
     const open = section.getByRole('button', { name: 'Ustaw prowizje', expanded: false });
     await expect(section).toHaveText('Ustaw prowizje');
@@ -155,13 +157,14 @@ test('report commissions: empty state, staff shares and payout at 130% text size
       await field.fill(percent);
       await save.click();
       const row = page.getByTestId(/^report-payout-/).filter({ hasText: name });
+      await row.getByRole('button').click();
       await expect(row).toContainText(name === longName ? /12,5% = 12,50/ : /40% = 40,00/);
       await expect(row).toContainText(
         name === longName ? /Do wypłaty: 12,50/ : /Do wypłaty: 47,25.*Napiwki: 7,25/,
       );
       await checkLargeText(row);
     }
-    await expect(page.getByTestId('report-summary')).toContainText(/59,75\s*zł/);
+    await expect(page.getByTestId('report-team-totals')).toContainText(/59,75\s*zł/);
     await expect(section).not.toContainText('zł');
     await checkLargeText(section);
     const close = section.getByRole('button', { name: 'Zwiń prowizje', expanded: true });

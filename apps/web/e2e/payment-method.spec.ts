@@ -209,7 +209,9 @@ test('the owner marks how the client paid; the report shows the payment methods'
     await expect(appTill).toContainText(/Gotówka 90,00\s*zł/);
     await shot(app, '228-a-business-app-till');
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await app.getByTestId('report-open-payments').click();
     const appPayments = app.getByTestId('report-payments');
     await appPayments.scrollIntoViewIfNeeded();
     await expect(appPayments).toContainText('Sposoby płatności');

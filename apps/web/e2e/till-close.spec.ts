@@ -307,14 +307,17 @@ test('the owner closes the till: counted cash beside the cash visits of the day'
 
     // Task 235: "Zamknięcia kasy" in the business app's report.
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await app.getByTestId('report-open-payments').click();
     const appCloses = app.getByTestId('report-till-closes');
     await appCloses.scrollIntoViewIfNeeded();
     await expect(appCloses).toContainText(/Zamknięcia kasy · różnica razem: \+10,00\s*zł/);
     await expect(appCloses).toContainText(/policzono 100,00\s*zł · powinno być 90,00\s*zł/);
     await shot(app, '235-business-app-report-till-closes');
     // Task 238: "CSV kasy" in the app — the till's cash journal of the period.
-    await app.getByRole('button', { name: 'Więcej', exact: true }).click();
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-files').click();
     const [appTillFile] = await Promise.all([
       app.waitForEvent('download'),
       app.getByRole('button', { name: 'CSV kasy' }).click(),

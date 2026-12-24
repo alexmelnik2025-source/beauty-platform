@@ -1,10 +1,11 @@
 import { ApiError, type FiscalReport, type Locale, type Shift } from './api';
 import { fill, type Dictionary } from './i18n';
+import { pluralForm } from './plural';
 import { parseCash } from './tillClose';
 
 export function quantity(n: number, locale: Locale, t: Dictionary, mark = false) {
   const w = t.accounting;
-  const plural = new Intl.PluralRules(locale).select(n);
+  const plural = pluralForm(locale, n);
   const [one, few, many] = mark ? [w.markOne, w.markFew, w.markMany] : [w.one, w.few, w.many];
   const label = plural === 'one' ? one : plural === 'few' ? few : many;
   return fill(label, { n: String(n) });

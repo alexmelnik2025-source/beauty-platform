@@ -180,8 +180,11 @@ test('a long service breakdown scrolls to the last service and the following rep
   });
   await page.goto(app.url);
   await openBusinessMenu(page, 'Raporty');
-  const header = page.getByRole('heading', { name: 'Raporty', exact: true });
+  await page.getByTestId('report-open-services').click();
+  const header = page.getByRole('heading', { name: 'Usługi', exact: true });
   await expect(page.getByText('Usługa 0', { exact: true })).toBeVisible();
+  await expect(page.getByText('Usługa 5', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pokaż wszystkie' }).click();
   const last = page.getByText('Usługa 249', { exact: true });
   await expect(last).toHaveCount(0);
   await expect(async () => {
@@ -190,5 +193,7 @@ test('a long service breakdown scrolls to the last service and the following rep
     await last.scrollIntoViewIfNeeded({ timeout: 1000 });
     await expect(last).toBeInViewport({ timeout: 100 });
   }).toPass({ timeout: 20000, intervals: [16, 50] });
+  await page.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+  await page.getByTestId('report-open-team').click();
   await expect(page.getByTestId('report-commissions')).toBeVisible();
 });

@@ -109,7 +109,9 @@ for (const [locale, width, role] of [
       }
       await expect(page.getByText(t.reports.empty, { exact: true })).toBeVisible();
       await expect(page.getByTestId('report-products')).toHaveCount(0);
+      await button(t.reports.custom).click();
       await button(t.reports.lastMonth).click();
+      await page.getByTestId('report-open-products').click();
       const products = page.getByTestId('report-products');
       await expectAuditTextFits(products.getByText('Próbka', { exact: true }));
       await expect(
@@ -120,6 +122,8 @@ for (const [locale, width, role] of [
           { exact: true },
         ),
       ).toBeVisible();
+      await button('‹ ' + t.reports.title).click();
+      await page.getByTestId('report-open-files').click();
       const csv = button(t.reports.productsCsv);
       await expect(csv).toBeVisible();
       if (role === 'staff') {

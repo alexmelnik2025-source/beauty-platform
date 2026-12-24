@@ -5,7 +5,7 @@ import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { statementLabels } from '../src/screens/myStatementLabels';
 import { pl } from '../src/locales/pl';
 import { adjacentMonth, StatementResult } from '../src/screens/MyStatementSection';
-import { ReportsScreen } from '../src/screens/ReportsScreen';
+import { ReportStatement } from '../src/screens/ReportsScreen';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('../src/screens/ClientScreen', () => ({}));
@@ -84,13 +84,11 @@ it.each(['staff', 'owner', 'manager'] as const)(
   'shows the previous month only for staff in reports (%s)',
   (role) => {
     const html = renderToStaticMarkup(
-      createElement(ReportsScreen, {
+      createElement(ReportStatement, {
         api: new BusinessApi('', store),
         t: pl,
         locale: 'pl',
         today: '2027-01-30',
-        timeZone: 'Europe/Warsaw',
-        onBack: jest.fn(),
         salon: {
           orgId: 'org',
           orgName: 'Org',

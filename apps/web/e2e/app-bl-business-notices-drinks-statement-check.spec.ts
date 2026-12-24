@@ -125,6 +125,7 @@ for (const locale of LOCALES)
         await expectAuditTextFits(page.getByText(t.notifications.empty, { exact: true }));
         await button(page, t.notifications.back).click();
         await button(page, t.reports.open).click();
+        await page.getByTestId('report-open-team').click();
         const labels = statementLabels[locale];
         const card = page.getByRole('heading', { name: labels.title, exact: true }).locator('..');
         const money = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {

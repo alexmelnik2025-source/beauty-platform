@@ -229,13 +229,17 @@ test('the report lists the services nobody booked', async ({ browser, request })
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await app.getByTestId('report-open-services').click();
     const block = app.getByTestId('report-unbooked');
     await block.scrollIntoViewIfNeeded();
     await expect(block.getByText('Usługi bez wizyt', { exact: true })).toBeVisible();
     await expect(block.getByText('Koloryzacja brody', { exact: true })).toBeVisible();
     await expect(block.getByText('Golenie brzytwą', { exact: true })).toBeVisible();
     await shot(app, '259-a-business-app-report-unbooked');
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-clients').click();
     const lead = app.getByTestId('report-lead-time');
     await lead.scrollIntoViewIfNeeded();
     await expect(

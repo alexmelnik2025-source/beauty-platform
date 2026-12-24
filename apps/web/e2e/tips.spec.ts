@@ -257,13 +257,17 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await expect(appTill.getByTestId('till-tips')).toHaveText(/Napiwki 20,00\s*zł/);
     await openBusinessMenu(app, 'Raporty');
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
     await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await app.getByTestId('report-open-team').click();
     const appTips = app.getByTestId('report-tips');
     await appTips.scrollIntoViewIfNeeded();
     await expect(appTips).toContainText(/Napiwki: 20,00\s*zł/);
     await expect(appTips).toContainText(/Ilian/);
     await expect(appTips).toContainText(/20,00\s*zł · wizyty z napiwkiem: 1/);
     await shot(app, '229-d-business-app-report-tips');
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-services').click();
     const appDiscounts = app.getByTestId('report-discounts');
     await appDiscounts.scrollIntoViewIfNeeded();
     await expect(appDiscounts).toContainText(/Rabaty: 25,00\s*zł/);
@@ -271,7 +275,10 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     await expect(appDiscounts).toContainText(/5,00\s*zł · wizyty: 1/);
     await shot(app, '304-a-business-app-report-discounts');
     // Task 390: the same in the app — the tip is 20 zł now.
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByTestId('report-open-team').click();
     const appPayout = app.getByTestId(/^report-payout-/).filter({ hasText: 'Ilian' });
+    await appPayout.getByRole('button').click();
     await expect(appPayout).toContainText(/40% = 30,00\s*zł/);
     await expect(appPayout).toContainText(/Do wypłaty: 50,00\s*zł · Napiwki: 20,00\s*zł/);
     await shot(app, '390-a-business-app-report-payout');

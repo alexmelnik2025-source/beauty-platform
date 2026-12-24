@@ -207,15 +207,18 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
 
     await expect(button(t.shop.back)).toHaveCount(0);
     await openBusinessMenu(page, t.reports.open);
+    await button(t.reports.custom).click();
     await button(t.reports.last30).click();
+    await page.getByTestId('report-open-team').click();
     const section = page.getByTestId('report-commissions');
     const amount = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(
       12500,
     );
     const row = page.getByTestId(/^report-payout-/).filter({ hasText: specialist });
     await expect(row.getByText(specialist, { exact: true })).toBeVisible();
+    await row.getByRole('button').click();
     await expect(row).toContainText(`62,5% = ${amount}`);
-    await expect(page.getByTestId('report-summary')).toContainText(amount);
+    await expect(page.getByTestId('report-team-totals')).toContainText(amount);
     await checkLayout(row);
     await section.getByRole('button', { name: t.reports.commissionsSet, expanded: false }).click();
     await expect(
