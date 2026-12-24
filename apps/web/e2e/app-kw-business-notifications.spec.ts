@@ -44,7 +44,12 @@ for (const [locale, t] of Object.entries({ pl, uk })) {
               },
             });
           return route.fulfill({
-            json: { ...body, reminderHoursBefore: 24, waitlistHoldMinutes: 0, version: 2 },
+            json: {
+              ...body,
+              reminderHoursBefore: 24,
+              waitlistHoldMinutes: 0,
+              version: writes.length,
+            },
           });
         });
         await page.goto(app.url);
@@ -66,63 +71,57 @@ for (const [locale, t] of Object.entries({ pl, uk })) {
             }
         });
         expect(await font()).toBeCloseTo(original * 1.3, 1);
-        await openMessageRow(page, m.birthday);
-        await page.getByRole('switch', { name: m.birthday, exact: true }).check();
-        await openMessageRow(page, m.winback);
-        await page.getByRole('switch', { name: m.winback, exact: true }).check();
-        await openMessageRow(page, m.daysReminder);
-        await page.getByLabel(m.reminderDaysBefore, { exact: true }).fill('30');
-        await openMessageRow(page, m.winback);
-        await page.getByLabel(m.winbackText, { exact: true }).fill('Zapraszamy!');
-        const kinds = [
+        const save = page.getByRole('button', { name: m.save, exact: true });
+        const button = (name: string) => page.getByRole('button', { name, exact: true });
+        await page.getByRole('switch', { name: m.birthday, exact: true }).click();
+        await expect(page.getByText(/10% .*30/)).toBeVisible();
+        await save.click();
+        const validity = page.getByRole('textbox', { name: m.birthdayValidityDays });
+        await expect(validity).toHaveAttribute('aria-invalid', 'true');
+        await validity.fill('45');
+        await expect(page.getByText(/10% .*45/)).toBeVisible();
+        await save.evaluate((el: HTMLElement) => {
+          el.click();
+          el.click();
+        });
+        await expect(page.getByRole('status')).toHaveText(m.saved);
+        expect(writes).toEqual([
+          { version: 1, birthdayEnabled: true },
+          { version: 1, birthdayEnabled: true, birthdayValidityDays: 45 },
+        ]);
+        for (const [kind, label] of [
           ['days', m.daysReminder],
           ['hours', m.reminder],
           ['rebook', m.rebook],
-          ['birthday', m.birthday],
           ['winback', m.winback],
-        ] as const;
-        for (const [kind, label] of kinds) {
+        ] as const) {
           await openMessageRow(page, label);
-          const preview = page.getByRole('button', {
-            name: m.preview + ' — ' + label,
-            exact: true,
-          });
-          await preview.evaluate((el) => {
-            (el as HTMLElement).click();
-            (el as HTMLElement).click();
-          });
+          if (kind === 'days') {
+            await button(m.other).click();
+            await page.getByRole('textbox', { name: m.reminderDaysBefore }).fill('30');
+          }
           await expect(page.getByRole('heading', { name: 'Subject ' + kind })).toBeVisible();
           await expect(page.getByText('Letter ' + kind)).toBeVisible();
-          await page.getByRole('button', { name: t.visit.close }).click();
+          if (kind === 'winback') {
+            await page.getByLabel(m.winbackText, { exact: true }).fill('Zapraszamy!');
+            await expect.poll(() => previews.at(-1)).toEqual({ kind, salonText: 'Zapraszamy!' });
+          }
+          if (kind === 'days' || kind === 'winback') {
+            await save.click();
+            await expect(page.getByRole('status')).toHaveText(m.saved);
+          } else await button(t.visit.close).click();
         }
         expect(previews).toEqual([
           { kind: 'days' },
           { kind: 'hours' },
           { kind: 'rebook', salonText: '' },
-          { kind: 'birthday' },
+          { kind: 'winback', salonText: '' },
           { kind: 'winback', salonText: 'Zapraszamy!' },
         ]);
-        const save = page.getByRole('button', { name: m.save, exact: true });
-        await save.click();
-        await expect(page.getByLabel(m.birthdayValidityDays, { exact: true })).toHaveAttribute(
-          'aria-invalid',
-          'true',
-        );
-        await page.getByLabel(m.birthdayValidityDays, { exact: true }).fill('45');
-        await save.evaluate((el) => {
-          (el as HTMLElement).click();
-          (el as HTMLElement).click();
-        });
-        await expect(page.getByRole('status')).toHaveText(m.saved);
-        expect(writes).toHaveLength(2);
-        expect(writes[1]).toEqual({
-          version: 1,
-          reminderDaysBefore: 30,
-          birthdayEnabled: true,
-          birthdayValidityDays: 45,
-          winbackEnabled: true,
-          winbackText: 'Zapraszamy!',
-        });
+        expect(writes.slice(2)).toEqual([
+          { version: 2, reminderDaysBefore: 30 },
+          { version: 3, winbackEnabled: true, winbackText: 'Zapraszamy!' },
+        ]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         );

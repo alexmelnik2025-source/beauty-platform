@@ -32,16 +32,16 @@ test('retries the same notification settings and retries an offline inbox', asyn
     await scaleAuditText(page, page.getByRole('heading', { name: m.title, exact: true }));
     const rebook = page.getByRole('switch', { name: m.rebookOn });
     await openMessageRow(page, m.rebook);
-    await rebook.check();
+    await page.getByRole('button', { name: m.other, exact: true }).click();
     await page.getByRole('textbox', { name: m.rebookDays }).fill('30');
     await page.getByRole('switch', { name: m.rebookText }).check();
     await save.click();
     await expect(page.getByRole('textbox', { name: m.rebookText })).toHaveAccessibleDescription(
       '! ' + pl.salon.missing.replace('{list}', m.rebook),
     );
-    await rebook.uncheck();
-    await openMessageRow(page, m.winback);
-    await enabled.check();
+    await page.getByRole('button', { name: pl.visit.close, exact: true }).click();
+    await expect(rebook).not.toBeChecked();
+    await enabled.click();
     const template = 'Ż'.repeat(500);
     await text.fill(template + '!');
     await save.click();

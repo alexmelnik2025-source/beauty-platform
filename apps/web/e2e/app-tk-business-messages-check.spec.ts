@@ -149,11 +149,13 @@ for (const locale of ['pl', 'ru', 'uk', 'en'] as const) {
           await failOnce('**' + auditBase);
           await button(m.open).click();
           await retryRead();
+          await expect(page.getByRole('switch', { name: m.reminder })).toBeVisible();
           await page
             .getByRole('button')
             .filter({ has: page.getByText(m.reminder, { exact: true }) })
             .click();
-          await expect(page.getByRole('switch', { name: m.reminder })).toBeVisible();
+          await expect(page.getByRole('group', { name: m.reminder })).toBeVisible();
+          await page.getByRole('button', { name: t.visit.close, exact: true }).click();
           await layout(page, width);
           await button(m.back).click();
           if (role === 'owner') {

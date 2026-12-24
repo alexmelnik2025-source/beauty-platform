@@ -130,19 +130,21 @@ for (const width of [320, 390]) {
       });
       await page.goto(url());
       await openBusinessMenu(page, m.open);
-      await openMessageRow(page, m.rebook);
-      const preview = page.getByRole('button', { name: m.preview + ' — ' + m.rebook });
+      await Promise.all([
+        page.waitForRequest(base + '/notification-preview'),
+        openMessageRow(page, m.rebook),
+      ]);
       const field = page.getByRole('textbox', { name: m.rebookText });
-      await Promise.all([page.waitForRequest(base + '/notification-preview'), preview.click()]);
+
       await field.fill('Nowy tekst');
-      await preview.click();
+
       const latest = page.getByRole('dialog').getByText('Nowy tekst', { exact: true });
       await expect(latest).toBeVisible();
       const old = page.waitForResponse(base + '/notification-preview');
       release();
       await (await old).finished();
       await expect(latest).toBeVisible();
-      await page.getByRole('button', { name: pl.visit.close, exact: true }).click();
+
       await page.getByRole('button', { name: m.save, exact: true }).click();
       await expect(page.getByText(pl.error.network)).toBeVisible();
       await expect(field).toHaveValue('Nowy tekst');

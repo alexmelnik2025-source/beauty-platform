@@ -98,11 +98,16 @@ async function expectFieldError(page: Page, field: Locator, message: string) {
 }
 
 async function expectReadableLayout(page: Page) {
+  // Measure the sheet from its top. Scrolled-out headings otherwise sit behind the backdrop.
+  const dialog = page.getByRole('dialog');
+  if (await dialog.isVisible()) await dialog.getByRole('heading').first().scrollIntoViewIfNeeded();
   const issues = await page.evaluate(() => {
     const issues: string[] = [];
     const controls = 'button, [role="button"], [role="switch"], textarea, input';
     const elements = [
-      ...document.querySelectorAll<HTMLElement>(`[dir="auto"], ${controls}`),
+      ...(document.querySelector('[role="dialog"]') ?? document).querySelectorAll<HTMLElement>(
+        `[dir="auto"], ${controls}`,
+      ),
     ].filter((el) => el.getBoundingClientRect().width > 0);
     const boxes = elements.map((el) => el.getBoundingClientRect());
     for (const [i, el] of elements.entries()) {
@@ -202,13 +207,16 @@ for (const { locale, t, service, reminder } of cases) {
         expect(
           await heading(m.title).evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
         ).toBeCloseTo(size * 1.3);
-        await openMessageRow(page, m.rebook);
+
         const save = button(m.save);
         const days = page.getByRole('textbox', { name: m.rebookDays });
         const template = page.getByRole('textbox', { name: m.rebookText });
         await expect(page.getByRole('switch', { name: m.rebookOn })).not.toBeChecked();
+        await expectReadableLayout(page);
+        await openMessageRow(page, m.rebook);
         await expect(template).toBeHidden();
-        await page.getByRole('switch', { name: m.rebookOn }).check();
+        await page.getByRole('button', { name: m.other, exact: true }).click();
+        await days.fill('');
         await save.click();
         await expectFieldError(page, days, `! ${m.badDays}`);
         await expectReadableLayout(page);
@@ -230,6 +238,7 @@ for (const { locale, t, service, reminder } of cases) {
           await template.evaluate((el) => el.scrollHeight - el.clientHeight),
         ).toBeLessThanOrEqual(1);
         await expectReadableLayout(page);
+        await page.getByRole('button', { name: t.visit.close, exact: true }).click();
         await button(m.back).click();
 
         await button(n.open).click();
