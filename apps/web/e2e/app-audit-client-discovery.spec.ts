@@ -207,6 +207,7 @@ for (const locale of auditLocales) {
           page.getByRole('status').filter({ hasText: t.voucherCheck.statusUsed }),
         ).toContainText(t.voucherCheck.noEnd);
         expect(checks).toBe(2);
+        await button(t.voucherCheck.close).click();
         const nearbyLoaded = page.waitForResponse(
           (response) => new URL(response.url()).searchParams.get('nearSalon') === neighbor.slug,
         );

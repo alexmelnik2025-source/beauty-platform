@@ -152,6 +152,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
   await expect(
     page.getByRole('status').filter({ hasText: t.voucherCheck.payAtSalon }),
   ).toContainText(/15\s*zł/);
+  await button(t.voucherCheck.close).click();
   await expect(qr).toBeVisible();
   await button(t.salon.back).click();
   await open.click();
@@ -275,6 +276,7 @@ test('leaving the salon aborts pending reviews and voucher balance', async ({ pa
   const pendingVoucher = page.waitForRequest(voucherUrl);
   await button(t.voucherCheck.check).click();
   await pendingVoucher;
+  await button(t.voucherCheck.close).click();
   await button(t.salon.back).click();
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-aborted', /\/studio-ct\/reviews\n/);

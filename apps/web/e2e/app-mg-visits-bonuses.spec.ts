@@ -253,11 +253,14 @@ for (const width of [320, 1280]) {
     await reads[1]!.fulfill({ json: voucher });
     const balance = page.getByRole('status').filter({ hasText: '15 zł' });
     await expect(balance).toBeVisible();
+    await button(page, t.voucherCheck.another).click();
+    await expect(field).toHaveValue('');
+    await field.fill(printed);
     await check.click();
     await expect.poll(() => reads.length).toBe(3);
     await reads[2]!.abort('connectionreset');
     await expect(field).toHaveAccessibleDescription(t.error.network);
-    await expect(balance).toBeVisible();
+    await expect(balance).toHaveCount(0);
     await expect(field).toHaveValue(printed);
     await field.locator('..').getByRole('button', { name: t.retry, exact: true }).click();
     await expect.poll(() => reads.length).toBe(4);

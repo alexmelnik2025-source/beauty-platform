@@ -393,7 +393,8 @@ test('a full day: the client joins the waiting list and leaves it from the email
     const phone = await appContext.newPage();
     await phone.goto(clientApp.url);
     await openClientTab(phone, 'visits');
-    await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toBeVisible();
+    await expect(phone.getByRole('tab', { name: 'Nadchodzące', selected: true })).toBeVisible();
+    await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toHaveCount(0);
     await phone.getByRole('tab', { name: 'Profil', exact: true }).click();
     await phone.getByRole('tab', { name: 'Ulubione' }).click();
     await phone.getByRole('button', { name: 'Umów wizytę' }).click();
@@ -436,7 +437,8 @@ test('a full day: the client joins the waiting list and leaves it from the email
     // "Moje wizyty": the waiting list above the visits; leaving takes it away.
     await phone.reload();
     await openClientTab(phone, 'visits');
-    await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toBeVisible();
+    await expect(phone.getByRole('tab', { name: 'Nadchodzące', selected: true })).toBeVisible();
+    await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toHaveCount(0);
     await expect(phone.getByRole('heading', { name: 'Lista oczekujących' })).toBeVisible();
     await expect(phone.getByText('Czekamy na wolny termin')).toBeVisible();
     // Owner 08.12.2026: the server books nobody automatically (the app's switch goes — Codex).
@@ -448,7 +450,8 @@ test('a full day: the client joins the waiting list and leaves it from the email
     await expect(phone.getByRole('heading', { name: 'Lista oczekujących' })).toHaveCount(0);
     await phone.reload();
     await openClientTab(phone, 'visits');
-    await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toBeVisible();
+    await expect(phone.getByRole('tab', { name: 'Nadchodzące', selected: true })).toBeVisible();
+    await expect(phone.getByText(`Zalogowano jako ${CARA}`)).toHaveCount(0);
     await expect(phone.getByText('Czekamy na wolny termin')).toHaveCount(0);
     const businessApp = await serveApp('mobile-business');
     try {

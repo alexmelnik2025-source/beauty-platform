@@ -512,7 +512,8 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
     const appMail = await waitForEmail(OLA, /Kod logowania/);
     await app.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(appMail.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(app.getByText(`Zalogowano jako ${OLA}`)).toBeVisible();
+    await expect(app.getByRole('tab', { name: 'Nadchodzące', selected: true })).toBeVisible();
+    await expect(app.getByText(`Zalogowano jako ${OLA}`)).toHaveCount(0);
     await app.getByRole('tab', { name: 'Minione' }).click();
     await app
       .getByRole('button', { name: new RegExp(`Strzyżenie fade, ${SALON}`) })

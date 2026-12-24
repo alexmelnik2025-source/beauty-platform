@@ -1,14 +1,24 @@
+import { KeyboardSafe, useKeyboardFooter } from '../KeyboardSafe';
 import { useLargeText } from './useLargeText';
 import { SalonAction } from './SalonAction';
 import { type ComponentRef, memo, useEffect, useId, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ApiError, ClientApi, type Locale, type PublicGiftVoucher } from '../api';
 import { API_URL } from '../config';
 import { tokenStore } from '../storage';
 import { errorText } from '../errors';
 import { formatPrice, LOCALE_TAGS } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { Button, Card, colors, ErrorText } from '../ui';
+import { Button, Pressable, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
 /** "17 lutego 2027": a voucher may be valid into the next year, so the year is shown. */
@@ -44,59 +54,84 @@ export function VoucherResult({
   voucher,
   t,
   locale,
-  statusId,
 }: {
   voucher: PublicGiftVoucher;
   t: Dictionary;
   locale: Locale;
-  statusId?: string;
 }) {
   const money = (value: number) => formatPrice(value, voucher.currency ?? 'PLN', locale);
+  const v = t.voucherCheck;
+  const percent =
+    voucher.amountGrosze > 0
+      ? Math.max(0, Math.min(100, (100 * voucher.balanceGrosze) / voucher.amountGrosze))
+      : 0;
   return (
     <View role="status" aria-live="polite" style={styles.result}>
-      <Text
-        nativeID={statusId}
-        style={[styles.body, voucher.status === 'expired' && { color: colors.danger }]}
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        <Text style={styles.small}>{v.remaining}</Text>
+        <Text style={styles.amount}>{money(voucher.balanceGrosze)}</Text>
+        <Text style={styles.small}>{fill(v.total, { amount: money(voucher.amountGrosze) })}</Text>
+      </View>
+      <View
+        role="progressbar"
+        accessibilityLabel={v.remaining}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(percent)}
+        style={styles.bar}
       >
-        {voucherStatus(voucher.status, t)}
-        {' · '}
-        {voucher.validUntil
-          ? fill(t.voucherCheck.validUntil, {
-              date: dayWithYear(voucher.validUntil, LOCALE_TAGS[locale]),
-            })
-          : t.voucherCheck.noEnd}
-      </Text>
-      <Text style={styles.strong}>
-        {fill(t.voucherCheck.left, {
-          left: money(voucher.balanceGrosze),
-          amount: money(voucher.amountGrosze),
-        })}
-      </Text>
-      {voucher.status === 'active' ? (
-        <Text style={styles.small}>{t.voucherCheck.payAtSalon}</Text>
-      ) : null}
+        <View style={{ width: `${percent}%`, height: 8, backgroundColor: colors.ink }} />
+      </View>
+      <View style={styles.meta}>
+        <Text
+          style={[
+            styles.status,
+            voucher.status === 'active' && styles.active,
+            voucher.status === 'expired' && { color: colors.danger },
+          ]}
+        >
+          {voucherStatus(voucher.status, t)}
+        </Text>
+        <Text style={styles.small}>
+          {voucher.validUntil
+            ? fill(v.validUntil, { date: dayWithYear(voucher.validUntil, LOCALE_TAGS[locale]) })
+            : v.noEnd}
+        </Text>
+      </View>
+      {voucher.status === 'active' && <Text style={styles.small}>{v.payAtSalon}</Text>}
     </View>
   );
 }
 
-/**
- * Task 538: "Sprawdź bon" on the salon screen — a client with a gift voucher of this salon types
- * its code and sees what is left and until when (the same as on the salon page, task 537). Only
- * the value and the dates: who it is for and the payments stay in the salon.
- */
 type VoucherProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
   slug: string;
-  onSalonFocusChange?: (focused: boolean) => void;
 };
 
 export const VoucherCheck = memo(function VoucherCheck(props: VoucherProps) {
-  return <VoucherForm key={props.slug} {...props} />;
+  const [open, setOpen] = useState(false);
+  const { t } = props;
+  return (
+    <>
+      <SalonAction
+        icon="gift"
+        title={t.salon.voucherTitle}
+        hint={t.salon.voucherHint}
+        onPress={() => setOpen(true)}
+      />
+      {open && (
+        <Modal transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+          <VoucherForm key={props.slug} {...props} close={() => setOpen(false)} />
+        </Modal>
+      )}
+    </>
+  );
 });
 
-function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps) {
+function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: () => void }) {
+  const { footer, inset } = useKeyboardFooter(true);
   const pending = useRef<symbol | null>(null);
   const reader = useRef<ClientApi | null>(null);
   useEffect(() => {
@@ -111,12 +146,8 @@ function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps)
     };
   }, [api]);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
-  const labelId = useId();
   const errorId = useId();
-  const statusId = useId();
   const large = useLargeText();
-  const [open, setOpen] = useState(false);
-  const [showHint, setShowHint] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [invalidCode, setInvalidCode] = useState(false);
@@ -155,101 +186,157 @@ function VoucherForm({ api, t, locale, slug, onSalonFocusChange }: VoucherProps)
     }
   }
 
-  if (!open) {
-    if (onSalonFocusChange)
-      return (
-        <SalonAction
-          icon="gift"
-          title={t.salon.voucherTitle}
-          hint={t.salon.voucherHint}
-          onPress={() => setOpen(true)}
-        />
-      );
-    return <Button kind="secondary" label={t.voucherCheck.open} onPress={() => setOpen(true)} />;
-  }
-
   const message = invalidCode ? t.voucherCheck.notFound : error;
-  const inactiveStatus =
-    voucher && voucher.status !== 'active' ? voucherStatus(voucher.status, t) : '';
-
+  const v = t.voucherCheck;
   return (
-    <Card>
-      <View style={styles.labelRow}>
-        <Text nativeID={labelId} style={[styles.body, styles.label]}>
-          {t.voucherCheck.code}
-        </Text>
-        <Button
-          kind="link"
-          label="?"
-          a11yLabel={t.voucherCheck.title}
-          expanded={showHint}
-          onPress={() => setShowHint((shown) => !shown)}
-        />
+    <KeyboardAvoidingView
+      style={styles.overlay}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <View ref={footer} style={{ maxHeight: '100%', paddingBottom: inset }}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={styles.sheet}
+          contentContainerStyle={styles.content}
+        >
+          <View style={styles.handle} />
+          <View style={styles.titleRow}>
+            <Text role="heading" aria-level={2} style={styles.title}>
+              {v.title}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={v.close}
+              onPress={close}
+              style={styles.close}
+            >
+              <Text style={styles.cross}>×</Text>
+            </Pressable>
+          </View>
+          {voucher ? (
+            <>
+              <VoucherResult voucher={voucher} t={t} locale={locale} />
+              <Button
+                kind="secondary"
+                label={v.another}
+                onPress={() => {
+                  setVoucher(null);
+                  setCode('');
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <Text style={styles.small}>{v.hint}</Text>
+              <KeyboardSafe style={{ gap: 10 }}>
+                <TextInput
+                  ref={field}
+                  autoFocus
+                  aria-invalid={invalidCode}
+                  aria-describedby={message ? errorId : undefined}
+                  accessibilityLabel={t.voucherCheck.code}
+                  accessibilityHint={message || undefined}
+                  placeholder="ABCD-EFGH"
+                  placeholderTextColor={colors.muted}
+                  value={code}
+                  onChangeText={(value) => {
+                    pending.current = null;
+                    setCode(value);
+                    setBusy(false);
+                    setVoucher(null);
+                    setFailure(null);
+                    setInvalidCode(false);
+                  }}
+                  onSubmitEditing={() => void check()}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  style={[
+                    styles.input,
+                    large && { paddingHorizontal: 4, letterSpacing: 0 },
+                    invalidCode && styles.invalid,
+                  ]}
+                />
+                {message ? (
+                  <View nativeID={errorId}>
+                    <ErrorText>{invalidCode ? `! ${message}` : message}</ErrorText>
+                  </View>
+                ) : null}
+                <Button
+                  label={error ? t.retry : v.check}
+                  onPress={() => void check()}
+                  busy={busy}
+                  disabled={!code.trim()}
+                />
+              </KeyboardSafe>
+            </>
+          )}
+        </ScrollView>
       </View>
-      {showHint ? <Text style={styles.small}>{t.voucherCheck.hint}</Text> : null}
-      <TextInput
-        ref={field}
-        autoFocus={!onSalonFocusChange}
-        onFocus={() => onSalonFocusChange?.(true)}
-        onBlur={() => onSalonFocusChange?.(false)}
-        aria-labelledby={labelId}
-        aria-invalid={invalidCode}
-        aria-describedby={message ? errorId : inactiveStatus ? statusId : undefined}
-        accessibilityLabel={t.voucherCheck.code}
-        accessibilityHint={message || inactiveStatus || undefined}
-        placeholder="ABCD-EFGH"
-        placeholderTextColor={colors.muted}
-        value={code}
-        onChangeText={(value) => {
-          pending.current = null;
-          setCode(value);
-          setBusy(false);
-          setVoucher(null);
-          setFailure(null);
-          setInvalidCode(false);
-        }}
-        onSubmitEditing={() => void check()}
-        autoCapitalize="characters"
-        autoCorrect={false}
-        style={[
-          styles.input,
-          large && { paddingHorizontal: 4, letterSpacing: 0 },
-          (invalidCode || voucher?.status === 'expired') && styles.invalid,
-        ]}
-      />
-      {message ? (
-        <View nativeID={errorId}>
-          <ErrorText>{invalidCode ? `! ${message}` : message}</ErrorText>
-        </View>
-      ) : null}
-      {error ? <Button label={t.retry} onPress={() => void check()} /> : null}
-      {voucher ? (
-        <VoucherResult voucher={voucher} t={t} locale={locale} statusId={statusId} />
-      ) : null}
-      {error ? null : (
-        <Button
-          label={t.voucherCheck.check}
-          onPress={() => void check()}
-          busy={busy}
-          disabled={!code.trim()}
-        />
-      )}
-    </Card>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  label: { flexShrink: 1 },
-  small: { color: colors.muted, fontSize: 14, marginVertical: 6 },
-  body: { color: colors.ink, fontSize: 15 },
-  strong: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  result: { gap: 4, marginTop: 10 },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.42)' },
+  sheet: { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 32, gap: 12 },
+  handle: {
+    width: 38,
+    height: 5,
+    borderRadius: 4,
+    alignSelf: 'center',
+    backgroundColor: colors.line,
+  },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  title: { flex: 1, fontSize: 21, fontWeight: '800', color: colors.ink },
+  close: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  cross: {
+    textAlign: 'center',
+    fontSize: 19,
+    backgroundColor: colors.soft,
+    color: colors.ink,
+    borderRadius: 24,
+    overflow: 'hidden',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  small: { color: colors.muted, fontSize: 14, maxWidth: '100%' },
+  result: { gap: 16, paddingVertical: 6 },
+  amount: {
+    fontSize: 44,
+    fontWeight: '800',
+    color: colors.ink,
+    maxWidth: '100%',
+    textAlign: 'center',
+  },
+  bar: { backgroundColor: colors.line, borderRadius: 8, overflow: 'hidden' },
+  meta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  status: {
+    maxWidth: '100%',
+    borderWidth: 1,
+    borderRadius: 20,
+    borderColor: colors.line,
+    color: colors.ink,
+    fontWeight: '600',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  active: {
+    backgroundColor: colors.successSurface,
+    borderColor: colors.successBorder,
+    color: colors.success,
+  },
   invalid: { borderColor: colors.danger },
   input: {
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.ink,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,

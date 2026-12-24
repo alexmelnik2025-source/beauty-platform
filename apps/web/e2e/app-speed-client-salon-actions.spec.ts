@@ -37,7 +37,7 @@ async function expectTouchTarget(control: Locator) {
   expect(box.height).toBeGreaterThanOrEqual(44);
 }
 
-test('reselecting a review filter preserves loaded pages and opening the voucher leaves the code unfocused until tapped', async ({
+test('reselecting a review filter preserves loaded pages and opening the voucher focuses the code', async ({
   page,
 }) => {
   await reply(page, detail, { ...salon, services: [], staff: [] });
@@ -106,7 +106,7 @@ test('reselecting a review filter preserves loaded pages and opening the voucher
   await open.focus();
   await open.press('Enter');
   const code = page.getByRole('textbox', { name: t.voucherCheck.code, exact: true });
-  await expect(code).not.toBeFocused();
+  await expect(code).toBeFocused();
   await code.click();
   await expect(code).toBeFocused();
   await expectTouchTarget(code);
