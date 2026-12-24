@@ -8,9 +8,13 @@ import type { Dictionary } from '../i18n';
 import { Button, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
-function section<T>(fetch: (signal: AbortSignal) => Promise<T>) {
+function section<T>(
+  fetch: (signal: AbortSignal) => Promise<T>,
+  afterSave?: (previous: T | null, saved: T) => void,
+) {
   let value: T | null = null;
   let expires = 0;
+  let invalidations = 0;
   let lastWrite = 0;
   let committed = 0;
   const onSaved = new Set<(data: T) => void>();
@@ -23,15 +27,20 @@ function section<T>(fetch: (signal: AbortSignal) => Promise<T>) {
     fresh,
     onSaved,
     invalidate() {
+      invalidations++;
       expires = 0;
     },
     async read(signal: AbortSignal) {
       const cached = fresh();
       if (cached !== null) return cached;
       const start = committed;
+      const generation = invalidations;
       try {
         const data = await withNetworkTimeout(fetch(signal), signal);
-        if (!signal.aborted && start === committed) publish(data);
+        if (!signal.aborted && start === committed) {
+          publish(data);
+          if (generation !== invalidations) expires = 0;
+        }
         return value;
       } catch (error) {
         if (start !== committed) return value;
@@ -45,6 +54,7 @@ function section<T>(fetch: (signal: AbortSignal) => Promise<T>) {
       const saved = await request;
       if (start !== lastWrite) return false;
       committed = start;
+      afterSave?.(value, saved);
       publish(saved);
       onSaved.forEach((listener) => listener(saved));
       return true;
@@ -53,9 +63,16 @@ function section<T>(fetch: (signal: AbortSignal) => Promise<T>) {
 }
 
 function createSections(api: BusinessApi, { orgId, locationId }: SalonChoice) {
+  const history = section((signal) => api.loyaltyTransactions(orgId, 100, signal));
   return {
-    program: section((signal) => api.loyaltyProgram(orgId, signal)),
-    history: section((signal) => api.loyaltyTransactions(orgId, 100, signal)),
+    program: section(
+      (signal) => api.loyaltyProgram(orgId, signal),
+      (previous, saved) => {
+        // Transactions can start immediately after activation, even from another device.
+        if (previous?.enabled !== saved.enabled) history.invalidate();
+      },
+    ),
+    history,
     services: section(async (signal) =>
       (await api.services(orgId, locationId, signal)).filter((s) => s.active),
     ),

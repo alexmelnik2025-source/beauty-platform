@@ -12,7 +12,7 @@ function setup() {
   const api = {
     loyaltyProgram: jest
       .fn<BusinessApi['loyaltyProgram']>()
-      .mockResolvedValue({ version: 1 } as LoyaltyProgram),
+      .mockResolvedValue({ version: 1, enabled: false } as LoyaltyProgram),
     loyaltyTransactions: jest.fn(async () => []),
     services: jest.fn(async () => []),
     products: jest.fn(async () => ({ products: [] })),
@@ -33,7 +33,7 @@ it('reads each section once, reuses successful writes and refreshes only the con
   await open();
   await open();
   const { program, tiers, promos } = sections();
-  await program.save(Promise.resolve({ version: 2 } as LoyaltyProgram));
+  await program.save(Promise.resolve({ version: 2, enabled: false } as LoyaltyProgram));
   await tiers.save(Promise.resolve({ ...tiers.fresh()!, periodDays: 180 }));
   await promos.save(Promise.resolve({ ...promos.fresh()!, rules: [] }));
   await open();
@@ -68,8 +68,8 @@ it('keeps the newest save when an earlier read and write finish late', async () 
   );
   const latest = { version: 3 } as LoyaltyProgram;
   await program.save(Promise.resolve(latest));
-  finishWrite({ version: 2 } as LoyaltyProgram);
-  finishRead({ version: 1 } as LoyaltyProgram);
+  finishWrite({ version: 2, enabled: false } as LoyaltyProgram);
+  finishRead({ version: 1, enabled: false } as LoyaltyProgram);
   expect(await write).toBe(false);
   expect(await read).toBe(latest);
   expect(program.fresh()).toBe(latest);
@@ -88,4 +88,25 @@ it('does not cache failed or cancelled reads', async () => {
   await expect(request).rejects.toThrow('Screen closed');
   await program.read(new AbortController().signal);
   expect(api.loyaltyProgram).toHaveBeenCalledTimes(3);
+});
+
+it('checks transactions on return after activation even if the old history finished late', async () => {
+  const { api, sections, open } = setup();
+  const { program, history } = sections();
+  await open();
+  history.invalidate();
+  let finish!: (rows: never[]) => void;
+  api.loyaltyTransactions.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const old = history.read(new AbortController().signal);
+  await program.save(Promise.resolve({ enabled: true, version: 2 } as LoyaltyProgram));
+  finish([]);
+  await old;
+  expect(history.fresh()).toBeNull();
+  await open();
+  for (const read of Object.values(api))
+    expect(read).toHaveBeenCalledTimes(read === api.loyaltyTransactions ? 3 : 1);
 });
