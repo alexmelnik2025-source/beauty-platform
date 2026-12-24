@@ -42,7 +42,7 @@ describe('format', () => {
     expect(formatPrice(grosze, 'PLN', 'pl').replace(/\s/g, ' ')).toBe(expected);
   });
 
-  it('shows a starting price only when specialist prices differ', () => {
+  it('shows a starting price even for a single price', () => {
     const range = { priceFromGrosze: 12000, priceToGrosze: 14000 };
     expect(servicePriceText(range, 'PLN', 'pl', 'od {price}').replace(/\s/g, ' ')).toBe(
       'od 120 zł',
@@ -54,7 +54,7 @@ describe('format', () => {
         'pl',
         'od {price}',
       ).replace(/\s/g, ' '),
-    ).toBe('99,50 zł');
+    ).toBe('od 99,50 zł');
   });
 
   it('address from the parts the salon filled in', () => {

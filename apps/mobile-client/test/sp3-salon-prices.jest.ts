@@ -12,7 +12,7 @@ it('keeps individual specialist prices out of salon service cards', () => {
 
 it.each<[number, string]>([
   [14500, 'od 120 zł'],
-  [12000, '120 zł'],
+  [12000, 'od 120 zł'],
 ])('shows the salon price for an upper bound of %i grosze', (priceToGrosze, expected) => {
   const service = { priceFromGrosze: 12000, priceToGrosze };
   expect(servicePriceText(service, 'PLN', 'pl', pl.book.priceFrom).replace(/\s/g, ' ')).toBe(

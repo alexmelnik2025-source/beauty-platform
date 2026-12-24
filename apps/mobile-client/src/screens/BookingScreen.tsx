@@ -1,3 +1,4 @@
+import { ServiceCard } from './ServiceCard';
 import { VisitBonus } from './booking/VisitBonus';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { choiceLabel, filterLabel } from './clientAccessibility';
@@ -244,10 +245,6 @@ export function BookingScreen(props: {
   /** Task Q2: the specialist of the QR code the client scanned — "who" is settled, not "what". */
   const [qrStaffId, setQrStaffId] = useState(start.qrStaffId);
   const qrStaff = qrStaffId ? salon.staff.find((s) => s.id === qrStaffId) : undefined;
-  /** Task 70c: a price line of several specialists — "any of these", or one picked over the times. */
-  const [rowStaff, setRowStaff] = useState<string[]>([]);
-  /** Came from a price line straight to the times: "back" returns to the price list. */
-  const [fromList, setFromList] = useState(false);
   const [changeStaff, setChangeStaff] = useState(false);
   const questions = salon.wishQuestions;
   const hasQuestions = asksWishes(questions);
@@ -261,7 +258,7 @@ export function BookingScreen(props: {
   const [gone, setGone] = useState(start.gone);
   const presetStep = props.preset && start.step !== 'service' ? start.step : null;
   const [selectedDay, setDay] = useState('');
-  const selection = JSON.stringify([salon.slug, serviceId, staffId, rowStaff]);
+  const selection = JSON.stringify([salon.slug, serviceId, staffId]);
   const [bonus, setBonus] = useState<{ id: string; amount: number }>();
   const [hold, setHold] = useState<(Hold & { selection: string }) | null>(null);
   const [holdingSlot, setHoldingSlot] = useState<Slot | null>(null);
@@ -409,19 +406,17 @@ export function BookingScreen(props: {
   const from = useBookingDay(salon.timezone, !!person && (step === 'staff' || step === 'time'));
   const hasStaff = staffList.length > 0;
   const selectedStaff = step === 'time' ? staffId : undefined;
-  const selectedRow = step === 'time' && !staffId && rowStaff.length > 1 ? rowStaff : undefined;
   const query = useMemo(
     () =>
       from && hasStaff
         ? {
             serviceId,
             staffId: selectedStaff,
-            staffIds: selectedRow,
             from,
             to: addDays(from, BOOKING_DAYS - 1),
           }
         : null,
-    [serviceId, selectedStaff, selectedRow, from, hasStaff],
+    [serviceId, selectedStaff, from, hasStaff],
   );
   const {
     dates,
@@ -487,22 +482,12 @@ export function BookingScreen(props: {
     if (!person || step === presetStep) props.onBack();
     else if (step === 'staff') setStep('service');
     else if (step === 'time')
-      setStep((staffList.length > 1 || presetStep === 'staff') && !fromList ? 'staff' : 'service');
+      setStep(staffList.length > 1 || presetStep === 'staff' ? 'staff' : 'service');
     else if (step === 'details') setStep('time');
     else if (step === 'summary') setStep(hasQuestions ? 'wishes' : 'details');
     else if (step === 'wishes') setStep('details');
     else props.onBack();
-  }, [
-    step,
-    hasQuestions,
-    staffList.length,
-    props,
-    person,
-    presetStep,
-    fromList,
-    currentNotice,
-    setError,
-  ]);
+  }, [step, hasQuestions, staffList.length, props, person, presetStep, currentNotice, setError]);
 
   // Android "back" goes one step back.
   useEffect(() => {
@@ -514,23 +499,10 @@ export function BookingScreen(props: {
     return () => sub.remove();
   }, [goBack, step]);
 
-  /** Task 70c: "Book" on a price line — its one specialist, or "any of these" with circles. */
-  function pickRow(id: string, row: string[]) {
-    setServiceId(id);
-    setError('');
-    setGone(undefined);
-    setStaffId(row.length === 1 ? row[0] : undefined);
-    setRowStaff(row.length > 1 ? row : []);
-    setFromList(true);
-    setStep('time');
-  }
-
   function pickService(id: string) {
     setServiceId(id);
     setError('');
     setGone(undefined);
-    setRowStaff([]);
-    setFromList(false);
     const who = staffFor(salon, id);
     // Task Q2: the specialist of the QR code does this service → straight to their times.
     if (qrStaff && who.some((s) => s.id === qrStaff.id)) {
@@ -585,7 +557,7 @@ export function BookingScreen(props: {
           salon.slug,
           {
             serviceId,
-            ...(staffId ? { staffId } : rowStaff.length > 1 ? { staffIds: rowStaff } : {}),
+            ...(staffId ? { staffId } : {}),
             start: slot.start,
             releaseHoldToken: attempt.releaseHoldToken,
           },
@@ -627,7 +599,6 @@ export function BookingScreen(props: {
       selection,
       serviceId,
       staffId,
-      rowStaff,
       hold,
       reloadSlots,
       setError,
@@ -834,7 +805,9 @@ export function BookingScreen(props: {
     : footerStaff
       ? formatPrice(staffPrice(footerStaff.id), salon.currency, locale)
       : service
-        ? servicePriceText(service, salon.currency, locale, b.priceFrom)
+        ? pricesDiffer
+          ? servicePriceText(service, salon.currency, locale, b.priceFrom)
+          : formatPrice(service.priceFromGrosze, salon.currency, locale)
         : '';
   const summaryLine = [
     service && durationText(service.durationMinutes, t.units),
@@ -991,54 +964,17 @@ export function BookingScreen(props: {
                 {salon.categories.length > 0 ? (
                   <Text style={styles.group}>{g.name ?? t.salon.uncategorized}</Text>
                 ) : null}
-                {g.services.map((s) => {
-                  const titleID = `booking-service-${s.id}`;
-                  const rows = priceRows(salon, s.id);
-                  return (
-                    <View key={s.id} style={{ gap: 2 }}>
-                      <Choice
-                        title={s.name}
-                        titleID={titleID}
-                        selected={s.id === serviceId}
-                        photoUrl={s.photoUrl}
-                        meta={durationText(s.durationMinutes, t.units)}
-                        right={servicePriceText(s, salon.currency, locale, b.priceFrom)}
-                        onPress={() => pickService(s.id)}
-                      />
-                      {rows
-                        .filter((r) => rows.length > 1 || r.staff.length === 1)
-                        .map((r) => {
-                          const names = r.staff.map((x) => x.displayName).join(', ');
-                          const offer = `${formatPrice(r.priceGrosze, salon.currency, locale)} · ${durationText(r.durationMinutes, t.units)}`;
-                          return (
-                            <Pressable
-                              key={`${r.priceGrosze}|${r.durationMinutes}`}
-                              accessibilityRole="button"
-                              accessibilityLabel={`${fill(b.bookRow, { names })}, ${offer}`}
-                              accessibilityHint={s.name}
-                              aria-describedby={titleID}
-                              onPress={() =>
-                                pickRow(
-                                  s.id,
-                                  r.staff.map((x) => x.id),
-                                )
-                              }
-                              style={({ pressed }) => [
-                                styles.priceRow,
-                                pressed && { opacity: 0.7 },
-                              ]}
-                            >
-                              <Text style={[styles.text, styles.choiceDetails]}>{names}</Text>
-                              <Text style={[styles.muted, styles.offer]}>{offer}</Text>
-                              <Text aria-hidden style={styles.chevron}>
-                                ›
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                    </View>
-                  );
-                })}
+                {g.services.map((s) => (
+                  <ServiceCard
+                    key={s.id}
+                    service={s}
+                    currency={salon.currency}
+                    locale={locale}
+                    t={t}
+                    selected={s.id === serviceId}
+                    onPress={() => pickService(s.id)}
+                  />
+                ))}
               </View>
             ))}
           </View>
@@ -1126,18 +1062,15 @@ export function BookingScreen(props: {
 
         {step === 'time' ? (
           <View style={{ gap: 12 }}>
-            {rowStaff.length <= 1 && (
-              <Button
-                kind="secondary"
-                label={staffLabel + ' ▾'}
-                a11yLabel={staffLabel}
-                expanded={changeStaff}
-                disabled={busy}
-                onPress={() => setChangeStaff(!changeStaff)}
-              />
-            )}
-            {rowStaff.length > 1 || changeStaff ? (
-              // Task 70c: the line's specialists over the times, "Any" first (as on Booksy).
+            <Button
+              kind="secondary"
+              label={staffLabel + ' ▾'}
+              a11yLabel={staffLabel}
+              expanded={changeStaff}
+              disabled={busy}
+              onPress={() => setChangeStaff(!changeStaff)}
+            />
+            {changeStaff ? (
               <View role="group" style={styles.chips} accessibilityLabel={b.pickStaff}>
                 <Chip
                   label={b.anyShort}
@@ -1145,18 +1078,15 @@ export function BookingScreen(props: {
                   disabled={busy}
                   onPress={() => filterStaff()}
                 />
-                {(rowStaff.length > 1 ? rowStaff : staffList.map((s) => s.id)).map((id) => {
-                  const who = salon.staff.find((x) => x.id === id);
-                  return who ? (
-                    <Chip
-                      key={id}
-                      label={who.displayName}
-                      pressed={staffId === id}
-                      disabled={busy}
-                      onPress={() => filterStaff(id)}
-                    />
-                  ) : null;
-                })}
+                {staffList.map((who) => (
+                  <Chip
+                    key={who.id}
+                    label={who.displayName}
+                    pressed={staffId === who.id}
+                    disabled={busy}
+                    onPress={() => filterStaff(who.id)}
+                  />
+                ))}
               </View>
             ) : null}
             {visibleDates.length === 0 ? (
@@ -1374,120 +1304,86 @@ export function BookingScreen(props: {
               contactTop.current = event.nativeEvent.layout.y;
             }}
           >
-            {step === 'summary' ? (
-              <Card>
-                <View style={styles.guestHeader}>
-                  <Text style={styles.guestTitle}>{b.whoIsComing}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    accessibilityLabel={b.editContact}
-                    onPress={editContact}
-                    style={styles.guestEdit}
-                  >
-                    <Text style={[styles.strong, { textDecorationLine: 'underline' }]}>
-                      {b.editContact}
-                    </Text>
-                  </Pressable>
-                </View>
-                <View style={styles.guestRow}>
-                  <View aria-hidden style={styles.guestAvatar}>
-                    <Text adjustsFontSizeToFit numberOfLines={1} style={styles.guestInitials}>
-                      {form.name
-                        .trim()
-                        .split(/\s+/)
-                        .slice(0, 2)
-                        .map((part) => Array.from(part)[0])
-                        .join('')
-                        .toLocaleUpperCase(locale)}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Text style={styles.guestName}>{form.name}</Text>
-                    <Text style={styles.muted}>{form.phone}</Text>
-                    <Text style={styles.muted}>{form.email}</Text>
-                  </View>
-                </View>
-              </Card>
+            {step === 'summary' || !editing ? (
+              <GuestCard
+                form={form}
+                locale={locale}
+                label={b.editContact}
+                busy={busy}
+                onEdit={editContact}
+              />
             ) : (
-              <Text style={styles.text}>
-                {fill(b.bookingFor, {
-                  contact: [form.name, editing ? null : form.phone, form.email]
-                    .filter(Boolean)
-                    .join(' · '),
-                })}
-              </Text>
+              <>
+                <Text style={styles.text}>
+                  {fill(b.bookingFor, {
+                    contact: [form.name, form.email].filter(Boolean).join(' · '),
+                  })}
+                </Text>
+                <Field
+                  label={b.name}
+                  onInvalidLayout={
+                    invalidContact === 'name'
+                      ? (y) =>
+                          scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                      : undefined
+                  }
+                >
+                  <FieldInput
+                    accessibilityLabel={b.name}
+                    error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
+                    editable={!busy}
+                    value={form.name}
+                    onChangeText={(value) => updateContact('name', value)}
+                    autoComplete="name"
+                    textContentType="name"
+                    style={styles.input}
+                  />
+                </Field>
+                <Field
+                  label={b.phone}
+                  onInvalidLayout={
+                    invalidContact === 'phone'
+                      ? (y) =>
+                          scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                      : undefined
+                  }
+                >
+                  <FieldInput
+                    accessibilityLabel={b.phone}
+                    error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
+                    editable={!busy}
+                    value={form.phone}
+                    onChangeText={(value) => updateContact('phone', value)}
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
+                    inputMode="tel"
+                    style={styles.input}
+                  />
+                </Field>
+                {invalidContact === 'email' && (
+                  <Field
+                    label={b.email}
+                    onInvalidLayout={(y) =>
+                      scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                    }
+                  >
+                    <FieldInput
+                      accessibilityLabel={b.email}
+                      error={PROBLEM_TEXT.email(t)}
+                      editable={false}
+                      value={form.email}
+                      style={styles.input}
+                    />
+                    <Button
+                      kind="link"
+                      label={t.visits.signOut}
+                      disabled={busy}
+                      onPress={() => void signOutForBooking()}
+                    />
+                  </Field>
+                )}
+              </>
             )}
-            {step === 'details' &&
-              (!editing ? (
-                <Button kind="link" label={b.editContact} onPress={editContact} disabled={busy} />
-              ) : (
-                <>
-                  <Field
-                    label={b.name}
-                    onInvalidLayout={
-                      invalidContact === 'name'
-                        ? (y) =>
-                            scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
-                        : undefined
-                    }
-                  >
-                    <FieldInput
-                      accessibilityLabel={b.name}
-                      error={invalidContact === 'name' ? PROBLEM_TEXT.name(t) : undefined}
-                      editable={!busy}
-                      value={form.name}
-                      onChangeText={(value) => updateContact('name', value)}
-                      autoComplete="name"
-                      textContentType="name"
-                      style={styles.input}
-                    />
-                  </Field>
-                  <Field
-                    label={b.phone}
-                    onInvalidLayout={
-                      invalidContact === 'phone'
-                        ? (y) =>
-                            scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
-                        : undefined
-                    }
-                  >
-                    <FieldInput
-                      accessibilityLabel={b.phone}
-                      error={invalidContact === 'phone' ? PROBLEM_TEXT.phone(t) : undefined}
-                      editable={!busy}
-                      value={form.phone}
-                      onChangeText={(value) => updateContact('phone', value)}
-                      autoComplete="tel"
-                      textContentType="telephoneNumber"
-                      inputMode="tel"
-                      style={styles.input}
-                    />
-                  </Field>
-                  {invalidContact === 'email' && (
-                    <Field
-                      label={b.email}
-                      onInvalidLayout={(y) =>
-                        scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
-                      }
-                    >
-                      <FieldInput
-                        accessibilityLabel={b.email}
-                        error={PROBLEM_TEXT.email(t)}
-                        editable={false}
-                        value={form.email}
-                        style={styles.input}
-                      />
-                      <Button
-                        kind="link"
-                        label={t.visits.signOut}
-                        disabled={busy}
-                        onPress={() => void signOutForBooking()}
-                      />
-                    </Field>
-                  )}
-                </>
-              ))}
             {step === 'summary' && (
               <Text style={styles.muted}>
                 {b.agreementLead}{' '}
@@ -1751,10 +1647,59 @@ function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string 
   return <Text style={styles.muted}>{fill(label, { time })}</Text>;
 }
 
+function GuestCard({
+  form,
+  locale,
+  label,
+  busy,
+  onEdit,
+}: {
+  form: ContactForm;
+  locale: Locale;
+  label: string;
+  busy: boolean;
+  onEdit: () => void;
+}) {
+  return (
+    <Card>
+      <View style={styles.guestRow}>
+        <View aria-hidden style={styles.guestAvatar}>
+          <Text adjustsFontSizeToFit numberOfLines={1} style={styles.guestInitials}>
+            {form.name
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((part) => Array.from(part)[0])
+              .join('')
+              .toLocaleUpperCase(locale)}
+          </Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={styles.guestName}>{form.name}</Text>
+          <Text style={styles.muted}>{form.phone}</Text>
+          <Text style={styles.muted}>{form.email}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          accessibilityLabel={label}
+          onPress={onEdit}
+          style={styles.guestEdit}
+        >
+          <View aria-hidden style={styles.editCircle}>
+            <View style={styles.pencil}>
+              <View style={styles.tip} />
+            </View>
+          </View>
+        </Pressable>
+      </View>
+    </Card>
+  );
+}
+
 function Choice(props: {
   codes?: ReturnType<typeof staffLanguageCodes>;
   title: string;
-  titleID?: string;
   selected: boolean;
   photoUrl?: string | null;
   meta?: string;
@@ -1779,9 +1724,7 @@ function Choice(props: {
     >
       {props.photoUrl ? <PhotoThumbnail url={props.photoUrl} size="service" /> : null}
       <View style={styles.choiceDetails}>
-        <Text nativeID={props.titleID} style={styles.strong}>
-          {props.title}
-        </Text>
+        <Text style={styles.strong}>{props.title}</Text>
         {props.codes && <Text style={styles.muted}>{props.codes.text}</Text>}
         {props.meta ? <Text style={styles.muted}>{props.meta}</Text> : null}
         {props.free ? <Text style={styles.free}>{props.free}</Text> : null}
@@ -1854,21 +1797,34 @@ function Check(props: {
 }
 
 const styles = StyleSheet.create({
-  guestHeader: {
-    flexDirection: 'row',
+  guestEdit: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
+  editCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.soft,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginTop: -8,
+    justifyContent: 'center',
   },
-  guestTitle: {
-    flexShrink: 1,
-    fontSize: 13,
-    textTransform: 'uppercase',
-    color: colors.muted,
-    letterSpacing: 0.6,
+  pencil: {
+    width: 15,
+    height: 7,
+    borderWidth: 1.6,
+    borderColor: colors.ink,
+    borderLeftWidth: 0,
+    transform: [{ rotate: '-45deg' }],
   },
-  guestEdit: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  tip: {
+    position: 'absolute',
+    left: -2.7,
+    top: -0.55,
+    width: 5,
+    height: 5,
+    borderLeftWidth: 1.6,
+    borderBottomWidth: 1.6,
+    borderColor: colors.ink,
+    transform: [{ rotate: '45deg' }],
+  },
   guestRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   guestAvatar: {
     width: 46,
@@ -1907,14 +1863,6 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   chevron: { color: colors.muted, fontSize: 22 },
-  priceRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
   days: { gap: 8, paddingVertical: 2 },
   dayChip: {
     minWidth: 56,

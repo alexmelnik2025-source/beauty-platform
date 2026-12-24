@@ -200,7 +200,9 @@ for (const locale of ['pl', 'ru', 'uk', 'en', 'tr', 'sq'] as const) {
         expect(priceBox.y + priceBox.height).toBeLessThanOrEqual(hintBox.y);
         expect(reserveBox.y).toBeLessThan(hintBox.y + hintBox.height);
         expect(reserveBox.y + reserveBox.height).toBeGreaterThan(priceBox.y);
-        for (const text of [b.whoIsComing, 'AN', 'Anna Nowak', '600100200', 'anna@example.com']) {
+        await expect(page.getByText(b.whoIsComing, { exact: true })).toHaveCount(0);
+        await expect(button(b.editContact)).toHaveText('');
+        for (const text of ['AN', 'Anna Nowak', '600100200', 'anna@example.com']) {
           await expectAuditTextFits(page.getByText(text, { exact: true }));
         }
         await control(button(b.editContact));

@@ -76,10 +76,14 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           const next = page
             .getByTestId('booking-step-footer')
             .getByRole('button', { name: b.next });
-          await next.click();
           const edit = button(b.editContact);
+          await target(edit);
+          await expect(edit).toHaveText('');
+          await next.click();
           const reserve = button(b.reserve);
-          await expect(page.getByText(b.whoIsComing, { exact: true })).toBeVisible();
+          await expect(page.getByText(b.whoIsComing, { exact: true })).toHaveCount(0);
+          await expect(edit).toHaveText('');
+          await expect(page.getByText('Anna', { exact: true })).toBeVisible();
           await target(edit);
           await edit.click();
           const phone = field(b.phone);

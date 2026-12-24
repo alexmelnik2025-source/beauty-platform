@@ -375,10 +375,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
     await signInForBooking(app, CLIENT3);
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
-    await app
-      .getByRole('button', { name: /^Umów: / })
-      .first()
-      .click();
+    await app.getByRole('button', { name: /^Strzyżenie fade,/ }).click();
     const time = app.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first();
     await expect(time).toBeVisible();
     await time.click();

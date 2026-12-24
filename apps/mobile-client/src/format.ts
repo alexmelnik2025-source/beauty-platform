@@ -70,8 +70,7 @@ export function formatPrice(
 }
 
 /**
- * Task 62: a service's price on the price list — "od 80 zł" when its specialists' prices
- * differ, else the one price. `fromText` is the "od {price}" text of the language.
+ * Service lists always show the starting price, even for a single price.
  */
 export function servicePriceText(
   service: { priceFromGrosze: number; priceToGrosze: number },
@@ -81,7 +80,7 @@ export function servicePriceText(
 ): string {
   const varies = service.priceFromGrosze < service.priceToGrosze;
   const from = formatPrice(service.priceFromGrosze, currency, locale, varies ? 'code' : 'symbol');
-  return varies ? fromText.replace('{price}', from) : from;
+  return fromText.replace('{price}', from);
 }
 
 /** "ul. Marszałkowska 1, Warszawa" — the parts the salon filled in. */

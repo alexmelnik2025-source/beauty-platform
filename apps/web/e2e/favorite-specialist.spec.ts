@@ -222,7 +222,7 @@ test('"Twoi specjaliści" in the client app books the usual specialist in one ta
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
-    await expect(app.getByText(/^Rezerwujemy na:/)).toContainText(CLIENT);
+    await expect(app.getByText(CLIENT, { exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: 'Zmień', exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: 'Wyślij kod' })).toHaveCount(0);
     await shot(app, '180e-b-client-app-signed-in-details');

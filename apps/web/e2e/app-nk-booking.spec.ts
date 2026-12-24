@@ -112,11 +112,9 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
         const phone = page.getByRole('textbox', { name: t.book.phone, exact: true });
         if (!visit) await phone.fill('600100200');
         else {
-          await expect(
-            page.getByText(
-              t.book.bookingFor.replace('{contact}', 'Anna · +48600100200 · ' + person.email),
-            ),
-          ).toBeVisible();
+          for (const text of ['Anna', '+48600100200', person.email])
+            await expect(page.getByText(text, { exact: true })).toBeVisible();
+          await expect(button(t.book.editContact)).toHaveText('');
           await expect(phone).toHaveCount(0);
         }
         await button(t.book.next).click();

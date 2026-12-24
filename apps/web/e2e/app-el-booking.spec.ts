@@ -133,13 +133,16 @@ test('finishing the range keeps an explicitly selected empty day and offers the 
   const hint = { date, start: date + 'T11:00:00Z', time: '12:00', staffIds: ['Ola'] };
   const requests: Route[] = [];
   await page.route(base + '/availability?*', (route) => {
+    if (!new URL(route.request().url()).searchParams.has('staffId'))
+      return route.fulfill({ json: { slots: [hint] } });
     requests.push(route);
     if (requests.length === 1) return;
     const params = new URL(route.request().url()).searchParams;
     return route.fulfill({ json: { slots: params.get('from') === date ? [hint] : [] } });
   });
   await page.goto(app.url + '/pl/b/studio-el?service=00000000-0000-4000-8000-000000000000');
-  await page.getByRole('button', { name: /^Umów: Ola,/ }).click();
+  await page.getByRole('button', { name: /^Strzyżenie,/ }).click();
+  await page.getByRole('button', { name: /^Ola,/ }).click();
   await expect.poll(() => requests.length).toBe(1);
   const day = page.getByRole('button', { name: formatDay(selected, 'pl'), exact: true });
   await day.click();
