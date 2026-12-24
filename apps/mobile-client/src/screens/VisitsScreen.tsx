@@ -412,8 +412,12 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       try {
         const response = await read.promise;
         const result = read.removals.reduce(withoutEntry, response);
-        // A hidden tab can finish its read, but a superseded request cannot refill the cache.
-        if (reading.current.get(tab) === read) {
+        // Keep upcoming visits on a quick return. A late summary belongs to the
+        // abandoned history view. historyReader still shares the appointments.
+        if (
+          request === latestLoad.current ||
+          (tab === 'upcoming' && reading.current.get(tab) === read)
+        ) {
           cache.current.set(tab, { data: result, until: Date.now() + freshForMs, version });
         }
         if (request !== latestLoad.current) return;
@@ -880,8 +884,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           contentContainerStyle={styles.screen}
           refreshControl={refreshControl}
         >
-          {heading}
-          {content}
+          {!open && heading}
+          {!open && content}
           {rows.length > 0 && (
             <View>
               {rows.map(({ visit, startsDay }, index) =>
@@ -901,7 +905,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
               )}
             </View>
           )}
-          {footer}
+          {!open && footer}
         </ScrollView>
       </Activity>
     </>
