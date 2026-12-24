@@ -757,6 +757,12 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     // Task 397: "Sklep" → "Produkty" — a new product from the phone.
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
     const appList = app.getByTestId('products');
+    const backToProducts = () =>
+      appList.getByRole('button', { name: '‹ Wróć', exact: true }).click();
+    const productDetails = async (name: string) => {
+      await expandBusinessRow(app, name);
+      await appList.getByRole('button', { name: 'Więcej', exact: true }).click();
+    };
     await appList.getByRole('button', { name: '+ Dodaj produkt', exact: true }).click();
     await appList.getByLabel('Nazwa', { exact: true }).fill('Wosk');
     await appList.getByRole('button', { name: 'Dalej', exact: true }).click();
@@ -773,13 +779,15 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await appList.getByLabel('Kod kreskowy').last().fill('gst wosk 1');
     await appList.getByRole('button', { name: 'Zapisz produkt', exact: true }).click();
     await expect(appList.getByText('Wosk', { exact: true })).toBeVisible();
-    await expandBusinessRow(app, 'Wosk');
+    await productDetails('Wosk');
     await expect(appList.getByText('zostało 5 szt. · Kończy się')).toBeVisible();
     await expect(appList.getByText(/^Cena zakupu: 10,00\s*zł$/)).toBeVisible();
     await expect(appList.getByText('Dostawca: Barber Hurt', { exact: true })).toBeVisible();
-    await expandBusinessRow(app, 'Pomada matowa');
+    await backToProducts();
+    await productDetails('Pomada matowa');
     await expect(appList.getByText(/^Cena zakupu: 20,00\s*zł$/)).toBeVisible();
     await expect(appList.getByText('Dostawca: Hairgum', { exact: true })).toBeVisible();
+    await backToProducts();
     await appList.getByRole('button', { name: 'Dodaj produkt' }).scrollIntoViewIfNeeded();
     await shot(app, '397-business-app-products');
     // Both pomades were sold in the cabinet: none left.
@@ -837,18 +845,22 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await appList.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
     await appList.getByRole('button', { name: 'Do zamówienia', exact: true }).click();
     // Task 522: "Szukaj" — the pomade by the code written in the cabinet, the wax by its own.
-    await expandBusinessRow(app, 'Wosk');
+    await productDetails('Wosk');
     await expect(appList.getByText('Kod kreskowy: GSTWOSK1', { exact: true })).toBeVisible();
+    await backToProducts();
     await appList.getByTestId('products-search').fill('5901234 123457');
-    await expandBusinessRow(app, 'Pomada matowa');
+    await expect(appList.getByText('Wosk', { exact: true })).toHaveCount(0);
+    await productDetails('Pomada matowa');
     await expect(appList.getByTestId('product-barcode')).toHaveCount(1);
     await expect(appList.getByText('Kod kreskowy: 5901234123457', { exact: true })).toBeVisible();
     await expect(appList.getByText('Pomada matowa', { exact: true })).toBeVisible();
+    await backToProducts();
     await appList.getByTestId('products-search').scrollIntoViewIfNeeded();
     await shot(app, '522-business-app-barcode-search');
     await appList.getByTestId('products-search').fill('gstwosk');
-    await expandBusinessRow(app, 'Wosk');
+    await productDetails('Wosk');
     await expect(appList.getByText('Kod kreskowy: GSTWOSK1', { exact: true })).toBeVisible();
+    await backToProducts();
     await expect(appList.getByText('Pomada matowa', { exact: true })).toHaveCount(0);
     await appList.getByTestId('products-search').fill('0000');
     await expect(appList.getByTestId('products-search-none')).toHaveText(
@@ -910,7 +922,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     // Task 439: "Dostawa" from the phone — six pomades arrived.
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await expandBusinessRow(app, 'Pomada matowa');
+    await productDetails('Pomada matowa');
     await appList.getByRole('button', { name: 'Przyjmij (+N) — Pomada matowa' }).click();
     await appList.getByLabel('Przyjmij (+N) — Pomada matowa').fill('6');
     await appList.getByRole('button', { name: 'Przyjmij', exact: true }).click();
@@ -921,20 +933,13 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await expect(
       appList.getByText('Sprzedano w 30 dni: 2 szt. · starczy na ~90 dni', { exact: true }),
     ).toBeVisible();
-    await expandBusinessRow(app, 'Szampon');
+    await backToProducts();
+    await productDetails('Szampon');
     await expect(
       appList.getByText('Sprzedano w 30 dni: 1 szt. · starczy na ~60 dni', { exact: true }),
     ).toBeVisible();
     await shot(app, '461-a-business-app-sold-30-days');
-    // Task 441: "Historia" in the app — the cabinet's sale and correction, the delivery.
-    await expandBusinessRow(app, 'Pomada matowa');
-    await appList.getByRole('button', { name: 'Historia magazynu — Pomada matowa' }).click();
-    const appHistory = appList.getByTestId('stock-history');
-    await expect(appHistory).toContainText(/Dostawa · \+6 szt\. → 6/);
-    await expect(appHistory).toContainText(/Sprzedaż przy wizycie · -2 szt\. → 0/);
-    await expect(appHistory).toContainText(/Zmiana ręczna · \+2 szt\. → 2/);
-    await appHistory.scrollIntoViewIfNeeded();
-    await shot(app, '441-business-app-stock-history');
+    await backToProducts();
     // Task 442: 6 pomades × 49 + 2 shampoos × 30,50 + 5 waxes × 25 + 2 sets × 80 (one written off,
     // one missing at the stocktake).
     await appList.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
@@ -943,6 +948,15 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     );
     await appList.getByTestId('products-stock-value').scrollIntoViewIfNeeded();
     await shot(app, '442-business-app-stock-value');
+    // Task 441: "Historia" in the app — the cabinet's sale and correction, the delivery.
+    await productDetails('Pomada matowa');
+    await appList.getByRole('button', { name: 'Historia magazynu — Pomada matowa' }).click();
+    const appHistory = appList.getByTestId('stock-history');
+    await expect(appHistory).toContainText(/Dostawa · \+6 szt\. → 6/);
+    await expect(appHistory).toContainText(/Sprzedaż przy wizycie · -2 szt\. → 0/);
+    await expect(appHistory).toContainText(/Zmiana ręczna · \+2 szt\. → 2/);
+    await appHistory.scrollIntoViewIfNeeded();
+    await shot(app, '441-business-app-stock-history');
     // Task 445: "Odpis" from the phone — a pomade used in the salon.
     await appList.getByRole('button', { name: 'Odpis — Pomada matowa' }).click();
     await appList.getByLabel('Odpis — Pomada matowa').fill('1');
@@ -952,6 +966,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await expect(appHistory).toContainText(/Odpis · -1 szt\. → 5 · .+ · zużyte w salonie/);
     await appHistory.scrollIntoViewIfNeeded();
     await shot(app, '445-business-app-write-off');
+    await backToProducts();
     // Task 458: "Inwentaryzacja" from the phone — one wax more on the shelf than written.
     await appList.getByRole('button', { name: 'Inwentaryzacja', exact: true }).click();
     const appStocktake = appList.getByTestId('stocktake');
@@ -964,8 +979,9 @@ test('the owner sells a product at a visit; the report counts it apart', async (
       'Inwentaryzacja zapisana: zmienione produkty: 1, brakuje 0 szt., nadwyżka 1 szt.',
     );
     // Six waxes are no longer few (the salon's "Kończy się przy" is five).
-    await expandBusinessRow(app, 'Wosk');
+    await productDetails('Wosk');
     await expect(appList.getByText('zostało 6 szt.', { exact: true })).toBeVisible();
+    await backToProducts();
     await appList.getByTestId('stocktake-done').scrollIntoViewIfNeeded();
     await shot(app, '458-business-app-stocktake');
     // Task 447: "Odpisy z magazynu" in the app's report — the set and the pomade.

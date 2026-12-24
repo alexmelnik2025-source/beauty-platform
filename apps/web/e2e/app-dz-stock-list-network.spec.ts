@@ -56,6 +56,7 @@ test('verify a lost write-off without repeating it and retry a stalled stock CSV
   await expect(button(product.name)).toContainText(fill(t.shop.pieces, { n: '3' }));
   await expect(button(p.writeOffAdd)).toHaveCount(0);
   expect(writes).toBe(1);
+  await button(t.shop.back).click();
   await button(p.moreStockActions).click();
   await button(p.stockCsv).click();
   await expect.poll(() => exports).toBe(1);
