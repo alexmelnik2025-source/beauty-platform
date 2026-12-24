@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { memo, useMemo, useContext, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale, MarketChoice, MarketCountry } from '../api';
 import { ClientMarketContext, type useClientMarket } from '../clientMarket';
@@ -20,7 +20,7 @@ function countryName(c: MarketCountry, locale: Locale) {
   }
 }
 
-export function MarketAddress({ t, locale }: Props) {
+export const MarketAddress = memo(function MarketAddress({ t, locale }: Props) {
   const market = useContext(ClientMarketContext);
   const [open, setOpen] = useState(false);
   if (!market) return null;
@@ -70,7 +70,7 @@ export function MarketAddress({ t, locale }: Props) {
         ))}
     </View>
   );
-}
+});
 
 function Editor({
   market,
@@ -86,6 +86,10 @@ function Editor({
   const [invalid, setInvalid] = useState<Field[]>([]);
   const [failure, setFailure] = useState<unknown>();
   const words = addressWords[locale];
+  const countries = useMemo(
+    () => profile?.countries.map((c) => ({ ...c, label: countryName(c, locale) })),
+    [profile?.countries, locale],
+  );
   const settings = profile?.countries.find((c) => c.country === country);
   const fields: Field[] = settings ? [...settings.addressFields, 'phone'] : [];
   const labels = {
@@ -142,11 +146,11 @@ function Editor({
       <View style={[styles.countries, unavailable && styles.invalid]}>
         <Text style={styles.label}>{words.country}</Text>
         <View style={styles.row}>
-          {profile?.countries.map((c) => (
+          {countries?.map((c) => (
             <Chip
               key={c.country}
               disabled={saving}
-              label={countryName(c, locale)}
+              label={c.label}
               pressed={country === c.country}
               onPress={() => {
                 if (c.country !== country) {

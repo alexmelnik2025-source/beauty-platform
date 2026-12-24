@@ -1,6 +1,6 @@
 import { addressWords } from '../locales/marketAddress';
 import { ClientMarketContext, marketUnavailable, useMarketPrice } from '../clientMarket';
-import { useContext, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -65,7 +65,10 @@ export function CartPickup(props: CartProps) {
   const [receipt, setReceipt] = useState<Ticket>();
   const [soldOut, setSoldOut] = useState(false);
   const marketChoice = useContext(ClientMarketContext);
-  const groups = pickupGroups(items.filter((item) => basket.has(item.id)));
+  const groups = useMemo(
+    () => pickupGroups(items.filter((item) => basket.has(item.id))),
+    [items, basket],
+  );
   const count = basketCount(basket);
   const close = () => {
     if (!lock.busy) onClose();
@@ -216,7 +219,7 @@ function Seller(
   const unavailable = group.some((row) =>
     marketUnavailable(choice?.profile, choice?.selected, row.offers[0]!.currency, choice?.rejected),
   );
-  const order = sellerOrder(group, basket);
+  const order = useMemo(() => sellerOrder(group, basket), [group, basket]);
   const { salon } = order.offer;
   const [delivery, setDelivery] = useState(props.initialCourier === salon.slug);
   const [openedCourier, setOpenedCourier] = useState(delivery);
