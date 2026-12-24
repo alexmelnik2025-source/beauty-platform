@@ -674,6 +674,8 @@ model Location {
   /// Task Q3: a product put aside for a visit waits this many days after the visit; then the
   /// reservation expires and the pieces are free again.
   shopReservationDays         Int               @default(14) @map("shop_reservation_days")
+  shopLowStockAt              Int?              @map("shop_low_stock_at")
+  shopPaused                  Boolean           @default(false) @map("shop_paused")
   /// Task 80: questions on the last booking step, each switched on by the salon.
   askMood                     Boolean           @default(true) @map("ask_mood")
   askDrink                    Boolean           @default(false) @map("ask_drink")
