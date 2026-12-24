@@ -1,7 +1,8 @@
 import { wrapText } from './profile/text';
 import { useBatchedRows } from './useBatchedRows';
 import { ProfileEmpty } from './ProfileEmpty';
-
+import { TierBadge } from '../TierBadge';
+import { useLargeText } from './useLargeText';
 import { memo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientLoyaltyCard, Locale } from '../api';
@@ -66,17 +67,20 @@ const BonusCard = memo(function BonusCard({
   card: ClientLoyaltyCard;
   onBook: (slug: string, name: string) => void;
 }) {
+  const large = useLargeText();
   const tier = tierText(t, card, locale);
   const level = card.enabled && card.tier?.current?.name.trim();
 
   return (
     <View role="region" aria-label={card.organization.name}>
       <Card>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <Text role="heading" aria-level={2} style={styles.salon}>
+        <View style={large ? { gap: 8 } : { flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text role="heading" aria-level={2} style={[styles.salon, !large && { flex: 1 }]}>
             {card.organization.name}
           </Text>
-          {level && tier ? (
+          {card.enabled && !large ? (
+            <TierBadge t={t} tier={card.tier} />
+          ) : large && level && tier ? (
             <Text
               accessibilityLabel={tier.title}
               style={[styles.badge, card.tier?.next ? styles.silver : styles.top]}
@@ -278,6 +282,7 @@ function BonusDetails({
 
 const styles = StyleSheet.create({
   badge: {
+    alignSelf: 'flex-start',
     ...wrapText,
     maxWidth: '100%',
     overflow: 'hidden',
@@ -297,8 +302,6 @@ const styles = StyleSheet.create({
   },
   salon: {
     ...wrapText,
-    flexBasis: '55%',
-    flexGrow: 1,
     fontSize: 19,
     fontWeight: '700',
     color: colors.ink,

@@ -152,7 +152,9 @@ for (const section of [t.bonuses, t.favorites]) {
     await fits(page.getByRole('heading', { name: salon.name }));
     if (section === t.bonuses) {
       await fits(page.getByText(t.bonuses.appOnly));
-      await fits(page.getByText('★ Platyna'));
+      const level = page.getByText('★ Platyna');
+      await expect(level).toHaveCSS('white-space', 'pre-line');
+      await fits(level);
     } else {
       await fits(page.getByText(/Aleja Niepodległości/));
       await tap(button(page, t.catalog.more));
@@ -161,7 +163,7 @@ for (const section of [t.bonuses, t.favorites]) {
 }
 test('Market order and products at 200%', async ({ page }) => {
   await openClientTab(page, 'market');
-  const tab = page.getByRole('tab', { name: /Zamówienia/ });
+  const tab = page.getByRole('tab', { name: 'Zamówienia (1)', exact: true });
   await doubleText(tab.getByText(/Zamówienia/));
   await tap(tab);
   await tap(page.getByRole('button', { name: new RegExp(salon.name) }));
