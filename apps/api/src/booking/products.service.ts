@@ -668,11 +668,12 @@ export class ProductsService {
     tx: Prisma.TransactionClient,
     locationId: string,
     saleStaffId: string | null,
+    allowInactive = false,
   ) {
     if (
       saleStaffId !== null &&
       !(await tx.staffMember.findFirst({
-        where: { id: saleStaffId, locationId, active: true },
+        where: { id: saleStaffId, locationId, active: allowInactive ? undefined : true },
         select: { id: true },
       }))
     )
@@ -717,9 +718,13 @@ export class ProductsService {
       if (!visit) throw notFound('Appointment');
       const sale = await tx.productSale.findFirst({
         where: { id: saleId, locationId, appointmentId },
+        include: { reservation: { select: { recommendedById: true } } },
       });
       if (!sale) throw notFound('Product sale');
-      await this.validateChoice(tx, locationId, saleStaffId);
+      const restoring =
+        sale.withoutStaff &&
+        (saleStaffId === visit.staff_id || saleStaffId === sale.reservation?.recommendedById);
+      await this.validateChoice(tx, locationId, saleStaffId, restoring);
       const previous = sale.withoutStaff ? null : (sale.saleStaffId ?? visit.staff_id);
       if (previous === saleStaffId) return;
       await tx.productSale.update({

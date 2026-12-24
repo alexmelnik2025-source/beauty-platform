@@ -71,6 +71,29 @@ export async function putAside(
     });
     recommendedById = chosen?.appointment.staffId;
   }
+  // Explicit and deferred recommendations take precedence over a cancelled visit.
+  const moving: Prisma.ProductReservationWhereInput | null =
+    !afterVisitPickup && visit.customerId
+      ? {
+          locationId: visit.locationId,
+          productId,
+          status: 'reserved',
+          appointment: {
+            id: { not: visit.id },
+            locationId: visit.locationId,
+            customerId: visit.customerId,
+            status: 'cancelled',
+          },
+        }
+      : null;
+  if (moving && !recommendedById) {
+    const source = await tx.productReservation.findFirst({
+      where: { ...moving, recommendedById: { not: null } },
+      select: { recommendedById: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    recommendedById = source?.recommendedById ?? undefined;
+  }
   const reservation = await tx.productReservation.create({
     data: {
       locationId: visit.locationId,
@@ -84,21 +107,12 @@ export async function putAside(
     },
   });
   // An order to pick up after the visit is not a reservation for a visit: nothing moves.
-  if (!afterVisitPickup && visit.customerId) {
+  if (moving && visit.customerId) {
     // "Przenieść produkty na nowy termin?": the same product waiting on a cancelled visit of this
     // client is now moved here — the old reservation is settled, so neither the client's old
     // visit page nor the salon's card of the cancelled visit offers it again (task 605).
     await tx.productReservation.updateMany({
-      where: {
-        productId,
-        status: 'reserved',
-        appointment: {
-          id: { not: visit.id },
-          locationId: visit.locationId,
-          customerId: visit.customerId,
-          status: 'cancelled',
-        },
-      },
+      where: moving,
       data: { status: 'cancelled' },
     });
     // Audit EJ fix: "Odłóż na następną wizytę" chosen before this visit was booked is done now.

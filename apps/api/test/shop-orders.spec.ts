@@ -394,7 +394,7 @@ describe('"Zamówienia": products put aside for visits, in one list (fix 3)', ()
 });
 
 describe('sale specialist (V14)', () => {
-  async function recommendation(bookLater: boolean) {
+  async function recommendation(bookLater: boolean, complete = true) {
     const { id: productId } = await product('Pomada', 4500);
     const first = await book(10, kasiaId);
     await came(first.id);
@@ -419,7 +419,7 @@ describe('sale specialist (V14)', () => {
       saleStaffName: 'Kasia',
       saleId: null,
     });
-    await came(next.id);
+    if (complete) await came(next.id);
     const path = `${base}/appointments/${next.id}`;
     return { path, next, productId, hand: `${path}/reservations/${order.id}/hand-over` };
   }
@@ -458,6 +458,60 @@ describe('sale specialist (V14)', () => {
     },
   );
 
+  it('pays the recommender after cancellation, transfer and hand-over at another visit', async () => {
+    const { next, productId } = await recommendation(false, false);
+    await ctx
+      .http()
+      .post(`/v1/public/appointments/${next.token}/cancel`)
+      .set('Idempotency-Key', 'cancel-recommended')
+      .send({})
+      .expect(200);
+    const fresh = await book(14, olaId);
+    const moved = await putAside(fresh.token, productId);
+    const [reservation] = moved.body.reservations;
+    await came(fresh.id);
+    await ctx.prisma.staffMember.update({
+      where: { id: kasiaId },
+      data: { productCommissionPermille: 125 },
+    });
+    const paid = await ctx.prisma.appointment.update({
+      where: { id: fresh.id },
+      data: { paidAt: new Date(), paymentMethod: 'cash' },
+    });
+    const date = localToday(paid.startAt.getTime(), TZ);
+    const handed = await ctx
+      .http()
+      .post(`${base}/appointments/${fresh.id}/reservations/${reservation.id}/hand-over`)
+      .set(owner.auth)
+      .expect(200);
+    expect(handed.body.reservations).toMatchObject([{ status: 'handed', saleStaffId: kasiaId }]);
+    const report = await ctx
+      .http()
+      .get(base + '/reports')
+      .query({ from: date, to: date })
+      .set(owner.auth)
+      .expect(200);
+    expect(report.body.products.staff).toMatchObject([{ id: kasiaId }]);
+    expect(report.body.payouts).toContainEqual(
+      expect.objectContaining({ staffId: kasiaId, productCommissionGrosze: 563 }),
+    );
+  });
+
+  it('restores either inactive original specialist only from an unassigned sale', async () => {
+    const { hand, path } = await recommendation(false);
+    const handed = await ctx.http().post(hand).set(owner.auth).expect(200);
+    const url = path + '/products/' + handed.body.reservations[0].saleId;
+    await ctx.prisma.staffMember.updateMany({ where: { locationId }, data: { active: false } });
+    const choose = (saleStaffId: string | null) =>
+      ctx.http().patch(url).set(owner.auth).send({ saleStaffId });
+    await choose(olaId).expect(404);
+    for (const id of [olaId, kasiaId]) {
+      await choose(null).expect(200);
+      const restored = await choose(id).expect(200);
+      expect(restored.body.sales).toMatchObject([{ saleStaffId: id }]);
+    }
+  });
+
   it('only the owner can override at hand-over, at the till or after sale, and only within the salon', async () => {
     const { hand, path, productId } = await recommendation(false);
     const member = await joinAsStaff('staff@example.com', olaId);
@@ -486,8 +540,10 @@ describe('sale specialist (V14)', () => {
       data: { locationId: other.locationId, displayName: 'Other' },
     });
     await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: foreign.id }).expect(404);
-    await ctx.prisma.staffMember.update({ where: { id: kasiaId }, data: { active: false } });
-    await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: kasiaId }).expect(404);
+    const inactive = await ctx.prisma.staffMember.create({
+      data: { locationId, displayName: 'Inactive', active: false },
+    });
+    await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: inactive.id }).expect(404);
     await ctx.http().patch(saleUrl).set(owner.auth).send({ saleStaffId: olaId }).expect(200);
     expect((await orders('done')).body.orders).toMatchObject([
       { saleStaffId: olaId, saleStaffName: 'Ola' },
