@@ -1,4 +1,5 @@
 import { stepCalendarDay } from './calendar-day-navigation';
+import { calendarHeaderWords } from '../../mobile-business/src/screens/calendarHeaderWords';
 import { PAYMENT_METHODS } from '../../mobile-business/src/payment';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -196,6 +197,10 @@ for (const locale of LOCALES) {
       fits(choice),
     ]);
     await choice.click();
+    // Today's report expands the summary above the week strip and can move the day mid-click.
+    await expect(page.getByTestId('calendar-summary')).toContainText(
+      calendarHeaderWords[locale].tillOpen,
+    );
     await stepCalendarDay(page, -1);
     const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie$/ });
     await expect(visit).toBeVisible();
