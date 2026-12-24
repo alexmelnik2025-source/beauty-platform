@@ -1,3 +1,4 @@
+import { useLargeText } from './useLargeText';
 import { memo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type UsedProducts } from '../api';
@@ -38,6 +39,8 @@ const usedLabels = {
 
 function UsedProductsContent(props: Props) {
   const { api, t, locale, visitId } = props;
+  const large = useLargeText();
+  const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const s = t.visitProducts;
   const [buying, setBuying] = useState<string | null>(null);
   // The visit can stay mounted under the booking screen. Allow another tap on return.
@@ -87,7 +90,7 @@ function UsedProductsContent(props: Props) {
     );
   if (!data.products.length)
     return (
-      <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
+      <Text role="status" accessibilityLiveRegion="polite" style={mutedStyle}>
         {`${s.usedTitle}: 0`}
       </Text>
     );
@@ -117,7 +120,7 @@ function UsedProductsContent(props: Props) {
             locale={locale}
             status={!p.available && !p.reservedForNext && !p.pickupStatus ? s.unavailable : ''}
           />
-          {p.description && <Text style={styles.muted}>{p.description}</Text>}
+          {p.description && <Text style={mutedStyle}>{p.description}</Text>}
           {p.pickupStatus ? (
             <Text role="status" style={styles.saved}>
               {p.pickupStatus === 'handed' ? s.statusHanded : s.pickupOrdered}
@@ -164,10 +167,10 @@ function UsedProductsContent(props: Props) {
           )}
         </View>
       ))}
-      <Text style={styles.muted}>{s.payAtPickup}</Text>
+      <Text style={mutedStyle}>{s.payAtPickup}</Text>
       {next ? null : (
         <>
-          <Text style={styles.muted}>
+          <Text style={mutedStyle}>
             {s.noNext}
             {hasChosenProducts ? ` ${s.bookNextHint}` : ''}
           </Text>
@@ -206,9 +209,11 @@ const ProductDetails = memo(function ProductDetails({
   locale: Locale;
   status: string;
 }) {
+  const large = useLargeText();
+  const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const price = formatPrice(amount, currency, locale);
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, large && styles.stacked]}>
       {photoId ? (
         <Image
           accessible
@@ -218,15 +223,15 @@ const ProductDetails = memo(function ProductDetails({
           style={styles.photo}
         />
       ) : null}
-      <View style={styles.grow}>
+      <View style={[styles.grow, large && { flexBasis: 'auto' }]}>
         <Text style={styles.name}>
           {name}
-          {brand ? <Text style={styles.muted}> · {brand}</Text> : null}
+          {brand ? <Text style={mutedStyle}> · {brand}</Text> : null}
         </Text>
         <Text
           role={status ? 'status' : undefined}
           accessibilityLiveRegion={status ? 'polite' : undefined}
-          style={styles.muted}
+          style={mutedStyle}
         >
           {price}
           {status ? ` · ${status}` : ''}
@@ -247,6 +252,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: '700', color: colors.ink },
   item: { gap: 8 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   grow: { flexGrow: 1, flexShrink: 1, flexBasis: 150, maxWidth: '100%', gap: 2 },
   photo: { width: 56, height: 56, borderRadius: 10 },
