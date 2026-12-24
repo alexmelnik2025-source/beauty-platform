@@ -169,6 +169,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/reports/till-close')) return { date: DATE, countedCashGrosze: 1000 };
   if (p.endsWith('/reports/commissions/:staffId')) return { commissionPercent: 99 };
   if (p.endsWith('/appointments/:appointmentId/used-products/:productId')) return { used: true };
+  if (p.endsWith('/appointments/:appointmentId/products/:saleId')) return { saleStaffId: null };
   if (p.endsWith('/appointments/:appointmentId/products')) {
     return { productId: currentIds?.productId };
   }
