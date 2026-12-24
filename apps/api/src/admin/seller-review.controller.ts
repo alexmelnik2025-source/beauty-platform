@@ -62,6 +62,16 @@ export class SellerReviewController {
       if (!current) throw notFound('Seller');
       const conflict = () => new AppException(409, 'VERSION_CONFLICT', 'Reload the seller');
       if (current.version !== input.version) throw conflict();
+      if (input.status === 'verified') {
+        const salons = await tx.location.findMany({
+          where: { sellerLocations: { some: { sellerId: id } } },
+          select: { country: true },
+        });
+        await tx.sellerCountry.createMany({
+          data: salons.map(({ country }) => ({ sellerId: id, countryCode: country })),
+          skipDuplicates: true,
+        });
+      }
       if (current.status === input.status)
         return { status: current.status, version: current.version };
 

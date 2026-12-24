@@ -125,9 +125,14 @@ it('audits both decisions and changes Market visibility without closing the salo
       .expect(200);
     expect(shop.body.products).toMatchObject([{ id: product.id, inMarketplace: visible }]);
   };
-  await ctx.prisma.sellerCountry.create({ data: { sellerId: id, countryCode: 'PL' } });
+  const permissions = () => ctx.prisma.sellerCountry.findMany({ where: { sellerId: id } });
+  expect(await permissions()).toEqual([]);
   await check(false);
   await change({ status: 'verified', version: 2 }).expect(200, { status: 'verified', version: 3 });
+  expect(await permissions()).toEqual([{ sellerId: id, countryCode: 'PL' }]);
+  await check(true);
+  await change({ status: 'verified', version: 3 }).expect(200, { status: 'verified', version: 3 });
+  expect(await permissions()).toEqual([{ sellerId: id, countryCode: 'PL' }]);
   await check(true);
   await change({ status: 'blocked', version: 3, reason: '  Wrong number  ' }).expect(200, {
     status: 'blocked',
