@@ -125,6 +125,7 @@ export function loadClientCard(
   apply: {
     version?: number;
     client: (value: CustomerDetail) => void;
+    start: () => void;
     error: (e: unknown) => void;
     account: (value: LoyaltyAccount) => void;
     guard: (value: GuardedClient) => void;
@@ -137,7 +138,14 @@ export function loadClientCard(
   const protection = new ClientRead();
   const labels = new ClientRead();
   const rights = new ClientRead();
-  detail.run((signal) => reads.detail(id, signal, apply.version), apply.client, apply.error);
+  detail.run(
+    (signal) => {
+      apply.start();
+      return reads.detail(id, signal, apply.version);
+    },
+    apply.client,
+    apply.error,
+  );
   // Each optional section owns its retry. Access errors leave it hidden.
   if (role !== 'staff') {
     loyalty.run((signal) => reads.loyalty(id, signal), apply.account);
@@ -227,8 +235,8 @@ export function ClientScreen(props: {
   );
   useEffect(() => {
     mounted.current = true;
-    setError('');
     const cancel = loadClientCard(reads, id, salon.role, {
+      start: () => setError(''),
       version: props.initialClient?.version,
       client: setClient,
       error: (e) => setError(errorText(e, t) || t.error.network),
@@ -548,7 +556,8 @@ export function ClientScreen(props: {
     return (
       <View style={styles.screen}>
         <View style={styles.row}>{back}</View>
-        {loadAttempt === 0 && !error && props.initialClient?.name ? (
+        {/* Unmounting the heading would end the network scope and discard the banner retry. */}
+        {loadAttempt === 0 && props.initialClient?.name ? (
           <Heading>{props.initialClient?.name}</Heading>
         ) : null}
         {info ? (

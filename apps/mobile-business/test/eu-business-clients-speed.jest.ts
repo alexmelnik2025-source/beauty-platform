@@ -19,6 +19,7 @@ function setup() {
     loyaltyProgram: jest.fn(async () => ({ enabled: true })),
   };
   const apply = {
+    start: jest.fn(),
     client: jest.fn(),
     account: jest.fn(),
     guard: jest.fn(),
