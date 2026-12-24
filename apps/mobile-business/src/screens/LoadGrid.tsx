@@ -1,5 +1,5 @@
 import { loadThemes } from '../colors';
-export { loadThemes };
+
 import { memo } from 'react';
 import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
@@ -10,7 +10,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Pressable } from '../ui';
 import { weekDayDescription } from '../week';
 
-type Theme = typeof loadThemes.dark;
+type Theme = typeof loadThemes.light;
 type Words = Dictionary['week'];
 type Props = {
   days: LoadDay[];
@@ -95,7 +95,7 @@ export const LoadGrid = memo(function LoadGrid({
     const title = dayTitle(date, locale) + (current ? ' · ' + w.today : '');
     const label =
       title + ': ' + weekDayDescription(day, w) + (percent === null ? '' : ' · ' + percent + '%');
-    const color = !month || !percent ? theme.ink : percent === 100 ? theme.onFull : theme.onGreen;
+    const color = month && percent === 100 ? theme.onFull : theme.ink;
     return (
       <Pressable
         key={date}
@@ -111,7 +111,7 @@ export const LoadGrid = memo(function LoadGrid({
             month && [
               s.monthDay,
               { backgroundColor: shade(theme, percent) },
-              current && { borderWidth: 2, borderColor: color },
+              current && { borderWidth: 2, borderColor: theme.ink },
             ],
           ]}
         >
@@ -266,7 +266,7 @@ const s = StyleSheet.create({
     overflow: 'hidden',
   },
   monthDay: {
-    height: 62,
+    minHeight: 62,
     alignSelf: 'stretch',
     marginHorizontal: 2,
     borderRadius: 9,

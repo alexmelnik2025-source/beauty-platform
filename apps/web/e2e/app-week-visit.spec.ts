@@ -159,7 +159,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(calendarHeader.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     const listMode = calendarHeader.getByTestId('calendar-summary-action');
     await expect(listMode).toHaveAttribute('aria-expanded', 'false');
-    await button('Widok tygodnia').click();
+    await button('Obłożenie').click();
     await expect(page.getByText('Wizyty w tygodniu: 0')).toBeVisible();
     await page.addStyleTag({ content: 'html { -webkit-text-size-adjust: 130% !important; }' });
     await page.route('**/calendar?from=*&to=*', (route) => route.abort(), { times: 1 });
@@ -209,8 +209,8 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     await button('‹ Wróć').click();
 
-    await button('Widok tygodnia').click();
-    await button('Ten tydzień').click();
+    await button('Obłożenie').click();
+    await button('Wróć do dzisiaj').click();
     await expect(page.getByText('Wizyty w tygodniu: 0')).toBeVisible();
     await button('Następny tydzień').click();
     await bookedDay.click();

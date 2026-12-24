@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { calendarDate, dayTitle } from '../../mobile-business/src/day';
+import { dayTitle } from '../../mobile-business/src/day';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { refreshCalendarDay } from './calendar-day-navigation';
 import { enlargeText } from './app-audit-client-fixture';
@@ -112,7 +112,6 @@ for (const locale of ['pl', 'ru'] as const) {
           for (const tile of [
             button(t.notifications.open),
             button(t.week.open),
-            button(t.week.openMonth),
             plus,
             page.getByRole('button', { name: new RegExp(t.day.windows + '$') }),
             ...(role === 'owner' ? [page.getByTestId('clients-now'), button(t.day.summary)] : []),
@@ -132,14 +131,19 @@ for (const locale of ['pl', 'ru'] as const) {
           await mode.click();
           await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
           await button(t.week.open).click();
-          await expectAuditTextFits(page.getByRole('heading', { name: t.week.title }));
+          await expectAuditTextFits(page.getByRole('heading', { name: t.week.open }));
           await expectAuditTextFits(button(t.week.back));
           await expectAuditTextFits(
-            page.getByText(
-              calendarDate('2026-12-14', locale) + '–' + calendarDate('2026-12-20', locale),
+            page.getByLabel(
+              dayTitle('2026-12-14', locale) + ' – ' + dayTitle('2026-12-20', locale),
             ),
           );
-          await expectAuditTextFits(button(t.week.thisWeek));
+          for (const segment of [button(t.week.title), button(t.week.month)]) {
+            const box = await reveal(segment);
+            expect(box.height).toBeGreaterThanOrEqual(44);
+            expect(box.width).toBeGreaterThanOrEqual(44);
+            await expectAuditTextFits(segment);
+          }
           const today = page.getByTestId('load-day-' + date);
           await expect(today).toHaveAccessibleName(
             new RegExp(dayTitle(date, locale) + ' · ' + t.week.today),

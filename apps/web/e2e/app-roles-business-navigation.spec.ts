@@ -72,7 +72,7 @@ for (const locale of ['pl', 'en'] as const) {
           await button(t.day.actions).click();
         }
         await button(t.week.open).click();
-        await screen(t.week.title);
+        await screen(t.week.open);
         await button(t.week.back).click();
         await button(t.day.actions).click();
         await button(t.newVisit.title).click();
