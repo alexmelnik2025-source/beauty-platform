@@ -1348,6 +1348,7 @@ export const ru: Dictionary = {
     payoutRow: '+ чаевые {tips} = {total}',
     payoutTotal: 'Всего к выплате (с чаевыми): {amount}',
     commissionsReadOnly: 'Только просмотр. Проценты меняет владелец.',
+    commissionsView: 'Посмотреть проценты',
     commissionsSet: 'Задать проценты',
     commissionsHide: 'Свернуть проценты',
     commissionsSetHint:

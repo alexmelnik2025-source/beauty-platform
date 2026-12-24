@@ -36,6 +36,10 @@ for (const width of [320, 390]) {
           expect(r.request().method()).toBe('PUT');
           const body = r.request().postDataJSON();
           writes.push(body);
+          if (writes.length === 2) {
+            person.productCommissionPercent = 15;
+            return r.abort('connectionreset');
+          }
           Object.assign(person, body);
           return r.fulfill({ json: { staff: [person] } });
         });
@@ -82,6 +86,14 @@ for (const width of [320, 390]) {
         await page.getByRole('button', { name: '‹ Zespół' }).click();
         await expectAuditTextFits(page.getByText('usługi 45,5% · kosmetyki 12%'));
         expect(writes).toEqual([{ commissionPercent: 45.5, productCommissionPercent: 12 }]);
+        await page.getByRole('button', { name: 'Anna', exact: true }).click();
+        await buttons.last().click();
+        await products.fill('14');
+        const before = reads;
+        await save.click();
+        await expect(page.getByText('15%', { exact: true })).toBeVisible();
+        expect(reads).toBe(before + 1);
+        expect(writes.slice(1)).toEqual([{ productCommissionPercent: 14 }]);
       });
       test(role + ' sees the permitted language controls', async ({ page }) => {
         await installAuditSession(page, role, { manageTeam: true });

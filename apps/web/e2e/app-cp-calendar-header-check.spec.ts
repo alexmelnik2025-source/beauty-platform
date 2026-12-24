@@ -146,7 +146,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await expect(page.getByRole('tablist')).toHaveCount(0);
           await expectAuditTextFits(screen);
           if (role === 'staff') {
-            await expect(page.getByText('Client 0', { exact: true })).toBeVisible();
+            await expect(screen.getByText('Client 0', { exact: true })).toBeVisible();
             await expect(page.getByText('Client 1', { exact: true })).toHaveCount(0);
             await expect(page.getByTestId('till')).toHaveCount(0);
             expect(reads).toEqual([]);
@@ -318,4 +318,62 @@ test.describe('touch', () => {
     await expect(summary).toContainText('0 wizyt');
     expect(writes).toBe(1);
   });
+});
+
+test.describe('calendar position after day summary details', () => {
+  test.use({ viewport: { width: 390, height: 640 }, isMobile: true, locale: 'pl-PL' });
+  for (const detail of ['visit', 'settlement']) {
+    test('returns from ' + detail + ' to the scrolled calendar', async ({ page }) => {
+      await session(page, 'owner', 1);
+      await page.route('**' + auditBase + '/reports/settlement?*', (r) =>
+        r.fulfill({
+          json: {
+            date,
+            scope: 'location',
+            controlled: true,
+            servicesGrosze: 0,
+            productsGrosze: 0,
+            staff: [],
+          },
+        }),
+      );
+      await page.route('**' + auditBase + '/appointments/v0', (r) =>
+        r.fulfill({
+          json: {
+            id: 'v0',
+            date,
+            time: '10:00',
+            start: date + 'T09:00:00Z',
+            end: date + 'T10:00:00Z',
+            staff: { id: 's0', displayName: 'Anna 0' },
+            service: { id: 'cut', name: 'Cut' },
+            customer: { id: 'c0', name: 'Client 0' },
+            status: 'confirmed',
+            priceGrosze: 9000,
+            version: 3,
+            durationMinutes: 60,
+          },
+        }),
+      );
+      await page.goto(preview());
+      await expect(page.getByTestId('calendar-visit-v0')).toBeVisible();
+      const scroll = page.getByTestId('day-scroll');
+      const position = await scroll.evaluate((el) => {
+        el.scrollTop = 90;
+        return el.scrollTop;
+      });
+      expect(position).toBeGreaterThan(0);
+      await page.getByTestId('calendar-summary-action').click();
+      await page
+        .getByTestId('day-summary-screen')
+        .getByRole('button', {
+          name: detail === 'visit' ? /Client 0.*Cut/ : pl.accounting.till + ' · 15.12',
+        })
+        .click();
+      await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
+      await page.getByTestId('day-summary-back').click();
+      await expect(scroll).toBeVisible();
+      await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(position);
+    });
+  }
 });
