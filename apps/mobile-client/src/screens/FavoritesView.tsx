@@ -1,3 +1,4 @@
+import { wrapText } from './profile/text';
 import { errorText } from '../errors';
 import { favoriteLabel } from './clientAccessibility';
 import { ProfileEmpty } from './ProfileEmpty';
@@ -147,8 +148,8 @@ const FavoriteInfo = memo(function FavoriteInfo({
 });
 
 const styles = StyleSheet.create({
-  name: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  muted: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 8 },
+  name: { ...wrapText, color: colors.ink, fontSize: 17, fontWeight: '700' },
+  muted: { ...wrapText, color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 8 },
   status: { marginBottom: 8 },
-  paused: { color: colors.muted, fontSize: 14, fontStyle: 'italic', marginBottom: 8 },
+  paused: { ...wrapText, color: colors.muted, fontSize: 14, fontStyle: 'italic', marginBottom: 8 },
 });

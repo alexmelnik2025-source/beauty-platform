@@ -1,3 +1,4 @@
+import { wrapText } from './profile/text';
 import { MarketAddress } from './MarketAddress';
 import { memo, useEffectEvent, useId, useState, useCallback, useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
@@ -357,10 +358,10 @@ const styles = StyleSheet.create({
   },
   divider: { borderTopColor: colors.line, borderTopWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 9 },
-  label: { flex: 1, fontSize: 15, color: colors.ink },
-  value: { maxWidth: '44%', fontSize: 14, color: colors.muted },
+  label: { ...wrapText, flex: 1, fontSize: 15, color: colors.ink },
+  value: { ...wrapText, maxWidth: '44%', fontSize: 14, color: colors.muted },
   chevron: { fontSize: 21, color: colors.muted },
-  hint: { fontSize: 14, lineHeight: 20, color: colors.muted, paddingBottom: 14 },
+  hint: { ...wrapText, fontSize: 14, lineHeight: 20, color: colors.muted, paddingBottom: 14 },
   logout: { minHeight: 50, justifyContent: 'center', alignItems: 'center', paddingVertical: 10 },
-  danger: { fontSize: 15, fontWeight: '700', color: colors.danger },
+  danger: { ...wrapText, fontSize: 15, fontWeight: '700', color: colors.danger },
 });
