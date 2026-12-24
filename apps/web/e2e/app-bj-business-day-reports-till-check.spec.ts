@@ -172,10 +172,14 @@ for (const [locale, width, role, currency, cash] of [
       await button(r.open).click();
       const metrics = page.getByTestId('report-summary');
       await expect(metrics).toContainText(await money(0));
+      await page.getByTestId('report-open-team').click();
+      const totals = page.getByTestId('report-team-totals');
+      await expect(totals).toContainText(await money(0));
       if (own) {
-        await expect(metrics).not.toContainText(r.ownerEarnings);
-        await expect(metrics).not.toContainText(await money(987654321));
-      } else await expect(metrics).toContainText(r.ownerEarnings);
+        await expect(totals).not.toContainText(r.ownerEarnings);
+        await expect(totals).not.toContainText(await money(987654321));
+      } else await expect(totals).toContainText(r.ownerEarnings);
+      await button('‹ ' + r.title).click();
       await button(r.custom).click();
       const from = page.getByLabel(t.schedule.from, { exact: true });
       const to = page.getByLabel(t.schedule.to, { exact: true });

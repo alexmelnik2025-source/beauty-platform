@@ -4,6 +4,8 @@ import type { Calendar, SalonReport } from '../src/api';
 import { overview } from '../src/dayOverview';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { reportMoney } from '../src/reports';
+import { ReportTeam } from '../src/screens/ReportTeam';
+import { reportLabels } from '../src/screens/reportLabels';
 import { ReportOverview } from '../src/screens/ReportOverview';
 
 Object.assign(globalThis, { __DEV__: false });
@@ -56,19 +58,30 @@ it.each(LOCALES)('labels personal totals and skips a missing chart in %s', (loca
   const money = reportMoney('PLN', locale);
   const report = {
     scope: 'own',
-    totals: { revenueGrosze: 1234567891 },
+    totals: { revenueGrosze: 1234567891, paid: 1, visits: 1 },
+    staff: [],
+    deliveries: { quantity: 0 },
+    stocktakes: { extraQuantity: 0, missingQuantity: 0 },
     products: { totalGrosze: 0 },
     ownerEarningsGrosze: 772200,
     payouts: [],
     series: [],
     servicesRanking: { best: [], worst: [], unsold: [] },
   } as unknown as SalonReport;
-  const html = render(createElement(ReportOverview, { r, locale, money, report }));
+  const overview = render(
+    createElement(ReportOverview, { r, locale, money, report, open: jest.fn() }),
+  );
+  expect(overview).toContain(reportLabels[locale].revenue + ' · ' + money(1234567891));
+  expect(overview).not.toContain('report-open-stock');
+  expect(overview).not.toContain(r.ownPayout);
+  const html = overview + render(createElement(ReportTeam, { r, locale, money, report }));
   expect(html).toContain(r.turnover + ' · ' + money(1234567891));
   expect(html).toContain(r.ownPayout + ' · ' + money(0));
   expect(html).not.toContain(r.ownerEarnings);
   expect(html).not.toContain(money(772200));
   expect(html).not.toContain(r.chartDays);
-  expect(html).toContain(r.noSales);
+  expect(html).not.toContain(r.noSales);
+  expect(html).not.toContain(r.best);
+  expect(html).not.toContain(r.worst);
   expect(html).not.toMatch(/undefined|NaN|\{\w+\}/);
 });
