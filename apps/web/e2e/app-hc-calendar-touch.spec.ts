@@ -403,3 +403,89 @@ test.describe('calendar gesture boundaries', () => {
     }
   });
 });
+
+test.describe('saved calendar changes', () => {
+  test.use({ locale: 'pl', isMobile: true, viewport: { width: 390, height: 844 } });
+  for (const kind of ['visit', 'block']) {
+    for (const problem of ['disconnect', 'poll']) {
+      test(kind + ' keeps the saved duration after ' + problem, async ({ page }) => {
+        const t = DICTIONARIES.pl;
+        await page.clock.install();
+        const block = {
+          id: 'rest',
+          staffId: 'staff',
+          date,
+          reason: 'Lunch',
+          version: 1,
+          start: date + 'T10:00:00+01:00',
+          end: date + 'T10:30:00+01:00',
+        };
+        const visit = await installCalendar(page, () => [block]);
+        const isVisit = kind === 'visit';
+        const item = isVisit ? visit : block;
+        const hour = isVisit ? '11' : '10';
+        const path = isVisit ? '/appointments/visit/reschedule' : '/time-blocks/rest';
+        let saved = false;
+        await page.route('**' + auditBase + path, (route) => {
+          saved = true;
+          return route.fulfill({
+            json: {
+              ...item,
+              version: item.version + 1,
+              end: date + 'T' + hour + ':40:00+01:00',
+              durationMinutes: 40,
+            },
+          });
+        });
+        let reads = 0;
+        let release!: () => void;
+        const delayed = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route('**' + auditBase + '/calendar?**', async (route) => {
+          if (!saved) return route.fallback();
+          reads++;
+          if (reads === 1) {
+            if (problem === 'disconnect') return route.abort();
+            await delayed;
+            return route.abort();
+          }
+          if (problem === 'poll') await delayed;
+          return route.fallback();
+        });
+        const app = await serveApp('mobile-business');
+        try {
+          await page.goto(app.url);
+          await page.getByTestId('calendar-filter').getByRole('button', { name: 'Anna' }).click();
+          const handle = page.getByRole('button', {
+            name: t.touch.resize + ' · ' + (isVisit ? 'Cut' : 'Lunch'),
+            exact: true,
+          });
+          await expect(handle).toBeVisible();
+          await page.clock.fastForward(21000);
+          await slide(page, handle, 6, 12, false);
+          await expect.poll(() => reads).toBe(1);
+          if (problem === 'poll') {
+            await page.clock.fastForward(10000);
+            await expect.poll(() => reads).toBe(2);
+          }
+          const card = isVisit
+            ? page.getByTestId('calendar-visit-visit')
+            : page.getByRole('button', { name: /Lunch 10:00–10:40/ });
+          await expect(card).toHaveCSS('pointer-events', 'auto');
+          if (isVisit) await expect(card).toContainText('11:00–11:40');
+          await expect(page.getByTestId('free-' + hour + ':40')).toBeVisible();
+          item.version += 2;
+          item.end = date + 'T' + hour + ':50:00+01:00';
+          release();
+          if (problem === 'disconnect') await page.clock.fastForward(10000);
+          if (isVisit) await expect(card).toContainText('11:00–11:50');
+          else await expect(page.getByRole('button', { name: /Lunch 10:00–10:50/ })).toBeVisible();
+        } finally {
+          release();
+          app.server.close();
+        }
+      });
+    }
+  }
+});

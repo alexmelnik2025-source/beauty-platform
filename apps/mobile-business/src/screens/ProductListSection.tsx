@@ -227,12 +227,13 @@ export function ProductListSection(props: {
   };
 
   const list = useRef<FlatList<Product>>(null);
+  const listOffset = useRef(0);
   const selected = expandedId ? products?.find((x) => x.id === expandedId) : undefined;
   useEffect(() => {
     if (expandedId && products && !selected) onSelect(null);
   }, [expandedId, products, selected, onSelect]);
   useEffect(() => {
-    list.current?.scrollToOffset({ offset: 0, animated: false });
+    list.current?.scrollToOffset({ offset: expandedId ? 0 : listOffset.current, animated: false });
     closeHistory();
     setAskRemove(null);
     setShowMore(false);
@@ -734,9 +735,13 @@ export function ProductListSection(props: {
       maxToRenderPerBatch={8}
       windowSize={5}
       ref={list}
+      scrollEventThrottle={16}
+      onScroll={(event) => {
+        if (!expandedId) listOffset.current = Math.max(0, event.nativeEvent.contentOffset.y);
+      }}
       ListFooterComponent={!selected && !stockFirst ? operations : undefined}
       data={selected ? [selected] : shown}
-      keyExtractor={productKey}
+      keyExtractor={selected ? detailKey : productKey}
       renderItem={({ item: x }) =>
         editId === x.id ? (
           <FormCard>
@@ -1157,6 +1162,8 @@ function ProductSeparator() {
 }
 
 const productKey = (product: Product) => product.id;
+// Keep the taller detail view out of the list row measurement cache.
+const detailKey = (product: Product) => 'detail-' + product.id;
 
 /** Share both pending and completed reads. A failed card can be requested again. */
 export function createCatalogCardLoader(fetchCard: (id: string) => Promise<CatalogProduct>) {

@@ -90,8 +90,30 @@ type GridEdit = Span & {
 };
 const label = (s: Span) => clock(s.start) + '–' + clock(s.end);
 
+function latestRows<T extends { id: string; version: number }>(rows: T[], saved: Map<string, T>) {
+  if (!saved.size) return rows;
+  return rows.map((row) => {
+    const update = saved.get(row.id);
+    return update && update.version > row.version ? update : row;
+  });
+}
+
 export function CalendarGrid(props: Props) {
-  const { calendar, salon, filter, mine, date } = props;
+  const { salon, filter, mine, date } = props;
+  // A refresh can fail or be superseded by polling. Keep acknowledged edits in
+  // the grid (including gaps and conflict checks) until the server catches up.
+  const [savedVisits, setSavedVisits] = useState(
+    new Map<string, Calendar['appointments'][number]>(),
+  );
+  const [savedBlocks, setSavedBlocks] = useState(new Map<string, TimeBlock>());
+  const calendar = useMemo(
+    () => ({
+      ...props.calendar,
+      appointments: latestRows(props.calendar.appointments, savedVisits),
+      blocks: latestRows(props.calendar.blocks ?? [], savedBlocks),
+    }),
+    [props.calendar, savedVisits, savedBlocks],
+  );
   const { t } = props;
   const dimensions = useWindowDimensions();
   const [width, setWidth] = useState(dimensions.width);
@@ -273,6 +295,13 @@ export function CalendarGrid(props: Props) {
                 </CalendarColumnHeader>
                 <StaffGrid
                   {...props}
+                  calendar={calendar}
+                  saveVisit={(visit) =>
+                    setSavedVisits((prev) => new Map(prev).set(visit.id, visit))
+                  }
+                  saveBlock={(block) =>
+                    setSavedBlocks((prev) => new Map(prev).set(block.id, block))
+                  }
                   lock={lockScroll}
                   person={person}
                   column={index}
@@ -302,6 +331,8 @@ function StaffGrid(
     columnWidth: number;
     destination: (index: number) => { person: { id: string }; items: GridItem[] } | undefined;
     edit: GridEdit | null;
+    saveVisit: (visit: Calendar['appointments'][number]) => void;
+    saveBlock: (block: TimeBlock) => void;
     lift: (edit: GridEdit | null) => void;
     shifts: Span[];
     items: GridItem[];
@@ -478,24 +509,37 @@ function StaffGrid(
     props.lift({ ...next, item, staffId, resize, saving: true });
     let saved = false;
     try {
-      if (item.block)
-        await updateCalendarBlock(
+      if (item.block) {
+        const block = await updateCalendarBlock(
           api,
           salon.orgId,
           salon.locationId,
           item.block,
           resize ? { end: range.end } : staffId === person.id ? range : { ...range, staffId },
         );
-      else if (item.visit)
-        await api.reschedule(
-          salon.orgId,
-          salon.locationId,
-          item.id,
-          item.visit.version,
-          resize ? item.visit.start : range.start,
-          resize ? (Date.parse(range.end) - Date.parse(item.visit.start)) / 60_000 : undefined,
-          staffId === person.id ? undefined : staffId,
-        );
+        props.saveBlock(block);
+      } else if (item.visit) {
+        const { start, end, blockedUntil, staff, time, durationMinutes, version } =
+          await api.reschedule(
+            salon.orgId,
+            salon.locationId,
+            item.id,
+            item.visit.version,
+            resize ? item.visit.start : range.start,
+            resize ? (Date.parse(range.end) - Date.parse(item.visit.start)) / 60_000 : undefined,
+            staffId === person.id ? undefined : staffId,
+          );
+        props.saveVisit({
+          ...item.visit,
+          start,
+          end,
+          blockedUntil,
+          staff,
+          time,
+          durationMinutes,
+          version,
+        });
+      }
       saved = true;
       await props.refresh();
       props.lift(null);
@@ -719,10 +763,7 @@ function StaffGrid(
               <CalendarGesture
                 label={
                   dayVisit
-                    ? dayVisitLabel(
-                        active ? { ...dayVisit, start: clock(span.start) } : dayVisit,
-                        t.day.walkIn,
-                      )
+                    ? dayVisitLabel({ ...dayVisit, start: clock(span.start) }, t.day.walkIn)
                     : description
                 }
                 onLock={lock}
